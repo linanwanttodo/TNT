@@ -82,7 +82,10 @@ class GGML(LLM):
                         chunks = json_chunk.split("\n")
                         for chunk in chunks:
                             if chunk.strip() != "":
-                                yield json.loads(chunk[6:])["choices"][0]["delta"]
+                                yield {
+                                    "role": "assistant",
+                                    "content": json.loads(chunk[6:])["choices"][0]["delta"]
+                                }
                     except:
                         raise Exception(str(line[0]))
 
