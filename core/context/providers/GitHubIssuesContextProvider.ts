@@ -3,6 +3,8 @@ import {
   ContextItem,
   ContextProviderDescription,
   ContextProviderExtras,
+  ContextSubmenuItem,
+  LoadSubmenuItemsArgs,
 } from "../..";
 
 class GitHubIssuesContextProvider extends BaseContextProvider {
@@ -10,8 +12,7 @@ class GitHubIssuesContextProvider extends BaseContextProvider {
     title: "github",
     displayTitle: "GitHub Issues",
     description: "Reference GitHub issues",
-    dynamic: false,
-    requiresQuery: false,
+    type: "submenu",
   };
 
   async getContextItems(
@@ -20,7 +21,12 @@ class GitHubIssuesContextProvider extends BaseContextProvider {
   ): Promise<ContextItem[]> {
     return [];
   }
-  async load(): Promise<void> {}
+
+  async loadSubmenuItems(
+    args: LoadSubmenuItemsArgs
+  ): Promise<ContextSubmenuItem[]> {
+    return [];
+  }
 }
 
 export default GitHubIssuesContextProvider;
