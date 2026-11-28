@@ -1,4 +1,4 @@
-import { readSettingsStringArray } from "../config/settingsFiles.js";
+import { readSettingsValues } from "../config/settingsFiles.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -22,6 +22,21 @@ export interface PluginEnablement {
   unknown: string[];
 }
 
+/**
+ * The bare name of an id, with any `@marketplace` suffix removed.
+ */
+function bareName(value: string): string {
+  const at = value.indexOf("@");
+  return at === -1 ? value : value.slice(0, at);
+}
+
+/** A configured key (`name@marketplace`) matches an installed id or bare name. */
+function entryMatchesId(entry: string, id: string): boolean {
+  if (entry === id) return true;
+  if (entry.includes("@") && id.includes("@")) return false;
+  return bareName(entry) === bareName(id);
+}
+
 export function resolvePluginEnablement(
   installedIds: readonly string[],
   configured: readonly string[] | undefined,
@@ -30,13 +45,45 @@ export function resolvePluginEnablement(
     return { enabled: [...installedIds], disabled: [], unknown: [] };
   }
 
-  const wanted = new Set(configured);
-  const enabled = installedIds.filter((id) => wanted.has(id));
-  const disabled = installedIds.filter((id) => !wanted.has(id));
-  const installedSet = new Set(installedIds);
-  const unknown = configured.filter((id) => !installedSet.has(id));
+  const enabled = installedIds.filter((id) =>
+    configured.some((entry) => entryMatchesId(entry, id)),
+  );
+  const disabled = installedIds.filter((id) => !enabled.includes(id));
+  const unknown = configured.filter(
+    (entry) => !installedIds.some((id) => entryMatchesId(entry, id)),
+  );
 
   return { enabled, disabled, unknown };
+}
+
+/**
+ * The enabled plugin ids the settings files name. Accepts the legacy array and
+ * Claude Code's object map (`{"name@marketplace": true}`); a later file wins.
+ * An object map is treated the same way the array is: only explicit `true`
+ * entries enable, so an entry set to `false` (or absent) stays idle.
+ */
+function readEnabledPluginIds(
+  cwd: string,
+  homeDir?: string,
+): string[] | undefined {
+  const values = readSettingsValues(ENABLED_PLUGINS_KEY, cwd, homeDir);
+  if (values.length === 0) return undefined;
+
+  let ids: string[] | undefined;
+  for (const value of values) {
+    if (Array.isArray(value)) {
+      ids = value
+        .filter((entry): entry is string => typeof entry === "string")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== "");
+    } else if (value && typeof value === "object") {
+      ids = Object.entries(value as Record<string, unknown>)
+        .filter(([, on]) => on === true)
+        .map(([id]) => id.trim())
+        .filter((id) => id !== "");
+    }
+  }
+  return ids;
 }
 
 /**
@@ -47,7 +94,7 @@ export function configuredEnabledPlugins(
   cwd: string = process.cwd(),
   homeDir?: string,
 ): string[] | undefined {
-  const configured = readSettingsStringArray(ENABLED_PLUGINS_KEY, cwd, homeDir);
+  const configured = readEnabledPluginIds(cwd, homeDir);
   if (configured !== undefined) {
     logger.debug("Plugins restricted by settings", {
       enabledPlugins: configured,

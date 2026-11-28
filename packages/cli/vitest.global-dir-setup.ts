@@ -27,11 +27,19 @@ process.env.TNT_CLAUDE_PLUGINS_DIR = fs.mkdtempSync(
 
 const claudePluginsDir = process.env.TNT_CLAUDE_PLUGINS_DIR as string;
 
+// Settings files under $HOME (notably ~/.claude/settings.json) carry the
+// developer's own enabledPlugins list. An isolated HOME keeps that list out of
+// the suite the same way the plugin cache above is kept out.
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "continue-cli-home-"));
+
+const homeDir = process.env.HOME as string;
+
 // Best-effort cleanup of this worker's temp dirs when the process exits.
 process.on("exit", () => {
   try {
     fs.rmSync(globalDir, { recursive: true, force: true });
     fs.rmSync(claudePluginsDir, { recursive: true, force: true });
+    fs.rmSync(homeDir, { recursive: true, force: true });
   } catch {
     // Ignore cleanup errors on exit.
   }
