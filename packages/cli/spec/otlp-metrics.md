@@ -14,6 +14,10 @@ The switch alone does not start anything. Telemetry is only on when it is enable
 at least one of `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or
 `OTEL_METRICS_EXPORTER` is set.
 
+These switches are read from the real environment. A project `.env` cannot enable
+telemetry: the `OTEL_*`, `OTLP_*`, `TNT_METRICS_*` and `TNT_ENABLE_TELEMETRY` keys it
+introduces are dropped at startup, so export them in your shell.
+
 ## Export
 
 - `OTEL_METRICS_EXPORTER` selects the exporters, comma-separated; `otlp` builds an
