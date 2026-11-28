@@ -161,12 +161,13 @@ separate process. Without that client capability, `authMethods` is empty and
 
 The current release covers the session lifecycle, prompts, streaming updates,
 permissions, modes, model selection, editor file buffers, per-session MCP
-servers and the terminal setup method. These are not supported yet:
+servers and the terminal setup method. The remaining limits are:
 
-- an ACP-provided terminal for shell commands,
-- image and audio prompt content,
-- `additionalDirectories` beyond the session cwd,
-- routing `ApplyPatch` through the editor's unsaved buffers.
+- ACP v1 has no stdin request, so the agent cannot type into an interactive
+  prompt in the editor's terminal,
+- the ACP file service has read and write only, so an `ApplyPatch` delete still
+  removes the saved file on disk,
+- `dontAsk` is not offered over ACP; it is headless and serve semantics only.
 
 ## Security
 
