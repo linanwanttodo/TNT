@@ -156,6 +156,24 @@ export function readSettingsStringArray(
 }
 
 /**
+ * Raw values of a key across the settings files, lowest precedence first. Used
+ * where a key accepts more than one shape (Claude Code's `enabledPlugins`
+ * object map alongside the legacy array).
+ */
+export function readSettingsValues(
+  key: string,
+  cwd: string = process.cwd(),
+  homeDir?: string,
+): unknown[] {
+  const values: unknown[] = [];
+  for (const filePath of getSettingsFilePaths(cwd, homeDir)) {
+    const settings = readSettingsFile(filePath);
+    if (settings && key in settings) values.push(settings[key]);
+  }
+  return values;
+}
+
+/**
  * The boolean value of a key across the settings files, same precedence rules
  * as the string reader. Only a JSON true or false counts: "true" the string
  * or 1 the number are ignored rather than coerced, because a switch a file

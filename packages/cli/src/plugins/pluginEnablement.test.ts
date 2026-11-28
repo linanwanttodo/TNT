@@ -88,6 +88,27 @@ describe("plugin enablement", () => {
     expect(configuredEnabledPlugins(project, home)).toEqual(["late", "other"]);
   });
 
+  it("reads a Claude Code object map, enabling only the true entries", () => {
+    writeSettings(".tnt/settings.json", {
+      [ENABLED_PLUGINS_KEY]: {
+        "alpha@market": true,
+        "beta@market": false,
+      },
+    });
+
+    expect(configuredEnabledPlugins(project, home)).toEqual(["alpha@market"]);
+  });
+
+  it("matches a scoped settings key against the bare installed name", () => {
+    expect(
+      resolvePluginEnablement(["alpha", "beta"], ["alpha@market"]),
+    ).toEqual({
+      enabled: ["alpha"],
+      disabled: ["beta"],
+      unknown: [],
+    });
+  });
+
   it("treats a missing or malformed value as no list at all", () => {
     writeSettings(".tnt/settings.json", { somethingElse: true });
     expect(configuredEnabledPlugins(project, home)).toBeUndefined();
