@@ -85,7 +85,8 @@ export async function gitClone(
   } else {
     args.push("--recurse-submodules", "--shallow-submodules");
   }
-  args.push(url, target);
+  // `--` keeps a url beginning with "-" from being parsed as a git option.
+  args.push("--", url, target);
   const cloned = await deps.run("git", args, {
     env: GIT_NO_PROMPT_ENV,
     cwd: path.dirname(target),
