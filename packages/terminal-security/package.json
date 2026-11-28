@@ -1,5 +1,6 @@
 {
   "name": "@tnt/terminal-security",
+  "private": true,
   "version": "1.0.0",
   "description": "Terminal command security evaluation for TNT",
   "main": "dist/index.js",
