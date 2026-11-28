@@ -13,7 +13,7 @@ The system comes with sensible default policies:
 - Read-only tools (`readFile`, `listFiles`, `searchCode`, `fetch`) are **allowed** by default
 - Write operations (`writeFile`) require **confirmation** (ask)
 - Terminal commands (`runTerminalCommand`) require **confirmation** (ask)
-- MCP tools and Bash require **confirmation** (ask) in TUI mode. Headless mode does not auto-approve them: tools whose policy is `ask` are dropped from the request, and any remaining ask is refused.
+- MCP tools and Bash require **confirmation** (ask) in TUI mode. Headless mode does not auto-approve them: `ask` tools are dropped from the request except in `auto` mode, and any remaining ask is refused unless the session holds a full-access grant.
 - Any unmatched tools default to **ask**
 - A policy can also scope a call by its arguments: `docsOnly` (plan mode, documentation paths only) and `workspaceOnly` (the write tools, where a destination outside the working directory is escalated to the user even when the tool is allowed). Because the first matching policy wins, an `allow` rule you list ahead of the defaults widens a run past that scope.
 

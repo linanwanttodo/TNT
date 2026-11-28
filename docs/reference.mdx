@@ -168,8 +168,7 @@ models:
 
 ### `context`
 
-_Not read by the CLI chat pipeline._ This section is consumed only by the
-codebase-indexer path; MCP servers load from `mcp.json` or the `mcpServers`
+_Not read by the CLI._ MCP servers load from `mcp.json` or the `mcpServers`
 section below.
 
 The `context` section defines context providers, which supply additional information or context to the language models. Each context provider can be configured with specific parameters.
@@ -254,8 +253,7 @@ See [Rules and prompts](/cli/configuration#rules-and-prompts) for the prompt ove
 
 ### `docs`
 
-_Not read by the CLI chat pipeline._ This section is consumed only by the
-codebase-indexer path.
+_Not read by the CLI._
 
 List of documentation sites to index.
 
