@@ -64,6 +64,13 @@ export const GIT_NO_PROMPT_ENV: Record<string, string> = {
 
 const MANIFEST_RELPATH = path.join(".claude-plugin", "marketplace.json");
 
+/** A manifest supplies this ref and it reaches git argv: keep it a ref, not a flag. */
+const SAFE_GIT_REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+
+export function isSafeGitRef(ref: string): boolean {
+  return SAFE_GIT_REF.test(ref) && !ref.includes("..") && !ref.startsWith("-");
+}
+
 function marketplacesRoot(): string {
   return getMarketplacesDirectory();
 }
@@ -78,6 +85,11 @@ export async function gitClone(
   target: string,
   source: { ref?: string; sparsePaths?: string[] },
 ): Promise<CommandResult> {
+  if (source.ref && !isSafeGitRef(source.ref)) {
+    throw new MarketplaceFetchError(
+      t("plugins.couldNotFetch", { reason: `unsafe ref "${source.ref}"` }),
+    );
+  }
   const args = ["clone", "--depth", "1"];
   if (source.ref) args.push("--branch", source.ref);
   if (source.sparsePaths?.length) {
@@ -112,15 +124,29 @@ export async function ensureGitCheckout(
 ): Promise<{ reused: boolean }> {
   if (fs.existsSync(path.join(target, ".git"))) {
     const ref = source.ref ?? "HEAD";
-    const pulled = await deps.run(
+    if (!isSafeGitRef(ref)) {
+      throw new MarketplaceFetchError(
+        t("plugins.couldNotFetch", { reason: `unsafe ref "${ref}"` }),
+      );
+    }
+    // `git pull` parses options after the remote even past `--`, so fetch is
+    // used: `--end-of-options` stops option parsing before the ref.
+    const fetched = await deps.run(
       "git",
-      ["pull", "--depth", "1", "origin", ref],
+      ["fetch", "--depth", "1", "origin", "--end-of-options", ref],
       {
         env: GIT_NO_PROMPT_ENV,
         cwd: target,
       },
     );
-    if (pulled.code === 0) return { reused: true };
+    const checkedOut =
+      fetched.code === 0
+        ? await deps.run("git", ["checkout", "--detach", "FETCH_HEAD"], {
+            env: GIT_NO_PROMPT_ENV,
+            cwd: target,
+          })
+        : fetched;
+    if (fetched.code === 0 && checkedOut.code === 0) return { reused: true };
     fs.rmSync(target, { recursive: true, force: true });
   } else {
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -189,10 +215,26 @@ export async function unpackNpm(
 ): Promise<string> {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-npm-"));
   try {
-    const packed = await deps.run("npm", ["pack", pkg, "--json"], {
-      cwd: workDir,
-      env: {},
-    });
+    // A package spec beginning with "-" would be parsed as an npm option;
+    // reject it rather than pass remote content through argv.
+    if (pkg.startsWith("-")) {
+      throw new MarketplaceFetchError(
+        t("plugins.npmPackFailed", {
+          pkg,
+          reason: "package spec may not begin with '-'",
+        }),
+      );
+    }
+    // `--ignore-scripts` keeps `npm pack` from running a package's `prepare`
+    // lifecycle script, which would execute remote code before any inspection.
+    const packed = await deps.run(
+      "npm",
+      ["pack", "--json", "--ignore-scripts", "--", pkg],
+      {
+        cwd: workDir,
+        env: {},
+      },
+    );
     if (packed.code !== 0) {
       throw new MarketplaceFetchError(
         t("plugins.npmPackFailed", {
