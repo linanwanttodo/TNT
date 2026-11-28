@@ -1,5 +1,6 @@
 {
   "name": "@tnt/hub-api",
+  "private": true,
   "version": "0.0.1",
   "description": "OpenAPI client for @tnt/hub-api",
   "author": "OpenAPI-Generator",
