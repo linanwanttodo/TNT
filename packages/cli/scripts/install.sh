@@ -2,9 +2,10 @@
 set -euo pipefail
 
 # TNT CLI Installer - Unix (macOS, Linux, WSL, Git Bash)
-# curl -fsSL https://raw.githubusercontent.com/linanwanttodo/TNT/main/packages/cli/scripts/install.sh | bash
+# curl -fsSL https://github.com/linanwanttodo/TNT/releases/latest/download/install.sh | bash
 #
 # Installs the prebuilt CLI from GitHub Releases; npm is not required.
+# The installer scripts also live in the repo at packages/cli/scripts/.
 
 REQUIRED_NODE_VERSION="24.0.0"
 CLI_COMMAND="tnt"
@@ -275,6 +276,44 @@ resolve_version() {
     info "Latest release: v$VERSION"
 }
 
+# Release assets carry a sibling "<asset>.sha256". It may be absent on older
+# releases, which is not fatal; when present, a mismatch is.
+verify_checksum() {
+    local url="$1"
+    local tarball="$2"
+    local sums_tmp expected actual
+
+    sums_tmp="$(mktemp /tmp/tnt-cli-sums-XXXXXX)"
+    if ! download "$url.sha256" "$sums_tmp" 2>/dev/null; then
+        rm -f "$sums_tmp"
+        warn "No checksum published for $(basename "$tarball"); skipping verification."
+        return 0
+    fi
+    expected="$(awk 'NR==1 {print $1}' "$sums_tmp")"
+    rm -f "$sums_tmp"
+
+    if [ -z "$expected" ]; then
+        warn "Published checksum is empty; skipping verification."
+        return 0
+    fi
+
+    if command -v sha256sum &>/dev/null; then
+        actual="$(sha256sum "$tarball" | awk '{print $1}')"
+    elif command -v shasum &>/dev/null; then
+        actual="$(shasum -a 256 "$tarball" | awk '{print $1}')"
+    elif command -v openssl &>/dev/null; then
+        actual="$(openssl dgst -sha256 "$tarball" | sed 's/.*= //')"
+    else
+        warn "No SHA-256 tool found; skipping checksum verification."
+        return 0
+    fi
+
+    if [ "$actual" != "$expected" ]; then
+        error "Checksum mismatch for $(basename "$tarball")."
+    fi
+    success "Checksum verified."
+}
+
 install_cli() {
     info "Installing TNT CLI v$VERSION from GitHub Releases..."
 
@@ -293,6 +332,7 @@ install_cli() {
         fi
     fi
 
+    verify_checksum "$url" "$TMP_TARBALL"
     rm -rf "$INSTALL_DIR"
     mkdir -p "$INSTALL_DIR"
     tar -xzf "$TMP_TARBALL" -C "$INSTALL_DIR"

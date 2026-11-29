@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 
 import { GlobalContext } from "core/util/GlobalContext.js";
 
+import { t } from "../i18n/index.js";
 import {
   compareVersions,
   getLatestVersion,
@@ -297,21 +298,39 @@ export function buildRestartArgs(
   return args;
 }
 
-const INSTALLER_BASE =
-  "https://raw.githubusercontent.com/linanwanttodo/TNT/main/packages/cli/scripts";
+const RELEASE_BASE = "https://github.com/linanwanttodo/TNT/releases/download";
 
 /**
- * The installer that replaces the running copy on this platform. Windows has
- * neither bash nor the tarball symlink the Unix installer wires, so it runs
- * the PowerShell installer instead.
+ * A release version is interpolated into a URL that is then handed to a login
+ * shell, so it may only contain characters that stay a path segment: no
+ * slash, whitespace, quote, `$` or backtick, and no leading dash that a shell
+ * would read as an option.
+ */
+const SAFE_VERSION = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/;
+
+/**
+ * The installer that replaces the running copy on this platform, fetched from
+ * the immutable release being installed. TNT_VERSION is passed through so the
+ * installer installs the version the update check compared, not whatever the
+ * "latest" endpoint answers a second time. Windows has neither bash nor the
+ * tarball symlink the Unix installer wires, so it runs the PowerShell
+ * installer instead.
  */
 export function installerCommand(
+  version: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  if (platform === "win32") {
-    return `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm ${INSTALLER_BASE}/install.ps1 | iex"`;
+  // The release API returns the tag without its `v`; a probe that hands one
+  // over anyway must not build a `vv` URL.
+  const normalized = version.replace(/^v/, "");
+  if (!SAFE_VERSION.test(normalized)) {
+    throw new Error(t("services.updateVersionInvalid", { version }));
   }
-  return `curl -fsSL ${INSTALLER_BASE}/install.sh | bash`;
+  const release = `${RELEASE_BASE}/v${normalized}`;
+  if (platform === "win32") {
+    return `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$env:TNT_VERSION='${normalized}'; $ErrorActionPreference='Stop'; irm '${release}/install.ps1' | iex"`;
+  }
+  return `TNT_VERSION='${normalized}' bash -o pipefail -c "curl -fsSL --retry 3 --connect-timeout 20 '${release}/install.sh' | bash"`;
 }
 
 /**
@@ -327,7 +346,7 @@ const INSTALLER_STEPS: ReadonlyArray<readonly [RegExp, number]> = [
   [/Node\.js meets requirements|Found Node\.js/i, 20],
   [/Installing fnm|Installing Node\.js/i, 30],
   [/Node\.js v\S+ installed/i, 40],
-  [/Latest release/i, 50],
+  [/Latest release|Installing TNT CLI v\S+ \(requested\)/i, 50],
   [/Installing TNT CLI .* from GitHub Releases/i, 62],
   [/TNT CLI v\S+ installed to/i, 85],
   [/Removed the previous install/i, 90],
@@ -357,11 +376,12 @@ interface InstallerRun {
  * timeout matches the old exec budget so a hung download still fails.
  */
 function runInstaller(
+  command: string,
   onProgress: (percent: number) => void,
   timeoutMs = 300_000,
 ): Promise<InstallerRun> {
   return new Promise((resolve, reject) => {
-    const child = spawn(installerCommand(), { shell: true });
+    const child = spawn(command, { shell: true });
     let stdout = "";
     let stderr = "";
     let buffered = "";
@@ -539,16 +559,24 @@ export class UpdateService extends BaseService<UpdateServiceState> {
       // The CLI is distributed through GitHub Releases; the installer
       // downloads and replaces the local copy, then restartCLI relaunched the
       // process. No npm involved.
-      // The installer command is a compile-time constant (see installerCommand):
-      // the URL is the constant INSTALLER_BASE and no user, config or model
-      // data reaches the string. The shell is required by the pipeline itself
+      // The installer command is built from the constant RELEASE_BASE and a
+      // version that installerCommand validates: no user, config or model data
+      // reaches the string. The shell is required by the pipeline itself
       // (`curl | bash` / `irm | iex`), not used to interpolate any input.
-      const installer = await runInstaller((percent) => {
+      const version = this.currentState.latestVersion;
+      if (!version) {
+        throw new Error(t("services.updateVersionUnavailable"));
+      }
+      const onProgress = (percent: number) => {
         // The bar only moves forward: the installer may repeat a step line,
         // and a finished step must not flash back to a lower number.
         const current = this.currentState.progress ?? 0;
         if (percent > current) this.setState({ progress: percent });
-      });
+      };
+      const installer = await runInstaller(
+        installerCommand(version),
+        onProgress,
+      );
       logger.debug("Update output:", {
         stdout: installer.stdout,
         stderr: installer.stderr,

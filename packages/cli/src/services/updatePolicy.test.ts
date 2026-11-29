@@ -69,18 +69,63 @@ describe("which installer output means the update failed", () => {
 });
 
 describe("which installer replaces the running copy", () => {
-  it("runs the PowerShell installer on Windows", () => {
-    const command = installerCommand("win32");
+  it("runs the PowerShell installer from the release tag on Windows", () => {
+    const command = installerCommand("1.2.3", "win32");
 
     expect(command).toContain("powershell.exe");
-    expect(command).toContain("install.ps1");
+    expect(command).toContain(
+      "https://github.com/linanwanttodo/TNT/releases/download/v1.2.3/install.ps1",
+    );
+    expect(command).toContain("$ErrorActionPreference='Stop'");
     expect(command).not.toContain("install.sh");
+    expect(command).not.toContain("raw.githubusercontent.com");
   });
 
-  it("runs the shell installer on Unix", () => {
+  it("runs the shell installer from the release tag on Unix", () => {
     for (const platform of ["linux", "darwin"] as NodeJS.Platform[]) {
-      expect(installerCommand(platform)).toContain("curl");
-      expect(installerCommand(platform)).toContain("install.sh");
+      const command = installerCommand("1.2.3", platform);
+      expect(command).toContain("bash -o pipefail -c");
+      expect(command).toContain(
+        "https://github.com/linanwanttodo/TNT/releases/download/v1.2.3/install.sh",
+      );
+      expect(command).toContain("curl -fsSL --retry 3 --connect-timeout 20");
+      expect(command).not.toContain("raw.githubusercontent.com");
     }
+  });
+
+  it("refuses a version that could escape the URL or the shell", () => {
+    const invalid = [
+      "",
+      "../main",
+      "1.2/3",
+      "1.2 3",
+      "1.2'3",
+      '1.2"3',
+      "$(touch /tmp/x)",
+      "1.2`id`",
+      "-1.2.3",
+      "1.2;id",
+    ];
+
+    for (const version of invalid) {
+      expect(() => installerCommand(version, "linux")).toThrow(
+        `Invalid release version for the installer: ${version}`,
+      );
+    }
+  });
+
+  it("pins the installer to the version the update check compared", () => {
+    expect(installerCommand("1.2.3", "linux")).toContain(
+      "TNT_VERSION='1.2.3' bash",
+    );
+    expect(installerCommand("1.2.3", "win32")).toContain(
+      "$env:TNT_VERSION='1.2.3'",
+    );
+  });
+
+  it("strips a tag's leading v so the URL never doubles it", () => {
+    expect(installerCommand("v1.2.3", "linux")).toContain(
+      "https://github.com/linanwanttodo/TNT/releases/download/v1.2.3/install.sh",
+    );
   });
 });

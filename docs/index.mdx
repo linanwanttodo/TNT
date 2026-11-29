@@ -55,7 +55,9 @@ state is local. Some calls still leave the machine by design:
 - plugin and marketplace installs fetch from the source you name,
 - an update check asks GitHub Releases for the latest version; auto-install is
   off by default and can be enabled from the `/update` screen, but the version
-  check itself always runs,
+  check itself always runs. When it installs, the updater downloads the
+  installer from that release tag (immutable), not from `main`, and the release
+  tarball is checked against the `.sha256` published with it,
 - the `webSearch` and web `fetch` tools contact the URLs they are given.
 
 Telemetry is off unless the real environment enables it with
