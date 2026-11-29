@@ -52,8 +52,8 @@ TNT 是本地优先的：没有账号、订阅或云端界面，所有产品状�
 
 - 模型请求发往你配置的 provider；
 - 插件和市场安装从你指定的源拉取；
-- 更新检查会向 GitHub Releases 询问最新版本；自动安装可在 `/update` 界面关闭，
-  但版本检查本身总会运行；
+- 更新检查会向 GitHub Releases 询问最新版本；自动安装默认关闭，可在 `/update`
+  界面开启，但版本检查本身总会运行；
 - `webSearch` 和网页 `fetch` 工具会访问它们被给定的 URL。
 
 除非真实环境用 `TNT_METRICS_ENABLED=1`（或 `TNT_ENABLE_TELEMETRY=1`）加 OTLP

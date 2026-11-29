@@ -401,7 +401,7 @@ function runInstaller(
 export class UpdateService extends BaseService<UpdateServiceState> {
   constructor() {
     super("update", {
-      autoUpdate: true,
+      autoUpdate: false,
       isAutoUpdate: true,
       status: UpdateStatus.IDLE,
       // The installed version is known without a network round trip; showing
@@ -431,7 +431,9 @@ export class UpdateService extends BaseService<UpdateServiceState> {
   private async checkAndAutoUpdate() {
     // First get auto update setting from global context
     const globalContext = new GlobalContext();
-    const autoUpdate = globalContext.get("autoUpdateCli") ?? true;
+    // Auto-install is opt-in: the installer is fetched over the network and
+    // piped to a shell, so it must not run unless the user turned it on.
+    const autoUpdate = globalContext.get("autoUpdateCli") ?? false;
     this.setState({
       autoUpdate,
     });
