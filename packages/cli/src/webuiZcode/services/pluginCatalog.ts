@@ -10,7 +10,7 @@ import type {
 } from "@zcode/shared";
 
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   writeSettingsValue,
 } from "../../config/settingsFiles.js";
 import {
@@ -88,12 +88,10 @@ function mcpServerCount(plugin: LoadedPlugin): number {
 }
 
 /**
- * The loader's projection for one workspace. TNT's `services/webuiPlugins`
- * reads enablement from `process.cwd()`, which is right for a CLI process that
- * lives in its workspace but not for a host serving several. Building the
- * snapshot from `src/plugins` here keeps the enablement rooted in the
- * workspace handed to the RPC and keeps `webuiZcode` independent of
- * `services` (which already imports this host).
+ * The loader's projection for one workspace. Plugin enablement is user-global,
+ * so every workspace sees the same allowed set; the snapshot still lists the
+ * plugins and their contributions for the workspace handed to the RPC, keeping
+ * `webuiZcode` independent of `services` (which already imports this host).
  */
 export function snapshotPlugins(workspacePath: string): PluginsSnapshot {
   const installed = discoverInstalledPlugins(getPluginSearchRoots());
@@ -155,7 +153,7 @@ export function snapshotPlugins(workspacePath: string): PluginsSnapshot {
       .map((plugin) => plugin.name),
     unknownEnabledPlugins: enablement.unknown,
     marketplaces: Object.keys(loadKnownMarketplaces()).sort(),
-    settingsPath: getProjectSettingsPath(workspacePath),
+    settingsPath: getUserSettingsPath(),
     pluginsDir: getPluginsDirectory(),
   };
 }
@@ -185,11 +183,7 @@ export function persistPluginEnabled(
   const next = enabled
     ? [...new Set([...current, target.name])]
     : current.filter((entry) => entry !== target.name && entry !== target.id);
-  writeSettingsValue(
-    getProjectSettingsPath(workspacePath),
-    ENABLED_PLUGINS_KEY,
-    next,
-  );
+  writeSettingsValue(getUserSettingsPath(), ENABLED_PLUGINS_KEY, next);
   invalidatePluginCache();
   return snapshotPlugins(workspacePath);
 }

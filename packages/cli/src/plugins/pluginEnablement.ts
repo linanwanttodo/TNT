@@ -1,4 +1,7 @@
-import { readSettingsValues } from "../config/settingsFiles.js";
+import {
+  getUserSettingsPath,
+  readSettingsFile,
+} from "../config/settingsFiles.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -10,6 +13,10 @@ import { logger } from "../utils/logger.js";
  * what the plugin declares. No list at all means every installed plugin loads -
  * the behaviour configurations written before this key expect - so the key is
  * only a restriction once someone writes it.
+ *
+ * Enablement is a user-global decision: it is read and written in the user
+ * settings file only. A project's settings never decide which plugins load, so
+ * an untrusted checkout cannot enable or disable the user's plugins.
  */
 export const ENABLED_PLUGINS_KEY = "enabledPlugins";
 
@@ -57,44 +64,39 @@ export function resolvePluginEnablement(
 }
 
 /**
- * The enabled plugin ids the settings files name. Accepts the legacy array and
- * Claude Code's object map (`{"name@marketplace": true}`); a later file wins.
- * An object map is treated the same way the array is: only explicit `true`
- * entries enable, so an entry set to `false` (or absent) stays idle.
+ * The enabled ids a settings value names. Accepts the legacy array and Claude
+ * Code's object map (`{"name@marketplace": true}`). An object map is treated
+ * the same way the array is: only explicit `true` entries enable, so an entry
+ * set to `false` (or absent) stays idle. Anything else is not a list.
  */
-function readEnabledPluginIds(
-  cwd: string,
-  homeDir?: string,
-): string[] | undefined {
-  const values = readSettingsValues(ENABLED_PLUGINS_KEY, cwd, homeDir);
-  if (values.length === 0) return undefined;
-
-  let ids: string[] | undefined;
-  for (const value of values) {
-    if (Array.isArray(value)) {
-      ids = value
-        .filter((entry): entry is string => typeof entry === "string")
-        .map((entry) => entry.trim())
-        .filter((entry) => entry !== "");
-    } else if (value && typeof value === "object") {
-      ids = Object.entries(value as Record<string, unknown>)
-        .filter(([, on]) => on === true)
-        .map(([id]) => id.trim())
-        .filter((id) => id !== "");
-    }
+function parseEnabledIds(value: unknown): string[] | undefined {
+  if (Array.isArray(value)) {
+    return value
+      .filter((entry): entry is string => typeof entry === "string")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== "");
   }
-  return ids;
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>)
+      .filter(([, on]) => on === true)
+      .map(([id]) => id.trim())
+      .filter((id) => id !== "");
+  }
+  return undefined;
 }
 
 /**
- * What the settings files say. Read per call rather than cached: a user editing
+ * What the user settings say. Read per call rather than cached: a user editing
  * the list mid-session expects the next reload to see it.
  */
 export function configuredEnabledPlugins(
-  cwd: string = process.cwd(),
+  _cwd: string = process.cwd(),
   homeDir?: string,
 ): string[] | undefined {
-  const configured = readEnabledPluginIds(cwd, homeDir);
+  const settings = readSettingsFile(getUserSettingsPath(homeDir));
+  if (!settings || !(ENABLED_PLUGINS_KEY in settings)) return undefined;
+
+  const configured = parseEnabledIds(settings[ENABLED_PLUGINS_KEY]);
   if (configured !== undefined) {
     logger.debug("Plugins restricted by settings", {
       enabledPlugins: configured,
