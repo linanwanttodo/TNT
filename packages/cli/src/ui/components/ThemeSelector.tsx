@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 
 import { Box, Text, useInput, useStdout } from "ink";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import {
   getProjectSettingsPath,
@@ -95,6 +95,14 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
   onSelect,
 }) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
+  // A keystroke can arrive before React re-renders after the previous one, so
+  // the handler reads this ref: Enter must commit the row the last arrow key
+  // selected, not the row the closure was rendered with.
+  const selectedIndexRef = useRef(0);
+  const selectIndex = (next: number): void => {
+    selectedIndexRef.current = next;
+    setSelectedIndex(next);
+  };
   const currentTheme = useTheme();
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [syntaxEnabled, setSyntaxEnabled] = useState(true);
@@ -153,7 +161,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
       writeSettingsValue(getProjectSettingsPath(), "theme", "custom");
       onSelect("custom" as ThemeName);
     } catch {
-      onSelect(selectedOption?.themeName ?? "dark");
+      onSelect(THEME_OPTIONS[selectedIndexRef.current]?.themeName ?? "dark");
     }
   };
 
@@ -164,7 +172,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
     }
 
     if (key.return) {
-      const option = THEME_OPTIONS[selectedIndex];
+      const option = THEME_OPTIONS[selectedIndexRef.current];
       if (!option) return;
       if (option.id === "__custom__") {
         commitCustom();
@@ -180,14 +188,14 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
     }
 
     if (key.upArrow) {
-      const next =
-        selectedIndex === 0 ? THEME_OPTIONS.length - 1 : selectedIndex - 1;
-      setSelectedIndex(next);
+      const current = selectedIndexRef.current;
+      const next = current === 0 ? THEME_OPTIONS.length - 1 : current - 1;
+      selectIndex(next);
       preview(next);
     } else if (key.downArrow) {
-      const next =
-        selectedIndex === THEME_OPTIONS.length - 1 ? 0 : selectedIndex + 1;
-      setSelectedIndex(next);
+      const current = selectedIndexRef.current;
+      const next = current === THEME_OPTIONS.length - 1 ? 0 : current + 1;
+      selectIndex(next);
       preview(next);
     }
   });
