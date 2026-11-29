@@ -57,6 +57,7 @@ describe("webui plugin registry", () => {
       agent?: boolean;
       skill?: boolean;
       mcp?: boolean;
+      defaultEnabled?: boolean;
     } = {},
   ): string {
     const pluginRoot = path.join(
@@ -75,6 +76,9 @@ describe("webui plugin registry", () => {
         name,
         version: "1.0.0",
         description: `${name} plugin`,
+        ...(options.defaultEnabled === undefined
+          ? {}
+          : { defaultEnabled: options.defaultEnabled }),
         ...(options.mcp
           ? { mcpServers: { docs: { command: "node", args: ["server.js"] } } }
           : {}),
@@ -162,6 +166,22 @@ describe("webui plugin registry", () => {
       fs.readFileSync(getUserSettingsPath(), "utf8"),
     ) as { enabledPlugins: string[] };
     expect(settings.enabledPlugins).toEqual(["beta"]);
+  });
+
+  it("does not switch on a default-disabled plugin when materializing the list", () => {
+    installPlugin("acme", "alpha");
+    installPlugin("acme", "shadow", { defaultEnabled: false });
+
+    const snapshot = listInstalledPlugins(projectDir);
+    expect(
+      snapshot.plugins.find((plugin) => plugin.name === "shadow")?.enabled,
+    ).toBe(false);
+
+    setPluginEnabled("alpha", false, projectDir);
+    const settings = JSON.parse(
+      fs.readFileSync(getUserSettingsPath(), "utf8"),
+    ) as { enabledPlugins: string[] };
+    expect(settings.enabledPlugins).toEqual([]);
   });
 
   it("enables a disabled plugin and keeps unknown names intact", () => {

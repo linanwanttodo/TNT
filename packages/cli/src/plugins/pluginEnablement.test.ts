@@ -61,6 +61,52 @@ describe("plugin enablement", () => {
     });
   });
 
+  it("leaves a plugin idle by default when its manifest disables it", () => {
+    expect(
+      resolvePluginEnablement(
+        [
+          { name: "on", defaultEnabled: true },
+          { name: "off", defaultEnabled: false },
+          { name: "unset" },
+        ],
+        undefined,
+      ),
+    ).toEqual({
+      enabled: ["on", "unset"],
+      disabled: ["off"],
+      unknown: [],
+    });
+  });
+
+  it("lets an explicit list entry enable a plugin disabled by default", () => {
+    expect(
+      resolvePluginEnablement(
+        [
+          { name: "off", defaultEnabled: false },
+          { name: "also-off", defaultEnabled: false },
+        ],
+        ["off"],
+      ),
+    ).toEqual({
+      enabled: ["off"],
+      disabled: ["also-off"],
+      unknown: [],
+    });
+  });
+
+  it("matches a scoped entry against a plugin disabled by default", () => {
+    expect(
+      resolvePluginEnablement(
+        [{ name: "alpha", defaultEnabled: false }],
+        ["alpha@market"],
+      ),
+    ).toEqual({
+      enabled: ["alpha"],
+      disabled: [],
+      unknown: [],
+    });
+  });
+
   it("enables only what the list names, and calls the rest installed-but-idle", () => {
     expect(resolvePluginEnablement(["a", "b", "c"], ["c", "a"])).toEqual({
       // Discovery order, so the loaded set does not depend on how the list
