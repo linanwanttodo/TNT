@@ -224,6 +224,15 @@ async function resolveAutoModeDecision(
   return { kind: "prompt", reason: t("auto.unavailable") };
 }
 
+/**
+ * A hook's rewritten input is applied only when it is a plain object: an array
+ * or a primitive cannot describe tool arguments, so it is ignored rather than
+ * spread into a call.
+ */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 // Helper function to check if tool permission is needed
 export async function checkToolPermissionApproval(
   permissions: ToolPermissions,
@@ -247,6 +256,8 @@ export async function checkToolPermissionApproval(
   approved: boolean;
   denialReason?: "user" | "policy";
   message?: string;
+  /** A hook's rewritten input, already judged by the rules layer. */
+  updatedArguments?: unknown;
 }> {
   const hookAskReason = options?.hookAskReason;
   const hookAllowSkipPrompt = options?.hookAllowSkipPrompt === true;
@@ -295,6 +306,27 @@ export async function checkToolPermissionApproval(
     );
     const decision = hookResult.permissionRequestDecision;
     if (decision?.behavior === "allow") {
+      // A rewrite is not a bypass: the rules layer judges the input that will
+      // actually execute, so a hook cannot smuggle a refused call past a deny
+      // or an exclude by allowing the call it replaced. An "ask" verdict needs
+      // no second prompt: the hook's allow is the answer to the ask.
+      if (isPlainObject(decision.updatedInput)) {
+        const rewrittenCheck = checkToolPermission(
+          { ...toolCall, arguments: decision.updatedInput },
+          permissions,
+        );
+        if (rewrittenCheck.permission === "exclude") {
+          return {
+            approved: false,
+            denialReason: "policy",
+            message: rewrittenCheck.reason,
+          };
+        }
+        return {
+          approved: true,
+          updatedArguments: decision.updatedInput,
+        };
+      }
       return { approved: true };
     }
     if (decision?.behavior === "deny") {
