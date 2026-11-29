@@ -33,6 +33,15 @@ beforeEach(() => {
   process.env.TNT_PLUGINS_DIR = pluginsDir;
 });
 
+function removeTempTree(target: string): void {
+  try {
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 10 });
+  } catch {
+    // Windows can keep the fake server's directory locked past the retry
+    // window; a leftover temp directory must not fail the test.
+  }
+}
+
 afterEach(async () => {
   await getLspManager().dispose();
   if (previousOverride === undefined) {
@@ -40,10 +49,8 @@ afterEach(async () => {
   } else {
     process.env.TNT_PLUGINS_DIR = previousOverride;
   }
-  // Windows can still hold the fake server's files open for a moment after
-  // dispose; rmSync retries EPERM when asked.
-  fs.rmSync(pluginsDir, { recursive: true, force: true, maxRetries: 5 });
-  fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5 });
+  removeTempTree(pluginsDir);
+  removeTempTree(workDir);
 });
 
 describe("the find symbol tool", () => {
