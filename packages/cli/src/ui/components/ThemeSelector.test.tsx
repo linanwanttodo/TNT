@@ -2,9 +2,10 @@ import { render } from "ink-testing-library";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { pressUntilMet, tick } from "../../../test-utils/renderPress.js";
+import { pressUntilMet, until } from "../../../test-utils/renderPress.js";
 import { writeSettingsValue } from "../../config/settingsFiles.js";
 import { setLocale } from "../../i18n/index.js";
+import { symbols } from "../symbols.js";
 import { getTheme } from "../theme/tokens.js";
 
 import {
@@ -76,10 +77,18 @@ describe("ThemeSelector", () => {
     // lane and read as a selector that does not navigate.
     await pressUntilMet(tree, "\u001b[B", () => previews.includes("dark"));
     await pressUntilMet(tree, "\u001b[B", () => previews.includes("light"));
-    // The preview fires from the navigation callback; the index Enter reads is
-    // committed a frame later. Delivery is the helper's business, this settle is
-    // the component's.
-    await tick(50);
+    // The preview fires from the navigation callback, before React commits the
+    // index the Enter handler reads. Wait for the frame to mark Light, not for
+    // a fixed sleep: under load the commit can outlast any pause chosen here.
+    const lightSelected = (): boolean =>
+      (tree.lastFrame() ?? "")
+        .split("\n")
+        .some(
+          (line) =>
+            line.includes(symbols().selected) && line.includes("Light mode"),
+        );
+    await until(lightSelected);
+    expect(lightSelected()).toBe(true);
     await pressUntilMet(tree, "\r", () => selections.length > 0);
     tree.unmount();
 

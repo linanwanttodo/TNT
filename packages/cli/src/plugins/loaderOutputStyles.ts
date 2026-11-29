@@ -8,6 +8,7 @@ import { logger } from "../utils/logger.js";
 import {
   expandListField,
   readJson,
+  resolveContainedPluginPath,
   resolvePluginPath,
   substituteVariablesDeep,
 } from "./loaderContributions.js";
@@ -36,9 +37,9 @@ export interface PluginLspServer {
 }
 
 /**
- * Output style files. A plugin may ship a default output-styles directory and
- * any number of extra files or directories declared in its manifest; both are
- * read, matching Claude Code.
+ * Output style files. A plugin may declare files or directories in its
+ * manifest; declaring `outputStyles` replaces the default `output-styles/`
+ * scan, and only an absent field falls back to it.
  */
 const DEFAULT_OUTPUT_STYLE_DIR = "output-styles";
 const MAX_OUTPUT_STYLE_DEPTH = 4;
@@ -128,11 +129,18 @@ export function loadPluginOutputStyles(
   const seen = new Set<string>();
 
   for (const plugin of plugins) {
-    const declared = expandListField(plugin.manifest.outputStyles);
-    const entries = [DEFAULT_OUTPUT_STYLE_DIR, ...declared];
+    const declared = plugin.manifest.outputStyles;
+    // Claude Code's `outputStyles` replaces the default directory scan; only an
+    // absent field falls back to `output-styles/`, and an explicit empty list
+    // suppresses it.
+    const entries =
+      declared === undefined
+        ? [DEFAULT_OUTPUT_STYLE_DIR]
+        : expandListField(declared);
 
     for (const entry of entries) {
-      const target = resolvePluginPath(plugin, entry);
+      const target = resolveContainedPluginPath(plugin, entry);
+      if (!target) continue;
 
       for (const filePath of resolveMarkdownTargets(target)) {
         const style = loadOutputStyleFile(filePath, plugin);

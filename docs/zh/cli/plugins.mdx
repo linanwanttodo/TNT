@@ -20,6 +20,12 @@ description: "安装 Claude Code 兼容插件，并查看它们贡献了什么�
 `~/.claude/plugins/cache/` 会作为迁移来源读取，因此已经安装在别处的插件无需复制
 就能被发现。可以通过插件缓存目录环境变量把整个目录移到别处。
 
+## 来源
+
+marketplace 条目可以指向 git 仓库、GitHub 仓库、URL、本地目录或 npm 包。npm 包
+使用 `npm pack --ignore-scripts` 安装，因此包的安装脚本不会运行：请发布构建好的
+产物，不要依赖 `prepare` 步骤。
+
 ## 清单
 
 插件是一个带 `plugin.json` 的目录：

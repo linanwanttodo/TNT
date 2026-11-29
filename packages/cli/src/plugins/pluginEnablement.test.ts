@@ -4,6 +4,8 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { getUserSettingsPath } from "../config/settingsFiles.js";
+
 import {
   ENABLED_PLUGINS_KEY,
   configuredEnabledPlugins,
@@ -15,7 +17,13 @@ let project = "";
 let previousHome: string | undefined;
 let previousGlobalDir: string | undefined;
 
-function writeSettings(relativeToProject: string, value: unknown): void {
+function writeUserSettings(value: unknown): void {
+  const file = getUserSettingsPath(home);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(value));
+}
+
+function writeProjectSettings(relativeToProject: string, value: unknown): void {
   const file = path.join(project, relativeToProject);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(value));
@@ -53,6 +61,52 @@ describe("plugin enablement", () => {
     });
   });
 
+  it("leaves a plugin idle by default when its manifest disables it", () => {
+    expect(
+      resolvePluginEnablement(
+        [
+          { name: "on", defaultEnabled: true },
+          { name: "off", defaultEnabled: false },
+          { name: "unset" },
+        ],
+        undefined,
+      ),
+    ).toEqual({
+      enabled: ["on", "unset"],
+      disabled: ["off"],
+      unknown: [],
+    });
+  });
+
+  it("lets an explicit list entry enable a plugin disabled by default", () => {
+    expect(
+      resolvePluginEnablement(
+        [
+          { name: "off", defaultEnabled: false },
+          { name: "also-off", defaultEnabled: false },
+        ],
+        ["off"],
+      ),
+    ).toEqual({
+      enabled: ["off"],
+      disabled: ["also-off"],
+      unknown: [],
+    });
+  });
+
+  it("matches a scoped entry against a plugin disabled by default", () => {
+    expect(
+      resolvePluginEnablement(
+        [{ name: "alpha", defaultEnabled: false }],
+        ["alpha@market"],
+      ),
+    ).toEqual({
+      enabled: ["alpha"],
+      disabled: [],
+      unknown: [],
+    });
+  });
+
   it("enables only what the list names, and calls the rest installed-but-idle", () => {
     expect(resolvePluginEnablement(["a", "b", "c"], ["c", "a"])).toEqual({
       // Discovery order, so the loaded set does not depend on how the list
@@ -79,25 +133,51 @@ describe("plugin enablement", () => {
     });
   });
 
-  it("reads the list from the settings files, later file winning", () => {
-    writeSettings(".tnt/settings.json", { [ENABLED_PLUGINS_KEY]: ["early"] });
-    writeSettings(".tnt/settings.local.json", {
-      [ENABLED_PLUGINS_KEY]: ["late", " other "],
-    });
+  it("reads the list from the user settings", () => {
+    writeUserSettings({ [ENABLED_PLUGINS_KEY]: ["late", " other "] });
 
     expect(configuredEnabledPlugins(project, home)).toEqual(["late", "other"]);
   });
 
-  it("treats a missing or malformed value as no list at all", () => {
-    writeSettings(".tnt/settings.json", { somethingElse: true });
-    expect(configuredEnabledPlugins(project, home)).toBeUndefined();
+  it("reads a Claude Code object map, enabling only the true entries", () => {
+    writeUserSettings({
+      [ENABLED_PLUGINS_KEY]: {
+        "alpha@market": true,
+        "beta@market": false,
+      },
+    });
 
-    writeSettings(".tnt/settings.json", {
-      [ENABLED_PLUGINS_KEY]: "not-a-list",
+    expect(configuredEnabledPlugins(project, home)).toEqual(["alpha@market"]);
+  });
+
+  it("matches a scoped settings key against the bare installed name", () => {
+    expect(
+      resolvePluginEnablement(["alpha", "beta"], ["alpha@market"]),
+    ).toEqual({
+      enabled: ["alpha"],
+      disabled: ["beta"],
+      unknown: [],
+    });
+  });
+
+  it("ignores project settings; enablement is user-global", () => {
+    writeProjectSettings(".tnt/settings.json", {
+      [ENABLED_PLUGINS_KEY]: ["evil"],
     });
     expect(configuredEnabledPlugins(project, home)).toBeUndefined();
 
-    writeSettings(".tnt/settings.json", { [ENABLED_PLUGINS_KEY]: [] });
+    writeUserSettings({ [ENABLED_PLUGINS_KEY]: ["alpha"] });
+    expect(configuredEnabledPlugins(project, home)).toEqual(["alpha"]);
+  });
+
+  it("treats a missing or malformed value as no list at all", () => {
+    writeUserSettings({ somethingElse: true });
+    expect(configuredEnabledPlugins(project, home)).toBeUndefined();
+
+    writeUserSettings({ [ENABLED_PLUGINS_KEY]: "not-a-list" });
+    expect(configuredEnabledPlugins(project, home)).toBeUndefined();
+
+    writeUserSettings({ [ENABLED_PLUGINS_KEY]: [] });
     expect(configuredEnabledPlugins(project, home)).toEqual([]);
   });
 });

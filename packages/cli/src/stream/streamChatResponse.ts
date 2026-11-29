@@ -1,7 +1,6 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
-import * as dotenv from "dotenv";
 
 import { withUserBrief } from "../agent/userBrief.js";
 import { getUserBriefEnabled } from "../agent/userBriefSettings.js";
@@ -9,6 +8,8 @@ import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import { type RequestHeader } from "../cache/requestHeader.js";
 import { noteMeasuredRequest } from "../compaction/measuredContext.js";
 import { noteRequestSent } from "../compaction/microCompact.js";
+// Side effect: loads the project .env with telemetry keys filtered out.
+import "../config/env.js";
 import { t } from "../i18n/index.js";
 import { OVERFLOW_RECOVERIES } from "../loop/terminalStop.js";
 import {
@@ -108,8 +109,6 @@ function persistUserBriefToSession(): void {
 
 // Re-exported because the per-request seam is tested through this module.
 export { processStreamingResponse };
-
-dotenv.config();
 
 export async function streamChatResponse(
   chatHistory: ChatHistoryItem[],

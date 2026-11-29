@@ -256,7 +256,7 @@ describe("loadAllPlugins", () => {
     expect(result.plugins.find((p) => p.name === "broken")).toBeUndefined();
   });
 
-  it("loads output styles from the default directory and the manifest", () => {
+  it("loads manifest output styles and replaces the default scan", () => {
     const root = installPlugin("acme", "stylepack", "1.0.0");
 
     writeJson(path.join(root, ".claude-plugin", "plugin.json"), {
@@ -265,6 +265,8 @@ describe("loadAllPlugins", () => {
       outputStyles: "./styles/extra.md",
     });
 
+    // Declaring outputStyles replaces the default directory scan, so this
+    // default-directory style must not load.
     writeFile(
       path.join(root, "output-styles", "terse.md"),
       "---\nname: terse\ndescription: Short answers\nforce-for-plugin: true\n---\n\nAnswer in one line.\n",
@@ -278,15 +280,7 @@ describe("loadAllPlugins", () => {
       (style) => style.plugin === "stylepack",
     );
 
-    expect(styles.map((style) => style.name).sort()).toEqual([
-      "stylepack:extra",
-      "stylepack:terse",
-    ]);
-
-    const terse = styles.find((style) => style.name === "stylepack:terse");
-    expect(terse?.description).toBe("Short answers");
-    expect(terse?.prompt).toBe("Answer in one line.");
-    expect(terse?.forceForPlugin).toBe(true);
+    expect(styles.map((style) => style.name)).toEqual(["stylepack:extra"]);
 
     const extra = styles.find((style) => style.name === "stylepack:extra");
     expect(extra?.description).toBe("Output style from stylepack");

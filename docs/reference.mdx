@@ -168,6 +168,9 @@ models:
 
 ### `context`
 
+_Not read by the CLI._ MCP servers load from `mcp.json` or the `mcpServers`
+section below.
+
 The `context` section defines context providers, which supply additional information or context to the language models. Each context provider can be configured with specific parameters.
 
 **Properties:**
@@ -250,6 +253,8 @@ See [Rules and prompts](/cli/configuration#rules-and-prompts) for the prompt ove
 
 ### `docs`
 
+_Not read by the CLI._
+
 List of documentation sites to index.
 
 **Properties:**
@@ -271,6 +276,9 @@ docs:
 ---
 
 ### `mcpServers`
+
+_Deprecated for the CLI._ Servers declared here still load with a startup
+warning; `mcp.json` takes precedence when both name the same server.
 
 The [Model Context Protocol](https://modelcontextprotocol.io/introduction) is a standard proposed by Anthropic to unify prompts, context, and tool use. TNT supports any MCP server with the MCP context provider.
 
@@ -301,6 +309,10 @@ mcpServers:
 ```
 
 ### `data`
+
+_Inert for the CLI._ The CLI does not send development data through this
+section; its own metrics are configured through OpenTelemetry environment
+variables.
 
 Destinations to which development data will be sent.
 

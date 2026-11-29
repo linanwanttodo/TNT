@@ -22,9 +22,24 @@ import { writeFileTool } from "./writeFile.js";
 let root: string;
 let worktree: string;
 
+/** The canonical path the OS reports: /private/var on macOS, no 8.3 name on Windows. */
+function canonical(target: string): string {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    return path.resolve(target);
+  }
+}
+
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-main-"));
-  worktree = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-child-"));
+  // macOS reports /var where the real path is /private/var, and Windows
+  // mkdtemp hands back an 8.3 short name; the scope compares real paths.
+  root = canonical(
+    fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-main-")),
+  );
+  worktree = canonical(
+    fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-child-")),
+  );
   fs.writeFileSync(path.join(root, "main-only.txt"), "main secret\n");
   fs.writeFileSync(path.join(worktree, "child-only.txt"), "child needle\n");
   fs.writeFileSync(path.join(root, "main.js"), "mainOnly()\n");
@@ -39,8 +54,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
-  fs.rmSync(worktree, { recursive: true, force: true });
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(worktree, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe("tools in an isolated workspace", () => {
@@ -82,9 +97,13 @@ describe("tools in an isolated workspace", () => {
       expect(graph).not.toContain("main-b.ts");
 
       const pwd = await runTerminalCommandTool.run({ command: "pwd" });
-      expect((typeof pwd === "string" ? pwd : pwd.content).trim()).toBe(
-        worktree,
-      );
+      // PowerShell renders `pwd` as a table; the path is the last row.
+      const pwdPath = (typeof pwd === "string" ? pwd : pwd.content)
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && line !== "Path" && !/^-+$/.test(line))
+        .pop();
+      expect(pwdPath && canonical(pwdPath)).toBe(worktree);
 
       await writeFileTool.run({ filepath: "new.txt", content: "child write" });
       expect(fs.readFileSync(path.join(worktree, "new.txt"), "utf8")).toBe(

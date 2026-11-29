@@ -13,8 +13,6 @@ the bundled `sqlite3` binding is native.
 `gh secret list --repo linanwanttodo/TNT` returns nothing today. Every path that
 wants a credential is therefore inert rather than failing:
 
-- `Release @tnt/*` runs a preflight and skips when the semantic-release tokens
-  are absent, instead of turning every package commit red.
 - `CLI PR Checks > smoke-api` runs on same-repo PRs and on pushes to `main` when
   `ANTHROPIC_API_KEY` exists; a `smoke-key` gate job reports the absence and the
   aggregate job lists the resulting skip under `allowed-skips`. The smoke suites

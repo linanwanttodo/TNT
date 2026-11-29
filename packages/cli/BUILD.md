@@ -88,7 +88,8 @@ CI configuration, where ignoring it would look like a lost configuration rather 
 
 Logging level is `TNT_LOG_LEVEL`, falling back to `TNT_LOG_LEVEL`; a value the logger does not
 recognize is ignored rather than raised. Telemetry stays off unless asked for: `TNT_METRICS_ENABLED=1`
-(or `TNT_ENABLE_TELEMETRY=1` with an OTEL endpoint) turns it on, and `=0` turns it off.
+(or `TNT_ENABLE_TELEMETRY=1` with an OTEL endpoint) turns it on, and `=0` turns it off. These
+variables must be exported in the real environment; a project `.env` cannot enable telemetry.
 
 The complete set of variable names the CLI reads is not maintained by hand - `src/branding.test.ts`
 scans the sources and fails if a `TNT_` or `CONTINUE_` name is read without being listed there.

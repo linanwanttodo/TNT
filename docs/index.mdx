@@ -46,13 +46,31 @@ before high risk operations, `plan` mode is read only, `auto` mode lets a
 classifier decide the calls that would otherwise ask.
 See [Modes](/cli/modes).
 
+## Network access
+
+TNT is local-first: no account, subscription or cloud surface, and all product
+state is local. Some calls still leave the machine by design:
+
+- model requests go to the provider you configure,
+- plugin and marketplace installs fetch from the source you name,
+- an update check asks GitHub Releases for the latest version; auto-install is
+  off by default and can be enabled from the `/update` screen, but the version
+  check itself always runs. When it installs, the updater downloads the
+  installer from that release tag (immutable), not from `main`, and the release
+  tarball is checked against the `.sha256` published with it,
+- the `webSearch` and web `fetch` tools contact the URLs they are given.
+
+Telemetry is off unless the real environment enables it with
+`TNT_METRICS_ENABLED=1` (or `TNT_ENABLE_TELEMETRY=1`) and an OTLP endpoint; a
+project `.env` cannot turn it on.
+
 ## Where things live
 
 | Path | Contents |
 | --- | --- |
 | `~/.tnt/config.yaml` | models, MCP servers, rules |
-| `~/.tnt/permissions.yaml` | permission policies |
-| `~/.tnt/settings.json` | hooks and other settings |
+| `~/.tnt/permissions.yaml` | legacy permission policies (read-only; see [Configuration](/cli/configuration)) |
+| `~/.tnt/settings.json` | permissions, hooks and other settings |
 | `~/.tnt/skills/` | markdown skills |
 | `~/.tnt/plugins/` | installed plugins |
 | `~/.tnt/sessions/` | saved transcripts and session metadata |

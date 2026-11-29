@@ -1,5 +1,6 @@
 {
   "name": "@tnt/sdk-generator",
+  "private": true,
   "version": "0.0.1",
   "description": "SDK Generator for TNT",
   "type": "module",

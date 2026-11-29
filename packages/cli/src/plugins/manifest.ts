@@ -42,6 +42,11 @@ export interface PluginManifest {
     | Record<string, unknown>
     | Array<string | Record<string, unknown>>;
   settings?: Record<string, unknown>;
+  /**
+   * Claude Code uses this to decide whether an installed plugin loads without
+   * an explicit settings entry. Absent means true.
+   */
+  defaultEnabled?: boolean;
 }
 
 export interface LoadedPlugin {
