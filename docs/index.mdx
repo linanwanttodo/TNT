@@ -53,8 +53,9 @@ state is local. Some calls still leave the machine by design:
 
 - model requests go to the provider you configure,
 - plugin and marketplace installs fetch from the source you name,
-- an update check asks GitHub Releases for the latest version; auto-install can
-  be turned off from the `/update` screen, but the check itself always runs,
+- an update check asks GitHub Releases for the latest version; auto-install is
+  off by default and can be enabled from the `/update` screen, but the version
+  check itself always runs,
 - the `webSearch` and web `fetch` tools contact the URLs they are given.
 
 Telemetry is off unless the real environment enables it with
