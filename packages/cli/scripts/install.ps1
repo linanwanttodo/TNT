@@ -5,10 +5,11 @@
 .DESCRIPTION
     Installs Node.js (if needed) and the TNT CLI globally
 .EXAMPLE
-    irm https://raw.githubusercontent.com/linanwanttodo/TNT/main/packages/cli/scripts/install.ps1 | iex
+    irm https://github.com/linanwanttodo/TNT/releases/latest/download/install.ps1 | iex
 .NOTES
     Supports Windows 10/11, Windows Server 2016+
     Requires internet connectivity
+    The installer scripts also live in the repo at packages/cli/scripts/.
 #>
 
 [CmdletBinding()]
@@ -49,7 +50,8 @@ function Invoke-SafeWebRequest {
     param(
         [Parameter(Mandatory)]
         [string]$Uri,
-        [string]$OutFile
+        [string]$OutFile,
+        [switch]$Quiet
     )
 
     $webClient = New-Object System.Net.WebClient
@@ -60,7 +62,9 @@ function Invoke-SafeWebRequest {
             return $webClient.DownloadString($Uri)
         }
     } catch [System.Net.WebException] {
-        Write-Err "Failed to download from $Uri`: $($_.Exception.Message)"
+        if (-not $Quiet) {
+            Write-Err "Failed to download from $Uri`: $($_.Exception.Message)"
+        }
         throw
     } finally {
         $webClient.Dispose()
@@ -310,6 +314,33 @@ function Install-Cli {
         # failure clearly instead of leaving a half-extracted install.
         Write-Err "No Windows x64 asset in v$version ($asset)."
         throw
+    }
+
+    # Release assets carry a sibling "<asset>.sha256". It may be absent on
+    # older releases, which is not fatal; when present, a mismatch is.
+    $checksumUrl = "$url.sha256"
+    $checksumFile = Join-Path $env:TEMP "$asset.sha256"
+    $checksumPublished = $true
+    try {
+        Invoke-SafeWebRequest -Uri $checksumUrl -OutFile $checksumFile -Quiet
+    } catch {
+        $checksumPublished = $false
+        Remove-Item -Path $checksumFile -Force -ErrorAction Ignore
+        Write-Warn "No checksum published for $asset; skipping verification."
+    }
+    if ($checksumPublished -and (Test-Path $checksumFile)) {
+        $checksumText = Get-Content $checksumFile -Raw
+        Remove-Item -Path $checksumFile -Force -ErrorAction Ignore
+        $expected = if ($checksumText) { $checksumText.Trim().Split()[0] } else { "" }
+        if (-not $expected) {
+            Write-Warn "Published checksum is empty; skipping verification."
+        } else {
+            $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+            if ($actual -ne $expected) {
+                throw "Checksum mismatch for $asset."
+            }
+            Write-Success "Checksum verified."
+        }
     }
 
     if (Test-Path $script:InstallDir) {

@@ -79,7 +79,31 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           tag="v$VERSION"
+          asset="packages/cli/tnt-cli-v$VERSION-$PLATFORM.tar.gz"
+          if command -v sha256sum >/dev/null 2>&1; then
+            hash="$(sha256sum "$asset" | cut -d' ' -f1)"
+          elif command -v shasum >/dev/null 2>&1; then
+            hash="$(shasum -a 256 "$asset" | cut -d' ' -f1)"
+          elif command -v openssl >/dev/null 2>&1; then
+            hash="$(openssl dgst -sha256 "$asset" | sed 's/.*= //')"
+          elif command -v certutil >/dev/null 2>&1; then
+            # Git Bash on the Windows runner has no sha256sum; certutil does.
+            hash="$(certutil -hashfile "$asset" SHA256 | sed -n '2p' | tr -d ' \r')"
+          fi
+          [ -n "$hash" ] || { echo "No SHA-256 tool available" >&2; exit 1; }
+          printf '%s  %s\n' "$hash" "$(basename "$asset")" > "$asset.sha256"
+
+          # Matrix jobs start together, so two of them can pass the view and
+          # race on create; the loser succeeds once the release exists.
           gh release view "$tag" >/dev/null 2>&1 || \
-            gh release create "$tag" --title "TNT CLI $tag" --generate-notes
-          gh release upload "$tag" \
-            "packages/cli/tnt-cli-v$VERSION-$PLATFORM.tar.gz" --clobber
+            gh release create "$tag" --title "TNT CLI $tag" --generate-notes || \
+            gh release view "$tag" >/dev/null
+          gh release upload "$tag" "$asset" "$asset.sha256" --clobber
+
+          # Every release must carry the installer that clients fetch from
+          # its tag; one job uploads them so there is no concurrent clobber.
+          if [ "$PLATFORM" = "linux-x64" ]; then
+            gh release upload "$tag" \
+              packages/cli/scripts/install.sh \
+              packages/cli/scripts/install.ps1 --clobber
+          fi
