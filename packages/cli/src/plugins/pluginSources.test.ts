@@ -121,7 +121,8 @@ describe("object-shaped plugin sources", () => {
     );
 
     expect(calls[0][0]).toBe("npm");
-    expect(calls[0].slice(1, 3)).toEqual(["pack", "acme-plugin"]);
+    expect(calls[0]).toContain("acme-plugin");
+    expect(calls[0]).toContain("--ignore-scripts");
   });
 
   it("honours the ref on a github source", async () => {

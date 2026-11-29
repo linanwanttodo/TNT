@@ -6,6 +6,7 @@ import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getUserSettingsPath } from "../config/settingsFiles.js";
 import { setLocale } from "../i18n/index.js";
 import { invalidatePluginCache } from "../plugins/loader.js";
 
@@ -45,12 +46,14 @@ describe("PluginsBrowser", () => {
     process.env.TNT_CLAUDE_PLUGINS_DIR = path.join(root, "claude-empty");
     fs.mkdirSync(process.env.TNT_CLAUDE_PLUGINS_DIR, { recursive: true });
     invalidatePluginCache();
+    fs.rmSync(getUserSettingsPath(), { force: true });
     setLocale("en");
     onCancel = vi.fn();
   });
 
   afterEach(() => {
     invalidatePluginCache();
+    fs.rmSync(getUserSettingsPath(), { force: true });
     if (previousPluginsDir === undefined) {
       delete process.env.TNT_PLUGINS_DIR;
     } else {
@@ -125,12 +128,9 @@ describe("PluginsBrowser", () => {
   }
 
   function writeEnabledPlugins(names: string[]): void {
-    const dir = path.join(projectDir, ".tnt");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "settings.json"),
-      JSON.stringify({ enabledPlugins: names }),
-    );
+    const file = getUserSettingsPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ enabledPlugins: names }));
   }
 
   it("renders the details view with metadata and declared components", async () => {

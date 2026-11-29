@@ -165,6 +165,8 @@ models:
 
 ### `context`
 
+_CLI 不会读取本节。_ MCP 服务器从 `mcp.json` 或下方的 `mcpServers` 段加载。
+
 `context` 定义上下文提供方，它们给语言模型补充信息或上下文。每个提供方可以带自己的参数。
 
 **属性：**
@@ -247,6 +249,8 @@ Rewrite all comments in the active file to talk like a pirate
 
 ### `docs`
 
+_CLI 不会读取本节。_
+
 要建立索引的文档站点列表。
 
 **属性：**
@@ -268,6 +272,9 @@ docs:
 ---
 
 ### `mcpServers`
+
+_对 CLI 已废弃。_ 在此声明的服务器仍会加载并给出启动警告；当两者同名时
+`mcp.json` 优先。
 
 [Model Context Protocol](https://modelcontextprotocol.io/introduction) 是统一提示词、上下文和工具使用的标准。TNT 通过 MCP 上下文提供方支持任何 MCP 服务器。
 
@@ -298,6 +305,9 @@ mcpServers:
 ```
 
 ### `data`
+
+_对 CLI 无效。_ CLI 不会通过本节发送开发数据；它自己的指标由 OpenTelemetry
+环境变量配置。
 
 开发数据要发送到的目的地。
 

@@ -9,8 +9,10 @@ import {
   CommandResult,
   MarketplaceDeps,
   MarketplaceFetchError,
+  githubUrls,
   parseNpmPackFilename,
   resolveMarketplaceSource,
+  resolveWithin,
 } from "./marketplaceSources.js";
 import { KnownMarketplace, MarketplaceSource } from "./marketplaceTypes.js";
 
@@ -19,6 +21,70 @@ vi.mock("core/util/safeTarball.js", () => ({
 }));
 
 const mockedExtract = vi.mocked(safeExtractTarball);
+
+describe("path and repo hardening", () => {
+  it("rejects a path that escapes the base", () => {
+    const base = path.resolve("base-root");
+    expect(() => resolveWithin(base, "../escape")).toThrow(/escapes/);
+    expect(() =>
+      resolveWithin(base, path.join(path.sep, "etc", "passwd")),
+    ).toThrow(/escapes/);
+  });
+
+  it("allows in-tree paths, including a leading dot-dot name", () => {
+    const base = path.resolve("base-root");
+    expect(resolveWithin(base, "a/../b")).toBe(path.join(base, "b"));
+    expect(resolveWithin(base, "..foo/x")).toBe(path.join(base, "..foo", "x"));
+  });
+
+  it("rejects a github repo that is not owner/name", () => {
+    expect(() => githubUrls("--upload-pack=x")).toThrow(/invalid github repo/);
+    expect(() => githubUrls("a/b/c")).toThrow(/invalid github repo/);
+    expect(githubUrls("acme/tools")).toContain(
+      "https://github.com/acme/tools.git",
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "rejects a symlink that points outside the base",
+    () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-within-"));
+      try {
+        const base = path.join(root, "base");
+        const outside = path.join(root, "outside");
+        fs.mkdirSync(base);
+        fs.mkdirSync(outside);
+        fs.symlinkSync(outside, path.join(base, "escape"), "dir");
+
+        expect(() => resolveWithin(base, "escape/manifest.json")).toThrow(
+          /escapes/,
+        );
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "allows a symlink that stays inside the base",
+    () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-within-"));
+      try {
+        const base = path.join(root, "base");
+        const inner = path.join(base, "inner");
+        fs.mkdirSync(base);
+        fs.mkdirSync(inner);
+        fs.symlinkSync(inner, path.join(base, "alias"), "dir");
+
+        expect(resolveWithin(base, "alias/manifest.json")).toBe(
+          path.join(base, "alias", "manifest.json"),
+        );
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+});
 
 let cacheDir: string;
 let previousOverride: string | undefined;
@@ -254,8 +320,9 @@ describe("git marketplace sources", () => {
       deps,
     );
 
-    expect(calls[0].args[0]).toBe("pull");
+    expect(calls[0].args[0]).toBe("fetch");
     expect(calls[0].args).toContain("stable");
+    expect(calls[1].args[0]).toBe("checkout");
     expect(resolved.reused).toBe(true);
   });
 
@@ -263,7 +330,7 @@ describe("git marketplace sources", () => {
     fs.mkdirSync(path.join(checkout("team"), ".git"), { recursive: true });
     const { deps, calls } = createFakeDeps({
       results: (call) =>
-        call.args[0] === "pull"
+        call.args[0] === "fetch"
           ? { code: 1, stdout: "", stderr: "fatal: not something we can merge" }
           : { code: 0, stdout: "", stderr: "" },
     });
@@ -274,9 +341,36 @@ describe("git marketplace sources", () => {
       deps,
     );
 
-    expect(calls.map((call) => call.args[0])).toEqual(["pull", "clone"]);
+    expect(calls.map((call) => call.args[0])).toEqual(["fetch", "clone"]);
     expect(resolved.reused).toBe(false);
     expect(fs.existsSync(path.join(checkout("team"), ".git"))).toBe(true);
+  });
+
+  it("rejects an unsafe ref before reaching git", async () => {
+    const { deps, calls } = createFakeDeps();
+
+    await expect(
+      resolveMarketplaceSource(
+        { source: "github", repo: "acme/tools", ref: "--upload-pack=touch" },
+        "acme",
+        deps,
+      ),
+    ).rejects.toThrow(/unsafe ref/);
+    expect(calls).toEqual([]);
+  });
+
+  it("rejects an unsafe ref when an existing checkout would be reused", async () => {
+    fs.mkdirSync(path.join(checkout("acme"), ".git"), { recursive: true });
+    const { deps, calls } = createFakeDeps();
+
+    await expect(
+      resolveMarketplaceSource(
+        { source: "github", repo: "acme/tools", ref: "--upload-pack=touch" },
+        "acme",
+        deps,
+      ),
+    ).rejects.toThrow(/unsafe ref/);
+    expect(calls).toEqual([]);
   });
 
   it("uses a sparse checkout when the source lists paths", async () => {
@@ -374,7 +468,9 @@ describe("npm marketplace source", () => {
     );
 
     expect(calls[0].file).toBe("npm");
-    expect(calls[0].args.slice(0, 2)).toEqual(["pack", "acme-market"]);
+    expect(calls[0].args).toContain("acme-market");
+    expect(calls[0].args).toContain("--ignore-scripts");
+    expect(calls[0].args).toContain("--");
     expect(mockedExtract).toHaveBeenCalledTimes(1);
     expect(mockedExtract.mock.calls[0][1]).toBe(checkout("npm-market"));
     expect(resolved.manifestPath).toBe(
@@ -385,6 +481,18 @@ describe("npm marketplace source", () => {
         "marketplace.json",
       ),
     );
+  });
+
+  it("rejects a package spec that begins with a dash", async () => {
+    const { deps } = createFakeDeps({ results: [] });
+
+    await expect(
+      resolveMarketplaceSource(
+        { source: "npm", package: "--registry=http://evil.example" },
+        "npm-bad",
+        deps,
+      ),
+    ).rejects.toThrow(/may not begin/);
   });
 
   it("cleans the temporary directory after a failed pack", async () => {

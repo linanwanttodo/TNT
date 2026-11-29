@@ -57,6 +57,9 @@ const en = {
     "Failed to load agent from {path}. Not a markdown file",
   "services.agentLoadFailed": "Failed to load agent from {path}: {message}",
   "services.webuiUnauthorized": "A valid web UI token is required.",
+  "services.updateVersionUnavailable": "No target version for the update",
+  "services.updateVersionInvalid":
+    "Invalid release version for the installer: {version}",
   "services.noChatModelAtIndex":
     "No chat model at index {index} ({count} available)",
   "services.modelConfig.nameRequired": "name is required",
@@ -1101,6 +1104,8 @@ const zhCN: Record<TranslationKey, string> = {
   "services.agentNotMarkdown": "无法从 {path} 加载智能体：不是 Markdown 文件",
   "services.agentLoadFailed": "无法从 {path} 加载智能体：{message}",
   "services.webuiUnauthorized": "需要有效的 Web UI 令牌。",
+  "services.updateVersionUnavailable": "更新没有目标版本",
+  "services.updateVersionInvalid": "安装程序的发布版本无效：{version}",
   "services.noChatModelAtIndex":
     "索引 {index} 处没有聊天模型（共有 {count} 个）",
   "services.modelConfig.nameRequired": "必须提供 name",

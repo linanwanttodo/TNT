@@ -88,6 +88,14 @@ export function getProjectSettingsPath(cwd: string = process.cwd()): string {
   return path.join(cwd, ".tnt", "settings.json");
 }
 
+/**
+ * The user-global settings file. Plugin enablement lives here: it is a user
+ * decision that must apply regardless of which project is trusted.
+ */
+export function getUserSettingsPath(homeDir?: string): string {
+  return path.join(globalDir(homeDir), "settings.json");
+}
+
 /** Writes one key into a settings file, keeping every other key in it. */
 export function writeSettingsValue(
   filePath: string,
@@ -140,9 +148,13 @@ export function readSettingsStringArray(
   key: string,
   cwd: string = process.cwd(),
   homeDir?: string,
+  options: { trustedOnly?: boolean } = {},
 ): string[] | undefined {
   let value: string[] | undefined;
-  for (const filePath of getSettingsFilePaths(cwd, homeDir)) {
+  const paths = options.trustedOnly
+    ? getEffectiveSettingsFilePaths(cwd, homeDir)
+    : getSettingsFilePaths(cwd, homeDir);
+  for (const filePath of paths) {
     const settings = readSettingsFile(filePath);
     const candidate = settings?.[key];
     if (Array.isArray(candidate)) {

@@ -199,8 +199,8 @@ runTest("No missing runtime dependencies", () => {
   }
 });
 
-// Test 10: Test npm link scenario
-runTest("CLI works via npm link", () => {
+// Test 10: Test running the built CLI with node directly
+runTest("CLI runs directly via node", () => {
   try {
     // Simply test that we can execute with node directly
     const output = execCommand("node dist/tnt.js --version 2>&1");

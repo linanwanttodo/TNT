@@ -1,7 +1,7 @@
 import path from "path";
 
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   writeSettingsValue,
 } from "../config/settingsFiles.js";
 import { t } from "../i18n/index.js";
@@ -51,7 +51,7 @@ export interface PluginsSnapshot {
   disabledPlugins: string[];
   unknownEnabledPlugins: string[];
   marketplaces: string[];
-  /** The settings file enable/disable writes to for this project. */
+  /** The user settings file enable/disable writes to. */
   settingsPath: string;
   /** The installed-plugin tree the page can reveal. */
   pluginsDir: string;
@@ -80,7 +80,7 @@ function mcpServerCount(plugin: LoadedPlugin): number {
  * contribution lists stay scoped to enabled plugins, matching the runtime.
  */
 export function listInstalledPlugins(
-  cwd: string = process.cwd(),
+  _cwd: string = process.cwd(),
 ): PluginsSnapshot {
   const loaded = loadAllPlugins();
   const installed = discoverInstalledPlugins(getPluginSearchRoots());
@@ -113,7 +113,7 @@ export function listInstalledPlugins(
         left.name.localeCompare(right.name),
     );
 
-  const settingsPath = getProjectSettingsPath(cwd);
+  const settingsPath = getUserSettingsPath();
   return {
     plugins,
     skills: loaded.skills.map((skill) => ({
@@ -144,7 +144,7 @@ export function listInstalledPlugins(
 }
 
 /**
- * Enable or disable one installed plugin by writing the project's
+ * Enable or disable one installed plugin by writing the user's
  * `enabledPlugins` list. No list means every installed plugin loads, so
  * disabling one materializes the current set first; disabling never drops
  * unknown names a user put in the file.
@@ -167,12 +167,18 @@ export function setPluginEnabled(
     return listInstalledPlugins(cwd);
   }
 
-  const current = configured ?? installed.map((plugin) => plugin.name);
+  // Materialize the list the runtime would use: plugins whose manifest opts
+  // out of the default stay off until the user names them explicitly.
+  const current =
+    configured ??
+    installed
+      .filter((plugin) => plugin.manifest.defaultEnabled !== false)
+      .map((plugin) => plugin.name);
   const next = enabled
     ? [...new Set([...current, target.name])]
     : current.filter((entry) => entry !== target.name && entry !== target.id);
 
-  writeSettingsValue(getProjectSettingsPath(cwd), ENABLED_PLUGINS_KEY, next);
+  writeSettingsValue(getUserSettingsPath(), ENABLED_PLUGINS_KEY, next);
   invalidatePluginCache();
   return listInstalledPlugins(cwd);
 }

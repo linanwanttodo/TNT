@@ -65,6 +65,24 @@ export function resolvePluginPath(plugin: LoadedPlugin, entry: string): string {
 }
 
 /**
+ * Resolve a manifest entry to a path inside the plugin root. A relative entry
+ * that escapes the root, or an absolute one, is refused: installed-plugin
+ * content must not read outside its own directory.
+ */
+export function resolveContainedPluginPath(
+  plugin: LoadedPlugin,
+  entry: string,
+): string | null {
+  const root = path.resolve(plugin.path);
+  const target = path.resolve(root, entry.replace(/^\.\//, ""));
+  if (target !== root && !target.startsWith(root + path.sep)) {
+    logger.warn(`Plugin path escapes the plugin directory: ${entry}`);
+    return null;
+  }
+  return target;
+}
+
+/**
  * Substitute the plugin variables inside a nested config value, one string at a
  * time - see `substitutePluginVariablesDeep`.
  */
@@ -142,8 +160,10 @@ export function loadPluginHooks(plugins: LoadedPlugin[]): PluginHooks {
 
     const manifestHooks = plugin.manifest.hooks;
     if (typeof manifestHooks === "string") {
-      const resolved = path.join(plugin.path, manifestHooks);
-      const fromFile = readJson<HookSettingsFile>(resolved);
+      const resolved = resolveContainedPluginPath(plugin, manifestHooks);
+      const fromFile = resolved
+        ? readJson<HookSettingsFile>(resolved)
+        : undefined;
       if (fromFile?.hooks) {
         merge(fromFile.hooks as Record<string, HookMatcherGroup[]>, plugin);
       }
