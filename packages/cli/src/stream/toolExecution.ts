@@ -51,6 +51,33 @@ function repairAndValidateCall(
   validateToolCallArgs(call, tool);
 }
 
+/**
+ * Applies a PermissionRequest hook's rewritten input when one was approved.
+ * The rewrite revalidates and re-preprocesses the call exactly like a
+ * PreToolUse rewrite, so the input that executes is the one the rules layer
+ * judged.
+ */
+async function applyApprovedUpdatedArguments(
+  effectiveCall: PreprocessedToolCall,
+  updatedArguments: unknown,
+  tool: Tool,
+): Promise<PreprocessedToolCall> {
+  if (updatedArguments === undefined) {
+    return effectiveCall;
+  }
+  const rewritten: PreprocessedToolCall = {
+    ...effectiveCall,
+    arguments: updatedArguments,
+    argumentsStr: JSON.stringify(updatedArguments),
+    preprocessResult: undefined,
+  };
+  repairAndValidateCall(rewritten, tool);
+  if (tool.preprocess) {
+    rewritten.preprocessResult = await tool.preprocess(rewritten.arguments);
+  }
+  return rewritten;
+}
+
 export async function preprocessStreamedToolCalls(
   isHeadless: boolean,
   toolCalls: ToolCall[],
@@ -303,6 +330,14 @@ async function approveAndDispatchCall(options: {
       } catch {}
       return true;
     }
+
+    // A PermissionRequest hook's rewrite is applied only after the rules layer
+    // approved it, and it becomes the call that actually executes.
+    effectiveCall = await applyApprovedUpdatedArguments(
+      effectiveCall,
+      permissionResult.updatedArguments,
+      call.tool,
+    );
 
     // Immediately mark as calling for instant UI feedback
     try {
