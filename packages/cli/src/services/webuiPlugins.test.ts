@@ -4,6 +4,7 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { getUserSettingsPath } from "../config/settingsFiles.js";
 import { invalidatePluginCache } from "../plugins/loader.js";
 
 import { listInstalledPlugins, setPluginEnabled } from "./webuiPlugins.js";
@@ -28,6 +29,7 @@ describe("webui plugin registry", () => {
     process.env.TNT_PLUGINS_DIR = pluginsDir;
     process.env.TNT_CLAUDE_PLUGINS_DIR = path.join(root, "claude-plugins");
     invalidatePluginCache();
+    fs.rmSync(getUserSettingsPath(), { force: true });
   });
 
   afterEach(() => {
@@ -43,6 +45,7 @@ describe("webui plugin registry", () => {
       process.env.TNT_CLAUDE_PLUGINS_DIR = previousClaudePluginsDir;
     }
     process.chdir(previousCwd);
+    fs.rmSync(getUserSettingsPath(), { force: true });
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -137,9 +140,7 @@ describe("webui plugin registry", () => {
     });
     expect(snapshot.commands[0]?.plugin).toBe("alpha");
     expect(snapshot.agents[0]?.plugin).toBe("alpha");
-    expect(snapshot.settingsPath).toBe(
-      path.join(projectDir, ".tnt", "settings.json"),
-    );
+    expect(snapshot.settingsPath).toBe(getUserSettingsPath());
     expect(snapshot.pluginsDir).toBe(pluginsDir);
   });
 
@@ -158,7 +159,7 @@ describe("webui plugin registry", () => {
     expect(snapshot.skills).toEqual([]);
 
     const settings = JSON.parse(
-      fs.readFileSync(path.join(projectDir, ".tnt", "settings.json"), "utf8"),
+      fs.readFileSync(getUserSettingsPath(), "utf8"),
     ) as { enabledPlugins: string[] };
     expect(settings.enabledPlugins).toEqual(["beta"]);
   });
@@ -166,9 +167,9 @@ describe("webui plugin registry", () => {
   it("enables a disabled plugin and keeps unknown names intact", () => {
     installPlugin("acme", "alpha");
     installPlugin("acme", "beta");
-    fs.mkdirSync(path.join(projectDir, ".tnt"), { recursive: true });
+    fs.mkdirSync(path.dirname(getUserSettingsPath()), { recursive: true });
     fs.writeFileSync(
-      path.join(projectDir, ".tnt", "settings.json"),
+      getUserSettingsPath(),
       JSON.stringify({ enabledPlugins: ["beta", "typo"] }),
     );
 
@@ -179,7 +180,7 @@ describe("webui plugin registry", () => {
     expect(snapshot.unknownEnabledPlugins).toContain("typo");
 
     const settings = JSON.parse(
-      fs.readFileSync(path.join(projectDir, ".tnt", "settings.json"), "utf8"),
+      fs.readFileSync(getUserSettingsPath(), "utf8"),
     ) as { enabledPlugins: string[] };
     expect(settings.enabledPlugins).toEqual(["beta", "typo", "alpha"]);
   });

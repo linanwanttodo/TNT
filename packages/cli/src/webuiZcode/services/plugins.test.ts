@@ -4,6 +4,7 @@ import * as path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { getUserSettingsPath } from "../../config/settingsFiles.js";
 import { invalidatePluginCache } from "../../plugins/loader.js";
 
 import {
@@ -46,11 +47,13 @@ describe("zcode plugin services", () => {
     process.env.TNT_CLAUDE_PLUGINS_DIR = path.join(root, "claude-plugins");
     invalidatePluginCache();
     services = createZcodePluginServices();
+    fs.rmSync(getUserSettingsPath(), { force: true });
   });
 
   afterEach(() => {
     services.dispose();
     invalidatePluginCache();
+    fs.rmSync(getUserSettingsPath(), { force: true });
     if (previousPluginsDir === undefined) {
       delete process.env.TNT_PLUGINS_DIR;
     } else {
@@ -296,7 +299,7 @@ describe("zcode plugin services", () => {
     expect(disabled.plugin.enabled).toBe(false);
 
     const settings = JSON.parse(
-      fs.readFileSync(path.join(projectDir, ".tnt", "settings.json"), "utf8"),
+      fs.readFileSync(getUserSettingsPath(), "utf8"),
     ) as { enabledPlugins: string[] };
     expect(settings.enabledPlugins).toEqual([]);
 
