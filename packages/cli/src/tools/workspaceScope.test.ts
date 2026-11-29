@@ -23,8 +23,14 @@ let root: string;
 let worktree: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-main-"));
-  worktree = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-child-"));
+  // macOS reports /var where the real path is /private/var, and Windows
+  // mkdtemp hands back an 8.3 short name; the scope compares real paths.
+  root = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-main-")),
+  );
+  worktree = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workspace-child-")),
+  );
   fs.writeFileSync(path.join(root, "main-only.txt"), "main secret\n");
   fs.writeFileSync(path.join(worktree, "child-only.txt"), "child needle\n");
   fs.writeFileSync(path.join(root, "main.js"), "mainOnly()\n");
@@ -39,8 +45,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
-  fs.rmSync(worktree, { recursive: true, force: true });
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(worktree, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe("tools in an isolated workspace", () => {
