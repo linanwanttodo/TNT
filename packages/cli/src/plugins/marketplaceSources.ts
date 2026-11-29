@@ -73,19 +73,62 @@ export function isSafeGitRef(ref: string): boolean {
 
 const GITHUB_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
-/** Join a manifest-supplied path under `base`, refusing anything that escapes. */
-export function resolveWithin(base: string, relative: string): string {
-  const target = path.resolve(base, relative);
+function outside(base: string, target: string): boolean {
   const rel = path.relative(base, target);
-  if (
+  return (
     rel !== "" &&
     (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel))
-  ) {
-    throw new MarketplaceFetchError(
-      t("plugins.couldNotFetch", {
-        reason: `path escapes the checkout: ${relative}`,
-      }),
-    );
+  );
+}
+
+function escapeError(relative: string): MarketplaceFetchError {
+  return new MarketplaceFetchError(
+    t("plugins.couldNotFetch", {
+      reason: `path escapes the checkout: ${relative}`,
+    }),
+  );
+}
+
+/**
+ * The real path of the deepest ancestor of `target` that exists, or null when
+ * nothing up to the filesystem root can be resolved.
+ */
+function nearestRealPath(target: string): string | null {
+  let current = target;
+  for (;;) {
+    try {
+      return fs.realpathSync(current);
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
+  }
+}
+
+/**
+ * Join a manifest-supplied path under `base`, refusing anything that escapes.
+ *
+ * The lexical `..` check is not enough on its own: a symlink inside the
+ * checkout can point elsewhere. The deepest existing path is therefore resolved
+ * through symlinks and required to stay under the real base. A link that stays
+ * inside is fine. If the base or the target's ancestors cannot be resolved, the
+ * lexical result is returned.
+ */
+export function resolveWithin(base: string, relative: string): string {
+  const target = path.resolve(base, relative);
+  if (outside(base, target)) throw escapeError(relative);
+
+  let baseReal: string;
+  try {
+    baseReal = fs.realpathSync(base);
+  } catch {
+    return target;
+  }
+
+  const existing = nearestRealPath(target);
+  if (existing !== null && outside(baseReal, existing)) {
+    throw escapeError(relative);
   }
   return target;
 }

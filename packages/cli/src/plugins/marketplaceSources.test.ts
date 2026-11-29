@@ -44,6 +44,46 @@ describe("path and repo hardening", () => {
       "https://github.com/acme/tools.git",
     );
   });
+
+  it.skipIf(process.platform === "win32")(
+    "rejects a symlink that points outside the base",
+    () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-within-"));
+      try {
+        const base = path.join(root, "base");
+        const outside = path.join(root, "outside");
+        fs.mkdirSync(base);
+        fs.mkdirSync(outside);
+        fs.symlinkSync(outside, path.join(base, "escape"), "dir");
+
+        expect(() => resolveWithin(base, "escape/manifest.json")).toThrow(
+          /escapes/,
+        );
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "allows a symlink that stays inside the base",
+    () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-within-"));
+      try {
+        const base = path.join(root, "base");
+        const inner = path.join(base, "inner");
+        fs.mkdirSync(base);
+        fs.mkdirSync(inner);
+        fs.symlinkSync(inner, path.join(base, "alias"), "dir");
+
+        expect(resolveWithin(base, "alias/manifest.json")).toBe(
+          path.join(base, "alias", "manifest.json"),
+        );
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 let cacheDir: string;
