@@ -14,6 +14,9 @@ let root: string;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-subagent-worktree-"));
   execFileSync("git", ["init", root]);
+  // Keep the checkout byte-for-byte on Windows, where a global autocrlf turns
+  // the committed LF into CRLF.
+  execFileSync("git", ["-C", root, "config", "core.autocrlf", "false"]);
   execFileSync("git", ["-C", root, "config", "user.email", "test@example.com"]);
   execFileSync("git", ["-C", root, "config", "user.name", "Test"]);
   fs.writeFileSync(path.join(root, "file.txt"), "committed\n");

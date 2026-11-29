@@ -40,8 +40,10 @@ afterEach(async () => {
   } else {
     process.env.TNT_PLUGINS_DIR = previousOverride;
   }
-  fs.rmSync(pluginsDir, { recursive: true, force: true });
-  fs.rmSync(workDir, { recursive: true, force: true });
+  // Windows can still hold the fake server's files open for a moment after
+  // dispose; rmSync retries EPERM when asked.
+  fs.rmSync(pluginsDir, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe("the find symbol tool", () => {
