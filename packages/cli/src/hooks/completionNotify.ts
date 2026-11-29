@@ -25,7 +25,11 @@ export function configuredNotifyCommand(
   cwd?: string,
   homeDir?: string,
 ): string[] | undefined {
-  const parts = readSettingsStringArray("notify", cwd, homeDir);
+  // The command is executed, so an untrusted project's settings must not set
+  // it; user-global and trusted-project settings still apply.
+  const parts = readSettingsStringArray("notify", cwd, homeDir, {
+    trustedOnly: true,
+  });
   return parts && parts.length > 0 ? parts : undefined;
 }
 

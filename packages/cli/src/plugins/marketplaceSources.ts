@@ -71,6 +71,25 @@ export function isSafeGitRef(ref: string): boolean {
   return SAFE_GIT_REF.test(ref) && !ref.includes("..") && !ref.startsWith("-");
 }
 
+const GITHUB_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** Join a manifest-supplied path under `base`, refusing anything that escapes. */
+export function resolveWithin(base: string, relative: string): string {
+  const target = path.resolve(base, relative);
+  const rel = path.relative(base, target);
+  if (
+    rel !== "" &&
+    (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel))
+  ) {
+    throw new MarketplaceFetchError(
+      t("plugins.couldNotFetch", {
+        reason: `path escapes the checkout: ${relative}`,
+      }),
+    );
+  }
+  return target;
+}
+
 function marketplacesRoot(): string {
   return getMarketplacesDirectory();
 }
@@ -181,6 +200,11 @@ export async function githubCloneUrls(
 }
 
 export function githubUrls(repo: string): string[] {
+  if (!GITHUB_REPO.test(repo)) {
+    throw new MarketplaceFetchError(
+      t("plugins.couldNotFetch", { reason: `invalid github repo "${repo}"` }),
+    );
+  }
   return [`git@github.com:${repo}.git`, `https://github.com/${repo}.git`];
 }
 
@@ -338,7 +362,7 @@ export async function resolveMarketplaceSource(
         sparsePaths: source.sparsePaths,
       });
       const manifestPath = source.path
-        ? path.join(cacheDir, source.path)
+        ? resolveWithin(cacheDir, source.path)
         : path.join(cacheDir, MANIFEST_RELPATH);
       return { manifestPath, cacheDir, reused };
     }
@@ -353,7 +377,7 @@ export async function resolveMarketplaceSource(
         { ref: source.ref, sparsePaths: source.sparsePaths },
       );
       const manifestPath = source.path
-        ? path.join(cacheDir, source.path)
+        ? resolveWithin(cacheDir, source.path)
         : path.join(cacheDir, MANIFEST_RELPATH);
       return { manifestPath, cacheDir, reused };
     }

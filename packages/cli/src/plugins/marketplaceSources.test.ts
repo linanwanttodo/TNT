@@ -9,8 +9,10 @@ import {
   CommandResult,
   MarketplaceDeps,
   MarketplaceFetchError,
+  githubUrls,
   parseNpmPackFilename,
   resolveMarketplaceSource,
+  resolveWithin,
 } from "./marketplaceSources.js";
 import { KnownMarketplace, MarketplaceSource } from "./marketplaceTypes.js";
 
@@ -19,6 +21,30 @@ vi.mock("core/util/safeTarball.js", () => ({
 }));
 
 const mockedExtract = vi.mocked(safeExtractTarball);
+
+describe("path and repo hardening", () => {
+  it("rejects a path that escapes the base", () => {
+    const base = path.resolve("base-root");
+    expect(() => resolveWithin(base, "../escape")).toThrow(/escapes/);
+    expect(() =>
+      resolveWithin(base, path.join(path.sep, "etc", "passwd")),
+    ).toThrow(/escapes/);
+  });
+
+  it("allows in-tree paths, including a leading dot-dot name", () => {
+    const base = path.resolve("base-root");
+    expect(resolveWithin(base, "a/../b")).toBe(path.join(base, "b"));
+    expect(resolveWithin(base, "..foo/x")).toBe(path.join(base, "..foo", "x"));
+  });
+
+  it("rejects a github repo that is not owner/name", () => {
+    expect(() => githubUrls("--upload-pack=x")).toThrow(/invalid github repo/);
+    expect(() => githubUrls("a/b/c")).toThrow(/invalid github repo/);
+    expect(githubUrls("acme/tools")).toContain(
+      "https://github.com/acme/tools.git",
+    );
+  });
+});
 
 let cacheDir: string;
 let previousOverride: string | undefined;

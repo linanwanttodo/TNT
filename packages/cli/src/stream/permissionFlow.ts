@@ -300,6 +300,9 @@ export async function checkToolPermissionApproval(
     if (decision?.behavior === "deny") {
       return { approved: false, denialReason: "policy" };
     }
+    // A hook that exits 2 fails closed: refusing is safer than treating an
+    // ambiguous block as permission, and headless runs have no prompt to fall
+    // through to.
     if (hookResult.blocked) {
       return { approved: false, denialReason: "policy" };
     }

@@ -16,12 +16,53 @@ import {
   MarketplaceDeps,
   ensureGitCheckout,
   githubCloneUrls,
+  resolveWithin,
   unpackNpm,
 } from "./marketplaceSources.js";
 import { PluginSource, sanitizeSegment } from "./marketplaceTypes.js";
 import { installZipPlugin } from "./pluginArchive.js";
 
 export class PluginInstallError extends Error {}
+
+/** Resolve a relative marketplace source, refusing anything that escapes it. */
+function resolveRelativeSource(
+  marketplaceRoot: string,
+  value: string,
+  marketplaceName: string,
+): string {
+  let source: string;
+  try {
+    source = resolveWithin(marketplaceRoot, value);
+  } catch {
+    source = "";
+  }
+  if (!source || !fs.existsSync(source)) {
+    throw new PluginInstallError(
+      t("plugins.sourceMissing", {
+        source: value,
+        marketplace: marketplaceName,
+      }),
+    );
+  }
+  return source;
+}
+
+/** Resolve and check a cloned subdirectory, cleaning the clone up on failure. */
+function takeSubdir(cloneTarget: string, subPath: string, id: string): string {
+  let inner: string;
+  try {
+    inner = resolveWithin(cloneTarget, subPath);
+  } catch {
+    inner = "";
+  }
+  if (!inner || !fs.existsSync(inner)) {
+    fs.rmSync(cloneTarget, { recursive: true, force: true });
+    throw new PluginInstallError(
+      t("plugins.subdirMissing", { id, path: subPath }),
+    );
+  }
+  return inner;
+}
 
 export interface InstalledPlugin {
   id: string;
@@ -205,18 +246,11 @@ export async function installPlugin(
   if (zipSource) {
     await installZipPlugin(zipSource, target, pluginName, deps);
   } else if (kind === "relative") {
-    const source = path.resolve(
+    const source = resolveRelativeSource(
       marketplaceRootOf(record.installLocation),
       value,
+      marketplaceName,
     );
-    if (!fs.existsSync(source)) {
-      throw new PluginInstallError(
-        t("plugins.sourceMissing", {
-          source: value,
-          marketplace: marketplaceName,
-        }),
-      );
-    }
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.rmSync(target, { recursive: true, force: true });
     fs.cpSync(source, target, { recursive: true });
@@ -233,13 +267,7 @@ export async function installPlugin(
       : target;
     await ensureGitCheckout(deps, urls, cloneTarget, { ref });
     if (subPath) {
-      const inner = path.join(cloneTarget, subPath);
-      if (!fs.existsSync(inner)) {
-        fs.rmSync(cloneTarget, { recursive: true, force: true });
-        throw new PluginInstallError(
-          t("plugins.subdirMissing", { id, path: subPath }),
-        );
-      }
+      const inner = takeSubdir(cloneTarget, subPath, id);
       fs.rmSync(target, { recursive: true, force: true });
       fs.cpSync(inner, target, { recursive: true });
       fs.rmSync(cloneTarget, { recursive: true, force: true });
@@ -320,7 +348,12 @@ function reduceToDeclaredPluginSubdir(
   const relative =
     entry && typeof entry.source === "string" ? entry.source : undefined;
   if (!relative) return false;
-  const inner = path.join(clone, relative);
+  let inner: string;
+  try {
+    inner = resolveWithin(clone, relative);
+  } catch {
+    return false;
+  }
   if (!fs.existsSync(inner)) return false;
   const staging = path.join(
     path.dirname(target),
