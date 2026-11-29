@@ -167,7 +167,13 @@ export function setPluginEnabled(
     return listInstalledPlugins(cwd);
   }
 
-  const current = configured ?? installed.map((plugin) => plugin.name);
+  // Materialize the list the runtime would use: plugins whose manifest opts
+  // out of the default stay off until the user names them explicitly.
+  const current =
+    configured ??
+    installed
+      .filter((plugin) => plugin.manifest.defaultEnabled !== false)
+      .map((plugin) => plugin.name);
   const next = enabled
     ? [...new Set([...current, target.name])]
     : current.filter((entry) => entry !== target.name && entry !== target.id);

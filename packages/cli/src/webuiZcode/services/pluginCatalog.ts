@@ -96,7 +96,10 @@ function mcpServerCount(plugin: LoadedPlugin): number {
 export function snapshotPlugins(workspacePath: string): PluginsSnapshot {
   const installed = discoverInstalledPlugins(getPluginSearchRoots());
   const enablement = resolvePluginEnablement(
-    installed.map((plugin) => plugin.name),
+    installed.map((plugin) => ({
+      name: plugin.name,
+      defaultEnabled: plugin.manifest.defaultEnabled,
+    })),
     configuredEnabledPlugins(workspacePath),
   );
   const enabledNames = new Set(enablement.enabled);
@@ -179,7 +182,13 @@ export function persistPluginEnabled(
   if (enabled && configured === undefined) {
     return snapshotPlugins(workspacePath);
   }
-  const current = configured ?? installed.map((plugin) => plugin.name);
+  // Materialize the list the runtime would use: plugins whose manifest opts
+  // out of the default stay off until the user names them explicitly.
+  const current =
+    configured ??
+    installed
+      .filter((plugin) => plugin.manifest.defaultEnabled !== false)
+      .map((plugin) => plugin.name);
   const next = enabled
     ? [...new Set([...current, target.name])]
     : current.filter((entry) => entry !== target.name && entry !== target.id);
