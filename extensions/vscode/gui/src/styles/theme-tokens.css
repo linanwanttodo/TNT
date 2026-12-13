@@ -1,0 +1,140 @@
+/*
+ * TNT interface tokens.
+ *
+ * Surfaces and text are layered over the VS Code theme variables so the
+ * webview follows the editor theme. The fallbacks provide a dark neutral
+ * surface when a variable is absent.
+ *
+ * The tokens are declared on both `:root` and `body` on purpose: every
+ * derived token (text/stroke/background shades) resolves `--tnt-base` at the
+ * element where it is declared, so the light theme's `body.vscode-light`
+ * override of `--tnt-base` only takes effect if the derived tokens are also
+ * declared on `body`.
+ */
+:root,
+body {
+  /* Text derives from the editor foreground so custom themes keep their hue;
+     the literal is only a fallback for environments without VS Code vars. */
+  --tnt-base: var(--vscode-foreground, #e5e5e5);
+  /* Platform surface: follow the IDE instead of hard-coding a grey, otherwise
+     the webview looks like a different shade than the editor around it. */
+  --tnt-pane: var(
+    --vscode-editor-background,
+    var(--vscode-sideBar-background, #1e1e1e)
+  );
+  --tnt-chrome: var(--vscode-editor-background, #141414);
+  --tnt-elevated: var(
+    --vscode-menu-background,
+    var(--vscode-editorWidget-background, #202020)
+  );
+  --tnt-sidebar: var(--vscode-sideBar-background, #171717);
+  --tnt-accent: var(--vscode-button-background, #599ce7);
+  --tnt-accent-fill: var(--tnt-accent);
+  --tnt-accent-foreground: var(--vscode-button-foreground, #ffffff);
+  --tnt-focus: var(--vscode-focusBorder, var(--tnt-accent));
+
+  --tnt-text-primary: var(--tnt-base);
+  --tnt-text-secondary: color-mix(in srgb, var(--tnt-base) 74%, transparent);
+  --tnt-text-tertiary: color-mix(in srgb, var(--tnt-base) 60%, transparent);
+  --tnt-text-quaternary: color-mix(in srgb, var(--tnt-base) 40%, transparent);
+
+  --tnt-stroke-primary: color-mix(in srgb, var(--tnt-base) 20%, transparent);
+  --tnt-stroke-secondary: color-mix(in srgb, var(--tnt-base) 12%, transparent);
+  --tnt-stroke-tertiary: color-mix(in srgb, var(--tnt-base) 8%, transparent);
+  --tnt-stroke-quaternary: color-mix(in srgb, var(--tnt-base) 4%, transparent);
+  --tnt-stroke-focused: color-mix(in srgb, var(--tnt-focus) 55%, transparent);
+
+  --tnt-bg-primary: color-mix(in srgb, var(--tnt-base) 20%, transparent);
+  --tnt-bg-secondary: color-mix(in srgb, var(--tnt-base) 14%, transparent);
+  --tnt-bg-tertiary: color-mix(in srgb, var(--tnt-base) 8%, transparent);
+  --tnt-bg-quaternary: color-mix(in srgb, var(--tnt-base) 6%, transparent);
+  --tnt-bg-quinary: color-mix(in srgb, var(--tnt-base) 4%, transparent);
+  --tnt-bg-active: color-mix(in srgb, var(--tnt-base) 16%, transparent);
+  --tnt-bg-elevated: var(--tnt-elevated);
+  --glass-chat-bubble-background: var(--tnt-bg-elevated);
+
+  /* Flat fill for the user's own message, matching Cline (badge background,
+     no border). */
+  --tnt-badge-bg: var(--vscode-badge-background, #4d4d4d);
+
+  --tnt-mode-agent: #599ce7;
+  --tnt-mode-plan: #d8b24a;
+  --tnt-mode-debug: #d05a5a;
+  --tnt-mode-multitask: #a17ad8;
+  --tnt-mode-ask: #5aa86a;
+  --tnt-mode-chat: var(--tnt-text-quaternary);
+
+  --tnt-ctx-system: #8a8f98;
+  --tnt-ctx-tools: #a17ad8;
+  --tnt-ctx-skills: #d8b24a;
+  --tnt-ctx-mcp: #d05a8c;
+  --tnt-ctx-conversation: #d97a3a;
+
+  --tnt-status-running: var(--tnt-mode-agent);
+  --tnt-status-done: #70b489;
+  --tnt-status-error: #fc6b83;
+  --tnt-status-canceled: var(--tnt-mode-plan);
+
+  --tnt-font-size-sm: calc(var(--tnt-font-size-base, 13px) - 1px);
+  --tnt-font-size-base: var(--vscode-font-size, 13px);
+  --tnt-font-size-lg: calc(var(--tnt-font-size-base, 13px) + 1px);
+  --tnt-font-size-input: 15px;
+  --tnt-line-height-lg: 22px;
+  --tnt-font-family-mono: var(
+    --vscode-editor-font-family,
+    ui-monospace,
+    "SF Mono",
+    Consolas,
+    monospace
+  );
+
+  --tnt-radius-xs: 2px;
+  --tnt-radius-sm: 4px;
+  --tnt-radius-base: 6px;
+  --tnt-radius-lg: 8px;
+  --tnt-radius-xl: 12px;
+  --tnt-radius-2xl: 14px;
+  --tnt-radius-3xl: 16px;
+  --tnt-radius-4xl: 18px;
+  --tnt-radius-full: 9999px;
+
+  --tnt-spacing-1: 4px;
+  --tnt-spacing-2: 8px;
+  --tnt-spacing-3: 12px;
+  --tnt-spacing-4: 16px;
+  --tnt-spacing-5: 20px;
+  --tnt-spacing-6: 24px;
+
+  --tnt-shadow-popup: 0 2px 8px #0000003d;
+  --tnt-shadow-workbench: var(--tnt-shadow-popup);
+
+  --tnt-composer-radius: 20px;
+  --tnt-composer-border: #454545;
+  --tnt-composer-border-hover: #525252;
+  --tnt-composer-stroke-focus: #626262;
+  --tnt-composer-bg: #1b1b1b;
+  --tnt-composer-ring: color-mix(in srgb, var(--tnt-accent) 14%, transparent);
+}
+
+body.vscode-high-contrast {
+  --tnt-base: var(--vscode-foreground, #ffffff);
+  --tnt-pane: var(--vscode-editor-background, #000000);
+  --tnt-chrome: var(--vscode-editor-background, #000000);
+  --tnt-elevated: var(--vscode-menu-background, #000000);
+  --tnt-sidebar: var(--vscode-sideBar-background, #000000);
+  --tnt-stroke-primary: var(--vscode-contrastBorder, #6fc3df);
+  --tnt-stroke-secondary: var(--vscode-contrastBorder, #6fc3df);
+}
+
+body.vscode-light {
+  --tnt-base: var(--vscode-foreground, #1f1f1f);
+  --tnt-pane: var(--vscode-sideBar-background, #f3f3f3);
+  --tnt-chrome: var(--vscode-editor-background, #ffffff);
+  --tnt-elevated: var(--vscode-menu-background, #ffffff);
+  --tnt-sidebar: var(--vscode-sideBar-background, #f3f3f3);
+  --tnt-composer-border: var(--tnt-stroke-secondary);
+  --tnt-composer-border-hover: var(--tnt-stroke-primary);
+  --tnt-composer-stroke-focus: var(--vscode-focusBorder, var(--tnt-accent));
+  --tnt-composer-bg: var(--vscode-input-background, #ffffff);
+  --tnt-badge-bg: var(--vscode-badge-background, #cccccc);
+}
