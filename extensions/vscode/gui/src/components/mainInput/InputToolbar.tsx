@@ -221,5 +221,6 @@ export default memo(
     prev.disabled === next.disabled &&
     prev.isMainInput === next.isMainInput &&
     prev.activeKey === next.activeKey &&
+    prev.contextButton === next.contextButton &&
     shallowToolbarOptionsEqual(prev.toolbarOptions, next.toolbarOptions),
 );

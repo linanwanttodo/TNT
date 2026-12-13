@@ -47,11 +47,9 @@ export function UserSettingsSection() {
   const promptPath = config.experimental?.promptPath || "";
 
   // TODO defaults are in multiple places, should be consolidated and probably not explicit here
-  const showSessionTabs = config.ui?.showSessionTabs ?? false;
   const continueAfterToolRejection =
     config.ui?.continueAfterToolRejection ?? false;
   const codeWrap = config.ui?.codeWrap ?? false;
-  const showChatScrollbar = config.ui?.showChatScrollbar ?? false;
   const readResponseTTS = config.experimental?.readResponseTTS ?? false;
   const displayRawMarkdown = config.ui?.displayRawMarkdown ?? false;
   const disableSessionTitles = config.disableSessionTitles ?? false;
@@ -97,26 +95,10 @@ export function UserSettingsSection() {
               <div className="flex flex-col gap-4">
                 <UserSetting
                   type="toggle"
-                  title="Show Session Tabs"
-                  description="Displays tabs above the chat as an alternative way to organize and access your sessions."
-                  value={showSessionTabs}
-                  onChange={(value) => handleUpdate({ showSessionTabs: value })}
-                />
-                <UserSetting
-                  type="toggle"
                   title="Wrap Codeblocks"
                   description="Wraps long lines in code blocks instead of showing horizontal scroll."
                   value={codeWrap}
                   onChange={(value) => handleUpdate({ codeWrap: value })}
-                />
-                <UserSetting
-                  type="toggle"
-                  title="Show Chat Scrollbar"
-                  description="Enables a scrollbar in the chat window."
-                  value={showChatScrollbar}
-                  onChange={(value) =>
-                    handleUpdate({ showChatScrollbar: value })
-                  }
                 />
                 <UserSetting
                   type="toggle"

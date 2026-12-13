@@ -65,17 +65,12 @@ function formatRelativeTime(timestamp?: number): string | undefined {
     return undefined;
   }
   const diff = Date.now() - timestamp;
-  const minute = 60_000;
-  const hour = 3_600_000;
   const day = 86_400_000;
-  if (diff < minute) {
-    return "just now";
-  }
-  if (diff < hour) {
-    return `${Math.floor(diff / minute)}m ago`;
-  }
   if (diff < day) {
-    return `${Math.floor(diff / hour)}h ago`;
+    return new Date(timestamp).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
   return `${Math.floor(diff / day)}d ago`;
 }
@@ -118,7 +113,12 @@ export function Chat() {
   const onboardingCard = useOnboardingCard();
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
-  const [contextUsageOpen, setContextUsageOpen] = useState(false);
+  const usageSummary =
+    getLocalStorage("agentSettingsPrefs")?.usageSummary ?? "auto";
+  const showContextUsage = usageSummary !== "never";
+  const [contextUsageOpen, setContextUsageOpen] = useState(
+    usageSummary === "always",
+  );
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -426,7 +426,7 @@ export function Chat() {
 
       <footer className="agent-footer">
         <div className="agent-composer-wrap">
-          {contextUsageOpen && (
+          {contextUsageOpen && showContextUsage && (
             <div className="agent-context-overlay">
               <ContextUsagePanel onClose={() => setContextUsageOpen(false)} />
             </div>
@@ -439,7 +439,7 @@ export function Chat() {
             }
             inputId={MAIN_EDITOR_INPUT_ID}
             contextButton={
-              !isEmpty ? (
+              !isEmpty && showContextUsage ? (
                 <ContextUsageButton
                   open={contextUsageOpen}
                   onToggle={() => setContextUsageOpen((value) => !value)}

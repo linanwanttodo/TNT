@@ -106,7 +106,9 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
   );
   const breakdown = useAppSelector((state) => state.session.tokenBreakdown);
   const selectedModel = useAppSelector(selectSelectedChatModel);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => getLocalStorage("contextUsageCollapsed") ?? false,
+  );
 
   if (getLocalStorage("agentSettingsPrefs")?.usageSummary === "never") {
     return null;

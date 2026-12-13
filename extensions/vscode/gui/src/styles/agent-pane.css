@@ -458,14 +458,6 @@
   color: var(--tnt-text-secondary);
 }
 
-.agent-context-bar-track {
-  height: 3px;
-  margin-top: 4px;
-  border-radius: var(--tnt-radius-full);
-  background: var(--tnt-bg-tertiary);
-  overflow: hidden;
-}
-
 .agent-context-bar-fill {
   display: block;
   height: 100%;
@@ -478,6 +470,9 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* Overlay keeps the scrollbar out of the layout so the message column and
+     the composer share the same centre line. */
+  overflow-y: overlay;
   overscroll-behavior: contain;
   padding: 12px 15px 6px;
 }
