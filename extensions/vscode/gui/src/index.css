@@ -1,0 +1,310 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Preflight is disabled, so Tailwind's `border` utilities would emit a width
+   with no style and draw nothing. Restore the base border defaults here so
+   `border`, `border-b`, and friends render in every component. */
+*,
+::before,
+::after {
+  border-width: 0;
+  border-style: solid;
+}
+
+/* Design tokens live in styles/theme-tokens.css. The interface uses the
+   system UI font (through the VS Code font variable) so it matches the host
+   editor and never ships a custom display face. */
+
+html,
+body,
+#root {
+  height: 100%;
+  line-height: 1.45;
+  background-color: var(--tnt-pane);
+  font-family:
+    var(
+      --vscode-font-family,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      system-ui,
+      sans-serif
+    ),
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    Oxygen,
+    Ubuntu,
+    Cantarell,
+    "Open Sans",
+    "Helvetica Neue",
+    sans-serif;
+}
+
+body {
+  padding: 0;
+  margin: 0;
+  color: var(--tnt-text-primary);
+  height: 100%;
+  font-size: var(--tnt-font-size-base);
+}
+
+button {
+  background: transparent;
+  /* Width only: the base rule above owns border-style, so a `border` utility
+     on a button still paints. */
+  border-width: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input,
+textarea,
+select {
+  color: inherit;
+  font: inherit;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 1px solid var(--tnt-stroke-focused);
+  outline-offset: 1px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-in-span {
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+.thin-scrollbar {
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--tnt-bg-secondary);
+  border-radius: var(--tnt-radius-full);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--tnt-bg-primary);
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
+.truncate-start {
+  display: inline-block;
+  vertical-align: middle;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  width: 100%;
+}
+
+.scroll-container {
+  overflow-y: auto; /* Enable vertical scrolling only if needed */
+  scrollbar-width: thin; /* Firefox */
+  padding-right: 4px;
+}
+
+.scroll-container::-webkit-scrollbar {
+  width: 8px;
+}
+
+.scroll-container::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: var(--tnt-radius-sm);
+}
+
+.scroll-container::-webkit-scrollbar-thumb {
+  background-color: var(--tnt-bg-secondary);
+  border-radius: var(--tnt-radius-full);
+  transition: background-color 0.3s ease;
+}
+
+.scroll-container::-webkit-scrollbar-thumb:hover {
+  background-color: var(--tnt-bg-primary);
+}
+
+.scroll-container:is(:hover, :focus)::-webkit-scrollbar {
+  display: block; /* Show scrollbar only on hover or focus */
+}
+
+/* Debug: visible flash when component re-renders */
+@keyframes rerenderFlash {
+  0% {
+    box-shadow: 0 0 0 2px rgba(255, 0, 0, 0.9) inset;
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 0, 0, 0) inset;
+  }
+}
+
+.rerender-flash {
+  animation: rerenderFlash 180ms ease-out;
+}
+
+.render-count {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(255, 0, 0, 0.15);
+  color: rgba(255, 0, 0, 0.9);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ---- Composer, pill and menu polish ---- */
+
+/* The composer frame is InputBoxDiv in
+   components/mainInput/TipTapEditor/components/StyledComponents.ts. It owns the
+   only border; do not wrap it in another framed element. */
+
+/* Mode/model pills: full radius, quiet by default, surface on hover. */
+.tnt-pill {
+  border-radius: var(--tnt-radius-full);
+  border: 1px solid transparent;
+  color: var(--tnt-text-tertiary);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tnt-pill:hover {
+  background: var(--tnt-bg-quaternary);
+  border-color: var(--tnt-stroke-tertiary);
+  color: var(--tnt-text-secondary);
+}
+
+/* Per-mode accent dot on the mode pill. */
+.tnt-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--tnt-radius-full);
+  flex-shrink: 0;
+}
+
+.tnt-mode-dot[data-mode="agent"] {
+  background: var(--tnt-mode-agent);
+}
+.tnt-mode-dot[data-mode="plan"] {
+  background: var(--tnt-mode-plan);
+}
+.tnt-mode-dot[data-mode="debug"] {
+  background: var(--tnt-mode-debug);
+}
+.tnt-mode-dot[data-mode="multitask"] {
+  background: var(--tnt-mode-multitask);
+}
+.tnt-mode-dot[data-mode="ask"] {
+  background: var(--tnt-mode-ask);
+}
+.tnt-mode-dot[data-mode="chat"] {
+  background: var(--tnt-mode-chat);
+}
+
+/* Tool-call rows are flat cards; status color lives on the icon, not a rail. */
+.tnt-tool {
+  border-radius: var(--tnt-radius-base);
+}
+
+/* Menu/listbox surfaces: elevated, rounded, subtle stroke. */
+.tnt-menu {
+  background: var(--tnt-bg-elevated);
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: var(--tnt-radius-xl);
+  box-shadow: var(--tnt-shadow-popup);
+  padding: var(--tnt-spacing-1);
+}
+
+.tnt-menu-item {
+  border-radius: var(--tnt-radius-base);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tnt-menu-item:hover {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+/* Circular send button; its hue follows the active mode. */
+.tnt-send-btn {
+  background: var(--tnt-mode-agent);
+  color: #ffffff;
+  border: none;
+  transition: background-color 0.15s ease;
+}
+
+.tnt-send-btn[data-mode="plan"] {
+  background: var(--tnt-mode-plan);
+  color: #1a1a1a;
+}
+
+.tnt-send-btn[data-mode="debug"] {
+  background: var(--tnt-mode-debug);
+}
+
+.tnt-send-btn[data-mode="multitask"] {
+  background: var(--tnt-mode-multitask);
+}
+
+.tnt-send-btn[data-mode="ask"] {
+  background: var(--tnt-mode-ask);
+}
+
+.tnt-send-btn:hover:enabled {
+  background: color-mix(in srgb, var(--tnt-mode-agent) 88%, white);
+}
+
+.tnt-send-btn[data-mode="plan"]:hover:enabled {
+  background: color-mix(in srgb, var(--tnt-mode-plan) 88%, white);
+}
+
+.tnt-send-btn[data-mode="debug"]:hover:enabled {
+  background: color-mix(in srgb, var(--tnt-mode-debug) 88%, white);
+}
+
+.tnt-send-btn[data-mode="multitask"]:hover:enabled {
+  background: color-mix(in srgb, var(--tnt-mode-multitask) 88%, white);
+}
