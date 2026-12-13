@@ -433,6 +433,7 @@ function ModelSelect() {
               Fast
               <button
                 type="button"
+                aria-label="Fast"
                 className="agent-switch"
                 data-on={fast}
                 onClick={() => setFast((value) => !value)}
