@@ -13,7 +13,10 @@ import { ErrorBoundary } from "react-error-boundary";
 import { Button, lightGray, vscBackground } from "../../components";
 import { useFindWidget } from "../../components/find/FindWidget";
 import ThinkingBlockPeek from "../../components/mainInput/belowMainInput/ThinkingBlockPeek";
+import { ContextItemsPeek } from "../../components/mainInput/belowMainInput/ContextItemsPeek";
+import { RulesPeek } from "../../components/mainInput/belowMainInput/RulesPeek";
 import TntInputBox from "../../components/mainInput/TntInputBox";
+import StyledMarkdownPreview from "../../components/StyledMarkdownPreview";
 import {
   ContextUsageButton,
   ContextUsagePanel,
@@ -321,28 +324,28 @@ export function Chat() {
 
   const renderChatHistoryItem = useCallback(
     (item: ChatHistoryItemWithMessageId, index: number) => {
-      const {
-        message,
-        editorState,
-        contextItems,
-        appliedRules,
-        toolCallStates,
-      } = item;
+      const { message, contextItems, appliedRules, toolCallStates } = item;
 
       if (message.role === "user") {
+        const text = renderChatMessage(message);
         return (
           <div className="agent-message agent-message-user">
-            <TntInputBox
-              onEnter={(editorState, modifiers) =>
-                sendInput(editorState, modifiers, index)
-              }
-              isLastUserInput={isLastUserInput(index)}
-              isMainInput={false}
-              editorState={editorState ?? item.message.content}
-              contextItems={contextItems}
-              appliedRules={appliedRules}
-              inputId={message.id}
-            />
+            {(appliedRules?.length ?? 0) > 0 && (
+              <RulesPeek appliedRules={appliedRules} />
+            )}
+            {(contextItems?.length ?? 0) > 0 && (
+              <ContextItemsPeek
+                contextItems={contextItems}
+                isCurrentContextPeek={isLastUserInput(index)}
+              />
+            )}
+            {text.trim() !== "" && (
+              <StyledMarkdownPreview
+                isRenderingInStepContainer
+                source={text}
+                itemIndex={index}
+              />
+            )}
           </div>
         );
       }
@@ -400,7 +403,7 @@ export function Chat() {
         </div>
       );
     },
-    [sendInput, isLastUserInput, history, stepsOpen, isStreaming],
+    [isLastUserInput, history, stepsOpen, isStreaming],
   );
 
   const isEmpty = history.length === 0;

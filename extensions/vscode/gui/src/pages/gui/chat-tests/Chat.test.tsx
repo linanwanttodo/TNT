@@ -124,4 +124,8 @@ test("should send a message and receive a response", async () => {
   ]);
 
   await getElementByText(CONTENT);
+  await getElementByText(INPUT);
+  expect(
+    document.querySelectorAll('[data-testid^="tnt-input-box-"]'),
+  ).toHaveLength(1);
 });

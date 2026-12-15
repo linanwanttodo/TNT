@@ -21,7 +21,7 @@ export default function StepContainer(props: StepContainerProps) {
   return (
     <div>
       {(hasText || hasReasoning) && (
-        <div className="py-1">
+        <div>
           {uiConfig?.displayRawMarkdown ? (
             <pre className="text-2xs max-w-full overflow-x-auto whitespace-pre-wrap break-words p-4">
               {renderChatMessage(props.item.message)}
