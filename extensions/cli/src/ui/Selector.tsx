@@ -19,6 +19,7 @@ interface SelectorProps<T extends SelectorOption> {
   loading: boolean;
   error: string | null;
   loadingMessage?: string;
+  notice?: string;
   currentId?: string | null;
   onSelect: (option: T) => void;
   onCancel: () => void;
@@ -37,6 +38,7 @@ export function Selector<T extends SelectorOption>({
   loading,
   error,
   loadingMessage = t("selector.loading"),
+  notice,
   currentId,
   onSelect,
   onCancel,
@@ -140,6 +142,7 @@ export function Selector<T extends SelectorOption>({
       <Text color={theme.accent} bold>
         {title}
       </Text>
+      {notice && <Text color={theme.text.secondary}>{notice}</Text>}
       <Box flexDirection="column" marginTop={1}>
         {options.map((option, index) => {
           const isSelected = index === selectedIndex;
