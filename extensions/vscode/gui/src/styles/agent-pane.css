@@ -585,12 +585,33 @@
   padding: 0;
 }
 
+/* The markdown renderer carries paragraph spacing for assistant messages; a
+   one-line user message should only add its own padding to that line. */
+.agent-message-user > div > :first-child {
+  margin-top: 0;
+}
+
+.agent-message-user > div > :last-child {
+  margin-bottom: 0;
+}
+
 .agent-message-assistant {
   margin: 6px 0 16px;
   padding: 0;
   color: var(--tnt-text-primary);
   font-size: var(--tnt-font-size-base);
   line-height: 1.65;
+}
+
+/* Browser paragraph margins are reading rhythm between paragraphs, not
+   spacing above the first line of a reply. Tool summary, thinking and body
+   text stack as one continuous block, like the transcript body itself. */
+.agent-message-assistant p:first-child {
+  margin-top: 0;
+}
+
+.agent-message-assistant p:last-child {
+  margin-bottom: 0;
 }
 
 .agent-message-actions {
@@ -726,14 +747,14 @@
 /* Grouped tool calls: one collapsed summary line above the response, the
    Claude Desktop shape, with the rows behind the chevron. */
 .agent-tool-group {
-  margin: 0 0 10px;
+  margin: 0;
 }
 
 .agent-group-header {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--tnt-text-description);
@@ -760,13 +781,13 @@
 }
 
 .agent-tool-group-body {
-  margin-top: 2px;
+  margin-top: 0;
   padding-left: 0;
   overflow-y: auto;
 }
 
 .agent-thinking {
-  margin: 0 0 6px;
+  margin: 0;
 }
 
 .agent-thinking-toggle {
