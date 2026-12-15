@@ -3,6 +3,8 @@ import path from "path";
 import postcss from "postcss";
 import loadPostcssConfig from "postcss-load-config";
 
+import { verifyTailwindCss } from "./tailwindGuard";
+
 const root = process.cwd();
 const source = path.join(root, "src/index.css");
 
@@ -40,5 +42,45 @@ describe("tailwind pipeline", () => {
     const css = await processIndexCss();
     expect(css).toMatch(/\.animate-spin-slow\s*\{/);
     expect(css).toMatch(/\.bg-vsc-input-background\s*\{/);
+  });
+
+  it("refuses to serve a dev stylesheet that skipped Tailwind", () => {
+    const plugin = verifyTailwindCss();
+    const transform = plugin.transform as (code: string, id: string) => void;
+    expect(() =>
+      transform(
+        'import "./x.css";\n@tailwind base;\n@tailwind utilities;',
+        "/repo/src/index.css",
+      ),
+    ).toThrow("Tailwind CSS was not processed");
+  });
+
+  it("accepts a dev stylesheet after Tailwind ran", async () => {
+    const css = await processIndexCss();
+    const plugin = verifyTailwindCss();
+    const transform = plugin.transform as (code: string, id: string) => unknown;
+    expect(() =>
+      transform(JSON.stringify(css), "/repo/src/index.css"),
+    ).not.toThrow();
+  });
+
+  it("refuses a production bundle without the icon utilities", () => {
+    const plugin = verifyTailwindCss();
+    const generate = plugin.generateBundle as (
+      options: object,
+      bundle: Record<string, unknown>,
+    ) => void;
+    expect(() =>
+      generate(
+        {},
+        {
+          "assets/index.css": {
+            type: "asset",
+            fileName: "assets/index.css",
+            source: "body{color:red}",
+          },
+        },
+      ),
+    ).toThrow("Tailwind CSS utilities are missing");
   });
 });
