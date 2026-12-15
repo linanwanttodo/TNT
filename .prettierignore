@@ -28,3 +28,6 @@ packages/cli/build-meta.json
 packages/sdk
 .conductor
 packages/zcode-ui/**
+
+# Webview build output committed for the extension; formatting is the bundler's job.
+extensions/vscode/gui/assets/
