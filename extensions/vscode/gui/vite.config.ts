@@ -2,9 +2,14 @@ import react from "@vitejs/plugin-react-swc";
 import { resolve } from "path";
 import { defineConfig } from "vitest/config";
 
+import { verifyTailwindCss } from "./src/styles/tailwindGuard";
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), verifyTailwindCss()],
+  css: {
+    postcss: "./postcss.config.cjs",
+  },
   build: {
     sourcemap: true,
     cssCodeSplit: false,
