@@ -74,6 +74,9 @@ export function applyModelPatch(
   if (patch.apiKey !== undefined && patch.apiKey.trim() !== "") {
     entry.set("apiKey", patch.apiKey.trim());
   }
+  if (patch.useResponsesApi !== undefined) {
+    entry.set("useResponsesApi", patch.useResponsesApi);
+  }
   if (patch.apiBase !== undefined) {
     if (patch.apiBase && patch.apiBase.trim() !== "") {
       entry.set("apiBase", patch.apiBase.trim());

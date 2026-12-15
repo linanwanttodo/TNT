@@ -74,8 +74,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       options={options}
       selectedIndex={selectedIndex}
       loading={loading}
-      error={models.length === 0 ? t("models.none") : error}
+      error={error}
       loadingMessage={t("models.loading")}
+      notice={models.length === 0 ? t("models.none") : undefined}
       currentId={
         currentModelIndex >= 0 && models[currentModelIndex]
           ? models[currentModelIndex].id

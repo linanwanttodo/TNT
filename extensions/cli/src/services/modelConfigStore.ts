@@ -52,6 +52,7 @@ export interface DeclaredModel {
   apiBase: string | null;
   roles: string[];
   contextLength: number | null;
+  useResponsesApi: boolean | null;
 }
 
 /** The writable fields of a model entry, as POST /models accepts them. */
@@ -63,6 +64,7 @@ export interface ModelConfigInput {
   apiBase?: string;
   roles?: string[];
   contextLength?: number;
+  useResponsesApi?: boolean;
 }
 
 export interface ModelConfigMutationResult {
@@ -129,6 +131,10 @@ export function readDeclaredModels(
         typeof item.get("contextLength") === "number"
           ? (item.get("contextLength") as number)
           : null,
+      useResponsesApi:
+        typeof item.get("useResponsesApi") === "boolean"
+          ? (item.get("useResponsesApi") as boolean)
+          : null,
     });
   }
   return declared;
@@ -180,6 +186,12 @@ export function validateModelInput(input: ModelConfigInput): string | null {
     return t("services.modelConfig.rolesInvalid", {
       roles: MODEL_ROLES.join(", "),
     });
+  }
+  if (
+    input.useResponsesApi !== undefined &&
+    typeof input.useResponsesApi !== "boolean"
+  ) {
+    return t("services.modelConfig.useResponsesApiBoolean");
   }
   if (
     input.contextLength !== undefined &&
@@ -263,6 +275,9 @@ export async function addDeclaredModel(
   }
   if (input.contextLength && input.contextLength > 0) {
     entry.set("contextLength", input.contextLength);
+  }
+  if (typeof input.useResponsesApi === "boolean") {
+    entry.set("useResponsesApi", input.useResponsesApi);
   }
   seq.add(entry);
 

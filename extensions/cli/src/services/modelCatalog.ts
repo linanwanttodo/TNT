@@ -15,6 +15,7 @@ import {
   DEFAULT_CONTEXT_LENGTH,
   mapProtocolToProvider,
   normalizeApiBase,
+  responsesApiFlagFor,
   type ProviderSetup,
 } from "../config/providerSetup.js";
 import { t } from "../i18n/index.js";
@@ -109,6 +110,7 @@ export async function applyProviderSetup(setup: ProviderSetup): Promise<void> {
   const apiBase = normalizeApiBase(setup.protocol, setup.apiBase);
   const provider = mapProtocolToProvider(setup.protocol, apiBase);
   const ids = providerSetupModelIds(setup);
+  const useResponsesApi = responsesApiFlagFor(setup.protocol, apiBase);
 
   for (const id of ids) {
     await addDeclaredModel({
@@ -119,6 +121,7 @@ export async function applyProviderSetup(setup: ProviderSetup): Promise<void> {
       ...(setup.apiKey ? { apiKey: setup.apiKey } : {}),
       roles: ["chat"],
       contextLength: DEFAULT_CONTEXT_LENGTH,
+      ...(useResponsesApi !== undefined ? { useResponsesApi } : {}),
     });
   }
 

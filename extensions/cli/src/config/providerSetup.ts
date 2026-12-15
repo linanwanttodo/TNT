@@ -450,6 +450,29 @@ export function mapProtocolToProvider(
 }
 
 /**
+ * The OpenAI-shaped API switch for a setup, or undefined when the protocol has
+ * no Responses route. Shared with the add-model wizard so a model added inside
+ * the TUI keeps the API type the user picked.
+ */
+export function responsesApiFlagFor(
+  protocolId: string,
+  apiBase: string,
+): boolean | undefined {
+  if (
+    protocolId !== "openai-chat-completions" &&
+    protocolId !== "openai-responses" &&
+    protocolId !== "openai-compatible" &&
+    !protocolId.endsWith("-preset")
+  ) {
+    return undefined;
+  }
+  if (mapProtocolToProvider(protocolId, apiBase) !== "openai") {
+    return undefined;
+  }
+  return protocolId === "openai-responses";
+}
+
+/**
  * Writes the setup as the one config file. Only what was answered is recorded:
  * the capabilities are left off entirely rather than guessed, so the provider
  * adapter decides what it supports instead of the setup claiming it does.
@@ -543,19 +566,9 @@ export function buildConfigYaml(setup: ProviderSetup): string {
       `    contextLength: ${contextLengthFor(setup)}`,
     );
 
-    if (
-      setup.protocol === "openai-chat-completions" ||
-      setup.protocol === "openai-responses" ||
-      setup.protocol === "openai-compatible" ||
-      setup.protocol.endsWith("-preset")
-    ) {
-      // The switch is OpenAI-shaped; an Anthropic-shaped preset has no
-      // responses route, and the key would only confuse the adapter.
-      if (mapProtocolToProvider(setup.protocol, apiBase) === "openai") {
-        lines.push(
-          `    useResponsesApi: ${setup.protocol === "openai-responses"}`,
-        );
-      }
+    const responsesApiFlag = responsesApiFlagFor(setup.protocol, apiBase);
+    if (responsesApiFlag !== undefined) {
+      lines.push(`    useResponsesApi: ${responsesApiFlag}`);
     }
 
     if (apiBase) {

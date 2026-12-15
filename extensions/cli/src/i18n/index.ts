@@ -70,6 +70,8 @@ const en = {
   "services.modelConfig.rolesInvalid": "roles must be a subset of: {roles}",
   "services.modelConfig.contextLengthInvalid":
     "contextLength must be a positive integer",
+  "services.modelConfig.useResponsesApiBoolean":
+    "useResponsesApi must be a boolean",
   "services.modelConfig.nameExists": 'a model named "{name}" already exists',
   "services.modelConfig.noModelNamed": 'no model named "{name}" in {path}',
   "services.modelConfig.noConfigFile": "no config file at {path}",
@@ -1094,6 +1096,7 @@ const zhCN: Record<TranslationKey, string> = {
   "services.modelConfig.apiBaseInvalid": "apiBase 必须是有效的 URL",
   "services.modelConfig.rolesInvalid": "roles 必须是以下值的子集：{roles}",
   "services.modelConfig.contextLengthInvalid": "contextLength 必须是正整数",
+  "services.modelConfig.useResponsesApiBoolean": "useResponsesApi 必须是布尔值",
   "services.modelConfig.nameExists": "已存在名为“{name}”的模型",
   "services.modelConfig.noModelNamed": "{path} 中没有名为“{name}”的模型",
   "services.modelConfig.noConfigFile": "{path} 处没有配置文件",
