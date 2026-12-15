@@ -27,6 +27,28 @@ describe("ModelSelect", () => {
     expect(await screen.findByText("API.DEEPSEEK.COM")).toBeInTheDocument();
   });
 
+  it("keeps the 128K context preset for models with a larger window", async () => {
+    const { user, store, ideMessenger } = await renderWithProviders(
+      <ModelSelect />,
+    );
+
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "deepseek-flash",
+      provider: "deepseek",
+      title: "deepseek-flash",
+      underlyingProviderName: "deepseek",
+      apiBase: "https://api.deepseek.com",
+      contextLength: 500_000,
+    });
+
+    await user.click(screen.getByTestId("model-select-button"));
+
+    expect(
+      await screen.findByRole("button", { name: "500K" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "128K" })).toBeInTheDocument();
+  });
+
   it("shows Context and Effort next to the model list at the same time", async () => {
     const { user, store, ideMessenger } = await renderWithProviders(
       <ModelSelect />,

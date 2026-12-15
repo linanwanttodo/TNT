@@ -65,7 +65,7 @@ function contextOptions(model?: Option): string[] {
   if (model?.contextLength) {
     values.add(formatContext(model.contextLength));
   }
-  for (const preset of [100_000, 200_000, 500_000, 1_000_000]) {
+  for (const preset of [100_000, 128_000, 200_000, 500_000, 1_000_000]) {
     values.add(formatContext(preset));
   }
   return [...values];
