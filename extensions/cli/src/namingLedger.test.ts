@@ -162,10 +162,10 @@ const FROZEN_LEDGER: Record<string, number> = {
   // host followed and took one more. What is left is product tokens and
   // English uses of the verb.
   "extensions/cli": 57,
-  // 80: the VS Code extension restored in this branch kept the host plumbing's
-  // protocol names and its config schema copy; its generated webview bundle is
-  // not counted.
-  "extensions/vscode": 80,
+  // 102: the restored VS Code extension keeps the host plumbing's protocol
+  // names, the config schema copy and the GUI's legacy message names; its
+  // generated webview bundle is not counted.
+  "extensions/vscode": 102,
   "packages/sdk": 58,
   scripts: 2,
 };
