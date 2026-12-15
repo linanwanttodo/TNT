@@ -1,6 +1,7 @@
 import type { ToolStatus } from "core/index.js";
 import { ChatCompletionToolMessageParam } from "openai/resources/chat/completions.mjs";
 
+import { engineServices } from "../engine/context.js";
 import { fireNotification, firePermissionRequest } from "../hooks/fireHook.js";
 import { t } from "../i18n/index.js";
 import {
@@ -30,7 +31,6 @@ import { PreprocessedToolCall } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
 
 import { StreamCallbacks } from "./streamChatResponse.types.js";
-import { engineServices } from "../engine/context.js";
 
 export interface ToolResultWithStatus extends ChatCompletionToolMessageParam {
   status: ToolStatus;

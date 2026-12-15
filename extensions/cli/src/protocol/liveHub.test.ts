@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { subscribeAgentEvents } from "./eventBus.js";
 import type { AgentEvent } from "./events.js";
-
 import {
   liveHub,
   resetLiveHubForTesting,

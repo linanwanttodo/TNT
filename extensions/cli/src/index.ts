@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-disable max-lines -- the argv command registry lives in this entrypoint */
 
 // MUST be the first import - intercepts console/stdout/stderr before any dependencies load
 import "./startup/init.js";

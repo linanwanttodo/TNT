@@ -8,8 +8,8 @@ import type {
 
 import type { CachePrefixVerdict } from "../cache/prefixState.js";
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
-import { engineServices } from "../engine/context.js";
 import type { RequestHeader } from "../cache/requestHeader.js";
+import { engineServices } from "../engine/context.js";
 import { LoopDetector, type LoopDetection } from "../loop/loopDetector.js";
 import {
   classifyStreamError,

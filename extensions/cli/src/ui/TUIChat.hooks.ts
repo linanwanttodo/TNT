@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef } from "react";
 
 import { fireConfigChange } from "../hooks/fireHook.js";
+import { liveHub } from "../protocol/liveHub.js";
 import { ToolPermissionServiceState } from "../services/ToolPermissionService.js";
 import {
   ApiClientServiceState,
@@ -9,7 +10,6 @@ import {
   ModelServiceState,
   UpdateServiceState,
 } from "../services/types.js";
-import { liveHub } from "../protocol/liveHub.js";
 
 import { useServices } from "./hooks/useService.js";
 

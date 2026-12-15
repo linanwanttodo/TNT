@@ -1,7 +1,6 @@
 import fs from "fs";
 
 import { readExternalCatalogs } from "./externalPluginCatalogs.js";
-
 import {
   addMarketplace,
   createDefaultDeps,

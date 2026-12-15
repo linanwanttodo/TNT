@@ -7,10 +7,9 @@ import chalk from "chalk";
 
 const execFileAsync = promisify(execFile);
 
-import { workspaceRoot as currentWorkspaceRoot } from "./workspaceScope.js";
-
 import { formatError } from "./formatError.js";
 import { logger } from "./logger.js";
+import { workspaceRoot as currentWorkspaceRoot } from "./workspaceScope.js";
 
 interface EnvironmentConfig {
   install?: string;

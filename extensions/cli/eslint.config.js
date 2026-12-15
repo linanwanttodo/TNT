@@ -155,6 +155,7 @@ export default [
     // grow - put the new code somewhere else instead.
     files: [
       "src/commands/chat.ts", // max-lines
+      "src/config/providerSetup.ts", // max-lines (protocol presets and setup writer)
       "src/hooks/hookRunner.ts", // max-lines
       "src/i18n/index.ts", // max-lines (translation tables)
       "src/session/index.ts", // max-lines

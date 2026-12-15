@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BaseCommandOptions } from "../commands/BaseCommandOptions.js";
 import { isStringRule } from "../config/hubLoader.js";
+
 import { ConfigService } from "./ConfigService.js";
 
 // Mock the required functions - need to match the import path used by ConfigService

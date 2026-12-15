@@ -3,12 +3,12 @@ import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 
 import { withUserBrief } from "../agent/userBrief.js";
-import { engineServices } from "../engine/context.js";
 import { getUserBriefEnabled } from "../agent/userBriefSettings.js";
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import { type RequestHeader } from "../cache/requestHeader.js";
 import { noteMeasuredRequest } from "../compaction/measuredContext.js";
 import { noteRequestSent } from "../compaction/microCompact.js";
+import { engineServices } from "../engine/context.js";
 // Side effect: loads the project .env with telemetry keys filtered out.
 import "../config/env.js";
 import { t } from "../i18n/index.js";
@@ -19,7 +19,6 @@ import {
   type TerminationReason,
 } from "../loop/termination.js";
 import { type TurnBudgetLimits } from "../loop/turnBudget.js";
-import { services } from "../services/index.js";
 import { trackCompactionReduction } from "../session/index.js";
 import { applyChatCompletionToolOverrides } from "../tools/applyToolOverrides.js";
 import { readTodoState } from "../tools/todo.js";

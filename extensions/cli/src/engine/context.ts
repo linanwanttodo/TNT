@@ -1,10 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { ToolPermissionManager } from "../permissions/permissionManager.js";
 import type { ChatHistoryItem } from "core/index.js";
+
+import type { ToolPermissionManager } from "../permissions/permissionManager.js";
 import type { AgentEvent } from "../protocol/events.js";
-import { services } from "../services/index.js";
 import type { ChatHistoryService } from "../services/ChatHistoryService.js";
+import { services } from "../services/index.js";
 import type { ModelService } from "../services/ModelService.js";
 import type { SystemMessageService } from "../services/SystemMessageService.js";
 import type { ToolPermissionService } from "../services/ToolPermissionService.js";

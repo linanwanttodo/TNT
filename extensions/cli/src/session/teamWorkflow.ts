@@ -1,8 +1,9 @@
+import type { TeamRunMode } from "core/index.js";
+
 import type {
   ToolCallCreateWorkflowCausalityGraph,
   ToolCallCreateWorkflowDisplay,
 } from "./workflowGraph.js";
-import type { TeamRunMode } from "core/index.js";
 
 /**
  * The static graph a team run paints on its SummonTeam row.

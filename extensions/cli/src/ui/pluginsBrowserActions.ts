@@ -5,11 +5,11 @@ import {
   createDefaultDeps,
   refreshMarketplace,
 } from "../plugins/marketplaceManager.js";
+import { setPluginEnabled } from "../plugins/pluginEnablementActions.js";
 import {
   installPluginWithDependencies,
   uninstallPlugin,
 } from "../plugins/pluginInstall.js";
-import { setPluginEnabled } from "../plugins/pluginEnablementActions.js";
 
 import type { ListRow } from "./pluginsBrowserModel.js";
 

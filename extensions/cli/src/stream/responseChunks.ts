@@ -1,8 +1,7 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { engineServices } from "../engine/context.js";
 
+import { engineServices } from "../engine/context.js";
 import type { LoopDetector } from "../loop/loopDetector.js";
-import { services } from "../services/index.js";
 import { ToolCall } from "../tools/index.js";
 import { logger } from "../utils/logger.js";
 

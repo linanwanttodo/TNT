@@ -1,7 +1,6 @@
 import fs from "fs";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { ToolCallCreateWorkflowCausalityGraph } from "./workflowGraph.js";
 import type {
   AgentUsageRow,
   BaseSessionMetadata,
@@ -42,6 +41,7 @@ import {
   type SessionSource,
 } from "./store.js";
 import { rememberTeamWorkflowGraph } from "./teamWorkflow.js";
+import type { ToolCallCreateWorkflowCausalityGraph } from "./workflowGraph.js";
 
 // Re-export BaseSessionMetadata for external consumers
 export type { BaseSessionMetadata };

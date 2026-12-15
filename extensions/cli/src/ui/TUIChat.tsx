@@ -9,9 +9,9 @@ import React, {
 } from "react";
 
 import { t } from "../i18n/index.js";
+import { liveHub, type LiveRuntime } from "../protocol/liveHub.js";
 import { getCurrentSession, getTotalSessionCost } from "../session/index.js";
 import { logger } from "../utils/logger.js";
-import { liveHub, type LiveRuntime } from "../protocol/liveHub.js";
 
 import { handleSlashCommands } from "./commands/index.js";
 import { Composer } from "./components/Composer.js";
