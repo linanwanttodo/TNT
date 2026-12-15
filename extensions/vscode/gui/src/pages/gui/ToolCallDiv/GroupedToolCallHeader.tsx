@@ -26,7 +26,7 @@ export function GroupedToolCallHeader({
     >
       <span>{getGroupSummary(toolCallStates, editedFiles)}</span>
       <ChevronRightIcon
-        className={`agent-group-chevron${open ? "agent-group-chevron-open" : ""}`}
+        className={`agent-group-chevron ${open ? "agent-group-chevron-open" : ""}`}
         aria-hidden="true"
       />
     </button>
