@@ -71,7 +71,7 @@ function ThinkingBlockPeek({
       >
         <span>{title}</span>
         <ChevronRightIcon
-          className={`agent-thinking-chevron${open ? "agent-thinking-chevron-open" : ""}`}
+          className={`agent-thinking-chevron ${open ? "agent-thinking-chevron-open" : ""}`}
           aria-hidden="true"
         />
       </button>
