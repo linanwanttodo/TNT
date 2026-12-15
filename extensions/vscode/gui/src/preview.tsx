@@ -1,0 +1,397 @@
+import React from "react";
+import ReactDOM from "react-dom/client";
+import { Provider, useSelector } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import "./styles/theme-tokens.css";
+import "./styles/agent-pane.css";
+import "./index.css";
+import { Chat } from "./pages/gui/Chat";
+import ConfigPage from "./pages/config";
+import HistoryPage from "./pages/history";
+import Stats from "./pages/stats";
+import { AuthProvider } from "./context/Auth";
+import { IdeMessengerProvider } from "./context/IdeMessenger";
+import { MockIdeMessenger } from "./context/MockIdeMessenger";
+import { MainEditorProvider } from "./components/mainInput/TipTapEditor";
+import TextDialog from "./components/dialogs";
+import { setupStore } from "./redux/store";
+import { configSlice, EMPTY_CONFIG } from "./redux/slices/configSlice";
+import { sessionSlice } from "./redux/slices/sessionSlice";
+import { setShowDialog } from "./redux/slices/uiSlice";
+import { ENGINE_BUILTIN_TOOLS } from "./util/builtinTools";
+
+const model = {
+  model: "deepseek-flash",
+  provider: "deepseek",
+  underlyingProviderName: "deepseek",
+  title: "deepseek-flash",
+  apiBase: "https://api.deepseek.com",
+  contextLength: 500000,
+  configurationStatus: "valid",
+  roles: ["chat", "edit", "apply", "summarize"],
+};
+
+const secondModel = {
+  model: "gpt-4o-mini",
+  provider: "openai",
+  underlyingProviderName: "openai",
+  title: "gpt-4o-mini",
+  apiKey: "sk-preview",
+  apiBase: "https://api.openai.com/v1",
+  contextLength: 128000,
+  configurationStatus: "valid",
+  roles: ["chat", "edit", "apply", "summarize"],
+};
+
+class PreviewIdeMessenger extends MockIdeMessenger {
+  override post<T extends keyof any>(messageType: T, data: any): void {
+    const handler = (this.responseHandlers as any)[messageType as string];
+    if (handler) {
+      void Promise.resolve(handler(data)).catch((error) =>
+        console.error("Preview handler failed", messageType, error),
+      );
+    }
+  }
+}
+
+const mock = new PreviewIdeMessenger();
+const store = setupStore({ ideMessenger: mock });
+
+function configState() {
+  return store.getState().config.config;
+}
+
+function setConfig(next: any) {
+  store.dispatch(configSlice.actions.updateConfig(next));
+}
+
+store.dispatch(
+  configSlice.actions.setConfigResult({
+    config: {
+      ...EMPTY_CONFIG,
+      tools: ENGINE_BUILTIN_TOOLS,
+      modelsByRole: {
+        ...EMPTY_CONFIG.modelsByRole,
+        chat: [model as any, secondModel as any],
+        edit: [model as any, secondModel as any],
+        apply: [model as any, secondModel as any],
+        summarize: [model as any, secondModel as any],
+      },
+      selectedModelByRole: {
+        ...EMPTY_CONFIG.selectedModelByRole,
+        chat: model as any,
+        edit: model as any,
+        apply: model as any,
+        summarize: model as any,
+      },
+    },
+    errors: [],
+    configLoadInterrupted: false,
+  }),
+);
+
+// Make the preview interactive: model add/delete/select and shared settings
+// update the in-memory store instead of being dropped by the mock messenger.
+mock.responseHandlers = {
+  ...mock.responseHandlers,
+  "config/getSerializedProfileInfo": async () =>
+    ({
+      profileId: "local",
+      profiles: [
+        {
+          id: "local",
+          title: "Local",
+          iconUrl: "",
+          uri: "",
+          fullSlug: {
+            ownerSlug: "local",
+            packageSlug: "local",
+            versionSlug: "local",
+          },
+        },
+      ],
+      result: {
+        config: configState(),
+        errors: [],
+        configLoadInterrupted: false,
+      },
+    }) as any,
+  "config/addModel": async ({ model: newModel }: any) => {
+    const current = configState();
+    const roles = ["chat", "edit", "apply", "summarize"] as const;
+    const added = {
+      ...newModel,
+      provider: newModel.provider,
+      title: newModel.title,
+      model: newModel.model,
+      underlyingProviderName: newModel.provider,
+      configurationStatus: "valid",
+      roles: [...roles],
+    };
+    const modelsByRole = { ...current.modelsByRole };
+    for (const role of roles) {
+      const list = modelsByRole[role] ?? [];
+      if (!list.some((m) => m.title === added.title)) {
+        modelsByRole[role] = [...list, added as any];
+      }
+    }
+    setConfig({
+      ...current,
+      modelsByRole,
+      selectedModelByRole: {
+        ...current.selectedModelByRole,
+        chat: current.selectedModelByRole.chat ?? (added as any),
+      },
+    });
+    return undefined as any;
+  },
+  "config/deleteModel": async ({ title }: any) => {
+    const current = configState();
+    const roles = [
+      "chat",
+      "edit",
+      "apply",
+      "summarize",
+      "autocomplete",
+    ] as const;
+    const modelsByRole = { ...current.modelsByRole };
+    const selectedModelByRole = { ...current.selectedModelByRole };
+    for (const role of roles) {
+      const list = (modelsByRole[role] ?? []).filter((m) => m.title !== title);
+      modelsByRole[role] = list;
+      if (selectedModelByRole[role]?.title === title) {
+        selectedModelByRole[role] = list[0] ?? null;
+      }
+    }
+    setConfig({ ...current, modelsByRole, selectedModelByRole });
+    return undefined as any;
+  },
+  "config/updateSelectedModel": async ({ role, title }: any) => {
+    const current = configState();
+    const roles = [
+      "chat",
+      "edit",
+      "apply",
+      "summarize",
+      "autocomplete",
+      "embed",
+      "rerank",
+      "subagent",
+      "search",
+    ] as const;
+    let match = null;
+    for (const r of roles) {
+      match = (
+        current.modelsByRole[r as keyof typeof current.modelsByRole] ?? []
+      ).find((m) => m.title === title);
+      if (match) break;
+    }
+    if (match) {
+      setConfig({
+        ...current,
+        selectedModelByRole: {
+          ...current.selectedModelByRole,
+          [role]: match,
+        },
+      });
+    }
+    return undefined as any;
+  },
+  "config/updateSharedConfig": async (patch: any) => {
+    const current = configState();
+    setConfig({
+      ...current,
+      ui: { ...(current.ui ?? {}), ...patch },
+    });
+    return patch as any;
+  },
+  "config/openProfile": async () => undefined as any,
+  "config/refreshProfiles": async () => undefined as any,
+  "plugins/list": async () => ({ plugins: [] }) as any,
+  "history/list": async () => [] as any,
+  "docs/getIndexedPages": async () => [] as any,
+  "stats/getTokensPerDay": async () =>
+    [
+      { day: "2026-12-13", promptTokens: 12400, generatedTokens: 3200 },
+      { day: "2026-12-14", promptTokens: 18500, generatedTokens: 5100 },
+    ] as any,
+  "stats/getTokensPerModel": async () =>
+    [
+      { model: "deepseek-flash", promptTokens: 30900, generatedTokens: 8300 },
+    ] as any,
+};
+
+const params = new URLSearchParams(window.location.search);
+const screen = params.get("screen") ?? "chat";
+const tab = params.get("tab") ?? (screen === "general" ? "settings" : "agents");
+
+const now = "2026-12-13T00:00:00.000Z";
+function historyItem(role: "user" | "assistant", content: string, id: string) {
+  return {
+    message: { role, content, id },
+    contextItems: [],
+  };
+}
+
+if (screen !== "empty") {
+  store.dispatch(
+    sessionSlice.actions.newSession({
+      sessionId: "preview-session",
+      title: "帮我看一下这个项目，全面分析",
+      history: [
+        historyItem("user", "登录，我看看效果", "m1"),
+        {
+          ...historyItem(
+            "assistant",
+            "我在浏览器里完成登录，把真实后台打开给你看。",
+            "m2",
+          ),
+          reasoning: {
+            text: "先确认登录流程，再检查接口返回。\n然后总结需要修改的文件。",
+            endAt: Date.now(),
+          },
+          toolCallStates: [
+            {
+              toolCallId: "t2",
+              toolCall: {
+                id: "t2",
+                type: "function",
+                function: {
+                  name: "single_find_and_replace",
+                  arguments: "{}",
+                },
+              },
+              status: "done",
+              parsedArgs: {
+                filepath: "extensions/vscode/gui/src/pages/gui/Chat.tsx",
+                old_string:
+                  "const a = 1;\nconst b = 2;\nconst c = 3;\nconst d = 4;\nconst e = 5;\nconst f = 6;\n",
+                new_string:
+                  "const a = 10;\nconst b = 2;\nconst c = 30;\nconst d = 4;\nconst e = 50;\nconst f = 6;\nconst g = 7;\nconst h = 8;\nconst i = 9;\n",
+              },
+            },
+            {
+              toolCallId: "t3",
+              toolCall: {
+                id: "t3",
+                type: "function",
+                function: {
+                  name: "multi_edit",
+                  arguments: "{}",
+                },
+              },
+              status: "done",
+              parsedArgs: {
+                filepath: "extensions/vscode/gui/src/styles/agent-pane.css",
+                edits: [
+                  {
+                    old_string: "color: red;\nbackground: black;\n",
+                    new_string:
+                      "color: green;\nbackground: black;\nmargin: 0;\n",
+                  },
+                ],
+              },
+            },
+            {
+              toolCallId: "t1",
+              toolCall: {
+                id: "t1",
+                type: "function",
+                function: {
+                  name: "run_terminal_command",
+                  arguments: JSON.stringify({
+                    command: "get a fresh login session",
+                  }),
+                },
+              },
+              status: "done",
+              parsedArgs: { command: "get a fresh login session" },
+              output: [
+                {
+                  name: "Terminal",
+                  description: "",
+                  content: "login ok: 开发管理员 ['ADMIN'] expires in 900",
+                  status: "done",
+                  hidden: false,
+                },
+              ],
+            },
+          ],
+        } as any,
+      ],
+      mode: "agent",
+    } as any),
+  );
+}
+store.dispatch(
+  sessionSlice.actions.setMessageTimestamp({
+    id: "m2",
+    timestamp: Date.now() - 10_000,
+  }),
+);
+store.dispatch(sessionSlice.actions.setContextPercentage(0.189));
+store.dispatch(
+  sessionSlice.actions.setTokenBreakdown({
+    systemPrompt: 2100,
+    tools: 11400,
+    mcp: 7500,
+    skills: 7700,
+    conversation: 63300,
+    used: 94500,
+    available: 500000,
+    contextLength: 500000,
+  }),
+);
+
+const initialEntry =
+  screen === "history"
+    ? "/history"
+    : screen === "stats"
+      ? "/stats"
+      : screen === "settings" || screen === "general" || params.get("tab")
+        ? `/?tab=${tab}`
+        : "/";
+
+const PreviewDialogs = () => {
+  const showDialog = useSelector((state: any) => state.ui.showDialog);
+  const dialogMessage = useSelector((state: any) => state.ui.dialogMessage);
+  return (
+    <TextDialog
+      showDialog={showDialog}
+      onEnter={() => store.dispatch(setShowDialog(false))}
+      onClose={() => store.dispatch(setShowDialog(false))}
+      message={dialogMessage}
+    />
+  );
+};
+
+const Wrapper = ({ children }: { children: React.ReactNode }) => (
+  <MemoryRouter initialEntries={[initialEntry]}>
+    <IdeMessengerProvider messenger={mock}>
+      <Provider store={store}>
+        <AuthProvider>
+          <MainEditorProvider>{children}</MainEditorProvider>
+        </AuthProvider>
+      </Provider>
+    </IdeMessengerProvider>
+  </MemoryRouter>
+);
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <Wrapper>
+      {screen === "history" ? (
+        <HistoryPage />
+      ) : screen === "stats" ? (
+        <Stats />
+      ) : screen === "settings" || screen === "general" || params.get("tab") ? (
+        <>
+          <PreviewDialogs />
+          <ConfigPage />
+        </>
+      ) : (
+        <Chat />
+      )}
+    </Wrapper>
+  </React.StrictMode>,
+);

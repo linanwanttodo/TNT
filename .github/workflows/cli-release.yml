@@ -1,13 +1,13 @@
 name: Release the CLI for every desktop OS
 
 # The sqlite3 binding inside the tarball is native, so each platform's asset
-# must be assembled on that platform. Bump packages/cli/package.json and push a
+# must be assembled on that platform. Bump extensions/cli/package.json and push a
 # v<version> tag (or run this from main) before dispatching.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version without the leading v (must match packages/cli/package.json)"
+        description: "Version without the leading v (must match extensions/cli/package.json)"
         required: true
         type: string
 
@@ -38,27 +38,27 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: packages/cli/package-lock.json
+          cache-dependency-path: extensions/cli/package-lock.json
 
       - name: Check the requested version
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          actual="$(node -p "require('./packages/cli/package.json').version")"
+          actual="$(node -p "require('./extensions/cli/package.json').version")"
           if [ "$actual" != "$VERSION" ]; then
-            echo "packages/cli/package.json is $actual, not $VERSION" >&2
+            echo "extensions/cli/package.json is $actual, not $VERSION" >&2
             exit 1
           fi
 
       - name: Install the CLI's dependencies
         shell: bash
-        working-directory: packages/cli
+        working-directory: extensions/cli
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Build the local packages
         shell: bash
-        working-directory: packages/cli
+        working-directory: extensions/cli
         env:
           # The script chains `cd` through sibling packages; Git Bash handles
           # the forward slashes on Windows too.
@@ -69,7 +69,7 @@ jobs:
         shell: bash
         env:
           TNT_PLATFORM: ${{ matrix.platform }}
-        run: bash packages/cli/scripts/package-release.sh
+        run: bash extensions/cli/scripts/package-release.sh
 
       - name: Upload the asset to the release
         shell: bash
@@ -79,7 +79,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           tag="v$VERSION"
-          asset="packages/cli/tnt-cli-v$VERSION-$PLATFORM.tar.gz"
+          asset="extensions/cli/tnt-cli-v$VERSION-$PLATFORM.tar.gz"
           if command -v sha256sum >/dev/null 2>&1; then
             hash="$(sha256sum "$asset" | cut -d' ' -f1)"
           elif command -v shasum >/dev/null 2>&1; then
@@ -104,6 +104,6 @@ jobs:
           # its tag; one job uploads them so there is no concurrent clobber.
           if [ "$PLATFORM" = "linux-x64" ]; then
             gh release upload "$tag" \
-              packages/cli/scripts/install.sh \
-              packages/cli/scripts/install.ps1 --clobber
+              extensions/cli/scripts/install.sh \
+              extensions/cli/scripts/install.ps1 --clobber
           fi

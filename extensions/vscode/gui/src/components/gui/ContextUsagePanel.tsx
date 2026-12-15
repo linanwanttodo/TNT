@@ -1,5 +1,6 @@
 import { ChevronDownIcon, MinusSmallIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
+import { useTranslation } from "../../i18n";
 import { useAppSelector } from "../../redux/hooks";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
@@ -22,23 +23,27 @@ function formatTokens(value: number, approximate = true): string {
 const SEGMENTS = [
   {
     key: "systemPrompt",
-    label: "System prompt",
+    labelKey: "context.systemPrompt",
     className: "agent-context-seg-system",
   },
   {
     key: "tools",
-    label: "Tool definitions",
+    labelKey: "context.tools",
     className: "agent-context-seg-tools",
   },
-  { key: "skills", label: "Skills", className: "agent-context-seg-skills" },
+  {
+    key: "skills",
+    labelKey: "context.skills",
+    className: "agent-context-seg-skills",
+  },
   {
     key: "mcp",
-    label: "MCP & dynamic tools",
+    labelKey: "context.mcp",
     className: "agent-context-seg-mcp",
   },
   {
     key: "conversation",
-    label: "Conversation",
+    labelKey: "context.conversation",
     className: "agent-context-seg-conversation",
   },
 ] as const;
@@ -50,6 +55,7 @@ export function ContextUsageButton({
   open: boolean;
   onToggle: () => void;
 }) {
+  const { t } = useTranslation();
   const contextPercentage = useAppSelector(
     (state) => state.session.contextPercentage,
   );
@@ -69,8 +75,8 @@ export function ContextUsageButton({
       <button
         type="button"
         className="agent-context-trigger"
-        aria-label="Context usage"
-        title={`${percent}% of the context window used`}
+        aria-label={t("context.trigger")}
+        title={t("context.triggerTitle", { percent })}
         data-open={open}
         onClick={onToggle}
       >
@@ -101,6 +107,7 @@ export function ContextUsageButton({
 }
 
 export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
+  const { t } = useTranslation();
   const contextPercentage = useAppSelector(
     (state) => state.session.contextPercentage,
   );
@@ -142,23 +149,23 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
   return (
     <div className="agent-context-panel" data-collapsed={collapsed}>
       <div className="agent-context-panel-head">
-        <span className="agent-context-panel-title">Context Usage</span>
+        <span className="agent-context-panel-title">{t("context.title")}</span>
         <button
           type="button"
           className="agent-context-panel-toggle"
           title={
             onClose
-              ? "Close context usage"
+              ? t("context.close")
               : collapsed
-                ? "Expand context usage"
-                : "Collapse context usage"
+                ? t("context.expand")
+                : t("context.collapse")
           }
           aria-label={
             onClose
-              ? "Close context usage"
+              ? t("context.close")
               : collapsed
-                ? "Expand context usage"
-                : "Collapse context usage"
+                ? t("context.expand")
+                : t("context.collapse")
           }
           onClick={onClose ?? toggle}
         >
@@ -171,10 +178,15 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
       </div>
 
       <div className="agent-context-panel-meta">
-        <span className="agent-context-panel-percent">{percent}% Full</span>
+        <span className="agent-context-panel-percent">
+          {t("context.full", { percent })}
+        </span>
         {contextLength > 0 && (
           <span className="agent-context-panel-tokens">
-            {formatTokens(used)} / {formatTokens(contextLength, false)} Tokens
+            {t("context.tokens", {
+              used: formatTokens(used),
+              total: formatTokens(contextLength, false),
+            })}
           </span>
         )}
       </div>
@@ -200,7 +212,7 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
                     className={`agent-context-legend-dot ${segment.className}`}
                   />
                   <span className="agent-context-legend-label">
-                    {segment.label}
+                    {t(segment.labelKey)}
                   </span>
                   <span className="agent-context-legend-value">
                     {formatTokens(segment.tokens, false)}

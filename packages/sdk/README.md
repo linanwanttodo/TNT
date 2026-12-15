@@ -6,7 +6,7 @@ anything.
 ## `typescript/` — `@tnt/sdk`
 
 The package the CLI bundles. It is reached as a file dependency
-(`packages/cli/package.json` → `file:../../packages/sdk/typescript`), which is
+(`extensions/cli/package.json` → `file:../../packages/sdk/typescript`), which is
 why the CLI's install step builds it before bundling itself. It holds the shape
 of a resolved assistant (`AssistantConfig`, which is `AssistantUnrolled` from
 `@tnt/config-yaml`) and, under `dist/api`, the generated client for a TNT

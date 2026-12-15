@@ -3,16 +3,16 @@ import {
   modifyAnyConfigWithSharedConfig,
 } from "core/config/sharedConfig";
 import { useContext, useEffect, useState } from "react";
-import { Card, Toggle, useFontSize } from "../../../components/ui";
+import { useFontSize } from "../../../components/ui";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
+import { useTranslation } from "../../../i18n";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { updateConfig } from "../../../redux/slices/configSlice";
 import { setLocalStorage } from "../../../util/localStorage";
-import { ConfigHeader } from "../components/ConfigHeader";
 import { UserSetting } from "../components/UserSetting";
 
 export function UserSettingsSection() {
-  /////// User settings section //////
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const config = useAppSelector((state) => state.config.config);
@@ -43,14 +43,9 @@ export function UserSettingsSection() {
     setFormDisableAutocomplete(disableAutocompleteInFiles);
   }, [disableAutocompleteInFiles]);
 
-  // Workspace prompts
-  const promptPath = config.experimental?.promptPath || "";
-
-  // TODO defaults are in multiple places, should be consolidated and probably not explicit here
   const continueAfterToolRejection =
     config.ui?.continueAfterToolRejection ?? false;
   const codeWrap = config.ui?.codeWrap ?? false;
-  const readResponseTTS = config.experimental?.readResponseTTS ?? false;
   const displayRawMarkdown = config.ui?.displayRawMarkdown ?? false;
   const disableSessionTitles = config.disableSessionTitles ?? false;
   const useCurrentFileAsContext =
@@ -61,7 +56,6 @@ export function UserSettingsSection() {
     config.experimental?.onlyUseSystemMessageTools ?? false;
   const codebaseToolCallingOnly =
     config.experimental?.codebaseToolCallingOnly ?? false;
-  const allowAnonymousTelemetry = config.allowAnonymousTelemetry ?? true;
 
   const useAutocompleteMultilineCompletions =
     config.tabAutocompleteOptions?.multilineCompletions ?? "auto";
@@ -81,191 +75,189 @@ export function UserSettingsSection() {
     });
   };
 
-  const disableTelemetryToggle = false;
-
   return (
-    <div>
-      <div className="flex flex-col">
-        <h1 className="agent-settings-page-title">General</h1>
-        <div className="space-y-6">
-          {/* Chat Interface Settings */}
-          <div>
-            <h2 className="agent-settings-heading">Chat</h2>
-            <div className="agent-settings-group">
-              <div className="flex flex-col gap-4">
-                <UserSetting
-                  type="toggle"
-                  title="Wrap Codeblocks"
-                  description="Wraps long lines in code blocks instead of showing horizontal scroll."
-                  value={codeWrap}
-                  onChange={(value) => handleUpdate({ codeWrap: value })}
-                />
-                <UserSetting
-                  type="toggle"
-                  title="Text-to-Speech Output"
-                  description="Reads LLM responses aloud with TTS."
-                  value={readResponseTTS}
-                  onChange={(value) => handleUpdate({ readResponseTTS: value })}
-                />
-                <UserSetting
-                  type="toggle"
-                  title="Enable Session Titles"
-                  description="Generates summary titles for each chat session after the first message, using the current Chat model."
-                  value={!disableSessionTitles}
-                  onChange={(value) =>
-                    handleUpdate({ disableSessionTitles: !value })
-                  }
-                />
-                <UserSetting
-                  type="toggle"
-                  title="Format Markdown"
-                  description="If off, shows responses as raw text."
-                  value={!displayRawMarkdown}
-                  onChange={(value) =>
-                    handleUpdate({ displayRawMarkdown: !value })
-                  }
+    <div className="agent-settings-page">
+      <h1 className="agent-settings-page-title">{t("general.title")}</h1>
+      <div className="space-y-6">
+        {/* Chat Interface Settings */}
+        <div>
+          <h2 className="agent-settings-heading">{t("general.chat")}</h2>
+          <div className="agent-settings-group">
+            <UserSetting
+              type="toggle"
+              title={t("general.wrapCode")}
+              description={t("general.wrapCodeDesc")}
+              value={codeWrap}
+              onChange={(value) => handleUpdate({ codeWrap: value })}
+            />
+            <UserSetting
+              type="toggle"
+              title={t("general.sessionTitles")}
+              description={t("general.sessionTitlesDesc")}
+              value={!disableSessionTitles}
+              onChange={(value) =>
+                handleUpdate({ disableSessionTitles: !value })
+              }
+            />
+            <UserSetting
+              type="toggle"
+              title={t("general.formatMarkdown")}
+              description={t("general.formatMarkdownDesc")}
+              value={!displayRawMarkdown}
+              onChange={(value) => handleUpdate({ displayRawMarkdown: !value })}
+            />
+          </div>
+        </div>
+
+        {/* Appearance Settings */}
+        <div>
+          <h2 className="agent-settings-heading">{t("general.appearance")}</h2>
+          <div className="agent-settings-group">
+            <UserSetting
+              type="number"
+              title={t("general.fontSize")}
+              description={t("general.fontSizeDesc")}
+              value={fontSize}
+              onChange={(val) => {
+                setLocalStorage("fontSize", val);
+                handleUpdate({ fontSize: val });
+              }}
+              min={7}
+              max={50}
+            />
+          </div>
+        </div>
+
+        {/* Autocomplete Settings */}
+        <div>
+          <h2 className="agent-settings-heading">
+            {t("general.autocomplete")}
+          </h2>
+          <div className="agent-settings-group">
+            <UserSetting
+              type="select"
+              title={t("general.multiline")}
+              description={t("general.multilineDesc")}
+              value={useAutocompleteMultilineCompletions}
+              onChange={(value) =>
+                handleUpdate({
+                  useAutocompleteMultilineCompletions: value as
+                    "auto" | "always" | "never",
+                })
+              }
+              options={[
+                { label: t("general.auto"), value: "auto" },
+                { label: t("general.always"), value: "always" },
+                { label: t("general.never"), value: "never" },
+              ]}
+            />
+            <UserSetting
+              type="number"
+              title={t("general.timeout")}
+              description={t("general.timeoutDesc")}
+              value={modelTimeout}
+              onChange={(val) => handleUpdate({ modelTimeout: val })}
+              min={100}
+              max={5000}
+            />
+            <UserSetting
+              type="number"
+              title={t("general.debounce")}
+              description={t("general.debounceDesc")}
+              value={debounceDelay}
+              onChange={(val) => handleUpdate({ debounceDelay: val })}
+              min={0}
+              max={2500}
+            />
+            <UserSetting
+              type="input"
+              title={t("general.disableInFiles")}
+              description={t("general.disableInFilesDesc")}
+              placeholder="**/*.(txt,md)"
+              value={formDisableAutocomplete}
+              onChange={setFormDisableAutocomplete}
+              onSubmit={handleDisableAutocompleteSubmit}
+              onCancel={cancelChangeDisableAutocomplete}
+              isDirty={formDisableAutocomplete !== disableAutocompleteInFiles}
+              isValid={formDisableAutocomplete.trim() !== ""}
+            />
+          </div>
+        </div>
+
+        {/* Experimental Settings */}
+        <div>
+          <h2 className="agent-settings-heading">
+            {t("general.experimental")}
+          </h2>
+          <div className="agent-settings-group">
+            <div className="agent-settings-row">
+              <div className="agent-settings-text">
+                <span className="agent-settings-title">
+                  {t("general.showExperimental")}
+                </span>
+                <span className="agent-settings-desc">
+                  {t("general.showExperimentalDesc")}
+                </span>
+              </div>
+              <div className="agent-settings-control">
+                <button
+                  type="button"
+                  className="agent-switch"
+                  data-on={showExperimental}
+                  aria-label={t("general.showExperimental")}
+                  onClick={() => setShowExperimental(!showExperimental)}
                 />
               </div>
             </div>
-          </div>
-
-          {/* Appearance Settings */}
-          <div>
-            <h2 className="agent-settings-heading">Appearance</h2>
-            <div className="agent-settings-group">
-              <div className="flex flex-col gap-4">
+            {showExperimental && (
+              <div className="agent-settings-group my-2">
                 <UserSetting
-                  type="number"
-                  title="Font Size"
-                  description="Specifies base font size for UI elements."
-                  value={fontSize}
-                  onChange={(val) => {
-                    setLocalStorage("fontSize", val);
-                    handleUpdate({ fontSize: val });
-                  }}
-                  min={7}
-                  max={50}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Autocomplete Settings */}
-          <div>
-            <h2 className="agent-settings-heading">Autocomplete</h2>
-            <div className="agent-settings-group">
-              <div className="flex flex-col gap-4">
-                <UserSetting
-                  type="select"
-                  title="Multiline Autocompletions"
-                  description="Controls multiline completions for autocomplete."
-                  value={useAutocompleteMultilineCompletions}
+                  type="toggle"
+                  title={t("general.currentFileDefault")}
+                  description={t("general.currentFileDefaultDesc")}
+                  value={useCurrentFileAsContext}
                   onChange={(value) =>
-                    handleUpdate({
-                      useAutocompleteMultilineCompletions: value as
-                        "auto" | "always" | "never",
-                    })
+                    handleUpdate({ useCurrentFileAsContext: value })
                   }
-                  options={[
-                    { label: "Auto", value: "auto" },
-                    { label: "Always", value: "always" },
-                    { label: "Never", value: "never" },
-                  ]}
                 />
                 <UserSetting
-                  type="number"
-                  title="Autocomplete Timeout (ms)"
-                  description="Maximum time in milliseconds for autocomplete request/retrieval."
-                  value={modelTimeout}
-                  onChange={(val) => handleUpdate({ modelTimeout: val })}
-                  min={100}
-                  max={5000}
-                />
-                <UserSetting
-                  type="number"
-                  title="Autocomplete Debounce (ms)"
-                  description="Minimum time in milliseconds to trigger an autocomplete request after a change."
-                  value={debounceDelay}
-                  onChange={(val) => handleUpdate({ debounceDelay: val })}
-                  min={0}
-                  max={2500}
-                />
-                <UserSetting
-                  type="input"
-                  title="Disable autocomplete in files"
-                  description="List of comma-separated glob pattern to disable autocomplete in matching files."
-                  placeholder="**/*.(txt,md)"
-                  value={formDisableAutocomplete}
-                  onChange={setFormDisableAutocomplete}
-                  onSubmit={handleDisableAutocompleteSubmit}
-                  onCancel={cancelChangeDisableAutocomplete}
-                  isDirty={
-                    formDisableAutocomplete !== disableAutocompleteInFiles
+                  type="toggle"
+                  title={t("general.experimentalTools")}
+                  description={t("general.experimentalToolsDesc")}
+                  value={enableExperimentalTools}
+                  onChange={(value) =>
+                    handleUpdate({ enableExperimentalTools: value })
                   }
-                  isValid={formDisableAutocomplete.trim() !== ""}
+                />
+                <UserSetting
+                  type="toggle"
+                  title={t("general.systemToolsOnly")}
+                  description={t("general.systemToolsOnlyDesc")}
+                  value={onlyUseSystemMessageTools}
+                  onChange={(value) =>
+                    handleUpdate({ onlyUseSystemMessageTools: value })
+                  }
+                />
+                <UserSetting
+                  type="toggle"
+                  title={t("general.codebaseToolOnly")}
+                  description={t("general.codebaseToolOnlyDesc")}
+                  value={codebaseToolCallingOnly}
+                  onChange={(value) =>
+                    handleUpdate({ codebaseToolCallingOnly: value })
+                  }
+                />
+                <UserSetting
+                  type="toggle"
+                  title={t("general.streamAfterReject")}
+                  description={t("general.streamAfterRejectDesc")}
+                  value={continueAfterToolRejection}
+                  onChange={(value) =>
+                    handleUpdate({ continueAfterToolRejection: value })
+                  }
                 />
               </div>
-            </div>
-          </div>
-
-          {/* Experimental Settings */}
-          <div>
-            <h2 className="agent-settings-heading">Experimental</h2>
-            <div className="agent-settings-group">
-              <Toggle
-                isOpen={showExperimental}
-                onToggle={() => setShowExperimental(!showExperimental)}
-                title="Show Experimental Settings"
-              >
-                <div className="flex flex-col gap-x-1 gap-y-4">
-                  <UserSetting
-                    type="toggle"
-                    title="Add Current File by Default"
-                    description=" the currently open file is added as context in every new conversation."
-                    value={useCurrentFileAsContext}
-                    onChange={(value) =>
-                      handleUpdate({ useCurrentFileAsContext: value })
-                    }
-                  />
-                  <UserSetting
-                    type="toggle"
-                    title="Enable experimental tools"
-                    description=" enables access to experimental tools that are still in development."
-                    value={enableExperimentalTools}
-                    onChange={(value) =>
-                      handleUpdate({ enableExperimentalTools: value })
-                    }
-                  />
-                  <UserSetting
-                    type="toggle"
-                    title="Only use system message tools"
-                    description=" TNT will not attempt to use native tool calling and will only use system message tools."
-                    value={onlyUseSystemMessageTools}
-                    onChange={(value) =>
-                      handleUpdate({ onlyUseSystemMessageTools: value })
-                    }
-                  />
-                  <UserSetting
-                    type="toggle"
-                    title="@Codebase: use tool calling only"
-                    description=" @codebase context provider will only use tool calling for code retrieval."
-                    value={codebaseToolCallingOnly}
-                    onChange={(value) =>
-                      handleUpdate({ codebaseToolCallingOnly: value })
-                    }
-                  />
-                  <UserSetting
-                    type="toggle"
-                    title="Stream after tool rejection"
-                    description=" streaming will continue after the tool call is rejected."
-                    value={continueAfterToolRejection}
-                    onChange={(value) =>
-                      handleUpdate({ continueAfterToolRejection: value })
-                    }
-                  />
-                </div>
-              </Toggle>
-            </div>
+            )}
           </div>
         </div>
       </div>

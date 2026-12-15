@@ -1,11 +1,14 @@
 ---
 title: "Architecture"
-description: "One engine, four surfaces, and the layers between the editor and the transcript."
+description: "The CLI host: one loop, four surfaces, and the shared engine underneath."
 ---
 
-TNT is one engine with four surfaces: the Ink TUI, headless `-p`, `tnt serve`
-and the ACP editor integration. The surfaces differ in how they present events;
-they share the turn loop, tools, permissions and session store.
+TNT's CLI is one engine with four surfaces: the Ink TUI, headless `-p`,
+`tnt serve` and the ACP editor integration. The surfaces differ in how they
+present events; they share the turn loop, tools, permissions and session store.
+Configuration, provider wiring and indexing primitives live in `core/`, which
+the CLI shares with the VS Code extension. This page describes the CLI host
+only; see `docs/CLIENTS.md` for the two-host boundary.
 
 ## The layers
 
@@ -41,7 +44,7 @@ session store                          append-only transcript + metadata + lease
 | Tools and services | file, shell, search, MCP, provider and session services | the protocol |
 | Session store | `session.jsonl`, `meta.json`, sidecars and the writer lease | model or tool state |
 
-## One engine, four surfaces
+## One loop, four surfaces
 
 Every surface reaches the loop through `session/controller.ts`, the only
 production importer of `streamChatResponse.ts`. The controller stamps a turn
@@ -51,6 +54,10 @@ callbacks to the typed events in `protocol/events.ts`.
 The TUI renders those events in Ink. Headless mode prints one result or an
 NDJSON stream. `tnt serve` exposes the same events over SSE. The ACP worker maps
 them to `session/update` notifications. No surface executes a tool itself.
+
+The VS Code extension is not one of these surfaces. It is a separate host that
+constructs `Core` from `core/` in process and renders its own webview; it does
+not import the CLI loop and does not start `tnt serve`.
 
 ## Why ACP uses one worker per session
 
@@ -83,7 +90,7 @@ The session store is part of the architecture, not an afterthought:
 See [Sessions](/cli/sessions) for the record format and migration path.
 
 <Info>
-The internal [engine and UI boundaries](https://github.com/linanwanttodo/TNT/blob/main/packages/cli/spec/architecture-boundaries.md)
+The internal [engine and UI boundaries](https://github.com/linanwanttodo/TNT/blob/main/extensions/cli/spec/architecture-boundaries.md)
 note records the dependency rules and the guard commands. The public layers
 above are the contract a new surface should depend on.
 </Info>

@@ -8,7 +8,7 @@
       "name": "Debug CLI",
       "type": "node",
       "request": "launch",
-      "program": "${workspaceFolder}/packages/cli/dist/tnt.js",
+      "program": "${workspaceFolder}/extensions/cli/dist/tnt.js",
       "args": [],
       "runtimeArgs": ["--enable-source-maps"],
       "env": {
@@ -18,9 +18,9 @@
       "internalConsoleOptions": "neverOpen",
       "skipFiles": ["<node_internals>/**"],
       "sourceMaps": true,
-      "outFiles": ["${workspaceFolder}/packages/cli/dist/**/*.js"],
+      "outFiles": ["${workspaceFolder}/extensions/cli/dist/**/*.js"],
       "sourceMapPathOverrides": {
-        "../src/*": "${workspaceFolder}/packages/cli/src/*",
+        "../src/*": "${workspaceFolder}/extensions/cli/src/*",
         "../../core/*": "${workspaceFolder}/core/*"
       },
       "resolveSourceMapLocations": [
@@ -34,7 +34,7 @@
       "name": "Debug CLI - AWS Bedrock",
       "type": "node",
       "request": "launch",
-      "program": "${workspaceFolder}/packages/cli/dist/tnt.js",
+      "program": "${workspaceFolder}/extensions/cli/dist/tnt.js",
       "args": [],
       "runtimeArgs": ["--enable-source-maps"],
       "env": {
@@ -45,9 +45,9 @@
       "internalConsoleOptions": "neverOpen",
       "skipFiles": ["<node_internals>/**"],
       "sourceMaps": true,
-      "outFiles": ["${workspaceFolder}/packages/cli/dist/**/*.js"],
+      "outFiles": ["${workspaceFolder}/extensions/cli/dist/**/*.js"],
       "sourceMapPathOverrides": {
-        "../src/*": "${workspaceFolder}/packages/cli/src/*",
+        "../src/*": "${workspaceFolder}/extensions/cli/src/*",
         "../../core/*": "${workspaceFolder}/core/*"
       },
       "resolveSourceMapLocations": [
@@ -61,7 +61,7 @@
       "name": "Debug CLI Tests",
       "type": "node",
       "request": "launch",
-      "program": "${workspaceFolder}/packages/cli/node_modules/.bin/vitest",
+      "program": "${workspaceFolder}/extensions/cli/node_modules/.bin/vitest",
       "args": ["--run", "--no-cache"],
       "env": {
         "NODE_ENV": "test"
@@ -74,7 +74,7 @@
         "${workspaceFolder}/**",
         "!**/node_modules/**"
       ],
-      "cwd": "${workspaceFolder}/packages/cli"
+      "cwd": "${workspaceFolder}/extensions/cli"
     },
     {
       "name": "[Core] Vitest Test Debugger, Current Open File",

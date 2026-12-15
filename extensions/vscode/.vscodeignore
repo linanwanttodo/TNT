@@ -1,0 +1,30 @@
+.vscode/**
+.vscode-test/**
+src/**
+scripts/**
+e2e/**
+build/**
+node_modules/**
+gui/src/**
+gui/node_modules/**
+gui/dist/**
+**/*.map
+**/*.ts
+!out/extension.js
+tsconfig*.json
+vitest.config.ts
+eslint.config.js
+*.md
+!README.md
+.gitignore
+.npmignore
+**/__tests__/**
+**/*.test.ts
+**/*.vitest.ts
+# The bundled runtime ships its native addons and prebuilt binaries under out/;
+# keep them, they are loaded by path at runtime.
+!out/Release/**
+!out/node_modules/**
+!out/*.wasm
+!out/tree-sitter-wasms/**
+!out/*.mjs

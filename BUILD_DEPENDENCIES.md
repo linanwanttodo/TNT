@@ -43,13 +43,13 @@ exits would otherwise bill the six-hour default.
 
 ## Release paths
 
-| Workflow          | Trigger | Needs                                                                          |
-| ----------------- | ------- | ------------------------------------------------------------------------------ |
-| `cli-release.yml` | manual  | none beyond `GITHUB_TOKEN`; the version must match `packages/cli/package.json` |
+| Workflow          | Trigger | Needs                                                                            |
+| ----------------- | ------- | -------------------------------------------------------------------------------- |
+| `cli-release.yml` | manual  | none beyond `GITHUB_TOKEN`; the version must match `extensions/cli/package.json` |
 
 The CLI is the only release. The workspace packages it imports -
 `@tnt/config-yaml`, `@tnt/fetch`, `@tnt/llm-info`, `@tnt/openai-adapters` - are
-consumed as `file:` dependencies (`packages/cli/package.json`), so their four npm
+consumed as `file:` dependencies (`extensions/cli/package.json`), so their four npm
 publish chains and the reusable release workflow they forwarded to were deleted:
 nothing in this product reads the published versions, and the chains only kept a
 `SEMANTIC_RELEASE_*` secret pair alive for a build nobody consumes.
@@ -65,11 +65,11 @@ nothing in this product reads the published versions, and the chains only kept a
 
 ## Local environment
 
-`packages/cli` reads its configuration from the TNT global directory, `~/.tnt`
+`extensions/cli` reads its configuration from the TNT global directory, `~/.tnt`
 by default (`TNT_GLOBAL_DIR`, with `TNT_GLOBAL_DIR` accepted as the older
 name). The env example files are at:
 
-- `packages/cli/.env.example`
+- `extensions/cli/.env.example`
 - `packages/sdk/typescript/.env.example`
 
 ## Adding a runner dependency

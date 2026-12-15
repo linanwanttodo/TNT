@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  * frozen as a ratchet: an entry may only join this list through a deliberate edit, and an
  * entry leaves it by becoming read or by disappearing.
  *
- * The text scan in `packages/cli/src/architecture.test.ts` counts mentions in raw source and
+ * The text scan in `extensions/cli/src/architecture.test.ts` counts mentions in raw source and
  * therefore treats a name mentioned only in prose as read. That blind spot was not theoretical:
  * this file was first written that way and missed what was then seven lines below - the exact
  * capabilities the check exists to keep visible. Asking `tsc --noUnusedLocals` costs a compiler

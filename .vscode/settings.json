@@ -21,8 +21,8 @@
     "docs/.docusaurus/**": true,
     "docs-site/.next/**": true,
     "docs-site/out/**": true,
-    "packages/cli/.continue-debug": true,
-    "packages/cli/dist/**": true,
+    "extensions/cli/.continue-debug": true,
+    "extensions/cli/dist/**": true,
     "packages/config-yaml/dist/**": true,
     "packages/openai-adapters/dist/**": true
   },

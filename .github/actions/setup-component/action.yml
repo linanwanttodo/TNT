@@ -2,7 +2,7 @@ name: "Setup Component"
 description: "Cache and install dependencies for a specific component"
 inputs:
   component:
-    description: "Component directory relative to the repository root (core, binary, packages/cli)"
+    description: "Component directory relative to the repository root (core, binary, extensions/cli)"
     required: true
   include-packages:
     description: "Whether to include packages cache (default: true)"

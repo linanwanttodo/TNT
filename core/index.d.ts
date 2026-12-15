@@ -739,7 +739,7 @@ export interface PromptLog {
   completion: string;
 }
 
-export type MessageModes = "agent" | "plan" | "debug" | "multitask" | "chat";
+export type MessageModes = "agent" | "plan" | "chat";
 
 export type ToolStatus =
   | "generating" // Tool call arguments are being streamed from the LLM
@@ -769,6 +769,10 @@ interface ToolCallState {
   output?: ContextItem[];
   tool?: Tool;
   mcpUiState?: McpUiState;
+  /** The policy the interface evaluated for this call, shown before approval. */
+  policy?: ToolPolicy;
+  /** The engine's approval request this call is waiting on, if any. */
+  permissionRequestId?: string;
 }
 
 interface Reasoning {
@@ -909,8 +913,6 @@ export interface LLMOptions {
   baseAgentSystemMessage?: string;
   basePlanSystemMessage?: string;
   baseChatSystemMessage?: string;
-  baseDebugSystemMessage?: string;
-  baseMultitaskSystemMessage?: string;
   autocompleteOptions?: Partial<TabAutocompleteOptions>;
   contextLength?: number;
   maxStopWords?: number;
@@ -1240,10 +1242,10 @@ export type SlashCommandSource =
   | "mcp-prompt"
   | "prompt-file-v1"
   | "prompt-file-v2"
-  | "invokable-rule";
+  | "invokable-rule"
+  | "plugin-command";
 
 export interface SlashCommandDescWithSource extends SlashCommandDescription {
-  isLegacy: boolean; // Maps to if slashcommand.run exists
   source: SlashCommandSource;
   sourceFile?: string;
   slug?: string;
@@ -1538,8 +1540,6 @@ export interface ModelDescription {
   baseAgentSystemMessage?: string;
   basePlanSystemMessage?: string;
   baseChatSystemMessage?: string;
-  baseDebugSystemMessage?: string;
-  baseMultitaskSystemMessage?: string;
   requestOptions?: RequestOptions;
   promptTemplates?: { [key: string]: string };
   cacheBehavior?: CacheBehavior;

@@ -5,6 +5,7 @@ import { walkDir } from "../../indexing/walkDir";
 import { localPathToUri } from "../../util/pathToUri";
 import { getGlobalFolderWithName } from "../../util/paths";
 import { findUriInDirs, joinPathsToUri } from "../../util/uri";
+import { getPluginContributions } from "../../plugins/pluginContributions";
 import { getAllDotTntDefinitionFiles } from "../loadLocalAssistants";
 
 const skillFrontmatterSchema = z.object({
@@ -74,6 +75,7 @@ export async function loadMarkdownSkills(ide: IDE) {
         )
       ).map((file) => file.path),
       ...(await getClaudeSkillsDir(ide)),
+      ...(getPluginContributions()?.skills.map((skill) => skill.path) ?? []),
     ];
 
     const skillFiles = yamlAndMarkdownFileUris.filter((path) =>

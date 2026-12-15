@@ -2,10 +2,11 @@ import {
   ArrowLeftIcon,
   CircleStackIcon,
   Cog6ToothIcon,
+  CommandLineIcon,
   CubeIcon,
   DocumentIcon,
-  MicrophoneIcon,
   PencilIcon,
+  PuzzlePieceIcon,
   QuestionMarkCircleIcon,
   SparklesIcon,
   WrenchScrewdriverIcon,
@@ -15,11 +16,12 @@ import { AgentsSettingsSection } from "./sections/AgentsSettingsSection";
 import { ConfigsSection } from "./sections/ConfigsSection";
 import { HelpSection } from "./sections/HelpSection";
 import { IndexingSettingsSection } from "./sections/IndexingSettingsSection";
+import { McpSection } from "./sections/McpSection";
 import { ModelsSection } from "./sections/ModelsSection";
+import { PluginsSection } from "./sections/PluginsSection";
 import { RulesSection } from "./sections/RulesSection";
 import { ToolsSection } from "./sections/ToolsSection";
 import { UserSettingsSection } from "./sections/UserSettingsSection";
-import { VoiceSettingsSection } from "./sections/VoiceSettingsSection";
 
 interface TabOption {
   id: string;
@@ -90,6 +92,30 @@ export const topTabSections: TabSection[] = [
           <WrenchScrewdriverIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
         ),
       },
+      {
+        id: "plugins",
+        label: "Plugins",
+        component: (
+          <ConfigSection>
+            <PluginsSection />
+          </ConfigSection>
+        ),
+        icon: (
+          <PuzzlePieceIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+        ),
+      },
+      {
+        id: "mcp",
+        label: "MCP",
+        component: (
+          <ConfigSection>
+            <McpSection />
+          </ConfigSection>
+        ),
+        icon: (
+          <CommandLineIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
+        ),
+      },
     ],
   },
   {
@@ -142,18 +168,7 @@ export const bottomTabSections: TabSection[] = [
         ),
         icon: <Cog6ToothIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
       },
-      {
-        id: "voice",
-        label: "Voice",
-        component: (
-          <ConfigSection>
-            <VoiceSettingsSection />
-          </ConfigSection>
-        ),
-        icon: (
-          <MicrophoneIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
-        ),
-      },
+
       {
         id: "help",
         label: "Help",

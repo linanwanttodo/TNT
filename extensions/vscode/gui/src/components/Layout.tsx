@@ -1,4 +1,3 @@
-import { OnboardingModes } from "core/protocol/core";
 import { useContext, useEffect } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import styled from "styled-components";
@@ -17,11 +16,6 @@ import { CONFIG_ROUTES, ROUTES } from "../util/navigation";
 import { FatalErrorIndicator } from "./config/FatalErrorNotice";
 import TextDialog from "./dialogs";
 import { useMainEditor } from "./mainInput/TipTapEditor";
-import {
-  isNewUserOnboarding,
-  OnboardingCard,
-  useOnboardingCard,
-} from "./OnboardingCard";
 import OSRContextMenu from "./OSRContextMenu";
 
 const LayoutTopDiv = styled(CustomScrollbarDiv)<{ $fill: boolean }>`
@@ -63,7 +57,6 @@ const Layout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useAppDispatch();
-  const onboardingCard = useOnboardingCard();
   const ideMessenger = useContext(IdeMessengerContext);
 
   const { mainEditor } = useMainEditor();
@@ -146,22 +139,6 @@ const Layout = () => {
   );
 
   useWebviewListener(
-    "setupLocalConfig",
-    async () => {
-      onboardingCard.open(OnboardingModes.LOCAL);
-    },
-    [],
-  );
-
-  useWebviewListener(
-    "setupApiKey",
-    async () => {
-      onboardingCard.open(OnboardingModes.API_KEY);
-    },
-    [],
-  );
-
-  useWebviewListener(
     "focusEdit",
     async () => {
       await ideMessenger.request("edit/addCurrentSelection", undefined);
@@ -209,12 +186,6 @@ const Layout = () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
-
-  useEffect(() => {
-    if (isNewUserOnboarding() && isHome) {
-      onboardingCard.open();
-    }
-  }, [isHome]);
 
   return (
     <LocalStorageProvider>

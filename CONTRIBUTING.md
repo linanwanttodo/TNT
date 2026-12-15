@@ -69,7 +69,7 @@ bash scripts/install-dependencies.sh
 
 On Windows, run `pwsh scripts/install-dependencies.ps1`.
 
-`core/` is the shared engine layer. The CLI imports it through the `core/*` path mapping in `packages/cli/tsconfig.json`, so it must be built before the CLI type-checks:
+`core/` is the shared engine layer. The CLI imports it through the `core/*` path mapping in `extensions/cli/tsconfig.json`, so it must be built before the CLI type-checks:
 
 ```bash
 cd core && npm install && npm run build
@@ -78,7 +78,7 @@ cd core && npm install && npm run build
 ## Run TNT From Source
 
 ```bash
-cd packages/cli
+cd extensions/cli
 npm run dev                                    # tsx src/dev.ts, no build needed
 npm run build && node dist/tnt.js              # the bundle the e2e suites spawn
 ```
@@ -109,9 +109,9 @@ A CLI release is a tag plus one workflow dispatch: push `v<version>` and run **R
 
 One engine drives four surfaces — the interactive terminal, headless, `serve`, and ACP. A change to a capability belongs in the engine; a surface only renders or wires it. A feature that lands on one surface and not the others needs an explicit reason in the PR.
 
-`packages/cli/eslint.config.js` enforces, among others: `max-lines` 500 (blank lines and comments excluded), `max-statements` 50, `complexity` 30, `max-depth` 4, `max-params` 5. When a file crosses a limit, split it — do not add an override.
+`extensions/cli/eslint.config.js` enforces, among others: `max-lines` 500 (blank lines and comments excluded), `max-statements` 50, `complexity` 30, `max-depth` 4, `max-params` 5. When a file crosses a limit, split it — do not add an override.
 
-`packages/cli/spec/` holds the behavioral contracts, and each has a guard test that reads the source. When you change something a spec page describes, update the page and the guard together.
+`extensions/cli/spec/` holds the behavioral contracts, and each has a guard test that reads the source. When you change something a spec page describes, update the page and the guard together.
 
 Comments and file names describe behavior in neutral terms. Do not name other products or vendors in them.
 
@@ -127,7 +127,7 @@ npm run format:check   # verify, this is what CI runs
 # Testing
 
 ```bash
-cd packages/cli
+cd extensions/cli
 npm test                                   # unit tests; e2e is excluded by vitest.config.ts
 npm run test:e2e                           # spawns the built bundle - run npm run build first
 npx vitest run src/path/to/file.test.ts    # one file
@@ -159,7 +159,7 @@ TNT runs models through `core/llm/llms`. To add one:
 1. Create `core/llm/llms/<Provider>.ts` exporting a class that extends `BaseLLM`. [`LlamaCpp.ts`](./core/llm/llms/LlamaCpp.ts) is the smallest example.
 2. Add the provider to the `LLMs` array in [`core/llm/llms/index.ts`](./core/llm/llms/index.ts).
 3. If it accepts images, add its provider key to `PROVIDER_SUPPORTS_IMAGES` in [`core/llm/autodetect.ts`](./core/llm/autodetect.ts).
-4. If it speaks a wire protocol the CLI has not used before, add the protocol to the selection in `packages/cli/src/config` and its adapter in `packages/openai-adapters`.
+4. If it speaks a wire protocol the CLI has not used before, add the protocol to the selection in `extensions/cli/src/config` and its adapter in `packages/openai-adapters`.
 5. Add a provider page under `docs/cli/` and its Chinese twin under `docs/zh/cli/`, with a runnable `config.yaml` example, then register both in the navigation files.
 
 # Adding a Model

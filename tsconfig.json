@@ -2,7 +2,7 @@
   "files": [],
   "references": [
     { "path": "./core" },
-    { "path": "./packages/cli" },
+    { "path": "./extensions/cli" },
     { "path": "./packages/config-types" },
     { "path": "./packages/config-yaml" },
     { "path": "./packages/fetch" },

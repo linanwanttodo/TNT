@@ -17,6 +17,7 @@ import {
 } from "../redux/slices/profilesSlice";
 import {
   addContextItemsAtIndex,
+  engineEventReceived,
   newSession,
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
@@ -247,6 +248,10 @@ function ParallelListeners() {
 
   useWebviewListener("indexing/statusUpdate", async (data) => {
     dispatch(updateIndexingStatus(data));
+  });
+
+  useWebviewListener("agent/event", async (event) => {
+    dispatch(engineEventReceived(event));
   });
 
   useWebviewListener(

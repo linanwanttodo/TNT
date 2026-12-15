@@ -17,8 +17,15 @@ type LocalStorageTypes = {
   disableIndexing: boolean;
   hasDismissedDeprecationBanner: boolean;
   contextUsageCollapsed: boolean;
+  language: "zh" | "en";
   agentSettingsPrefs: AgentSettingsPrefs;
+  agentModelConfigs: Record<string, AgentModelPrefs>;
 };
+
+export interface AgentModelPrefs {
+  context?: string;
+  effort?: string;
+}
 
 export interface AgentSettingsPrefs {
   submitWithCtrlEnter?: boolean;

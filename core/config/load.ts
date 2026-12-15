@@ -8,6 +8,7 @@ import {
   ConfigResult,
   ConfigValidationError,
   mergeConfigYamlRequestOptions,
+  convertJsonMcpConfigToYamlMcpConfig,
   ModelRole,
 } from "@tnt/config-yaml";
 import * as JSONC from "comment-json";
@@ -33,11 +34,15 @@ import {
   SerializedTntConfig,
   SlashCommandWithSource,
 } from "..";
-import { getLegacyBuiltInSlashCommandFromDescription } from "../commands/slash/built-in-legacy";
 import { convertCustomCommandToSlashCommand } from "../commands/slash/customSlashCommand";
 import { slashCommandFromPromptFile } from "../commands/slash/promptFileSlashCommand";
 import type { BaseLLM } from "../llm";
 import { getAllPromptFiles } from "../promptFiles/getPromptFiles";
+import { convertYamlMcpConfigToInternalMcpOptions } from "./yaml/yamlToTntConfig";
+import {
+  getPluginContributions,
+  pluginCommandToSlashCommand,
+} from "../plugins/pluginContributions";
 import { copyOf } from "../util";
 import { GlobalContext } from "../util/GlobalContext";
 import mergeJson from "../util/merge";
@@ -217,12 +222,6 @@ async function serializedToIntermediateConfig(
 ): Promise<Config> {
   // DEPRECATED - load custom slash commands
   const slashCommands: SlashCommandWithSource[] = [];
-  for (const command of initial.slashCommands || []) {
-    const newCommand = getLegacyBuiltInSlashCommandFromDescription(command);
-    if (newCommand) {
-      slashCommands.push(newCommand);
-    }
-  }
   for (const command of initial.customCommands || []) {
     slashCommands.push(convertCustomCommandToSlashCommand(command));
   }
@@ -239,6 +238,12 @@ async function serializedToIntermediateConfig(
     const slashCommand = slashCommandFromPromptFile(file.path, file.content);
     if (slashCommand) {
       slashCommands.push(slashCommand);
+    }
+  }
+
+  for (const command of getPluginContributions()?.commands ?? []) {
+    if (!slashCommands.some((c) => c.name === command.name)) {
+      slashCommands.push(pluginCommandToSlashCommand(command));
     }
   }
 
@@ -600,6 +605,28 @@ async function intermediateToFinalConfig({
     );
     errors.push(...jsonMcpErrors);
     mcpOptions.push(...mcpServers);
+
+    for (const [name, mcpJson] of Object.entries(
+      getPluginContributions()?.mcpServers ?? {},
+    )) {
+      if (mcpOptions.some((server) => server.name === name)) {
+        continue;
+      }
+      const { warnings, yamlConfig } = convertJsonMcpConfigToYamlMcpConfig(
+        name,
+        mcpJson as any,
+      );
+      errors.push(
+        ...warnings.map((warning) => ({ fatal: false, message: warning })),
+      );
+      mcpOptions.push(
+        convertYamlMcpConfigToInternalMcpOptions(
+          { ...yamlConfig, sourceFile: "plugin" },
+          config.requestOptions,
+        ),
+      );
+    }
+
     mcpManager.setConnections(mcpOptions, false);
   }
 
@@ -668,8 +695,6 @@ function llmToSerializedModelDescription(llm: ILLM): ModelDescription {
     baseAgentSystemMessage: llm.baseAgentSystemMessage,
     basePlanSystemMessage: llm.basePlanSystemMessage,
     baseChatSystemMessage: llm.baseChatSystemMessage,
-    baseDebugSystemMessage: llm.baseDebugSystemMessage,
-    baseMultitaskSystemMessage: llm.baseMultitaskSystemMessage,
     requestOptions: llm.requestOptions,
     promptTemplates: serializePromptTemplates(llm.promptTemplates),
     capabilities: llm.capabilities,
@@ -692,10 +717,9 @@ async function finalToBrowserConfig(
   return {
     allowAnonymousTelemetry: final.allowAnonymousTelemetry,
     completionOptions: final.completionOptions,
-    slashCommands: final.slashCommands?.map(({ run, ...rest }) => ({
-      ...rest,
-      isLegacy: !!run,
-    })),
+    slashCommands: final.slashCommands
+      ?.filter((command) => !command.run)
+      .map(({ run, ...rest }) => rest),
     contextProviders: final.contextProviders?.map((c) => c.description),
     disableIndexing: final.disableIndexing,
     disableSessionTitles: final.disableSessionTitles,

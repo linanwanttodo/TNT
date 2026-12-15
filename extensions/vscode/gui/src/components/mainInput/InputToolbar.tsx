@@ -1,15 +1,22 @@
 import {
   ArrowUpIcon,
-  MicrophoneIcon,
   PaperClipIcon,
+  PlusIcon,
 } from "@heroicons/react/24/outline";
 import { InputModifiers } from "core";
-import { memo, useCallback, useContext, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
-import { useVoiceInput, VOICE_MODELS } from "../../hooks/useVoiceInput";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectUseActiveFile } from "../../redux/selectors";
 import { exitEdit } from "../../redux/thunks/edit";
+import { useTranslation } from "../../i18n";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
 import { ToolTip } from "../gui/Tooltip";
 import ModelSelect from "../modelSelection/ModelSelect";
@@ -40,6 +47,7 @@ interface InputToolbarProps {
 }
 
 function InputToolbar(props: InputToolbarProps) {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -47,38 +55,29 @@ function InputToolbar(props: InputToolbarProps) {
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
   const mode = useAppSelector((store) => store.session.mode);
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
+  const { mainEditor } = useMainEditor();
+  const [editorEmpty, setEditorEmpty] = useState(true);
+
+  useEffect(() => {
+    if (!mainEditor) {
+      return;
+    }
+    const update = () =>
+      setEditorEmpty(mainEditor.getText().trim().length === 0);
+    update();
+    mainEditor.on("update", update);
+    return () => {
+      mainEditor.off("update", update);
+    };
+  }, [mainEditor]);
+
   const isEnterDisabled =
-    props.disabled || (isInEdit && codeToEdit.length === 0);
+    props.disabled ||
+    (isInEdit && codeToEdit.length === 0) ||
+    (!!props.isMainInput && editorEmpty);
 
   const smallFont = useFontSize(-2);
   const tinyFont = useFontSize(-3);
-
-  const { mainEditor } = useMainEditor();
-  const [voiceModelId, setVoiceModelId] = useState(VOICE_MODELS[0].id);
-  const voice = useVoiceInput({
-    onTranscript: (text) => {
-      if (!mainEditor) return;
-      // Append the transcript at the caret.
-      mainEditor
-        .chain()
-        .focus()
-        .insertContentAt(mainEditor.state.selection.from, text)
-        .run();
-    },
-    transcribe: async (wavBase64, sampleRate, locale) => {
-      const result = await ideMessenger.request("voice/transcribe", {
-        wavBase64,
-        sampleRate,
-        model: voiceModelId,
-        locale,
-      });
-      if (result.status !== "success") {
-        throw new Error("Transcription failed");
-      }
-      return result.content.text;
-    },
-  });
-
   return (
     <>
       <div
@@ -89,18 +88,18 @@ function InputToolbar(props: InputToolbarProps) {
         }}
       >
         <div className="agent-footer-left">
-          {!isInEdit && (
-            <ToolTip place="top" content="Select Mode">
-              <HoverItem className="!p-0">
-                <ModeSelect />
-              </HoverItem>
-            </ToolTip>
+          {!isInEdit && props.isMainInput && <ModeSelect />}
+          {!props.isMainInput && (
+            <button
+              type="button"
+              className="agent-composer-add"
+              aria-label={t("composer.addContext")}
+              onClick={() => props.onAddContextItem?.()}
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+            </button>
           )}
-          <ToolTip place="top" content="Select Model">
-            <HoverItem className="!p-0">
-              <ModelSelect />
-            </HoverItem>
-          </ToolTip>
+          <ModelSelect />
         </div>
 
         <div
@@ -127,7 +126,7 @@ function InputToolbar(props: InputToolbarProps) {
                   }
                 }}
               />
-              <ToolTip place="top" content="Attach Image">
+              <ToolTip place="top" content={t("composer.attachImage")}>
                 <HoverItem
                   className="hidden items-center sm:flex"
                   onClick={() => fileInputRef.current?.click()}
@@ -137,28 +136,6 @@ function InputToolbar(props: InputToolbarProps) {
               </ToolTip>
             </>
           )}
-          <ToolTip
-            place="top"
-            content={
-              voice.recording
-                ? "Stop recording"
-                : voice.transcribing
-                  ? "Transcribing…"
-                  : "Voice input"
-            }
-          >
-            <HoverItem
-              className={`${voice.recording ? "text-vsc-errorForeground" : ""}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                void voice.toggle();
-              }}
-            >
-              <MicrophoneIcon
-                className={`h-3.5 w-3.5 ${voice.recording ? "animate-pulse" : ""} ${voice.transcribing ? "opacity-50" : ""}`}
-              />
-            </HoverItem>
-          </ToolTip>
           {isInEdit && (
             <HoverItem
               className="hidden hover:underline sm:flex"
@@ -167,14 +144,14 @@ function InputToolbar(props: InputToolbarProps) {
                 ideMessenger.post("focusEditor", undefined);
               }}
             >
-              <span>
-                <i>Esc</i> to exit Edit
-              </span>
+              <span>{t("composer.exitEdit")}</span>
             </HoverItem>
           )}
           <ToolTip
             place="top"
-            content={`Send (${props.toolbarOptions?.enterText ?? "Enter"})`}
+            content={t("composer.send", {
+              key: props.toolbarOptions?.enterText ?? "Enter",
+            })}
           >
             <button
               data-mode={mode}

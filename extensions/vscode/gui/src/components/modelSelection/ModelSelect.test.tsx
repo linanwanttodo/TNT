@@ -5,7 +5,7 @@ import { addAndSelectChatModel } from "../../util/test/config";
 import ModelSelect from "./ModelSelect";
 
 describe("ModelSelect", () => {
-  it("keeps Auto and MAX Mode independent and shows the model endpoint", async () => {
+  it("shows Auto and the model endpoint without a MAX Mode toggle", async () => {
     const { user, store, ideMessenger } = await renderWithProviders(
       <ModelSelect />,
     );
@@ -21,16 +21,32 @@ describe("ModelSelect", () => {
     await user.click(screen.getByTestId("model-select-button"));
 
     const auto = await screen.findByLabelText("Auto");
-    const max = screen.getByLabelText("MAX Mode");
-
     expect(auto.getAttribute("data-on")).toBe("false");
-    expect(max.getAttribute("data-on")).toBe("false");
-
-    await user.click(auto);
-
-    expect(auto.getAttribute("data-on")).toBe("true");
-    expect(max.getAttribute("data-on")).toBe("false");
-
+    expect(screen.queryByLabelText("MAX Mode")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Fast")).not.toBeInTheDocument();
     expect(await screen.findByText("API.DEEPSEEK.COM")).toBeInTheDocument();
+  });
+
+  it("shows Context and Effort next to the model list at the same time", async () => {
+    const { user, store, ideMessenger } = await renderWithProviders(
+      <ModelSelect />,
+    );
+
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "deepseek-flash",
+      provider: "deepseek",
+      title: "deepseek-flash",
+      underlyingProviderName: "deepseek",
+      apiBase: "https://api.deepseek.com",
+    });
+
+    await user.click(screen.getByTestId("model-select-button"));
+
+    expect(await screen.findByText("Context")).toBeInTheDocument();
+    expect(screen.getByText("Effort")).toBeInTheDocument();
+
+    const contextItem = await screen.findByRole("button", { name: "100K" });
+    await user.click(contextItem);
+    expect(contextItem.getAttribute("data-active")).toBe("true");
   });
 });

@@ -1,11 +1,12 @@
 ---
 title: "架构"
-description: "一个引擎、四个界面，以及编辑器到会话记录之间的分层。"
+description: "CLI 宿主：一个循环、四个界面，以及下面的共享引擎。"
 ---
 
-TNT 是一个引擎、四个界面：Ink TUI、无头模式 `-p`、`tnt serve` 和 ACP
+TNT 的 CLI 是一个引擎、四个界面：Ink TUI、无头模式 `-p`、`tnt serve` 和 ACP
 编辑器集成。界面之间只差事件的呈现方式；回合循环、工具、权限和会话存储
-是共享的。
+是共享的。配置、provider 接线与索引原语位于 `core/`，CLI 与 VS Code 扩展
+共用这一层。本页只描述 CLI 宿主；两种宿主的边界见 `docs/CLIENTS.md`。
 
 ## 分层
 
@@ -41,7 +42,7 @@ tools · permissions · services · hooks
 | 工具与服务 | 文件、shell、搜索、MCP、provider 和会话服务 | 协议 |
 | 会话存储 | `session.jsonl`、`meta.json`、sidecars 和写入者租约 | 模型或工具状态 |
 
-## 一个引擎，四个界面
+## 一个循环，四个界面
 
 每个界面都通过 `session/controller.ts` 进入循环；它是
 `streamChatResponse.ts` 唯一的生产调用方。控制器给回合打上会话 id、回合 id
@@ -50,6 +51,9 @@ tools · permissions · services · hooks
 TUI 用 Ink 渲染这些事件。无头模式打印一次结果或 NDJSON 流。`tnt serve`
 通过 SSE 暴露同一组事件。ACP worker 把它们映射为 `session/update` 通知。
 任何界面都不自己执行工具。
+
+VS Code 扩展不属于这四个界面。它是独立宿主，在进程内构造 `core/` 的
+`Core` 并渲染自己的 webview；它不导入 CLI 的循环，也不启动 `tnt serve`。
 
 ## ACP 为什么每个会话一个 worker
 
@@ -79,7 +83,7 @@ TUI 用 Ink 渲染这些事件。无头模式打印一次结果或 NDJSON 流。
 记录格式和迁移路径见[会话](/zh/cli/sessions)。
 
 <Info>
-内部的[引擎与 UI 边界](https://github.com/linanwanttodo/TNT/blob/main/packages/cli/spec/architecture-boundaries.md)
+内部的[引擎与 UI 边界](https://github.com/linanwanttodo/TNT/blob/main/extensions/cli/spec/architecture-boundaries.md)
 记录了依赖规则和守卫命令。上面的公开分层是新界面应当依赖的契约。
 </Info>
 

@@ -24,7 +24,7 @@
 
 > _TNT is a community fork of Continue, rebuilt around the CLI._
 
-TNT is a coding agent that runs as a CLI: one engine driving the interactive terminal, headless runs, a local HTTP server, and ACP editors. It also ships a WebUI for browsers and phones, and a desktop-style workflow surface built from the same session engine.
+TNT is a coding agent that runs as a CLI: one engine driving the interactive terminal, headless runs, a local HTTP server, and ACP editors. The same engine in `core/` also powers the VS Code extension in `extensions/vscode`.
 
 ## Install
 
@@ -33,13 +33,13 @@ TNT is distributed as prebuilt tarballs on [GitHub Releases](https://github.com/
 macOS / Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/linanwanttodo/TNT/main/packages/cli/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/linanwanttodo/TNT/main/extensions/cli/scripts/install.sh | bash
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/linanwanttodo/TNT/main/packages/cli/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/linanwanttodo/TNT/main/extensions/cli/scripts/install.ps1 | iex
 ```
 
 Add a model to `~/.tnt/config.yaml`, then run `tnt` inside a repository. The
@@ -52,30 +52,30 @@ To learn how to configure TNT, how it works, and how to customize it, check out 
 
 ## Editor and desktop clients
 
-VS Code, JetBrains and Electron hosts embed the same engine, protocol and web UI.
-See [docs/CLIENTS.md](docs/CLIENTS.md) for the `tnt serve` daemon handshake,
-authentication, embedding recipes and the host/native boundary.
+The VS Code extension at `extensions/vscode` embeds the shared engine
+in-process. Zed and other ACP editors launch `tnt --acp`, and automation clients
+use `tnt serve`. See [docs/CLIENTS.md](docs/CLIENTS.md) for the host boundary,
+the serve endpoints and the engine contract.
 
 ## Release
 
-[![GitHub Releases](https://img.shields.io/badge/Releases-181717?logo=github&logoColor=white)](https://github.com/linanwanttodo/TNT/releases) [![View source](https://img.shields.io/badge/View_source-181717?logo=github&logoColor=white)](packages/cli)
+[![GitHub Releases](https://img.shields.io/badge/Releases-181717?logo=github&logoColor=white)](https://github.com/linanwanttodo/TNT/releases) [![View source](https://img.shields.io/badge/View_source-181717?logo=github&logoColor=white)](extensions/cli)
 
-TNT builds on the final Continue 2.0.0 release and develops the CLI surface only. The editor extensions from that release have been removed. Releases are built by the `cli-release.yml` workflow for linux-x64, darwin-x64, darwin-arm64 and win32-x64.
+TNT builds on the final Continue 2.0.0 release. This repository develops the CLI and the VS Code extension; other editors connect through ACP. Releases are built by the `cli-release.yml` workflow for linux-x64, darwin-x64, darwin-arm64 and win32-x64.
 
 ## Open source and acknowledgements
 
-TNT stands on several open-source projects. The codebases below are used as source, vendored, ported, or used as a design reference; each retains its own license and copyright. See [packages/zcode-ui/NOTICE.md](packages/zcode-ui/NOTICE.md), [packages/zcode-ui/THIRD-PARTY-NOTICES.md](packages/zcode-ui/THIRD-PARTY-NOTICES.md) and [packages/zcode-ui/UPSTREAM-DIVERGENCES.md](packages/zcode-ui/UPSTREAM-DIVERGENCES.md) for the vendored tree's own notices and the list of local adaptations.
+TNT stands on several open-source projects. The codebases below are used as source, ported, or used as a design reference; each retains its own license and copyright.
 
 | Project              | What TNT uses                                                                                                                                                                                                                                                                                  | Link                                                                                                                                                                         |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| continuedev/continue | The base fork: core agent engine, LLM adapters, config formats, indexing and tool abstractions. TNT is a derivative work of the final 2.0.0 release.                                                                                                                                           | https://github.com/continuedev/continue                                                                                                                                      |
-| ZCode                | The WebUI / browser and phone interface: the `packages/zcode-ui/*` tree is vendored ZCode source (UI, web shell, services, shared schemas, RPC, client and provider packages), adapted to run against TNT's local engine.                                                                      | https://github.com/zai-org/ZCode                                                                                                                                             |
+| continuedev/continue | The base fork: the shared engine in `core/`, LLM adapters, config formats, indexing, tool abstractions and the VS Code extension. TNT is a derivative work of the final 2.0.0 release.                                                                                                         | https://github.com/continuedev/continue                                                                                                                                      |
 | Gemini CLI           | Terminal input components ported verbatim or trimmed: the text buffer, keypress provider, key bindings, vim buffer actions, TextInput rendering, terminal capability manager, terminal modes, clipboard and text utilities, completion parsing and the input echo model for the composer.      | https://github.com/google-gemini/gemini-cli                                                                                                                                  |
 | pi                   | Tool and extension design research: subagent dispatch, team orchestration and long-context handling compared against `pi-subagents`, `@agimon-ai/po-team` and `billion-context`; featured entries in the plugin catalog and the subagent/team mechanisms were reviewed against these packages. | https://github.com/earendil-works/pi · https://pi.dev/packages/pi-subagents · https://pi.dev/packages/billion-context · https://pi.dev/packages/@agimon-ai/po-team?name=team |
-| atomcode             | The WebUI command-output notice and the shared conversation input echo that keep terminal and browser views in sync.                                                                                                                                                                           | https://atomgit.com/atomgit_atomcode/atomcode                                                                                                                                |
+| atomcode             | The terminal's shared conversation hub: the command-output notice and the input echo that keep the transcript and the live view in sync.                                                                                                                                                       | https://atomgit.com/atomgit_atomcode/atomcode                                                                                                                                |
 | Claude Code plugins  | Declarative plugin layout and marketplace format for skills, commands, hooks, agents and output styles.                                                                                                                                                                                        | https://docs.anthropic.com/en/docs/claude-code/plugins                                                                                                                       |
 
-The vendored ZCode tree keeps its upstream notices; where TNT had to adapt a component to the local engine, the change is recorded in the divergence ledger. Third-party npm dependencies and their licenses are listed in the notices above.
+Third-party npm dependencies and their licenses are declared by the packages that use them.
 
 ## Contributors
 

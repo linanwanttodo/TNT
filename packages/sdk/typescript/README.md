@@ -16,7 +16,7 @@ it, and the hub it spoke to is not part of this product, so it is gone.
 ## Installation
 
 This package is not published to npm. The CLI consumes it through the `file:`
-dependency in `packages/cli/package.json`, so a direct install resolves it from
+dependency in `extensions/cli/package.json`, so a direct install resolves it from
 the repository.
 
 ## Assistant
