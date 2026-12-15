@@ -50,9 +50,7 @@ function diffStats(
   return { added, removed, diff };
 }
 
-function editsFromToolCall(
-  toolCallState: ToolCallState,
-): {
+function editsFromToolCall(toolCallState: ToolCallState): {
   path: string;
   added: number;
   removed: number;
