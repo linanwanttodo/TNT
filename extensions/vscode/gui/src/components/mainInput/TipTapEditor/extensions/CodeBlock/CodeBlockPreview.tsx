@@ -44,7 +44,7 @@ export const CodeBlockPreview = ({
   return (
     <NodeViewWrapper>
       <div
-        className={`agent-context-chip${selected ? "agent-context-chip-selected" : ""}`}
+        className={`agent-context-chip ${selected ? "agent-context-chip-selected" : ""}`}
         onClick={handleTitleClick}
         title={item.description || item.name}
       >
