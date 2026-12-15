@@ -213,23 +213,23 @@ export function UserSetting(props: UserSettingProps) {
 
   if (isInputType) {
     return (
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col">
-          <span className="text-sm font-medium">{title}</span>
-          <div className="text-description mt-0.5 text-xs">{description}</div>
+      <div className="agent-settings-row" data-disabled={disabled}>
+        <div className="agent-settings-text">
+          <span className="agent-settings-title">{title}</span>
+          <span className="agent-settings-desc">{description}</span>
         </div>
-        {renderControl()}
+        <div className="agent-settings-control">{renderControl()}</div>
       </div>
     );
   }
 
   return (
-    <div className="flex items-start justify-start gap-4">
-      <div className="flex flex-1 flex-col">
-        <span className="text-sm font-medium">{title}</span>
-        <div className="text-description mt-0.5 text-xs">{description}</div>
+    <div className="agent-settings-row" data-disabled={disabled}>
+      <div className="agent-settings-text">
+        <span className="agent-settings-title">{title}</span>
+        <span className="agent-settings-desc">{description}</span>
       </div>
-      {renderControl()}
+      <div className="agent-settings-control">{renderControl()}</div>
     </div>
   );
 }

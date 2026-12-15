@@ -1,5 +1,5 @@
 import {
-  CheckIcon,
+  CheckCircleIcon,
   ClockIcon,
   Cog6ToothIcon,
   MagnifyingGlassIcon,
@@ -8,7 +8,9 @@ import {
 } from "@heroicons/react/24/outline";
 import React, { useCallback, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { groupSessionsByDate } from "../History/util";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "../../i18n";
 import { newSession } from "../../redux/slices/sessionSlice";
 import {
   addTab,
@@ -22,6 +24,7 @@ import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
 import { CONFIG_ROUTES } from "../../util/navigation";
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const currentSessionId = useSelector((state: RootState) => state.session.id);
@@ -64,7 +67,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
       dispatch(
         addTab({
           id: generateId(),
-          title: "New Agent",
+          title: t("tabs.newAgent"),
           isActive: true,
           sessionId: undefined,
         }),
@@ -117,12 +120,13 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     }
   };
 
+  const visibleTabs = tabs.filter((tab) => tab.title);
+
   return (
     <div ref={ref} className="agent-navbar">
-      <div className="agent-navbar-tabs">
-        {tabs
-          .filter((tab) => tab.title)
-          .map((tab) => (
+      {visibleTabs.length > 1 && (
+        <div className="agent-navbar-tabs">
+          {visibleTabs.map((tab) => (
             <div
               key={tab.id}
               className={`agent-tab group ${tab.isActive ? "agent-tab-active" : ""}`}
@@ -140,29 +144,30 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
               </button>
             </div>
           ))}
-      </div>
+        </div>
+      )}
       <div className="agent-navbar-actions">
         <button
           className="agent-icon-btn"
           onClick={() => void handleNewTab(true)}
-          title="New agent"
+          title={t("tabs.newAgent")}
         >
-          <PlusIcon className="h-3.5 w-3.5" />
+          <PlusIcon className="h-4 w-4" />
         </button>
         <button
           className="agent-icon-btn"
           data-open={historyOpen}
           onClick={() => setHistoryOpen((value) => !value)}
-          title="History"
+          title={t("tabs.history")}
         >
-          <ClockIcon className="h-3.5 w-3.5" />
+          <ClockIcon className="h-4 w-4" />
         </button>
         <button
           className="agent-icon-btn"
           onClick={() => navigate(CONFIG_ROUTES.SETTINGS)}
-          title="Settings"
+          title={t("tabs.settings")}
         >
-          <Cog6ToothIcon className="h-3.5 w-3.5" />
+          <Cog6ToothIcon className="h-4 w-4" />
         </button>
       </div>
       {historyOpen && (
@@ -173,35 +178,27 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           <label className="agent-search-row">
             <MagnifyingGlassIcon className="h-3.5 w-3.5" />
             <input
-              placeholder="Search Agents..."
+              placeholder={t("tabs.searchAgents")}
               value={historyQuery}
               onChange={(event) => setHistoryQuery(event.target.value)}
               onKeyDown={(event) => event.stopPropagation()}
             />
           </label>
           <div className="agent-menu-sep" />
-          {(["week", "older"] as const).map((group) => {
-            const items = allSessionMetadata.filter((session) => {
-              const matchesQuery = session.title
-                .toLowerCase()
-                .includes(historyQuery.toLowerCase());
-              if (!matchesQuery) return false;
-              const sevenDays = 7 * 86_400_000;
-              const isRecent =
-                Date.now() - Date.parse(session.dateCreated) < sevenDays;
-              return group === "week" ? isRecent : !isRecent;
-            });
-            if (!items.length) return null;
-            return (
-              <div key={group}>
-                <div className="agent-menu-heading">
-                  {group === "week" ? "Previous 7 days" : "Older"}
-                </div>
-                {items.map((session) => (
+          {groupSessionsByDate(
+            allSessionMetadata.filter((session) =>
+              session.title.toLowerCase().includes(historyQuery.toLowerCase()),
+            ),
+          ).map((group) => (
+            <div key={group.label}>
+              <div className="agent-menu-heading">{group.label}</div>
+              {group.sessions.map((session) => {
+                const isCurrent = session.sessionId === currentSessionId;
+                return (
                   <button
                     key={session.sessionId}
                     type="button"
-                    className="agent-menu-item"
+                    className="agent-menu-item agent-history-row"
                     onClick={async () => {
                       await dispatch(
                         loadSession({
@@ -212,15 +209,22 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
                       setHistoryOpen(false);
                     }}
                   >
-                    <span className="line-clamp-1">{session.title}</span>
-                    {session.sessionId === currentSessionId && (
-                      <CheckIcon className="h-3 w-3 flex-shrink-0" />
-                    )}
+                    <span className="agent-history-row-main">
+                      {isCurrent && (
+                        <CheckCircleIcon
+                          className="agent-history-row-check"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="agent-history-row-title">
+                        {session.title}
+                      </span>
+                    </span>
                   </button>
-                ))}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          ))}
         </div>
       )}
     </div>

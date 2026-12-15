@@ -1,5 +1,6 @@
 import { Tool, ToolCallState } from "core";
 import Mustache from "mustache";
+import { translate } from "../../../i18n";
 import { getStatusIntro } from "./utils";
 
 interface ToolCallStatusMessageProps {
@@ -17,7 +18,9 @@ export function ToolCallStatusMessage({
       return command;
     }
     const functionName = toolCallState.toolCall.function?.name;
-    return functionName ? functionName.replaceAll("_", " ") : "Tool use";
+    return functionName
+      ? functionName.replaceAll("_", " ")
+      : translate("tool.use");
   }
 
   const toolName = tool.displayTitle ?? tool.function.name;
@@ -59,11 +62,11 @@ export function ToolCallStatusMessage({
   }
 
   return (
-    <div
-      className="text-description line-clamp-4 min-w-0 break-words"
+    <span
+      className="text-description min-w-0 break-words"
       data-testid="tool-call-title"
     >
       {`${intro} ${message}`}
-    </div>
+    </span>
   );
 }

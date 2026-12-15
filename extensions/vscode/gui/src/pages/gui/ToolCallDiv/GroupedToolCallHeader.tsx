@@ -1,38 +1,34 @@
-import { FolderIcon } from "@heroicons/react/24/outline";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { ToolCallState } from "core";
-import { ToggleWithIcon } from "./ToggleWithIcon";
-import { getGroupActionVerb } from "./utils";
+import { EditedFile } from "../../../util/collectEditedFiles";
+import { getGroupSummary } from "./utils";
 
 interface GroupedToolCallHeaderProps {
   toolCallStates: ToolCallState[];
-  activeCalls: ToolCallState[];
+  editedFiles?: EditedFile[];
   open: boolean;
   onToggle: () => void;
 }
 
 export function GroupedToolCallHeader({
   toolCallStates,
-  activeCalls,
+  editedFiles = [],
   open,
   onToggle,
 }: GroupedToolCallHeaderProps) {
   return (
-    <div className="mb-2">
-      <div
-        className="agent-group-header text-description hover:text-foreground flex cursor-pointer items-center gap-1.5 pl-2 transition-colors duration-200 ease-in-out"
-        data-status="running"
-        data-testid="performing-actions"
-        onClick={onToggle}
-      >
-        <ToggleWithIcon
-          isToggleable
-          icon={FolderIcon}
-          open={open}
-          onClick={onToggle}
-        />
-        {getGroupActionVerb(toolCallStates)} {activeCalls.length}{" "}
-        {activeCalls.length === 1 ? "action" : "actions"}
-      </div>
-    </div>
+    <button
+      type="button"
+      className="agent-group-header"
+      data-testid="performing-actions"
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      <span>{getGroupSummary(toolCallStates, editedFiles)}</span>
+      <ChevronRightIcon
+        className={`agent-group-chevron${open ? "agent-group-chevron-open" : ""}`}
+        aria-hidden="true"
+      />
+    </button>
   );
 }

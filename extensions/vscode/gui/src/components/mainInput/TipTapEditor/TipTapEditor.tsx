@@ -294,7 +294,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
                 const { schema } = editor.state;
                 const node = schema.nodes.image.create({ src: dataUrl });
                 editor.commands.command(({ tr }) => {
-                  tr.insert(0, node);
+                  tr.insert(tr.selection.from, node);
                   return true;
                 });
               }

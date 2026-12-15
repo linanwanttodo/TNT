@@ -230,12 +230,6 @@ select {
 .tnt-mode-dot[data-mode="plan"] {
   background: var(--tnt-mode-plan);
 }
-.tnt-mode-dot[data-mode="debug"] {
-  background: var(--tnt-mode-debug);
-}
-.tnt-mode-dot[data-mode="multitask"] {
-  background: var(--tnt-mode-multitask);
-}
 .tnt-mode-dot[data-mode="ask"] {
   background: var(--tnt-mode-ask);
 }
@@ -282,14 +276,6 @@ select {
   color: #1a1a1a;
 }
 
-.tnt-send-btn[data-mode="debug"] {
-  background: var(--tnt-mode-debug);
-}
-
-.tnt-send-btn[data-mode="multitask"] {
-  background: var(--tnt-mode-multitask);
-}
-
 .tnt-send-btn[data-mode="ask"] {
   background: var(--tnt-mode-ask);
 }
@@ -300,12 +286,4 @@ select {
 
 .tnt-send-btn[data-mode="plan"]:hover:enabled {
   background: color-mix(in srgb, var(--tnt-mode-plan) 88%, white);
-}
-
-.tnt-send-btn[data-mode="debug"]:hover:enabled {
-  background: color-mix(in srgb, var(--tnt-mode-debug) 88%, white);
-}
-
-.tnt-send-btn[data-mode="multitask"]:hover:enabled {
-  background: color-mix(in srgb, var(--tnt-mode-multitask) 88%, white);
 }

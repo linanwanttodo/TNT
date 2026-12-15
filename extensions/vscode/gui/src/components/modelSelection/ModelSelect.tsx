@@ -2,8 +2,6 @@ import {
   ArrowPathIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
-  Cog6ToothIcon,
   CubeIcon,
   MagnifyingGlassIcon,
   PlusIcon,
@@ -11,11 +9,15 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/Auth";
-import { AddModelForm } from "../../forms/AddModelForm";
+import { translate } from "../../i18n";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
-import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
+import {
+  AgentModelPrefs,
+  getLocalStorage,
+  setLocalStorage,
+} from "../../util/localStorage";
 import { CONFIG_ROUTES } from "../../util/navigation";
 import {
   Button,
@@ -23,16 +25,8 @@ import {
   ListboxButton,
   ListboxOption,
   ListboxOptions,
-  useFontSize,
 } from "../ui";
 import { Divider } from "../ui/Divider";
-
-interface ModelOptionProps {
-  option: Option;
-  idx: number;
-  showMissingApiKeyMsg: boolean;
-  isSelected?: boolean;
-}
 
 interface Option {
   value: string;
@@ -41,7 +35,10 @@ interface Option {
   apiBase?: string;
   sourceFile?: string;
   isAutoDetected?: boolean;
+  contextLength?: number;
 }
+
+const EFFORTS = ["Low", "Medium", "High", "Extra High", "Max"];
 
 function formatEndpoint(apiBase?: string): string | undefined {
   if (!apiBase) {
@@ -53,6 +50,27 @@ function formatEndpoint(apiBase?: string): string | undefined {
     .toUpperCase();
 }
 
+function formatContext(value?: number): string {
+  if (!value || value <= 0) {
+    return "";
+  }
+  if (value >= 1_000_000) {
+    return `${Number((value / 1_000_000).toFixed(1))}M`;
+  }
+  return `${Math.round(value / 1000)}K`;
+}
+
+function contextOptions(model?: Option): string[] {
+  const values = new Set<string>();
+  if (model?.contextLength) {
+    values.add(formatContext(model.contextLength));
+  }
+  for (const preset of [100_000, 200_000, 500_000, 1_000_000]) {
+    values.add(formatContext(preset));
+  }
+  return [...values];
+}
+
 function modelSelectTitle(model: any): string {
   if (model?.title) return model?.title;
   if (model?.model !== undefined && model?.model.trim() !== "") {
@@ -62,78 +80,6 @@ function modelSelectTitle(model: any): string {
     return model?.model;
   }
   return model?.class_name;
-}
-
-/**makeshift way to close the headlessui listbox due to absence of open state on the listbox */
-function closeDropDown(button: HTMLButtonElement | null) {
-  if (!button) return;
-  button.classList.add("hidden");
-  setTimeout(() => {
-    button.classList.remove("hidden");
-  });
-}
-
-function ModelOption({
-  option,
-  idx,
-  showMissingApiKeyMsg,
-  isSelected,
-}: ModelOptionProps) {
-  const navigate = useNavigate();
-
-  function handleOptionClick(e: any) {
-    if (showMissingApiKeyMsg) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }
-
-  function handleConfigureClick(e: React.MouseEvent) {
-    e.stopPropagation();
-    navigate(CONFIG_ROUTES.MODELS);
-  }
-
-  return (
-    <ListboxOption
-      key={idx}
-      disabled={showMissingApiKeyMsg}
-      value={option.value}
-      onClick={handleOptionClick}
-      className={`agent-menu-item group ${isSelected ? "bg-[var(--tnt-bg-active)]" : ""}`}
-    >
-      <div className="flex w-full items-center justify-between gap-5">
-        <div className="flex items-center gap-2 py-0.5">
-          <CubeIcon className="h-3 w-3 flex-shrink-0" />
-          <span className="line-clamp-1">
-            {option.title}
-            {formatEndpoint(option.apiBase) && (
-              <span className="agent-model-endpoint ml-1.5">
-                {formatEndpoint(option.apiBase)}
-              </span>
-            )}
-            {option.isAutoDetected && (
-              <span className="text-description-muted ml-1.5 text-[10px] italic">
-                (autodetected)
-              </span>
-            )}
-            {showMissingApiKeyMsg && (
-              <span className="ml-1.5 text-[10px] italic">
-                (Missing API key)
-              </span>
-            )}
-          </span>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-description-muted hover:enabled:text-foreground my-0 h-4 w-4 p-0 opacity-0 transition-opacity group-hover:opacity-100"
-          onClick={handleConfigureClick}
-        >
-          <Cog6ToothIcon className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </ListboxOption>
-  );
 }
 
 function ModelSelect() {
@@ -148,13 +94,11 @@ function ModelSelect() {
   const [sortedOptions, setSortedOptions] = useState<Option[]>([]);
   const [modelQuery, setModelQuery] = useState("");
   const [autoMode, setAutoMode] = useState(false);
-  const [maxMode, setMaxMode] = useState(false);
-  const [fast, setFast] = useState(false);
-  const [effort, setEffort] = useState("High");
-  const [contextSize, setContextSize] = useState("500K");
-  const [showModelSettings, setShowModelSettings] = useState(false);
+  const [panelModel, setPanelModel] = useState<Option | null>(null);
+  const [modelConfigs, setModelConfigs] = useState<
+    Record<string, AgentModelPrefs>
+  >(() => getLocalStorage("agentModelConfigs") ?? {});
   const { selectedProfile } = useAuth();
-  const tinyFont = useFontSize(-4);
 
   let selectedModel = null;
   let allModels = null;
@@ -169,15 +113,38 @@ function ModelSelect() {
     allModels = config.modelsByRole.chat;
   }
 
-  // Sort so that options without an API key are at the end
+  const activePanelModel =
+    panelModel ??
+    options.find(
+      (option) => option.value === modelSelectTitle(selectedModel),
+    ) ??
+    null;
+
+  const prefs: AgentModelPrefs = activePanelModel
+    ? (modelConfigs[activePanelModel.title] ?? {})
+    : {};
+
+  const currentEffort = selectedModel
+    ? (modelConfigs[modelSelectTitle(selectedModel)]?.effort ?? "High")
+    : "High";
+
+  const updatePrefs = (patch: Partial<AgentModelPrefs>) => {
+    if (!activePanelModel) {
+      return;
+    }
+    const next = { ...(modelConfigs[activePanelModel.title] ?? {}), ...patch };
+    const all = { ...modelConfigs, [activePanelModel.title]: next };
+    setModelConfigs(all);
+    setLocalStorage("agentModelConfigs", all);
+  };
+
   useEffect(() => {
-    const alphaSort = options.sort((a, b) => a.title.localeCompare(b.title));
+    const alphaSort = [...options].sort((a, b) =>
+      a.title.localeCompare(b.title),
+    );
     const enabledOptions = alphaSort.filter((option) => option.apiKey !== "");
     const disabledOptions = alphaSort.filter((option) => option.apiKey === "");
-
-    const sorted = [...enabledOptions, ...disabledOptions];
-
-    setSortedOptions(sorted);
+    setSortedOptions([...enabledOptions, ...disabledOptions]);
   }, [options]);
 
   useEffect(() => {
@@ -190,6 +157,7 @@ function ModelSelect() {
           apiBase: model.apiBase,
           sourceFile: model.sourceFile,
           isAutoDetected: model.isFromAutoDetect,
+          contextLength: model.contextLength,
         };
       }),
     );
@@ -200,7 +168,7 @@ function ModelSelect() {
       if (
         event.key === "'" &&
         isMetaEquivalentKeyPressed(event as any) &&
-        !event.shiftKey // To prevent collisions w/ assistant toggle logic
+        !event.shiftKey
       ) {
         if (!selectedProfile) {
           return;
@@ -230,34 +198,26 @@ function ModelSelect() {
     };
   }, [options, selectedModel]);
 
-  function onClickAddModel(e: MouseEvent) {
-    e.stopPropagation();
-    e.preventDefault();
-
-    closeDropDown(buttonRef.current);
-
-    dispatch(setShowDialog(true));
-    dispatch(
-      setDialogMessage(
-        <AddModelForm
-          onDone={() => {
-            dispatch(setShowDialog(false));
-          }}
-        />,
-      ),
-    );
-  }
-
   function onClickConfigureModels(e: React.MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
 
-    closeDropDown(buttonRef.current);
+    if (buttonRef.current) {
+      buttonRef.current.classList.add("hidden");
+      setTimeout(() => {
+        buttonRef.current?.classList.remove("hidden");
+      });
+    }
 
     navigate(CONFIG_ROUTES.MODELS);
   }
 
   const hasNoModels = allModels?.length === 0;
+  const visibleOptions = sortedOptions.filter((option) =>
+    `${option.title} ${option.value}`
+      .toLowerCase()
+      .includes(modelQuery.toLowerCase()),
+  );
 
   return (
     <Listbox
@@ -277,170 +237,181 @@ function ModelSelect() {
           data-testid="model-select-button"
           ref={buttonRef}
           className="agent-pill agent-model-pill"
+          style={{ borderRadius: 10 }}
         >
-          <span className="line-clamp-1 break-all">
-            {modelSelectTitle(selectedModel) || "Select model"}
+          <span className="agent-pill-label">
+            {modelSelectTitle(selectedModel) || translate("model.select")}
           </span>
-          <span className="agent-model-effort">{effort}</span>
+          <span className="agent-model-effort">
+            {translate(`effort.${currentEffort}`)}
+          </span>
           <ChevronDownIcon
             className="hidden h-2 w-2 flex-shrink-0 min-[200px]:flex"
             aria-hidden="true"
           />
         </ListboxButton>
-        <ListboxOptions className="agent-popover w-[240px]">
-          <div className="agent-search-row">
-            <MagnifyingGlassIcon className="h-3.5 w-3.5" />
-            <input
-              placeholder="Search models"
-              value={modelQuery}
-              onChange={(e) => setModelQuery(e.target.value)}
-              onKeyDown={(e) => e.stopPropagation()}
-            />
-            <Button
-              onClick={(e) => {
-                e.stopPropagation();
-                onClickConfigureModels(e);
-              }}
-              variant="ghost"
-              size="sm"
-              className="my-0 h-5 w-5 p-0"
-            >
-              <Cog6ToothIcon className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-          <div className="agent-menu-sep" />
-          <div className="agent-switch-row">
-            Auto
-            <button
-              type="button"
-              aria-label="Auto"
-              className="agent-switch"
-              data-on={autoMode}
-              onClick={() => setAutoMode((value) => !value)}
-            />
-          </div>
-          <div className="agent-switch-row">
-            MAX Mode
-            <button
-              type="button"
-              aria-label="MAX Mode"
-              className="agent-switch"
-              data-on={maxMode}
-              onClick={() => setMaxMode((value) => !value)}
-            />
-          </div>
-          <div className="agent-menu-sep" />
+        <ListboxOptions
+          className="agent-popover agent-model-popover"
+          style={{
+            flexDirection: "row",
+            alignItems: "stretch",
+            overflow: "hidden",
+            maxWidth: "none",
+            minWidth: 0,
+            borderRadius: 10,
+          }}
+        >
+          <div className="agent-model-main">
+            <div className="agent-search-row">
+              <MagnifyingGlassIcon className="h-3.5 w-3.5" />
+              <input
+                placeholder={translate("model.search")}
+                value={modelQuery}
+                onChange={(e) => setModelQuery(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
+              />
+            </div>
 
-          <div className="no-scrollbar max-h-[240px] overflow-y-auto">
-            {isConfigLoading ? (
-              <div className="text-description flex items-center gap-2 px-2 pb-2 pt-1 text-xs">
-                <ArrowPathIcon className="animate-spin-slow h-3 w-3" />
-                <span>Loading config</span>
-              </div>
-            ) : hasNoModels ? (
-              <div className="text-description-muted px-2 py-4 text-center text-sm">
-                No models configured
-              </div>
-            ) : (
-              sortedOptions
-                .filter((option) =>
-                  `${option.title} ${option.value}`
-                    .toLowerCase()
-                    .includes(modelQuery.toLowerCase()),
-                )
-                .map((option, idx) => (
-                  <ModelOption
-                    option={option}
-                    idx={idx}
-                    key={idx}
-                    showMissingApiKeyMsg={option.apiKey === ""}
-                    isSelected={option.value === selectedModel?.title}
-                  />
-                ))
+            <div className="agent-switch-row">
+              {translate("model.auto")}
+              <button
+                type="button"
+                aria-label="Auto"
+                className="agent-switch"
+                data-on={autoMode}
+                onClick={() => {
+                  const next = !autoMode;
+                  setAutoMode(next);
+                  if (next) {
+                    const first = sortedOptions.find(
+                      (option) => option.apiKey !== "",
+                    );
+                    if (first && first.value !== selectedModel?.title) {
+                      void dispatch(
+                        updateSelectedModelByRole({
+                          selectedProfile,
+                          role: isInEdit ? "edit" : "chat",
+                          modelTitle: first.value,
+                        }),
+                      );
+                    }
+                  }
+                }}
+              />
+            </div>
+
+            <div className="agent-menu-sep" />
+
+            <div className="agent-model-scroll no-scrollbar">
+              {isConfigLoading ? (
+                <div className="text-description flex items-center gap-2 px-2 pb-2 pt-1 text-xs">
+                  <ArrowPathIcon className="animate-spin-slow h-3 w-3" />
+                  <span>{translate("model.loadingConfig")}</span>
+                </div>
+              ) : hasNoModels ? (
+                <div className="text-description-muted px-2 py-4 text-center text-sm">
+                  {translate("model.noModels")}
+                </div>
+              ) : (
+                visibleOptions.map((option) => {
+                  const isSelected = option.value === selectedModel?.title;
+                  return (
+                    <ListboxOption
+                      key={option.value}
+                      value={option.value}
+                      disabled={option.apiKey === ""}
+                      className="agent-menu-item"
+                      data-active={panelModel?.value === option.value}
+                      onMouseEnter={() => setPanelModel(option)}
+                      onFocus={() => setPanelModel(option)}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <CubeIcon className="h-3 w-3 flex-shrink-0" />
+                        <span className="line-clamp-1">
+                          {option.title}
+                          {formatEndpoint(option.apiBase) && (
+                            <span className="agent-model-endpoint ml-1.5">
+                              {formatEndpoint(option.apiBase)}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      {isSelected && (
+                        <CheckIcon className="h-3 w-3 flex-shrink-0" />
+                      )}
+                    </ListboxOption>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="agent-menu-sep" />
+
+            {!isConfigLoading && (
+              <>
+                <Divider className="!my-0" />
+                <button
+                  type="button"
+                  className="agent-menu-item"
+                  onClick={onClickConfigureModels}
+                >
+                  <span className="text-description flex flex-row items-center">
+                    <PlusIcon className="mr-1.5 h-3.5 w-3.5" />
+                    {translate("model.moreModels")}
+                  </span>
+                </button>
+
+                <Divider className="!my-0" />
+                <div className="text-description flex items-center justify-start p-2">
+                  <span className="block text-[10px]">
+                    {translate("model.toggleHint", {
+                      key: `${getMetaKeyLabel()}'`,
+                    })}
+                  </span>
+                </div>
+              </>
             )}
           </div>
 
-          <div className="agent-menu-sep" />
-          <button
-            type="button"
-            className="agent-menu-item"
-            onClick={() => setShowModelSettings((value) => !value)}
-          >
-            Context &amp; effort
-            <ChevronRightIcon className="h-3 w-3" />
-          </button>
-          <div className="agent-menu-sep" />
-
-          {!isConfigLoading && (
-            <>
-              <Divider className="!mb-0" />
-              <ListboxOption
-                key={options.length}
-                onClick={onClickAddModel}
-                value={"addModel" as any}
-                fontSizeModifier={-2}
-                className="px-2 py-2"
-              >
-                <span className="text-description text-2xs flex flex-row items-center">
-                  <PlusIcon className="mr-1.5 h-3.5 w-3.5" />
-                  More Models
-                </span>
-              </ListboxOption>
-
-              <Divider className="!my-0" />
-              <div className="text-description flex items-center justify-start p-2">
-                <span className="block" style={{ fontSize: tinyFont }}>
-                  <code>{getMetaKeyLabel()}'</code> to toggle model
-                </span>
-              </div>
-            </>
-          )}
-        </ListboxOptions>
-
-        {showModelSettings && (
-          <div className="agent-popover agent-model-settings">
-            <div className="agent-menu-heading">Context</div>
-            <div className="grid grid-cols-2 gap-0.5">
-              {["1M", "200K", "356K", "500K", "800K"].map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="agent-menu-item"
-                  data-active={contextSize === value}
-                  onClick={() => setContextSize(value)}
-                >
-                  {value}
-                  {contextSize === value && <CheckIcon className="h-3 w-3" />}
-                </button>
-              ))}
+          <div className="agent-model-side">
+            <div className="agent-menu-heading">
+              {activePanelModel?.title ?? translate("model.title")}
             </div>
-            <div className="agent-menu-sep" />
-            <div className="agent-menu-heading">Effort</div>
-            {["Low", "Medium", "High", "Extra High", "Max"].map((value) => (
+
+            <div className="agent-menu-heading">
+              {translate("model.context")}
+            </div>
+            {contextOptions(activePanelModel ?? undefined).map((value) => (
               <button
                 key={value}
                 type="button"
                 className="agent-menu-item"
-                data-active={effort === value}
-                onClick={() => setEffort(value)}
+                data-active={prefs.context === value}
+                onClick={() => updatePrefs({ context: value })}
               >
                 {value}
-                {effort === value && <CheckIcon className="h-3 w-3" />}
+                {prefs.context === value && <CheckIcon className="h-3 w-3" />}
               </button>
             ))}
+
             <div className="agent-menu-sep" />
-            <div className="agent-switch-row">
-              Fast
-              <button
-                type="button"
-                aria-label="Fast"
-                className="agent-switch"
-                data-on={fast}
-                onClick={() => setFast((value) => !value)}
-              />
+            <div className="agent-menu-heading">
+              {translate("model.effort")}
             </div>
+            {EFFORTS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="agent-menu-item"
+                data-active={prefs.effort === value}
+                onClick={() => updatePrefs({ effort: value })}
+              >
+                {translate(`effort.${value}`)}
+                {prefs.effort === value && <CheckIcon className="h-3 w-3" />}
+              </button>
+            ))}
           </div>
-        )}
+        </ListboxOptions>
       </div>
     </Listbox>
   );

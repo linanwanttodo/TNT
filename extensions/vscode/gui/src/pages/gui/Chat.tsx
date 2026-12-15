@@ -1,8 +1,3 @@
-import {
-  ArrowUturnLeftIcon,
-  CodeBracketIcon,
-  GlobeAltIcon,
-} from "@heroicons/react/24/outline";
 import { Editor, JSONContent } from "@tiptap/react";
 import { ChatHistoryItem, InputModifiers } from "core";
 import { renderChatMessage } from "core/util/messageContent";
@@ -23,7 +18,6 @@ import {
   ContextUsageButton,
   ContextUsagePanel,
 } from "../../components/gui/ContextUsagePanel";
-import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
 import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -43,11 +37,14 @@ import { streamEditThunk } from "../../redux/thunks/edit";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
 import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
 import { ToolCallDiv } from "./ToolCallDiv";
+import ResponseActions from "../../components/StepContainer/ResponseActions";
 
 import { useStore } from "react-redux";
 import FeedbackDialog from "../../components/dialogs/FeedbackDialog";
 
 import { DeprecationBanner } from "../../components/DeprecationBanner";
+import { EditedFilesCard } from "../../components/gui/EditedFilesCard";
+import { collectEditedFiles } from "../../util/collectEditedFiles";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
@@ -56,32 +53,59 @@ import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
 import { ExploreDialogWatcher } from "./ExploreDialogWatcher";
-import { EmptyChatBody } from "./EmptyChatBody";
 import { useAutoScroll } from "./useAutoScroll";
+import { translate, useTranslation } from "../../i18n";
 
-// Helper function to find the index of the latest conversation summary
 function formatRelativeTime(timestamp?: number): string | undefined {
   if (!timestamp) {
     return undefined;
   }
   const diff = Date.now() - timestamp;
-  const day = 86_400_000;
-  if (diff < day) {
-    return new Date(timestamp).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  if (diff < 60_000) {
+    return translate("chat.justNow");
   }
-  return `${Math.floor(diff / day)}d ago`;
+  if (diff < 3_600_000) {
+    return translate("chat.minutesAgo", { n: Math.floor(diff / 60_000) });
+  }
+  if (diff < 86_400_000) {
+    return translate("chat.hoursAgo", { n: Math.floor(diff / 3_600_000) });
+  }
+  return translate("chat.daysAgo", { n: Math.floor(diff / 86_400_000) });
 }
 
-function findLatestSummaryIndex(history: ChatHistoryItem[]): number {
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (history[i].conversationSummary) {
-      return i;
-    }
+function isTruncatedResponse(content: string): boolean {
+  const text = content.trim();
+  if (!text) {
+    return false;
   }
-  return -1; // No summary found
+  const endingPunctuation = [".", "?", "!", "```", ":", "。", "？", "！", "…"];
+  return !(
+    endingPunctuation.some((p) => text.endsWith(p)) ||
+    /\p{Emoji}/u.test(text.slice(-2))
+  );
+}
+
+// A turn ends at the next user message or the end of the transcript; the
+// hidden tool and thinking rows between assistant steps do not end it.
+function isEndOfTurn(history: ChatHistoryItem[], index: number): boolean {
+  for (let i = index + 1; i < history.length; i++) {
+    const role = history[i].message.role;
+    if (role === "tool" || role === "thinking") {
+      continue;
+    }
+    return role === "user";
+  }
+  return true;
+}
+
+function continueGeneration() {
+  window.postMessage(
+    {
+      messageType: "userInput",
+      data: { input: " response exactly where you left off:" },
+    },
+    "*",
+  );
 }
 
 export const MAIN_EDITOR_INPUT_ID = "main-editor-input";
@@ -107,22 +131,46 @@ function fallbackRender({ error, resetErrorBoundary }: any) {
 }
 
 export function Chat() {
+  useTranslation();
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const reduxStore = useStore<RootState>();
-  const onboardingCard = useOnboardingCard();
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
   const usageSummary =
     getLocalStorage("agentSettingsPrefs")?.usageSummary ?? "auto";
   const showContextUsage = usageSummary !== "never";
-  const [contextUsageOpen, setContextUsageOpen] = useState(
-    usageSummary === "always",
-  );
+  const [contextUsageOpen, setContextUsageOpen] = useState(false);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const history = useAppSelector((state) => state.session.history);
+  const visibleHistory = useMemo(
+    () => history.filter((item) => item.message.role !== "system"),
+    [history],
+  );
+  const turnEditedFiles = useMemo(() => {
+    const byTurnEnd = new Map<number, ReturnType<typeof collectEditedFiles>>();
+    let turnStart = 0;
+
+    visibleHistory.forEach((item, index) => {
+      if (item.message.role === "user") {
+        turnStart = index;
+      }
+      const next = visibleHistory[index + 1];
+      const endsTurn = !next || next.message.role === "user";
+      if (endsTurn && item.message.role === "assistant") {
+        const files = collectEditedFiles(
+          visibleHistory.slice(turnStart, index + 1),
+        );
+        if (files.length) {
+          byTurnEnd.set(index, files);
+        }
+      }
+    });
+
+    return byTurnEnd;
+  }, [visibleHistory]);
   const messageTimestamps = useAppSelector(
     (state) => state.session.messageTimestamps,
   );
@@ -201,15 +249,6 @@ export function Chat() {
         : selectedModelByRole.chat;
 
       if (!model) {
-        dispatch(
-          setDialogMessage(
-            <div>
-              No model is selected. Add one in Settings &gt; Models, then try
-              again.
-            </div>,
-          ),
-        );
-        dispatch(setShowDialog(true));
         return;
       }
 
@@ -290,11 +329,6 @@ export function Chat() {
         toolCallStates,
       } = item;
 
-      // Calculate once for the entire function
-      const latestSummaryIndex = findLatestSummaryIndex(history);
-      const isBeforeLatestSummary =
-        latestSummaryIndex !== -1 && index < latestSummaryIndex;
-
       if (message.role === "user") {
         return (
           <div className="agent-message agent-message-user">
@@ -309,9 +343,6 @@ export function Chat() {
               appliedRules={appliedRules}
               inputId={message.id}
             />
-            <span className="agent-message-user-enter" aria-hidden="true">
-              <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
-            </span>
           </div>
         );
       }
@@ -323,13 +354,6 @@ export function Chat() {
       if (message.role === "assistant") {
         return (
           <div className="agent-message agent-message-assistant">
-            <StepContainer
-              index={index}
-              isLast={index === history.length - 1}
-              item={item}
-              latestSummaryIndex={latestSummaryIndex}
-            />
-
             {toolCallStates && (
               <ToolCallDiv
                 toolCallStates={toolCallStates}
@@ -337,15 +361,11 @@ export function Chat() {
               />
             )}
 
-            {formatRelativeTime(messageTimestamps?.[message.id]) && (
-              <div className="agent-message-meta">
-                <GlobeAltIcon className="h-3 w-3" aria-hidden="true" />
-                <CodeBracketIcon className="h-3 w-3" aria-hidden="true" />
-                <span>
-                  {formatRelativeTime(messageTimestamps?.[message.id])}
-                </span>
-              </div>
-            )}
+            <StepContainer
+              index={index}
+              isLast={index === history.length - 1}
+              item={item}
+            />
           </div>
         );
       }
@@ -356,11 +376,7 @@ export function Chat() {
           return null;
         }
         return (
-          <div
-            className={`agent-message agent-message-assistant ${
-              isBeforeLatestSummary ? "opacity-50" : ""
-            }`}
-          >
+          <div className="agent-message agent-message-assistant">
             <ThinkingBlockPeek
               content={thinkingContent}
               redactedThinking={message.redactedThinking}
@@ -380,7 +396,6 @@ export function Chat() {
             index={index}
             isLast={index === history.length - 1}
             item={item}
-            latestSummaryIndex={latestSummaryIndex}
           />
         </div>
       );
@@ -402,25 +417,59 @@ export function Chat() {
           {!isEmpty && <DeprecationBanner dismissable={true} />}
           {!isEmpty && highlights}
 
-          {isEmpty ? (
-            <EmptyChatBody showOnboardingCard={!selectedChatModel} />
-          ) : (
-            history
-              .filter((item) => item.message.role !== "system")
-              .map((item, index: number) => (
-                <div key={item.message.id}>
-                  <ErrorBoundary
-                    FallbackComponent={fallbackRender}
-                    onReset={() => {
-                      dispatch(newSession());
-                    }}
+          {isEmpty
+            ? null
+            : visibleHistory.map((item, index: number) => {
+                const editedFiles = turnEditedFiles.get(index);
+                const isLastVisible = index === visibleHistory.length - 1;
+                const isAssistant = item.message.role === "assistant";
+                const showsActions =
+                  isAssistant &&
+                  !isStreaming &&
+                  isEndOfTurn(visibleHistory, index) &&
+                  (!!item.toolCallStates ||
+                    renderChatMessage(item.message).trim() !== "");
+                const timestamp = formatRelativeTime(
+                  messageTimestamps?.[item.message.id],
+                );
+                return (
+                  <div
+                    key={item.message.id}
+                    className={isAssistant ? "agent-turn" : undefined}
                   >
-                    {renderChatHistoryItem(item, index)}
-                  </ErrorBoundary>
-                  {index === history.length - 1 && <InlineErrorMessage />}
-                </div>
-              ))
-          )}
+                    <ErrorBoundary
+                      FallbackComponent={fallbackRender}
+                      onReset={() => {
+                        dispatch(newSession());
+                      }}
+                    >
+                      {renderChatHistoryItem(item, index)}
+                    </ErrorBoundary>
+                    {editedFiles && !(isStreaming && isLastVisible) && (
+                      <EditedFilesCard files={editedFiles} />
+                    )}
+                    {showsActions && (
+                      <div className="agent-message-actions-row">
+                        <ResponseActions
+                          isTruncated={isTruncatedResponse(
+                            renderChatMessage(item.message),
+                          )}
+                          onContinueGeneration={continueGeneration}
+                          index={index}
+                          item={item}
+                          isLast={isLastVisible}
+                        />
+                        {timestamp && (
+                          <span className="agent-message-time">
+                            {timestamp}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {isLastVisible && <InlineErrorMessage />}
+                  </div>
+                );
+              })}
         </section>
       </div>
 

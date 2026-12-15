@@ -52,7 +52,7 @@ jobs:
         with:
           node-version: 24
           cache: "npm"
-          cache-dependency-path: packages/cli/package-lock.json
+          cache-dependency-path: extensions/cli/package-lock.json
 
       - name: Setup packages
         uses: ./.github/actions/setup-packages
@@ -86,27 +86,14 @@ jobs:
           cd ..
           npm run build
 
-      # The CLI resolves @zcode/* through file: links into a vendored tree that
-      # ships TypeScript sources, not declarations. scripts/build-packages.js
-      # never installs them, so on a clean checkout tsc sees unknown types and
-      # half the CLI turns into implicit-any errors. The release matrix runs
-      # this exact script; PR checks must do the same before lint and build.
-      - name: Build the vendored ZCode UI packages
-        shell: bash
-        env:
-          npm_config_script_shell: bash
-        run: |
-          cd packages/cli
-          npm run build:zcode-ui
-
       - name: Install dependencies
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm ci --include=optional
 
       - name: Run linting
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm run lint
 
   test:
@@ -135,7 +122,7 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: "npm"
-          cache-dependency-path: packages/cli/package-lock.json
+          cache-dependency-path: extensions/cli/package-lock.json
 
       - name: Setup packages
         uses: ./.github/actions/setup-packages
@@ -169,24 +156,14 @@ jobs:
           cd ..
           npm run build
 
-      # See the lint job: the vendored tree must be installed and built before
-      # tsc can resolve @zcode/* on a clean checkout, on every OS in the matrix.
-      - name: Build the vendored ZCode UI packages
-        shell: bash
-        env:
-          npm_config_script_shell: bash
-        run: |
-          cd packages/cli
-          npm run build:zcode-ui
-
       - name: Install dependencies
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm ci --include=optional
 
       - name: Build
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm run build
 
       # Search and Glob register themselves only when `rg` is on PATH, so a
@@ -233,7 +210,7 @@ jobs:
 
       - name: Run smoke tests
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm run test:smoke
 
       # The coverage floor runs once, on the floor platform, because the
@@ -247,7 +224,7 @@ jobs:
         env:
           TNT_TEST_MAX_WORKERS: "4"
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm run test:coverage
 
       - name: Run tests
@@ -255,7 +232,7 @@ jobs:
         env:
           TNT_TEST_MAX_WORKERS: "4"
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm test
 
       # Windows e2e ran red on stdout that had not drained before exit; the
@@ -264,37 +241,13 @@ jobs:
       - name: Run headless e2e tests
         if: matrix.os == 'windows-latest'
         run: |
-          cd packages/cli
+          cd extensions/cli
           npx vitest run --config vitest.e2e.config.ts headless
       - name: Run e2e tests
         if: matrix.os != 'windows-latest'
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm run test:e2e
-
-  # The browser front end lives in the vendored `packages/zcode-ui` tree and is
-  # excluded from the CLI's eslint, vitest, coverage and tsc scopes on purpose
-  # (it has its own vite/tsc toolchain). This job builds it the same way the CLI
-  # does, then type checks the web app against the built packages.
-  webui:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - name: Build the vendored frontend
-        run: npm --prefix packages/cli run build:webui
-
-      - name: Type check
-        run: |
-          cd packages/zcode-ui/web
-          npx tsc -b
 
   # A job-level `if` cannot read `secrets`, so this gate job reports whether
   # the key exists. Without it the smoke job could only run on a same-repo PR:
@@ -333,7 +286,7 @@ jobs:
         with:
           node-version: 24
           cache: "npm"
-          cache-dependency-path: packages/cli/package-lock.json
+          cache-dependency-path: extensions/cli/package-lock.json
 
       - name: Setup packages
         uses: ./.github/actions/setup-packages
@@ -367,31 +320,21 @@ jobs:
           cd ..
           npm run build
 
-      # See the lint job: smoke-api builds the CLI too, so the vendored tree
-      # needs the same install/build pass before npm run build.
-      - name: Build the vendored ZCode UI packages
-        shell: bash
-        env:
-          npm_config_script_shell: bash
-        run: |
-          cd packages/cli
-          npm run build:zcode-ui
-
       - name: Install dependencies
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm ci --include=optional
 
       - name: Build
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm run build
 
       - name: Run smoke API tests
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          cd packages/cli
+          cd extensions/cli
           npm run test:smoke-api
 
   # GitHub does not have a way of requiring that all checks pass (you must manually select each job)
@@ -404,7 +347,6 @@ jobs:
     needs:
       - lint
       - test
-      - webui
       - smoke-key
       - smoke-api
 

@@ -19,6 +19,10 @@ const LegacyBuiltInSlashCommands: SlashCommand[] = [
   OnboardSlashCommand,
 ];
 
+export function getAllLegacyBuiltInSlashCommands(): SlashCommand[] {
+  return LegacyBuiltInSlashCommands;
+}
+
 export function getLegacyBuiltInSlashCommandFromDescription(
   desc: SlashCommandDescription,
 ): SlashCommandWithSource | undefined {

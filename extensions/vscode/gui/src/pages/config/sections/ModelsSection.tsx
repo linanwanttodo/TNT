@@ -1,0 +1,317 @@
+import { ModelRole } from "@tnt/config-yaml";
+import {
+  MagnifyingGlassIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@heroicons/react/24/outline";
+import { ModelDescription } from "core";
+import { useContext, useMemo, useState } from "react";
+import Shortcut from "../../../components/gui/Shortcut";
+import { useEditModel } from "../../../hooks/useEditBlock";
+import { useAuth } from "../../../context/Auth";
+import { IdeMessengerContext } from "../../../context/IdeMessenger";
+import { AddModelForm } from "../../../forms/AddModelForm";
+import { useTranslation } from "../../../i18n";
+import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
+import { updateConfig } from "../../../redux/slices/configSlice";
+import { setDialogMessage, setShowDialog } from "../../../redux/slices/uiSlice";
+import { updateSelectedModelByRole } from "../../../redux/thunks/updateSelectedModelByRole";
+import { getMetaKeyLabel, isJetBrains } from "../../../util";
+import { ModelRoleRow } from "../components/ModelRoleRow";
+
+const MODEL_DOCS_URLS = {
+  chat: {
+    learnMore: "",
+    setup: "",
+  },
+  autocomplete: {
+    learnMore: "",
+    setup: "",
+  },
+  edit: {
+    learnMore: "",
+    setup: "",
+  },
+} as const;
+
+export function ModelsSection() {
+  const { t } = useTranslation();
+  const { selectedProfile } = useAuth();
+  const dispatch = useAppDispatch();
+  const ideMessenger = useContext(IdeMessengerContext);
+
+  const config = useAppSelector((state) => state.config.config);
+  const jetbrains = isJetBrains();
+  const [query, setQuery] = useState("");
+
+  function handleRoleUpdate(role: ModelRole, model: ModelDescription | null) {
+    if (!model) {
+      return;
+    }
+
+    void dispatch(
+      updateSelectedModelByRole({
+        role,
+        selectedProfile,
+        modelTitle: model.title,
+      }),
+    );
+  }
+
+  const handleConfigureModel = useEditModel();
+
+  function handleDeleteModel(model: ModelDescription) {
+    const roles = [
+      "chat",
+      "edit",
+      "apply",
+      "summarize",
+      "autocomplete",
+    ] as const;
+    const modelsByRole = { ...config.modelsByRole };
+    const selectedModelByRole = { ...config.selectedModelByRole };
+    for (const role of roles) {
+      modelsByRole[role] = (modelsByRole[role] ?? []).filter(
+        (m) => m.title !== model.title,
+      );
+      if (selectedModelByRole[role]?.title === model.title) {
+        selectedModelByRole[role] = modelsByRole[role][0] ?? null;
+      }
+    }
+    dispatch(updateConfig({ ...config, modelsByRole, selectedModelByRole }));
+    ideMessenger.post("config/deleteModel", { title: model.title });
+  }
+
+  function handleAddModel() {
+    dispatch(setShowDialog(true));
+    dispatch(
+      setDialogMessage(
+        <AddModelForm
+          onDone={() => {
+            dispatch(setShowDialog(false));
+          }}
+        />,
+      ),
+    );
+  }
+
+  const allModels = useMemo(() => {
+    const byTitle = new Map<string, ModelDescription>();
+    for (const list of Object.values(config.modelsByRole ?? {})) {
+      for (const model of list ?? []) {
+        byTitle.set(model.title, model);
+      }
+    }
+    return [...byTitle.values()].sort((a, b) => a.title.localeCompare(b.title));
+  }, [config.modelsByRole]);
+
+  const filteredModels = allModels.filter((model) =>
+    `${model.title} ${model.model} ${model.provider}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+
+  const selectedChatModel = config.selectedModelByRole.chat ?? undefined;
+
+  return (
+    <div className="agent-settings-page">
+      <h1 className="agent-settings-page-title">{t("models.title")}</h1>
+      <p className="agent-settings-subtitle">{t("models.subtitle")}</p>
+
+      <div className="agent-models-toolbar">
+        <label className="agent-settings-search agent-models-search">
+          <MagnifyingGlassIcon className="h-3.5 w-3.5" />
+          <input
+            placeholder={t("models.searchAdd")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && query.trim()) {
+                event.preventDefault();
+                handleAddModel();
+              }
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="agent-icon-btn agent-models-add"
+          title={t("models.addModel")}
+          aria-label={t("models.addModel")}
+          onClick={handleAddModel}
+        >
+          <PlusIcon className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="agent-settings-group agent-models-list">
+        {filteredModels.length === 0 ? (
+          <div className="agent-settings-row">
+            <div className="agent-settings-text">
+              <span className="agent-settings-desc">
+                {t("models.noModels")}
+              </span>
+            </div>
+          </div>
+        ) : (
+          filteredModels.map((model) => {
+            const selected = selectedChatModel?.title === model.title;
+            return (
+              <div key={model.title} className="agent-settings-row">
+                <div className="agent-settings-text">
+                  <span className="agent-settings-title">{model.title}</span>
+                  <span className="agent-settings-desc">
+                    {model.provider} · {model.model}
+                    {selected ? ` · ${t("models.current")}` : ""}
+                  </span>
+                </div>
+                <div className="agent-settings-control gap-1">
+                  <button
+                    type="button"
+                    className="agent-settings-icon-btn"
+                    title={t("models.delete")}
+                    aria-label={t("models.delete")}
+                    onClick={() => handleDeleteModel(model)}
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="agent-switch"
+                    data-on={selected}
+                    aria-label={model.title}
+                    onClick={() => handleRoleUpdate("chat", model)}
+                  />
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <h2 className="agent-settings-heading">{t("models.roles")}</h2>
+      <div className="agent-settings-group">
+        <ModelRoleRow
+          role="chat"
+          displayName={t("models.chat")}
+          shortcut={
+            <span className="text-2xs text-description-muted">
+              (<Shortcut>{`cmd ${jetbrains ? "J" : "L"}`}</Shortcut>)
+            </span>
+          }
+          description={
+            <span>
+              {t("models.desc.chat")} (
+              <a
+                href={MODEL_DOCS_URLS.chat.learnMore}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-inherit underline hover:brightness-125"
+              >
+                {t("models.learnMore")}
+              </a>
+              )
+            </span>
+          }
+          models={config.modelsByRole.chat}
+          selectedModel={config.selectedModelByRole.chat ?? undefined}
+          onSelect={(model) => handleRoleUpdate("chat", model)}
+          onConfigure={handleConfigureModel}
+          setupURL={MODEL_DOCS_URLS.chat.setup}
+        />
+
+        <ModelRoleRow
+          role="autocomplete"
+          displayName={t("models.autocomplete")}
+          description={
+            <span>
+              {t("models.desc.autocomplete")} (
+              <a
+                href={MODEL_DOCS_URLS.autocomplete.learnMore}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-inherit underline hover:brightness-125"
+              >
+                {t("models.learnMore")}
+              </a>
+              )
+            </span>
+          }
+          models={config.modelsByRole.autocomplete}
+          selectedModel={config.selectedModelByRole.autocomplete ?? undefined}
+          onSelect={(model) => handleRoleUpdate("autocomplete", model)}
+          onConfigure={handleConfigureModel}
+          setupURL={MODEL_DOCS_URLS.autocomplete.setup}
+        />
+
+        {/* Jetbrains has a model selector inline */}
+        {!jetbrains && (
+          <ModelRoleRow
+            role="edit"
+            displayName={t("models.edit")}
+            shortcut={
+              <span className="text-2xs text-description-muted">
+                (<Shortcut>cmd I</Shortcut>)
+              </span>
+            }
+            description={
+              <span>
+                {t("models.desc.edit")} (
+                <a
+                  href={MODEL_DOCS_URLS.edit.learnMore}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-inherit underline hover:brightness-125"
+                >
+                  {t("models.learnMore")}
+                </a>
+                )
+              </span>
+            }
+            models={config.modelsByRole.edit}
+            selectedModel={config.selectedModelByRole.edit ?? undefined}
+            onSelect={(model) => handleRoleUpdate("edit", model)}
+            onConfigure={handleConfigureModel}
+            setupURL={MODEL_DOCS_URLS.edit.setup}
+          />
+        )}
+      </div>
+
+      <h2 className="agent-settings-heading">{t("models.additionalRoles")}</h2>
+      <div className="agent-settings-group">
+        <ModelRoleRow
+          role="apply"
+          displayName={t("models.apply")}
+          description={t("models.desc.apply")}
+          models={config.modelsByRole.apply}
+          selectedModel={config.selectedModelByRole.apply ?? undefined}
+          onSelect={(model) => handleRoleUpdate("apply", model)}
+          onConfigure={handleConfigureModel}
+          setupURL=""
+        />
+
+        <ModelRoleRow
+          role="embed"
+          displayName={t("models.embed")}
+          description={t("models.desc.embed")}
+          models={config.modelsByRole.embed}
+          selectedModel={config.selectedModelByRole.embed ?? undefined}
+          onSelect={(model) => handleRoleUpdate("embed", model)}
+          onConfigure={handleConfigureModel}
+          setupURL=""
+        />
+
+        <ModelRoleRow
+          role="rerank"
+          displayName={t("models.rerank")}
+          description={t("models.desc.rerank")}
+          models={config.modelsByRole.rerank}
+          selectedModel={config.selectedModelByRole.rerank ?? undefined}
+          onSelect={(model) => handleRoleUpdate("rerank", model)}
+          onConfigure={handleConfigureModel}
+          setupURL=""
+        />
+      </div>
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import {
   createSelector,
   createSlice,
 } from "@reduxjs/toolkit";
+import { ToolPolicy } from "@tnt/terminal-security";
 import { JSONContent } from "@tiptap/react";
 import {
   ApplyState,
@@ -27,12 +28,17 @@ import {
   ToolCallState,
 } from "core";
 import { mergeReasoningDetails } from "core/llm/openaiTypeConverters";
+import type { AgentEvent } from "core/protocol/agentEvents";
 import { NEW_SESSION_TITLE } from "core/util/constants";
 import {
   renderChatMessage,
   renderContextItems,
 } from "core/util/messageContent";
 import { findUriInDirs, getUriPathBasename } from "core/util/uri";
+import {
+  projectEngineEvent,
+  type ProjectedHistoryItem,
+} from "../util/engineEventProjection";
 import { findLastIndex } from "lodash";
 import { v4 as uuidv4 } from "uuid";
 import { type InlineErrorMessageType } from "../../components/mainInput/InlineErrorMessage";
@@ -200,6 +206,9 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
   message: ChatMessage & { id: string };
 };
 
+export type AgentPermissionMode =
+  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
+
 type SessionState = {
   lastSessionId?: string;
   isSessionMetadataLoading: boolean;
@@ -212,6 +221,7 @@ type SessionState = {
   mainEditorContentTrigger?: JSONContent | undefined;
   symbols: FileSymbolMap;
   mode: MessageModes;
+  permissionMode?: AgentPermissionMode;
   isInEdit: boolean;
   codeBlockApplyStates: {
     states: ApplyState[];
@@ -225,6 +235,8 @@ type SessionState = {
   messageTimestamps?: Record<string, number>;
   inlineErrorMessage?: InlineErrorMessageType;
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
+  /** A shared-engine turn is running in the extension host. */
+  engineTurnActive: boolean;
 };
 
 export const INITIAL_SESSION_STATE: SessionState = {
@@ -238,6 +250,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   streamAborter: new AbortController(),
   symbols: {},
   mode: "agent",
+  permissionMode: "default",
   isInEdit: false,
   codeBlockApplyStates: {
     states: [],
@@ -246,6 +259,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   lastSessionId: undefined,
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
+  engineTurnActive: false,
 };
 
 export const sessionSlice = createSlice({
@@ -728,6 +742,7 @@ export const sessionSlice = createSlice({
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.tokenBreakdown = undefined;
+      state.engineTurnActive = false;
       state.messageTimestamps = {};
 
       if (payload) {
@@ -931,6 +946,21 @@ export const sessionSlice = createSlice({
         toolCallState.processedArgs = action.payload.newArgs;
       }
     },
+    setToolCallPolicy: (
+      state,
+      action: PayloadAction<{
+        toolCallId: string;
+        policy: ToolPolicy;
+      }>,
+    ) => {
+      const toolCallState = findToolCallById(
+        state.history,
+        action.payload.toolCallId,
+      );
+      if (toolCallState) {
+        toolCallState.policy = action.payload.policy;
+      }
+    },
     cancelToolCall: (
       state,
       action: PayloadAction<{
@@ -994,6 +1024,10 @@ export const sessionSlice = createSlice({
     setMode: (state, action: PayloadAction<MessageModes>) => {
       state.mode = action.payload;
     },
+    setPermissionMode: (state, action: PayloadAction<AgentPermissionMode>) => {
+      state.permissionMode = action.payload;
+      state.mode = action.payload === "plan" ? "plan" : "agent";
+    },
     setIsInEdit: (state, action: PayloadAction<boolean>) => {
       state.isInEdit = action.payload;
     },
@@ -1021,6 +1055,49 @@ export const sessionSlice = createSlice({
         state.compactionLoading[index] = true;
       } else {
         delete state.compactionLoading[index];
+      }
+    },
+    setEngineTurnActive: (state, action: PayloadAction<boolean>) => {
+      state.engineTurnActive = action.payload;
+    },
+    resolveEnginePermission: (
+      state,
+      action: PayloadAction<{ toolCallId: string; approved: boolean }>,
+    ) => {
+      const { toolCallId, approved } = action.payload;
+      for (let i = state.history.length - 1; i >= 0; i--) {
+        const item = state.history[i];
+        const toolCall = item.toolCallStates?.find(
+          (candidate) => candidate.toolCallId === toolCallId,
+        );
+        if (!toolCall) continue;
+        toolCall.permissionRequestId = undefined;
+        toolCall.status = approved ? "calling" : "canceled";
+        if (!approved) {
+          toolCall.output = [
+            {
+              name: "Permission denied",
+              description: "The user denied this tool call",
+              content: "The user denied this tool call.",
+            },
+          ];
+        }
+        break;
+      }
+    },
+    engineEventReceived: (state, action: PayloadAction<AgentEvent>) => {
+      state.history = projectEngineEvent(
+        state.history as ProjectedHistoryItem[],
+        action.payload,
+      ) as typeof state.history;
+      const event = action.payload;
+      if (
+        event.type === "turn.completed" ||
+        event.type === "turn.interrupted" ||
+        event.type === "turn.failed"
+      ) {
+        state.isStreaming = false;
+        state.engineTurnActive = false;
       }
     },
     setInlineErrorMessage: (
@@ -1121,12 +1198,14 @@ export const {
   abortStream,
   setToolCallCalling,
   cancelToolCall,
+  setToolCallPolicy,
   errorToolCall,
   acceptToolCall,
   setToolGenerated,
   updateToolCallOutput,
   setProcessedToolCallArgs,
   setMode,
+  setPermissionMode,
   setIsSessionMetadataLoading,
   setAllSessionMetadata,
   addSessionMetadata,
@@ -1141,6 +1220,9 @@ export const {
   setTokenBreakdown,
   setMessageTimestamp,
   setCompactionLoading,
+  engineEventReceived,
+  resolveEnginePermission,
+  setEngineTurnActive,
 } = sessionSlice.actions;
 
 export const { selectIsGatheringContext } = sessionSlice.selectors;

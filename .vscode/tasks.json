@@ -54,7 +54,7 @@
       "group": "build",
       "problemMatcher": ["$tsc"],
       "options": {
-        "cwd": "${workspaceFolder}/packages/cli"
+        "cwd": "${workspaceFolder}/extensions/cli"
       },
       "presentation": {
         "echo": true,
@@ -73,7 +73,7 @@
       "group": "build",
       "problemMatcher": ["$tsc"],
       "options": {
-        "cwd": "${workspaceFolder}/packages/cli"
+        "cwd": "${workspaceFolder}/extensions/cli"
       },
       "presentation": {
         "echo": true,
@@ -91,7 +91,7 @@
       "script": "test",
       "group": "test",
       "options": {
-        "cwd": "${workspaceFolder}/packages/cli"
+        "cwd": "${workspaceFolder}/extensions/cli"
       },
       "presentation": {
         "echo": true,
@@ -126,7 +126,7 @@
         "focus": false
       },
       "options": {
-        "cwd": "${workspaceFolder}/packages/cli"
+        "cwd": "${workspaceFolder}/extensions/cli"
       }
     },
     {
@@ -222,7 +222,7 @@
       "args": ["install"],
       "problemMatcher": [],
       "options": {
-        "cwd": "${workspaceFolder}/packages/cli"
+        "cwd": "${workspaceFolder}/extensions/cli"
       },
       "presentation": {
         "group": "maintenance",

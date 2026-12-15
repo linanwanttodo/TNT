@@ -5,8 +5,8 @@ const directories = [
   "./core/node_modules",
   "./core/dist",
   // packages (mirrors scripts/build-packages.js plus the CLI delivery surface)
-  "./packages/cli/node_modules",
-  "./packages/cli/dist",
+  "./extensions/cli/node_modules",
+  "./extensions/cli/dist",
   "./packages/config-types/node_modules",
   "./packages/config-types/dist",
   "./packages/terminal-security/node_modules",

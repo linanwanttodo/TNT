@@ -9,6 +9,7 @@ import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { useEditor } from "@tiptap/react";
 import { InputModifiers } from "core";
+import { translate } from "../../../../i18n";
 import { modelSupportsImages } from "core/llm/autodetect";
 import { useRef } from "react";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
@@ -21,6 +22,7 @@ import { selectSelectedChatModel } from "../../../../redux/slices/configSlice";
 import { AppDispatch } from "../../../../redux/store";
 import { exitEdit } from "../../../../redux/thunks/edit";
 import { getFontSize, isJetBrains } from "../../../../util";
+import { getLocalStorage } from "../../../../util/localStorage";
 import { CodeBlock, Mention, PromptBlock, SlashCommand } from "../extensions";
 import { TipTapEditorProps } from "../TipTapEditor";
 import {
@@ -37,7 +39,7 @@ export function getPlaceholderText(
     return placeholder;
   }
 
-  return "Plan, search, build anything";
+  return translate("chat.placeholder");
 }
 
 /**
@@ -176,7 +178,10 @@ export function createEditorConfig(options: {
                             const node = schema.nodes.image.create({
                               src: dataUrl,
                             });
-                            const tr = view.state.tr.insert(0, node);
+                            const tr = view.state.tr.insert(
+                              view.state.selection.from,
+                              node,
+                            );
                             view.dispatch(tr);
                           },
                         );
@@ -216,8 +221,9 @@ export function createEditorConfig(options: {
           return [pastePlugin, selectionPlugin];
         },
       }).configure({
+        inline: true,
         HTMLAttributes: {
-          class: "object-contain max-h-[210px] max-w-full mx-1",
+          class: "agent-inline-image",
         },
       }),
       Placeholder.configure({
@@ -232,6 +238,18 @@ export function createEditorConfig(options: {
             Enter: () => {
               if (inDropdownRef.current) {
                 return false;
+              }
+
+              const submitWithCtrlEnter =
+                getLocalStorage("agentSettingsPrefs")?.submitWithCtrlEnter ??
+                true;
+              if (submitWithCtrlEnter) {
+                return this.editor.commands.first(({ commands }) => [
+                  () => commands.newlineInCode(),
+                  () => commands.createParagraphNear(),
+                  () => commands.liftEmptyBlock(),
+                  () => commands.splitBlock(),
+                ]);
               }
 
               onEnter({

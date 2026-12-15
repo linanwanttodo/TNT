@@ -11,6 +11,7 @@ import {
   RegistryClient,
   unrollAssistant,
   validateConfigYaml,
+  convertJsonMcpConfigToYamlMcpConfig,
 } from "@tnt/config-yaml";
 import { dirname } from "node:path";
 
@@ -26,6 +27,11 @@ import { getAllPromptFiles } from "../../promptFiles/getPromptFiles";
 import { GlobalContext } from "../../util/GlobalContext";
 import { modifyAnyConfigWithSharedConfig } from "../sharedConfig";
 
+import { getAllLegacyBuiltInSlashCommands } from "../../commands/slash/built-in-legacy";
+import {
+  getPluginContributions,
+  pluginCommandToSlashCommand,
+} from "../../plugins/pluginContributions";
 import { convertPromptBlockToSlashCommand } from "../../commands/slash/promptBlockSlashCommand";
 import { slashCommandFromPromptFile } from "../../commands/slash/promptFileSlashCommand";
 import { getCleanUriPath } from "../../util/uri";
@@ -276,6 +282,16 @@ export async function configYamlToTntConfig(options: {
     });
   }
 
+  // Built-in commands are always available, even with no prompt files.
+  for (const command of getAllLegacyBuiltInSlashCommands()) {
+    if (!continueConfig.slashCommands?.some((c) => c.name === command.name)) {
+      continueConfig.slashCommands?.push({
+        ...command,
+        source: "built-in-legacy",
+      });
+    }
+  }
+
   config.prompts?.forEach((prompt) => {
     try {
       const slashCommand = convertPromptBlockToSlashCommand(prompt);
@@ -287,6 +303,19 @@ export async function configYamlToTntConfig(options: {
       });
     }
   });
+
+  const pluginContributions = getPluginContributions();
+  for (const pluginCommand of pluginContributions?.commands ?? []) {
+    if (
+      !continueConfig.slashCommands?.some(
+        (command) => command.name === pluginCommand.name,
+      )
+    ) {
+      continueConfig.slashCommands?.push(
+        pluginCommandToSlashCommand(pluginCommand),
+      );
+    }
+  }
 
   // Models
   const defaultModelRoles: ModelRole[] = ["chat", "summarize", "apply", "edit"];
@@ -385,6 +414,28 @@ export async function configYamlToTntConfig(options: {
   );
   localErrors.push(...jsonMcpErrors);
   mcpOptions.push(...mcpServers);
+
+  for (const [name, mcpJson] of Object.entries(
+    pluginContributions?.mcpServers ?? {},
+  )) {
+    if (mcpOptions.some((server) => server.name === name)) {
+      continue;
+    }
+    const { warnings, yamlConfig } = convertJsonMcpConfigToYamlMcpConfig(
+      name,
+      mcpJson as any,
+    );
+    localErrors.push(
+      ...warnings.map((warning) => ({ fatal: false, message: warning })),
+    );
+    mcpOptions.push(
+      convertYamlMcpConfigToInternalMcpOptions(
+        { ...yamlConfig, sourceFile: "plugin" },
+        config.requestOptions,
+      ),
+    );
+  }
+
   mcpManager.setConnections(mcpOptions, false, { ide });
 
   return { config: continueConfig, errors: localErrors };

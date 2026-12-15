@@ -1,83 +1,62 @@
-import {
-  BugAntIcon,
-  ChatBubbleLeftIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  MapIcon,
-  SparklesIcon,
-  Squares2X2Icon,
-} from "@heroicons/react/24/outline";
-import { MessageModes } from "core";
-import { useCallback, useEffect, useMemo } from "react";
+import { CheckIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
+import { useCallback, useContext, useEffect } from "react";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
-import { setMode } from "../../redux/slices/sessionSlice";
-import { getMetaKeyLabel } from "../../util";
+import {
+  AgentPermissionMode,
+  setPermissionMode,
+} from "../../redux/slices/sessionSlice";
 import { useMainEditor } from "../mainInput/TipTapEditor";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "../ui";
 
-const MODE_OPTIONS: {
-  value: MessageModes;
-  label: string;
-  description: string;
-  icon: typeof SparklesIcon;
-}[] = [
-  {
-    value: "agent",
-    label: "Agent",
-    description: "Plan, search, build anything",
-    icon: SparklesIcon,
-  },
-  {
-    value: "plan",
-    label: "Plan",
-    description: "Design an implementation plan",
-    icon: MapIcon,
-  },
-  {
-    value: "debug",
-    label: "Debug",
-    description: "Find and fix problems",
-    icon: BugAntIcon,
-  },
-  {
-    value: "multitask",
-    label: "Multitask",
-    description: "Run multiple tasks in parallel",
-    icon: Squares2X2Icon,
-  },
-  {
-    value: "chat",
-    label: "Ask",
-    description: "Ask questions about your codebase",
-    icon: ChatBubbleLeftIcon,
-  },
+// Mode names stay in English in every locale: "Auto" is a mode name, not the
+// word automatic, and translating them made two entries read as Manual.
+const MODE_OPTIONS: { value: AgentPermissionMode; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "default", label: "Manual" },
+  { value: "acceptEdits", label: "Accept edits" },
+  { value: "plan", label: "Plan" },
+  { value: "bypassPermissions", label: "Bypass permissions" },
 ];
 
-function modeLabel(mode: MessageModes): string {
-  return MODE_OPTIONS.find((option) => option.value === mode)?.label ?? "Agent";
+const MODE_CYCLE: AgentPermissionMode[] = [
+  "default",
+  "acceptEdits",
+  "plan",
+  "auto",
+  "bypassPermissions",
+];
+
+function modeLabel(mode: AgentPermissionMode): string {
+  return MODE_OPTIONS.find((item) => item.value === mode)?.label ?? "Manual";
 }
 
 export function ModeSelect() {
   const dispatch = useAppDispatch();
-  const mode = useAppSelector((store) => store.session.mode);
+  const mode =
+    useAppSelector((store) => store.session.permissionMode) ?? "default";
   const { mainEditor } = useMainEditor();
-  const metaKeyLabel = useMemo(() => getMetaKeyLabel(), []);
+  const ideMessenger = useContext(IdeMessengerContext);
+
+  useEffect(() => {
+    void ideMessenger.request("permissions/setMode", { mode });
+  }, [mode, ideMessenger]);
 
   const cycleMode = useCallback(() => {
-    const index = MODE_OPTIONS.findIndex((option) => option.value === mode);
-    const next = MODE_OPTIONS[(index + 1) % MODE_OPTIONS.length];
-    dispatch(setMode(next.value));
+    const index = MODE_CYCLE.indexOf(mode);
+    const next = MODE_CYCLE[(index + 1) % MODE_CYCLE.length];
+    dispatch(setPermissionMode(next));
     if (!document.activeElement?.classList?.contains("ProseMirror")) {
       mainEditor?.commands.focus();
     }
   }, [mode, mainEditor, dispatch]);
 
   const selectMode = useCallback(
-    (newMode: MessageModes) => {
+    (newMode: AgentPermissionMode) => {
       if (newMode === mode) {
         return;
       }
-      dispatch(setMode(newMode));
+      dispatch(setPermissionMode(newMode));
       mainEditor?.commands.focus();
     },
     [mode, mainEditor, dispatch],
@@ -97,39 +76,37 @@ export function ModeSelect() {
   return (
     <Listbox value={mode} onChange={selectMode}>
       <div className="relative">
-        <ListboxButton data-testid="mode-select-button" className="agent-pill">
-          <span className="text-[15px] leading-none" aria-hidden="true">
+        <ListboxButton
+          data-testid="mode-select-button"
+          className="agent-pill"
+          style={{ borderRadius: 10 }}
+        >
+          <span className="text-[13px] leading-none" aria-hidden="true">
             ∞
           </span>
-          <span className="hidden sm:block">{modeLabel(mode)}</span>
+          <span>{modeLabel(mode)}</span>
           <ChevronDownIcon
             className="h-2 w-2 flex-shrink-0"
             aria-hidden="true"
           />
         </ListboxButton>
-        <ListboxOptions className="agent-popover w-[190px]">
+        <ListboxOptions
+          className="agent-popover agent-mode-popover"
+          style={{ minWidth: 0, borderRadius: 10, width: "max-content" }}
+        >
           {MODE_OPTIONS.map((option) => (
             <ListboxOption
               key={option.value}
               value={option.value}
-              className="agent-menu-item"
+              className="agent-menu-item agent-mode-option"
               data-active={mode === option.value}
             >
-              <span className="flex min-w-0 flex-col">
-                <span className="flex items-center gap-2">
-                  <option.icon className="h-3 w-3 flex-shrink-0" />
-                  {option.label}
-                </span>
-                <span className="agent-menu-desc">{option.description}</span>
-              </span>
+              <span>{option.label}</span>
               {mode === option.value && (
-                <CheckIcon className="h-3 w-3 flex-shrink-0" />
+                <CheckIcon className="agent-mode-check" aria-hidden="true" />
               )}
             </ListboxOption>
           ))}
-          <div className="agent-menu-heading">
-            {`${metaKeyLabel} . for next mode`}
-          </div>
         </ListboxOptions>
       </div>
     </Listbox>

@@ -19,10 +19,16 @@ body {
   /* Platform surface: follow the IDE instead of hard-coding a grey, otherwise
      the webview looks like a different shade than the editor around it. */
   --tnt-pane: var(
-    --vscode-editor-background,
-    var(--vscode-sideBar-background, #1e1e1e)
+    --vscode-sideBar-background,
+    var(--vscode-editor-background, #1e1e1e)
   );
-  --tnt-chrome: var(--vscode-editor-background, #141414);
+  --tnt-chrome: var(
+    --vscode-sideBar-background,
+    var(--vscode-editor-background, #141414)
+  );
+  /* Wide agent panes stop growing the conversation around two thirds of the
+     window, the way Cursor's composer does. */
+  --tnt-content-max: 900px;
   --tnt-elevated: var(
     --vscode-menu-background,
     var(--vscode-editorWidget-background, #202020)
@@ -34,6 +40,12 @@ body {
   --tnt-focus: var(--vscode-focusBorder, var(--tnt-accent));
 
   --tnt-text-primary: var(--tnt-base);
+  /* Muted copy follows the host's description colour so thinking and metadata
+     stay a step lighter than the message body, as in Cline. */
+  --tnt-text-description: var(
+    --vscode-descriptionForeground,
+    color-mix(in srgb, var(--tnt-base) 60%, transparent)
+  );
   --tnt-text-secondary: color-mix(in srgb, var(--tnt-base) 74%, transparent);
   --tnt-text-tertiary: color-mix(in srgb, var(--tnt-base) 60%, transparent);
   --tnt-text-quaternary: color-mix(in srgb, var(--tnt-base) 40%, transparent);
@@ -59,8 +71,6 @@ body {
 
   --tnt-mode-agent: #599ce7;
   --tnt-mode-plan: #d8b24a;
-  --tnt-mode-debug: #d05a5a;
-  --tnt-mode-multitask: #a17ad8;
   --tnt-mode-ask: #5aa86a;
   --tnt-mode-chat: var(--tnt-text-quaternary);
 

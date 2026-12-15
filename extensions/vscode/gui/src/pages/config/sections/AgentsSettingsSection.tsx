@@ -8,6 +8,7 @@ import {
   ListboxOptions,
 } from "../../../components/ui";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
+import { Language, setLanguage, useTranslation } from "../../../i18n";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
 import { updateConfig } from "../../../redux/slices/configSlice";
@@ -100,18 +101,8 @@ const DEFAULTS: AgentSettingsPrefs = {
   waitForMcpAuth: true,
 };
 
-const STEER_OPTIONS = [
-  { label: "Steer", value: "steer" },
-  { label: "Queue", value: "queue" },
-];
-
-const USAGE_OPTIONS = [
-  { label: "Auto", value: "auto" },
-  { label: "Always", value: "always" },
-  { label: "Never", value: "never" },
-];
-
 export function AgentsSettingsSection() {
+  const { t, language } = useTranslation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const ideMessenger = useContext(IdeMessengerContext);
@@ -124,6 +115,17 @@ export function AgentsSettingsSection() {
   const [fontSize, setFontSizeState] = useState(
     () => getLocalStorage("fontSize") ?? 14,
   );
+
+  const steerOptions = [
+    { label: t("agents.steer"), value: "steer" },
+    { label: t("agents.queue"), value: "queue" },
+  ];
+
+  const usageOptions = [
+    { label: t("agents.usageAuto"), value: "auto" },
+    { label: t("agents.usageAlways"), value: "always" },
+    { label: t("agents.usageNever"), value: "never" },
+  ];
 
   const updatePrefs = (patch: Partial<AgentSettingsPrefs>) => {
     const next = { ...prefs, ...patch };
@@ -146,42 +148,57 @@ export function AgentsSettingsSection() {
 
   return (
     <div className="agent-settings-page">
-      <h1 className="agent-settings-page-title">Agents</h1>
+      <h1 className="agent-settings-page-title">{t("agents.title")}</h1>
 
-      <h2 className="agent-settings-heading">Conversation</h2>
+      <h2 className="agent-settings-heading">{t("agents.conversation")}</h2>
       <div className="agent-settings-group">
         <SettingsRow
-          title="Text Size"
-          description="Adjust the conversation text size"
+          title={t("agents.language")}
+          description={t("agents.languageDesc")}
         >
           <AgentSelect
-            label="Text Size"
+            label={t("agents.language")}
+            value={language}
+            options={[
+              { label: t("agents.langZh"), value: "zh" },
+              { label: t("agents.langEn"), value: "en" },
+            ]}
+            onChange={(value) => setLanguage(value as Language)}
+          />
+        </SettingsRow>
+
+        <SettingsRow
+          title={t("agents.textSize")}
+          description={t("agents.textSizeDesc")}
+        >
+          <AgentSelect
+            label={t("agents.textSize")}
             value={
               fontSize === 13 ? "small" : fontSize === 15 ? "large" : "default"
             }
             options={[
-              { label: "Default", value: "default" },
-              { label: "Small", value: "small" },
-              { label: "Large", value: "large" },
+              { label: t("agents.sizeDefault"), value: "default" },
+              { label: t("agents.sizeSmall"), value: "small" },
+              { label: t("agents.sizeLarge"), value: "large" },
             ]}
             onChange={updateFontSize}
           />
         </SettingsRow>
 
         <SettingsRow
-          title="Submit with Ctrl + Enter"
-          description="Ctrl+Enter submits chat, Enter inserts a newline"
+          title={t("agents.submitCtrlEnter")}
+          description={t("agents.submitCtrlEnterDesc")}
         >
           <AgentSwitch
-            label="Submit with Ctrl + Enter"
+            label={t("agents.submitCtrlEnter")}
             value={prefs.submitWithCtrlEnter ?? true}
             onChange={(value) => updatePrefs({ submitWithCtrlEnter: value })}
           />
         </SettingsRow>
 
         <SettingsRow
-          title="Default Model"
-          description="What model new agents use by default"
+          title={t("agents.defaultModel")}
+          description={t("agents.defaultModelDesc")}
         >
           <button
             type="button"
@@ -189,20 +206,20 @@ export function AgentsSettingsSection() {
             onClick={() => navigate(CONFIG_ROUTES.MODELS)}
           >
             <span className="line-clamp-1 break-all">
-              {selectedModel?.title ?? "Select model"}
+              {selectedModel?.title ?? t("agents.selectModel")}
             </span>
             <ChevronDownIcon className="h-2 w-2" />
           </button>
         </SettingsRow>
 
         <SettingsRow
-          title="New Messages"
-          description="Choose the default behavior of messages sent while Agent is working"
+          title={t("agents.newMessages")}
+          description={t("agents.newMessagesDesc")}
         >
           <AgentSelect
-            label="New Messages"
+            label={t("agents.newMessages")}
             value={prefs.newMessages ?? "steer"}
-            options={STEER_OPTIONS}
+            options={steerOptions}
             onChange={(value) =>
               updatePrefs({
                 newMessages: value as AgentSettingsPrefs["newMessages"],
@@ -212,13 +229,13 @@ export function AgentsSettingsSection() {
         </SettingsRow>
 
         <SettingsRow
-          title="Manually Sent Messages from Queue"
-          description="Choose the default behavior of messages sent from the queue"
+          title={t("agents.queuedMessages")}
+          description={t("agents.queuedMessagesDesc")}
         >
           <AgentSelect
-            label="Manually Sent Messages from Queue"
+            label={t("agents.queuedMessages")}
             value={prefs.queuedMessages ?? "steer"}
-            options={STEER_OPTIONS}
+            options={steerOptions}
             onChange={(value) =>
               updatePrefs({
                 queuedMessages: value as AgentSettingsPrefs["queuedMessages"],
@@ -228,24 +245,24 @@ export function AgentsSettingsSection() {
         </SettingsRow>
 
         <SettingsRow
-          title="Code Block Word Wrap"
-          description="Wrap long lines in Agent conversation code blocks"
+          title={t("agents.codeWrap")}
+          description={t("agents.codeWrapDesc")}
         >
           <AgentSwitch
-            label="Code Block Word Wrap"
+            label={t("agents.codeWrap")}
             value={config.ui?.codeWrap ?? false}
             onChange={updateCodeWrap}
           />
         </SettingsRow>
 
         <SettingsRow
-          title="Usage Summary"
-          description="When to show the usage summary at the bottom of the chat pane"
+          title={t("agents.usageSummary")}
+          description={t("agents.usageSummaryDesc")}
         >
           <AgentSelect
-            label="Usage Summary"
+            label={t("agents.usageSummary")}
             value={prefs.usageSummary ?? "auto"}
-            options={USAGE_OPTIONS}
+            options={usageOptions}
             onChange={(value) =>
               updatePrefs({
                 usageSummary: value as AgentSettingsPrefs["usageSummary"],
@@ -255,22 +272,22 @@ export function AgentsSettingsSection() {
         </SettingsRow>
 
         <SettingsRow
-          title="Agent Autocomplete"
-          description="Contextual suggestions while prompting Agent"
+          title={t("agents.autocomplete")}
+          description={t("agents.autocompleteDesc")}
         >
           <AgentSwitch
-            label="Agent Autocomplete"
+            label={t("agents.autocomplete")}
             value={prefs.agentAutocomplete ?? true}
             onChange={(value) => updatePrefs({ agentAutocomplete: value })}
           />
         </SettingsRow>
 
         <SettingsRow
-          title="Auto-Approve Mode Transitions"
-          description="Allow agent to switch to modes like Plan or Debug without asking"
+          title={t("agents.autoApprove")}
+          description={t("agents.autoApproveDesc")}
         >
           <AgentSwitch
-            label="Auto-Approve Mode Transitions"
+            label={t("agents.autoApprove")}
             value={prefs.autoApproveModeTransitions ?? false}
             onChange={(value) =>
               updatePrefs({ autoApproveModeTransitions: value })
@@ -279,14 +296,14 @@ export function AgentsSettingsSection() {
         </SettingsRow>
       </div>
 
-      <h2 className="agent-settings-heading">Third-Party Imports</h2>
+      <h2 className="agent-settings-heading">{t("agents.thirdParty")}</h2>
       <div className="agent-settings-group">
         <SettingsRow
-          title="Include Third-Party Plugins, Skills, and Other Configs"
-          description="Automatically import agent configs from other tools"
+          title={t("agents.includeThirdParty")}
+          description={t("agents.includeThirdPartyDesc")}
         >
           <AgentSwitch
-            label="Include Third-Party Plugins, Skills, and Other Configs"
+            label={t("agents.includeThirdParty")}
             value={prefs.includeThirdPartyConfigs ?? true}
             onChange={(value) =>
               updatePrefs({ includeThirdPartyConfigs: value })
@@ -295,26 +312,26 @@ export function AgentsSettingsSection() {
         </SettingsRow>
       </div>
 
-      <h2 className="agent-settings-heading">Context and Tools</h2>
+      <h2 className="agent-settings-heading">{t("agents.contextAndTools")}</h2>
       <div className="agent-settings-group">
         <SettingsRow
-          title="Web Search Tool"
-          description="Allow Agent to search the web for relevant information"
+          title={t("agents.webSearch")}
+          description={t("agents.webSearchDesc")}
         >
           <AgentSwitch
-            label="Web Search Tool"
+            label={t("agents.webSearch")}
             value={prefs.webSearchTool ?? true}
             onChange={(value) => updatePrefs({ webSearchTool: value })}
           />
         </SettingsRow>
 
         <SettingsRow
-          title="Auto-Accept Web Search"
-          description="Enabled by Run Everything Auto-Run Mode: Agent bypasses approval prompts for tools including Web Search."
+          title={t("agents.autoAcceptWebSearch")}
+          description={t("agents.autoAcceptWebSearchDesc")}
           disabled
         >
           <AgentSwitch
-            label="Auto-Accept Web Search"
+            label={t("agents.autoAcceptWebSearch")}
             value={prefs.autoAcceptWebSearch ?? true}
             disabled
             onChange={(value) => updatePrefs({ autoAcceptWebSearch: value })}
@@ -322,22 +339,22 @@ export function AgentsSettingsSection() {
         </SettingsRow>
 
         <SettingsRow
-          title="Web Fetch Tool"
-          description="Allow Agent to fetch content from URLs"
+          title={t("agents.webFetch")}
+          description={t("agents.webFetchDesc")}
         >
           <AgentSwitch
-            label="Web Fetch Tool"
+            label={t("agents.webFetch")}
             value={prefs.webFetchTool ?? true}
             onChange={(value) => updatePrefs({ webFetchTool: value })}
           />
         </SettingsRow>
 
         <SettingsRow
-          title="Wait for MCP Authentication"
-          description="Wait indefinitely to authenticate when prompted."
+          title={t("agents.waitMcp")}
+          description={t("agents.waitMcpDesc")}
         >
           <AgentSwitch
-            label="Wait for MCP Authentication"
+            label={t("agents.waitMcp")}
             value={prefs.waitForMcpAuth ?? true}
             onChange={(value) => updatePrefs({ waitForMcpAuth: value })}
           />

@@ -4,11 +4,13 @@ import { BuiltInToolNames } from "core/tools/builtIn";
 import { useState } from "react";
 import { useAppSelector } from "../../../redux/hooks";
 import { RootState } from "../../../redux/store";
+import { collectEditedFilesFromStates } from "../../../util/collectEditedFiles";
 import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
 import { McpAppRenderer } from "./MCPAppRenderer";
 import { SimpleToolCallUI } from "./SimpleToolCallUI";
 import { ToolCallDisplay } from "./ToolCallDisplay";
+import { ToolPermissionActions } from "./ToolPermissionActions";
 import { getIconByName, getStatusIcon } from "./utils";
 
 interface ToolCallDivProps {
@@ -35,7 +37,7 @@ export function ToolCallDiv({
   toolCallStates,
   historyIndex,
 }: ToolCallDivProps) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const availableTools = useAppSelector(
     (state: RootState) => state.config.config.tools,
   );
@@ -46,11 +48,7 @@ export function ToolCallDiv({
     (toolCall) => toolCall.status !== "generating",
   );
 
-  const shouldShowGroupedUI = toolCallStates.length > 1 && isStreamingComplete;
-  const activeCalls = toolCallStates.filter(
-    (call) => call.status !== "canceled",
-  );
-  const pendingCalls = toolCallStates.filter((call) => call.status !== "done");
+  const shouldShowGroupedUI = toolCallStates.length > 0 && isStreamingComplete;
 
   const renderToolCall = (toolCallState: ToolCallState) => {
     const tool = availableTools.find(
@@ -92,10 +90,12 @@ export function ToolCallDiv({
     // But we'd need a nicer place to put the truncate button and the X icon when tool call fails
     if (
       functionName === BuiltInToolNames.SingleFindAndReplace ||
-      functionName === BuiltInToolNames.MultiEdit
+      functionName === BuiltInToolNames.MultiEdit ||
+      functionName === BuiltInToolNames.EditExistingFile ||
+      functionName === BuiltInToolNames.CreateNewFile
     ) {
       return (
-        <div className="flex flex-col px-1">
+        <div className="flex flex-col">
           <FunctionSpecificToolCallDiv
             toolCallState={toolCallState}
             historyIndex={historyIndex}
@@ -124,21 +124,29 @@ export function ToolCallDiv({
 
   if (shouldShowGroupedUI) {
     return (
-      <div className="rounded-[var(--tnt-radius-lg)] border border-[color:var(--tnt-stroke-tertiary)] bg-[color:var(--tnt-bg-quinary)] px-4 py-3 pb-0">
+      <div className="agent-tool-group">
         <GroupedToolCallHeader
           toolCallStates={toolCallStates}
-          activeCalls={pendingCalls.length > 0 ? pendingCalls : activeCalls}
+          editedFiles={collectEditedFilesFromStates(toolCallStates)}
           open={open}
           onToggle={() => setOpen(!open)}
         />
         <div
-          className={`overflow-y-auto transition-all duration-300 ease-in-out ${
-            open ? "max-h-[50vh] opacity-100" : "max-h-0 opacity-0"
+          className={`agent-tool-group-body transition-all duration-200 ease-in-out ${
+            open
+              ? "max-h-[50vh] opacity-100"
+              : "max-h-0 overflow-hidden opacity-0"
           }`}
         >
           {toolCallStates.map((toolCallState) => (
-            <div className="py-1 pl-6" key={toolCallState.toolCallId}>
+            <div key={toolCallState.toolCallId}>
               {renderToolCall(toolCallState)}
+              {toolCallState.status === "generated" &&
+                toolCallState.policy === "allowedWithPermission" && (
+                  <ToolPermissionActions
+                    toolCallId={toolCallState.toolCallId}
+                  />
+                )}
             </div>
           ))}
         </div>
@@ -147,8 +155,12 @@ export function ToolCallDiv({
   }
 
   return toolCallStates.map((toolCallState) => (
-    <div className="py-1" key={toolCallState.toolCallId}>
+    <div key={toolCallState.toolCallId}>
       {renderToolCall(toolCallState)}
+      {toolCallState.status === "generated" &&
+        toolCallState.policy === "allowedWithPermission" && (
+          <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
+        )}
     </div>
   ));
 }

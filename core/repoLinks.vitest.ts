@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
-const SCANNED = ["core", "packages/cli"];
+const SCANNED = ["core", "extensions/cli"];
 
 const KNOWN_DEAD: string[] = [];
 

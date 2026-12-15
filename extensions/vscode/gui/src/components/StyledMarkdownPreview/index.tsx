@@ -63,14 +63,18 @@ const StyledMarkdown = styled.div<{
 
   pre {
     white-space: ${(props) => props.whiteSpace};
-    background-color: ${vscEditorBackground};
+    background-color: var(
+      --vscode-textCodeBlock-background,
+      ${vscEditorBackground}
+    );
     border-radius: ${defaultBorderRadius};
 
     max-width: calc(100vw - 24px);
     overflow-x: scroll;
     overflow-y: hidden;
 
-    padding: 8px;
+    padding: 10px;
+    margin: 13px 0;
   }
 
   code {
@@ -79,7 +83,10 @@ const StyledMarkdown = styled.div<{
     }
     word-wrap: break-word;
     border-radius: 0.3125rem;
-    background-color: ${vscEditorBackground};
+    background-color: var(
+      --vscode-textCodeBlock-background,
+      ${vscEditorBackground}
+    );
     font-size: ${getFontSize() - 2}px;
     font-family: var(--vscode-editor-font-family);
   }
@@ -106,6 +113,13 @@ const StyledMarkdown = styled.div<{
 
   code:not(pre > code) {
     font-family: var(--vscode-editor-font-family);
+    background-color: var(
+      --vscode-textCodeBlock-background,
+      ${vscEditorBackground}
+    );
+    border: 1px solid var(--vscode-textSeparator-foreground, transparent);
+    border-radius: 4px;
+    padding: 1px 4px;
   }
 
   background-color: ${(props) => props.bgColor};
@@ -130,9 +144,9 @@ const StyledMarkdown = styled.div<{
     "Helvetica Neue",
     sans-serif;
   font-size: ${(props) => props.fontSize || getFontSize()}px;
-  padding-left: 8px;
-  padding-right: 8px;
-  color: ${vscForeground};
+  padding-left: 0;
+  padding-right: 0;
+  color: var(--tnt-text-primary, ${vscForeground});
 
   p,
   li,
@@ -392,7 +406,7 @@ const StyledMarkdownPreview = memo(function StyledMarkdownPreview(
     <StyledMarkdown
       fontSize={getFontSize()}
       whiteSpace={codeWrapState}
-      bgColor={props.useParentBackgroundColor ? "" : vscBackground}
+      bgColor={props.useParentBackgroundColor ? "" : "transparent"}
     >
       {reactContent}
     </StyledMarkdown>

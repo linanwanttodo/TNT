@@ -263,7 +263,6 @@ export default async function doLoadConfig(options: {
               name: prompt.name,
               description: prompt.description ?? "MCP Prompt",
               source: "mcp-prompt",
-              isLegacy: false,
               prompt: promptContent, // Store the actual prompt content
               mcpServerName: server.name, // Used in client to retrieve prompt
               mcpArgs: prompt.arguments,
