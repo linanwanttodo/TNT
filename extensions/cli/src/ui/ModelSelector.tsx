@@ -45,7 +45,10 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
 
         setModels(modelOptions);
         setCurrentModelIndex(currentIndex);
-        setSelectedIndex(Math.max(0, currentIndex));
+        const currentPosition = modelOptions.findIndex(
+          (model) => model.index === currentIndex,
+        );
+        setSelectedIndex(currentPosition >= 0 ? currentPosition + 1 : 0);
         setLoading(false);
       } catch (err: any) {
         setError(err.message || t("models.loadFailed"));
@@ -56,16 +59,18 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     void loadModels();
   }, []);
 
-  // The add entry rides at the end of the list - and is the only entry when
-  // nothing is configured, so an empty selector is a door rather than a wall.
+  // Add model stays at the top so it is visible even when the model list is
+  // long enough to push entries at the bottom out of the terminal. It is also
+  // the only entry when nothing is configured, so an empty selector is a door
+  // rather than a wall.
   const options: ModelOption[] = [
-    ...models,
     {
       id: ADD_MODEL_ID,
       name: t("models.add"),
       index: -1,
       provider: "",
     },
+    ...models,
   ];
 
   return (
@@ -78,9 +83,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       loadingMessage={t("models.loading")}
       notice={models.length === 0 ? t("models.none") : undefined}
       currentId={
-        currentModelIndex >= 0 && models[currentModelIndex]
-          ? models[currentModelIndex].id
-          : null
+        models.find((model) => model.index === currentModelIndex)?.id ?? null
       }
       onSelect={(option) => {
         if (option.id === ADD_MODEL_ID) {
