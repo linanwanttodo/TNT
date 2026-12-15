@@ -458,17 +458,14 @@ export function responsesApiFlagFor(
   protocolId: string,
   apiBase: string,
 ): boolean | undefined {
-  if (
-    protocolId !== "openai-chat-completions" &&
-    protocolId !== "openai-responses" &&
-    protocolId !== "openai-compatible" &&
-    !protocolId.endsWith("-preset")
-  ) {
+  const openAiShaped = [
+    "openai-chat-completions",
+    "openai-responses",
+    "openai-compatible",
+  ];
+  if (!openAiShaped.includes(protocolId) && !protocolId.endsWith("-preset"))
     return undefined;
-  }
-  if (mapProtocolToProvider(protocolId, apiBase) !== "openai") {
-    return undefined;
-  }
+  if (mapProtocolToProvider(protocolId, apiBase) !== "openai") return undefined;
   return protocolId === "openai-responses";
 }
 

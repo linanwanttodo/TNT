@@ -1,13 +1,13 @@
-/* eslint-disable max-lines -- the system message assembles every prompt layer in one place so ordering is reviewable */
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 
-import { env } from "../config/env.js";
 import {
   TNT_AGENT_SYSTEM_PROMPT,
   TNT_MEMORY_CLAUSE,
 } from "core/llm/defaultSystemMessages.js";
+
+import { env } from "../config/env.js";
 import { processRule } from "../config/hubLoader.js";
 import type { OutputFormat } from "../config/outputFormat.js";
 import {

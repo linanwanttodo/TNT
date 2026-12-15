@@ -121,7 +121,7 @@ export async function applyProviderSetup(setup: ProviderSetup): Promise<void> {
       ...(setup.apiKey ? { apiKey: setup.apiKey } : {}),
       roles: ["chat"],
       contextLength: DEFAULT_CONTEXT_LENGTH,
-      ...(useResponsesApi !== undefined ? { useResponsesApi } : {}),
+      ...(typeof useResponsesApi === "boolean" ? { useResponsesApi } : {}),
     });
   }
 

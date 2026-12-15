@@ -1,6 +1,7 @@
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { ChatCompletionToolMessageParam } from "openai/resources/chat/completions.mjs";
 
+import { engineServices } from "../engine/context.js";
 import { firePreToolUse } from "../hooks/fireHook.js";
 import { ToolPermissions } from "../permissions/types.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
@@ -21,7 +22,6 @@ import {
 } from "./permissionFlow.js";
 import { StreamCallbacks } from "./streamChatResponse.types.js";
 import { dispatchApprovedCall, noteToolUpdate } from "./toolDispatch.js";
-import { engineServices } from "../engine/context.js";
 function repairAndValidateCall(
   call: ToolCall | PreprocessedToolCall,
   tool: Tool,

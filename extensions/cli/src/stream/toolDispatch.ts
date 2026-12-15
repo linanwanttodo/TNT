@@ -1,6 +1,6 @@
+import { engineServices } from "../engine/context.js";
 import { firePostToolUse, firePostToolUseFailure } from "../hooks/fireHook.js";
 import type { HookEventResult } from "../hooks/types.js";
-import { services } from "../services/index.js";
 import { executeToolCall } from "../tools/index.js";
 import { ExecutionGate } from "../tools/specs/gate.js";
 import type { PreprocessedToolCall } from "../tools/types.js";
@@ -14,7 +14,6 @@ import {
   normalizeToolResult,
 } from "./toolResultMedia.js";
 import { spillOversizedToolResult } from "./toolResultStorage.js";
-import { engineServices } from "../engine/context.js";
 
 /**
  * One gate per process. The gate is stateless across turns, so a slot left

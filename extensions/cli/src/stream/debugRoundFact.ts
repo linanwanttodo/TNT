@@ -1,6 +1,5 @@
-import { calculateOutputTps } from "../telemetry/debugTypes.js";
-
 import { recordDebugRound } from "../telemetry/debugRings.js";
+import { calculateOutputTps } from "../telemetry/debugTypes.js";
 
 import type { ContentSections } from "./contentSections.js";
 

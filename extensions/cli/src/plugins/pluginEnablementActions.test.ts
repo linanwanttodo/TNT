@@ -5,8 +5,8 @@ import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { getUserSettingsPath } from "../config/settingsFiles.js";
-import { invalidatePluginCache } from "./loader.js";
 
+import { invalidatePluginCache } from "./loader.js";
 import {
   listInstalledPlugins,
   setPluginEnabled,

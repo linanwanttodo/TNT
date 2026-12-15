@@ -1,9 +1,9 @@
+import { engineServices } from "../../engine/context.js";
 import { checkToolPermission } from "../../permissions/permissionChecker.js";
 import type {
   AdvertiseBasis,
   ToolPermissions,
 } from "../../permissions/types.js";
-import { engineServices } from "../../engine/context.js";
 import { getModelContextLimit } from "../../utils/tokenizer.js";
 import {
   convertToolToChatCompletionTool,

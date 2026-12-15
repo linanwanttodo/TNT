@@ -18,6 +18,7 @@ import {
 } from "../../hooks/fireHook.js";
 import { t } from "../../i18n/index.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
+import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
 import type { QuizItemAnswer } from "../../services/QuizService.js";
 import { turnRunnerService } from "../../services/TurnRunnerService.js";
@@ -37,7 +38,6 @@ import { formatError } from "../../utils/formatError.js";
 import { logger } from "../../utils/logger.js";
 import { composeServedPrompt } from "../../utils/promptNotes.js";
 import { assertConfiguredHttpUrl } from "../../utils/urlGuard.js";
-import { liveHub } from "../../protocol/liveHub.js";
 import { handleSlashCommands } from "../commands/index.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { notifyTurnComplete } from "../notify.js";

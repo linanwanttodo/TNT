@@ -2,11 +2,10 @@ import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 
 import type { SummarizeHistory } from "../compaction/index.js";
-import { services } from "../services/index.js";
+import { engineServices } from "../engine/context.js";
 import { ModelService } from "../services/ModelService.js";
 
 import { streamChatResponse } from "./streamChatResponse.js";
-import { engineServices } from "../engine/context.js";
 
 /**
  * The one place where compaction meets the engine.

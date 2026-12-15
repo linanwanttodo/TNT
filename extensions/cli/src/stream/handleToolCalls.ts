@@ -2,8 +2,8 @@ import type { ChatHistoryItem, ToolStatus } from "core/index.js";
 import { stripImages } from "core/util/messageContent.js";
 import { createHistoryItem } from "core/util/messageConversion.js";
 
+import { engineServices } from "../engine/context.js";
 import type { ToolPermissions } from "../permissions/types.js";
-import { services } from "../services/index.js";
 import { ToolCall } from "../tools/index.js";
 import { logger } from "../utils/logger.js";
 import { completedReasoning } from "../utils/reasoning.js";
@@ -13,7 +13,6 @@ import {
   preprocessStreamedToolCalls,
 } from "./streamChatResponse.helpers.js";
 import { StreamCallbacks } from "./streamChatResponse.types.js";
-import { engineServices } from "../engine/context.js";
 
 // The selection policy lives with the tool layer; exported here because the
 // stream engine and its mocks already import it through this module.

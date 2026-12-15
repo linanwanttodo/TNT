@@ -1,5 +1,4 @@
 import { ModelConfig } from "@tnt/config-yaml";
-import { engineServices } from "../engine/context.js";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 import type { ChatCompletionTool } from "openai/resources/chat/completions.mjs";
@@ -9,8 +8,8 @@ import {
   isCacheCold,
   microCompactHistory,
 } from "../compaction/microCompact.js";
+import { engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
-import { services } from "../services/index.js";
 import { ToolCall } from "../tools/index.js";
 import { logger } from "../utils/logger.js";
 import { validateContextLength } from "../utils/tokenizer.js";

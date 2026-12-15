@@ -21,6 +21,7 @@ import {
 } from "../compaction/index.js";
 import { measuredRequestFor } from "../compaction/measuredContext.js";
 import type { OutputFormat } from "../config/outputFormat.js";
+import { engineServices } from "../engine/context.js";
 import { firePreCompact } from "../hooks/fireHook.js";
 import {
   getCurrentSession,
@@ -31,7 +32,6 @@ import { formatError } from "../utils/formatError.js";
 import { logger } from "../utils/logger.js";
 
 import { summarizeWithEngine } from "./summarizeWithEngine.js";
-import { engineServices } from "../engine/context.js";
 
 const compactionStateBySession = new WeakMap<Session, AutoCompactionState>();
 
@@ -389,7 +389,6 @@ export async function handleAutoCompaction(
     const systemMessage =
       providedSystemMessage ??
       (async () => {
-        const { services } = await import("../services/index.js");
         return engineServices().systemMessage.getSystemMessage(
           engineServices().toolPermissions.getState().currentMode,
         );

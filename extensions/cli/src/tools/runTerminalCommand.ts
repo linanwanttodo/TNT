@@ -6,8 +6,8 @@ import {
   type ToolPolicy,
 } from "@tnt/terminal-security";
 
-import { t } from "../i18n/index.js";
 import { engineServices } from "../engine/context.js";
+import { t } from "../i18n/index.js";
 import { backgroundJobService } from "../services/BackgroundJobService.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
