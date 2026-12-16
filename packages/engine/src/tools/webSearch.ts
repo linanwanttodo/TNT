@@ -7,7 +7,8 @@ import {
   resolveConfiguredSearchEndpoint,
 } from "../utils/urlGuard.js";
 
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
+import { throwIfAborted } from "./abort.js";
 
 const DEFAULT_SEARCH_URL = "https://html.duckduckgo.com/html/";
 const EXA_SEARCH_URL = "https://mcp.exa.ai/mcp";
@@ -355,6 +356,8 @@ Exa is tried first and DuckDuckGo is the keyless fallback. Set EXA_API_KEY to ra
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "signal",
   preprocess: async (args) => ({
     args,
     preview: [
@@ -364,11 +367,15 @@ Exa is tried first and DuckDuckGo is the keyless fallback. Set EXA_API_KEY to ra
       },
     ],
   }),
-  run: async (args: {
-    query: string;
-    count?: number;
-    domains?: string[];
-  }): Promise<string> => {
+  run: async (
+    args: {
+      query: string;
+      count?: number;
+      domains?: string[];
+    },
+    context?: ToolRunContext,
+  ): Promise<string> => {
+    throwIfAborted(context?.signal);
     const query = typeof args.query === "string" ? args.query.trim() : "";
     if (!query) {
       throw new TntError(

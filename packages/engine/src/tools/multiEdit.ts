@@ -38,6 +38,8 @@ export const multiEditTool: Tool = {
   displayName: "MultiEdit",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   description: `Use this tool to make multiple edits to a single file in one operation. It allows you to perform multiple find-and-replace operations efficiently. 
 Prefer this tool over the ${editTool.name} tool when you need to make multiple edits to the same file.
 

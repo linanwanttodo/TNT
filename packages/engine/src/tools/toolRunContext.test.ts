@@ -13,6 +13,8 @@ function fakeTool() {
     description: "records its run context",
     parameters: { type: "object", properties: {} } as Tool["parameters"],
     isBuiltIn: true,
+
+    interruptible: "never",
     run: vi.fn(async (_args: unknown, context: unknown) => {
       contexts.push(context);
       return "ran";

@@ -79,6 +79,8 @@ export const editTool: Tool = {
   displayName: "Edit",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   description: `Performs exact string replacements in a file.
 
 USAGE: 

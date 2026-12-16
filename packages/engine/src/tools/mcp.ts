@@ -97,6 +97,8 @@ export function convertMcpToolToInternalTool(
     // to reason about an MCP tool at all.
     readonly,
     isBuiltIn: false,
+    // The SDK call owns its timeout; the run's signal cannot cancel it early.
+    interruptible: "self",
     // MCP tools have no per-call policy of their own, so the evaluation echoes
     // the base decision; declaring it is what routes the tool through the same
     // narrowing the built-ins go through instead of the static branch.

@@ -13,6 +13,7 @@ import {
   isWorkspaceFileServiceActive,
   readWorkspaceTextFile,
 } from "./workspaceFiles.js";
+import { throwIfAborted } from "./abort.js";
 
 // Output truncation defaults. 50k chars ≈ 12.5k tokens: the old 100k cap let
 // a single Read add ~25k tokens that then ride in every later request.
@@ -192,6 +193,8 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "signal",
   preprocess: async (args) => {
     let { filepath } = args;
     if (filepath.startsWith("./")) {
@@ -212,6 +215,7 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
     args: { filepath: string; start_line?: number; end_line?: number },
     context?: ToolRunContext,
   ): Promise<ToolResult | string> => {
+    throwIfAborted(context?.signal);
     try {
       let { filepath } = args;
       if (filepath.startsWith("./")) {

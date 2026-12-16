@@ -348,6 +348,8 @@ A '@@' line names surrounding context. Lines starting with '-' must be found in 
   },
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   preprocess: async (args) => {
     const raw = typeof args?.patch === "string" ? args.patch : "";
     let files: PatchedFile[];

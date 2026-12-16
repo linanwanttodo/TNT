@@ -31,6 +31,8 @@ const mockBashTool = {
     properties: {},
   },
   isBuiltIn: true,
+
+  interruptible: "never",
   evaluateToolCallPolicy: mockEvaluateToolCallPolicy,
   run: vi.fn(),
 };
@@ -48,6 +50,8 @@ const mockSearchTool = {
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   evaluateToolCallPolicy: mockSearchEvaluateToolCallPolicy,
   run: vi.fn(),
 };

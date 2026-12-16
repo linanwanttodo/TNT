@@ -407,5 +407,7 @@ Screenshots are attached to the conversation as an image, like a pasted one; an 
   },
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "self",
   run: (args: ComputerArgs) => runAction(args),
 };

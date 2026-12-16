@@ -70,11 +70,23 @@ export interface ToolResult {
 
 export type ToolRunResult = string | ToolResult;
 
+/**
+ * How a tool reacts to the run's abort signal.
+ *
+ * - `signal`: cooperates with `context.signal` and returns once it aborts.
+ * - `self`: owns its cancellation (a user answer, a client timeout); the run's
+ *   signal cannot stop it early, so the deadline is enforced on its own terms.
+ * - `never`: finishes without a cancellation window; there is nothing to abort.
+ */
+export type ToolInterruptibility = "signal" | "self" | "never";
+
 export interface Tool {
   name: string;
   displayName: string;
   description: string;
   parameters: ToolParametersSchema;
+  /** Required so a new tool cannot ship without stating how it stops. */
+  interruptible: ToolInterruptibility;
   preprocess?: (args: any) => Promise<PreprocessToolCallResult>;
   run: (args: any, context?: ToolRunContext) => Promise<ToolRunResult>;
   readonly?: boolean; // Indicates if the tool is readonly

@@ -40,6 +40,8 @@ export const viewDiffTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   preprocess: async (args) => {
     return {
       args,

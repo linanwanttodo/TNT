@@ -6,6 +6,8 @@ export const SUBAGENT_TOOL_META: Tool = {
   description: "Use a subagent to handle a specialized task.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["description", "prompt", "subagent_name"],
@@ -64,6 +66,8 @@ export const ASSIGN_TEAM_MODEL_TOOL_META: Tool = {
     "Set the model a team member runs on for subsequent dispatches. Only works while a team is active: the member must be on that team, and the model must be one of the configured models. The member's persona is unchanged, the assignment lasts for this session (including a resume), and it does not affect work already running.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["member", "model"],
@@ -97,6 +101,8 @@ export const SUMMON_TEAM_TOOL_META: Tool = {
     "Run a team's lead with a task. A team is the same dispatch mechanism as a subagent at a larger scale: the lead plans the work and dispatches the roster's members, then reports back; this tool returns the lead's report. Use it for work that needs several experts; dispatch a single expert with Subagent instead. You decide whether to give the team a goal, how to run the members (mode), and which members to use. No prior /team activation is needed: name a roster with team, or let the active or only roster be used.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "self",
   parameters: {
     type: "object",
     properties: {
@@ -142,6 +148,8 @@ export const LIST_SUBAGENTS_TOOL_META: Tool = {
     "List the specialized agents available for delegation, with a one-line description of each.",
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "self",
   parameters: {
     type: "object",
     properties: {},
@@ -156,6 +164,8 @@ export const TASK_OUTPUT_TOOL_META: Tool = {
     "Read one delegated run's status and final report, or list the parent session's live and persisted child runs.",
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "self",
   parameters: {
     type: "object",
     properties: {
@@ -177,6 +187,8 @@ export const TASK_STOP_TOOL_META: Tool = {
     "Stop a running delegated child without stopping the parent turn.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["run_id"],
@@ -194,6 +206,8 @@ export const SEND_MESSAGE_TOOL_META: Tool = {
     "Send a short steer to a child session, ask the parent for input, or share a brief with the active team. Child-to-parent messages pause the child until the parent replies.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["message"],

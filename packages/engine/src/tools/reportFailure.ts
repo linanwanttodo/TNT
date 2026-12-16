@@ -40,6 +40,8 @@ export const reportFailureTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async (args: { errorMessage: string }): Promise<string> => {
     try {
       const trimmedMessage = args.errorMessage.trim();

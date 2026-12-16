@@ -12,6 +12,8 @@ function mcp(name: string, description?: string, padding = 0): Tool {
     parameters: { type: "object", properties: {} },
     readonly: true,
     isBuiltIn: false,
+
+    interruptible: "never",
     run: async () => "",
   };
 }

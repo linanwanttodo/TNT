@@ -30,6 +30,8 @@ Returns nothing when the project has no language server configured.`,
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async ({ file_path }: { file_path: string }): Promise<string> => {
     if (typeof file_path !== "string" || !file_path.trim()) {
       return "DocumentSymbol needs a file_path argument.";

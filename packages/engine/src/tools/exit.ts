@@ -13,6 +13,8 @@ export const exitTool: Tool = {
   },
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async (): Promise<string> => {
     const { gracefulExit, updateAgentMetadata } =
       await import("../utils/exit.js");

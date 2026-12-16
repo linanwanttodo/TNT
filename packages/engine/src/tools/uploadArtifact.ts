@@ -65,6 +65,8 @@ export const uploadArtifactTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async (args: { filePath: string }): Promise<string> => {
     const trimmedPath = args.filePath?.trim();
     if (!trimmedPath) {

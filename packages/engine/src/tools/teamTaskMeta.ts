@@ -7,6 +7,8 @@ export const TASK_CREATE_TOOL_META: Tool = {
     "Create a shared team task. Dependencies must name existing task ids; dependent tasks stay blocked until every dependency is completed.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   parameters: {
     type: "object",
     required: ["subject"],
@@ -33,6 +35,8 @@ export const TASK_LIST_TOOL_META: Tool = {
     "List the active team's shared tasks, including owner, status and dependency-blocked state.",
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   parameters: { type: "object", properties: {} },
   run: async () => "",
 };
@@ -43,6 +47,8 @@ export const TASK_GET_TOOL_META: Tool = {
   description: "Read one shared team task by id.",
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   parameters: {
     type: "object",
     required: ["task_id"],
@@ -58,6 +64,8 @@ export const TASK_UPDATE_TOOL_META: Tool = {
     "Claim an unblocked task with in_progress, or mark an owned task completed. A teammate always acts as itself; only the lead may assign another owner.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   parameters: {
     type: "object",
     required: ["task_id", "status"],

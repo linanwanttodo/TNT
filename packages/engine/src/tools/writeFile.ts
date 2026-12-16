@@ -57,6 +57,8 @@ To change part of an existing file, prefer Edit: it sends the difference, leaves
   },
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   preprocess: async (args) => {
     const filepath = args?.filepath;
     const content = args?.content ?? "";

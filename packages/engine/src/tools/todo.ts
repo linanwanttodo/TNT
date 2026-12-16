@@ -135,6 +135,8 @@ WHEN TO USE IT: work with three or more steps. A single trivial task does not ne
 WHEN TO UPDATE IT: keep exactly one item in_progress - two means the list is not telling the truth. Do not mark an item completed while its test still fails, its implementation is partial, or you have not verified the result; fix that item or reopen it instead.`,
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   parameters: {
     type: "object",
     required: ["action"],

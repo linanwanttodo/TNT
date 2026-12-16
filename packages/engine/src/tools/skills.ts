@@ -24,6 +24,8 @@ export const SKILLS_TOOL_META: Tool = {
   // guard uses this flag to insist a read-only tool stays allowed in both modes.
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   parameters: {
     type: "object",
     required: ["skill_name"],

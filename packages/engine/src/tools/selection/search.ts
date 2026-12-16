@@ -163,6 +163,8 @@ Query with the capability you need, such as "search the web" or "create an issue
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async (args: { query?: unknown; limit?: unknown }): Promise<string> => {
     const query = typeof args?.query === "string" ? args.query.trim() : "";
 

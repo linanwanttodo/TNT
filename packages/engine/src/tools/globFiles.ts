@@ -10,7 +10,8 @@ import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.j
 
 import { formatToolArgument } from "./formatters.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
+import { throwIfAborted } from "./abort.js";
 
 const execFilePromise = util.promisify(execFile);
 
@@ -66,6 +67,8 @@ export const globFilesTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "signal",
   preprocess: async (args) => {
     const pattern =
       typeof args?.pattern === "string" ? args.pattern.trim() : "";
@@ -83,7 +86,11 @@ export const globFilesTool: Tool = {
       ],
     };
   },
-  run: async (args: { pattern: string; path?: string }): Promise<string> => {
+  run: async (
+    args: { pattern: string; path?: string },
+    context?: ToolRunContext,
+  ): Promise<string> => {
+    throwIfAborted(context?.signal);
     const pattern = (args.pattern ?? "").trim();
     if (!pattern) {
       throw new Error(t("tools.globNeedsPattern"));

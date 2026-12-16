@@ -194,6 +194,8 @@ WHAT COMES BACK:
   },
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "signal",
   evaluateToolCallPolicy: (
     basePolicy: ToolPolicy,
     parsedArgs: Record<string, unknown>,
@@ -237,20 +239,26 @@ WHAT COMES BACK:
     const maxChars = Math.floor(baseMaxChars / parallelCount);
     const maxLines = Math.floor(baseMaxLines / parallelCount);
 
-    // An editor terminal run cannot be aborted from here: the runner owns the
-    // process and exposes no signal. It still stops at its own timeout.
+    if (context?.signal?.aborted) {
+      return "[Command not started: the run reached its time limit.]";
+    }
+    // The editor runner accepts the run's signal; a client that owns the
+    // process may ignore it, in which case its own timeout still applies.
     const runner = getTerminalRunner();
     if (runner) {
       const { shell, args } = getShellCommand(command);
       const timeoutMs = resolveBashTimeoutMs(timeout);
       emitBashToolStarted();
       try {
-        const result = await runner.run({
-          shell,
-          args,
-          cwd: workspaceRoot(),
-          timeoutMs,
-        });
+        const result = await runner.run(
+          {
+            shell,
+            args,
+            cwd: workspaceRoot(),
+            timeoutMs,
+          },
+          context?.signal,
+        );
         const truncation = truncateOutputFromStart(result.output, {
           maxChars,
           maxLines,

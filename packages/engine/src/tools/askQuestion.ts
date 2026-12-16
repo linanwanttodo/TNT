@@ -217,6 +217,8 @@ Guidelines:
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "self",
   run: async (args: AskQuestionArgs): Promise<string> => {
     const questions = questionSet(args);
     const result = await quizService.askQuestions(questions);

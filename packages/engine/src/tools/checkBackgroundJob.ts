@@ -49,6 +49,8 @@ Leave job_id out to list the jobs this session started, with their status.`,
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "self",
   run: async ({
     job_id,
     block_until_ms,

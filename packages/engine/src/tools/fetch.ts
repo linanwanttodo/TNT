@@ -6,7 +6,8 @@ import { parseEnvNumber } from "../utils/truncateOutput.js";
 
 import { cachedFetch, rememberFetch } from "./fetchCache.js";
 import { createGuardedFetch, urlRefusal } from "./fetchUrlGuard.js";
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
+import { throwIfAborted } from "./abort.js";
 
 const guardedFetch = createGuardedFetch();
 
@@ -62,6 +63,8 @@ export const fetchTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "signal",
   preprocess: async (args) => {
     return {
       preview: [
@@ -73,7 +76,11 @@ export const fetchTool: Tool = {
       args,
     };
   },
-  run: async (args: { url: string; offset?: number }): Promise<string> => {
+  run: async (
+    args: { url: string; offset?: number },
+    context?: ToolRunContext,
+  ): Promise<string> => {
+    throwIfAborted(context?.signal);
     const { url } = args;
     const pageSize = getFetchMaxChars();
     const requested = Number.isInteger(args.offset)
@@ -96,6 +103,7 @@ export const fetchTool: Tool = {
         { url },
         { fetch: guardedFetch },
       );
+      throwIfAborted(context?.signal);
 
       if (contextItems.length === 0) {
         throw new TntError(

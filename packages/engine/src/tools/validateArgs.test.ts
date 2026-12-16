@@ -16,6 +16,8 @@ const tool = (parameters: Tool["parameters"]): Tool => ({
   description: "a tool used only by these assertions",
   parameters,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async () => "ok",
 });
 

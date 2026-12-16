@@ -8,6 +8,8 @@ export const writeChecklistTool: Tool = {
     "Create or update a task checklist. The old checklist can be seen in the chat history if it exists. Use this tool to write a new checklist or edit the existing one.",
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "never",
   parameters: {
     type: "object",
     required: ["checklist"],

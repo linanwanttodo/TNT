@@ -53,6 +53,8 @@ When no language server is configured - or one has no match - the answer comes f
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async ({ query }: { query: string }): Promise<string> => {
     if (typeof query !== "string" || !query.trim()) {
       return "FindSymbol needs a query argument.";

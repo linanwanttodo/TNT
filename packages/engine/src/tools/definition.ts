@@ -46,6 +46,8 @@ Returns nothing when the project has no language server configured.`,
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async ({
     file_path,
     line,

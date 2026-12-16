@@ -254,6 +254,8 @@ The browser must already be running and visible; this tool does not launch a hid
   },
   readonly: false,
   isBuiltIn: true,
+
+  interruptible: "self",
   preprocess: async (args) => ({
     args,
     preview: [

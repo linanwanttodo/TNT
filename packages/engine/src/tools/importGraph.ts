@@ -62,6 +62,8 @@ The graph is built from line-anchored import declarations and refreshed from cha
   },
   readonly: true,
   isBuiltIn: true,
+
+  interruptible: "never",
   run: async ({
     action,
     file_path,
