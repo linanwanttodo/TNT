@@ -3,6 +3,7 @@ import type { ChatHistoryItem, Session } from "core/index.js";
 import { ChatDescriber } from "core/util/chatDescriber.js";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
+import { resolveRoleModel } from "../services/modelRouting.js";
 import { logger } from "../utils/logger.js";
 import { splitServedPrompt } from "../utils/promptNotes.js";
 
@@ -29,10 +30,14 @@ export async function generateSessionTitle(
 
   let generated: string | undefined;
   if (assistantResponse && llmApi && model) {
+    const routed = resolveRoleModel("title", {
+      model: model as never,
+      llmApi,
+    });
     try {
       generated = await ChatDescriber.describeWithBaseLlmApi(
-        llmApi,
-        model,
+        routed.llmApi,
+        routed.model,
         assistantResponse,
       );
     } catch (error) {

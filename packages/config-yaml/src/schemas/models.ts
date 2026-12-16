@@ -28,6 +28,8 @@ export const modelRolesSchema = z.enum([
   "edit",
   "apply",
   "summarize",
+  "title",
+  "classify",
   "subagent",
   "search",
 ]);

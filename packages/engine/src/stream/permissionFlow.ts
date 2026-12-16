@@ -14,6 +14,7 @@ import {
 import { ACCEPT_EDITS_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import { isDestructiveCall } from "../permissions/destructiveCommands.js";
 import { checkToolPermission } from "../permissions/permissionChecker.js";
+import { resolveRoleModel } from "../services/modelRouting.js";
 import {
   DEFAULT_PERMISSION_TIMEOUT_MS,
   PermissionRequestResult,
@@ -198,13 +199,21 @@ async function resolveAutoModeDecision(
     }
   }
 
+  // The classifier is a low-risk, high-volume call, so a configured
+  // `roles: ["classify"]` model answers it; the conversation's model is the
+  // fallback. Routing lives here, not in autoMode.ts, because that module is
+  // imported by the permission layer and must not pull in the service graph.
+  const routed = resolveRoleModel("classify", {
+    model,
+    llmApi,
+  });
   const verdict = await classifyAutoAction({
     toolName: toolCall.name,
     toolArgs: toolCall.arguments,
     history: history ?? [],
     actionIndex: history?.length ?? 0,
-    llmApi,
-    model,
+    llmApi: routed.llmApi,
+    model: routed.model,
     signal: AbortSignal.timeout(30_000),
   });
 
