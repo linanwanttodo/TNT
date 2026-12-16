@@ -3,6 +3,12 @@ import type { RealmId } from "../../realm/realmTree.js";
 import type { ModelServiceState } from "../../services/types.js";
 import type { AgentRunContext } from "../runContext.js";
 
+import {
+  pruneSubagentLedger,
+  updateSubagentLedgerEntry,
+  upsertSubagentLedgerEntry,
+} from "./ledger.js";
+
 export type SubagentRunStatus =
   "pending" | "running" | "waiting_input" | "done" | "failed" | "cancelled";
 
@@ -71,6 +77,19 @@ export function createSubagentRun(input: {
     teamRunId: input.teamRunId,
   };
   runs.set(run.runId, run);
+  upsertSubagentLedgerEntry({
+    runId: run.runId,
+    sessionId: run.sessionId,
+    parentSessionId: run.parentSessionId,
+    realmId: run.realmId,
+    agentType: run.agentType,
+    createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
+    status: run.status,
+    pendingMessages: [],
+    ...(run.teamRunId ? { teamRunId: run.teamRunId } : {}),
+  });
+  pruneSubagentLedger();
   return run;
 }
 
@@ -108,6 +127,12 @@ export function updateSubagentRun(
   const run = runs.get(runId);
   if (!run) return undefined;
   Object.assign(run, updates, { updatedAt: Date.now() });
+  updateSubagentLedgerEntry(run.runId, {
+    status: run.status,
+    pendingMessages: run.pendingMessages,
+    ...(run.teamRunId ? { teamRunId: run.teamRunId } : {}),
+    ...(run.result ? { result: run.result } : {}),
+  });
   return run;
 }
 
