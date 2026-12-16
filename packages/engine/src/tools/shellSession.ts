@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 
 import { engineServices } from "../engine/context.js";
+import { sandboxPolicyFromEnv, wrapWithSandbox } from "../sandbox/policy.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { logger } from "../utils/logger.js";
@@ -81,7 +82,13 @@ export class ShellSession {
 
   private ensureChild(): ChildProcessWithoutNullStreams {
     if (this.child && this.alive) return this.child;
-    this.child = spawn(this.shell, shellArguments(this.shell), {
+    const sandbox = wrapWithSandbox(
+      this.shell,
+      shellArguments(this.shell),
+      sandboxPolicyFromEnv(),
+      this.cwd,
+    );
+    this.child = spawn(sandbox.command, sandbox.args, {
       cwd: this.cwd,
       env: process.env,
       detached: process.platform !== "win32",

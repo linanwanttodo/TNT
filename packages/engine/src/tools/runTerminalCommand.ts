@@ -8,6 +8,7 @@ import {
 
 import { engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
+import { sandboxPolicyFromEnv, wrapWithSandbox } from "../sandbox/policy.js";
 import { jobManager } from "../services/JobManager.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
@@ -341,9 +342,17 @@ WHAT COMES BACK:
     const terminalOutput: string = await new Promise((resolve, reject) => {
       // Use same shell logic as core implementation
       const { shell, args } = getShellCommand(command);
+      // The sandbox wraps the shell, not the command: everything the shell
+      // starts inherits the mounts and namespaces.
+      const sandbox = wrapWithSandbox(
+        shell,
+        args,
+        sandboxPolicyFromEnv(),
+        workspaceRoot(),
+      );
       // Its own process group, so stopping the command stops what the shell
       // started instead of orphaning it. Windows has no process groups.
-      const child = spawn(shell, args, {
+      const child = spawn(sandbox.command, sandbox.args, {
         cwd: workspaceRoot(),
         detached: process.platform !== "win32",
       });
