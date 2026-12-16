@@ -64,6 +64,15 @@ jobs:
           CI: "true"
         run: node ./scripts/build-packages.js
 
+      # The CLI resolves @tnt/sdk to the generated client, which the package
+      # build script above does not compile (packages/sdk only generates it).
+      - name: Build the SDK client
+        shell: bash
+        working-directory: packages/sdk/typescript
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       # prepackage copies onnxruntime, tree-sitter and sqlite out of the engine's
       # node_modules, so those have to be installed for the runner's platform.
       - name: Install the engine's dependencies
