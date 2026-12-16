@@ -1,7 +1,7 @@
 name: Package the VS Code extension
 
-# The extension bundles native modules (sqlite3, onnxruntime, LanceDB, ripgrep),
-# so each platform's .vsix must be assembled on that platform. Bump
+# The extension bundles native modules (sqlite3, onnxruntime, LanceDB, ripgrep)
+# taken from the engine tree, so the .vsix is assembled per platform. Bump
 # extensions/vscode/package.json and push a v<version> tag (or run this from
 # main) before dispatching.
 on:
@@ -15,6 +15,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: vscode-release-${{ inputs.version }}
+  cancel-in-progress: false
+
 jobs:
   package:
     name: ${{ matrix.platform }}
@@ -26,18 +30,14 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux-x64
-          - os: macos-15-intel
-            platform: darwin-x64
-          - os: macos-15
-            platform: darwin-arm64
-          - os: windows-latest
-            platform: win32-x64
     steps:
       - uses: actions/checkout@v6
 
+      # vsce's dependency detection reads `npm list`, which Node 24's npm
+      # reports as ELSPROBLEMS during packaging.
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 22
           cache: npm
           cache-dependency-path: |
             core/package-lock.json
@@ -55,6 +55,15 @@ jobs:
             exit 1
           fi
 
+      # The webview imports the workspace packages by name, and those resolve to
+      # their built dist/ directories, so they have to be installed and compiled
+      # before the webview build.
+      - name: Build the workspace packages
+        shell: bash
+        env:
+          CI: "true"
+        run: node ./scripts/build-packages.js
+
       # prepackage copies onnxruntime, tree-sitter and sqlite out of the engine's
       # node_modules, so those have to be installed for the runner's platform.
       - name: Install the engine's dependencies
@@ -62,10 +71,12 @@ jobs:
         working-directory: core
         run: npm ci --no-audit --no-fund
 
+      # The engine's sqlite3 is the one that ships; the extension's own copy is
+      # never used, and building it needs a toolchain the runner may lack.
       - name: Install the extension's dependencies
         shell: bash
         working-directory: extensions/vscode
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install the webview's dependencies
         shell: bash
@@ -78,12 +89,13 @@ jobs:
         run: npm run build
 
       # The prepackage lifecycle step builds the extension bundle, verifies the
-      # webview assets and copies the platform binaries. The GUI has already
-      # been built above, which is what its non-CI branch expects.
+      # webview assets and copies the platform binaries. SKIP_INSTALLS keeps it
+      # from re-running npm install, which would rebuild sqlite3 from source.
       - name: Package the extension
         shell: bash
         working-directory: extensions/vscode
         env:
+          SKIP_INSTALLS: "true"
           TNT_VSCODE_TARGET: ${{ matrix.platform }}
         run: npm run package
 
@@ -97,16 +109,7 @@ jobs:
           tag="v$VERSION"
           asset="tnt-agent-v$VERSION-$PLATFORM.vsix"
           mv "extensions/vscode/build/tnt-agent-$VERSION.vsix" "$asset"
-          if command -v sha256sum >/dev/null 2>&1; then
-            hash="$(sha256sum "$asset" | cut -d' ' -f1)"
-          elif command -v shasum >/dev/null 2>&1; then
-            hash="$(shasum -a 256 "$asset" | cut -d' ' -f1)"
-          elif command -v openssl >/dev/null 2>&1; then
-            hash="$(openssl dgst -sha256 "$asset" | sed 's/.*= //')"
-          elif command -v certutil >/dev/null 2>&1; then
-            # Git Bash on the Windows runner has no sha256sum; certutil does.
-            hash="$(certutil -hashfile "$asset" SHA256 | sed -n '2p' | tr -d ' \r')"
-          fi
+          hash="$(sha256sum "$asset" | cut -d' ' -f1)"
           [ -n "$hash" ] || { echo "No SHA-256 tool available" >&2; exit 1; }
           printf '%s  %s\n' "$hash" "$(basename "$asset")" > "$asset.sha256"
 
