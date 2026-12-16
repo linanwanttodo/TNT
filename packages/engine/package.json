@@ -1,7 +1,7 @@
 {
   "name": "@tnt/engine",
   "private": true,
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "TNT agent engine: turn loop, tools, permissions, sessions and services",
   "type": "module",
   "main": "dist/index.js",

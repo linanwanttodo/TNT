@@ -2,7 +2,7 @@
   "name": "tnt-agent",
   "icon": "media/icon.png",
   "author": "linanwanttodo",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "extensionKind": [
     "ui",
     "workspace"
@@ -78,7 +78,7 @@
         "tnt.telemetryEnabled": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "TNT collects anonymous usage data, cleaned of PII, to help us improve the product for our users. Read more  at [tnt.dev \u203a Telemetry](https://docs.tnt.dev/telemetry).",
+          "markdownDescription": "TNT collects anonymous usage data, cleaned of PII, to help us improve the product for our users. Read more  at [tnt.dev › Telemetry](https://docs.tnt.dev/telemetry).",
           "markdownDeprecationMessage": "This setting is deprecated and will be removed in a later version. Please use the _Telemetry > Allow Anonymous Telemetry_ setting in the extension's User Settings page.",
           "deprecationMessage": "Please use the _Telemetry > Allow Anonymous Telemetry_ setting in the extension's User Settings page."
         },
@@ -95,17 +95,17 @@
         "tnt.enableQuickActions": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Enable the experimental Quick Actions feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev \u203a Walkthrough: Quick Actions (experimental)](https://docs.tnt.dev/customize/deep-dives/vscode-actions#quick-actions)"
+          "markdownDescription": "Enable the experimental Quick Actions feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev › Walkthrough: Quick Actions (experimental)](https://docs.tnt.dev/customize/deep-dives/vscode-actions#quick-actions)"
         },
         "tnt.enableTabAutocomplete": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Enable TNT's tab autocomplete feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev \u203a Walkthrough: Tab Autocomplete (beta)](https://docs.tnt.dev/features/tab-autocomplete)"
+          "markdownDescription": "Enable TNT's tab autocomplete feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev › Walkthrough: Tab Autocomplete (beta)](https://docs.tnt.dev/features/tab-autocomplete)"
         },
         "tnt.enableNextEdit": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Enable TNT's next edit feature. Read our docs to learn about configuration and how to share feedback: [tnt.dev \u203a Features \u203a Autocomplete \u203a Next Edit (experimental)](https://docs.tnt.dev/features/autocomplete/next-edit)"
+          "markdownDescription": "Enable TNT's next edit feature. Read our docs to learn about configuration and how to share feedback: [tnt.dev › Features › Autocomplete › Next Edit (experimental)](https://docs.tnt.dev/features/autocomplete/next-edit)"
         },
         "tnt.pauseTabAutocompleteOnBattery": {
           "type": "boolean",
