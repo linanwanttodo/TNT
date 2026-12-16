@@ -91,6 +91,13 @@ jobs:
         working-directory: extensions/vscode/gui
         run: npm run build
 
+      # The extension bundles the engine by importing the CLI's sources, so the
+      # CLI's dependencies (and its @tnt/* links) have to resolve from here.
+      - name: Install the CLI's dependencies
+        shell: bash
+        working-directory: extensions/cli
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       # The prepackage lifecycle step builds the extension bundle, verifies the
       # webview assets and copies the platform binaries. SKIP_INSTALLS keeps it
       # from re-running npm install, which would rebuild sqlite3 from source.
