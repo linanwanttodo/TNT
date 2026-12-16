@@ -1,4 +1,3 @@
-/* eslint-disable max-statements -- one wizard owns the ordered input state machine */
 import { Box, Text, useApp } from "ink";
 import React, { useEffect, useRef, useState } from "react";
 
@@ -24,7 +23,12 @@ const ACCENT = "#5ac8fa";
 type Step = "protocol" | "baseUrl" | "apiKey" | "model";
 
 interface ProviderSetupScreenProps {
-  onComplete: (setup: ProviderSetup) => void;
+  /**
+   * Writes the setup somewhere. Returning a promise keeps the box open until
+   * the write finishes, so a failure (a bad key, an unwritable config) is
+   * shown in place instead of closing the screen with no trace.
+   */
+  onComplete: (setup: ProviderSetup) => void | Promise<void>;
   onCancel: () => void;
   /**
    * True when this screen owns its Ink app (first-run onboarding). Embedded in
@@ -61,6 +65,7 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [modelIndex, setModelIndex] = useState(0);
   const [loadingModels, setLoadingModels] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [browserLogin, setBrowserLogin] = useState<{
     pending: boolean;
@@ -103,8 +108,25 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   }, [step, apiKey, baseUrl, protocol.id]);
 
   const finish = (setup: ProviderSetup) => {
-    onComplete(setup);
-    if (standalone) exit();
+    setSaving(true);
+    setError(undefined);
+    void (async () => {
+      try {
+        await onComplete(setup);
+        if (standalone) exit();
+      } catch (saveError) {
+        setError(
+          t("setup.saveFailed", {
+            reason:
+              saveError instanceof Error
+                ? saveError.message
+                : String(saveError),
+          }),
+        );
+      } finally {
+        setSaving(false);
+      }
+    })();
   };
 
   const cancel = () => {
@@ -168,6 +190,17 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
     setError(undefined);
   };
 
+  /**
+   * The fetched ids narrowed by what has been typed. Typing is the search:
+   * the list below the field follows the query, and arrows move within the
+   * matches rather than the full catalogue.
+   */
+  const matchModels = (query: string): string[] => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return availableModels;
+    return availableModels.filter((id) => id.toLowerCase().includes(needle));
+  };
+
   const submit = (current: Step, value = valueFor(current)) => {
     if (current === "baseUrl") {
       const raw = value.trim() || protocol.defaultApiBase;
@@ -200,8 +233,18 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
     }
 
     if (current === "model") {
+      const typed = value.trim();
+      const matches = matchModels(typed);
+      // A partial query plus an arrow key picks the highlighted match; an
+      // exact id, or a name the provider did not list, is taken verbatim.
+      const highlighted =
+        typed && !availableModels.includes(typed) && matches.length > 0
+          ? matches[Math.min(modelIndex, matches.length - 1)]
+          : typed;
       const selected =
-        value.trim() || getDefaultModel(protocol.id, valueFor("baseUrl"));
+        highlighted ||
+        typed ||
+        getDefaultModel(protocol.id, valueFor("baseUrl"));
       if (!selected) {
         setError(t("setup.modelRequired"));
         return;
@@ -227,8 +270,54 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const isEnter = (key: Key): boolean =>
     key.name === "enter" || (key.ctrl && key.name === "j");
 
+  const handleProtocolKey = (key: Key): boolean => {
+    if (key.insertable && /^[1-9]$/.test(key.sequence)) {
+      const index = Number.parseInt(key.sequence, 10) - 1;
+      if (index < PROTOCOLS.length) {
+        chooseProtocol(index);
+      }
+      return true;
+    }
+    if (key.name === "up") {
+      const current = protocolIndexRef.current;
+      chooseProtocol(
+        current === null ? PROTOCOLS.length - 1 : Math.max(0, current - 1),
+      );
+      return true;
+    }
+    if (key.name === "down") {
+      const current = protocolIndexRef.current;
+      chooseProtocol(
+        current === null ? 0 : Math.min(PROTOCOLS.length - 1, current + 1),
+      );
+      return true;
+    }
+    if (isEnter(key)) {
+      const chosen = protocolIndexRef.current ?? protocolIndex;
+      if (chosen === null) {
+        setError(t("setup.protocolRequired"));
+        return true;
+      }
+      const selected = PROTOCOLS[chosen];
+      setProtocol(selected);
+      // The URL is a fixed value for a vendor preset, so it starts filled
+      // in rather than as a grey hint the reader has to recognise.
+      // Pressing Enter accepts it; editing it still points the setup at a
+      // gateway.
+      setValueFor("baseUrl", selected.defaultApiBase);
+      setValueFor("model", "");
+      setError(undefined);
+      setStep("baseUrl");
+    }
+    return true;
+  };
+
   useKeypress(
     (key: Key): boolean => {
+      // While the write is in flight the setup is decided; a second Enter or
+      // an Escape here would race the save it is waiting on.
+      if (saving) return true;
+
       // Escape cancels from every step; it is never text.
       if (key.name === "escape") {
         cancel();
@@ -236,71 +325,40 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       }
 
       if (step === "protocol") {
-        if (key.insertable && /^[1-9]$/.test(key.sequence)) {
-          const index = Number.parseInt(key.sequence, 10) - 1;
-          if (index < PROTOCOLS.length) {
-            chooseProtocol(index);
-          }
-          return true;
-        }
-        if (key.name === "up") {
-          const current = protocolIndexRef.current;
-          chooseProtocol(
-            current === null ? PROTOCOLS.length - 1 : Math.max(0, current - 1),
-          );
-          return true;
-        }
-        if (key.name === "down") {
-          const current = protocolIndexRef.current;
-          chooseProtocol(
-            current === null ? 0 : Math.min(PROTOCOLS.length - 1, current + 1),
-          );
-          return true;
-        }
-        if (isEnter(key)) {
-          const chosen = protocolIndexRef.current ?? protocolIndex;
-          if (chosen === null) {
-            setError(t("setup.protocolRequired"));
-            return true;
-          }
-          const selected = PROTOCOLS[chosen];
-          setProtocol(selected);
-          // The URL is a fixed value for a vendor preset, so it starts filled
-          // in rather than as a grey hint the reader has to recognise.
-          // Pressing Enter accepts it; editing it still points the setup at a
-          // gateway.
-          setValueFor("baseUrl", selected.defaultApiBase);
-          setValueFor("model", "");
-          setError(undefined);
-          setStep("baseUrl");
-        }
-        return true;
+        return handleProtocolKey(key);
       }
 
-      if (step === "model" && availableModels.length > 0) {
+      const matches = step === "model" ? matchModels(valueFor("model")) : [];
+      if (step === "model" && matches.length > 0) {
         if (key.name === "up") {
           setModelIndex((index) =>
-            index <= 0 ? availableModels.length - 1 : index - 1,
+            index <= 0 ? matches.length - 1 : index - 1,
           );
           return true;
         }
         if (key.name === "down") {
-          setModelIndex((index) => (index + 1) % availableModels.length);
+          setModelIndex((index) => (index + 1) % matches.length);
           return true;
         }
-        if (isEnter(key) && !valueFor("model").trim()) {
-          submit("model", availableModels[modelIndex]);
+        if (
+          isEnter(key) &&
+          !valueFor("model").trim() &&
+          availableModels.length > 0
+        ) {
+          submit("model", matches[modelIndex % matches.length]);
           return true;
         }
       }
 
       if (key.ctrl && key.name === "u") {
         setValueFor(step, "");
+        if (step === "model") setModelIndex(0);
         return true;
       }
 
       if (key.name === "backspace" || key.name === "delete") {
         setValueFor(step, valueFor(step).slice(0, -1));
+        if (step === "model") setModelIndex(0);
         return true;
       }
 
@@ -319,6 +377,7 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
         !key.cmd
       ) {
         setValueFor(step, valueFor(step) + key.sequence);
+        if (step === "model") setModelIndex(0);
       }
       return true;
     },
@@ -352,6 +411,7 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   })();
 
   const currentValue = valueFor(step);
+  const matches = step === "model" ? matchModels(currentValue) : [];
   const shownValue =
     step === "apiKey" ? "*".repeat(currentValue.length) : currentValue;
   const placeholder =
@@ -422,18 +482,32 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
         <Box marginTop={1} flexDirection="column">
           <Text color="gray">
             {loadingModels
-              ? "正在获取模型…"
-              : `模型 (${availableModels.length})`}
+              ? t("setup.loadingModels")
+              : matches.length === availableModels.length
+                ? t("setup.modelsFound", { count: availableModels.length })
+                : t("setup.modelsMatched", {
+                    count: matches.length,
+                    total: availableModels.length,
+                  })}
           </Text>
-          {availableModels.slice(0, 8).map((id, index) => (
+          {matches.slice(0, 8).map((id, index) => (
             <Text key={id} color={index === modelIndex ? ACCENT : "gray"}>
               {index === modelIndex ? "❯ " : "  "}
               {id}
             </Text>
           ))}
-          {availableModels.length > 8 ? (
-            <Text color="gray">其余模型可直接输入名称。</Text>
+          {availableModels.length > 0 && matches.length === 0 ? (
+            <Text color={ACCENT}>{t("setup.noMatchingModels")}</Text>
           ) : null}
+          {matches.length > 8 ? (
+            <Text color="gray">{t("setup.modelsMore")}</Text>
+          ) : null}
+        </Box>
+      ) : null}
+
+      {saving ? (
+        <Box marginTop={1}>
+          <Text color="gray">{t("setup.saving")}</Text>
         </Box>
       ) : null}
 
@@ -462,9 +536,13 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
 
       <Box marginTop={1}>
         <Text color="gray">
-          {step === "protocol"
-            ? t("setup.protocolInstructions")
-            : t("setup.confirm")}
+          {saving
+            ? t("setup.saving")
+            : step === "protocol"
+              ? t("setup.protocolInstructions")
+              : step === "model"
+                ? t("setup.modelInstructions")
+                : t("setup.confirm")}
         </Text>
       </Box>
     </Box>

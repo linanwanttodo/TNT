@@ -8,6 +8,7 @@ import React from "react";
 import { env } from "../config/env.js";
 import { getApiClient } from "../config/index.js";
 import { loadConfiguration } from "../config/loader.js";
+import { defaultConfigPath } from "../config/modelSelection.js";
 import {
   CONFIG_PATH,
   buildConfigYaml,
@@ -133,7 +134,14 @@ export async function initializeWithOnboarding(configPath: string | undefined) {
     }
   }
 
-  if (!firstTime) return;
+  // The completion flag only says a wizard ran once. An update can arrive with
+  // a config that has lost its models, and a user can empty it by hand; either
+  // starts the chat with nothing to answer, so the setup runs again whenever
+  // the file no longer declares a chat model.
+  if (!firstTime) {
+    const configFile = configPath ?? defaultConfigPath();
+    if (await checkHasAcceptableModel(configFile)) return;
+  }
 
   const wasOnboarded = await runOnboardingFlow(configPath);
   if (wasOnboarded) {

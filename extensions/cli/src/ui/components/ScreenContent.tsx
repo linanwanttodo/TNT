@@ -32,6 +32,8 @@ export interface ScreenContentProps {
   ) => void;
   handleQuizAnswer: (requestId: string, answer: string) => void;
   handleUserMessage: (message: string, imageMap?: Map<string, Buffer>) => void;
+  /** Appends a system line to the transcript, for a screen's own outcome. */
+  showSystemMessage?: (message: string) => void;
   isWaitingForResponse: boolean;
   isCompacting: boolean;
   inputMode: boolean;
