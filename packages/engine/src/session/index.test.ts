@@ -372,6 +372,40 @@ describe("SessionManager", () => {
       unsubscribe();
     });
 
+    it("retries a transient write failure before succeeding", () => {
+      getCurrentSession().history = [
+        { message: { role: "user", content: "Hello" }, contextItems: [] },
+      ];
+      mockSessionStore.sync.mockImplementationOnce(() => {
+        throw Object.assign(new Error("EBUSY: resource busy or locked"), {
+          code: "EBUSY",
+        });
+      });
+
+      expect(saveSession()).toEqual({ ok: true, skipped: null });
+      expect(mockSessionStore.sync).toHaveBeenCalledTimes(2);
+      expect(getLastSessionSaveFailure()).toBeNull();
+    });
+
+    it("reports how many attempts a persistent transient failure took", () => {
+      getCurrentSession().history = [
+        { message: { role: "user", content: "Hello" }, contextItems: [] },
+      ];
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        mockSessionStore.sync.mockImplementationOnce(() => {
+          throw Object.assign(new Error("EAGAIN: try again"), {
+            code: "EAGAIN",
+          });
+        });
+      }
+
+      const result = saveSession();
+
+      expect(result).toMatchObject({ ok: false, attempts: 3 });
+      expect(mockSessionStore.sync).toHaveBeenCalledTimes(3);
+      expect(getLastSessionSaveFailure()?.code).toBe("EAGAIN");
+    });
+
     it("records a permission failure and keeps the session id out of it", () => {
       getCurrentSession().history = [
         { message: { role: "user", content: "Hello" }, contextItems: [] },

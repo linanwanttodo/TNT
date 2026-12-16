@@ -548,32 +548,60 @@ function hasSessionContent(session: Session): boolean {
  * failure is also recorded for the surfaces that subscribe to it (the TUI
  * footer) or check it at exit (headless).
  */
+const RETRYABLE_SAVE_CODES = new Set([
+  "EBUSY",
+  "EAGAIN",
+  "ETXTBSY",
+  "EINTR",
+  // Interrupted writes and a file locked for a moment are the same transient
+  // problem; a full disk, a read-only home or a denied path never resolve by
+  // writing again, and retrying them only delays the warning.
+]);
+
+const SAVE_ATTEMPTS = 3;
+
+function isRetryableSaveError(error: Error): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return typeof code === "string" && RETRYABLE_SAVE_CODES.has(code);
+}
+
 export function saveSession(): SaveSessionResult {
-  try {
-    const manager = SessionManager.getInstance();
-    if (!manager.hasSession()) {
-      return { ok: true, skipped: "no-session" };
-    }
+  let lastError: Error | undefined;
+  let attempts = 0;
+  for (let attempt = 1; attempt <= SAVE_ATTEMPTS; attempt += 1) {
+    attempts = attempt;
+    try {
+      const manager = SessionManager.getInstance();
+      if (!manager.hasSession()) {
+        return { ok: true, skipped: "no-session" };
+      }
 
-    const session = manager.getCurrentSession();
-    if (!hasSessionContent(session)) {
-      return { ok: true, skipped: "empty" };
-    }
+      const session = manager.getCurrentSession();
+      if (!hasSessionContent(session)) {
+        return { ok: true, skipped: "empty" };
+      }
 
-    const sessionToSave = getSessionPersistenceSnapshot(session);
-    // The live session owns its transcript while this process is writing it;
-    // a detached save (import, subagent) only checks the lease in the store.
-    acquireActiveLease(session.sessionId);
-    historyAdapter.save(sessionToSave);
-    clearLastSessionSaveFailure();
-    return { ok: true, skipped: null };
-  } catch (error) {
-    const normalized =
-      error instanceof Error ? error : new Error(String(error));
-    logger.error("Error saving session:", error);
-    recordSessionSaveFailure(normalized);
-    return { ok: false, error: normalized };
+      const sessionToSave = getSessionPersistenceSnapshot(session);
+      // The live session owns its transcript while this process is writing it;
+      // a detached save (import, subagent) only checks the lease in the store.
+      acquireActiveLease(session.sessionId);
+      historyAdapter.save(sessionToSave);
+      clearLastSessionSaveFailure();
+      return { ok: true, skipped: null };
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      if (!isRetryableSaveError(lastError) || attempt === SAVE_ATTEMPTS) break;
+      logger.warn("Retrying a session save after a transient write error", {
+        attempt,
+        code: (lastError as NodeJS.ErrnoException).code,
+      });
+    }
   }
+
+  const normalized = lastError ?? new Error("Session save failed");
+  logger.error("Error saving session:", normalized);
+  recordSessionSaveFailure(normalized);
+  return { ok: false, error: normalized, attempts };
 }
 
 export {

@@ -15,6 +15,7 @@ import {
   getSessionDir,
   getSessionLeasePath,
   getSessionRoot,
+  getSessionSnapshotPath,
   getSessionsTrashDir,
   getTranscriptPath,
 } from "./paths.js";
@@ -23,6 +24,8 @@ import { Transcript } from "./transcript.js";
 
 let previousGlobalDir: string | undefined;
 let previousCliTest: string | undefined;
+let previousSnapshotEvery: string | undefined;
+let previousMaxBytes: string | undefined;
 let testRoot: string;
 
 function user(text: string): ChatHistoryItem {
@@ -73,6 +76,10 @@ function contents(session: Session): string[] {
 beforeEach(() => {
   previousGlobalDir = process.env.TNT_GLOBAL_DIR;
   previousCliTest = process.env.TNT_TEST;
+  previousSnapshotEvery = process.env.TNT_SESSION_SNAPSHOT_EVERY;
+  previousMaxBytes = process.env.TNT_SESSION_MAX_BYTES;
+  delete process.env.TNT_SESSION_SNAPSHOT_EVERY;
+  delete process.env.TNT_SESSION_MAX_BYTES;
   testRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-session-store-"));
   // The override stays set: clearAll() removes the whole sessions root, and
   // unsetting the override here once aimed it at the operator's real
@@ -90,6 +97,11 @@ afterEach(() => {
   else process.env.TNT_GLOBAL_DIR = previousGlobalDir;
   if (previousCliTest === undefined) delete process.env.TNT_TEST;
   else process.env.TNT_TEST = previousCliTest;
+  if (previousSnapshotEvery === undefined)
+    delete process.env.TNT_SESSION_SNAPSHOT_EVERY;
+  else process.env.TNT_SESSION_SNAPSHOT_EVERY = previousSnapshotEvery;
+  if (previousMaxBytes === undefined) delete process.env.TNT_SESSION_MAX_BYTES;
+  else process.env.TNT_SESSION_MAX_BYTES = previousMaxBytes;
 });
 
 describe("SessionStore", () => {
@@ -458,5 +470,136 @@ describe("SessionStore", () => {
     expect(sessionStore.getMeta(session.sessionId)?.updatedAt).toBe(
       JSON.parse(before).updatedAt,
     );
+  });
+
+  it("projects a long log into snapshot.json and loads the tail", () => {
+    process.env.TNT_SESSION_SNAPSHOT_EVERY = "2";
+    const first = user("one");
+    const session = makeSession([first]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+
+    sessionStore.sync({ ...session, history: [first, assistant("two")] });
+    expect(fs.existsSync(getSessionSnapshotPath(session.sessionId))).toBe(
+      false,
+    );
+
+    sessionStore.sync({
+      ...session,
+      history: [first, assistant("two"), user("three")],
+    });
+    const snapshotPath = getSessionSnapshotPath(session.sessionId);
+    expect(fs.existsSync(snapshotPath)).toBe(true);
+    const snapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf-8"));
+    expect(snapshot.version).toBe(1);
+    expect(snapshot.history).toHaveLength(3);
+    expect(snapshot.transcriptBytes).toBe(
+      fs.statSync(getTranscriptPath(session.sessionId)).size,
+    );
+
+    // Written after the projection, so loading must merge the tail into it.
+    sessionStore.sync({
+      ...session,
+      history: [first, assistant("two"), user("three"), assistant("four")],
+    });
+    expect(contents(sessionStore.load(session.sessionId)!.session)).toEqual([
+      "one",
+      "two",
+      "three",
+      "four",
+    ]);
+
+    // A damaged projection costs a full replay, never the session.
+    fs.writeFileSync(snapshotPath, "{not json");
+    expect(contents(sessionStore.load(session.sessionId)!.session)).toEqual([
+      "one",
+      "two",
+      "three",
+      "four",
+    ]);
+  });
+
+  it("rewinds to the common ancestor instead of snapshotting a divergence", () => {
+    const first = user("one");
+    const second = assistant("two");
+    const session = makeSession([first, second]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+
+    const edited = assistant("two edited");
+    const added = user("three");
+    sessionStore.sync({ ...session, history: [first, edited, added] });
+
+    const raw = fs.readFileSync(getTranscriptPath(session.sessionId), "utf-8");
+    expect(raw).toContain('"type":"rewind"');
+    expect(raw).not.toContain('"type":"snapshot"');
+    expect(contents(sessionStore.load(session.sessionId)!.session)).toEqual([
+      "one",
+      "two edited",
+      "three",
+    ]);
+  });
+
+  it("compacts a transcript over the size cap and drops superseded bodies", () => {
+    process.env.TNT_SESSION_MAX_BYTES = "4096";
+    const session = makeSession([user("one")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+
+    const transcript = getTranscriptPath(session.sessionId);
+    const padding = Array.from({ length: 80 }, (_, index) =>
+      JSON.stringify({
+        type: "noise",
+        index,
+        pad: "x".repeat(200),
+      }),
+    ).join("\n");
+    fs.appendFileSync(transcript, `${padding}\n`);
+    const before = fs.statSync(transcript).size;
+    expect(before).toBeGreaterThan(4096);
+
+    sessionStore.sync({
+      ...session,
+      history: [user("one"), assistant("two")],
+    });
+
+    expect(fs.statSync(transcript).size).toBeLessThan(before);
+    expect(fs.existsSync(getSessionSnapshotPath(session.sessionId))).toBe(
+      false,
+    );
+    expect(contents(sessionStore.load(session.sessionId)!.session)).toEqual([
+      "one",
+      "two",
+    ]);
+  });
+
+  it("refuses a session whose visible history is over the size cap", () => {
+    process.env.TNT_SESSION_MAX_BYTES = "200";
+    const session = makeSession([user("x".repeat(500))]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+
+    expect(() =>
+      sessionStore.sync({
+        ...session,
+        history: [user("x".repeat(500)), assistant("y".repeat(500))],
+      }),
+    ).toThrow(expect.objectContaining({ code: "TOO_LARGE" }));
+  });
+
+  it("loads a 100k-message session within the documented bound", () => {
+    const history: ChatHistoryItem[] = [];
+    for (let index = 0; index < 100_000; index += 1) {
+      history.push(
+        index % 2 === 0
+          ? user(`question ${index}`)
+          : assistant(`answer ${index}`),
+      );
+    }
+    const session = makeSession(history);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+
+    const started = Date.now();
+    const loaded = sessionStore.load(session.sessionId)!;
+    const elapsed = Date.now() - started;
+
+    expect(loaded.session.history).toHaveLength(100_000);
+    expect(elapsed).toBeLessThan(15_000);
   });
 });

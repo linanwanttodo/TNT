@@ -13,7 +13,7 @@ export interface SessionSaveFailure {
 
 export type SaveSessionResult =
   | { ok: true; skipped: "no-session" | "empty" | null }
-  | { ok: false; error: Error };
+  | { ok: false; error: Error; attempts: number };
 
 let lastFailure: SessionSaveFailure | null = null;
 const listeners = new Set<() => void>();

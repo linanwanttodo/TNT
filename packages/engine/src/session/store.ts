@@ -30,6 +30,7 @@ import {
   getSessionLeasePath,
   getSessionMetaPath,
   getSessionRoot,
+  getSessionSnapshotPath,
   getSessionsTrashDir,
   getTranscriptPath,
 } from "./paths.js";
@@ -40,6 +41,34 @@ import {
  * keeps the trash from growing without bound.
  */
 const TRASH_KEEP_COUNT = 50;
+
+/**
+ * A session that grows past this is compacted: the transcript is rewritten as
+ * one snapshot of the visible history, dropping record bodies that compaction
+ * and rewind had already replaced. Without a cap a transcript only ever grows;
+ * a long-running session can reach hundreds of megabytes of superseded tool
+ * output that no load will ever read again.
+ */
+const DEFAULT_MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024;
+
+/**
+ * How many appended records a session may accumulate before its projection is
+ * written to `snapshot.json`. Loading then reads the projection plus at most
+ * this many tail records instead of replaying the whole log.
+ */
+const DEFAULT_SNAPSHOT_EVERY_RECORDS = 500;
+
+function maxTranscriptBytes(): number {
+  const raw = Number(process.env.TNT_SESSION_MAX_BYTES);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_MAX_TRANSCRIPT_BYTES;
+}
+
+function snapshotEveryRecords(): number {
+  const raw = Number(process.env.TNT_SESSION_SNAPSHOT_EVERY);
+  return Number.isFinite(raw) && raw > 0
+    ? Math.floor(raw)
+    : DEFAULT_SNAPSHOT_EVERY_RECORDS;
+}
 
 /**
  * The persisted form of one session.
@@ -146,6 +175,22 @@ export type SessionRecord =
   | SessionRewindRecord
   | SessionSnapshotRecord;
 
+type SessionInfoFields = Omit<SessionInfoRecord, "type" | "timestamp">;
+
+/**
+ * The sidecar projection used to open a long session without replaying its
+ * whole transcript. `transcriptBytes` is the log length the projection already
+ * accounts for; a log shorter than that was rewritten and the file is stale.
+ */
+export interface SessionSnapshotFile {
+  version: 1;
+  timestamp: string;
+  transcriptBytes: number;
+  header: SessionHeaderRecord;
+  info: SessionInfoFields;
+  history: ChatHistoryItem[];
+}
+
 export interface LoadedSession {
   session: Session;
   meta: SessionMeta;
@@ -153,7 +198,7 @@ export interface LoadedSession {
 }
 
 export type SessionStoreErrorCode =
-  "INVALID_ID" | "CORRUPT" | "LEASED" | "NOT_FOUND";
+  "INVALID_ID" | "CORRUPT" | "LEASED" | "NOT_FOUND" | "TOO_LARGE";
 
 export class SessionStoreError extends Error {
   constructor(
@@ -207,6 +252,7 @@ interface BoundSession {
   meta: SessionMeta;
   origin: "v2" | "legacy";
   compactionIds: Set<string>;
+  recordsSinceSnapshot: number;
 }
 
 export interface SessionStoreListOptions {
@@ -354,21 +400,51 @@ function isHeader(value: unknown): value is SessionHeaderRecord {
   );
 }
 
-// eslint-disable-next-line max-statements
-function projectRecords(records: SessionRecord[]): {
+function applyInfo(scalars: SessionScalars, record: SessionInfoFields): void {
+  if (record.title !== undefined) scalars.title = record.title;
+  if (record.mode !== undefined) scalars.mode = record.mode;
+  if (record.chatModelTitle !== undefined)
+    scalars.chatModelTitle = record.chatModelTitle;
+  if (record.usage !== undefined) scalars.usage = record.usage;
+  if (record.goal !== undefined) scalars.goal = record.goal ?? undefined;
+  if (record.outputStyle !== undefined)
+    scalars.outputStyle = record.outputStyle;
+  if (record.promptProfile !== undefined)
+    scalars.promptProfile = record.promptProfile;
+  if (record.activeTeam !== undefined) scalars.activeTeam = record.activeTeam;
+  if (record.teamModelOverrides !== undefined)
+    scalars.teamModelOverrides = record.teamModelOverrides;
+  if (record.teamRuns !== undefined) scalars.teamRuns = record.teamRuns;
+  if (record.pendingSubagentMessages !== undefined) {
+    scalars.pendingSubagentMessages =
+      record.pendingSubagentMessages ?? undefined;
+  }
+  if (record.goalState !== undefined) {
+    scalars.goalState = record.goalState ?? undefined;
+  }
+}
+
+function projectRecords(
+  records: SessionRecord[],
+  base?: SessionSnapshotFile,
+): {
   header: SessionHeaderRecord;
   history: ChatHistoryItem[];
   scalars: SessionScalars;
   compactionIds: Set<string>;
   lastTimestamp: string;
 } {
-  let header: SessionHeaderRecord | undefined;
-  let history: ChatHistoryItem[] = [];
+  let header: SessionHeaderRecord | undefined = base?.header;
+  let history: ChatHistoryItem[] = base ? [...base.history] : [];
   let byId = new Map<string, number>();
   const compactionIds = new Set<string>();
   const timestamps = new Map<string, string>();
   let scalars: SessionScalars = { title: DEFAULT_SESSION_TITLE };
-  let lastTimestamp = nowIso();
+  if (base) {
+    applyInfo(scalars, base.info);
+    scalars.title = base.info.title ?? base.header.title;
+  }
+  let lastTimestamp = base?.timestamp ?? nowIso();
 
   const rebuildIndex = () => {
     byId = new Map();
@@ -376,6 +452,7 @@ function projectRecords(records: SessionRecord[]): {
       byId.set(ensureMessageId(item), index);
     });
   };
+  rebuildIndex();
 
   for (const record of records) {
     if (record.type === "session") {
@@ -449,28 +526,7 @@ function projectRecords(records: SessionRecord[]): {
     }
 
     if (record.type === "session-info") {
-      if (record.title !== undefined) scalars.title = record.title;
-      if (record.mode !== undefined) scalars.mode = record.mode;
-      if (record.chatModelTitle !== undefined)
-        scalars.chatModelTitle = record.chatModelTitle;
-      if (record.usage !== undefined) scalars.usage = record.usage;
-      if (record.goal !== undefined) scalars.goal = record.goal ?? undefined;
-      if (record.outputStyle !== undefined)
-        scalars.outputStyle = record.outputStyle;
-      if (record.promptProfile !== undefined)
-        scalars.promptProfile = record.promptProfile;
-      if (record.activeTeam !== undefined)
-        scalars.activeTeam = record.activeTeam;
-      if (record.teamModelOverrides !== undefined)
-        scalars.teamModelOverrides = record.teamModelOverrides;
-      if (record.teamRuns !== undefined) scalars.teamRuns = record.teamRuns;
-      if (record.pendingSubagentMessages !== undefined) {
-        scalars.pendingSubagentMessages =
-          record.pendingSubagentMessages ?? undefined;
-      }
-      if (record.goalState !== undefined) {
-        scalars.goalState = record.goalState ?? undefined;
-      }
+      applyInfo(scalars, record);
     }
   }
 
@@ -586,12 +642,38 @@ function buildHistoryRecords(
       messageId: nextIds.length > 0 ? nextIds[nextIds.length - 1] : null,
     });
   } else {
-    stampMissingTimestamps(next, timestamp);
+    // The histories diverge: rewind to the last message both share and append
+    // the new branch. This used to write a whole-history snapshot, which
+    // duplicated every message on each divergence; a rewind plus the new tail
+    // reconstructs the same history in a fraction of the bytes.
+    for (let index = 0; index < common; index += 1) {
+      if (!isDeepStrictEqual(prev[index], next[index])) {
+        const itemTimestamp = messageTimestampOf(next[index]) ?? timestamp;
+        setMessageTimestamp(next[index], itemTimestamp);
+        records.push({
+          type: "message-patch",
+          messageId: nextIds[index],
+          timestamp: itemTimestamp,
+          item: next[index],
+        });
+      }
+    }
     records.push({
-      type: "snapshot",
+      type: "rewind",
       timestamp,
-      history: next,
+      messageId: common > 0 ? nextIds[common - 1] : null,
     });
+    for (let index = common; index < next.length; index += 1) {
+      const itemTimestamp = messageTimestampOf(next[index]) ?? timestamp;
+      setMessageTimestamp(next[index], itemTimestamp);
+      records.push({
+        type: "message",
+        messageId: nextIds[index],
+        parentId: index > 0 ? nextIds[index - 1] : null,
+        timestamp: itemTimestamp,
+        item: next[index],
+      });
+    }
   }
   return records;
 }
@@ -678,6 +760,7 @@ export class SessionStore {
       meta,
       origin: "v2",
       compactionIds: new Set(),
+      recordsSinceSnapshot: 0,
     });
   }
 
@@ -777,6 +860,7 @@ export class SessionStore {
       meta,
       origin: "legacy",
       compactionIds: new Set(),
+      recordsSinceSnapshot: 0,
     });
     return { session, meta, origin: "legacy" };
   }
@@ -855,6 +939,38 @@ export class SessionStore {
       return;
     }
 
+    const transcriptPath = getTranscriptPath(session.sessionId);
+    let recordsSinceSnapshot = previous.recordsSinceSnapshot + records.length;
+    let sizeBytes = fs.statSync(transcriptPath).size;
+
+    if (sizeBytes > maxTranscriptBytes()) {
+      this.compactTranscript(session, scalars, timestamp);
+      recordsSinceSnapshot = 0;
+      sizeBytes = fs.statSync(transcriptPath).size;
+      // Compaction drops only bodies the current history no longer shows. If
+      // the visible history alone is over the cap, the save succeeded but the
+      // session stays oversized; the caller is told instead of the log growing
+      // without bound.
+      if (sizeBytes > maxTranscriptBytes()) {
+        throw new SessionStoreError(
+          "TOO_LARGE",
+          `Session ${session.sessionId} is ${sizeBytes} bytes, over the ${maxTranscriptBytes()}-byte limit`,
+        );
+      }
+    } else if (recordsSinceSnapshot >= snapshotEveryRecords()) {
+      try {
+        this.writeSnapshot(session, scalars, timestamp);
+        recordsSinceSnapshot = 0;
+      } catch (error) {
+        // The log is the source of truth; a failed projection only costs a
+        // slower next load and is retried by the next save.
+        logger.warn("Could not write the session snapshot", {
+          sessionId: session.sessionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
     const meta = this.buildMeta(session, previous.meta.source, previous.meta);
     this.writeMeta(session.sessionId, meta);
     this.bound.set(session.sessionId, {
@@ -863,7 +979,122 @@ export class SessionStore {
       meta,
       origin: "v2",
       compactionIds: previous.compactionIds,
+      recordsSinceSnapshot,
     });
+  }
+
+  private writeSnapshot(
+    session: Session,
+    scalars: SessionScalars,
+    timestamp: string,
+  ): void {
+    const transcriptPath = getTranscriptPath(session.sessionId);
+    const snapshot: SessionSnapshotFile = {
+      version: 1,
+      timestamp,
+      transcriptBytes: fs.statSync(transcriptPath).size,
+      header: this.headerFromDisk(session, scalars),
+      info: {
+        ...this.infoFields(session.sessionId, scalars),
+      },
+      history: session.history,
+    };
+    writeFileAtomically(
+      getSessionSnapshotPath(session.sessionId),
+      JSON.stringify(snapshot),
+    );
+  }
+
+  private infoFields(
+    sessionId: string,
+    scalars: SessionScalars,
+  ): SessionInfoFields {
+    const previousMeta = this.readMeta(sessionId);
+    return {
+      title: scalars.title || previousMeta?.title,
+      mode: scalars.mode,
+      chatModelTitle: scalars.chatModelTitle,
+      usage: scalars.usage,
+      goal: scalars.goal ?? null,
+      outputStyle: scalars.outputStyle,
+      promptProfile: scalars.promptProfile,
+      activeTeam: scalars.activeTeam,
+      teamModelOverrides: scalars.teamModelOverrides,
+      teamRuns: scalars.teamRuns,
+      pendingSubagentMessages: scalars.pendingSubagentMessages ?? null,
+      goalState: scalars.goalState ?? null,
+    };
+  }
+
+  private headerFromDisk(
+    session: Session,
+    scalars: SessionScalars,
+  ): SessionHeaderRecord {
+    try {
+      const fd = fs.openSync(getTranscriptPath(session.sessionId), "r");
+      try {
+        const buffer = Buffer.alloc(64 * 1024);
+        const read = fs.readSync(fd, buffer, 0, buffer.length, 0);
+        const firstLine = buffer
+          .subarray(0, read)
+          .toString("utf8")
+          .split(/\r?\n/, 1)[0]
+          ?.trim();
+        if (firstLine) {
+          const header = readJsonLine(firstLine);
+          if (isHeader(header)) return header;
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch {
+      // Rebuild from the live session when the header cannot be read.
+    }
+    return {
+      type: "session",
+      version: 2,
+      sessionId: session.sessionId,
+      createdAt: nowIso(),
+      cwd: session.workspaceDirectory,
+      workspaceIdentity: workspaceIdentityOf(session),
+      title: scalars.title,
+      source: "cli",
+      parentSessionId: session.parentSessionId,
+      subagentType: session.subagentType,
+      delegationDepth: session.delegationDepth,
+    };
+  }
+
+  /**
+   * Rewrite the transcript as one snapshot of the visible history. Bodies that
+   * compaction, rewind or an edit already replaced are dropped; the projection
+   * on disk reconstructs the same session, in one line instead of thousands.
+   */
+  private compactTranscript(
+    session: Session,
+    scalars: SessionScalars,
+    timestamp: string,
+  ): void {
+    const transcriptPath = getTranscriptPath(session.sessionId);
+    const header = this.headerFromDisk(session, scalars);
+    const records: SessionRecord[] = [
+      header,
+      { type: "snapshot", timestamp, history: session.history },
+      {
+        type: "session-info",
+        timestamp,
+        ...this.infoFields(session.sessionId, scalars),
+      },
+    ];
+    writeFileAtomically(
+      transcriptPath,
+      records.map((record) => JSON.stringify(record)).join("\n") + "\n",
+    );
+    try {
+      fs.rmSync(getSessionSnapshotPath(session.sessionId), { force: true });
+    } catch {
+      // A stale projection is ignored on load once the log is shorter.
+    }
   }
 
   list(options: SessionStoreListOptions = {}): SessionMeta[] {
@@ -1164,14 +1395,64 @@ export class SessionStore {
     }
   }
 
+  /**
+   * The projection is only valid while the transcript still contains the
+   * prefix it was made from. A log shortened by compaction, or one from an
+   * older build, falls back to a full replay of the log.
+   */
+  private readSnapshotFile(
+    sessionId: string,
+    transcriptSize: number,
+  ): SessionSnapshotFile | null {
+    const snapshotPath = getSessionSnapshotPath(sessionId);
+    if (!fs.existsSync(snapshotPath)) return null;
+    try {
+      const parsed = JSON.parse(
+        fs.readFileSync(snapshotPath, "utf8"),
+      ) as SessionSnapshotFile;
+      if (
+        parsed?.version !== 1 ||
+        !Array.isArray(parsed.history) ||
+        !isHeader(parsed.header) ||
+        parsed.header.sessionId !== sessionId ||
+        !Number.isFinite(parsed.transcriptBytes) ||
+        parsed.transcriptBytes < 0 ||
+        parsed.transcriptBytes > transcriptSize
+      ) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  private readTranscriptTail(transcriptPath: string, offset: number): string {
+    const fd = fs.openSync(transcriptPath, "r");
+    try {
+      const size = fs.fstatSync(fd).size;
+      if (offset >= size) return "";
+      const length = size - offset;
+      const buffer = Buffer.alloc(length);
+      fs.readSync(fd, buffer, 0, length, offset);
+      return buffer.toString("utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+
   private loadTranscript(
     sessionId: string,
     transcriptPath: string,
   ): LoadedSession {
-    const raw = fs.readFileSync(transcriptPath, "utf8");
+    const transcriptSize = fs.statSync(transcriptPath).size;
+    const snapshot = this.readSnapshotFile(sessionId, transcriptSize);
+    const raw = snapshot
+      ? this.readTranscriptTail(transcriptPath, snapshot.transcriptBytes)
+      : fs.readFileSync(transcriptPath, "utf8");
     const lines = raw.split(/\r?\n/);
     const records: SessionRecord[] = [];
-    let header: SessionHeaderRecord | undefined;
+    let header: SessionHeaderRecord | undefined = snapshot?.header;
 
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index]?.trim();
@@ -1189,6 +1470,8 @@ export class SessionStore {
           records.push(parsed);
           continue;
         }
+        // The snapshot's header already covers the log prefix it replaces.
+        if (snapshot && index === 0 && isHeader(parsed)) continue;
         records.push(parsed as SessionRecord);
       } catch (error) {
         if (error instanceof SessionStoreError) throw error;
@@ -1210,7 +1493,7 @@ export class SessionStore {
       );
     }
 
-    const projected = projectRecords(records);
+    const projected = projectRecords(records, snapshot ?? undefined);
     const stat = fs.statSync(transcriptPath);
     const metaFromDisk = this.readMeta(sessionId);
     const meta = this.buildMeta(
@@ -1253,6 +1536,7 @@ export class SessionStore {
       meta,
       origin: "v2",
       compactionIds: projected.compactionIds,
+      recordsSinceSnapshot: 0,
     });
 
     const session: Session = {
@@ -1350,6 +1634,7 @@ export class SessionStore {
       meta,
       origin: "v2",
       compactionIds,
+      recordsSinceSnapshot: 0,
     });
   }
 
@@ -1389,7 +1674,7 @@ export class SessionStore {
     const file = getTranscriptPath(sessionId);
     const body =
       records.map((record) => JSON.stringify(record)).join("\n") + "\n";
-    fs.writeFileSync(file, body, { mode: 0o600 });
+    writeFileAtomically(file, body);
     chmodFile(file);
   }
 

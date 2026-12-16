@@ -95,6 +95,15 @@ export function getSessionMetaPath(sessionId: string): string {
   return resolveWithin(getSessionRoot(sessionId), "meta.json");
 }
 
+/**
+ * The periodic projection of a session's history. Loading uses it plus the
+ * transcript tail after `transcriptBytes`, so a long session never replays its
+ * whole log just to open.
+ */
+export function getSessionSnapshotPath(sessionId: string): string {
+  return resolveWithin(getSessionRoot(sessionId), "snapshot.json");
+}
+
 export function getSessionLeasePath(sessionId: string): string {
   return resolveWithin(getSessionRoot(sessionId), "lock");
 }

@@ -270,7 +270,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 6: the web-UI native adapters are deleted with the frontend; what is
   // left are the config-adjacent refusals that were always here.
   services: 6,
-  session: 6,
+  // 7: the store refuses a session whose visible history outgrew the size cap
+  // instead of writing it without bound; the message is read by the operator.
+  session: 7,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
   subagent: 1,
