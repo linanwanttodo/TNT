@@ -319,8 +319,9 @@ function narrowReadOnlyAllow(
  * Returns the permission for the first matching policy.
  */
 export function checkToolPermission(
-  toolCall: ToolCallRequest,
+  toolCall: ToolCallRequest & { tool?: Tool },
   permissions: ToolPermissions,
+  tools?: Tool[],
 ): PermissionCheckResult {
   const policies = permissions.policies;
 
@@ -387,7 +388,13 @@ export function checkToolPermission(
   }
 
   // Check if tool has dynamic policy evaluation
-  const tool = ALL_BUILT_IN_TOOLS.find((t) => t.name === toolCall.name);
+  // An MCP or plugin tool is not in ALL_BUILT_IN_TOOLS, so its own policy
+  // evaluation was silently skipped and only the name rule applied. The call
+  // carries the tool that will execute; the registry is the fallback.
+  const tool =
+    toolCall.tool ??
+    tools?.find((candidate) => candidate.name === toolCall.name) ??
+    ALL_BUILT_IN_TOOLS.find((t) => t.name === toolCall.name);
   if (tool?.evaluateToolCallPolicy) {
     // Convert CLI permission to core policy
     const basePolicy = permissionPolicyToToolPolicy(basePermission);

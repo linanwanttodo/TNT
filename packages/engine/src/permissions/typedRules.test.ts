@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { Tool } from "../tools/types.js";
+
 import { checkToolPermission } from "./permissionChecker.js";
 import { parseToolPattern } from "./permissionsYamlLoader.js";
 import type { ToolCallRequest, ToolPermissions } from "./types.js";
@@ -74,6 +76,20 @@ describe("typed permission rules", () => {
         arguments: { file_path: "docs/readme.md" },
       }),
     ).toBe("ask");
+  });
+
+  it("runs the dynamic policy of a tool outside the built-in list", () => {
+    const mcpTool = {
+      name: "mcp__github__delete_repo",
+      evaluateToolCallPolicy: () => "disabled",
+    } as unknown as Tool;
+
+    const result = checkToolPermission(
+      { name: mcpTool.name, arguments: {}, tool: mcpTool },
+      { policies: [parseToolPattern("*", "allow")] },
+    );
+
+    expect(result.permission).toBe("exclude");
   });
 
   it("applies a domain rule to Fetch and WebSearch", () => {
