@@ -19,6 +19,7 @@ import {
   readWorkspaceTextFileIfExists,
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 export function generateDiff(
   oldContent: string,
@@ -160,6 +161,7 @@ To change part of an existing file, prefer Edit: it sends the difference, leaves
       }
 
       // Write new content
+      snapshotBeforeWrite(args.filepath);
       const written = await writeWorkspaceTextFile(args.filepath, args.content);
       markFileAsSeen(written.realPath);
       scheduleFileRefresh(written.realPath);

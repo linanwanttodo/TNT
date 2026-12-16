@@ -27,6 +27,7 @@ import {
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
 import { generateDiff } from "./writeFile.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 export function validateAndResolveFilePath(args: any): {
   originalPath: string;
@@ -188,6 +189,7 @@ WARNINGS:
             }
           : {}),
       });
+      snapshotBeforeWrite(args.resolvedPath);
       const written = await writeWorkspaceTextFile(
         args.resolvedPath,
         nextContent,

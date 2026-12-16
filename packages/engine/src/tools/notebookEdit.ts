@@ -10,6 +10,7 @@ import {
   readWorkspaceTextFile,
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 type CellType = "code" | "markdown";
 type EditMode = "replace" | "insert" | "delete";
@@ -250,6 +251,7 @@ export const notebookEditTool: Tool = {
       }
     }
 
+    snapshotBeforeWrite(args.filepath);
     const written = await writeWorkspaceTextFile(
       args.filepath,
       `${JSON.stringify(notebook, null, 2)}\n`,

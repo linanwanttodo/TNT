@@ -13,6 +13,7 @@ import {
 import { resolveWithin } from "../utils/pathGuard.js";
 
 import { Tool } from "./types.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 /**
  * A deletion this CLI performs is recoverable: the path is moved into the
@@ -120,6 +121,7 @@ function moveToTrash(absolute: string, destination: string): void {
       recursive: true,
       preserveTimestamps: true,
     });
+    snapshotBeforeWrite(absolute);
     fs.rmSync(absolute, { recursive: true, force: true });
   }
 }

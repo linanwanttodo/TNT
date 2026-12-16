@@ -28,6 +28,8 @@ import {
   takeSessionLeaseConflict,
   updateSessionHistory,
 } from "../../session/index.js";
+import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
+import { getCurrentSessionId } from "../../session/index.js";
 import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
 import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
 import { clearSeriesSectionBaselines } from "../../stream/systemPromptSeries.js";
@@ -1151,6 +1153,19 @@ export function useChat({
 
     // Clear attached files
     setAttachedFiles([]);
+
+    // Put the working tree back where the conversation is about to be: every
+    // file whose first edit came after the edited message is restored from its
+    // checkpoint. A file the turn created is removed again.
+    try {
+      restoreFilesAfterMessage(
+        getCurrentSessionId(),
+        messageIndex,
+        chatHistory,
+      );
+    } catch (error) {
+      logger.warn("Could not restore file checkpoints for rewind", { error });
+    }
 
     // Update the session with the rewound history
     updateSessionHistory(rewindedHistory);
