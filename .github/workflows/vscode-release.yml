@@ -116,7 +116,11 @@ jobs:
         env:
           SKIP_INSTALLS: "true"
           TNT_VSCODE_TARGET: ${{ matrix.platform }}
-        run: npm run package
+        # vsce treats `--out ./build` as the output file when the directory does
+        # not exist, and build/ is not committed.
+        run: |
+          mkdir -p build
+          npm run package
 
       - name: Upload the asset to the release
         shell: bash
