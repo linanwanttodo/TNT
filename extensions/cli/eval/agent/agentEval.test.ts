@@ -1,5 +1,11 @@
 import { afterAll, describe, expect, it } from "vitest";
 
+import {
+  COVERED_CATEGORIES,
+  EVAL_CATEGORIES,
+  tasksByCategory,
+  uncoveredCategories,
+} from "./catalog.js";
 import { formatReport, runAgentTask } from "./harness.js";
 import { TASKS } from "./tasks.js";
 import type { TaskOutcome } from "./types.js";
@@ -20,6 +26,18 @@ describe("agent eval baseline", () => {
     const ids = TASKS.map((task) => task.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("keeps a task for every covered category", () => {
+    const grouped = tasksByCategory();
+    for (const category of COVERED_CATEGORIES) {
+      expect(grouped[category].length, category).toBeGreaterThan(0);
+    }
+    expect(uncoveredCategories()).toEqual(
+      EVAL_CATEGORIES.filter(
+        (category) => !COVERED_CATEGORIES.includes(category),
+      ),
+    );
   });
 
   for (const task of TASKS) {

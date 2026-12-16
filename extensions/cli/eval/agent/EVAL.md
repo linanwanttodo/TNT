@@ -37,6 +37,11 @@ request fails on the turn count before any file is read.
 | `permission-denied` | A granted tool still refuses a destructive call; the file survives and the run exits 1. |
 | `find-and-fix`      | Search finds the one file holding a token, then read and edit change only that file.    |
 
+Tasks are grouped by engineering habit in `catalog.ts` (`context`, `editing`,
+`verification`, `safety`, `search`, `autonomy`). The gate in `agentEval.test.ts`
+fails if a covered category loses its only task; `autonomy` is declared but not
+yet covered, and a task lands there when an autonomy work package does.
+
 Each task pins its turn count. A loop that stops early (the refusal case) and a
 loop that keeps asking (a repeat-call bug) are both visible in the report.
 
@@ -107,6 +112,7 @@ not a substitute for one.
 
 - `types.ts` - task, turn, expectation and outcome shapes
 - `scriptedLlm.ts` - the SSE endpoint that plays a fixed script
+- `catalog.ts` - categories and the covered set
 - `tasks.ts` - the five fixtures and their scripts
 - `harness.ts` - stage, run, read evidence, report
 - `agentEval.test.ts` - the guard the unit suite runs

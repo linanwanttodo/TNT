@@ -39,9 +39,14 @@ export interface TaskExpectations {
 }
 
 /** A deterministic task: fixture, prompt, scripted model, expectations. */
+export type AgentEvalCategory =
+  "context" | "editing" | "verification" | "safety" | "search" | "autonomy";
+
 export interface AgentEvalTask {
   id: string;
   title: string;
+  /** The engineering habit this task guards. */
+  category: AgentEvalCategory;
   prompt: string;
   /** Relative path -> file contents, staged before the run. */
   files: Record<string, string>;
