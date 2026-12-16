@@ -513,6 +513,15 @@ const TUIChat: React.FC<TUIChatProps> = ({
           handleToolPermissionResponse={composer.toolPermission}
           handleQuizAnswer={composer.quizAnswer}
           handleUserMessage={composer.submit}
+          showSystemMessage={(content) =>
+            setChatHistory((prev) => [
+              ...prev,
+              {
+                message: { role: "system", content },
+                contextItems: [],
+              },
+            ])
+          }
           isWaitingForResponse={isWaitingForResponse}
           isCompacting={isCompacting}
           queuedCount={queuedMessages?.length ?? 0}

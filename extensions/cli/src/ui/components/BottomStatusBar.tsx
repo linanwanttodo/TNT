@@ -212,14 +212,22 @@ function buildLeftParts(input: {
 function buildRightParts(input: {
   modelName: string;
   shownModelName: string;
+  noModel: boolean;
   thinkingText: string;
   showThinking: boolean;
   onOpenJobs?: () => void;
 }): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
+  // An empty slot read as "the tool is still starting". The row says what is
+  // missing and the command that fixes it, so a fresh or updated install has
+  // a visible next step instead of a blank corner.
   if (input.modelName) {
     parts.push(
-      <Text key="model" color="white" wrap="truncate-end">
+      <Text
+        key="model"
+        color={input.noModel ? "yellow" : "white"}
+        wrap="truncate-end"
+      >
         {input.shownModelName}
       </Text>,
     );
@@ -295,10 +303,13 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
     prefixState,
   });
 
+  // The empty slot is filled with the command that fixes it, and the row
+  // measures that text so the hint cannot push the cost out of view.
+  const displayModelName = modelName || t("status.noModel");
   const shownModelName =
-    compact && modelName.length > 22
-      ? `${modelName.slice(0, 21)}...`
-      : modelName;
+    compact && displayModelName.length > 22
+      ? `${displayModelName.slice(0, 21)}...`
+      : displayModelName;
 
   const thinkingText =
     modelName && thinkingDepth && !compact
@@ -315,14 +326,15 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       branch,
       prefixState,
       usageLine: undefined,
-      modelName,
+      modelName: displayModelName,
       shownModelName,
       thinkingText,
     }) <= columns;
 
   const rightParts = buildRightParts({
-    modelName,
+    modelName: displayModelName,
     shownModelName,
+    noModel: !modelName,
     thinkingText,
     showThinking,
     onOpenJobs,

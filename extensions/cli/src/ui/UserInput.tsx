@@ -428,7 +428,11 @@ const ComposerFooter: React.FC<{
         <Box flexDirection="row">
           {modelName ? (
             <Text color={theme.text.primary}>{modelName}</Text>
-          ) : null}
+          ) : (
+            // With nothing configured this slot used to be empty, which read
+            // as a loading state. Name the gap and the command that fills it.
+            <Text color="yellow">{t("status.noModel")}</Text>
+          )}
           {modelName && thinkingDepth ? (
             <Text color={theme.border.focus}>
               {" "}

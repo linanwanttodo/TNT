@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const questionMock = vi.fn();
 
@@ -11,6 +15,7 @@ import { fixtureKey } from "../../test-utils/fixtureCredentials.js";
 import {
   PROTOCOLS,
   buildConfigYaml,
+  checkHasAcceptableModel,
   fetchModelIds,
   mapProtocolToProvider,
   type ProviderSetup,
@@ -161,6 +166,16 @@ describe("provider setup config generation", () => {
         }),
       ).toEqual(["m-1"]);
       expect(requested[1]).toBe("http://127.0.0.1:3425/v1/models");
+
+      // The wizard's presets end in a slash; the listing must not become
+      // /v1//models because of it.
+      expect(
+        await fetchModelIds({
+          apiBase: "http://127.0.0.1:3425/v1/",
+          apiKey: "probe",
+        }),
+      ).toEqual(["m-1"]);
+      expect(requested[2]).toBe("http://127.0.0.1:3425/v1/models");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -288,5 +303,46 @@ describe("interactive provider setup flow", () => {
   test("rejects an out-of-range protocol number", async () => {
     questionMock.mockResolvedValueOnce("99");
     await expect(runProviderSetup()).rejects.toThrow();
+  });
+});
+
+describe("whether a config file has a usable chat model", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-acceptable-model-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const write = (content: string) => {
+    const file = path.join(dir, "config.yaml");
+    fs.writeFileSync(file, content);
+    return file;
+  };
+
+  test("no file is no model", async () => {
+    expect(await checkHasAcceptableModel(path.join(dir, "missing.yaml"))).toBe(
+      false,
+    );
+  });
+
+  test("a commented example does not count", async () => {
+    const file = write("# provider: openai\nname: TNT\n");
+    expect(await checkHasAcceptableModel(file)).toBe(false);
+  });
+
+  test("an entry without a provider does not count", async () => {
+    const file = write("name: TNT\nmodels:\n  - name: gpt-4o\n");
+    expect(await checkHasAcceptableModel(file)).toBe(false);
+  });
+
+  test("a declared provider counts", async () => {
+    const file = write(
+      "name: TNT\nmodels:\n  - name: gpt-4o\n    provider: openai\n",
+    );
+    expect(await checkHasAcceptableModel(file)).toBe(true);
   });
 });

@@ -75,7 +75,7 @@ export function useModelSelector({
 
       onMessage({
         role: "system",
-        content: `Switched to model: ${modelInfo?.name}`,
+        content: t("models.switched", { model: modelInfo?.name ?? "" }),
         messageType: "system",
       });
 
@@ -91,7 +91,9 @@ export function useModelSelector({
     } catch (error: any) {
       onMessage({
         role: "system",
-        content: `Failed to switch model: ${error.message}`,
+        content: t("models.switchFailed", {
+          reason: error?.message ?? String(error),
+        }),
         messageType: "system",
       });
     }

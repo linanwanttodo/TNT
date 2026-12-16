@@ -338,3 +338,73 @@ describe("interactive provider onboarding writes a real config file", () => {
     expect(parsed.models[0].apiBase).toBe("https://api.deepseek.com/");
   });
 });
+
+describe("onboarding when an existing install has no model", () => {
+  let tempDir: string;
+  const originalGlobalDir = process.env.TNT_GLOBAL_DIR;
+  const originalBedrock = process.env.TNT_USE_BEDROCK;
+  let logSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-reonboard-"));
+    process.env.TNT_GLOBAL_DIR = tempDir;
+    process.env.TNT_USE_BEDROCK = "1";
+    logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.resetModules();
+  });
+
+  afterEach(async () => {
+    const { closeLogs } = await import("../utils/logger.js");
+    await closeLogs();
+    if (originalGlobalDir === undefined) {
+      delete process.env.TNT_GLOBAL_DIR;
+    } else {
+      process.env.TNT_GLOBAL_DIR = originalGlobalDir;
+    }
+    if (originalBedrock === undefined) {
+      delete process.env.TNT_USE_BEDROCK;
+    } else {
+      process.env.TNT_USE_BEDROCK = originalBedrock;
+    }
+    vi.restoreAllMocks();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  function wroteBedrockMessage() {
+    return logSpy.mock.calls.some((call) =>
+      String(call[0]).includes("TNT_USE_BEDROCK"),
+    );
+  }
+
+  test("runs the setup again when the config declares no model", async () => {
+    fs.writeFileSync(
+      path.join(tempDir, ".onboarding_complete"),
+      "2026-01-01T00:00:00.000Z",
+    );
+    fs.writeFileSync(
+      path.join(tempDir, "config.yaml"),
+      "name: TNT\n# provider: openai\nmodels: []\n",
+    );
+
+    const { initializeWithOnboarding } = await import("./onboarding.js");
+    await initializeWithOnboarding(undefined);
+
+    expect(wroteBedrockMessage()).toBe(true);
+  });
+
+  test("leaves a config with a model alone", async () => {
+    fs.writeFileSync(
+      path.join(tempDir, ".onboarding_complete"),
+      "2026-01-01T00:00:00.000Z",
+    );
+    fs.writeFileSync(
+      path.join(tempDir, "config.yaml"),
+      "name: TNT\nmodels:\n  - name: gpt-4o\n    provider: openai\n",
+    );
+
+    const { initializeWithOnboarding } = await import("./onboarding.js");
+    await initializeWithOnboarding(undefined);
+
+    expect(wroteBedrockMessage()).toBe(false);
+  });
+});

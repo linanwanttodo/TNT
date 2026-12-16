@@ -1,5 +1,6 @@
 import React from "react";
 
+import { t } from "../../i18n/index.js";
 import { applyProviderSetup } from "../../services/modelCatalog.js";
 import { ProviderSetupScreen } from "../../startup/ProviderSetupScreen.js";
 import { logger } from "../../utils/logger.js";
@@ -84,15 +85,25 @@ export const SCREENS: readonly ScreenDefinition[] = [
     render: (props) => (
       <ProviderSetupScreen
         standalone={false}
-        onComplete={(setup) => {
-          void applyProviderSetup(setup)
-            .catch((error: unknown) => {
-              logger.error(
-                "Adding the model from the setup screen failed",
-                error,
-              );
-            })
-            .finally(() => props.closeCurrentScreen());
+        onComplete={async (setup) => {
+          try {
+            const applied = await applyProviderSetup(setup);
+            props.closeCurrentScreen();
+            props.showSystemMessage?.(
+              t("models.added", {
+                models: applied.models.join(", "),
+                selected: applied.selected ?? "",
+              }),
+            );
+          } catch (error) {
+            // The screen keeps the box open and prints this; the log keeps
+            // the stack for anyone debugging the write.
+            logger.error(
+              "Adding the model from the setup screen failed",
+              error,
+            );
+            throw error;
+          }
         }}
         onCancel={props.closeCurrentScreen}
       />

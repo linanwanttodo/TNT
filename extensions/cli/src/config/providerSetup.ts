@@ -13,6 +13,7 @@ import * as path from "path";
 import chalk from "chalk";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
+import YAML from "yaml";
 
 import { t } from "../i18n/index.js";
 import { question } from "../utils/prompt.js";
@@ -593,6 +594,12 @@ export function configExists(): boolean {
   return fs.existsSync(CONFIG_PATH);
 }
 
+/**
+ * Whether the file declares at least one model a chat can run on. The check
+ * parses the document rather than scanning the text: a commented-out example
+ * or a `provider:` under some other key is not a usable model, and treating
+ * one as such leaves the first screen without anything to talk to.
+ */
 export async function checkHasAcceptableModel(
   configPath: string,
 ): Promise<boolean> {
@@ -600,8 +607,21 @@ export async function checkHasAcceptableModel(
     if (!fs.existsSync(configPath)) {
       return false;
     }
-    const content = fs.readFileSync(configPath, "utf8");
-    return /provider:\s*\S+/.test(content);
+    const parsed: unknown = YAML.parse(fs.readFileSync(configPath, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return false;
+    }
+    const models = (parsed as Record<string, unknown>).models;
+    return (
+      Array.isArray(models) &&
+      models.some((entry) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+          return false;
+        }
+        const provider = (entry as Record<string, unknown>).provider;
+        return typeof provider === "string" && provider.trim() !== "";
+      })
+    );
   } catch {
     return false;
   }

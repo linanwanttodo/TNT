@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import {
   decodePackageIdentifier,
   mergeUnrolledAssistants,
@@ -6,6 +9,7 @@ import {
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import * as configLoader from "../config/loader.js";
+import { defaultConfigPath } from "../config/modelSelection.js";
 
 import { ConfigService } from "./ConfigService.js";
 import { serviceContainer } from "./ServiceContainer.js";
@@ -268,6 +272,62 @@ describe("ConfigService", () => {
           agentFileState: mockAgentFileState,
         }),
       ).rejects.toThrow("No configuration path available for reload");
+    });
+
+    test("records the default file the loader read", async () => {
+      vi.mocked(configLoader.loadConfiguration).mockResolvedValue({
+        config: mockConfig as any,
+        source: { type: "local-config-yaml" } as any,
+      });
+
+      const state = await service.doInitialize({
+        configPath: undefined,
+        apiClient: mockApiClient as any,
+        agentFileState: mockAgentFileState,
+      });
+
+      // The startup that reads ~/.tnt/config.yaml used to leave configPath
+      // undefined, so every reload - a model added from the TUI, for one -
+      // threw and left the process on its startup model list.
+      expect(state.configPath).toBe(defaultConfigPath());
+
+      const reloaded = await service.reload({
+        apiClient: mockApiClient as any,
+        agentFileState: mockAgentFileState,
+      });
+      expect(reloaded.configPath).toBe(defaultConfigPath());
+    });
+
+    test("reloads the default file when the setup wrote it after startup", async () => {
+      vi.mocked(configLoader.loadConfiguration).mockResolvedValue({
+        config: mockConfig as any,
+        source: { type: "no-config" } as any,
+      });
+      await service.doInitialize({
+        configPath: undefined,
+        apiClient: mockApiClient as any,
+        agentFileState: mockAgentFileState,
+      });
+
+      const file = defaultConfigPath();
+      const existed = fs.existsSync(file);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "name: TNT\nmodels: []\n");
+      try {
+        vi.mocked(configLoader.loadConfiguration).mockResolvedValue({
+          config: mockConfig as any,
+          source: { type: "local-config-yaml" } as any,
+        });
+
+        const state = await service.reload({
+          apiClient: mockApiClient as any,
+          agentFileState: mockAgentFileState,
+        });
+
+        expect(state.configPath).toBe(file);
+      } finally {
+        if (!existed) fs.rmSync(file, { force: true });
+      }
     });
   });
 

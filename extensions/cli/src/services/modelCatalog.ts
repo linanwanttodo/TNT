@@ -20,7 +20,11 @@ import {
 } from "../config/providerSetup.js";
 import { t } from "../i18n/index.js";
 
-import { addDeclaredModel } from "./modelConfigStore.js";
+import {
+  addDeclaredModel,
+  readDeclaredModels,
+  updateDeclaredModel,
+} from "./modelConfigStore.js";
 import type { ConfigServiceState, ModelServiceState } from "./types.js";
 
 import { SERVICE_NAMES, serviceContainer } from "./index.js";
@@ -105,28 +109,57 @@ export function providerSetupModelIds(setup: ProviderSetup): string[] {
  * Write every model a setup names into config.yaml and move the chat onto the
  * first of them. The store validates, writes and reloads the model service, so
  * the entries are selectable the moment this resolves.
+ *
+ * Adding a model that is already declared updates its entry instead of
+ * failing: the wizard is also how a key, URL or provider is corrected, and
+ * re-running it must not close on a duplicate-name error nobody can see.
  */
-export async function applyProviderSetup(setup: ProviderSetup): Promise<void> {
+export async function applyProviderSetup(
+  setup: ProviderSetup,
+): Promise<{ models: string[]; selected: string | null }> {
   const apiBase = normalizeApiBase(setup.protocol, setup.apiBase);
   const provider = mapProtocolToProvider(setup.protocol, apiBase);
-  const ids = providerSetupModelIds(setup);
+  const ids = Array.from(new Set(providerSetupModelIds(setup)));
   const useResponsesApi = responsesApiFlagFor(setup.protocol, apiBase);
+  const declared = new Map(
+    readDeclaredModels().map((entry) => [entry.name, entry]),
+  );
+
+  const fields = {
+    provider,
+    ...(apiBase ? { apiBase } : {}),
+    ...(setup.apiKey ? { apiKey: setup.apiKey } : {}),
+    ...(typeof useResponsesApi === "boolean" ? { useResponsesApi } : {}),
+  };
 
   for (const id of ids) {
-    await addDeclaredModel({
-      name: id,
-      model: id,
-      provider,
-      ...(apiBase ? { apiBase } : {}),
-      ...(setup.apiKey ? { apiKey: setup.apiKey } : {}),
-      roles: ["chat"],
-      contextLength: DEFAULT_CONTEXT_LENGTH,
-      ...(typeof useResponsesApi === "boolean" ? { useResponsesApi } : {}),
-    });
+    const existing = declared.get(id);
+    if (existing) {
+      // Correcting a URL or key must not demote a model that was also set up
+      // for another role, and must not overwrite a hand-tuned context length.
+      await updateDeclaredModel(id, {
+        ...fields,
+        model: id,
+        roles: Array.from(new Set([...(existing.roles ?? []), "chat"])),
+      });
+    } else {
+      await addDeclaredModel({
+        ...fields,
+        name: id,
+        model: id,
+        roles: ["chat"],
+        contextLength: DEFAULT_CONTEXT_LENGTH,
+      });
+    }
   }
 
-  const index = listChatModels().findIndex((entry) => ids.includes(entry.name));
-  if (index >= 0) {
-    await switchChatModel(index);
+  const options = listChatModels();
+  const target = options.find((entry) => ids.includes(entry.name));
+  if (!target) {
+    throw new Error(
+      t("models.reloadFailed", { models: ids.join(", ") || "(none)" }),
+    );
   }
+  const chosen = await switchChatModel(target.index);
+  return { models: ids, selected: chosen.name };
 }
