@@ -316,7 +316,7 @@ void (async () => {
   const NODE_MODULES_TO_COPY = [
     "@lancedb",
     "@vscode/ripgrep",
-    "@vscode/ripgrep-linux-x64",
+    `@vscode/ripgrep-${target}`,
     "workerpool",
   ];
 
@@ -416,7 +416,7 @@ void (async () => {
     // node_modules (it's a bit confusing why this is necessary)
     // @vscode/ripgrep 1.18 ships the binary in a platform package
     // (@vscode/ripgrep-<platform>-<arch>/bin/rg), not in the wrapper package.
-    `node_modules/@vscode/ripgrep-linux-x64/bin/rg${exe}`,
+    `node_modules/@vscode/ripgrep-${target}/bin/rg${exe}`,
 
     // out directory (where the extension.js lives)
     // "out/extension.js", This is generated afterward by vsce
@@ -428,7 +428,7 @@ void (async () => {
     "out/build/Release/node_sqlite3.node",
 
     // out/node_modules (to be accessed by extension.js)
-    `out/node_modules/@vscode/ripgrep-linux-x64/bin/rg${exe}`,
+    `out/node_modules/@vscode/ripgrep-${target}/bin/rg${exe}`,
     `out/node_modules/@lancedb/vectordb-${target}${isWinTarget ? "-msvc" : ""}${isLinuxTarget ? "-gnu" : ""}/index.node`,
   ]);
 
