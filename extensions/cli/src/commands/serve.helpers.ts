@@ -5,7 +5,6 @@ import type { Express, NextFunction, Request, Response } from "express";
 
 import { describeChangedFiles } from "../agent/changedFiles.js";
 import { takeExplorationNote } from "../agent/explorationNote.js";
-import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
 import {
   fireSessionEnd,
   fireSessionStart,
@@ -18,16 +17,14 @@ import type { TurnBudgetLimits } from "../loop/turnBudget.js";
 import { subscribeAgentEvents } from "../protocol/eventBus.js";
 import { services } from "../services/index.js";
 import { runAgentTurn } from "../session/controller.js";
-import { updateSessionTitle } from "../session/index.js";
+import { requestHistory } from "../session/prepareTurn.js";
+import { titleSessionIfUntitled } from "../session/title.js";
 import { StreamCallbacks } from "../stream/streamChatResponse.types.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
 import { formatError } from "../utils/formatError.js";
 import { getGitDiffSnapshot } from "../utils/git.js";
 import { logger } from "../utils/logger.js";
-import {
-  composeServedPrompt,
-  splitServedPrompt,
-} from "../utils/promptNotes.js";
+import { composeServedPrompt } from "../utils/promptNotes.js";
 import { requestToken, tokenEquals } from "../utils/requestToken.js";
 
 /**
@@ -227,13 +224,9 @@ export async function streamServeResponse(
   const callbacks = buildServedStreamCallbacks(state);
 
   // The session history keeps the system prompt at its head for the /state
-  // snapshot, but the request header re-injects the same prompt (the same
-  // constructSystemMessage inputs), so a leading system item would be sent
-  // twice. The stream gets the history without it.
-  const history =
-    state.session.history[0]?.message?.role === "system"
-      ? state.session.history.slice(1)
-      : state.session.history;
+  // snapshot; the request header re-injects that same text. One shared helper
+  // decides what the stream sees so no surface can double it.
+  const history = requestHistory(state.session.history);
 
   try {
     const response = await runAgentTurn({
@@ -274,63 +267,19 @@ export async function titleServeSessionIfUntitled(
   model: any,
 ): Promise<string | undefined> {
   try {
-    if (session.title !== DEFAULT_SESSION_TITLE) {
-      return undefined;
-    }
     if (!response || !response.trim()) {
       return undefined;
     }
-    let generated: string | undefined;
-    try {
-      const { ChatDescriber } = await import("core/util/chatDescriber.js");
-      generated = await ChatDescriber.describeWithBaseLlmApi(
-        llmApi,
-        model,
-        response,
-      );
-    } catch (error) {
-      logger.debug("Serve session title generation failed:", error as Error);
-    }
-    if (!generated || !generated.trim()) {
-      const firstPrompt = firstUserText(session.history);
-      if (firstPrompt) {
-        generated = firstPrompt;
-      }
-    }
-    if (generated) {
-      updateSessionTitle(generated);
-    }
-    return generated;
+    return await titleSessionIfUntitled({
+      session,
+      assistantResponse: response,
+      llmApi,
+      model,
+    });
   } catch (error) {
     logger.debug("Serve session title generation failed:", error as Error);
     return undefined;
   }
-}
-
-/** The session's first prompt as a one-line title candidate. */
-function firstUserText(history: Session["history"]): string | undefined {
-  for (const item of history) {
-    if (item.message.role !== "user") continue;
-    const content = item.message.content;
-    const text =
-      typeof content === "string"
-        ? content
-        : Array.isArray(content)
-          ? content
-              .map((part) =>
-                typeof part === "string"
-                  ? part
-                  : ((part as { text?: string }).text ?? ""),
-              )
-              .join(" ")
-          : "";
-    const served = splitServedPrompt(text).userText.trim();
-    if (served) {
-      const oneLine = served.replace(/\s+/g, " ");
-      return oneLine.length > 60 ? `${oneLine.slice(0, 57)}...` : oneLine;
-    }
-  }
-  return undefined;
 }
 
 export interface ServerState {

@@ -32,6 +32,7 @@ import {
   startAgentTurn,
   type AgentTurnController,
 } from "@tnt/engine/session/controller.js";
+import { requestHistory } from "@tnt/engine/session/prepareTurn.js";
 import { applyPatchTool } from "@tnt/engine/tools/applyPatch.js";
 import { deleteFileTool } from "@tnt/engine/tools/deleteFile.js";
 import { editTool } from "@tnt/engine/tools/edit.js";
@@ -468,7 +469,7 @@ export function startVsCodeEngineTurn(
     runWithEngineServices(services, () =>
       startAgentTurn({
         sessionId: options.session.sessionId,
-        chatHistory: chatHistory.getHistoryForLLM(),
+        chatHistory: requestHistory(chatHistory.getHistoryForLLM()),
         model: modelConfig,
         llmApi,
         runOverrides: { isHeadless: false, mode: options.mode },

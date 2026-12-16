@@ -1,5 +1,5 @@
 {
-  "total": 126,
+  "total": 124,
   "files": {
     "eval/agent/harness.ts": 3,
     "eval/agent/scriptedLlm.ts": 2,
@@ -24,7 +24,7 @@
     "src/ui/components/ToolPreview.tsx": 1,
     "src/ui/context/NavigationContext.tsx": 4,
     "src/ui/hooks/useChat.compaction.ts": 4,
-    "src/ui/hooks/useChat.helpers.ts": 6,
+    "src/ui/hooks/useChat.helpers.ts": 4,
     "src/ui/hooks/useChat.imageProcessing.ts": 1,
     "src/ui/hooks/useChat.remote.helpers.ts": 3,
     "src/ui/hooks/useChat.stream.helpers.ts": 11,

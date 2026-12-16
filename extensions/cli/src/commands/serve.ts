@@ -1,10 +1,7 @@
 import chalk from "chalk";
-import type { ChatHistoryItem } from "core/index.js";
 import express, { Request, Response } from "express";
 
 import { expandMentions } from "../agent/atMentions.js";
-import { isPromptProfile } from "../agent/promptProfiles.js";
-import { constructSystemMessage } from "../agent/systemMessage.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
 import { loadSettings } from "../config/settings.js";
 import { t } from "../i18n/index.js";
@@ -22,12 +19,8 @@ import {
   ConfigServiceState,
   ModelServiceState,
 } from "../services/types.js";
-import {
-  createSession,
-  getCompleteStateSnapshot,
-  getSessionPromptProfile,
-  loadOrCreateSessionById,
-} from "../session/index.js";
+import { getCompleteStateSnapshot } from "../session/index.js";
+import { prepareTurn } from "../session/prepareTurn.js";
 import { messageQueue } from "../stream/messageQueue.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import { reportFailureTool } from "../tools/reportFailure.js";
@@ -155,43 +148,23 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     console.log(chalk.dim(t("serve.configFileLine", { path: options.config })));
   }
 
-  // Initialize session with system message
-  // The stored profile is a string; an unknown one falls back to the default
-  // rather than failing the session at startup.
-  const storedProfile = getSessionPromptProfile();
-  const systemMessage = await constructSystemMessage(
-    permissionsState.currentMode,
-    options.rule,
-    undefined,
-    true,
-    storedProfile && isPromptProfile(storedProfile) ? storedProfile : undefined,
-  );
-
-  const initialHistory: ChatHistoryItem[] = [];
-  if (systemMessage) {
-    initialHistory.push({
-      message: { role: "system" as const, content: systemMessage },
-      contextItems: [],
-    });
-  }
-
+  // Open the served session through the shared turn preparation: the system
+  // message it seeds is the one the stream will build for the request, so the
+  // `/state` snapshot cannot drift from what the model receives.
   const trimmedId = options.id?.trim();
-  const session =
-    trimmedId && trimmedId.length > 0
-      ? loadOrCreateSessionById(trimmedId, initialHistory)
-      : createSession(initialHistory);
+  const prepared = await prepareTurn({
+    sessionId: trimmedId && trimmedId.length > 0 ? trimmedId : undefined,
+    seedSystemMessage: {
+      mode: permissionsState.currentMode,
+      rules: options.rule,
+      headless: true,
+    },
+    initializeChatHistory: true,
+  });
+  const session = prepared.session;
   // A server attached to an id that already carries a conversation is a resumed
   // session for the hooks, which is what SessionStart's source field is for.
-  const resumedSession =
-    Boolean(trimmedId) &&
-    session.history.some((item) => item.message.role !== "system");
-
-  // Align ChatHistoryService with server session and enable remote mode
-  try {
-    await services.chatHistory.initialize(session, false);
-  } catch {
-    // Fallback: continue even if service init fails; stream will still work with arrays
-  }
+  const resumedSession = Boolean(trimmedId) && prepared.resumed;
 
   // Initialize server state
   const state: ServerState = {

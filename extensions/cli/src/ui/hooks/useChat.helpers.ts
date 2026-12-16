@@ -5,7 +5,6 @@ import { getLastNPathParts } from "core/util/uri.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { expandMentions } from "../../agent/atMentions.js";
-import { DEFAULT_SESSION_TITLE } from "../../config/constants.js";
 import { loadSession, startNewSession } from "../../session/index.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
 import { logger } from "../../utils/logger.js";
@@ -402,42 +401,4 @@ export async function handleSpecialCommands({
   }
 
   return false;
-}
-
-/**
- * Generate a title for the session based on the first assistant response
- */
-export async function generateSessionTitle(
-  assistantResponse: string,
-  llmApi: any,
-  model: any,
-  currentSessionTitle?: string,
-): Promise<string | undefined> {
-  // Only generate title for untitled sessions
-  if (currentSessionTitle && currentSessionTitle !== DEFAULT_SESSION_TITLE) {
-    return undefined;
-  }
-
-  if (!assistantResponse || !llmApi || !model) {
-    return undefined;
-  }
-
-  try {
-    const { ChatDescriber } = await import("core/util/chatDescriber.js");
-    const generatedTitle = await ChatDescriber.describeWithBaseLlmApi(
-      llmApi,
-      model,
-      assistantResponse,
-    );
-
-    logger.debug("Generated session title", {
-      original: currentSessionTitle,
-      generated: generatedTitle,
-    });
-
-    return generatedTitle;
-  } catch (error) {
-    logger.error("Failed to generate session title:", error);
-    return undefined;
-  }
 }

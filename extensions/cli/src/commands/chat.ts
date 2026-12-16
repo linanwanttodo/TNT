@@ -2,7 +2,6 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import chalk from "chalk";
 import { ChatHistoryItem, Session } from "core";
-import { ChatDescriber } from "core/util/chatDescriber.js";
 
 import { expandMentions } from "../agent/atMentions.js";
 import { describeChangedFiles } from "../agent/changedFiles.js";
@@ -37,12 +36,14 @@ import {
   SERVICE_NAMES,
 } from "../services/types.js";
 import {
+  getCurrentSession,
   getLastSessionSaveFailure,
   getSessionUsage,
   loadSession,
   updateSessionHistory,
-  updateSessionTitle,
 } from "../session/index.js";
+import { requestHistory } from "../session/prepareTurn.js";
+import { titleSessionIfUntitled } from "../session/title.js";
 import { safeStderr, safeStdout } from "../startup/init.js";
 import type { StreamCallbacks } from "../stream/streamChatResponse.types.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
@@ -229,10 +230,11 @@ async function getStreamingResponse(
     },
   };
 
-  const history =
+  const history = requestHistory(
     compactionIndex !== null && compactionIndex !== undefined
       ? services.chatHistory.getHistoryForLLM(compactionIndex)
-      : services.chatHistory.getHistory();
+      : services.chatHistory.getHistory(),
+  );
 
   // The flag wins over the environment setting; neither present, the default binds.
   const deadlineSeconds =
@@ -407,17 +409,12 @@ async function handleTitleGeneration(
 ): Promise<void> {
   try {
     if (!assistantResponse) return;
-
-    const generatedTitle = await ChatDescriber.describeWithBaseLlmApi(
+    await titleSessionIfUntitled({
+      session: getCurrentSession(),
+      assistantResponse,
       llmApi,
       model,
-      assistantResponse,
-    );
-
-    if (generatedTitle) {
-      updateSessionTitle(generatedTitle);
-      logger.debug("Generated session title:", generatedTitle);
-    }
+    });
   } catch (error) {
     // Don't fail the response if title generation fails
     logger.debug("Session title generation failed:", error);
