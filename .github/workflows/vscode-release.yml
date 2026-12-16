@@ -73,10 +73,13 @@ jobs:
 
       # The engine's sqlite3 is the one that ships; the extension's own copy is
       # never used, and building it needs a toolchain the runner may lack.
+      # `npm install` rather than `npm ci`: the lockfile predates a transitive
+      # type-only dependency, and the packaged tree comes from the engine, so a
+      # fresh resolve is what the .vsix actually needs.
       - name: Install the extension's dependencies
         shell: bash
         working-directory: extensions/vscode
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
 
       - name: Install the webview's dependencies
         shell: bash
