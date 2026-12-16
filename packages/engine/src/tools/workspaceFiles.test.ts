@@ -4,6 +4,8 @@ import * as path from "path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { runInWorkspaceScope } from "../utils/workspaceScope.js";
+
 import {
   readWorkspaceTextFile,
   readWorkspaceTextFileIfExists,
@@ -27,6 +29,21 @@ afterEach(() => {
 });
 
 describe("workspace file service", () => {
+  it("refuses to write through a symlink that leaves the workspace", async () => {
+    const root = tempRoot();
+    const outside = tempRoot();
+    const secret = path.join(outside, "secret.txt");
+    fs.writeFileSync(secret, "original", "utf-8");
+    fs.symlinkSync(secret, path.join(root, "link.txt"));
+
+    await expect(
+      runInWorkspaceScope(root, () =>
+        writeWorkspaceTextFile("link.txt", "pwned"),
+      ),
+    ).rejects.toThrow(/outside the workspace/);
+    expect(fs.readFileSync(secret, "utf-8")).toBe("original");
+  });
+
   it("reads and writes through the installed client without touching disk", async () => {
     const root = tempRoot();
     const file = path.join(root, "virtual.ts");

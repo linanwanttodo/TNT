@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -11,7 +12,16 @@ type FileStamp = {
   size: number;
   mtimeMs: number;
   ino: number;
+  /**
+   * Content digest. Size, mtime and inode can all stay the same across an
+   * external write (a formatter that preserves length, a coarse filesystem
+   * clock, an editor that keeps the inode), so the digest is what makes the
+   * change observable. Omitted for files too large to hash on every check.
+   */
+  hash?: string;
 };
+
+const MAX_HASH_BYTES = 4 * 1024 * 1024;
 
 const MAX_SNAPSHOT_BYTES = 64 * 1024;
 const MAX_SNAPSHOTS = 24;
@@ -31,13 +41,32 @@ function sameStamp(
   b: FileStamp | undefined,
 ): boolean {
   if (!a || !b) return a === b;
-  return a.size === b.size && a.mtimeMs === b.mtimeMs && a.ino === b.ino;
+  return (
+    a.size === b.size &&
+    a.mtimeMs === b.mtimeMs &&
+    a.ino === b.ino &&
+    (a.hash === undefined || b.hash === undefined || a.hash === b.hash)
+  );
+}
+
+function hashOf(filePath: string, size: number): string | undefined {
+  if (size > MAX_HASH_BYTES) return undefined;
+  try {
+    return createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+  } catch {
+    return undefined;
+  }
 }
 
 function stampOf(filePath: string): FileStamp | undefined {
   try {
     const stat = fs.statSync(filePath);
-    return { size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino };
+    return {
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      ino: stat.ino,
+      hash: hashOf(filePath, stat.size),
+    };
   } catch {
     return undefined;
   }
@@ -139,10 +168,19 @@ export function changedSinceSeen(filePath: string): boolean {
   if (!seen) return false;
   const current = stampOf(key);
   if (!current) return true;
-  return (
+  if (
     current.size !== seen.size ||
     current.mtimeMs !== seen.mtimeMs ||
     current.ino !== seen.ino
+  ) {
+    return true;
+  }
+  // The stamp looks unchanged; the digest catches an external write that kept
+  // the length and the timestamp.
+  return (
+    current.hash !== undefined &&
+    seen.hash !== undefined &&
+    current.hash !== seen.hash
   );
 }
 
