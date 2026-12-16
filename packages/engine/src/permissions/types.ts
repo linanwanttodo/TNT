@@ -34,6 +34,14 @@ export interface ToolPermissionPolicy {
   /** Optional argument matching patterns. If not specified, applies to all calls to this tool */
   argumentMatches?: Record<string, any>;
   /**
+   * A typed rule (`command:`, `path:`, `domain:`) names a subject instead of a
+   * tool, so one rule can answer for every tool that takes that subject.
+   * `tool` is `"*"` for these rules.
+   */
+  subject?: "command" | "path" | "domain";
+  /** The glob the subject must match. */
+  subjectPattern?: string;
+  /**
    * Only commands that cannot write may run. Set by read-only modes for
    * terminal tools, where the arguments decide whether the call is safe.
    */

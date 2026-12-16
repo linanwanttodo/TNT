@@ -1,5 +1,8 @@
 import { EventEmitter } from "events";
 
+import { getCurrentSessionId } from "../session/index.js";
+
+import { recordPermissionDecision } from "./auditLog.js";
 import { ToolCallRequest } from "./types.js";
 
 export interface PermissionRequestResult {
@@ -43,11 +46,16 @@ export class ToolPermissionManager extends EventEmitter {
       // never given, so the expiry resolves the promise exactly once, racing
       // an approval or rejection through the same map entry.
       const expire = () => {
-        if (this.pendingRequests.delete(requestId)) {
-          resolve({ approved: false, timedOut: true });
-          return true;
-        }
-        return false;
+        const pending = this.pendingRequests.get(requestId);
+        if (!pending || !this.pendingRequests.delete(requestId)) return false;
+        recordPermissionDecision({
+          sessionId: getCurrentSessionId(),
+          toolName: pending.toolCall.name,
+          decision: "timed_out",
+          toolArgs: pending.toolCall.arguments,
+        });
+        resolve({ approved: false, timedOut: true });
+        return true;
       };
 
       if (timeoutMs > 0) {
@@ -89,6 +97,13 @@ export class ToolPermissionManager extends EventEmitter {
 
     clearTimeout(request.timer);
     this.pendingRequests.delete(requestId);
+    recordPermissionDecision({
+      sessionId: getCurrentSessionId(),
+      toolName: request.toolCall.name,
+      decision: "approved",
+      remember,
+      toolArgs: request.toolCall.arguments,
+    });
     request.resolve({ approved: true, remember });
 
     // Also emit for the new event-based system
@@ -109,6 +124,12 @@ export class ToolPermissionManager extends EventEmitter {
 
     clearTimeout(request.timer);
     this.pendingRequests.delete(requestId);
+    recordPermissionDecision({
+      sessionId: getCurrentSessionId(),
+      toolName: request.toolCall.name,
+      decision: "denied",
+      toolArgs: request.toolCall.arguments,
+    });
     request.resolve({ approved: false });
 
     // Also emit for the new event-based system

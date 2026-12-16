@@ -409,6 +409,27 @@ program
     },
   );
 
+// Permission audit subcommand
+program
+  .command("audit")
+  .description("Show the permission decision trail")
+  .option(
+    "--session [id]",
+    "Only this session (the current one when no id is given)",
+  )
+  .option("--json", "Output in JSON format")
+  .option("--limit <count>", "Show only the newest count entries")
+  .action(
+    async (options: {
+      session?: boolean | string;
+      json?: boolean;
+      limit?: string;
+    }) => {
+      const { auditCommand } = await import("./commands/audit.js");
+      await auditCommand(options);
+    },
+  );
+
 // Serve subcommand
 program
   .command("serve [prompt]", { hidden: true })

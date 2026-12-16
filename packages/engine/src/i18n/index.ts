@@ -33,6 +33,8 @@ const en = {
     "Error: {flags} cannot be combined with {mode} mode, which applies its own tool policy",
   "lsp.noInitializeResponse": "language server did not answer initialize",
   "permissions.invalidToolPattern": "Invalid tool pattern: {pattern}",
+  "audit.noEntries": "No permission decisions recorded.",
+  "audit.header": "Timestamp  Decision   Tool            Session  Call",
   "subagent.depthOverflow":
     "Delegation depth overflowed: parent was at {depth}.",
   "subagent.modelUnavailable": "Model or LLM API not available",
@@ -1093,6 +1095,8 @@ const zhCN: Record<TranslationKey, string> = {
     "错误：{flags} 不能与 {mode} 模式同时使用，该模式使用自己的工具策略",
   "lsp.noInitializeResponse": "语言服务器未响应 initialize",
   "permissions.invalidToolPattern": "无效的工具匹配模式：{pattern}",
+  "audit.noEntries": "没有记录任何权限决定。",
+  "audit.header": "时间  决定  工具  会话  调用",
   "subagent.depthOverflow": "委派层级溢出：父级深度为 {depth}。",
   "subagent.modelUnavailable": "模型或 LLM API 不可用",
   "stream.contextLengthExceededAfterCompactions":

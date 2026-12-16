@@ -120,6 +120,7 @@ tnt ls --json
 - `tnt ls`: List recent sessions with TUI selector to choose one to resume
 - `tnt checks [action] [pr-url]`: Run or inspect the checks for a pull request
 - `tnt review`: Run AI reviews on your changes (`--base`, `--format`, `--fix` and others)
+- `tnt audit`: Show the permission decision trail (`--session`, `--json`, `--limit`)
 - `tnt serve` (hidden): Start the HTTP server with /state, /events, /message, /permission, /pause, /diff and /exit endpoints. It binds loopback only by default; a non-loopback `--host` requires `--token`.
 
 ### Session Listing (`tnt ls`)

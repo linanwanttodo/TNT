@@ -91,6 +91,68 @@ function writtenPaths(toolArguments: any): string[] {
   return [];
 }
 
+function matchesGlob(value: string, pattern: string): boolean {
+  if (pattern === "*" || pattern === "**") return true;
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(
+    `^${escaped.replace(/\*/g, ".*").replace(/\?/g, ".")}$`,
+  );
+  return regex.test(value);
+}
+
+function subjectValues(
+  subject: "command" | "path" | "domain",
+  toolName: string,
+  args: Record<string, any>,
+): string[] {
+  if (subject === "command") {
+    return toolName === "Bash" && typeof args.command === "string"
+      ? [args.command]
+      : [];
+  }
+  if (subject === "path") {
+    const values = [
+      args.filepath,
+      args.file_path,
+      args.path,
+      args.dirpath,
+      ...writtenPaths(args),
+    ].filter(
+      (value): value is string => typeof value === "string" && value !== "",
+    );
+    return values;
+  }
+  if (toolName === "Fetch" && typeof args.url === "string") {
+    try {
+      return [new URL(args.url).hostname];
+    } catch {
+      return [];
+    }
+  }
+  if (toolName === "WebSearch") {
+    if (Array.isArray(args.domains)) {
+      return args.domains.filter(
+        (domain: unknown): domain is string => typeof domain === "string",
+      );
+    }
+    return [];
+  }
+  return [];
+}
+
+function matchesSubject(
+  toolName: string,
+  args: Record<string, any>,
+  policy: ToolPermissionPolicy,
+): boolean {
+  if (!policy.subject) return true;
+  const values = subjectValues(policy.subject, toolName, args);
+  if (values.length === 0) return false;
+  return values.some((value) =>
+    matchesGlob(value, policy.subjectPattern ?? "*"),
+  );
+}
+
 /**
  * Checks if a tool name matches a pattern.
  * Supports wildcards (*) for pattern matching.
@@ -271,7 +333,8 @@ export function checkToolPermission(
   for (const policy of policies) {
     if (
       matchesToolPattern(toolCall.name, policy.tool, toolCall.arguments) &&
-      matchesArguments(toolCall.arguments, policy.argumentMatches)
+      matchesArguments(toolCall.arguments, policy.argumentMatches) &&
+      matchesSubject(toolCall.name, toolCall.arguments ?? {}, policy)
     ) {
       basePermission = policy.permission;
       matchedPolicy = policy;
