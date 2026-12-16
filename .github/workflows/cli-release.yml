@@ -28,6 +28,21 @@ jobs:
           cache: npm
           cache-dependency-path: extensions/cli/package-lock.json
 
+      # Search and Glob register themselves only when `rg` is on PATH. The
+      # release runner is a bare ubuntu image, and without this the unit suite
+      # exercises a smaller tool catalog and the eval tasks fail.
+      - name: Provide ripgrep for the Search and Glob tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v rg >/dev/null 2>&1; then
+            rg --version | head -1
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ripgrep
+          rg --version | head -1
+
       - name: Install the CLI's dependencies
         shell: bash
         working-directory: extensions/cli
