@@ -11,6 +11,9 @@ const questionMock = vi.fn();
 vi.mock("../utils/prompt.js", () => ({
   question: (...args: unknown[]) => questionMock(...args),
 }));
+vi.mock("@tnt/engine/utils/prompt.js", () => ({
+  question: (...args: unknown[]) => questionMock(...args),
+}));
 
 describe("onboarding config flag handling", () => {
   let tempDir: string;

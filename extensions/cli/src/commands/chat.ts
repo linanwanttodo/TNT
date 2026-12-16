@@ -37,6 +37,7 @@ import {
   SERVICE_NAMES,
 } from "../services/types.js";
 import {
+  getLastSessionSaveFailure,
   getSessionUsage,
   loadSession,
   updateSessionHistory,
@@ -480,6 +481,7 @@ async function processMessage(options: ProcessMessageOptions): Promise<{
   finalText?: string;
   boundedNotice?: string;
   terminationReason?: TerminationReason;
+  saveFailed?: boolean;
 } | void> {
   const {
     userInput,
@@ -616,22 +618,23 @@ async function processMessage(options: ProcessMessageOptions): Promise<{
       await handleTitleGeneration(finalResponse, llmApi, model);
     }
 
-    // Process and output response in headless mode
-    processAndOutputResponse(
-      finalResponse,
-      isHeadless,
-      silent,
-      format,
-      boundedNotice,
-    );
-
-    // Save session after each successful response
+    // Save session after each successful response before printing, so a
+    // failed write can turn a JSON result into an error in the same run.
     updateSessionHistory(services.chatHistory.getHistory());
+    const saveFailure = getLastSessionSaveFailure();
+    const saveNotice = saveFailure
+      ? t("session.saveFailedStatus", { reason: saveFailure.message })
+      : undefined;
+    const notice = boundedNotice ?? saveNotice;
+
+    // Process and output response in headless mode
+    processAndOutputResponse(finalResponse, isHeadless, silent, format, notice);
 
     return {
       finalText: finalResponse,
-      boundedNotice,
+      boundedNotice: notice,
       terminationReason: streamed.terminationReason,
+      saveFailed: Boolean(saveFailure),
     };
   } catch (e: any) {
     const error = e instanceof Error ? e : new Error(String(e));
@@ -860,7 +863,17 @@ async function runHeadlessMode(
 
   // Exit after headless mode completes; a bounded run is a failed run, and the
   // status comes from the reason so every truncation is reported the same way.
-  await gracefulExit(exitCodeForTermination(terminationReason));
+  // A transcript that could not be written is also a failed run: the answer is
+  // still printed, but the caller has to know it was not saved.
+  const saveFailure = getLastSessionSaveFailure();
+  if (saveFailure) {
+    safeStderr(
+      `${t("session.saveFailedStatus", { reason: saveFailure.message })}\n`,
+    );
+  }
+  await gracefulExit(
+    saveFailure ? 1 : exitCodeForTermination(terminationReason),
+  );
 }
 
 export async function chat(prompt?: string, options: ChatOptions = {}) {

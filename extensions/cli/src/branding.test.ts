@@ -11,9 +11,22 @@ import { TELEMETRY_SERVICE_NAME } from "./telemetry/telemetryService.js";
  * remaining ones stay deliberate.
  */
 const ALLOWED: Record<string, string> = {
-  "src/services/GitAiIntegrationService.ts":
+  "packages/engine/src/services/GitAiIntegrationService.ts":
     "the checkpoint command is an external contract; the argument it receives is not ours to rename",
 };
+
+const cliPackageRoot = process.cwd();
+const repoRoot = path.resolve(cliPackageRoot, "..", "..");
+const enginePackageRoot = path.join(repoRoot, "packages", "engine");
+
+function allSourceEntries(): { file: string; relative: string }[] {
+  return [cliPackageRoot, enginePackageRoot].flatMap((root) =>
+    sourceFiles(path.join(root, "src")).map((file) => ({
+      file,
+      relative: path.relative(repoRoot, file).split(path.sep).join("/"),
+    })),
+  );
+}
 
 function sourceFiles(root: string): string[] {
   const found: string[] = [];
@@ -36,13 +49,8 @@ describe("product naming", () => {
   });
 
   it("has no unexpected continue-cli identifier left in the sources", () => {
-    const packageRoot = process.cwd();
     const offenders: string[] = [];
-    for (const file of sourceFiles(path.join(packageRoot, "src"))) {
-      const relative = path
-        .relative(packageRoot, file)
-        .split(path.sep)
-        .join("/");
+    for (const { file, relative } of allSourceEntries()) {
       if (ALLOWED[relative]) continue;
       if (fs.readFileSync(file, "utf-8").includes("continue-cli")) {
         offenders.push(relative);
@@ -53,11 +61,10 @@ describe("product naming", () => {
   });
 
   it("keeps the allowlist honest: every entry still needs it", () => {
-    const packageRoot = process.cwd();
     const stale = Object.keys(ALLOWED).filter(
       (relative) =>
         !fs
-          .readFileSync(path.join(packageRoot, relative), "utf-8")
+          .readFileSync(path.join(repoRoot, relative), "utf-8")
           .includes("continue-cli"),
     );
 
@@ -143,9 +150,8 @@ const ENVIRONMENT_INTERFACE = [
 
 describe("environment interface", () => {
   it("reads exactly the documented set of TNT_ and CONTINUE_ names", () => {
-    const packageRoot = process.cwd();
     const names = new Set<string>();
-    for (const file of sourceFiles(path.join(packageRoot, "src"))) {
+    for (const { file } of allSourceEntries()) {
       const content = fs.readFileSync(file, "utf-8");
       for (const match of content.matchAll(
         /(?:process\.env(?:\.|\[")|env\.)((?:TNT_|CONTINUE_|CLAUDE_CODE_)[A-Z_]+)/g,
@@ -158,17 +164,14 @@ describe("environment interface", () => {
   });
 
   it("carries no stale home directory or site reference", () => {
-    const packageRoot = process.cwd();
-    const offenders = sourceFiles(path.join(packageRoot, "src"))
-      .filter((file) => {
+    const offenders = allSourceEntries()
+      .filter(({ file }) => {
         const content = fs.readFileSync(file, "utf-8");
         return (
           content.includes("continue.dev") || content.includes("/.continue/")
         );
       })
-      .map((file) =>
-        path.relative(packageRoot, file).split(path.sep).join("/"),
-      );
+      .map(({ relative }) => relative);
 
     expect(offenders).toEqual([]);
   });

@@ -156,12 +156,13 @@ const FROZEN_LEDGER: Record<string, number> = {
   // 15: the autocomplete, nextEdit and protocol sources restored to core kept
   // their upstream message names and English uses of the verb.
   core: 15,
-  // 57: the webui frontend and its vendored closure are deleted outright,
-  // which takes the vendor guard's `"Continue"` search literal and the
-  // ledger comments that named the deleted tree with them; the app-server
-  // host followed and took one more. What is left is product tokens and
-  // English uses of the verb.
-  "extensions/cli": 57,
+  // 18: the engine moved to packages/engine, taking its product tokens with
+  // it; what is left in the CLI host is its own protocol names and English
+  // uses of the verb.
+  "extensions/cli": 18,
+  // 39: the moved engine sources keep the same names; the split is the only
+  // change to this ledger.
+  "packages/engine": 39,
   // 102: the restored VS Code extension keeps the host plumbing's protocol
   // names, the config schema copy and the GUI's legacy message names; its
   // generated webview bundle is not counted.

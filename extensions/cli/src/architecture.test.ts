@@ -4,6 +4,8 @@ import { fileURLToPath } from "url";
 
 import { describe, expect, it } from "vitest";
 
+import { readSource } from "../test-utils/readSource.js";
+
 /**
  * The module groups the engine is allowed to depend on one way. A cycle between
  * two groups means neither can be understood, tested or changed on its own, and
@@ -290,7 +292,7 @@ describe("the turn engine stays free of the terminal interface", () => {
     ];
 
     for (const file of files) {
-      const source = readFileSync(file, "utf-8");
+      const source = readSource(file);
       expect(source, file).not.toMatch(/from\s+["'](?:ink|react)["']/);
       expect(source, file).not.toContain("startup/onboarding");
       expect(source, file).not.toContain("ui/");
@@ -298,11 +300,13 @@ describe("the turn engine stays free of the terminal interface", () => {
   });
 
   it("runs a turn against host-provided services instead of the CLI globals", () => {
-    const context = readFileSync(
-      path.join(SRC_ROOT, "engine", "context.ts"),
-      "utf-8",
+    const context = readSource(path.join(SRC_ROOT, "engine", "context.ts"));
+    const store = readSource(
+      path.join(SRC_ROOT, "engine", "runtimeContext.ts"),
     );
-    expect(context).toContain("AsyncLocalStorage");
-    expect(context).toContain("storage.getStore() ??");
+    expect(store).toContain("AsyncLocalStorage");
+    expect(store).toContain("storage.getStore()");
+    expect(context).toContain("runWithScope");
+    expect(context).toContain("currentScope()?.engine");
   });
 });

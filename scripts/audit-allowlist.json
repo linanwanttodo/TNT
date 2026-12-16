@@ -1,0 +1,14 @@
+{
+  ".": [],
+  "core": [],
+  "extensions/cli": [],
+  "extensions/vscode": [],
+  "packages/config-types": [],
+  "packages/config-yaml": [],
+  "packages/engine": [],
+  "packages/fetch": [],
+  "packages/llm-info": [],
+  "packages/openai-adapters": [],
+  "packages/sdk": [],
+  "packages/terminal-security": []
+}

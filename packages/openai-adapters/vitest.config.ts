@@ -2,6 +2,9 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    coverage: {
+      thresholds: { statements: 44, branches: 68, functions: 44, lines: 44 },
+    },
     environment: "node",
     globals: true,
     testTimeout: 10000,

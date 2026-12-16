@@ -1,8 +1,9 @@
-import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 import { describe, expect, it } from "vitest";
+
+import { readSource } from "../../test-utils/readSource.js";
 
 /**
  * The onboarding page decides whether a first run asks for a provider at all.
@@ -13,7 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 
 function read(...segments: string[]): string {
-  return fs.readFileSync(path.join(packageRoot, ...segments), "utf-8");
+  return readSource(path.join(packageRoot, ...segments));
 }
 
 const doc = read("spec", "onboarding.md");

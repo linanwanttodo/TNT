@@ -4,6 +4,8 @@ import { fileURLToPath } from "url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readSource } from "../../test-utils/readSource.js";
+
 import {
   compareVersions,
   getLatestVersion,
@@ -22,7 +24,7 @@ describe("the version module", () => {
     // `getLatestVersion()` asks the releases API with a three-second budget. It
     // used to be called at module scope, so every importer - the LSP client
     // included - paid for it.
-    const source = readFileSync(path.join(here, "version.ts"), "utf-8");
+    const source = readSource(path.join(here, "version.ts"));
 
     expect(source).not.toMatch(/^getLatestVersion\(\)/m);
   });
@@ -103,7 +105,7 @@ describe("the version module", () => {
   });
 
   it("advertises the resolved version to the language server, not a literal", () => {
-    const client = readFileSync(path.join(here, "../lsp/client.ts"), "utf-8");
+    const client = readSource(path.join(here, "../lsp/client.ts"));
 
     expect(client).toContain("version: getVersion()");
     expect(client).not.toContain('"0.0.0-dev"');

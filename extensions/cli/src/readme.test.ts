@@ -4,6 +4,8 @@ import { fileURLToPath } from "url";
 
 import { describe, expect, it } from "vitest";
 
+import { readSource } from "../test-utils/readSource.js";
+
 /**
  * The README is the first command surface a reader tries. Its subcommands,
  * flags and the headless permission sentence are read back from the command
@@ -16,13 +18,16 @@ const packageRoot = path.resolve(here, "..");
 function read(...segments: string[]): string {
   return fs.readFileSync(path.join(packageRoot, ...segments), "utf-8");
 }
+function readMoved(...segments: string[]): string {
+  return readSource(path.join(packageRoot, ...segments));
+}
 
 const readme = read("README.md");
 const entry = read("src", "index.ts");
-const shared = read("src", "config", "sharedOptions.ts");
-const sessions = read("src", "session", "index.ts");
-const policy = read("src", "permissions", "defaultPolicies.ts");
-const loader = read("src", "config", "loader.ts");
+const shared = readMoved("src", "config", "sharedOptions.ts");
+const sessions = readMoved("src", "session", "index.ts");
+const policy = readMoved("src", "permissions", "defaultPolicies.ts");
+const loader = readMoved("src", "config", "loader.ts");
 const pkg = JSON.parse(read("package.json")) as { name: string };
 
 const registered = [...entry.matchAll(/\.command\("([a-z][a-z-]*)/g)].map(

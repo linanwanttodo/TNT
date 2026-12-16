@@ -1,7 +1,17 @@
+import fs from "node:fs";
+
 import tsPlugin from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
 import importPlugin from "eslint-plugin-import";
 import unusedImports from "eslint-plugin-unused-imports";
+
+const anyBaseline = JSON.parse(
+  fs.readFileSync(
+    new URL("./eslint-any-baseline.json", import.meta.url),
+    "utf8",
+  ),
+);
+const anyBaselineFiles = Object.keys(anyBaseline.files ?? {});
 
 export default [
   {
@@ -124,7 +134,6 @@ export default [
       ],
 
       // Turn off rules that might be too strict for CLI
-      "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/explicit-function-return-type": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
       "@typescript-eslint/no-non-null-assertion": "off",
@@ -204,6 +213,19 @@ export default [
       "max-nested-callbacks": "off",
     },
   },
+  // Files that already used `any` when the rule was turned on. This list may
+  // only shrink: `npm run lint:any` fails on a new file or an extra occurrence
+  // and prints the current count. Remove a file once it reaches zero.
+  ...(anyBaselineFiles.length > 0
+    ? [
+        {
+          files: anyBaselineFiles,
+          rules: {
+            "@typescript-eslint/no-explicit-any": "off",
+          },
+        },
+      ]
+    : []),
   {
     ignores: [
       "dist/**",

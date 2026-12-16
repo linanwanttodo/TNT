@@ -43,6 +43,8 @@ const ROOTS = [
   repoRoot,
   path.join(repoRoot, "core"),
   path.join(repoRoot, "packages"),
+  path.join(repoRoot, "packages", "engine"),
+  path.join(repoRoot, "packages", "engine", "src"),
   path.join(packageRoot, "src"),
   path.join(packageRoot, "test-utils"),
 ];

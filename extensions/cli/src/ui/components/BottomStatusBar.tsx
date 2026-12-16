@@ -22,6 +22,7 @@ import { UpdateNotification } from "../UpdateNotification.js";
 import { formatCostAmount } from "../utils/contextUsageLine.js";
 
 import { JobsFooterSegment } from "./BackgroundTasksIndicator.js";
+import { SessionSaveWarning } from "./SessionSaveWarning.js";
 
 export interface BottomStatusBarProps {
   remoteUrl?: string;
@@ -361,6 +362,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         <Text wrap="truncate-end" color="dim">
           {showingExitMessage ? t("status.exit") : joinParts(leftParts)}
         </Text>
+        <SessionSaveWarning />
       </Box>
       <Box
         marginRight={2}

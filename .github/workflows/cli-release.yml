@@ -15,8 +15,56 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify before release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extensions/cli/package-lock.json
+
+      - name: Install the CLI's dependencies
+        shell: bash
+        working-directory: extensions/cli
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build the local packages
+        shell: bash
+        working-directory: extensions/cli
+        env:
+          npm_config_script_shell: bash
+        run: npm run build:local-deps
+
+      - name: Build the CLI
+        shell: bash
+        working-directory: extensions/cli
+        run: npm run build
+
+      # The eval guard inside the unit suite spawns the built bundle, which is
+      # why the build step sits above the tests.
+      - name: Lint and type-check
+        shell: bash
+        working-directory: extensions/cli
+        run: npm run lint
+
+      - name: Enforce the explicit any baseline
+        shell: bash
+        working-directory: extensions/cli
+        run: npm run lint:any
+
+      - name: Run the unit suite
+        shell: bash
+        working-directory: extensions/cli
+        run: npm test
+
   assemble:
     name: ${{ matrix.platform }}
+    needs: verify
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -70,6 +118,24 @@ jobs:
         env:
           TNT_PLATFORM: ${{ matrix.platform }}
         run: bash extensions/cli/scripts/package-release.sh
+
+      - name: Smoke-test the unpacked CLI
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          staging="$(mktemp -d)"
+          tar -xzf "extensions/cli/tnt-cli-v${VERSION}-${PLATFORM}.tar.gz" -C "$staging"
+          actual="$(cd "$staging/package" && node dist/tnt.js --version)"
+          echo "$actual"
+          case "$actual" in
+            *"$VERSION"*) ;;
+            *)
+              echo "unexpected --version output: $actual" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Upload the asset to the release
         shell: bash

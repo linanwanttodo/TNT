@@ -1,8 +1,9 @@
-import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 import { describe, expect, it } from "vitest";
+
+import { readSource } from "../../test-utils/readSource.js";
 
 /**
  * `spec/tty-less-support.md` tells an integrator which functions detect a TTY, which
@@ -22,7 +23,7 @@ const TUI = path.join(packageRoot, "src", "ui", "index.ts");
 const CHAT = path.join(packageRoot, "src", "commands", "chat.ts");
 
 function read(file: string): string {
-  return fs.readFileSync(file, "utf-8");
+  return readSource(file);
 }
 
 describe("spec/tty-less-support.md agrees with the guards", () => {

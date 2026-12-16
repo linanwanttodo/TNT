@@ -21,7 +21,9 @@ import {
 const { streamChatResponse } = vi.hoisted(() => ({
   streamChatResponse: vi.fn(async (..._args: unknown[]) => "ok"),
 }));
-vi.mock("../stream/streamChatResponse.js", () => ({ streamChatResponse }));
+vi.mock("@tnt/engine/stream/streamChatResponse.js", () => ({
+  streamChatResponse,
+}));
 
 const hooks = vi.hoisted(() => {
   const ok = async (

@@ -1,4 +1,3 @@
-/* eslint-disable max-statements -- one wizard owns the ordered input state machine */
 import { Box, Text, useApp } from "ink";
 import React, { useEffect, useRef, useState } from "react";
 
@@ -271,6 +270,70 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const isEnter = (key: Key): boolean =>
     key.name === "enter" || (key.ctrl && key.name === "j");
 
+  const advanceProtocol = (): void => {
+    const chosen = protocolIndexRef.current ?? protocolIndex;
+    if (chosen === null) {
+      setError(t("setup.protocolRequired"));
+      return;
+    }
+    const selected = PROTOCOLS[chosen];
+    setProtocol(selected);
+    // The URL is a fixed value for a vendor preset, so it starts filled
+    // in rather than as a grey hint the reader has to recognise.
+    // Pressing Enter accepts it; editing it still points the setup at a
+    // gateway.
+    setValueFor("baseUrl", selected.defaultApiBase);
+    setValueFor("model", "");
+    setError(undefined);
+    setStep("baseUrl");
+  };
+
+  const handleProtocolKey = (key: Key): void => {
+    if (key.insertable && /^[1-9]$/.test(key.sequence)) {
+      const index = Number.parseInt(key.sequence, 10) - 1;
+      if (index < PROTOCOLS.length) {
+        chooseProtocol(index);
+      }
+      return;
+    }
+    if (key.name === "up") {
+      const current = protocolIndexRef.current;
+      chooseProtocol(
+        current === null ? PROTOCOLS.length - 1 : Math.max(0, current - 1),
+      );
+      return;
+    }
+    if (key.name === "down") {
+      const current = protocolIndexRef.current;
+      chooseProtocol(
+        current === null ? 0 : Math.min(PROTOCOLS.length - 1, current + 1),
+      );
+      return;
+    }
+    if (isEnter(key)) advanceProtocol();
+  };
+
+  const handleModelListKey = (key: Key, matches: string[]): boolean => {
+    if (step !== "model" || matches.length === 0) return false;
+    if (key.name === "up") {
+      setModelIndex((index) => (index <= 0 ? matches.length - 1 : index - 1));
+      return true;
+    }
+    if (key.name === "down") {
+      setModelIndex((index) => (index + 1) % matches.length);
+      return true;
+    }
+    if (
+      isEnter(key) &&
+      !valueFor("model").trim() &&
+      availableModels.length > 0
+    ) {
+      submit("model", matches[modelIndex % matches.length]);
+      return true;
+    }
+    return false;
+  };
+
   useKeypress(
     (key: Key): boolean => {
       // While the write is in flight the setup is decided; a second Enter or
@@ -284,68 +347,12 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       }
 
       if (step === "protocol") {
-        if (key.insertable && /^[1-9]$/.test(key.sequence)) {
-          const index = Number.parseInt(key.sequence, 10) - 1;
-          if (index < PROTOCOLS.length) {
-            chooseProtocol(index);
-          }
-          return true;
-        }
-        if (key.name === "up") {
-          const current = protocolIndexRef.current;
-          chooseProtocol(
-            current === null ? PROTOCOLS.length - 1 : Math.max(0, current - 1),
-          );
-          return true;
-        }
-        if (key.name === "down") {
-          const current = protocolIndexRef.current;
-          chooseProtocol(
-            current === null ? 0 : Math.min(PROTOCOLS.length - 1, current + 1),
-          );
-          return true;
-        }
-        if (isEnter(key)) {
-          const chosen = protocolIndexRef.current ?? protocolIndex;
-          if (chosen === null) {
-            setError(t("setup.protocolRequired"));
-            return true;
-          }
-          const selected = PROTOCOLS[chosen];
-          setProtocol(selected);
-          // The URL is a fixed value for a vendor preset, so it starts filled
-          // in rather than as a grey hint the reader has to recognise.
-          // Pressing Enter accepts it; editing it still points the setup at a
-          // gateway.
-          setValueFor("baseUrl", selected.defaultApiBase);
-          setValueFor("model", "");
-          setError(undefined);
-          setStep("baseUrl");
-        }
+        handleProtocolKey(key);
         return true;
       }
 
       const matches = step === "model" ? matchModels(valueFor("model")) : [];
-      if (step === "model" && matches.length > 0) {
-        if (key.name === "up") {
-          setModelIndex((index) =>
-            index <= 0 ? matches.length - 1 : index - 1,
-          );
-          return true;
-        }
-        if (key.name === "down") {
-          setModelIndex((index) => (index + 1) % matches.length);
-          return true;
-        }
-        if (
-          isEnter(key) &&
-          !valueFor("model").trim() &&
-          availableModels.length > 0
-        ) {
-          submit("model", matches[modelIndex % matches.length]);
-          return true;
-        }
-      }
+      if (handleModelListKey(key, matches)) return true;
 
       if (key.ctrl && key.name === "u") {
         setValueFor(step, "");

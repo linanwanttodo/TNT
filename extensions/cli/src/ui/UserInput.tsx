@@ -19,7 +19,6 @@ import type { ToolPermissionServiceState } from "../services/ToolPermissionServi
 import {
   clearPromptSuggestion,
   markPromptSuggestionShown,
-  usePromptSuggestion,
 } from "../session/promptSuggestion.js";
 import { messageQueue } from "../stream/messageQueue.js";
 import { getLastTurnUsage, peekTurnUsage } from "../stream/usageTelemetry.js";
@@ -35,6 +34,7 @@ import {
 } from "./components/BottomStatusBar.js";
 import { GoalIndicator } from "./components/GoalIndicator.js";
 import { modeBadge } from "./components/ModeIndicator.js";
+import { SessionSaveWarning } from "./components/SessionSaveWarning.js";
 import { SuggestionOverlay } from "./components/SuggestionOverlay.js";
 import {
   expandPastePlaceholders,
@@ -48,6 +48,7 @@ import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
 import { useHistorySearch } from "./hooks/useHistorySearch.js";
 import { useKeypress, type Key } from "./hooks/useKeypress.js";
 import { useLocale } from "./hooks/useLocale.js";
+import { usePromptSuggestion } from "./hooks/usePromptSuggestion.js";
 import { useServices } from "./hooks/useService.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { handleControlKeys } from "./hooks/useUserInput.js";
@@ -417,6 +418,7 @@ const ComposerFooter: React.FC<{
           {!isRemoteMode && directory ? (
             <Text color={theme.text.subtle}> {directory}</Text>
           ) : null}
+          <SessionSaveWarning />
         </Box>
         {/* The context share shares the status row: no extra line under the
             input box, and the numbers sit where the reader already looks. */}

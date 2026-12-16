@@ -6,3 +6,27 @@ updates:
       interval: daily
     ignore:
       - dependency-name: dtolnay/rust-toolchain
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/core"
+      - "/extensions/cli"
+      - "/extensions/vscode"
+      - "/packages/config-types"
+      - "/packages/config-yaml"
+      - "/packages/engine"
+      - "/packages/fetch"
+      - "/packages/llm-info"
+      - "/packages/openai-adapters"
+      - "/packages/sdk"
+      - "/packages/terminal-security"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

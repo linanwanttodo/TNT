@@ -73,6 +73,15 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
+      # The extension now imports the engine package rather than the CLI sources,
+      # so the engine's dist has to exist before the extension bundle is built.
+      - name: Build the engine package
+        shell: bash
+        working-directory: packages/engine
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       # prepackage copies onnxruntime, tree-sitter and sqlite out of the engine's
       # node_modules, so those have to be installed for the runner's platform.
       - name: Install the engine's dependencies

@@ -5,7 +5,9 @@ import { executeStreaming } from "./useChat.stream.helpers.js";
 const { streamChatResponse } = vi.hoisted(() => ({
   streamChatResponse: vi.fn(async (..._args: unknown[]) => undefined),
 }));
-vi.mock("../../stream/streamChatResponse.js", () => ({ streamChatResponse }));
+vi.mock("@tnt/engine/stream/streamChatResponse.js", () => ({
+  streamChatResponse,
+}));
 vi.mock("../../compaction/index.js", () => ({ getHistoryForLLM: vi.fn() }));
 
 function streamingOptions(extra: Record<string, unknown> = {}) {

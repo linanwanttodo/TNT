@@ -4,6 +4,8 @@ import { fileURLToPath } from "url";
 
 import { describe, expect, it } from "vitest";
 
+import { readSource } from "../../test-utils/readSource.js";
+
 /**
  * The TTY-less page tells extension authors and CI users why a run will not
  * hang. Its claims are read back from the four guards that make that true, so
@@ -17,12 +19,12 @@ function read(...segments: string[]): string {
 }
 
 const doc = read("spec", "tty-less-support.md");
-const cli = read("src", "utils", "cli.ts");
-const stdin = read("src", "utils", "stdin.ts");
+const cli = readSource(path.join(packageRoot, "src", "utils", "cli.ts"));
+const stdin = readSource(path.join(packageRoot, "src", "utils", "stdin.ts"));
 const ui = read("src", "ui", "index.ts");
 const chat = read("src", "commands", "chat.ts");
-const logger = read("src", "utils", "logger.ts");
-const i18n = read("src", "i18n", "index.ts");
+const logger = readSource(path.join(packageRoot, "src", "utils", "logger.ts"));
+const i18n = readSource(path.join(packageRoot, "src", "i18n", "index.ts"));
 
 describe("spec/tty-less-support.md agrees with the implementation", () => {
   it("reads the page and every source it names", () => {

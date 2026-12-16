@@ -1,0 +1,113 @@
+# Agent baseline
+
+`extensions/cli/eval/agent`
+
+Retrieval is measured against a labelled corpus because the question is which
+file the tool returns. The agent loop needs a different baseline: whether the
+engine can carry an engineering task through the tools it offers - read before
+answering, read before editing, observe a failing command and fix it, refuse a
+destructive call, and find code before touching it.
+
+The model here is a script. Every turn is chosen by the benchmark, so a red
+task names an engine regression, not a model having a bad day. A live-model
+track can be added beside it later without changing the harness.
+
+## What a task is
+
+Each task stages a small project in its own temp HOME, starts a scripted
+chat-completions endpoint, runs the built CLI in headless mode, and then checks
+three kinds of evidence:
+
+- **tool results** the engine fed back to the model (proof a call ran, or the
+  refusal it got);
+- **file bytes** on disk (proof the edit landed, or did not);
+- **CLI output and exit status** (proof the run ended the way it claimed).
+
+The scripted endpoint never rewrites the assertions. A call is counted only
+when its result appears in a later request; a task that quietly drops that
+request fails on the turn count before any file is read.
+
+## Tasks
+
+| id                  | What it proves                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `read-and-answer`   | A read-only tool result reaches the model, and the answer uses the file's value.        |
+| `multi-file-edit`   | Read-before-edit, two files, `replace_all`, and both final files.                       |
+| `run-tests-and-fix` | A failing command, a failed result read by the model, a repair, and a passing rerun.    |
+| `permission-denied` | A granted tool still refuses a destructive call; the file survives and the run exits 1. |
+| `find-and-fix`      | Search finds the one file holding a token, then read and edit change only that file.    |
+
+Each task pins its turn count. A loop that stops early (the refusal case) and a
+loop that keeps asking (a repeat-call bug) are both visible in the report.
+
+## The refusal contract
+
+`permission-denied` is the task that changed product behaviour. Before this
+baseline, a headless run whose only tool call was refused returned empty text
+and exit 0: the request was not done, but a CI job reading the status saw
+success. Now a refused call ends the turn with the `tool_refused` termination
+reason, the refusal becomes the final answer on stdout, and the process exits
+
+1. The rule is the same one the termination table states: a run that did not do
+   the work is not a normal ending.
+
+## Running it
+
+```bash
+npm run build
+npm run test:eval
+```
+
+It runs inside the ordinary suite (`npx vitest run eval/agent`), like the
+retrieval benchmark; the only extra prerequisite is the built bundle. To read
+one task by hand:
+
+```bash
+npx tsx eval/agent/runEval.ts --task find-and-fix
+npx tsx eval/agent/runEval.ts --json
+```
+
+## Reading the baseline
+
+`eval/agent/runEval.ts` prints one line per task:
+
+```
+agent eval (5 tasks, scripted model)
+PASS read-and-answer       1 tools   2 turns  2.9s
+PASS multi-file-edit       4 tools   5 turns  3.0s
+PASS run-tests-and-fix     4 tools   5 turns  3.3s
+PASS permission-denied     0 tools   1 turns  3.1s
+PASS find-and-fix          3 tools   4 turns  3.0s
+5/5 passed
+```
+
+The floor is **every task passes**. There is no partial score to argue with:
+each task names one habit the engine either supports or does not. A new task
+must be measured before its floor is written, and a failing task is never made
+green by loosening an assertion without saying what was lost - the same rule as
+the retrieval floors.
+
+`permission-denied` shows `0 tools` because a refused call never produces a
+second request; its evidence is the refusal on stdout and the untouched file.
+
+## What is not measured
+
+- Model quality. The script cannot get a tool's arguments wrong on its own, so
+  schema errors, bad edits and wrong choices are not sampled here.
+- Long-horizon work (dozens of files, background commands) and recovery from
+  transient provider faults.
+- Cost, latency and context growth. The retrieval benchmark and the stream
+  suites cover their parts.
+
+When a live-model track is added, it should reuse the harness's evidence
+reading and set its own floors; a scripted pass is a necessary engine check,
+not a substitute for one.
+
+## Files
+
+- `types.ts` - task, turn, expectation and outcome shapes
+- `scriptedLlm.ts` - the SSE endpoint that plays a fixed script
+- `tasks.ts` - the five fixtures and their scripts
+- `harness.ts` - stage, run, read evidence, report
+- `agentEval.test.ts` - the guard the unit suite runs
+- `runEval.ts` - read the baseline by hand

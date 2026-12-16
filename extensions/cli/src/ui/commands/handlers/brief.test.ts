@@ -18,13 +18,13 @@ const history: ChatHistoryItem[] = convertToUnifiedHistory([
   },
 ]);
 
-vi.mock("../../../config/settingsFiles.js", () => ({
+vi.mock("@tnt/engine/config/settingsFiles.js", () => ({
   getProjectSettingsPath: vi.fn(() => "/tmp/project/.tnt/settings.json"),
   readSettingsBoolean: vi.fn(() => undefined),
   writeSettingsValue: vi.fn(),
 }));
 
-vi.mock("../../../services/index.js", () => ({
+vi.mock("@tnt/engine/services/index.js", () => ({
   services: {
     chatHistory: {
       getHistory: vi.fn(() => history),

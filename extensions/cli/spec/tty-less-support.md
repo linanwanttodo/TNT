@@ -165,6 +165,7 @@ once the turn was cut short.
 | `user_abort`              | 0    | yes                 | The caller aborted the run, including Ctrl+C.                                               |
 | `hook_stop`               | 0    | yes                 | A caller-supplied hook asked for the turn to end.                                           |
 | `tool_stop`               | 0    | yes                 | A tool reported that the turn should not continue.                                          |
+| `tool_refused`            | 1    | yes                 | A headless run refused a tool call and had nobody to approve it.                            |
 | `max_steps`               | 1    | yes                 | The explicit `--max-steps` ceiling was reached; without that flag this reason cannot occur. |
 | `loop_detected`           | 1    | yes                 | The assistant's output started repeating itself.                                            |
 | `compaction_circuit_open` | 1    | yes                 | Automatic compaction failed to shrink the history too many times in a row.                  |

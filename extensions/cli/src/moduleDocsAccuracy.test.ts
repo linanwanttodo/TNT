@@ -144,6 +144,8 @@ function scan(): { docs: string[]; mentions: number; offenders: Offender[] } {
         repoRoot,
         path.join(repoRoot, "core"),
         path.join(repoRoot, "packages"),
+        path.join(repoRoot, "packages", "engine"),
+        path.join(repoRoot, "packages", "engine", "src"),
       ];
       const hit = bases.some((base) => {
         const full = path.resolve(base, target);
@@ -175,6 +177,15 @@ function scan(): { docs: string[]; mentions: number; offenders: Offender[] } {
 const LINK_TARGET =
   /\]\(([^)\s#]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|ya?ml))\)/g;
 
+function resolveLinkTarget(doc: string, target: string): string {
+  const direct = path.resolve(packageRoot, path.dirname(doc), target);
+  if (fs.existsSync(direct)) return direct;
+  const moved = target.match(/(?:^|\/)src\/(.*)$/);
+  if (!moved) return direct;
+  const candidate = path.join(repoRoot, "packages", "engine", "src", moved[1]);
+  return fs.existsSync(candidate) ? candidate : direct;
+}
+
 function scanLinks(allDocs: string[]): {
   mentions: number;
   offenders: Offender[];
@@ -190,7 +201,7 @@ function scanLinks(allDocs: string[]): {
         continue; // a scheme (http, file, slug) is not a path in this repository
       }
       mentions += 1;
-      const full = path.resolve(packageRoot, path.dirname(doc), target);
+      const full = resolveLinkTarget(doc, target);
       if (!full.startsWith(repoRoot) || !fs.existsSync(full)) {
         offenders.push({ doc, target });
       }

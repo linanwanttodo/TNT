@@ -98,10 +98,10 @@ jobs:
           npx tsc --noEmit
           npm run lint
 
-      - name: Run tests
+      - name: Run tests with the coverage floor
         run: |
           cd core
-          npm test
+          npm run test:coverage
         env:
           IGNORE_API_KEY_TESTS: ${{ steps.llm-changes.outputs.ignore_api_tests }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -162,11 +162,20 @@ jobs:
           is_dependabot: ${{ github.actor == 'dependabot[bot]' }}
           has_provider_keys: ${{ env.TNT_HAS_PROVIDER_KEYS }}
 
-      - name: Test and check ${{ matrix.package }}
+      - name: Type check, lint and test ${{ matrix.package }}
         run: |
+          if [ "${{ matrix.package }}" = "engine" ]; then
+            (cd core && npm ci --no-audit --no-fund && npm run build)
+          fi
           cd packages/${{ matrix.package }}
           npm ci
-          npm test
+          if [ -f tsconfig.json ] && [ -d src ]; then npx tsc --noEmit; fi
+          npm run lint --if-present
+          if node -e "process.exit(require('./package.json').scripts?.['test:coverage'] ? 0 : 1)"; then
+            npm run test:coverage
+          else
+            npm test
+          fi
         env:
           IGNORE_API_KEY_TESTS: ${{ steps.llm-changes.outputs.ignore_api_tests }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
