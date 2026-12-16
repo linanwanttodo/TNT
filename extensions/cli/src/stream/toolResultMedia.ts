@@ -96,3 +96,24 @@ export function imageObservationContent(
     })),
   ];
 }
+
+/**
+ * Whether a history item is an image observation appended after a tool call.
+ * Observations are user-role messages, but they belong to the turn that ran the
+ * tool; pruning must not mistake one for the start of a new turn.
+ */
+export function isImageObservationContent(content: unknown): boolean {
+  if (!Array.isArray(content) || content.length < 2) {
+    return false;
+  }
+  const first = content[0] as { type?: string; text?: string } | undefined;
+  if (
+    !first ||
+    first.type !== "text" ||
+    typeof first.text !== "string" ||
+    !/^\d+ images? from .+\.$/.test(first.text)
+  ) {
+    return false;
+  }
+  return content.slice(1).some((part) => (part as any)?.type === "imageUrl");
+}

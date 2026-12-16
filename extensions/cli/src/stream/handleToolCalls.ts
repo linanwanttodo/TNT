@@ -24,6 +24,12 @@ interface HandleToolCallsOptions {
   content: string;
   callbacks: StreamCallbacks | undefined;
   isHeadless: boolean;
+  /**
+   * True for the nested summarization run behind compaction. Its answer is a
+   * request input, not a turn: writing it to the transcript would advance the
+   * history generation and make the compaction commit fail.
+   */
+  isCompacting?: boolean;
   usage?: any;
   /**
    * The provider's reasoning channel for this round. It is stored beside the
@@ -71,12 +77,16 @@ export async function handleToolCalls(
     isHeadless,
     usage,
     reasoning,
+    isCompacting = false,
   } = options;
   const chatHistorySvc = engineServices().chatHistory;
   const useService =
     typeof chatHistorySvc?.isReady === "function" && chatHistorySvc.isReady();
   if (toolCalls.length === 0) {
-    if (content || reasoning) {
+    // A compaction summary is returned to its caller and committed with the
+    // compacted history. Writing it here would put a summary turn in the live
+    // transcript and bump the generation the caller is about to replace.
+    if (!isCompacting && (content || reasoning)) {
       if (useService) {
         // Service-driven: write assistant message via service
         chatHistorySvc.addAssistantMessage(

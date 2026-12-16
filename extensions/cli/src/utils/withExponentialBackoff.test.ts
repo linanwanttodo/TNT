@@ -4,6 +4,7 @@ import { createMinimalTestContext } from "../../test-utils/ui-test-context.js";
 import { classifyStreamError } from "../loop/terminalStop.js";
 
 import {
+  chatCompletionStreamWithBackoff,
   isRetryableError,
   streamIdleTimeoutMs,
   withExponentialBackoff,
@@ -305,6 +306,79 @@ describe("the stream idle bound", () => {
     // new fault has to be visible to both or it ends the turn silently.
     expect(classifyStreamError(thrown)).toBe("stream_stall");
     expect(isRetryableError(thrown)).toBe(true);
+  });
+
+  it("spends one retry budget when the inner creator is wrapped by the outer loop", async () => {
+    let calls = 0;
+    const api = {
+      chatCompletionStream: vi.fn(() => {
+        calls += 1;
+        throw Object.assign(new Error("Connection reset"), {
+          code: "ECONNRESET",
+        });
+      }),
+    } as any;
+
+    const generator = withExponentialBackoff(
+      (signal) =>
+        chatCompletionStreamWithBackoff(
+          api,
+          { model: "gpt-4o", messages: [], stream: true } as any,
+          signal,
+        ),
+      abortController.signal,
+      { maxRetries: 2, initialDelay: 0, jitter: false },
+    );
+
+    let thrown: any;
+    try {
+      for await (const _chunk of generator) {
+        // Every attempt throws before a stream exists.
+      }
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown?.message).toBe("Connection reset");
+    expect(thrown?.retryBudgetExhausted).toBe(true);
+    expect(calls).toBe(3);
+  });
+
+  it("ends a retry wait as soon as the run is aborted", async () => {
+    vi.useFakeTimers();
+    try {
+      const factory = vi.fn(async () => {
+        const error = new Error("Connection reset");
+        (error as any).code = "ECONNRESET";
+        throw error;
+      });
+      const generator = withExponentialBackoff(
+        factory,
+        abortController.signal,
+        { maxRetries: 5, initialDelay: 60_000, jitter: false },
+      );
+
+      let settled = false;
+      const run = (async () => {
+        try {
+          for await (const _chunk of generator) {
+            // Never yields.
+          }
+        } catch {
+          settled = true;
+        }
+      })();
+
+      await vi.advanceTimersByTimeAsync(10);
+      expect(settled).toBe(false);
+      abortController.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(true);
+      expect(factory).toHaveBeenCalledTimes(1);
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is the documented budget, and a number the environment can set", () => {

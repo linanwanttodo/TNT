@@ -388,6 +388,7 @@ export async function streamChatResponse(
       loopDetection,
       terminalStop,
       terminalStopMessage,
+      terminalStopExhausted,
       reasoning,
     } = await processStreamingResponse({
       isHeadless,
@@ -452,6 +453,7 @@ export async function streamChatResponse(
         content,
         callbacks,
         isHeadless,
+        isCompacting,
         usage,
         reasoning,
       });
@@ -483,7 +485,10 @@ export async function streamChatResponse(
     // gone the turn ends, because retrying an unchanging fault only spends
     // tokens to arrive at the same place.
     if (outcome.kind === "terminal") {
-      if (state.terminalStops.shouldRetry(outcome.stop)) {
+      if (
+        terminalStopExhausted !== true &&
+        state.terminalStops.shouldRetry(outcome.stop)
+      ) {
         logger.debug("Retrying round after early stream end", {
           kind: outcome.stop,
           attempt: state.terminalStops.retriesUsed(outcome.stop),
@@ -542,6 +547,7 @@ export async function streamChatResponse(
         },
       },
       isHeadless,
+      isCompacting,
       usage,
       reasoning,
       permissions: runOverrides?.permissions,

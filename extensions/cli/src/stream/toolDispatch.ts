@@ -22,6 +22,50 @@ import { spillOversizedToolResult } from "./toolResultStorage.js";
 const executionGate = new ExecutionGate();
 
 /**
+ * A tool that had not finished when the run was interrupted. This is a
+ * cancellation, not a failure: it must not reach the failure streak, the
+ * PostToolUseFailure hook or the error log.
+ */
+export class ToolInterruptedError extends Error {
+  constructor(toolName: string) {
+    super(`Tool ${toolName} was interrupted before it finished.`);
+    this.name = "ToolInterruptedError";
+  }
+}
+
+/**
+ * Settles when the tool does, or rejects as soon as the run is aborted. A tool
+ * that ignores its signal still cannot hold the batch open: the turn ends, and
+ * the late result is discarded when it eventually arrives.
+ */
+function abortable<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  toolName: string,
+): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(new ToolInterruptedError(toolName));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new ToolInterruptedError(toolName));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
  * Reports a lifecycle change to a surface that renders tool state. The older
  * start/result/error callbacks remain, so this is additive.
  */
@@ -98,11 +142,18 @@ export async function dispatchApprovedCall(options: {
       arguments: effectiveCall.arguments,
     });
 
-    const toolResult = await executionGate.run(plannedKeys, () =>
-      executeToolCall(effectiveCall, {
-        parallelToolCallCount: parallelCount,
-        signal,
-      }),
+    const toolResult = await abortable(
+      executionGate.run(
+        plannedKeys,
+        () =>
+          executeToolCall(effectiveCall, {
+            parallelToolCallCount: parallelCount,
+            signal,
+          }),
+        { signal },
+      ),
+      signal,
+      call.name,
     );
     const { content: resultText, images } = normalizeToolResult(toolResult);
     // The model is given a preview of anything oversized before the hook
@@ -189,6 +240,28 @@ export async function dispatchApprovedCall(options: {
       }
     } catch {}
   } catch (error) {
+    if (error instanceof ToolInterruptedError) {
+      const message = error.message;
+      entriesByIndex.set(index, {
+        role: "tool",
+        tool_call_id: call.id,
+        content: message,
+        status: "canceled",
+      });
+      callbacks?.onToolResult?.(message, call.name, "canceled", call.id);
+      noteToolUpdate(callbacks, call.name, "canceled", {
+        toolCallId: call.id,
+        result: message,
+      });
+      try {
+        engineServices().chatHistory.addToolResult(
+          call.id,
+          message,
+          "canceled",
+        );
+      } catch {}
+      return;
+    }
     const errorMessage = `Error executing tool ${call.name}: ${
       error instanceof Error ? error.message : String(error)
     }`;

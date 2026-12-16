@@ -103,9 +103,43 @@ const DEFAULT_OPTIONS: ResolvedOptions = {
  * with no opinion about the bound should still honour one set later, and a
  * caller that passes `idleMs` outranks both.
  */
-function resolveOptions(options: ExponentialBackoffOptions): ResolvedOptions {
+function resolveOptions(
+  options: ExponentialBackoffOptions,
+  defaultMaxRetries: number = DEFAULT_OPTIONS.maxRetries,
+): ResolvedOptions {
   const { onTransportEvent: _reporter, ...knobs } = options;
-  return { ...DEFAULT_OPTIONS, idleMs: streamIdleTimeoutMs(), ...knobs };
+  return {
+    ...DEFAULT_OPTIONS,
+    idleMs: streamIdleTimeoutMs(),
+    ...knobs,
+    maxRetries: options.maxRetries ?? defaultMaxRetries,
+  };
+}
+
+/**
+ * Wait before the next attempt, unless the run is aborted first. A retry sleep
+ * that ignores the abort signal keeps Ctrl+C and headless deadlines waiting
+ * for the full backoff delay.
+ */
+function abortableDelay(
+  milliseconds: number,
+  abortSignal: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (abortSignal.aborted) {
+      reject(new Error("Request aborted"));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("Request aborted"));
+    };
+    const timer = setTimeout(() => {
+      abortSignal.removeEventListener("abort", onAbort);
+      resolve();
+    }, milliseconds);
+    abortSignal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 /**
@@ -351,7 +385,34 @@ function reportTransport(
 }
 
 /**
- * Wrapper around llmApi.chatCompletionStream with exponential backoff retry logic
+ * Mark the error that used the last attempt, so an outer retry layer can tell
+ * "the transport budget is spent" from "this attempt failed once". The marker
+ * is best-effort: a frozen error still propagates, it just cannot be told
+ * apart by the caller.
+ */
+function markRetryBudgetExhausted(error: any): any {
+  if (error && typeof error === "object") {
+    try {
+      Object.defineProperty(error, "retryBudgetExhausted", {
+        value: true,
+        enumerable: true,
+        configurable: true,
+      });
+    } catch {
+      // Non-extensible error objects keep their original shape.
+    }
+  }
+  return error;
+}
+
+/**
+ * Wrapper around llmApi.chatCompletionStream with exponential backoff retry logic.
+ *
+ * Every production caller wraps this in `withExponentialBackoff`, which owns
+ * the retry budget for both stream creation and iteration. This layer therefore
+ * defaults to a single attempt; retrying here as well multiplied the two
+ * budgets into up to 121 attempts for one fault. Callers that use this function
+ * on its own may still pass `maxRetries`.
  */
 export async function chatCompletionStreamWithBackoff(
   llmApi: BaseLlmApi,
@@ -359,7 +420,7 @@ export async function chatCompletionStreamWithBackoff(
   abortSignal: AbortSignal,
   options: ExponentialBackoffOptions = {},
 ): Promise<AsyncGenerator<any>> {
-  const opts = resolveOptions(options);
+  const opts = resolveOptions(options, 0);
   const maxAttempts = opts.maxRetries + 1;
   let lastError: any;
 
@@ -436,29 +497,33 @@ export async function chatCompletionStreamWithBackoff(
       }
 
       // Wait before retrying
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await abortableDelay(delay, abortSignal);
     }
   }
 
-  // If we get here, all retries failed
-  reportTransport(
-    options,
-    {
-      kind: "failed",
-      attempt: maxAttempts,
-      retryable: false,
-      statusCode: lastError?.status,
-      reason: lastError?.code ?? lastError?.type,
-      message: lastError?.message,
-    },
-    maxAttempts,
-  );
-  error(
-    `LLM API call failed after ${opts.maxRetries + 1} attempts. Last error: ${
-      lastError.message
-    }`,
-  );
-  throw lastError;
+  // If a caller asked for retries here and they all failed, report the budget
+  // as spent. With zero retries this layer is a single attempt inside an outer
+  // retry loop, which owns the reporting and the failure log.
+  if (opts.maxRetries > 0) {
+    reportTransport(
+      options,
+      {
+        kind: "failed",
+        attempt: maxAttempts,
+        retryable: false,
+        statusCode: lastError?.status,
+        reason: lastError?.code ?? lastError?.type,
+        message: lastError?.message,
+      },
+      maxAttempts,
+    );
+    error(
+      `LLM API call failed after ${opts.maxRetries + 1} attempts. Last error: ${
+        lastError.message
+      }`,
+    );
+  }
+  throw markRetryBudgetExhausted(lastError);
 }
 
 /**
@@ -553,7 +618,10 @@ export async function* withExponentialBackoff<T>(
         throw err;
       }
 
-      const delay = calculateDelay(attempt, opts);
+      const delay = Math.max(
+        calculateDelay(attempt, opts),
+        retryAfterMs(err) ?? 0,
+      );
       logger.debug("Retry attempt", { attempt, delay, error: err.message });
 
       if (stalledAfterMs !== undefined) {
@@ -595,7 +663,7 @@ export async function* withExponentialBackoff<T>(
 
       // Wait before retrying
       logger.debug("Waiting before retry", { delayMs: delay });
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await abortableDelay(delay, abortSignal);
     }
   }
 
@@ -617,5 +685,5 @@ export async function* withExponentialBackoff<T>(
       lastError.message
     }`,
   );
-  throw lastError;
+  throw markRetryBudgetExhausted(lastError);
 }

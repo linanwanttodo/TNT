@@ -100,4 +100,43 @@ describe("dispatch of an image-bearing tool result", () => {
     expect(entry.content).toContain("string content");
     expect(addUserMessage).not.toHaveBeenCalled();
   });
+
+  it("settles as canceled when the run is aborted while a tool ignores its signal", async () => {
+    execute.mockImplementation((() => new Promise(() => {})) as any);
+    const controller = new AbortController();
+    const call = approvedCall("Bash");
+    const entriesByIndex = new Map();
+
+    const pending = dispatchApprovedCall({
+      index: 0,
+      call,
+      effectiveCall: call,
+      plannedKeys: [],
+      parallelCount: 1,
+      preHook: { blocked: false } as any,
+      entriesByIndex,
+      signal: controller.signal,
+    });
+
+    await vi.waitFor(() => expect(execute).toHaveBeenCalled());
+    controller.abort();
+
+    const entry = await Promise.race([
+      pending.then(() => entriesByIndex.get(0)),
+      new Promise((resolve) => setTimeout(() => resolve("timeout"), 500)),
+    ]);
+
+    expect(entry).not.toBe("timeout");
+    expect((entry as any).status).toBe("canceled");
+    expect((entry as any).content).toContain("interrupted");
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Bash" }),
+      expect.objectContaining({ signal: controller.signal }),
+    );
+    expect(addToolResult).toHaveBeenCalledWith(
+      "call-1",
+      expect.stringContaining("interrupted"),
+      "canceled",
+    );
+  });
 });

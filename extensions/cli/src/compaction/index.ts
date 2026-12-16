@@ -485,39 +485,6 @@ export function findCompactionIndex(
  * @param compactionIndex The index of the compaction message, if any
  * @returns The history to send to the LLM
  */
-/**
- * Prunes chat history by removing messages from the end while ensuring
- * the history ends with either an assistant message or a tool result message
- * @param chatHistory The chat history to prune
- * @returns The pruned chat history ending with assistant or tool message
- */
-export function pruneLastMessage(
-  chatHistory: ChatHistoryItem[],
-): ChatHistoryItem[] {
-  if (chatHistory.length === 0) {
-    return chatHistory;
-  }
-
-  if (chatHistory.length === 1) {
-    // Only one message - always return empty array
-    return [];
-  }
-
-  const secondToLastIndex = chatHistory.length - 2;
-  const secondToLastItem = chatHistory[secondToLastIndex];
-
-  if (
-    secondToLastItem.message.role === "assistant" &&
-    (secondToLastItem.message as any).toolCalls?.length > 0
-  ) {
-    return chatHistory.slice(0, -2);
-  } else if (secondToLastItem.message.role === "user") {
-    return chatHistory.slice(0, -2);
-  }
-
-  return chatHistory.slice(0, -1);
-}
-
 export function getHistoryForLLM(
   fullHistory: ChatHistoryItem[],
   compactionIndex: number | null,

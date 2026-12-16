@@ -80,6 +80,22 @@ describe("handleToolCalls - duplicate tool_result prevention", () => {
     });
   });
 
+  it("does not persist the summary while compacting", async () => {
+    vi.mocked(services.chatHistory.isReady).mockReturnValue(true);
+
+    await handleToolCalls({
+      toolCalls: [],
+      chatHistory,
+      content: "summary text",
+      callbacks: undefined,
+      isHeadless: false,
+      isCompacting: true,
+    });
+
+    expect(services.chatHistory.addAssistantMessage).not.toHaveBeenCalled();
+    expect(chatHistory).toHaveLength(1);
+  });
+
   it("passes the reasoning channel to the assistant message", async () => {
     const toolCalls = [
       {

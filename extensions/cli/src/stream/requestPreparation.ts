@@ -14,7 +14,7 @@ import {
   type CachePrefixVerdict,
 } from "../cache/prefixState.js";
 import type { RequestHeader } from "../cache/requestHeader.js";
-import { pruneLastMessage } from "../compaction/index.js";
+import { dropOldestHistoryTurn } from "../compaction/index.js";
 import { measuredRequestFor } from "../compaction/measuredContext.js";
 import { cacheGapMs, isCacheCold } from "../compaction/microCompact.js";
 import { t } from "../i18n/index.js";
@@ -33,6 +33,7 @@ import {
   evictOldToolResults,
   shouldApplyWarmEviction,
 } from "./toolOutputEviction.js";
+import { isImageObservationContent } from "./toolResultMedia.js";
 
 /**
  * The pre-request phase of one round: compact if the window is full, then say
@@ -248,9 +249,10 @@ function withEvictionAttribution(
 }
 
 /**
- * Prunes trailing messages until the request fits the model's context window,
- * counting the system message, its updates and the tool list. A request that
- * still does not fit after pruning throws rather than reaching the provider.
+ * Drops the oldest turns until the request fits the model's context window,
+ * counting the system message, its updates and the tool list. The current
+ * user request is never dropped: a request that still does not fit after
+ * pruning throws rather than reaching the provider.
  *
  * Returns the possibly shortened history and the token budget the provider
  * call must carry as `max_tokens`.
@@ -319,17 +321,44 @@ export function pruneHistoryToContextLimit(options: {
 
   const fixedTokens =
     systemTokens + updateTokens + environmentTokens + toolTokens;
+  // Items are compared by identity: every prune keeps the surviving object
+  // references, so this map stays valid as the history shrinks.
+  const tokensByItem = new Map<ChatHistoryItem, number>();
+  history.forEach((item, index) => {
+    tokensByItem.set(item, itemTokens[index] ?? 0);
+  });
   let historyCount = historyTokens;
   let validation = totalWith(historyCount + fixedTokens);
-  while (history.length > 1 && !validation.isValid) {
-    const prunedChatHistory = pruneLastMessage(history);
-    if (prunedChatHistory.length === history.length) {
+  // The turn being prepared must survive. Image observations are user-role
+  // messages appended after a tool call, so the newest real user prompt is not
+  // always the last user-role item.
+  let protectedPrompt: ChatHistoryItem | undefined;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const item = history[i];
+    if (
+      item.message.role === "user" &&
+      !isImageObservationContent(item.message.content)
+    ) {
+      protectedPrompt = item;
       break;
     }
-    // A prune may drop two messages (a prompt whose reply would be left
-    // dangling), so sum the removed tail's counts, not just the last item.
-    for (let i = prunedChatHistory.length; i < history.length; i++) {
-      historyCount -= itemTokens[i] ?? 0;
+  }
+  while (history.length > 1 && !validation.isValid) {
+    if (!protectedPrompt) {
+      break;
+    }
+    const prunedChatHistory = dropOldestHistoryTurn(history);
+    if (
+      prunedChatHistory.length === history.length ||
+      !prunedChatHistory.includes(protectedPrompt)
+    ) {
+      break;
+    }
+    const kept = new Set(prunedChatHistory);
+    for (const item of history) {
+      if (!kept.has(item)) {
+        historyCount -= tokensByItem.get(item) ?? 0;
+      }
     }
     history = prunedChatHistory;
     validation = totalWith(historyCount + fixedTokens);

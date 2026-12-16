@@ -107,6 +107,11 @@ export async function processStreamingResponse(
    * reported as what the vendor said rather than as a generic failure.
    */
   terminalStopMessage?: string;
+  /**
+   * True when the transport retry layer already spent its whole budget on this
+   * error. The loop must not start another round of retries for it.
+   */
+  terminalStopExhausted?: boolean;
 }> {
   const {
     model,
@@ -332,6 +337,7 @@ export async function processStreamingResponse(
         reasoning: streamState.reasoningText,
         terminalStop: stopKind,
         terminalStopMessage: error.message || String(error),
+        terminalStopExhausted: error.retryBudgetExhausted === true,
       };
     }
 

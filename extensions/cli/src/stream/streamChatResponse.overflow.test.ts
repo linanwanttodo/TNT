@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OVERFLOW_RECOVERIES } from "../loop/terminalStop.js";
 
+import { handleToolCalls } from "./handleToolCalls.js";
 import { handlePreApiCompaction } from "./streamChatResponse.compactionHelpers.js";
 import { streamChatResponse } from "./streamChatResponse.js";
 
@@ -121,6 +122,14 @@ function overflowThenAnswer(): BaseLlmApi {
   } as unknown as BaseLlmApi;
 }
 
+function answerWith(text: string): BaseLlmApi {
+  return {
+    chatCompletionStream: vi.fn().mockImplementation(async function* () {
+      yield contentChunk(text);
+    }),
+  } as unknown as BaseLlmApi;
+}
+
 function alwaysOverflow(): BaseLlmApi {
   return {
     chatCompletionStream: vi
@@ -183,6 +192,21 @@ describe("context overflow recovery", () => {
     // One refused round plus the bounded number of shrink-and-resend attempts.
     expect(llmApi.chatCompletionStream).toHaveBeenCalledTimes(
       1 + OVERFLOW_RECOVERIES,
+    );
+  });
+
+  it("tells handleToolCalls when the round is a compaction summary", async () => {
+    await streamChatResponse(
+      chatHistory,
+      mockModel,
+      answerWith("summary text"),
+      new AbortController(),
+      undefined,
+      true,
+    );
+
+    expect(vi.mocked(handleToolCalls)).toHaveBeenCalledWith(
+      expect.objectContaining({ isCompacting: true }),
     );
   });
 });

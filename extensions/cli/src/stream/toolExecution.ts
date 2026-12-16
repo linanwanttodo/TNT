@@ -172,6 +172,35 @@ export async function preprocessStreamedToolCalls(
 }
 
 /**
+ * Records a call that the run's abort signal prevented from starting. The
+ * model still gets a tool result for every call it emitted, or the next
+ * request carries an unanswered tool call.
+ */
+function recordNotExecuted(options: {
+  index: number;
+  call: PreprocessedToolCall;
+  message: string;
+  entriesByIndex: Map<number, ToolResultWithStatus>;
+  callbacks?: StreamCallbacks;
+}): void {
+  const { index, call, message, entriesByIndex, callbacks } = options;
+  entriesByIndex.set(index, {
+    role: "tool",
+    tool_call_id: call.id,
+    content: message,
+    status: "canceled",
+  });
+  callbacks?.onToolResult?.(message, call.name, "canceled", call.id);
+  noteToolUpdate(callbacks, call.name, "canceled", {
+    toolCallId: call.id,
+    result: message,
+  });
+  try {
+    engineServices().chatHistory.addToolResult(call.id, message, "canceled");
+  } catch {}
+}
+
+/**
  * Resolves one call's permission phase and dispatches it when approved.
  *
  * The PreToolUse hook runs before the permission check, like the reference:
@@ -216,6 +245,18 @@ async function approveAndDispatchCall(options: {
     execPromises,
     onToolOutcome,
   } = options;
+
+  if (execution?.signal?.aborted) {
+    recordNotExecuted({
+      index,
+      call,
+      message:
+        "Not executed: the run was interrupted before this call started.",
+      entriesByIndex,
+      callbacks,
+    });
+    return false;
+  }
 
   try {
     logger.debug("Checking tool permissions", {
@@ -450,6 +491,19 @@ export async function executeStreamedToolCalls(
 
   // Permission phase (sequential)
   for (const { index, call } of indexedCalls) {
+    // Once the run is aborted, no later call may prompt or start. Every call
+    // still gets a result so the provider request stays well-formed.
+    if (execution?.signal?.aborted) {
+      recordNotExecuted({
+        index,
+        call,
+        message:
+          "Not executed: the run was interrupted before this call started.",
+        entriesByIndex,
+        callbacks,
+      });
+      continue;
+    }
     // Do not cancel subsequent tools after a rejection; handle each independently
     const planned = plannedByIndex.get(index);
     const rejected = await approveAndDispatchCall({
