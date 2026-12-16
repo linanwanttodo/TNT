@@ -43,25 +43,27 @@ exits would otherwise bill the six-hour default.
 
 ## Release paths
 
-| Workflow          | Trigger | Needs                                                                            |
-| ----------------- | ------- | -------------------------------------------------------------------------------- |
-| `cli-release.yml` | manual  | none beyond `GITHUB_TOKEN`; the version must match `extensions/cli/package.json` |
+| Workflow             | Trigger | Needs                                                                               |
+| -------------------- | ------- | ----------------------------------------------------------------------------------- |
+| `cli-release.yml`    | manual  | none beyond `GITHUB_TOKEN`; the version must match `extensions/cli/package.json`    |
+| `vscode-release.yml` | manual  | none beyond `GITHUB_TOKEN`; the version must match `extensions/vscode/package.json` |
 
-The CLI is the only release. The workspace packages it imports -
-`@tnt/config-yaml`, `@tnt/fetch`, `@tnt/llm-info`, `@tnt/openai-adapters` - are
-consumed as `file:` dependencies (`extensions/cli/package.json`), so their four npm
-publish chains and the reusable release workflow they forwarded to were deleted:
-nothing in this product reads the published versions, and the chains only kept a
+The CLI and the VS Code extension are the two releases. The workspace packages
+the CLI imports - `@tnt/config-yaml`, `@tnt/fetch`, `@tnt/llm-info`,
+`@tnt/openai-adapters` - are consumed as `file:` dependencies
+(`extensions/cli/package.json`), so their four npm publish chains and the
+reusable release workflow they forwarded to were deleted: nothing in this
+product reads the published versions, and the chains only kept a
 `SEMANTIC_RELEASE_*` secret pair alive for a build nobody consumes.
 
 ## Secrets
 
-| Secret                                                                                                                                                                                                                       | Purpose                                                  | Read by                                                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `GITHUB_TOKEN`                                                                                                                                                                                                               | Default per-run token                                    | `cla.yaml`, `delete-stale-branches.yaml`, `docs-gh-pages.yml`, `cli-release.yml` |
-| `OPENAI_API_KEY`                                                                                                                                                                                                             | Provider tests in `core/` and the adapters               | `engine-checks.yml`                                                              |
-| `ANTHROPIC_API_KEY`                                                                                                                                                                                                          | Anthropic tests, and the CLI `smoke-api` job             | `engine-checks.yml`, `cli-pr-checks.yml`                                         |
-| `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `VOYAGE_API_KEY`, `RELACE_API_KEY`, `INCEPTION_API_KEY`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_GPT41_API_KEY`, `AZURE_FOUNDRY_CODESTRAL_API_KEY`, `AZURE_FOUNDRY_MISTRAL_SMALL_API_KEY` | Provider-specific tests that skip when the key is absent | `engine-checks.yml`                                                              |
+| Secret                                                                                                                                                                                                                       | Purpose                                                  | Read by                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GITHUB_TOKEN`                                                                                                                                                                                                               | Default per-run token                                    | `cla.yaml`, `delete-stale-branches.yaml`, `docs-gh-pages.yml`, `cli-release.yml`, `vscode-release.yml` |
+| `OPENAI_API_KEY`                                                                                                                                                                                                             | Provider tests in `core/` and the adapters               | `engine-checks.yml`                                                                                    |
+| `ANTHROPIC_API_KEY`                                                                                                                                                                                                          | Anthropic tests, and the CLI `smoke-api` job             | `engine-checks.yml`, `cli-pr-checks.yml`                                                               |
+| `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `VOYAGE_API_KEY`, `RELACE_API_KEY`, `INCEPTION_API_KEY`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_GPT41_API_KEY`, `AZURE_FOUNDRY_CODESTRAL_API_KEY`, `AZURE_FOUNDRY_MISTRAL_SMALL_API_KEY` | Provider-specific tests that skip when the key is absent | `engine-checks.yml`                                                                                    |
 
 ## Local environment
 
