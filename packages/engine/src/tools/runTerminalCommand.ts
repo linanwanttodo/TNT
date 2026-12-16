@@ -8,7 +8,7 @@ import {
 
 import { engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
-import { backgroundJobService } from "../services/BackgroundJobService.js";
+import { jobManager } from "../services/JobManager.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
   isGitCommitCommand,
@@ -22,6 +22,7 @@ import {
 } from "../utils/truncateOutput.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
+import { getShellSession, shouldUseShellSession } from "./shellSession.js";
 import { getTerminalRunner } from "./terminalRunner.js";
 import { Tool, ToolRunContext } from "./types.js";
 
@@ -131,7 +132,7 @@ export function runCommandInBackground(command: string): {
   jobId?: string;
   error?: string;
 } {
-  const job = backgroundJobService.createJob(command);
+  const job = jobManager.createJob(command);
   if (!job) {
     return {
       success: false,
@@ -140,7 +141,7 @@ export function runCommandInBackground(command: string): {
   }
 
   const { shell, args } = getShellCommand(command);
-  const child = backgroundJobService.startJob(job.id, shell, args);
+  const child = jobManager.startJob(job.id, shell, args);
 
   if (!child) {
     return {
@@ -190,6 +191,11 @@ WHAT COMES BACK:
         description:
           "Optional timeout in seconds (max 600). Use this parameter for commands that take longer than the default 180 second timeout.",
       },
+      fresh: {
+        type: "boolean",
+        description:
+          "Run in a one-shot shell instead of the conversation's persistent shell. The persistent shell keeps cwd and exported variables between commands; use this only when a command must not affect that state.",
+      },
     },
   },
   readonly: false,
@@ -226,9 +232,11 @@ WHAT COMES BACK:
     {
       command,
       timeout,
+      fresh,
     }: {
       command: string;
       timeout?: number;
+      fresh?: boolean;
     },
     context?: ToolRunContext,
   ): Promise<string> => {
@@ -287,6 +295,40 @@ WHAT COMES BACK:
           output += `\n\nCommand timed out after ${Math.round(
             timeoutMs / 1000,
           )} seconds.`;
+        }
+        return output;
+      } finally {
+        emitBashToolEnded();
+      }
+    }
+
+    // The conversation's shell keeps cwd and exported variables between calls.
+    // `fresh` and Windows keep the one-shot path below.
+    if (!fresh && shouldUseShellSession()) {
+      emitBashToolStarted();
+      try {
+        const result = await getShellSession().run(command, {
+          timeoutMs: resolveBashTimeoutMs(timeout),
+          signal: context?.signal,
+        });
+        const truncation = truncateOutputFromStart(result.output, {
+          maxChars,
+          maxLines,
+        });
+        let output = truncation.wasTruncated
+          ? parallelLimitNote(
+              truncation.output,
+              parallelCount,
+              baseMaxChars,
+              baseMaxLines,
+            )
+          : truncation.output;
+        if (
+          result.exitCode !== undefined &&
+          result.exitCode !== null &&
+          result.exitCode !== 0
+        ) {
+          output = `Exit code ${result.exitCode}\n${output}`;
         }
         return output;
       } finally {
@@ -358,7 +400,7 @@ WHAT COMES BACK:
         child.stdout.removeListener("data", onStdout);
         child.stderr.removeListener("data", onStderr);
 
-        const job = backgroundJobService.createJobWithProcess(
+        const job = jobManager.createJobWithProcess(
           command,
           child as ChildProcess,
           stdout,

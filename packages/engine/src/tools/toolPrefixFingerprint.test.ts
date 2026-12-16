@@ -93,8 +93,8 @@ import { sortToolsByName } from "./stableOrder.js";
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
  */
-const PREFIX_FINGERPRINT = "4fcdea23a86d6067";
-const PREFIX_CHARACTERS = 40_747;
+const PREFIX_FINGERPRINT = "3ef1ffa0361c2551";
+const PREFIX_CHARACTERS = 40_991;
 const PREFIX_TOOLS = 50;
 
 const ARCHITECTURE_DOC = path.resolve(

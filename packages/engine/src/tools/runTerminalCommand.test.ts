@@ -1,3 +1,5 @@
+import { afterAll, beforeEach } from "vitest";
+
 import { textRun } from "../../test-utils/toolText.js";
 
 import {
@@ -8,6 +10,18 @@ import {
 const runText = textRun(runTerminalCommandTool);
 
 describe("runTerminalCommandTool", () => {
+  // These tests mock the one-shot spawn and assert its process control; the
+  // persistent shell has its own suite in shellSession.test.ts.
+  const previousPersistent = process.env.TNT_PERSISTENT_SHELL;
+  beforeEach(() => {
+    process.env.TNT_PERSISTENT_SHELL = "0";
+  });
+  afterAll(() => {
+    if (previousPersistent === undefined)
+      delete process.env.TNT_PERSISTENT_SHELL;
+    else process.env.TNT_PERSISTENT_SHELL = previousPersistent;
+  });
+
   const isWindows = process.platform === "win32";
   const isMac = process.platform === "darwin";
   const isLinux = process.platform === "linux";

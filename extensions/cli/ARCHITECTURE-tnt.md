@@ -322,21 +322,27 @@ data` section (mask values rather than quoting them), a temp-directory exception
   exclusive in-process claims. `TaskCreated`, `TaskCompleted` and `TeammateIdle`
   hooks now fire from the task tools and member lifecycle. The four tool
   definitions add 1228 characters, moving the digest to
-  `4fcdea23a86d6067`/40747 over 50 tools. TaskStop now records a cancellation
+  `3ef1ffa0361c2551`/40991 over 50 tools. TaskStop now records a cancellation
   result and emits both a terminal subagent event and a completion notice.
 
 - **Prefix changelog, 2026-11-26:** `TaskOutput`, `TaskStop`, `SendMessage` and
   child-session resume arguments joined the delegation surface. Three new tool
   definitions plus schema changes add 1715 characters, moving the digest to
-  `4fcdea23a86d6067`/40747 over 50 tools. Delegating sessions cold-start once;
+  `3ef1ffa0361c2551`/40991 over 50 tools. Delegating sessions cold-start once;
   sessions that never delegate keep their previous prefix.
 
 - **Prefix changelog, 2026-11-27:** `Subagent` gained `isolation: "worktree"`
   for temporary detached-worktree execution. The schema adds 169 characters,
-  moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
+  moving the digest to `3ef1ffa0361c2551`/40991 over the same 50 tools.
+
+- **Prefix changelog, 2026-12-16:** `Bash` gained an optional `fresh` flag so a
+  command can bypass the persistent shell. The schema adds 244 characters,
+  moving the digest to `3ef1ffa0361c2551`/40991 over the same 50 tools. The
+  persistent shell keeps cwd and exported variables between commands; a session
+  that only uses fresh commands bills the same prefix as before.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `4fcdea23a86d6067` over 50 tools and 40747 characters (name + description + parameter schema, in
+  `3ef1ffa0361c2551` over 50 tools and 40991 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

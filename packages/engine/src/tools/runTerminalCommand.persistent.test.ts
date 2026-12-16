@@ -1,0 +1,54 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { textRun } from "../../test-utils/toolText.js";
+
+import { resetShellSessionsForTests } from "./shellSession.js";
+import { runTerminalCommandTool } from "./runTerminalCommand.js";
+
+const runText = textRun(runTerminalCommandTool);
+let previousPersistent: string | undefined;
+
+beforeEach(() => {
+  previousPersistent = process.env.TNT_PERSISTENT_SHELL;
+  delete process.env.TNT_PERSISTENT_SHELL;
+});
+
+afterEach(() => {
+  resetShellSessionsForTests();
+  if (previousPersistent === undefined) delete process.env.TNT_PERSISTENT_SHELL;
+  else process.env.TNT_PERSISTENT_SHELL = previousPersistent;
+});
+
+describe("Bash through the persistent shell", () => {
+  it("keeps the cwd across tool calls", async () => {
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-bash-session-"));
+    try {
+      await runText({ command: `cd ${target}` });
+      const pwd = await runText({ command: "pwd" });
+      expect(pwd.trim().endsWith(path.basename(target))).toBe(true);
+    } finally {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps exported variables across tool calls", async () => {
+    await runText({ command: "export TNT_BASH_SESSION_TEST=yes" });
+    const echoed = await runText({
+      command: 'printf %s "$TNT_BASH_SESSION_TEST"',
+    });
+    expect(echoed).toBe("yes");
+  });
+
+  it("does not leak state from a fresh one-shot run", async () => {
+    await runText({ command: "export TNT_BASH_FRESH_TEST=kept" });
+    await runText({ command: "export TNT_BASH_FRESH_TEST=lost", fresh: true });
+    const echoed = await runText({
+      command: 'printf %s "$TNT_BASH_FRESH_TEST"',
+    });
+    expect(echoed).toBe("kept");
+  });
+});

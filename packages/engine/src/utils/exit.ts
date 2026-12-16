@@ -1,6 +1,6 @@
 import type { ChatHistoryItem } from "core/index.js";
 
-import { backgroundJobService } from "../services/BackgroundJobService.js";
+import { jobManager as backgroundJobService } from "../services/JobManager.js";
 import { getSessionUsage } from "../session/index.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 

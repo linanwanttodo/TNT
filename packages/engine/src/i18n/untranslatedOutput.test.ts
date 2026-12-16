@@ -278,7 +278,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   subagent: 1,
   // 14, not 6: `AskQuestion` validates the new `questions` array field by
   // field, and those messages are read by the model, not the composer.
-  tools: 15,
+  // 16: a tool that finds the run aborted throws `ToolAbortError`, whose
+  // message is read by the executor and the log, not the composer.
+  tools: 16,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy.
