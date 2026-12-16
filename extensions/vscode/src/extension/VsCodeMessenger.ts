@@ -21,7 +21,7 @@ import * as vscode from "vscode";
 
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
-import type { PermissionMode } from "../../../cli/src/permissions/types";
+import type { PermissionMode } from "@tnt/engine/permissions/types.js";
 import {
   startVsCodeEngineTurn,
   type VsCodeEngineTurn,

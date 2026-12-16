@@ -27,7 +27,7 @@
     "test:smoke": "node smoke-test.mjs",
     "test:smoke-api": "vitest run --config vitest.smoke-api.config.ts",
     "build:tsc": "tsc -p tsconfig.build.json",
-    "build:local-deps": "cd ../../packages/config-types && npm i && npm run build && cd ../fetch && npm i && npm run build && cd ../llm-info && npm i && npm run build && cd ../terminal-security && npm i && npm run build && cd ../config-yaml && npm i && npm run build && cd ../openai-adapters && npm i && npm run build && cd ../../core && npm i && npm run build && cd ../packages/sdk/typescript && npm i && (cd api && npm i) && npm run build && cd ../../../extensions/cli && npm i",
+    "build:local-deps": "cd ../../packages/config-types && npm i && npm run build && cd ../fetch && npm i && npm run build && cd ../llm-info && npm i && npm run build && cd ../terminal-security && npm i && npm run build && cd ../config-yaml && npm i && npm run build && cd ../openai-adapters && npm i && npm run build && cd ../../core && npm i && npm run build && cd ../packages/sdk/typescript && npm i && (cd api && npm i) && npm run build && cd ../../engine && npm i && npm run build && cd ../../extensions/cli && npm i",
     "build:validate": "node validate-aliases.mjs",
     "build:bundle": "node build.mjs",
     "build": "npm run build:validate && npm run build:bundle",
@@ -40,7 +40,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "watch:logs": "touch ~/.tnt/logs/tnt.log && tail -f ~/.tnt/logs/tnt.log"
+    "watch:logs": "touch ~/.tnt/logs/tnt.log && tail -f ~/.tnt/logs/tnt.log",
+    "test:eval": "vitest run eval/agent",
+    "lint:any": "node scripts/any-ratchet.mjs"
   },
   "author": "linanwanttodo",
   "license": "Apache-2.0",
@@ -53,6 +55,7 @@
   },
   "homepage": "https://github.com/linanwanttodo/TNT",
   "dependencies": {
+    "@tnt/engine": "file:../../packages/engine",
     "@tnt/sdk": "file:../../packages/sdk/typescript",
     "ansi-regex": "^6.2.1",
     "comment-json": "^4.2.5",

@@ -65,6 +65,12 @@ export type AgentEvent = AgentEventBase &
       }
     | { type: "question.answered"; requestId: string }
     | { type: "notice"; message: string }
+    | {
+        type: "turn.state";
+        from: string;
+        to: string;
+        trigger: string;
+      }
     | { type: "compaction.started" }
     | { type: "compaction.finished"; reductionRatio?: number }
     | {

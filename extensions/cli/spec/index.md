@@ -66,4 +66,5 @@ Every document in this directory, so a reader holding one file can find the rest
 - [Testing Strategies](./testing-strategies.md)
 - [TTY-less Environment Support](./tty-less-support.md)
 - [TNT CLI Terminal UI spec](./tui.md)
+- [Turn State Machine](./turn-state-machine.md)
 - [HTTP Wire Protocol: `tnt remote` <-> `tnt serve`](./wire-format.md)

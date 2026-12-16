@@ -1,6 +1,6 @@
 import { setPluginContributionsProvider } from "core/plugins/pluginContributions";
 
-import { loadAllPlugins } from "../../../cli/src/plugins/loader";
+import { loadAllPlugins } from "@tnt/engine/plugins/loader.js";
 
 /**
  * Both surfaces read the same installed plugin tree through the CLI loader,

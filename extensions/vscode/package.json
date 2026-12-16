@@ -78,7 +78,7 @@
         "tnt.telemetryEnabled": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "TNT collects anonymous usage data, cleaned of PII, to help us improve the product for our users. Read more  at [tnt.dev › Telemetry](https://docs.tnt.dev/telemetry).",
+          "markdownDescription": "TNT collects anonymous usage data, cleaned of PII, to help us improve the product for our users. Read more  at [tnt.dev \u203a Telemetry](https://docs.tnt.dev/telemetry).",
           "markdownDeprecationMessage": "This setting is deprecated and will be removed in a later version. Please use the _Telemetry > Allow Anonymous Telemetry_ setting in the extension's User Settings page.",
           "deprecationMessage": "Please use the _Telemetry > Allow Anonymous Telemetry_ setting in the extension's User Settings page."
         },
@@ -95,17 +95,17 @@
         "tnt.enableQuickActions": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Enable the experimental Quick Actions feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev › Walkthrough: Quick Actions (experimental)](https://docs.tnt.dev/customize/deep-dives/vscode-actions#quick-actions)"
+          "markdownDescription": "Enable the experimental Quick Actions feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev \u203a Walkthrough: Quick Actions (experimental)](https://docs.tnt.dev/customize/deep-dives/vscode-actions#quick-actions)"
         },
         "tnt.enableTabAutocomplete": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Enable TNT's tab autocomplete feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev › Walkthrough: Tab Autocomplete (beta)](https://docs.tnt.dev/features/tab-autocomplete)"
+          "markdownDescription": "Enable TNT's tab autocomplete feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev \u203a Walkthrough: Tab Autocomplete (beta)](https://docs.tnt.dev/features/tab-autocomplete)"
         },
         "tnt.enableNextEdit": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Enable TNT's next edit feature. Read our docs to learn about configuration and how to share feedback: [tnt.dev › Features › Autocomplete › Next Edit (experimental)](https://docs.tnt.dev/features/autocomplete/next-edit)"
+          "markdownDescription": "Enable TNT's next edit feature. Read our docs to learn about configuration and how to share feedback: [tnt.dev \u203a Features \u203a Autocomplete \u203a Next Edit (experimental)](https://docs.tnt.dev/features/autocomplete/next-edit)"
         },
         "tnt.pauseTabAutocompleteOnBattery": {
           "type": "boolean",
@@ -708,6 +708,13 @@
   "dependencies": {
     "@electron/rebuild": "^4.0.3",
     "@reduxjs/toolkit": "^1.9.3",
+    "@tnt/config-types": "file:../../packages/config-types",
+    "@tnt/config-yaml": "file:../../packages/config-yaml",
+    "@tnt/engine": "file:../../packages/engine",
+    "@tnt/fetch": "file:../../packages/fetch",
+    "@tnt/llm-info": "file:../../packages/llm-info",
+    "@tnt/openai-adapters": "file:../../packages/openai-adapters",
+    "@tnt/terminal-security": "file:../../packages/terminal-security",
     "@vscode/ripgrep": "^1.15.9",
     "axios": "^1.13.1",
     "core": "file:../../core",
@@ -744,6 +751,7 @@
     "systeminformation": "^5.30.8",
     "tailwindcss": "^3.3.2",
     "undici": "^6.24.0",
+    "uri-js": "^4.4.1",
     "uuid": "^9.0.1",
     "uuidv4": "^6.2.13",
     "vectordb": "0.4.20",
@@ -751,14 +759,7 @@
     "vscode-languageclient": "^8.0.2",
     "ws": "^8.19.0",
     "yaml": "^2.8.2",
-    "yarn": "^1.22.21",
-    "@tnt/config-types": "file:../../packages/config-types",
-    "@tnt/fetch": "file:../../packages/fetch",
-    "uri-js": "^4.4.1",
-    "@tnt/config-yaml": "file:../../packages/config-yaml",
-    "@tnt/openai-adapters": "file:../../packages/openai-adapters",
-    "@tnt/terminal-security": "file:../../packages/terminal-security",
-    "@tnt/llm-info": "file:../../packages/llm-info"
+    "yarn": "^1.22.21"
   },
   "overrides": {
     "vitest": {

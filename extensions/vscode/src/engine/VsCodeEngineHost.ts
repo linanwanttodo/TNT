@@ -11,40 +11,40 @@ import type {
 import { DEFAULT_CHAT_SYSTEM_MESSAGE } from "core/llm/defaultSystemMessages";
 import { createHistoryItem } from "core/util/messageConversion";
 
-import { buildSystemMessageSections } from "../../../cli/src/agent/systemMessage";
-import type { SystemMessageSection } from "../../../cli/src/agent/systemMessage";
-import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageSections";
-import type { EngineServices } from "../../../cli/src/engine/context";
-import { runWithEngineServices } from "../../../cli/src/engine/context";
-import type { AgentEvent } from "../../../cli/src/protocol/events";
+import { buildSystemMessageSections } from "@tnt/engine/agent/systemMessage.js";
+import type { SystemMessageSection } from "@tnt/engine/agent/systemMessage.js";
+import { joinSystemMessageSections } from "@tnt/engine/agent/systemMessageSections.js";
+import type { EngineServices } from "@tnt/engine/engine/context.js";
+import { runWithEngineServices } from "@tnt/engine/engine/context.js";
+import type { AgentEvent } from "@tnt/engine/protocol/events.js";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   BYPASS_PERMISSIONS_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
-} from "../../../cli/src/permissions/defaultPolicies";
-import { ToolPermissionManager } from "../../../cli/src/permissions/permissionManager";
+} from "@tnt/engine/permissions/defaultPolicies.js";
+import { ToolPermissionManager } from "@tnt/engine/permissions/permissionManager.js";
 import type {
   PermissionMode,
   ToolPermissionPolicy,
-} from "../../../cli/src/permissions/types";
+} from "@tnt/engine/permissions/types.js";
 import {
   startAgentTurn,
   type AgentTurnController,
-} from "../../../cli/src/session/controller";
-import { applyPatchTool } from "../../../cli/src/tools/applyPatch";
-import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
-import { editTool } from "../../../cli/src/tools/edit";
-import { fetchTool } from "../../../cli/src/tools/fetch";
-import { globFilesTool } from "../../../cli/src/tools/globFiles";
-import { listFilesTool } from "../../../cli/src/tools/listFiles";
-import { multiEditTool } from "../../../cli/src/tools/multiEdit";
-import { readFileTool } from "../../../cli/src/tools/readFile";
-import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
-import { searchCodeTool } from "../../../cli/src/tools/searchCode";
-import type { Tool as CliTool } from "../../../cli/src/tools/types";
-import { runInWorkspaceScope } from "../../../cli/src/utils/workspaceScope";
-import { writeFileTool } from "../../../cli/src/tools/writeFile";
+} from "@tnt/engine/session/controller.js";
+import { applyPatchTool } from "@tnt/engine/tools/applyPatch.js";
+import { deleteFileTool } from "@tnt/engine/tools/deleteFile.js";
+import { editTool } from "@tnt/engine/tools/edit.js";
+import { fetchTool } from "@tnt/engine/tools/fetch.js";
+import { globFilesTool } from "@tnt/engine/tools/globFiles.js";
+import { listFilesTool } from "@tnt/engine/tools/listFiles.js";
+import { multiEditTool } from "@tnt/engine/tools/multiEdit.js";
+import { readFileTool } from "@tnt/engine/tools/readFile.js";
+import { runTerminalCommandTool } from "@tnt/engine/tools/runTerminalCommand.js";
+import { searchCodeTool } from "@tnt/engine/tools/searchCode.js";
+import type { Tool as CliTool } from "@tnt/engine/tools/types.js";
+import { runInWorkspaceScope } from "@tnt/engine/utils/workspaceScope.js";
+import { writeFileTool } from "@tnt/engine/tools/writeFile.js";
 
 /** The CLI tools that work without the CLI's process-wide service container. */
 export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [

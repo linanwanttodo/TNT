@@ -1,4 +1,1 @@
-/**
- * Session-related constants
- */
-export const DEFAULT_SESSION_TITLE = "Untitled Session";
+export * from "@tnt/engine/config/constants.js";

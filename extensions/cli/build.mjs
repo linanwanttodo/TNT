@@ -86,6 +86,7 @@ try {
 
     // Handle TypeScript paths and local packages
     alias: {
+      "@tnt/engine": resolve(__dirname, "../../packages/engine/dist"),
       "@tnt/config-yaml": resolve(
         __dirname,
         "../../packages/config-yaml/dist/index.js",

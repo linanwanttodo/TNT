@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AgentEvent } from "../../../cli/src/protocol/events";
+import type { AgentEvent } from "@tnt/engine/protocol/events.js";
 import {
   HostChatHistory,
   modelConfigFor,
