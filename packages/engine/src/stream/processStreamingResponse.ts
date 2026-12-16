@@ -98,6 +98,12 @@ export async function processStreamingResponse(
    */
   reasoning?: string;
   /**
+   * How many history items this round actually sent, after pruning. The
+   * measurement is keyed to what left the process, not to a caller array that
+   * later grows.
+   */
+  sentHistoryLength?: number;
+  /**
    * Set when the round ended because the stream was cut short. The caller
    * decides whether to retry based on its own per-turn budget.
    */
@@ -371,6 +377,7 @@ export async function processStreamingResponse(
     usage: streamState.fullUsage,
     loopDetection: loopDetector.finish(),
     reasoning: streamState.reasoningText,
+    sentHistoryLength: chatHistory.length,
   };
 }
 
