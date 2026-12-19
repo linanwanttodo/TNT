@@ -14,6 +14,7 @@ import { astSearchTool } from "./astSearch.js";
 import { browserTool } from "./browser.js";
 import { callHierarchyTool } from "./callHierarchy.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
+import { codeTool } from "./codeMode.js";
 import { codebaseSearchTool } from "./codebaseSearch.js";
 import { completionTool } from "./completion.js";
 import { computerTool } from "./computer.js";
@@ -105,6 +106,7 @@ export const ALL_BUILT_IN_TOOLS = [
   viewDiffTool,
   webSearchTool,
   WORKFLOW_TOOL_META,
+  codeTool,
   writeChecklistTool,
   writeFileTool,
 ];
