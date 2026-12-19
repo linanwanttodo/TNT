@@ -22,6 +22,10 @@ const ROLE_OPTIONS = [
  * channel: the model lands in the user layer of unified settings and
  * the API key goes to secret storage as a model-level `$secret`
  * reference — it is never echoed back or written to settings.json.
+ *
+ * Honest scope (re-audit #20): a settings-only model is not yet
+ * selectable in the CLI, whose runtime model table still comes from
+ * config.yaml; the form says so instead of implying otherwise.
  */
 export function AddModelInlineForm({
   existingNames,
@@ -126,6 +130,7 @@ export function AddModelInlineForm({
         ["models"],
         result.content.sources,
         result.content.layers,
+        result.content.errors ?? [],
       );
       onDone(result.content.modelName);
     } else {
@@ -147,6 +152,11 @@ export function AddModelInlineForm({
       <h2 className="agent-settings-heading">
         {zh ? "添加模型" : "Add model"}
       </h2>
+      <p className="agent-settings-subtitle">
+        {zh
+          ? "模型保存在 settings.json。注意：CLI 运行时模型表仍由 config.yaml 生成，仅保存在 settings 的模型暂不能在 CLI 中选用。"
+          : "The model is saved to settings.json. Note: the CLI runtime model table still comes from config.yaml, so a settings-only model cannot be selected in the CLI yet."}
+      </p>
       <div className="agent-settings-group">
         <SettingsRow
           title={zh ? "供应商" : "Provider"}

@@ -92,6 +92,35 @@ describe("executeConfigCommand secret redaction (audit #20)", () => {
     );
   });
 
+  it("get env.<key> dotted paths are masked like the whole env table", () => {
+    const settings: Record<string, unknown> = {
+      env: { MY_CUSTOM: "custom-secret", EMPTY: "" },
+      mcpServers: { x: { env: { PLAIN_NAME: "nested-secret" } } },
+      environment: "not-a-secret-table",
+    };
+    const p = { load: () => ({ settings }), write: vi.fn() };
+    // Re-audit #20: this used to echo the plaintext value because only
+    // the last segment was checked against secret-name patterns.
+    const dotted = executeConfigCommand(["get", "env.MY_CUSTOM"], p).output!;
+    expect(dotted).not.toContain("custom-secret");
+    expect(dotted).toContain("env.MY_CUSTOM = ********");
+    const nested = executeConfigCommand(
+      ["get", "mcpServers.x.env.PLAIN_NAME"],
+      p,
+    ).output!;
+    expect(nested).not.toContain("nested-secret");
+    expect(nested).toContain("********");
+    const wholeNested = executeConfigCommand(["get", "mcpServers"], p).output!;
+    expect(wholeNested).not.toContain("nested-secret");
+    // A merely similar segment name is not the env table.
+    const similar = executeConfigCommand(["get", "environment"], p).output!;
+    expect(similar).toContain("not-a-secret-table");
+    // Empty env values stay visibly empty, as in the whole-table form.
+    expect(executeConfigCommand(["get", "env.EMPTY"], p).output).toContain(
+      "env.EMPTY = ",
+    );
+  });
+
   it("ui.submitWithCtrlEnter default is unified to true", () => {
     const output = executeConfigCommand(["get", "ui.submitWithCtrlEnter"], {
       load: () => ({ settings: {} }),

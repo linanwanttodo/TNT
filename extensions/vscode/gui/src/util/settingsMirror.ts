@@ -31,6 +31,13 @@ export interface SettingsMirror {
   sources: Record<string, SettingsSourceView>;
   layers: SettingsLayerView[];
   changedKeys: string[];
+  /**
+   * Load problems reported by the host (e.g. a malformed settings.json).
+   * While present, writes to that file are refused host-side; the
+   * settings page renders these so the refusal is never a silent dead
+   * control (re-audit #20). Empty when every layer parsed.
+   */
+  errors: string[];
 }
 
 let mirror: SettingsMirror = {
@@ -38,6 +45,7 @@ let mirror: SettingsMirror = {
   sources: {},
   layers: [],
   changedKeys: [],
+  errors: [],
 };
 const listeners = new Set<(mirror: SettingsMirror) => void>();
 
@@ -50,8 +58,9 @@ export function setSettingsMirror(
   changedKeys: string[],
   sources: Record<string, SettingsSourceView> = mirror.sources,
   layers: SettingsLayerView[] = mirror.layers,
+  errors: string[] = [],
 ): void {
-  mirror = { settings, changedKeys, sources, layers };
+  mirror = { settings, changedKeys, sources, layers, errors };
   for (const listener of listeners) {
     listener(mirror);
   }

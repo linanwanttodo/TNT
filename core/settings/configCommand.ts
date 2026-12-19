@@ -145,38 +145,45 @@ const SECRET_KEY_PATTERN =
  * or `/config get env` must never print plaintext keys into the session
  * transcript. $env/$secret references pass through (they name a secret,
  * they are not one); `env` values are masked wholesale.
+ *
+ * The wholesale rule applies at any depth and to dotted paths into the
+ * table: `/config get env.MY_CUSTOM` used to echo the value in
+ * plaintext because only the last path segment was inspected and
+ * `MY_CUSTOM` matches no secret-name pattern (re-audit #20). Any key
+ * with an `env` segment — `env`, `env.<name>`, `mcpServers.x.env.<name>`
+ * — masks every string at or below it, exactly like the whole table.
  */
 export function redactSettingValueForDisplay(
   key: string,
   value: unknown,
 ): unknown {
-  const visit = (node: unknown, nodeKey: string): unknown => {
+  const visit = (node: unknown, nodeKey: string, inEnv: boolean): unknown => {
     if (typeof node === "string") {
-      return SECRET_KEY_PATTERN.test(nodeKey) && node.length > 0
+      return node.length > 0 && (inEnv || SECRET_KEY_PATTERN.test(nodeKey))
         ? "********"
         : node;
     }
-    if (Array.isArray(node)) return node.map((entry) => visit(entry, nodeKey));
+    if (Array.isArray(node)) {
+      return node.map((entry) => visit(entry, nodeKey, inEnv));
+    }
     if (node && typeof node === "object") {
       const out: Record<string, unknown> = {};
       for (const [childKey, childValue] of Object.entries(
         node as Record<string, unknown>,
       )) {
-        if (nodeKey === "env" && typeof childValue === "string") {
-          out[childKey] = childValue.length > 0 ? "********" : childValue;
-        } else {
-          out[childKey] = visit(childValue, childKey);
-        }
+        out[childKey] = visit(
+          childValue,
+          childKey,
+          inEnv || childKey === "env",
+        );
       }
       return out;
     }
     return node;
   };
-  const lastSegment = key.split(".").pop() ?? key;
-  if (lastSegment === "env" && value && typeof value === "object") {
-    return visit(value, "env");
-  }
-  return visit(value, lastSegment);
+  const segments = key.split(".");
+  const lastSegment = segments[segments.length - 1] ?? key;
+  return visit(value, lastSegment, segments.includes("env"));
 }
 
 /** Next value when cycling a field in the panel; undefined = not cyclable. */

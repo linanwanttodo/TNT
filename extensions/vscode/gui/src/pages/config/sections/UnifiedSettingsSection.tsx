@@ -359,6 +359,7 @@ export function UnifiedSettingsSection({
         [key],
         result.content.sources,
         result.content.layers,
+        result.content.errors ?? [],
       );
     } else {
       // Surface the host reason (e.g. write-policy rejection) instead of
@@ -402,6 +403,16 @@ export function UnifiedSettingsSection({
         </div>
       </div>
       {error && <div role="alert">{error}</div>}
+      {mirror.errors.length > 0 && (
+        <div role="alert">
+          {zh
+            ? "设置文件有问题，修复前写入会被拒绝（不会覆盖损坏文件）："
+            : "Settings file problem — writes are refused until it is fixed (the malformed file is never overwritten):"}
+          {mirror.errors.map((loadError) => (
+            <div key={loadError}>{loadError}</div>
+          ))}
+        </div>
+      )}
       <div className="agent-settings-group">
         {fields.map((field) => {
           const raw = settingsValueAt(mirror.settings, field.key);
@@ -575,6 +586,7 @@ function ModelSecrets({ zh }: { zh: boolean }) {
         ["models"],
         result.content.sources,
         result.content.layers,
+        result.content.errors ?? [],
       );
       setStatus((s) => ({
         ...s,

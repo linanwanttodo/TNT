@@ -93,12 +93,17 @@ export function registerSettingsHost(
     changedKeys: string[],
     sources?: Record<string, unknown>,
     layers?: unknown[],
+    errors?: string[],
   ) => {
     opts.send("settings/changed", {
       settings: redactSettingsForWebview(settings),
       changedKeys,
       sources,
       layers,
+      // A malformed settings file refuses writes; the webview needs the
+      // reason on every push, or the page silently shows defaults and
+      // the refusal looks like a dead control (re-audit #20).
+      ...(errors && errors.length > 0 ? { errors } : {}),
     });
   };
   // TntSettings is a closed interface; the webview channel speaks
@@ -156,8 +161,19 @@ export function registerSettingsHost(
 
   const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
     // Watch broadcasts carry the full merged settings: broadcast()
-    // redacts secrets exactly like settings/get (audit #15/#20).
-    broadcast(settings, changedKeys, sources);
+    // redacts secrets exactly like settings/get (audit #15/#20). The
+    // watch callback has no load errors, so reload to surface a file
+    // that just became malformed (or stopped being malformed).
+    const loaded = service.load();
+    broadcast(
+      settings,
+      changedKeys,
+      sources,
+      loaded.layerInfos,
+      loaded.errors.map((error) =>
+        [error.path, error.key, error.message].filter(Boolean).join(" "),
+      ),
+    );
   });
 
   const disposable = new vscode.Disposable(() => unsubscribe());

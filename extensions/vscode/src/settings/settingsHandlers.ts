@@ -106,6 +106,7 @@ export interface SettingsHandlersDeps {
     changedKeys: string[],
     sources?: Record<string, unknown>,
     layers?: unknown[],
+    errors?: string[],
   ) => void;
   /** Store a secret host-side; value must never be returned to webview. */
   setSecret?: (name: string, value: string) => Promise<void> | void;
@@ -177,7 +178,7 @@ const SECRET_KEY_PATTERN =
 export function redactSettingsForWebview(
   settings: Record<string, unknown>,
 ): Record<string, unknown> {
-  const visit = (node: unknown, key: string): unknown => {
+  const visit = (node: unknown, key: string, inEnv: boolean): unknown => {
     if (typeof node === "string") {
       if (node.length > 0 && /^apiKey$/i.test(key)) {
         // Typed marker, not a fake key: the GUI shows "plaintext, move to
@@ -185,28 +186,32 @@ export function redactSettingsForWebview(
         // rejects models/providers writes).
         return { $plaintext: true };
       }
-      if (SECRET_KEY_PATTERN.test(key) && node.length > 0) {
+      // Everything at or below an `env` key is masked wholesale, at any
+      // depth — not just direct string children (re-audit #20).
+      if (node.length > 0 && (inEnv || SECRET_KEY_PATTERN.test(key))) {
         return REDACTED_SECRET;
       }
       return node;
     }
-    if (Array.isArray(node)) return node.map((entry) => visit(entry, key));
+    if (Array.isArray(node)) {
+      return node.map((entry) => visit(entry, key, inEnv));
+    }
     if (node && typeof node === "object") {
       const out: Record<string, unknown> = {};
       for (const [childKey, childValue] of Object.entries(
         node as Record<string, unknown>,
       )) {
-        if (key === "env" && typeof childValue === "string") {
-          out[childKey] = childValue.length > 0 ? REDACTED_SECRET : childValue;
-        } else {
-          out[childKey] = visit(childValue, childKey);
-        }
+        out[childKey] = visit(
+          childValue,
+          childKey,
+          inEnv || childKey === "env",
+        );
       }
       return out;
     }
     return node;
   };
-  return visit(settings, "") as Record<string, unknown>;
+  return visit(settings, "", false) as Record<string, unknown>;
 }
 
 export function createSettingsHandlers(
@@ -230,8 +235,17 @@ export function createSettingsHandlers(
   async function payload(changedKeys: string[]) {
     const loaded = await service.load();
     const redacted = redactSettingsForWebview(loaded.settings);
-    broadcast?.(redacted, changedKeys, loaded.sources, loaded.layerInfos);
     const formatted = formatLoadErrors(loaded.errors);
+    // Load errors ride the broadcast too: a corrupt settings file must
+    // be visible in the UI, not only in the return value of the call
+    // that happened to trigger the push (re-audit #20).
+    broadcast?.(
+      redacted,
+      changedKeys,
+      loaded.sources,
+      loaded.layerInfos,
+      formatted,
+    );
     return {
       settings: redacted,
       sources: loaded.sources as never,
@@ -273,8 +287,14 @@ export function createSettingsHandlers(
       });
       const loaded = await service.load();
       const redacted = redactSettingsForWebview(loaded.settings);
-      broadcast?.(redacted, [data.key], loaded.sources, loaded.layerInfos);
       const formatted = formatLoadErrors(loaded.errors);
+      broadcast?.(
+        redacted,
+        [data.key],
+        loaded.sources,
+        loaded.layerInfos,
+        formatted,
+      );
       return {
         settings: redacted,
         sources: loaded.sources as never,
@@ -298,6 +318,7 @@ export function createSettingsHandlers(
           result.applied,
           loaded.sources,
           loaded.layerInfos,
+          formatLoadErrors(loaded.errors),
         );
       }
       return result;

@@ -20,6 +20,9 @@ test("inline form saves via settings/addModel and lands in the mirror", async ()
     />,
   );
   const request = vi.spyOn(ideMessenger, "request");
+  // Honest scope (re-audit #20): settings-only models are not yet
+  // selectable in the CLI, whose runtime table comes from config.yaml.
+  expect(screen.getByText(/cannot be selected in the CLI yet/)).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("Model name"), {
     target: { value: "my-model" },
