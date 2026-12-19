@@ -2018,8 +2018,17 @@ function readStoredLocale(): Locale | undefined {
       return undefined;
     }
     const parsed = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
-    const stored = parsed?.locale;
-    return LOCALES.includes(stored) ? stored : undefined;
+    // `language` is the unified (compatibility) field; `locale` is the
+    // legacy spelling read for the compatibility window. GUI values arrive
+    // as "zh"/"en" and normalize to the CLI's locale ids.
+    const stored = parsed?.language ?? parsed?.locale;
+    if (typeof stored !== "string") return undefined;
+    const normalized = stored.toLowerCase().startsWith("zh")
+      ? "zh-CN"
+      : stored.toLowerCase().startsWith("en")
+        ? "en"
+        : undefined;
+    return normalized && LOCALES.includes(normalized) ? normalized : undefined;
   } catch {
     return undefined;
   }
@@ -2035,9 +2044,10 @@ function writeStoredLocale(locale: Locale): void {
     if (fs.existsSync(settingsPath())) {
       existing = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
     }
+    const { locale: _legacyLocale, ...rest } = existing;
     writeFileAtomically(
       settingsPath(),
-      JSON.stringify({ ...existing, locale }, null, 2),
+      JSON.stringify({ ...rest, language: locale }, null, 2),
     );
   } catch {
     // A home directory that cannot be written should not stop the CLI from

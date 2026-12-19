@@ -1,0 +1,186 @@
+import type { ToCoreFromWebviewProtocol } from "core/protocol/coreWebview";
+
+/**
+ * Host-side handlers for the unified-settings webview channel
+ * (`settings/get`, `settings/update`, `settings/reportLocalStorage`).
+ *
+ * This module is deliberately free of `vscode` and `core/settings` imports:
+ * the service and migration functions arrive through injected ports so the
+ * handler logic is unit-testable with mocks. The wiring that constructs the
+ * real `SettingsService` lives in `registerSettings.ts`.
+ */
+
+export type SettingsWriteLayer = "user" | "project" | "local";
+
+export interface SettingsLoadErrorLike {
+  path?: string;
+  key?: string;
+  message?: string;
+}
+
+/** Structural subset of core's SettingsService (sync or async both fit). */
+export interface SettingsServiceLike {
+  load():
+    | {
+        settings: Record<string, unknown>;
+        errors?: (string | SettingsLoadErrorLike)[];
+        layers?: unknown;
+      }
+    | Promise<{
+        settings: Record<string, unknown>;
+        errors?: (string | SettingsLoadErrorLike)[];
+        layers?: unknown;
+      }>;
+  get(): Record<string, unknown> | Promise<Record<string, unknown>>;
+  writeValue(
+    key: string,
+    value: unknown,
+    opts?: { layer?: SettingsWriteLayer },
+  ): void | Promise<void>;
+  watch(
+    cb: (settings: Record<string, unknown>, changedKeys: string[]) => void,
+  ): () => void;
+}
+
+export type ReportLocalStoragePayload =
+  ToCoreFromWebviewProtocol["settings/reportLocalStorage"][0];
+
+export interface SettingsHandlersDeps {
+  service: SettingsServiceLike;
+  globalDir: string;
+  /** core/settings/migration `mergeGuiLocalStoragePrefs`. */
+  mergeGuiLocalStoragePrefs: (opts: {
+    globalDir: string;
+    prefs: ReportLocalStoragePayload;
+  }) =>
+    | { applied: string[]; ignored: string[] }
+    | Promise<{ applied: string[]; ignored: string[] }>;
+  /**
+   * Resolves when the one-time unified-settings migration has finished
+   * (successfully or not). Handlers await it so the first read/write never
+   * races the migration; activation itself never blocks on it.
+   */
+  ready?: Promise<unknown>;
+  /**
+   * Push `settings/changed` to the webview. Called after our own writes so
+   * the GUI mirror converges even if the file watcher misses/coalesces the
+   * change; duplicates from the watcher are harmless (mirror assignment).
+   */
+  broadcast?: (
+    settings: Record<string, unknown>,
+    changedKeys: string[],
+  ) => void;
+  log?: (message: string, error?: unknown) => void;
+}
+
+export interface SettingsHandlers {
+  getSettings(): Promise<ToCoreFromWebviewProtocol["settings/get"][1]>;
+  updateSettings(
+    data: ToCoreFromWebviewProtocol["settings/update"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/update"][1]>;
+  reportLocalStorage(
+    data: ReportLocalStoragePayload,
+  ): Promise<ToCoreFromWebviewProtocol["settings/reportLocalStorage"][1]>;
+}
+
+function formatLoadErrors(
+  errors: (string | SettingsLoadErrorLike)[] | undefined,
+): string[] | undefined {
+  if (!errors || errors.length === 0) {
+    return undefined;
+  }
+  return errors.map((error) => {
+    if (typeof error === "string") {
+      return error;
+    }
+    const where = [error.path, error.key].filter(Boolean).join(" ");
+    return where
+      ? `${where}: ${error.message ?? ""}`.trim()
+      : (error.message ?? "unknown settings error");
+  });
+}
+
+export function createSettingsHandlers(
+  deps: SettingsHandlersDeps,
+): SettingsHandlers {
+  const { service, broadcast, log } = deps;
+
+  async function awaitReady(): Promise<void> {
+    if (!deps.ready) {
+      return;
+    }
+    try {
+      await deps.ready;
+    } catch (error) {
+      // Migration failure must not break the settings channel; the service
+      // still serves whatever layers exist on disk.
+      log?.("unified settings migration failed", error);
+    }
+  }
+
+  return {
+    async getSettings() {
+      await awaitReady();
+      const { settings, errors } = await service.load();
+      const formatted = formatLoadErrors(errors);
+      return formatted ? { settings, errors: formatted } : { settings };
+    },
+
+    async updateSettings(data) {
+      await awaitReady();
+      await service.writeValue(
+        data.key,
+        data.value,
+        data.layer ? { layer: data.layer } : undefined,
+      );
+      const settings = await service.get();
+      broadcast?.(settings, [data.key]);
+      return { settings };
+    },
+
+    async reportLocalStorage(data) {
+      await awaitReady();
+      const result = await deps.mergeGuiLocalStoragePrefs({
+        globalDir: deps.globalDir,
+        prefs: data,
+      });
+      // The merge writes the settings file directly; reload so the mirror
+      // (and the service cache) reflects it immediately.
+      const { settings } = await service.load();
+      if (result.applied.length > 0) {
+        broadcast?.(settings, result.applied);
+      }
+      return result;
+    },
+  };
+}
+
+/**
+ * Adapt the extension's encrypted SecretStorage stub to core's secret-store
+ * port. Keys are namespaced with `tnt.secret.` so settings `$secret`
+ * references never collide with other extension secrets. `store`/`set`/
+ * `delete` are provided alongside the port's `get` for write-side callers
+ * (e.g. a future "move apiKey into secret storage" UI).
+ */
+export interface SecretStorageLike {
+  get(key: string): Promise<string | undefined>;
+  store(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export const SECRET_KEY_PREFIX = "tnt.secret.";
+
+export function createSecretStoreAdapter(storage: SecretStorageLike): {
+  get(name: string): Promise<string | undefined>;
+  store(name: string, value: string): Promise<void>;
+  set(name: string, value: string): Promise<void>;
+  delete(name: string): Promise<void>;
+} {
+  const prefixed = (name: string) => `${SECRET_KEY_PREFIX}${name}`;
+  return {
+    get: (name) => storage.get(prefixed(name)),
+    store: (name, value) => storage.store(prefixed(name), value),
+    set: (name, value) => storage.store(prefixed(name), value),
+    delete: (name) => storage.delete(prefixed(name)),
+  };
+}
