@@ -151,7 +151,7 @@ export class VsCodeMessenger {
       session.chatModelTitle = model.title;
       session.mode = msg.data.agentMode as Session["mode"];
 
-      const turn = startVsCodeEngineTurn({
+      const turn = await startVsCodeEngineTurn({
         session,
         model,
         mode: msg.data.mode as PermissionMode,

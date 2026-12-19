@@ -9,6 +9,7 @@ import type {
   ToolStatus,
 } from "core";
 import { DEFAULT_CHAT_SYSTEM_MESSAGE } from "core/llm/defaultSystemMessages";
+import fs from "fs";
 import { createHistoryItem } from "core/util/messageConversion";
 
 import { buildSystemMessageSections } from "../../../cli/src/agent/systemMessage";
@@ -16,6 +17,13 @@ import type { SystemMessageSection } from "../../../cli/src/agent/systemMessage"
 import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageSections";
 import type { EngineServices } from "../../../cli/src/engine/context";
 import { runWithEngineServices } from "../../../cli/src/engine/context";
+import {
+  fireSessionStart,
+  fireStop,
+  fireUserPromptSubmit,
+  takeSessionStartContext,
+} from "../../../cli/src/hooks/fireHook";
+import { HookService } from "../../../cli/src/hooks/HookService";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
@@ -32,21 +40,68 @@ import {
   startAgentTurn,
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
+import { mcpJsonPaths } from "../../../cli/src/config/mcpConfig";
+import { MCPService } from "../../../cli/src/services/MCPService";
 import { applyPatchTool } from "../../../cli/src/tools/applyPatch";
+import { astSearchTool } from "../../../cli/src/tools/astSearch";
+import { browserTool } from "../../../cli/src/tools/browser";
+import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
+import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
+import { completionTool } from "../../../cli/src/tools/completion";
+import { computerTool } from "../../../cli/src/tools/computer";
+import { definitionTool } from "../../../cli/src/tools/definition";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
+import { diagnosticsTool } from "../../../cli/src/tools/diagnostics";
+import { documentSymbolTool } from "../../../cli/src/tools/documentSymbol";
 import { editTool } from "../../../cli/src/tools/edit";
 import { fetchTool } from "../../../cli/src/tools/fetch";
+import { findSymbolTool } from "../../../cli/src/tools/findSymbol";
 import { globFilesTool } from "../../../cli/src/tools/globFiles";
+import { hoverTool } from "../../../cli/src/tools/hover";
+import { importGraphTool } from "../../../cli/src/tools/importGraph";
 import { listFilesTool } from "../../../cli/src/tools/listFiles";
+import { mcpToolsFromConnections } from "../../../cli/src/tools/mcp";
 import { multiEditTool } from "../../../cli/src/tools/multiEdit";
+import { notebookEditTool } from "../../../cli/src/tools/notebookEdit";
+import {
+  enterPlanModeTool,
+  exitPlanModeTool,
+} from "../../../cli/src/tools/planMode";
 import { readFileTool } from "../../../cli/src/tools/readFile";
+import { referencesTool } from "../../../cli/src/tools/references";
 import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
 import { searchCodeTool } from "../../../cli/src/tools/searchCode";
+import { toolSearchTool } from "../../../cli/src/tools/selection/search";
+import { skillsTool } from "../../../cli/src/tools/skills";
+import { sortToolsByName } from "../../../cli/src/tools/stableOrder";
+import {
+  listSubagentsTool,
+  subagentTool,
+} from "../../../cli/src/tools/subagent";
+import {
+  sendMessageTool,
+  taskOutputTool,
+  taskStopTool,
+} from "../../../cli/src/tools/subagentControls";
+import { isBetaUploadArtifactToolEnabled } from "../../../cli/src/tools/toolsConfig";
 import type { Tool as CliTool } from "../../../cli/src/tools/types";
+import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
 import { runInWorkspaceScope } from "../../../cli/src/utils/workspaceScope";
+import { viewDiffTool } from "../../../cli/src/tools/viewDiff";
+import { webSearchTool } from "../../../cli/src/tools/webSearch";
+import { writeChecklistTool } from "../../../cli/src/tools/writeChecklist";
 import { writeFileTool } from "../../../cli/src/tools/writeFile";
 
-/** The CLI tools that work without the CLI's process-wide service container. */
+/**
+ * The built-in tools this host offers without resolving anything first:
+ * the same surface the CLI registry composes, minus the tools that are
+ * another branch's work (Todo, AskQuestion, CheckBackgroundJob), the team
+ * cluster whose run state is process-global (SummonTeam, AssignTeamModel,
+ * TaskCreate/Get/List/Update), and the platform-only tools (Exit and the
+ * --id agent reports). The async factories (Skills, Subagent,
+ * ListSubagents), the beta-gated UploadArtifact and the dynamic MCP tools
+ * join in `resolveVsCodeEngineTools`.
+ */
 export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   readFileTool,
   writeFileTool,
@@ -55,10 +110,33 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   applyPatchTool,
   globFilesTool,
   searchCodeTool,
+  astSearchTool,
   listFilesTool,
   deleteFileTool,
   fetchTool,
+  webSearchTool,
   runTerminalCommandTool,
+  notebookEditTool,
+  writeChecklistTool,
+  viewDiffTool,
+  browserTool,
+  computerTool,
+  enterPlanModeTool,
+  exitPlanModeTool,
+  codebaseSearchTool,
+  definitionTool,
+  diagnosticsTool,
+  documentSymbolTool,
+  findSymbolTool,
+  hoverTool,
+  completionTool,
+  referencesTool,
+  callHierarchyTool,
+  importGraphTool,
+  toolSearchTool,
+  taskOutputTool,
+  taskStopTool,
+  sendMessageTool,
 ];
 
 export type EngineAgentMode = "agent" | "plan" | "chat";
@@ -258,6 +336,7 @@ export function policiesForMode(
   mode: PermissionMode,
   toolPolicies?: Record<string, string>,
   toolGroups?: Record<string, string>,
+  toolNames: readonly string[] = VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
 ): ToolPermissionPolicy[] {
   let base: ToolPermissionPolicy[];
   switch (mode) {
@@ -290,8 +369,8 @@ export function policiesForMode(
     );
   }
   if (builtInOff) {
-    for (const tool of VSCODE_ENGINE_TOOLS) {
-      overrides.set(tool.name, "exclude");
+    for (const name of toolNames) {
+      overrides.set(name, "exclude");
     }
   }
   if (overrides.size === 0) {
@@ -308,12 +387,19 @@ export function policiesForMode(
     return next;
   });
   const known = new Set(merged.map((policy) => policy.tool));
+  const extra: ToolPermissionPolicy[] = [];
   for (const [tool, permission] of overrides) {
     if (!known.has(tool)) {
-      merged.push({ tool, permission } as ToolPermissionPolicy);
+      extra.push({ tool, permission } as ToolPermissionPolicy);
     }
   }
-  return merged;
+  // First match wins, so a specific override must precede a wildcard row
+  // (bypass mode is only a wildcard) or it would never be reached.
+  const wildcard = merged.findIndex((policy) => policy.tool === "*");
+  if (wildcard === -1) {
+    return [...merged, ...extra];
+  }
+  return [...merged.slice(0, wildcard), ...extra, ...merged.slice(wildcard)];
 }
 
 /**
@@ -399,30 +485,201 @@ export interface VsCodeEngineTurn {
   controller: AgentTurnController;
   permissionManager: ToolPermissionManager;
   chatHistory: HostChatHistory;
+  /** The permission mode as it stands now; plan tools can move it mid-turn. */
+  currentMode(): PermissionMode;
+}
+
+/**
+ * Per-workspace host services. Hooks and MCP servers are workspace-scoped
+ * and expensive to start, so one instance serves every session in the
+ * workspace for the life of the extension host, the way one CLI process
+ * serves its session. Keyed by root so two folders never share config.
+ */
+const hookServicesByWorkspace = new Map<string, Promise<HookService>>();
+const mcpServicesByWorkspace = new Map<
+  string,
+  { fingerprint: string; pending: Promise<MCPService> }
+>();
+const sessionsStarted = new Set<string>();
+
+function hookServiceFor(workspaceRoot: string): Promise<HookService> {
+  let pending = hookServicesByWorkspace.get(workspaceRoot);
+  if (!pending) {
+    pending = (async () => {
+      const service = new HookService();
+      await runInWorkspaceScope(workspaceRoot, () =>
+        service.initialize(workspaceRoot),
+      );
+      return service;
+    })();
+    hookServicesByWorkspace.set(workspaceRoot, pending);
+  }
+  return pending;
+}
+
+/** The mcp.json files' identity, so an edit reconnects on the next turn. */
+function mcpConfigFingerprint(workspaceRoot: string): string {
+  return mcpJsonPaths(workspaceRoot)
+    .map((file) => {
+      try {
+        const stat = fs.statSync(file);
+        return `${file}:${stat.mtimeMs}:${stat.size}`;
+      } catch {
+        return `${file}:absent`;
+      }
+    })
+    .join("|");
+}
+
+function mcpServiceFor(workspaceRoot: string): Promise<MCPService> {
+  const fingerprint = mcpConfigFingerprint(workspaceRoot);
+  const cached = mcpServicesByWorkspace.get(workspaceRoot);
+  if (cached && cached.fingerprint === fingerprint) {
+    return cached.pending;
+  }
+  const pending = (async () => {
+    const service = new MCPService();
+    // hasAgentFile=true is the "wait for connections" switch without the
+    // headless failure throw: a turn's tool list must be settled before
+    // the request is built, and a server that failed to connect simply
+    // contributes no tools, as in the interactive CLI.
+    await runInWorkspaceScope(workspaceRoot, () =>
+      service.initialize({} as never, true, false),
+    );
+    return service;
+  })();
+  mcpServicesByWorkspace.set(workspaceRoot, { fingerprint, pending });
+  return pending;
+}
+
+/**
+ * The full tool table for one turn: the static built-ins plus the async
+ * factories (Skills lists what is installed, the delegation tools list the
+ * agents), the beta-gated artifact tool under the same switch the CLI
+ * uses, and whatever MCP servers are connected in this workspace. Sorted
+ * by name, as the CLI registry sorts, so the request prefix is stable.
+ */
+export async function resolveVsCodeEngineTools(options: {
+  workspaceRoot: string;
+  modelState: { llmApi: BaseLlmApi; model: ModelConfig; assistant: null };
+  mcpService?: MCPService;
+}): Promise<CliTool[]> {
+  const tools: CliTool[] = [...VSCODE_ENGINE_TOOLS];
+  const [skills, subagent, listSubagents] = await runInWorkspaceScope(
+    options.workspaceRoot,
+    () =>
+      Promise.all([
+        skillsTool(),
+        subagentTool(options.modelState as never),
+        listSubagentsTool(options.modelState as never),
+      ]),
+  );
+  tools.push(skills, subagent, listSubagents);
+  if (isBetaUploadArtifactToolEnabled()) {
+    tools.push(uploadArtifactTool);
+  }
+  if (options.mcpService) {
+    tools.push(
+      ...mcpToolsFromConnections(
+        options.mcpService.getState().connections as never,
+      ),
+    );
+  }
+  return sortToolsByName(tools);
+}
+
+function lastUserText(history: ChatHistoryItem[]): string {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const message = history[i]?.message;
+    if (message?.role !== "user") {
+      continue;
+    }
+    if (typeof message.content === "string") {
+      return message.content;
+    }
+    return message.content
+      .filter((part) => part.type === "text")
+      .map((part) => part.text)
+      .join("\n");
+  }
+  return "";
+}
+
+/**
+ * The history the model is served: hook notes lead the last user message,
+ * while the transcript keeps what the user typed.
+ */
+function servedHistory(
+  chatHistory: HostChatHistory,
+  hookNotes: string[],
+): ChatHistoryItem[] {
+  const history = chatHistory.getHistoryForLLM();
+  if (hookNotes.length === 0) {
+    return history;
+  }
+  for (let i = history.length - 1; i >= 0; i--) {
+    const item = history[i];
+    if (
+      item?.message.role === "user" &&
+      typeof item.message.content === "string"
+    ) {
+      history[i] = {
+        ...item,
+        message: {
+          ...item.message,
+          content: `${hookNotes.join("\n\n")}\n\n${item.message.content}`,
+        },
+      };
+      break;
+    }
+  }
+  return history;
 }
 
 /**
  * Runs one turn on the shared engine against this host's session, model and
  * permission state. Events leave through `options.emit`; approvals arrive
- * through `permissionManager.approveRequest/rejectRequest`.
+ * through `permissionManager.approveRequest/rejectRequest`. Async because
+ * the tool table, hooks and MCP connections resolve before the request is
+ * built, as they do at CLI startup.
  */
-export function startVsCodeEngineTurn(
+export async function startVsCodeEngineTurn(
   options: VsCodeEngineHostOptions,
-): VsCodeEngineTurn {
+): Promise<VsCodeEngineTurn> {
   const chatHistory = new HostChatHistory(options.session.history);
   const permissionManager = new ToolPermissionManager();
   const modelConfig = modelConfigFor(options.model);
   const llmApi = options.llmApi ?? llmApiFor(options.model);
-  const policies = policiesForMode(
-    options.mode,
+  const workspaceRoot = options.workspaceRoot ?? process.cwd();
+  const modelState = { llmApi, model: modelConfig, assistant: null };
+
+  // The mode is live state, not a turn constant: EnterPlanMode and
+  // ExitPlanMode move it mid-turn and the policy table follows, the same
+  // switch the CLI's permission service makes.
+  let mode = options.mode;
+
+  const [hookService, mcpService] = await Promise.all([
+    hookServiceFor(workspaceRoot).catch(() => undefined),
+    mcpServiceFor(workspaceRoot).catch(() => undefined),
+  ]);
+  const tools =
+    options.tools ??
+    (await resolveVsCodeEngineTools({
+      workspaceRoot,
+      modelState,
+      mcpService,
+    }));
+  const toolNames = tools.map((tool) => tool.name);
+  let policies = policiesForMode(
+    mode,
     options.toolPolicies,
     options.toolGroups,
+    toolNames,
   );
-  const workspaceRoot = options.workspaceRoot ?? process.cwd();
 
   let sectionsPromise: Promise<SystemMessageSection[]> | undefined;
   const loadSystemMessageSections = () =>
-    (sectionsPromise ??= systemMessageSectionsFor(options));
+    (sectionsPromise ??= systemMessageSectionsFor({ ...options, mode }));
 
   let generation = 0;
 
@@ -430,13 +687,24 @@ export function startVsCodeEngineTurn(
     chatHistory,
     toolPermissions: {
       isHeadless: () => false,
-      getState: () => ({
-        permissions: { policies },
-        currentMode: options.mode,
-        isHeadless: false,
-        modePolicyCount: 0,
-      }),
-      getCurrentMode: () => options.mode,
+      getState: () =>
+        ({
+          permissions: { policies },
+          currentMode: mode,
+          isHeadless: false,
+          modePolicyCount: 0,
+        }) as ReturnType<EngineServices["toolPermissions"]["getState"]>,
+      getCurrentMode: () => mode,
+      switchMode: (next) => {
+        mode = next;
+        policies = policiesForMode(
+          mode,
+          options.toolPolicies,
+          options.toolGroups,
+          toolNames,
+        );
+        sectionsPromise = undefined;
+      },
     },
     systemMessage: {
       getSystemMessage: async () =>
@@ -444,14 +712,33 @@ export function startVsCodeEngineTurn(
       getSystemMessageSections: async () => await loadSystemMessageSections(),
     },
     model: {
-      getState: () => ({ llmApi, model: modelConfig, assistant: null }),
+      getState: () => modelState as never,
     },
     emit: options.emit,
     permissionManager,
-    tools: (options.tools ?? VSCODE_ENGINE_TOOLS) as unknown as {
-      name: string;
-    }[],
+    hooks: hookService
+      ? {
+          isReady: () => hookService.isReady(),
+          fireEvent: (input) => hookService.fireEvent(input),
+          commonFields: () => ({
+            session_id: options.session.sessionId,
+            // The host session has no transcript file; hooks that audit a
+            // transcript read the CLI store for delegated runs instead.
+            transcript_path: "",
+            cwd: workspaceRoot,
+            permission_mode: mode,
+          }),
+        }
+      : undefined,
+    mcp: mcpService
+      ? {
+          runTool: (name, args, serverName) =>
+            mcpService.runTool(name, args, serverName),
+        }
+      : undefined,
+    tools: tools as unknown as { name: string }[],
     session: {
+      sessionId: options.session.sessionId,
       promptCacheKey: () => options.session.sessionId,
       current: () => ({ history: chatHistory.getHistory() }),
       historyGeneration: () => generation,
@@ -464,28 +751,106 @@ export function startVsCodeEngineTurn(
     },
   };
 
+  let hookNotes: string[] = [];
+  const runHookLifecycle = async (): Promise<string | undefined> => {
+    if (!hookService?.isReady()) {
+      return undefined;
+    }
+    // Pick up settings edits between turns, as the CLI's watcher does.
+    await hookService.reloadConfig().catch(() => undefined);
+    const notes: string[] = [];
+    if (!sessionsStarted.has(options.session.sessionId)) {
+      sessionsStarted.add(options.session.sessionId);
+      const source = options.session.history.length > 1 ? "resume" : "startup";
+      const started = await fireSessionStart(source, modelConfig.model).catch(
+        () => undefined,
+      );
+      // Taken immediately so the module-level pending note cannot leak
+      // into another session's first prompt.
+      takeSessionStartContext();
+      if (started?.additionalContext) {
+        notes.push(started.additionalContext);
+      }
+    }
+    const prompt = lastUserText(chatHistory.getHistory());
+    const promptHook = await fireUserPromptSubmit(prompt).catch(
+      () => undefined,
+    );
+    if (promptHook?.blocked) {
+      return promptHook.blockReason ?? "Prompt blocked by a hook.";
+    }
+    if (promptHook?.additionalContext) {
+      notes.push(promptHook.additionalContext);
+    }
+    hookNotes = notes;
+    return undefined;
+  };
+
+  const blockedReason = await runInWorkspaceScope(workspaceRoot, () =>
+    runWithEngineServices(services, runHookLifecycle),
+  );
+
+  const finishTurn = (text: string) => {
+    if (hookService?.isReady()) {
+      void runInWorkspaceScope(workspaceRoot, () =>
+        runWithEngineServices(services, () => fireStop(text)),
+      ).catch(() => undefined);
+    }
+    const persist = options.persist;
+    if (persist) {
+      options.session.history = chatHistory.getHistory();
+      persist(options.session);
+    }
+  };
+
+  if (blockedReason !== undefined) {
+    chatHistory.addAssistantMessage(blockedReason);
+    options.emit({
+      type: "notice",
+      message: blockedReason,
+      sessionId: options.session.sessionId,
+      turnId: "hook-blocked",
+      seq: 0,
+      timestamp: Date.now(),
+    } as AgentEvent);
+    const controller: AgentTurnController = {
+      sessionId: options.session.sessionId,
+      turnId: "hook-blocked",
+      abortController: new AbortController(),
+      done: Promise.resolve(blockedReason),
+      interrupt: () => undefined,
+    };
+    finishTurn(blockedReason);
+    return {
+      controller,
+      permissionManager,
+      chatHistory,
+      currentMode: () => mode,
+    };
+  }
+
   const controller = runInWorkspaceScope(workspaceRoot, () =>
     runWithEngineServices(services, () =>
       startAgentTurn({
         sessionId: options.session.sessionId,
-        chatHistory: chatHistory.getHistoryForLLM(),
+        chatHistory: servedHistory(chatHistory, hookNotes),
         model: modelConfig,
         llmApi,
-        runOverrides: { isHeadless: false, mode: options.mode },
-        onEvent: options.emit,
+        runOverrides: { isHeadless: false, mode },
+        // No onEvent: the services emit port already carries every event,
+        // and passing both would deliver each one twice.
       }),
     ),
   );
 
-  const persist = options.persist;
-  if (persist) {
-    void controller.done
-      .catch(() => undefined)
-      .finally(() => {
-        options.session.history = chatHistory.getHistory();
-        persist(options.session);
-      });
-  }
+  void controller.done
+    .then((text) => finishTurn(text))
+    .catch(() => finishTurn(""));
 
-  return { controller, permissionManager, chatHistory };
+  return {
+    controller,
+    permissionManager,
+    chatHistory,
+    currentMode: () => mode,
+  };
 }
