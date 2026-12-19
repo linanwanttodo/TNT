@@ -2,7 +2,7 @@ import chalk from "chalk";
 import type { ChatHistoryItem } from "core/index.js";
 import express, { Request, Response } from "express";
 
-import { expandMentions } from "../agent/atMentions.js";
+import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { isPromptProfile } from "../agent/promptProfiles.js";
 import { constructSystemMessage } from "../agent/systemMessage.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
@@ -494,13 +494,18 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
 
       // Add user message via ChatHistoryService (single source of truth). A
       // `@path` in a served prompt means the same as it does in the TUI.
-      const mentionItems = expandMentions(prepared.text).contextItems;
+      const mentions = expandMentions(prepared.text);
+      const mentionItems = mentions.contextItems;
+      const servedContent = contentWithAttachments(
+        prepared.text,
+        mentions.attachments,
+      );
       try {
-        services.chatHistory.addUserMessage(prepared.text, mentionItems);
+        services.chatHistory.addUserMessage(servedContent, mentionItems);
       } catch {
         // Fallback to local array if service unavailable
         state.session.history.push({
-          message: { role: "user", content: prepared.text },
+          message: { role: "user", content: servedContent },
           contextItems: mentionItems,
         });
       }

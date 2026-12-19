@@ -1544,3 +1544,77 @@ describe("the rule layer a hook allow cannot bypass", () => {
     expect(result.permission).toBe("allow");
   });
 });
+
+describe("attachment store Read allowlist", () => {
+  let dir: string;
+  let previous: string | undefined;
+
+  beforeEach(() => {
+    dir = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "tnt-attachments-")),
+    );
+    previous = process.env.TNT_ATTACHMENTS_DIR;
+    process.env.TNT_ATTACHMENTS_DIR = dir;
+  });
+
+  afterEach(() => {
+    if (previous === undefined) {
+      delete process.env.TNT_ATTACHMENTS_DIR;
+    } else {
+      process.env.TNT_ATTACHMENTS_DIR = previous;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const askAll: ToolPermissions = {
+    policies: [{ tool: "*", permission: "ask" }],
+  };
+
+  it("allows Read inside the attachment store without asking", () => {
+    const image = path.join(dir, "ab", "abc.png");
+    expect(
+      checkToolPermission(
+        { name: "Read", arguments: { filepath: image } },
+        askAll,
+      ).permission,
+    ).toBe("allow");
+  });
+
+  it("does not extend the allowance to other tools or other paths", () => {
+    const image = path.join(dir, "ab", "abc.png");
+    expect(
+      checkToolPermission(
+        { name: "Write", arguments: { filepath: image } },
+        askAll,
+      ).permission,
+    ).toBe("ask");
+    expect(
+      checkToolPermission(
+        { name: "Read", arguments: { filepath: "/etc/passwd" } },
+        askAll,
+      ).permission,
+    ).toBe("ask");
+    // A traversal that leaves the store is outside it.
+    expect(
+      checkToolPermission(
+        {
+          name: "Read",
+          arguments: { filepath: path.join(dir, "..", "secret.png") },
+        },
+        askAll,
+      ).permission,
+    ).toBe("ask");
+  });
+
+  it("still honours an explicit exclude of Read", () => {
+    expect(
+      checkToolPermission(
+        {
+          name: "Read",
+          arguments: { filepath: path.join(dir, "ab", "abc.png") },
+        },
+        { policies: [{ tool: "Read", permission: "exclude" }] },
+      ).permission,
+    ).toBe("exclude");
+  });
+});

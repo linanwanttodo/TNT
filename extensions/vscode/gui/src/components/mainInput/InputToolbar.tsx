@@ -37,7 +37,7 @@ interface InputToolbarProps {
   onEnter?: (modifiers: InputModifiers) => void;
   onAddContextItem?: () => void;
   onClick?: () => void;
-  onImageFileSelected?: (file: File) => void;
+  onFileSelected?: (file: File) => void;
   hidden?: boolean;
   activeKey: string | null;
   toolbarOptions?: ToolbarOptions;
@@ -115,18 +115,17 @@ function InputToolbar(props: InputToolbarProps) {
                 type="file"
                 ref={fileInputRef}
                 style={{ display: "none" }}
-                accept=".jpg,.jpeg,.png,.gif,.svg,.webp"
                 onChange={(e) => {
                   const files = e.target?.files ?? [];
                   for (const file of files) {
-                    props.onImageFileSelected?.(file);
+                    props.onFileSelected?.(file);
                   }
                   if (fileInputRef.current) {
                     fileInputRef.current.value = "";
                   }
                 }}
               />
-              <ToolTip place="top" content={t("composer.attachImage")}>
+              <ToolTip place="top" content={t("composer.attachFile")}>
                 <HoverItem
                   className="hidden items-center sm:flex"
                   onClick={() => fileInputRef.current?.click()}

@@ -1,4 +1,26 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+vi.mock("core/attachments/attachmentStore.js", () => ({
+  putAttachment: (data: Buffer, opts: { mime: string; name?: string }) => ({
+    kind: opts.mime.startsWith("image/") ? "image" : "file",
+    ref: `test-ref-${data.length}`,
+    mime: opts.mime,
+    size: data.length,
+    ...(opts.name ? { name: opts.name } : {}),
+  }),
+  putAttachmentDataUrl: () => {
+    throw new Error("not used in this test");
+  },
+  readAttachment: () => null,
+  attachmentRefForPath: (filePath: string) => ({
+    kind: "image",
+    path: filePath,
+    mime: "image/png",
+    size: 123,
+    name: filePath.split("/").pop(),
+  }),
+  AttachmentTooLargeError: class extends Error {},
+}));
 
 import { TextBuffer } from "./TextBuffer.js";
 
@@ -86,9 +108,13 @@ describe("Image Pasting Functionality", () => {
         text: "Here is an image: ",
       });
       expect(content[1]).toEqual({
-        type: "imageUrl",
-        imageUrl: { url: expect.stringMatching(/^data:image\/png;base64,/) },
+        type: "attachment",
+        attachment: expect.objectContaining({
+          kind: "image",
+          mime: "image/png",
+        }),
       });
+      expect(JSON.stringify(content)).not.toContain("base64");
       expect(content[2]).toEqual({
         type: "text",
         text: " and some text",
@@ -131,10 +157,28 @@ describe("Image Pasting Functionality", () => {
       // Should have: text, image, text, image, text = 5 parts
       expect(content).toHaveLength(5);
       expect(content[0].type).toBe("text");
-      expect(content[1].type).toBe("imageUrl");
+      expect(content[1].type).toBe("attachment");
       expect(content[2].type).toBe("text");
-      expect(content[3].type).toBe("imageUrl");
+      expect(content[3].type).toBe("attachment");
       expect(content[4].type).toBe("text");
+    });
+
+    it("references an attached image file by path, not as context text", async () => {
+      const { formatMessageWithFiles } =
+        await import("./hooks/useChat.helpers.js");
+      const result = await formatMessageWithFiles("look at this", [
+        { path: "/tmp/shot.png", content: "" },
+      ]);
+      const content = result.message.content as any[];
+      expect(content).toContainEqual({
+        type: "attachment",
+        attachment: expect.objectContaining({
+          kind: "image",
+          path: "/tmp/shot.png",
+          name: "shot.png",
+        }),
+      });
+      expect(result.contextItems).toEqual([]);
     });
   });
 });

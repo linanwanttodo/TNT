@@ -287,11 +287,21 @@ declare global {
   
   export type ChatMessageRole = "user" | "assistant" | "system" | "tool";
   
+  export interface AttachmentRef {
+    kind: "image" | "file";
+    ref?: string;
+    path?: string;
+    mime: string;
+    size: number;
+    name?: string;
+  }
+
   export interface MessagePart {
-    type: "text" | "imageUrl" | "audio";
+    type: "text" | "imageUrl" | "audio" | "attachment";
     text?: string;
     imageUrl?: { url: string };
     audio?: { data: string; format: "wav" | "mp3" };
+    attachment?: AttachmentRef;
   }
   
   export type MessageContent = string | MessagePart[];

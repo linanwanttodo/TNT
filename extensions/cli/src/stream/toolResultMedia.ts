@@ -1,4 +1,5 @@
 import type { MessageContent } from "core/index.js";
+import { putAttachment } from "core/attachments/attachmentStore.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import type { ToolImage, ToolRunResult } from "../tools/types.js";
@@ -41,12 +42,12 @@ export function normalizeToolResult(
       "A tool result's images must be an array.",
     );
   }
-  if (images.length > MAX_IMAGES) {
-    throw new TntError(
-      TntErrorReason.Unspecified,
-      `A tool result may carry at most ${MAX_IMAGES} images.`,
-    );
-  }
+  // Over-limit images are dropped with an explicit note in the result
+  // text, not by throwing the whole tool result away (which lost the
+  // text too) and not silently (the model then reasoned as if it had
+  // seen an image it never received).
+  const notes: string[] = [];
+  const kept: ToolImage[] = [];
   for (const image of images) {
     if (
       typeof image?.mimeType !== "string" ||
@@ -59,14 +60,27 @@ export function normalizeToolResult(
         "Every tool image needs an image/* mime type and base64 data.",
       );
     }
-    if ((image.data.length * 3) / 4 > MAX_IMAGE_BYTES) {
-      throw new TntError(
-        TntErrorReason.Unspecified,
-        `A tool image may be at most ${MAX_IMAGE_BYTES / (1024 * 1024)} MB.`,
+    const bytes = (image.data.length * 3) / 4;
+    if (bytes > MAX_IMAGE_BYTES) {
+      notes.push(
+        `[A tool image (${(bytes / (1024 * 1024)).toFixed(1)} MB) exceeded the ${MAX_IMAGE_BYTES / (1024 * 1024)} MB limit and was omitted; you did not see it. Ask for a smaller or cropped image if it matters.]`,
       );
+      continue;
     }
+    if (kept.length >= MAX_IMAGES) {
+      notes.push(
+        `[Tool returned more than ${MAX_IMAGES} images; only the first ${MAX_IMAGES} are shown and the rest were omitted.]`,
+      );
+      break;
+    }
+    kept.push(image);
   }
-  return { content: result.content, images };
+  return {
+    content: notes.length
+      ? `${result.content}\n${notes.join("\n")}`
+      : result.content,
+    images: kept,
+  };
 }
 
 /**
@@ -88,11 +102,13 @@ export function imageObservationContent(
       type: "text",
       text: `${images.length} ${noun} from ${toolName}.`,
     },
+    // Bytes go to the attachment store; the session keeps only the
+    // reference. Inlining base64 here was the transcript-bloat source.
     ...images.map((image) => ({
-      type: "imageUrl" as const,
-      imageUrl: {
-        url: `data:${image.mimeType};base64,${image.data}`,
-      },
+      type: "attachment" as const,
+      attachment: putAttachment(Buffer.from(image.data, "base64"), {
+        mime: image.mimeType,
+      }),
     })),
   ];
 }

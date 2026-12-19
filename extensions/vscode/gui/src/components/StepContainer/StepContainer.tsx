@@ -1,8 +1,10 @@
 import { ChatHistoryItem } from "core";
-import { renderChatMessage, stripImages } from "core/util/messageContent";
+import { renderChatMessage } from "core/util/messageContent";
 import { useAppSelector } from "../../redux/hooks";
+import { messageTextOnly } from "../../util/attachments";
 import { selectUIConfig } from "../../redux/slices/configSlice";
 import ThinkingBlockPeek from "../mainInput/belowMainInput/ThinkingBlockPeek";
+import { MessageAttachmentParts } from "../AttachmentPartView";
 import StyledMarkdownPreview from "../StyledMarkdownPreview";
 import ThinkingIndicator from "./ThinkingIndicator";
 
@@ -17,15 +19,21 @@ export default function StepContainer(props: StepContainerProps) {
 
   const hasText = renderChatMessage(props.item.message).trim() !== "";
   const hasReasoning = !!props.item.reasoning?.text?.trim();
+  const content = props.item.message.content;
+  const hasAttachments =
+    Array.isArray(content) && content.some((part) => part.type !== "text");
 
   return (
     <div>
-      {(hasText || hasReasoning) && (
+      {(hasText || hasReasoning || hasAttachments) && (
         <div>
           {uiConfig?.displayRawMarkdown ? (
-            <pre className="text-2xs max-w-full overflow-x-auto whitespace-pre-wrap break-words p-4">
-              {renderChatMessage(props.item.message)}
-            </pre>
+            <>
+              {/* Raw view keeps core's inline [Image: name] placeholders. */}
+              <pre className="text-2xs max-w-full overflow-x-auto whitespace-pre-wrap break-words p-4">
+                {renderChatMessage(props.item.message)}
+              </pre>
+            </>
           ) : (
             <>
               {props.item.reasoning?.text?.trim() && (
@@ -39,9 +47,10 @@ export default function StepContainer(props: StepContainerProps) {
 
               <StyledMarkdownPreview
                 isRenderingInStepContainer
-                source={stripImages(props.item.message.content)}
+                source={messageTextOnly(content)}
                 itemIndex={props.index}
               />
+              <MessageAttachmentParts content={content} />
             </>
           )}
         </div>

@@ -280,6 +280,12 @@ export class LLMLogFormatter {
           this.logLines(item, `Image: ${part.imageUrl.url}`);
         } else if (part.type === "audio") {
           this.logLines(item, "Audio attachment");
+        } else if (part.type === "attachment") {
+          const ref = part.attachment;
+          this.logLines(
+            item,
+            `Attachment: ${ref.kind} ${ref.name ?? ref.path ?? ref.ref ?? ""} (${ref.mime}, ${ref.size} bytes)`,
+          );
         }
       }
     }

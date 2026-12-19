@@ -1,5 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("core/attachments/attachmentStore.js", () => ({
+  putAttachment: (data: Buffer, opts: { mime: string }) => ({
+    kind: "image",
+    ref: `test-ref-${data.length}`,
+    mime: opts.mime,
+    size: data.length,
+  }),
+  AttachmentTooLargeError: class extends Error {},
+}));
+
 vi.mock("../services/index.js", () => ({
   services: {
     chatHistory: {
@@ -77,8 +87,13 @@ describe("dispatch of an image-bearing tool result", () => {
     const content = addUserMessage.mock.calls[0][0] as any[];
     expect(content[0]).toMatchObject({ type: "text" });
     expect(content[1]).toEqual({
-      type: "imageUrl",
-      imageUrl: { url: "data:image/png;base64,aGVsbG8=" },
+      type: "attachment",
+      attachment: {
+        kind: "image",
+        ref: "test-ref-5",
+        mime: "image/png",
+        size: 5,
+      },
     });
   });
 

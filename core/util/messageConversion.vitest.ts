@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatHistoryItem } from "../index.js";
-import { convertFromUnifiedHistory } from "./messageConversion.js";
+import { setAttachmentStoreBackend } from "../attachments/materialize.js";
+import {
+  convertFromUnifiedHistory,
+  convertFromUnifiedMessage,
+} from "./messageConversion.js";
 
 describe("convertFromUnifiedHistory", () => {
   it("should expand contextItems into user message content", () => {
@@ -139,5 +143,42 @@ describe("convertFromUnifiedHistory", () => {
       role: "assistant",
       content: "Here's the analysis",
     });
+  });
+
+  it("passes inlineImages through to attachment materialization", () => {
+    setAttachmentStoreBackend({
+      filePathIfExists: () => "/tmp/shot.png",
+      readAsDataUrl: () => "data:image/png;base64,AAAA",
+      putDataUrl: () => null,
+    });
+    try {
+      const message = {
+        role: "user" as const,
+        content: [
+          {
+            type: "attachment" as const,
+            attachment: {
+              kind: "image" as const,
+              path: "/tmp/shot.png",
+              mime: "image/png",
+              size: 10,
+            },
+          },
+        ],
+      };
+      const byPath = convertFromUnifiedMessage(message);
+      expect(JSON.stringify(byPath)).toContain("[Image: /tmp/shot.png]");
+      const inlined = convertFromUnifiedMessage(message, {
+        inlineImages: true,
+      });
+      expect(inlined.content).toEqual([
+        {
+          type: "image_url",
+          image_url: { url: "data:image/png;base64,AAAA" },
+        },
+      ]);
+    } finally {
+      setAttachmentStoreBackend(null);
+    }
   });
 });

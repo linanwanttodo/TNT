@@ -17,9 +17,18 @@ import {
   WEBVIEW_TO_CORE_PASS_THROUGH,
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
+import {
+  attachmentRefForPath,
+  readAttachment,
+  setAttachmentWorkspaceRoots,
+} from "core/attachments/attachmentStore";
 import * as vscode from "vscode";
 
 import { ApplyManager } from "../apply";
+import {
+  readAttachmentDataUrl,
+  referenceAttachmentPath,
+} from "../attachments/hostAttachments";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
 import {
@@ -355,6 +364,40 @@ export class VsCodeMessenger {
         msg.data.sessionId,
       );
     });
+
+    // Attachment host protocol (core/protocol/ideWebview.ts). Errors throw
+    // and surface in the webview as toasts / placeholder degradation.
+    // Hash-less path refs may only read inside the store or a workspace
+    // folder; registering the folders (refreshed per request, so folder
+    // changes apply) also stops the store falling back to this process's
+    // cwd, which is not the user's workspace.
+    const registerAttachmentRoots = () =>
+      setAttachmentWorkspaceRoots(
+        (vscode.workspace.workspaceFolders ?? []).map(
+          (folder) => folder.uri.fsPath,
+        ),
+      );
+    registerAttachmentRoots();
+    const attachmentStore = {
+      attachmentRefForPath: (filePath: string) => {
+        registerAttachmentRoots();
+        return attachmentRefForPath(filePath);
+      },
+      readAttachment: (ref: Parameters<typeof readAttachment>[0]) => {
+        registerAttachmentRoots();
+        return readAttachment(ref);
+      },
+    };
+    this.webviewProtocol.on(
+      "attachments/referencePath",
+      async (msg: Message<{ path: string }>) =>
+        referenceAttachmentPath(msg.data, attachmentStore),
+    );
+    this.webviewProtocol.on(
+      "attachments/read",
+      async (msg: Message<{ ref?: string; path?: string; mime?: string }>) =>
+        readAttachmentDataUrl(msg.data, attachmentStore),
+    );
 
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
     WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {

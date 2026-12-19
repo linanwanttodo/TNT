@@ -3,7 +3,29 @@ import * as os from "os";
 import * as path from "path";
 
 import type { ContextItemWithId } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("core/attachments/attachmentStore.js", () => ({
+  putAttachment: (data: Buffer, opts: { mime: string; name?: string }) => ({
+    kind: opts.mime.startsWith("image/") ? "image" : "file",
+    ref: `test-ref-${data.length}`,
+    mime: opts.mime,
+    size: data.length,
+    ...(opts.name ? { name: opts.name } : {}),
+  }),
+  putAttachmentDataUrl: () => {
+    throw new Error("not used in this test");
+  },
+  readAttachment: () => null,
+  attachmentRefForPath: (filePath: string) => ({
+    kind: "image",
+    path: filePath,
+    mime: "image/png",
+    size: 123,
+    name: filePath.split("/").pop(),
+  }),
+  AttachmentTooLargeError: class extends Error {},
+}));
 
 import { changedSinceSeen } from "../tools/fileState.js";
 
@@ -170,6 +192,16 @@ describe("expandMentions", () => {
     const result = expandMentions("ssh user@host and git@github.com:x/y", dir);
 
     expect(result.contextItems).toEqual([]);
+    expect(result.notes).toEqual([]);
+  });
+
+  it("references a mentioned image by path instead of reading it as text", () => {
+    const file = makeFile("shot.png", "\x89PNG\0binary");
+    const result = expandMentions("look @shot.png", dir);
+    expect(result.attachments).toEqual([
+      expect.objectContaining({ kind: "image", path: file, name: "shot.png" }),
+    ]);
+    expect(attached(result)).toEqual([]);
     expect(result.notes).toEqual([]);
   });
 });

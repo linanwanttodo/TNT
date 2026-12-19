@@ -117,6 +117,33 @@ describe("tokenizer", () => {
       expect(tokenCount).toBe(1028); // 2 + 1024 + 2 role tokens
     });
 
+    it("counts an image attachment like an inline image", () => {
+      const historyItem: ChatHistoryItem = {
+        message: {
+          role: "user",
+          content: [
+            { type: "text", text: "Hello" },
+            {
+              type: "attachment",
+              attachment: {
+                kind: "image",
+                ref: "abc",
+                mime: "image/png",
+                size: 10,
+              },
+            },
+          ] as any,
+        },
+        contextItems: [],
+      };
+      const model: ModelConfig = {
+        name: "test-model",
+        model: "test",
+        provider: "openai",
+      };
+      expect(countChatHistoryItemTokens(historyItem, model)).toBe(1028);
+    });
+
     it("should count tokens for tool calls", () => {
       const historyItem: ChatHistoryItem = {
         message: {

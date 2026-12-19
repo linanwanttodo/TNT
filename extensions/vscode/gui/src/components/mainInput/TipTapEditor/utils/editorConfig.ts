@@ -23,13 +23,19 @@ import { AppDispatch } from "../../../../redux/store";
 import { exitEdit } from "../../../../redux/thunks/edit";
 import { getFontSize, isJetBrains } from "../../../../util";
 import { getLocalStorage } from "../../../../util/localStorage";
-import { CodeBlock, Mention, PromptBlock, SlashCommand } from "../extensions";
+import {
+  Attachment,
+  CodeBlock,
+  Mention,
+  PromptBlock,
+  SlashCommand,
+} from "../extensions";
 import { TipTapEditorProps } from "../TipTapEditor";
 import {
   getContextProviderDropdownOptions,
   getSlashCommandDropdownOptions,
 } from "./getSuggestion";
-import { handleImageFile } from "./imageUtils";
+import { handleFileAttachment } from "./fileAttachment";
 
 export function getPlaceholderText(
   placeholder: TipTapEditorProps["placeholder"],
@@ -50,9 +56,13 @@ export function getPlaceholderText(
  * @returns true if the content is valid for submission, false otherwise
  */
 export function hasValidEditorContent(json: JSONContent): boolean {
-  // Check for prompt or code blocks
+  // Check for prompt or code blocks, or top-level image/attachment nodes
   const hasPromptOrCodeBlock = json.content?.some(
-    (c) => c.type === PromptBlock.name || c.type === CodeBlock.name,
+    (c) =>
+      c.type === PromptBlock.name ||
+      c.type === CodeBlock.name ||
+      c.type === "image" ||
+      c.type === Attachment.name,
   );
 
   // Check for non-whitespace text content
@@ -61,8 +71,12 @@ export function hasValidEditorContent(json: JSONContent): boolean {
       if (child.type === "text" && child.text) {
         return child.text.trim().length > 0;
       }
-      // Mentions and other non-text nodes are valid content
-      if (child.type === "mention") {
+      // Mentions, images and attachment chips are valid content on their own
+      if (
+        child.type === "mention" ||
+        child.type === "image" ||
+        child.type === Attachment.name
+      ) {
         return true;
       }
       return false;
@@ -158,34 +172,50 @@ export function createEditorConfig(options: {
               handleDOMEvents: {
                 paste(view, event) {
                   const model = defaultModelRef.current;
-                  if (!model) return;
                   const items = event.clipboardData?.items;
-                  if (items) {
-                    for (const item of items) {
-                      const file = item.getAsFile();
-                      file &&
-                        modelSupportsImages(
-                          model.provider,
-                          model.model,
-                          model.title,
-                          model.capabilities,
-                        ) &&
-                        void handleImageFile(ideMessenger, file).then(
-                          (resp) => {
-                            if (!resp) return;
-                            const [img, dataUrl] = resp;
-                            const { schema } = view.state;
-                            const node = schema.nodes.image.create({
-                              src: dataUrl,
-                            });
-                            const tr = view.state.tr.insert(
-                              view.state.selection.from,
-                              node,
-                            );
-                            view.dispatch(tr);
-                          },
-                        );
-                    }
+                  if (!items) return;
+                  const supportsImages = !!(
+                    model &&
+                    modelSupportsImages(
+                      model.provider,
+                      model.model,
+                      model.title,
+                      model.capabilities,
+                    )
+                  );
+                  for (const item of items) {
+                    if (item.kind !== "file") continue;
+                    const file = item.getAsFile();
+                    if (!file) continue;
+                    void handleFileAttachment(
+                      ideMessenger,
+                      file,
+                      { modelSupportsImages: supportsImages },
+                      {
+                        insertImage: (dataUrl) => {
+                          const { schema } = view.state;
+                          const node = schema.nodes.image.create({
+                            src: dataUrl,
+                          });
+                          const tr = view.state.tr.insert(
+                            view.state.selection.from,
+                            node,
+                          );
+                          view.dispatch(tr);
+                        },
+                        insertAttachment: (attachment) => {
+                          const { schema } = view.state;
+                          const node = schema.nodes.attachment.create({
+                            attachment,
+                          });
+                          const tr = view.state.tr.insert(
+                            view.state.selection.from,
+                            node,
+                          );
+                          view.dispatch(tr);
+                        },
+                      },
+                    );
                   }
                 },
               },
@@ -389,6 +419,7 @@ export function createEditorConfig(options: {
       }),
       PromptBlock,
       CodeBlock,
+      Attachment,
     ],
     editorProps: {
       attributes: {

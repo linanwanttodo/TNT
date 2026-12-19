@@ -16,6 +16,7 @@ import type {
   ToolCallState,
   ToolStatus,
 } from "../index.js";
+import { materializeMessages } from "../attachments/materialize.js";
 
 /**
  * Convert ChatCompletionMessageParam to ChatMessage
@@ -75,6 +76,7 @@ export function convertToUnifiedMessage(
  */
 export function convertFromUnifiedMessage(
   message: ChatMessage,
+  opts?: { inlineImages?: boolean },
 ): ChatCompletionMessageParam {
   switch (message.role) {
     case "system":
@@ -86,13 +88,13 @@ export function convertFromUnifiedMessage(
     case "user":
       return {
         role: "user",
-        content: convertFromMessageContent(message.content),
+        content: convertFromMessageContent(message.content, opts),
       };
 
     case "assistant": {
       const assistantMessage: ChatCompletionMessageParam = {
         role: "assistant",
-        content: convertFromMessageContent(message.content),
+        content: convertFromMessageContent(message.content, opts),
       };
 
       // Convert tool calls if present
@@ -125,7 +127,7 @@ export function convertFromUnifiedMessage(
       // Convert to assistant message with content
       return {
         role: "assistant",
-        content: convertFromMessageContent(message.content),
+        content: convertFromMessageContent(message.content, opts),
       };
 
     default:
@@ -180,13 +182,26 @@ function convertMessageContent(
  */
 function convertFromMessageContent(
   content: MessageContent,
+  opts?: { inlineImages?: boolean },
 ): string | Array<any> {
   if (typeof content === "string") {
     return content;
   }
 
   if (Array.isArray(content)) {
-    return content.map((part: any) => {
+    return content.flatMap((part: any) => {
+      if (part.type === "attachment") {
+        // Materialize the single part (image -> data URL, file/missing ->
+        // placeholder text) and convert the result.
+        const [materialized] = materializeMessages(
+          [{ role: "user", content: [part] }],
+          opts,
+        );
+        return convertFromMessageContent(
+          materialized.content,
+          opts,
+        ) as Array<any>;
+      }
       if (part.type === "text") {
         return {
           type: "text",
@@ -319,11 +334,12 @@ export function convertToUnifiedHistory(
  */
 export function convertFromUnifiedHistory(
   historyItems: ChatHistoryItem[],
+  opts?: { inlineImages?: boolean },
 ): ChatCompletionMessageParam[] {
   const messages: ChatCompletionMessageParam[] = [];
 
   for (const item of historyItems) {
-    const baseMessage = convertFromUnifiedMessage(item.message);
+    const baseMessage = convertFromUnifiedMessage(item.message, opts);
 
     // If this is a user message with context items, expand the content
     if (

@@ -724,6 +724,14 @@ export function useChat({
           return part.text;
         } else if (part.type === "imageUrl") {
           return "[Image]";
+        } else if (part.type === "attachment") {
+          return part.attachment.kind === "image"
+            ? part.attachment.name
+              ? `[Image: ${part.attachment.name}]`
+              : "[Image]"
+            : part.attachment.name
+              ? `[File: ${part.attachment.name}]`
+              : "[File]";
         }
         return "";
       })

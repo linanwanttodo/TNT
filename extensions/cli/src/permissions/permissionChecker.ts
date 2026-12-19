@@ -19,7 +19,11 @@ import {
   ToolPermissionPolicy,
   ToolPermissions,
 } from "./types.js";
-import { isWithinWorkspace, workspaceRoot } from "./workspacePath.js";
+import {
+  isWithinAttachmentsDir,
+  isWithinWorkspace,
+  workspaceRoot,
+} from "./workspacePath.js";
 
 /**
  * The message the model reads when a read-only mode refuses a command. It
@@ -277,6 +281,21 @@ export function checkToolPermission(
       matchedPolicy = policy;
       break;
     }
+  }
+
+  // The attachment store is read back by design: a pasted image reaches the
+  // model as `[Image: <path>]` under ~/.tnt/attachments and the model Reads
+  // it. That read never prompts, even under a user rule that asks for Read
+  // generally - but an explicit exclude of Read still wins, and no other
+  // tool inherits the allowance.
+  if (
+    toolCall.name === "Read" &&
+    basePermission !== "exclude" &&
+    isWithinAttachmentsDir(
+      toolCall.arguments?.filepath ?? toolCall.arguments?.file_path,
+    )
+  ) {
+    return { permission: "allow", matchedPolicy };
   }
 
   // A documentation-only policy narrows "allow" to the files a planning

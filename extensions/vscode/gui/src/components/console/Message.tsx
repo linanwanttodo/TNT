@@ -5,6 +5,7 @@ import {
   UserChatMessage,
 } from "core";
 import { memo } from "react";
+import { AttachmentPartView } from "../AttachmentPartView";
 
 export interface MessageProps {
   message: ChatMessage;
@@ -30,13 +31,17 @@ function renderMessageContent(
   if (typeof message.content == "string") {
     return renderMessageText(message.content);
   } else {
-    return message.content.map((part) => {
+    return message.content.map((part, index) => {
       if (part.type == "text") {
         return renderMessageText(part.text);
-      } else if (part.type == "imageUrl") {
-        return <div>Image: {part.imageUrl.url}</div>;
       } else {
-        return <div>Attachment</div>;
+        // imageUrl (legacy base64), attachment, audio: thumbnail or
+        // placeholder, never the raw data URL text.
+        return (
+          <div key={index}>
+            <AttachmentPartView part={part} />
+          </div>
+        );
       }
     });
   }
