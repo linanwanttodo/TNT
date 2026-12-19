@@ -782,10 +782,9 @@ describe("Permission Checker", () => {
         );
 
         expect(result.permission).toBe("exclude"); // User excluded the tool entirely
-        expect(mockEvaluateToolCallPolicy).toHaveBeenCalledWith(
-          "disabled", // converted from "exclude"
-          { command: "echo hello" },
-        );
+        // Exclude is final (audit #16): dynamic evaluation is not even
+        // consulted, so it cannot widen the verdict.
+        expect(mockEvaluateToolCallPolicy).not.toHaveBeenCalled();
       });
     });
 
@@ -1011,16 +1010,16 @@ describe("dangerous allow prefixes", () => {
     expect(result.permission).toBe("ask");
   });
 
-  it("narrows a read-only shortcut that hands off to an interpreter", () => {
-    // `env` is on the read-only list, but its argument is the program that
-    // actually runs, so the shortcut cannot decide this call alone.
+  it("env is not a read-only shortcut at all (audit #16)", () => {
+    // `env` executes its argument, so it left the read-only list: the
+    // call stays an ask and the read-only shortcut never fires.
     const result = checkToolPermission(
       { name: "Bash", arguments: { command: "env python3 -c 'print(1)'" } },
       { policies: [{ tool: "Bash", permission: "ask", readOnlyAllow: true }] },
     );
 
     expect(result.permission).toBe("ask");
-    expect(result.reason).toBe(DANGEROUS_ALLOW_NOTICE);
+    expect(result.reason).toBeUndefined();
   });
 
   it("leaves the explicit bypass rule alone", () => {

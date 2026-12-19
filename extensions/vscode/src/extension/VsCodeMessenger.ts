@@ -21,11 +21,11 @@ import * as vscode from "vscode";
 
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
-import type { PermissionEngine } from "core/permissions/engine";
 import {
-  isPermissionMode,
-  type PermissionMode,
-} from "core/permissions/types";
+  evictStalePermissionEngines,
+  type PermissionEngine,
+} from "core/permissions/engine";
+import { isPermissionMode, type PermissionMode } from "core/permissions/types";
 
 import {
   createVsCodePermissionEngine,
@@ -175,8 +175,7 @@ export class VsCodeMessenger {
       const mode: PermissionMode = isPermissionMode(msg.data.mode)
         ? msg.data.mode
         : "auto";
-      const workspaceRoot =
-        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
       let permissionEngine = this.permissionEngines.get(session.sessionId);
       if (!permissionEngine) {
         permissionEngine = createVsCodePermissionEngine({
@@ -187,6 +186,11 @@ export class VsCodeMessenger {
           toolGroups: msg.data.toolGroups,
         });
         this.permissionEngines.set(session.sessionId, permissionEngine);
+        // Bound the map (audit #16): evict oldest idle session engines
+        // (disposing their watchers) instead of growing forever.
+        evictStalePermissionEngines(this.permissionEngines, 32, (sessionId) =>
+          this.engineTurns.has(sessionId),
+        );
       }
 
       const turn = startVsCodeEngineTurn({
@@ -250,11 +254,7 @@ export class VsCodeMessenger {
       if (!turn) return;
       const decision =
         msg.data.decision ??
-        (msg.data.approved
-          ? msg.data.remember
-            ? "session"
-            : "once"
-          : "deny");
+        (msg.data.approved ? (msg.data.remember ? "session" : "once") : "deny");
       turn.permissionManager.answerRequest(msg.data.requestId, decision);
     });
 

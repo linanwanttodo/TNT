@@ -26,9 +26,7 @@ import {
  * local union so core does not depend on a host tool package for a type.
  */
 export type ToolPolicyVerdict =
-  | "allowedWithoutPermission"
-  | "allowedWithPermission"
-  | "disabled";
+  "allowedWithoutPermission" | "allowedWithPermission" | "disabled";
 
 /** What the checker needs to know about a tool, injected by the host. */
 export interface PermissionToolInfo {
@@ -189,7 +187,19 @@ export function matchesArguments(
         : key === "filepath"
           ? "file_path"
           : undefined;
-    const argValue = args[key] ?? (alias ? args[alias] : undefined);
+    let argValue = args[key] ?? (alias ? args[alias] : undefined);
+    if (argValue === undefined && key === "pattern") {
+      // Scoped "always" rules for tools without a known argument key are
+      // stored under `pattern` (see generatePolicyRule); the value the
+      // user approved may live under any of the usual argument names.
+      argValue =
+        args.filepath ??
+        args.file_path ??
+        args.path ??
+        args.dirpath ??
+        args.url ??
+        args.query;
+    }
 
     // A legacy policy that decomposed a Bash shape rule into a command
     // glob still gets segment-level matching, never whole-string glob:
@@ -343,12 +353,24 @@ export function checkToolPermission(
         toolCall.arguments,
         policy.permission,
       ) &&
-      matchesArguments(toolCall.arguments, policy.argumentMatches, policy.permission)
+      matchesArguments(
+        toolCall.arguments,
+        policy.argumentMatches,
+        policy.permission,
+      )
     ) {
       basePermission = policy.permission;
       matchedPolicy = policy;
       break;
     }
+  }
+
+  // A deny/exclude verdict is final (audit #16): no narrowing below —
+  // read-only allow, docs-only, workspace-only, dynamic evaluation —
+  // may widen it back into an allow or an ask. This is what makes a
+  // GUI-disabled Bash tool actually disabled for read-only commands.
+  if (basePermission === "exclude") {
+    return { permission: "exclude", matchedPolicy };
   }
 
   // A documentation-only policy narrows "allow" to the files a planning
@@ -431,14 +453,19 @@ export function checkToolPermission(
 
     // On an ask policy, the read-only branch is an allow: it is what lets
     // `git status` run in default mode while `git commit` still asks.
-    if (matchedPolicy?.readOnlyAllow) {
+    if (matchedPolicy?.readOnlyAllow && basePermission === "ask") {
       const command = toolCall.arguments?.command;
       if (
         typeof command === "string" &&
         command.trim() !== "" &&
         isReadOnlyCommand(command)
       ) {
-        const narrowed = narrowDangerousAllow(toolCall, matchedPolicy, "allow", boundary);
+        const narrowed = narrowDangerousAllow(
+          toolCall,
+          matchedPolicy,
+          "allow",
+          boundary,
+        );
         return {
           permission: narrowed,
           matchedPolicy,
@@ -504,6 +531,7 @@ export function checkToolPermission(
   }
   if (
     matchedPolicy?.readOnlyAllow &&
+    basePermission === "ask" &&
     typeof command === "string" &&
     command.trim() !== "" &&
     isReadOnlyCommand(command)
