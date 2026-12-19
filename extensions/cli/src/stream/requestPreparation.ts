@@ -67,6 +67,7 @@ export interface PrepareRoundOptions {
     callbacks?: StreamCallbacks;
     systemMessage: string;
     tools: ChatCompletionTool[];
+    abortController?: AbortController;
   };
 }
 
@@ -175,6 +176,7 @@ export async function prepareRoundRequest(
     systemMessage: compaction.systemMessage,
     tools: compaction.tools,
     force: forceCompaction,
+    abortController: compaction.abortController,
   });
 
   // Compared against the last request this session sent, not only against the

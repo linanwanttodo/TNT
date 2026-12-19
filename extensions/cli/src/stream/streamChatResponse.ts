@@ -358,6 +358,7 @@ export async function streamChatResponse(
         callbacks,
         systemMessage,
         tools,
+        abortController,
       },
     });
     chatHistory = prepared.chatHistory;
@@ -586,6 +587,7 @@ export async function streamChatResponse(
         callbacks,
         systemMessage,
         tools,
+        abortController,
       },
     );
     chatHistory = postToolResult.chatHistory;
@@ -607,6 +609,7 @@ export async function streamChatResponse(
         callbacks,
         systemMessage,
         tools,
+        abortController,
       },
     );
     chatHistory = compactionResult.chatHistory;

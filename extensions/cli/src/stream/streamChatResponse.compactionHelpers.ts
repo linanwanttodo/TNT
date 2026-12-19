@@ -31,6 +31,8 @@ export interface CompactionHelperOptions {
    * refusal, or a tool result that pushed past the local limit.
    */
   force?: boolean;
+  /** The turn's abort handle: a stop cancels the summary call too. */
+  abortController?: AbortController;
 }
 
 /**
@@ -91,6 +93,7 @@ export async function handlePreApiCompaction(
     systemMessage,
     tools,
     force,
+    abortController,
   } = options;
 
   if (isCompacting) {
@@ -132,6 +135,7 @@ export async function handlePreApiCompaction(
     systemMessage,
     tools,
     force,
+    abortController,
   });
 
   if (wasCompacted) {
@@ -176,8 +180,15 @@ export async function handlePostToolValidation(
   chatHistory: ChatHistoryItem[],
   options: CompactionHelperOptions,
 ): Promise<CompactionHelperResult> {
-  const { model, llmApi, isHeadless, callbacks, systemMessage, tools } =
-    options;
+  const {
+    model,
+    llmApi,
+    isHeadless,
+    callbacks,
+    systemMessage,
+    tools,
+    abortController,
+  } = options;
 
   if (toolCalls.length === 0) {
     return { chatHistory, wasCompacted: false };
@@ -222,6 +233,7 @@ export async function handlePostToolValidation(
       systemMessage,
       tools,
       force: true,
+      abortController,
     });
 
     if (wasCompacted) {
@@ -288,8 +300,15 @@ export async function handleNormalAutoCompaction(
   shouldContinue: boolean,
   options: CompactionHelperOptions,
 ): Promise<CompactionHelperResult> {
-  const { model, llmApi, isHeadless, callbacks, systemMessage, tools } =
-    options;
+  const {
+    model,
+    llmApi,
+    isHeadless,
+    callbacks,
+    systemMessage,
+    tools,
+    abortController,
+  } = options;
 
   if (!shouldContinue) {
     return { chatHistory, wasCompacted: false };
@@ -315,6 +334,7 @@ export async function handleNormalAutoCompaction(
     },
     systemMessage,
     tools,
+    abortController,
   });
 
   if (wasCompacted) {

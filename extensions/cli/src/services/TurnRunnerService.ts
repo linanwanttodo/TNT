@@ -73,8 +73,14 @@ export class TurnRunnerService {
     };
   }
 
-  /** Aborts the turn in flight and notifies stop listeners; no-op when idle. */
+  /**
+   * Aborts the turn in flight, drops queued messages and notifies stop
+   * listeners. Clearing the queue matters: without it the drain loop picks
+   * up the next queued message with a fresh controller and the agent starts
+   * a new turn moments after the user stopped it.
+   */
   requestStop(): void {
+    messageQueue.clearMessages();
     this.currentAbortController?.abort();
     for (const listener of this.stopListeners) {
       listener();
