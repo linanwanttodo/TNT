@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { runWithEngineServices } from "../engine/context.js";
 import { quizService, type QuizAnswer } from "../services/QuizService.js";
 
 import { askQuestionTool } from "./askQuestion.js";
@@ -30,9 +31,10 @@ describe("the AskQuestion tool", () => {
     await expect(
       askQuestionTool.run({ question: "Pick", options: ["Alpha", "Beta"] }),
     ).resolves.toBe('User selected option 2: "Beta"');
-    expect(ask).toHaveBeenCalledWith([
-      { question: "Pick", options: ["Alpha", "Beta"] },
-    ]);
+    expect(ask).toHaveBeenCalledWith(
+      [{ question: "Pick", options: ["Alpha", "Beta"] }],
+      { toolCallId: undefined },
+    );
   });
 
   it("accepts a validated question set with multi-select and free text", async () => {
@@ -55,10 +57,13 @@ describe("the AskQuestion tool", () => {
       }),
     ).resolves.toBe("User answered:\nQ: First\nA: b\n\nQ: Second\nA: typed");
 
-    expect(ask).toHaveBeenCalledWith([
-      { question: "First", options: ["a", "b"], header: "One" },
-      { question: "Second", freeText: true, header: "Two" },
-    ]);
+    expect(ask).toHaveBeenCalledWith(
+      [
+        { question: "First", options: ["a", "b"], header: "One" },
+        { question: "Second", freeText: true, header: "Two" },
+      ],
+      { toolCallId: undefined },
+    );
   });
 
   it("names the selected labels of a multi-select question", async () => {
@@ -87,6 +92,31 @@ describe("the AskQuestion tool", () => {
         ],
       }),
     ).resolves.toBe('User selected options: "a", "c"');
+  });
+
+  it("asks through the host's injected quiz port, not the CLI singleton", async () => {
+    const singletonAsk = vi.spyOn(quizService, "askQuestions");
+    const askQuestions = vi.fn(async () =>
+      answer({
+        answer: "Hosted",
+        answers: [{ question: "Pick", answer: "Hosted", isCustomAnswer: true }],
+      }),
+    );
+    const host = { quiz: { askQuestions } } as never;
+
+    const result = await runWithEngineServices(host, () =>
+      askQuestionTool.run(
+        { question: "Pick", options: ["Alpha", "Beta"] },
+        { toolCallId: "call-1", parallelToolCallCount: 1 },
+      ),
+    );
+
+    expect(result).toBe('User provided custom answer: "Hosted"');
+    expect(askQuestions).toHaveBeenCalledWith(
+      [{ question: "Pick", options: ["Alpha", "Beta"] }],
+      { toolCallId: "call-1" },
+    );
+    expect(singletonAsk).not.toHaveBeenCalled();
   });
 
   it("refuses an empty question set", async () => {

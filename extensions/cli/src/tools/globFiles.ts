@@ -10,6 +10,12 @@ import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.j
 
 import { formatToolArgument } from "./formatters.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
+import {
+  defaultSearchExcludes,
+  formatToolError,
+  inlineToolResultMaxChars,
+  spillToolOutput,
+} from "./toolOutput.js";
 import { Tool } from "./types.js";
 
 const execFilePromise = util.promisify(execFile);
@@ -47,7 +53,7 @@ function modifiedAgo(filePath: string): number {
 export const globFilesTool: Tool = {
   name: "Glob",
   displayName: "Glob",
-  description: `Find files by name pattern at any depth, newest modified first, using ripgrep's file listing: it honours .gitignore and never reads file contents. Returns at most ${DEFAULT_GLOB_MAX_RESULTS} paths and says so when it stops - an empty answer means nothing matched, not that the tool gave up. For text inside files use Search; for one directory's entries use List.`,
+  description: `Find files by name pattern at any depth, newest modified first, using ripgrep's file listing: it honours .gitignore, excludes node_modules and .git unless the pattern or path names them, and never reads file contents. Returns at most ${DEFAULT_GLOB_MAX_RESULTS} paths (fewer with head_limit) and says so when it stops, saving the full list to a file whose path the result names - an empty answer means nothing matched, not that the tool gave up. For text inside files use Search; for one directory's entries use List.`,
   parameters: {
     type: "object",
     required: ["pattern"],
@@ -62,6 +68,10 @@ export const globFilesTool: Tool = {
         description:
           "Directory to search under (defaults to the current working directory)",
       },
+      head_limit: {
+        type: "number",
+        description: `Maximum number of paths to return (default and ceiling ${DEFAULT_GLOB_MAX_RESULTS})`,
+      },
     },
   },
   readonly: true,
@@ -70,11 +80,17 @@ export const globFilesTool: Tool = {
     const pattern =
       typeof args?.pattern === "string" ? args.pattern.trim() : "";
     if (!pattern) {
-      throw new Error(t("tools.globNeedsPattern"));
+      throw new Error(
+        formatToolError({
+          what: t("tools.globNeedsPattern"),
+          why: "an empty pattern would list the whole tree",
+          nextStep: "pass a file name pattern such as '**/*.ts'",
+        }),
+      );
     }
 
     return {
-      args: { pattern, path: args?.path },
+      args: { pattern, path: args?.path, head_limit: args?.head_limit },
       preview: [
         {
           type: "text",
@@ -83,23 +99,53 @@ export const globFilesTool: Tool = {
       ],
     };
   },
-  run: async (args: { pattern: string; path?: string }): Promise<string> => {
+  run: async (args: {
+    pattern: string;
+    path?: string;
+    head_limit?: number;
+  }): Promise<string> => {
     const pattern = (args.pattern ?? "").trim();
     if (!pattern) {
-      throw new Error(t("tools.globNeedsPattern"));
+      throw new Error(
+        formatToolError({
+          what: t("tools.globNeedsPattern"),
+          why: "an empty pattern would list the whole tree",
+          nextStep: "pass a file name pattern such as '**/*.ts'",
+        }),
+      );
     }
 
     if (!(await checkIfRipgrepIsInstalled())) {
       // Falling back to a hand-rolled walk would answer with a different set of
       // files than the repository's own ignore rules describe, so it says what
       // is missing instead. List works without ripgrep.
-      throw new Error(t("tools.globNeedsRipgrep"));
+      throw new Error(
+        formatToolError({
+          what: t("tools.globNeedsRipgrep"),
+          why: "Glob is ripgrep's file listing, so the ignore rules it honours are ripgrep's",
+          nextStep:
+            "install ripgrep, or use List for one directory and Search for file contents meanwhile",
+        }),
+      );
     }
 
     const root = args.path
       ? path.resolve(currentWorkspaceRoot(), args.path)
       : currentWorkspaceRoot();
-    const limit = maxResults();
+    if (!fs.existsSync(root)) {
+      throw new Error(
+        formatToolError({
+          what: `path does not exist: ${root}`,
+          why: "there is no directory there to list files under",
+          nextStep: "check the path, or omit it to search the workspace root",
+        }),
+      );
+    }
+    const requested = Number(args.head_limit);
+    const limit =
+      Number.isFinite(requested) && requested > 0
+        ? Math.min(Math.floor(requested), maxResults())
+        : maxResults();
 
     // The permission policies' own path refusals join the listing: a rule
     // that denies reading a file must not let the file list hand the same
@@ -121,6 +167,10 @@ export const globFilesTool: Tool = {
           "--files",
           "--glob",
           pattern,
+          ...defaultSearchExcludes(root, pattern).flatMap((excluded) => [
+            "--glob",
+            `!${excluded}`,
+          ]),
           ...deniedGlobs.flatMap((denied) => ["--glob", `!${denied}`]),
           root,
         ],
@@ -136,22 +186,56 @@ export const globFilesTool: Tool = {
       );
       listed = stdout;
     } catch (error) {
-      const failure = error as { code?: number; stdout?: string };
+      const failure = error as {
+        code?: number;
+        stdout?: string;
+        stderr?: string;
+      };
       if (failure.code !== 1 || (failure.stdout ?? "").trim()) {
-        throw error;
+        throw new Error(
+          formatToolError({
+            what: `listing files matching "${pattern}" failed`,
+            why:
+              failure.stderr?.trim() ||
+              (error instanceof Error ? error.message : String(error)),
+            nextStep:
+              "check the pattern's glob syntax and the path, then retry",
+          }),
+        );
       }
       listed = "";
     }
 
     const files = listed.split("\n").filter(Boolean);
-    files.sort((a, b) => modifiedAgo(b) - modifiedAgo(a) || (a < b ? -1 : 1));
+    // Newest first, with the path as the tie-break: equal mtimes (a fresh
+    // checkout stamps thousands of files alike) must still produce the same
+    // order every run, not ripgrep's parallel walk order.
+    files.sort(
+      (a, b) => modifiedAgo(b) - modifiedAgo(a) || (a < b ? -1 : a > b ? 1 : 0),
+    );
 
-    const kept = files.slice(0, limit);
+    // The path count alone does not bound the answer: 1,000 long paths pass
+    // the session's inline budget, where the stream layer would
+    // head-preview the list. Trim whole paths to the budget and spill the
+    // full listing.
+    const charBudget = Math.max(500, inlineToolResultMaxChars() - 600);
+    const kept: string[] = [];
+    let usedChars = 0;
+    for (const file of files.slice(0, limit)) {
+      if (kept.length > 0 && usedChars + file.length + 1 > charBudget) {
+        break;
+      }
+      kept.push(file);
+      usedChars += file.length + 1;
+    }
     const lines = kept.join("\n");
 
-    if (files.length > limit) {
-      const rest = files.length - limit;
-      return `${lines}\n(${rest} more ${rest === 1 ? "file" : "files"} not listed - narrow the pattern or search under a smaller path)`;
+    if (kept.length < files.length) {
+      const rest = files.length - kept.length;
+      const spillPath = spillToolOutput("Glob", files.join("\n"));
+      return `${lines}\n(${rest} more ${rest === 1 ? "file" : "files"} not listed${
+        spillPath ? `; full list saved to ${spillPath}` : ""
+      } - narrow the pattern or search under a smaller path)`;
     }
 
     return lines || `No files match the pattern "${pattern}".`;

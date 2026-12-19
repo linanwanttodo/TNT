@@ -7,6 +7,7 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
 
 import { markFileAsSeen } from "./fileState.js";
+import { formatToolError } from "./toolOutput.js";
 import { formatToolArgument } from "./formatters.js";
 import { Tool, ToolResult, ToolRunContext } from "./types.js";
 import {
@@ -14,9 +15,13 @@ import {
   readWorkspaceTextFile,
 } from "./workspaceFiles.js";
 
-// Output truncation defaults. 50k chars ≈ 12.5k tokens: the old 100k cap let
-// a single Read add ~25k tokens that then ride in every later request.
-const DEFAULT_READ_FILE_MAX_CHARS = 50000;
+// Output truncation defaults. 25k chars ≈ 6k tokens, and it is also the
+// session's inline tool-result budget (see toolOutput.ts): a larger cap here
+// would not reach the model anyway, because the stream layer replaces an
+// oversized result with a head preview - losing the end of the section and
+// the note that says how to continue. Aligning the two keeps the cut where
+// this tool can name it and offer the next range.
+const DEFAULT_READ_FILE_MAX_CHARS = 25000;
 const DEFAULT_READ_FILE_MAX_LINES = 5000;
 
 function getReadFileMaxChars(): number {
@@ -64,8 +69,9 @@ function fitNumberedLines(options: {
   firstLine: number;
   maxChars: number;
   headerFor: (lastShown: number) => string;
+  suffixFor?: (lastShown: number) => string;
 }): string[] {
-  const { lines, firstLine, maxChars, headerFor } = options;
+  const { lines, firstLine, maxChars, headerFor, suffixFor } = options;
   const sizes = lines.map(
     (line, index) =>
       String(firstLine + index).length + 1 /* the tab */ + line.length,
@@ -77,7 +83,10 @@ function fitNumberedLines(options: {
 
   while (
     kept > 1 &&
-    headerFor(firstLine + kept - 1).length + bodyLength > maxChars
+    headerFor(firstLine + kept - 1).length +
+      bodyLength +
+      (suffixFor ? suffixFor(firstLine + kept - 1).length : 0) >
+      maxChars
   ) {
     bodyLength -= sizes[kept - 1] + 1;
     kept--;
@@ -92,31 +101,132 @@ function fitNumberedLines(options: {
  * is the oversized answer the range exists to avoid.
  */
 export function readRange(
-  args: { start_line?: number; end_line?: number },
+  args: {
+    start_line?: number;
+    end_line?: number;
+    offset?: number;
+    limit?: number;
+  },
   lineCount: number,
 ): { start: number; end: number } | null {
   const start = Number(args.start_line);
   const end = Number(args.end_line);
-  if (!Number.isFinite(start) && !Number.isFinite(end)) return null;
+  const offset = Number(args.offset);
+  const limit = Number(args.limit);
+  const hasRange = Number.isFinite(start) || Number.isFinite(end);
+  const hasOffsetLimit = Number.isFinite(offset) || Number.isFinite(limit);
+  // `offset`/`limit` is the spelling other agent tools use, and a model that
+  // sends it here used to have it silently ignored and got the whole file (or
+  // a refusal) instead of the section it asked for. Both spellings name the
+  // same section; sending both is ambiguous, so it is refused rather than
+  // resolved by whichever happens to be read first.
+  if (hasRange && hasOffsetLimit) {
+    throw new TntError(
+      TntErrorReason.Unspecified,
+      formatToolError({
+        what: "start_line/end_line and offset/limit were both given",
+        why: "they name the same section two ways, so honouring one would silently ignore the other",
+        nextStep: "send only one of the two spellings",
+      }),
+    );
+  }
+  if (hasOffsetLimit) {
+    const first = Number.isFinite(offset) ? Math.floor(offset) : 1;
+    if (first < 1) {
+      throw new TntError(
+        TntErrorReason.Unspecified,
+        formatToolError({
+          what: `offset ${args.offset} is not a line in the file`,
+          why: "offset counts from 1, like start_line",
+          nextStep: "pass offset 1 for the first line",
+        }),
+      );
+    }
+    if (Number.isFinite(limit) && limit < 1) {
+      throw new TntError(
+        TntErrorReason.Unspecified,
+        formatToolError({
+          what: `limit ${args.limit} asks for no lines`,
+          why: "limit is a count of lines to return",
+          nextStep:
+            "pass a limit of at least 1, or omit it to read to the size cap",
+        }),
+      );
+    }
+    if (first > lineCount) {
+      throw new TntError(
+        TntErrorReason.Unspecified,
+        formatToolError({
+          what: `offset ${first} is past the end of a ${lineCount}-line file`,
+          nextStep: `read a section within lines 1-${lineCount}, or search the file with Search`,
+        }),
+      );
+    }
+    // No limit means "from offset to the size cap": the fit below cuts the
+    // section and its note names the line to continue from, so an open-ended
+    // offset cannot produce the oversized answer a half range once could.
+    const last = Number.isFinite(limit)
+      ? Math.min(first + Math.floor(limit) - 1, lineCount)
+      : lineCount;
+    return { start: first, end: last };
+  }
+  if (!hasRange) return null;
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
     throw new TntError(
       TntErrorReason.Unspecified,
-      "start_line and end_line must both be given, with end_line at or after start_line",
+      formatToolError({
+        what: "start_line and end_line must both be given, with end_line at or after start_line",
+        why: "half a range would read to the end of the file, which is the oversized answer the range exists to avoid",
+        nextStep: "give both ends, or use offset with an optional limit",
+      }),
     );
   }
   if (start < 1) {
-    throw new TntError(TntErrorReason.Unspecified, "start_line counts from 1");
+    throw new TntError(
+      TntErrorReason.Unspecified,
+      formatToolError({
+        what: `start_line ${args.start_line} is not a line in the file`,
+        why: "start_line counts from 1",
+        nextStep: "pass start_line 1 for the first line",
+      }),
+    );
   }
   if (start > lineCount) {
     throw new TntError(
       TntErrorReason.Unspecified,
-      `start_line ${start} is past the end of a ${lineCount}-line file`,
+      formatToolError({
+        what: `start_line ${start} is past the end of a ${lineCount}-line file`,
+        nextStep: `read a section within lines 1-${lineCount}, or search the file with Search`,
+      }),
     );
   }
   return {
     start: Math.floor(start),
     end: Math.min(Math.floor(end), lineCount),
   };
+}
+
+/**
+ * What a cut section owes the model: how many lines were left out and the
+ * exact call that continues. The header already states the bounds shown, but
+ * bounds alone do not say the answer was cut by the size cap rather than by
+ * the range that was asked for, nor where to resume.
+ */
+function truncationNote(options: {
+  lastShown: number;
+  requestedEnd: number;
+  lineCount: number;
+  maxChars: number;
+}): string {
+  const { lastShown, requestedEnd, lineCount, maxChars } = options;
+  if (lastShown >= requestedEnd) return "";
+  const omitted = requestedEnd - lastShown;
+  return (
+    `\n\n[Truncated: ${omitted.toLocaleString()} line(s) omitted to stay ` +
+    `within the ${maxChars.toLocaleString()}-character limit, showing lines ` +
+    `up to ${lastShown} of ${lineCount}. Continue with ` +
+    `start_line=${lastShown + 1}, end_line=${requestedEnd}.]`
+  );
 }
 
 // Read state is tracked with what the file looked like at the time, so a write
@@ -149,10 +259,14 @@ function imageResult(filepath: string): ToolResult | string | undefined {
     return undefined;
   }
   if (size > MAX_INLINE_IMAGE_BYTES) {
-    return `Image is too large to read inline: ${filepath} (${(
-      size /
-      (1024 * 1024)
-    ).toFixed(1)} MB). The limit is 3 MB; crop or resize it first.`;
+    return formatToolError({
+      what: `image is too large to read inline: ${filepath} (${(
+        size /
+        (1024 * 1024)
+      ).toFixed(1)} MB)`,
+      why: "the inline limit is 3 MB, because base64 grows the bytes by a third against the request cap",
+      nextStep: "crop or resize the image first, then read the smaller file",
+    });
   }
   try {
     const data = fs.readFileSync(filepath);
@@ -168,8 +282,8 @@ function imageResult(filepath: string): ToolResult | string | undefined {
 export const readFileTool: Tool = {
   name: "Read",
   displayName: "Read",
-  description: `Read the contents of a file at the specified path.
-One call returns at most ${DEFAULT_READ_FILE_MAX_LINES} lines or ${DEFAULT_READ_FILE_MAX_CHARS} characters; a larger file is refused rather than cut, so pass start_line and end_line to read the section you need instead of guessing at the whole file.
+  description: `Read the contents of a file at the specified path, with each line numbered.
+One call returns at most ${DEFAULT_READ_FILE_MAX_LINES} lines or ${DEFAULT_READ_FILE_MAX_CHARS} characters; a larger file is refused rather than cut, so pass start_line and end_line (or offset and limit) to read the section you need instead of guessing at the whole file. When a section is cut by the size limit the result says how many lines were omitted and which line to continue from.
 Image files (png, jpg, jpeg, webp, gif) are returned as image content so a vision model can look at them; start_line and end_line apply to text only.
 Do not read a file back just to confirm an edit landed: the edit would have failed if it did not apply, and the file's state is tracked for you.`,
   parameters: {
@@ -187,6 +301,16 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
       end_line: {
         type: "number",
         description: "Last line of the section to read, inclusive",
+      },
+      offset: {
+        type: "number",
+        description:
+          "First line of the section to read, counting from 1 (alternative spelling of start_line; do not combine with start_line/end_line)",
+      },
+      limit: {
+        type: "number",
+        description:
+          "How many lines to read from offset (omit to read up to the size limit)",
       },
     },
   },
@@ -209,7 +333,13 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
     };
   },
   run: async (
-    args: { filepath: string; start_line?: number; end_line?: number },
+    args: {
+      filepath: string;
+      start_line?: number;
+      end_line?: number;
+      offset?: number;
+      limit?: number;
+    },
     context?: ToolRunContext,
   ): Promise<ToolResult | string> => {
     try {
@@ -231,7 +361,12 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
       if (!isWorkspaceFileServiceActive() && !fs.existsSync(filepath)) {
         throw new TntError(
           TntErrorReason.Unspecified,
-          `File does not exist: ${filepath}`,
+          formatToolError({
+            what: `file does not exist: ${filepath}`,
+            why: "there is nothing at that path to read",
+            nextStep:
+              "check the path, or find the file with Glob and read the path it returns",
+          }),
         );
       }
       let read: Awaited<ReturnType<typeof readWorkspaceTextFile>>;
@@ -241,13 +376,33 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
         if (!isWorkspaceFileServiceActive() && !fs.existsSync(filepath)) {
           throw new TntError(
             TntErrorReason.Unspecified,
-            `File does not exist: ${filepath}`,
+            formatToolError({
+              what: `file does not exist: ${filepath}`,
+              why: "there is nothing at that path to read",
+              nextStep:
+                "check the path, or find the file with Glob and read the path it returns",
+            }),
           );
         }
         throw error;
       }
       const realPath = read.realPath;
       const content = read.content;
+
+      // A binary file decoded as text is noise that still costs the session
+      // its full length, and editing from it would corrupt the bytes. Images
+      // were handled above; anything else with NUL bytes is refused by name.
+      if (content.includes("\u0000")) {
+        throw new TntError(
+          TntErrorReason.Unspecified,
+          formatToolError({
+            what: `${filepath} is a binary file, not text`,
+            why: "its contents contain NUL bytes, so a text read would return undecodable noise",
+            nextStep:
+              "inspect it with Bash (for example `file` or a hex dump of the part you need) instead of Read",
+          }),
+        );
+      }
 
       // Divide limits by parallel tool call count to avoid context overflow
       const parallelCount = context?.parallelToolCallCount ?? 1;
@@ -264,19 +419,28 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
         const section = allLines.slice(range.start - 1, range.end);
         const headerFor = (lastShown: number) =>
           `Content of ${filepath} (lines ${range.start}-${lastShown} of ${lineCount}):`;
+        const suffixFor = (lastShown: number) =>
+          truncationNote({
+            lastShown,
+            requestedEnd: range.end,
+            lineCount,
+            maxChars,
+          });
         const kept = fitNumberedLines({
           lines: section,
           firstLine: range.start,
           maxChars,
           headerFor,
+          suffixFor,
         });
         // The stamp is the whole file: the edit guard asks whether the file moved
         // since it was read, which a section read answers as well as all of it.
         markFileAsSeen(realPath);
-        return `${headerFor(range.start + kept.length - 1)}\n${numberLines(
+        const lastShown = range.start + kept.length - 1;
+        return `${headerFor(lastShown)}\n${numberLines(
           kept,
           range.start,
-        )}`;
+        )}${suffixFor(lastShown)}`;
       }
 
       if (charCount > maxChars || lineCount > maxLines) {
@@ -288,9 +452,11 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
 
         throw new TntError(
           TntErrorReason.FileTooLarge,
-          `File is too large to read: ${filepath} (${charCount.toLocaleString()} characters, ${lineCount.toLocaleString()} lines). ` +
-            `Maximum allowed: ${maxChars.toLocaleString()} characters or ${maxLines.toLocaleString()} lines.${parallelNote} ` +
-            `Read a section with start_line and end_line, or search within it with Search, instead of shell commands.`,
+          formatToolError({
+            what: `file is too large to read whole: ${filepath} (${charCount.toLocaleString()} characters, ${lineCount.toLocaleString()} lines)`,
+            why: `one call returns at most ${maxChars.toLocaleString()} characters or ${maxLines.toLocaleString()} lines.${parallelNote}`,
+            nextStep: `read a section with start_line and end_line (for example start_line=1, end_line=${Math.min(lineCount, 500)}), or search within it with Search, instead of shell commands`,
+          }),
         );
       }
 
@@ -301,25 +467,38 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
         lastShown === lineCount
           ? `Content of ${filepath}:`
           : `Content of ${filepath} (lines 1-${lastShown} of ${lineCount}):`;
+      const suffixFor = (lastShown: number) =>
+        truncationNote({
+          lastShown,
+          requestedEnd: lineCount,
+          lineCount,
+          maxChars,
+        });
       const kept = fitNumberedLines({
         lines: allLines,
         firstLine: 1,
         maxChars,
         headerFor,
+        suffixFor,
       });
 
       // Remember the file and its stamp on disk for the edit tools
       markFileAsSeen(realPath);
 
-      return `${headerFor(kept.length)}\n${numberLines(kept, 1)}`;
+      return `${headerFor(kept.length)}\n${numberLines(kept, 1)}${suffixFor(
+        kept.length,
+      )}`;
     } catch (error) {
       if (error instanceof TntError) {
         throw error;
       }
       throw new Error(
-        `Error reading file: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        formatToolError({
+          what: `reading ${args.filepath} failed`,
+          why: error instanceof Error ? error.message : String(error),
+          nextStep:
+            "check that the path is a readable file (List shows a directory's entries), then retry",
+        }),
       );
     }
   },
