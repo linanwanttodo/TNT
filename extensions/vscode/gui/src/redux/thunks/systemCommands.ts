@@ -1,4 +1,4 @@
-import { createAsyncThunk } from "@reduxjs/toolkit";
+import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import type { CommandResult } from "core/commands/registry/types";
 import { setLanguage } from "../../i18n";
 import {
@@ -153,21 +153,39 @@ export const executeSystemCommand = createAsyncThunk<
         break;
       case "sessionOp":
         if (result.op === "clear") {
-          // Save the outgoing session before starting the new one, the
-          // same as the New Session button; a bare newSession() would
-          // drop unsaved history (e.g. local title/goal edits and any
-          // turn the engine has not persisted yet). An empty session
-          // has nothing to save, so just start fresh.
+          // Save the outgoing session before starting the new one; a
+          // bare newSession() would drop unsaved history (e.g. local
+          // title/goal edits and any turn the engine has not persisted
+          // yet). Unlike the New Session button, /clear must not switch
+          // first and save in the background: if the save fails, the
+          // user stays in this session and is told it was not saved,
+          // instead of landing in a fresh session believing the old
+          // one is safely on disk. An empty session has nothing to
+          // save, so just start fresh.
           if (getState().session.history.length > 0) {
-            await dispatch(
-              saveCurrentSession({
-                openNewSession: true,
-                generateTitle: true,
-              }),
-            );
-          } else {
-            dispatch(newSession());
+            try {
+              unwrapResult(
+                await dispatch(
+                  saveCurrentSession({
+                    openNewSession: false,
+                    generateTitle: true,
+                  }),
+                ),
+              );
+            } catch (error) {
+              // unwrapResult rethrows the thunk's serialized error, not
+              // necessarily an Error instance.
+              const message =
+                error instanceof Error
+                  ? error.message
+                  : ((error as { message?: unknown })?.message?.toString() ??
+                    String(error));
+              const text = `/${name} failed: this session could not be saved (${message}), so it has not been cleared. Your conversation is still here; fix the save problem and run /${name} again.`;
+              dispatch(addLocalCommandMessage({ text, error: true }));
+              return { type: "error", message: text };
+            }
           }
+          dispatch(newSession());
         } else if (result.op === "load" && result.sessionId) {
           await dispatch(
             loadSession({
