@@ -64,6 +64,20 @@ export class BatchedRotatingAppendWriter {
   private queuedBytes = new Map<string, number>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private flushChain: Promise<void> = Promise.resolve();
+  /**
+   * Batches an async flush has taken off the queue but not finished.
+   * flushSync/discard must account for these too: lines only in a batch
+   * are invisible to the queue, so an exit flush that read the queue
+   * alone would lose them, and a discard that ignored them would let the
+   * chain write them anyway. `cancelled` tells the chain to skip whatever
+   * it has not appended yet; an append already handed to the OS cannot
+   * be recalled, so flushSync may duplicate that one entry rather than
+   * lose it, and discard cannot unwrite it.
+   */
+  private inFlight = new Set<{
+    entries: { filepath: string; lines: string[]; done: boolean }[];
+    cancelled: boolean;
+  }>();
 
   constructor(options: DevDataWriterOptions = {}) {
     this.maxFileBytes = options.maxFileBytes ?? DEV_DATA_MAX_FILE_BYTES;
@@ -104,9 +118,25 @@ export class BatchedRotatingAppendWriter {
     if (pending.size === 0) {
       return this.flushChain;
     }
+    const batch = {
+      entries: [...pending].map(([filepath, lines]) => ({
+        filepath,
+        lines,
+        done: false,
+      })),
+      cancelled: false,
+    };
+    this.inFlight.add(batch);
     this.flushChain = this.flushChain.then(async () => {
-      for (const [filepath, lines] of pending) {
-        await this.appendBatch(filepath, lines);
+      try {
+        for (const entry of batch.entries) {
+          if (batch.cancelled || entry.done) {
+            continue;
+          }
+          await this.appendBatch(entry, batch);
+        }
+      } finally {
+        this.inFlight.delete(batch);
       }
     });
     return this.flushChain;
@@ -114,17 +144,36 @@ export class BatchedRotatingAppendWriter {
 
   /**
    * Synchronous flush for process-exit hooks, where awaiting the async
-   * chain is impossible. Appends whatever is still queued (lines an
-   * in-flight async flush already took are its responsibility) with the
-   * same rotation rule; the total-cap scan is skipped — it is a
-   * periodic cleanup, not something to walk the tree for while exiting.
+   * chain is impossible. Appends everything not yet on disk — queued
+   * lines and the unfinished entries of in-flight async batches, in
+   * order — with the same rotation rule, and cancels those batches so
+   * the chain does not write them again. The total-cap scan is skipped:
+   * it is a periodic cleanup, not something to walk the tree for while
+   * exiting.
    */
   flushSync(): void {
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    const pending = this.queues;
+    const pending = new Map<string, string[]>();
+    const collect = (filepath: string, lines: string[]) => {
+      const existing = pending.get(filepath) ?? [];
+      existing.push(...lines);
+      pending.set(filepath, existing);
+    };
+    for (const batch of this.inFlight) {
+      batch.cancelled = true;
+      for (const entry of batch.entries) {
+        if (!entry.done) {
+          entry.done = true;
+          collect(entry.filepath, entry.lines);
+        }
+      }
+    }
+    for (const [filepath, lines] of this.queues) {
+      collect(filepath, lines);
+    }
     this.queues = new Map();
     this.queuedBytes = new Map();
     for (const [filepath, lines] of pending) {
@@ -139,11 +188,18 @@ export class BatchedRotatingAppendWriter {
     }
   }
 
-  /** Drop queued lines without writing them (e.g. telemetry opt-out). */
+  /**
+   * Drop queued and in-flight lines without writing them (e.g. telemetry
+   * opt-out). Cancelling the in-flight batches stops the async chain
+   * from appending anything it has not handed to the OS yet.
+   */
   discard(): void {
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
+    }
+    for (const batch of this.inFlight) {
+      batch.cancelled = true;
     }
     this.queues = new Map();
     this.queuedBytes = new Map();
@@ -161,20 +217,31 @@ export class BatchedRotatingAppendWriter {
     this.timer.unref?.();
   }
 
-  private async appendBatch(filepath: string, lines: string[]): Promise<void> {
+  private async appendBatch(
+    entry: { filepath: string; lines: string[]; done: boolean },
+    batch: { cancelled: boolean },
+  ): Promise<void> {
+    const { filepath, lines } = entry;
     try {
       const payload = lines.map((line) => `${line}\n`).join("");
       await fs.promises.mkdir(path.dirname(filepath), { recursive: true });
+      if (batch.cancelled) {
+        return;
+      }
       const rotated = await this.rotateIfNeeded(
         filepath,
         Buffer.byteLength(payload),
       );
+      if (batch.cancelled) {
+        return;
+      }
       await fs.promises.appendFile(filepath, payload, "utf8");
+      entry.done = true;
       // Whole-tree cap scan: first flush, after rotation, or once per
       // interval — not on every batch (see capScanIntervalMs).
       if (
-        rotated ||
-        Date.now() - this.lastCapScanAt >= this.capScanIntervalMs
+        !batch.cancelled &&
+        (rotated || Date.now() - this.lastCapScanAt >= this.capScanIntervalMs)
       ) {
         this.lastCapScanAt = Date.now();
         await this.enforceTotalCap(path.dirname(path.dirname(filepath)));

@@ -1,7 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BatchedRotatingAppendWriter } from "./devDataWriter.js";
 
@@ -117,5 +117,60 @@ describe("BatchedRotatingAppendWriter", () => {
     writer.discard();
     writer.flushSync();
     expect(fs.readFileSync(filepath, "utf8")).toBe('{"a":1}\n');
+  });
+
+  it("flushSync lands an in-flight batch the queue no longer holds", async () => {
+    const writer = new BatchedRotatingAppendWriter({
+      flushIntervalMs: 60_000,
+    });
+    // Hold the async flush before it appends, so the line lives only in
+    // the in-flight batch when the exit flush runs.
+    let releaseMkdir!: () => void;
+    const mkdirSpy = vi.spyOn(fs.promises, "mkdir").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseMkdir = () => resolve(undefined);
+        }) as ReturnType<typeof fs.promises.mkdir>,
+    );
+    try {
+      writer.append(filepath, '{"a":1}');
+      const flushing = writer.flush();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      writer.flushSync();
+      expect(fs.readFileSync(filepath, "utf8")).toBe('{"a":1}\n');
+
+      releaseMkdir();
+      await flushing;
+      // The cancelled batch must not append the line a second time.
+      expect(fs.readFileSync(filepath, "utf8")).toBe('{"a":1}\n');
+    } finally {
+      mkdirSpy.mockRestore();
+    }
+  });
+
+  it("discard cancels an in-flight batch before it appends", async () => {
+    const writer = new BatchedRotatingAppendWriter({
+      flushIntervalMs: 60_000,
+    });
+    let releaseMkdir!: () => void;
+    const mkdirSpy = vi.spyOn(fs.promises, "mkdir").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseMkdir = () => resolve(undefined);
+        }) as ReturnType<typeof fs.promises.mkdir>,
+    );
+    try {
+      writer.append(filepath, '{"a":1}');
+      const flushing = writer.flush();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      writer.discard();
+      releaseMkdir();
+      await flushing;
+      expect(fs.existsSync(filepath)).toBe(false);
+    } finally {
+      mkdirSpy.mockRestore();
+    }
   });
 });
