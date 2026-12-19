@@ -19,6 +19,7 @@ import {
   addContextItemsAtIndex,
   engineEventReceived,
   newSession,
+  setContextPercentage,
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
   setMode,
@@ -50,6 +51,11 @@ function ParallelListeners() {
   const reasoningSettings = useAppSelector(
     (store) => store.ui.reasoningSettings,
   );
+  const chatContextLength = useAppSelector(
+    (store) => store.config.config.selectedModelByRole.chat?.contextLength,
+  );
+  const chatContextLengthRef = useRef(chatContextLength);
+  chatContextLengthRef.current = chatContextLength;
   const hasDoneInitialConfigLoad = useRef(false);
 
   // Load symbols for chat on any session change
@@ -170,8 +176,9 @@ function ParallelListeners() {
 
   // ON LOAD
   useEffect(() => {
-    // Override persisted state
-    void dispatch(cancelStream());
+    // Override persisted state. No turn of ours is running yet, so this is
+    // local cleanup, not a user stop waiting on the engine.
+    void dispatch(cancelStream({ forceSettle: true }));
 
     const jetbrains = isJetBrains();
     setDocumentStylesFromLocalStorage(jetbrains);
@@ -230,7 +237,8 @@ function ParallelListeners() {
   );
 
   useWebviewListener("setInactive", async () => {
-    void dispatch(cancelStream());
+    // The host is telling the webview the turn is over; settle locally.
+    void dispatch(cancelStream({ forceSettle: true }));
   });
 
   useWebviewListener("setTTSActive", async (status) => {
@@ -252,6 +260,25 @@ function ParallelListeners() {
 
   useWebviewListener("agent/event", async (event) => {
     dispatch(engineEventReceived(event));
+    // A terminal event carrying the provider's usage meters the window
+    // immediately; the persisted history read-back after the turn refines
+    // it with the tail that followed the measured request.
+    if (
+      (event.type === "turn.completed" || event.type === "turn.interrupted") &&
+      event.usage &&
+      chatContextLengthRef.current
+    ) {
+      const used =
+        (Number(event.usage.promptTokens) || 0) +
+        (Number(event.usage.completionTokens) || 0);
+      if (used > 0) {
+        dispatch(
+          setContextPercentage(
+            Math.min(1, used / chatContextLengthRef.current),
+          ),
+        );
+      }
+    }
   });
 
   useWebviewListener(

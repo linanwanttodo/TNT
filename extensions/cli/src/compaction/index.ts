@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import { ModelConfig } from "@tnt/config-yaml";
-import { BaseLlmApi } from "@tnt/openai-adapters";
+import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 import {
-  calculateContextBudget,
-  CONTEXT_POLICY_REGISTRY,
-} from "core/util/contextPolicy.js";
+  resolveDynamicCompactionBudget,
+  type DynamicCompactionBudget,
+} from "core/util/autoCompaction.js";
+import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
 import { compactToolCallOutputs } from "core/util/toolResultCompaction.js";
 import { encode } from "gpt-tokenizer";
 import { ChatCompletionTool } from "openai/resources.mjs";
@@ -23,6 +24,7 @@ import {
   getModelMaxTokens,
 } from "../utils/tokenizer.js";
 
+import { compactionSettingsOverrides } from "./contextSettingsRegistry.js";
 import {
   type MeasuredRequest,
   measuredInputTokens,
@@ -30,21 +32,44 @@ import {
 import { buildSummaryRequest } from "./prefixPreservation.js";
 
 /**
- * The compaction ceilings an operator can tune without a code change: a
- * smaller ceiling makes compaction fire earlier, a larger one lets the
- * working set grow (up to the ratio bound). Unset means the ratio alone
- * decides - the model's declared window is the budget, not an assumed one.
+ * The dynamic compaction budget for a window: trigger at
+ * `window - reserve` with reserve a tenth of the window clamped to
+ * [16k, 64k], and a keep-recent tail of a tenth clamped to [8k, 30k] (see
+ * `resolveDynamicCompactionBudget`). The configured output cap is not
+ * subtracted from the trigger: it is a ceiling on one reply, not a
+ * reservation, and subtracting a 64k cap from a 200k window compacted at
+ * 136k - a third of the window held empty for a reply that rarely comes.
+ * The request builder still clamps `max_tokens` to what actually remains.
+ *
+ * Operators tune the two ends without a code change through the existing
+ * environment names: `TNT_COMPACT_CEILING` caps the trigger (compaction
+ * fires earlier), `TNT_COMPACT_RETAIN` caps the retained tail. Unset, the
+ * window alone decides.
  */
-function tunedContextBudget(
+export function compactionBudgetForWindow(
   contextWindow: number,
-  reservedOutputTokens: number,
-): ReturnType<typeof calculateContextBudget> {
-  const ceiling = optionalEnvNumber(process.env.TNT_COMPACT_CEILING);
-  const retain = optionalEnvNumber(process.env.TNT_COMPACT_RETAIN);
-  return calculateContextBudget(contextWindow, reservedOutputTokens, {
-    ...CONTEXT_POLICY_REGISTRY.default,
-    ...(ceiling === undefined ? {} : { compactCeilingTokens: ceiling }),
-    ...(retain === undefined ? {} : { retainCeilingTokens: retain }),
+  env: NodeJS.ProcessEnv = process.env,
+): DynamicCompactionBudget {
+  // Settings tune the dynamic rule (registered by config/settings when
+  // it loads); ceilings only ever tighten the window-derived bounds.
+  const effective = compactionSettingsOverrides();
+  return resolveDynamicCompactionBudget(contextWindow, {
+    reserveTokens:
+      effective.reserveTokens ??
+      (effective.compactRatio !== undefined
+        ? Math.round(contextWindow * (1 - effective.compactRatio))
+        : undefined),
+    keepRecentTokens:
+      effective.keepRecentTokens ??
+      (effective.retainRatio !== undefined
+        ? Math.round(contextWindow * effective.retainRatio)
+        : undefined),
+    ceilingTokens:
+      optionalEnvNumber(env.TNT_COMPACT_CEILING) ??
+      effective.compactCeilingTokens,
+    retainCeilingTokens:
+      optionalEnvNumber(env.TNT_COMPACT_RETAIN) ??
+      effective.retainCeilingTokens,
   });
 }
 
@@ -102,24 +127,20 @@ export interface CompactionOptions {
   callbacks?: CompactionCallbacks;
   abortController?: AbortController;
   systemMessageTokens?: number;
+  /**
+   * Tokens the tool definitions occupy. The summary request is planned
+   * against the same window the working request uses, tools included, so
+   * they are reserved here too: a summary sized as if the tools were free
+   * is a request the provider refuses for length after the history was
+   * already trimmed to fit it.
+   */
+  toolDefinitionTokens?: number;
+  /** Tool definitions to reserve summary budget for, counted here. */
+  tools?: ChatCompletionTool[];
   toolResultsCompacted?: boolean;
   /** Required whenever the history is long enough to need a summary. */
   summarize?: SummarizeHistory;
 }
-
-const COMPACTION_PROMPT = `Write a handoff brief that lets a fresh assistant continue this work without rereading the conversation. This brief replaces the transcript above it, so anything you leave out is lost.
-
-Cover these parts in order, and skip one only when it is genuinely empty:
-1. Goal: what the user is trying to accomplish overall, weighted toward the latest request, including any constraints or success criteria they stated.
-2. User asks: every non-tool user message in order, one line each. Keep corrections, rejections and changes of direction; quote wording that matters and do not merge two turns into one.
-3. Work in progress: the task active immediately before this point. Name the files and functions, describe the exact change being attempted, and paste any unfinished snippet verbatim.
-4. Pending: work the user asked for that is not finished, one bullet per item in the order raised, omitting anything they dropped. Say "None" when nothing is queued.
-5. Files: every file read or changed, with its path, what changed or was learned, and the snippet that matters.
-6. Decisions: choices already settled and the reasoning behind them, so they are not reopened, plus user preferences and things to avoid.
-7. Errors: failures hit, what fixed them, and any correction the user gave, in their own words.
-8. Resume point: the single next action when the current task has an obvious continuation, quoting the user's most recent instruction verbatim. If the task is finished, say so instead of inventing follow-up work.
-
-Write the brief as plain text. No preamble and no closing commentary.`;
 
 // Measured rather than guessed: the prompt shares the window with the history
 // it is appended to, and an undercount here is a request that overflows after
@@ -130,18 +151,24 @@ function messageRole(item: ChatHistoryItem | undefined): string | undefined {
   return item?.message.role;
 }
 
+/**
+ * Start of the turn ending at `endExclusive`, or -1 when that stretch holds
+ * no user message. A cut must land on a turn boundary: retaining from an
+ * assistant or tool-result row would leave a tool result whose call was
+ * summarized away, which providers reject and the model cannot interpret.
+ */
 function findTrailingTurnStart(
   history: ChatHistoryItem[],
   endExclusive: number,
 ): number {
   let start = endExclusive - 1;
-  while (start > 0 && messageRole(history[start]) !== "user") {
+  while (start >= 0 && messageRole(history[start]) !== "user") {
     start--;
   }
-  return messageRole(history[start]) === "user" ? start : endExclusive - 1;
+  return start;
 }
 
-function splitHistoryAtRetainBudget(
+export function splitHistoryAtRetainBudget(
   history: ChatHistoryItem[],
   retainTokens: number,
   model: ModelConfig,
@@ -159,18 +186,44 @@ function splitHistoryAtRetainBudget(
   let retainedTokens = 0;
   while (start > 0) {
     const turnStart = findTrailingTurnStart(body, start);
+    if (turnStart < 0) {
+      break;
+    }
     const turnTokens = countChatHistoryTokens(
       body.slice(turnStart, start),
       model,
     );
-    if (retainedTokens > 0 && retainedTokens + turnTokens > retainTokens) {
-      break;
-    }
-    if (retainedTokens === 0 && turnTokens > retainTokens) {
+    if (retainedTokens + turnTokens > retainTokens) {
       break;
     }
     retainedTokens += turnTokens;
     start = turnStart;
+  }
+
+  if (start === body.length) {
+    // Even the newest turn alone exceeds the retain budget - a long tool
+    // round, or one huge instruction. Summarizing it whole would leave the
+    // compacted history as system + summary with the user's latest
+    // instruction paraphrased away, and the next round would answer the
+    // summary instead of the request. Keep the newest user message verbatim
+    // beside the summary and summarize everything around it; the cut still
+    // lands on a user row, never inside a tool result.
+    const lastUserIndex = body.reduce(
+      (found, item, index) => (messageRole(item) === "user" ? index : found),
+      -1,
+    );
+    if (lastUserIndex >= 0) {
+      const summaryBody = [
+        ...body.slice(0, lastUserIndex),
+        ...body.slice(lastUserIndex + 1),
+      ];
+      return {
+        summaryHistory: leadingSystem
+          ? [leadingSystem, ...summaryBody]
+          : summaryBody,
+        retainedHistory: [body[lastUserIndex]],
+      };
+    }
   }
 
   const summaryBody = body.slice(0, start);
@@ -279,10 +332,18 @@ async function generateCompactionSummary(
         throw error;
       }
       const currentTokens = countChatHistoryTokens(currentRequest, model);
+      // Halve the history, not the whole request: the compaction prompt is
+      // fixed, and when it dominates the count a whole-request target sits
+      // below the prompt alone, so the first retry drops every turn and a
+      // second refusal has nothing left to reduce.
+      const historyTokens = Math.max(
+        0,
+        currentTokens - COMPACTION_PROMPT_TOKENS,
+      );
       const reduced = reduceSummaryHistoryToHalf(
         currentHistory,
         currentRequest,
-        Math.floor(currentTokens / 2),
+        COMPACTION_PROMPT_TOKENS + Math.floor(historyTokens / 2),
         model,
       );
       if (
@@ -320,6 +381,8 @@ export async function compactChatHistory(
     callbacks,
     abortController,
     systemMessageTokens = 0,
+    toolDefinitionTokens,
+    tools,
     toolResultsCompacted = false,
     summarize,
   } = options || {};
@@ -329,7 +392,7 @@ export async function compactChatHistory(
     : compactToolCallOutputs(chatHistory).history;
   const contextLimit = getModelContextLimit(model);
   const maxTokens = getModelMaxTokens(model);
-  const contextBudget = tunedContextBudget(contextLimit, maxTokens);
+  const contextBudget = compactionBudgetForWindow(contextLimit);
   const { summaryHistory, retainedHistory } = splitHistoryAtRetainBudget(
     historyToUse,
     contextBudget.retainTokens,
@@ -355,6 +418,11 @@ export async function compactChatHistory(
     contextLimit -
     maxTokens -
     systemMessageReservation -
+    Math.max(
+      0,
+      toolDefinitionTokens ??
+        (tools?.length ? countToolDefinitionTokens(tools) : 0),
+    ) -
     COMPACTION_PROMPT_TOKENS;
 
   while (
@@ -593,15 +661,13 @@ export function shouldAutoCompact(params: AutoCompactParams): boolean {
   const contextLimit = getModelContextLimit(model);
   const maxTokens = getModelMaxTokens(model);
 
-  const { compactAtTokens, retainTokens } = tunedContextBudget(
-    contextLimit,
-    maxTokens,
-  );
-  const compactionBuffer = contextLimit - maxTokens - compactAtTokens;
+  const { compactAtTokens, retainTokens, reserveTokens, keepRecentTokens } =
+    compactionBudgetForWindow(contextLimit);
+  const compactionBuffer = reserveTokens;
 
   const toolTokens = tools ? countToolDefinitionTokens(tools) : 0;
   const systemTokens = systemMessage ? encode(systemMessage).length : 0;
-  const shouldCompact = inputTokens >= compactAtTokens;
+  const shouldCompact = inputTokens > compactAtTokens;
 
   logger.debug("Context usage check", {
     inputTokens,
@@ -614,6 +680,7 @@ export function shouldAutoCompact(params: AutoCompactParams): boolean {
     compactionBuffer,
     compactionThreshold: compactAtTokens,
     retainTokens,
+    keepRecentTokens,
     shouldCompact,
   });
 

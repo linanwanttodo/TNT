@@ -101,13 +101,15 @@ export async function endServedSession(
  */
 export async function prepareServedPrompt(
   message: string,
-  context?: { model?: ModelConfig },
+  context?: { model?: ModelConfig; signal?: AbortSignal },
 ): Promise<{
   text: string;
   blocked: boolean;
   blockReason?: string;
 }> {
-  const promptHook = await fireUserPromptSubmit(message).catch(() => null);
+  const promptHook = await fireUserPromptSubmit(message, context?.signal).catch(
+    () => null,
+  );
   if (promptHook?.blocked) {
     return {
       text: message,

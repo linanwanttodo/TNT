@@ -19,7 +19,12 @@ import {
   AskSageResponse,
   AskSageTokenResponse,
 } from "../types.js";
-import { chatChunk, chatChunkFromDelta, customFetch } from "../util.js";
+import {
+  chatChunk,
+  chatChunkFromDelta,
+  customFetch,
+  finishReasonFromProvider,
+} from "../util.js";
 import {
   BaseLlmApi,
   CreateRerankResponse,
@@ -319,7 +324,10 @@ export class AskSageApi implements BaseLlmApi {
           index: 0,
           logprobs: null,
           finish_reason:
-            toolCalls && toolCalls.length > 0 ? "tool_calls" : "stop",
+            finishReasonFromProvider(
+              (data as any).choices?.[0]?.finish_reason,
+              (toolCalls?.length ?? 0) > 0,
+            ) ?? (toolCalls && toolCalls.length > 0 ? "tool_calls" : "stop"),
           message: {
             role: "assistant",
             content: content || null,
@@ -453,7 +461,11 @@ export class AskSageApi implements BaseLlmApi {
         content: null,
         model: body.model,
         finish_reason:
-          validToolCalls && validToolCalls.length > 0 ? "tool_calls" : "stop",
+          finishReasonFromProvider(
+            (data as any).choices?.[0]?.finish_reason,
+            (validToolCalls?.length ?? 0) > 0,
+          ) ??
+          (validToolCalls && validToolCalls.length > 0 ? "tool_calls" : "stop"),
       });
     } catch (error) {
       if (error instanceof Error) {

@@ -1,7 +1,23 @@
 import fs from "fs";
 import path from "path";
 
+import {
+  CACHE_RETENTION_ENV,
+  CACHE_TTL_ENV,
+  CACHE_TTL_MS_ENV,
+  DEFAULT_CACHE_TTL_MS,
+  parseCacheTtlMs,
+  type CacheRetention,
+} from "@tnt/openai-adapters/dist/apis/cachePolicy.js";
+import {
+  DEFAULT_CONTEXT_LENGTH,
+  DEFAULT_OLLAMA_CONTEXT_LENGTH,
+} from "core/llm/constants.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import {
+  resolveContextPolicy,
+  type ContextPolicy,
+} from "core/util/contextPolicy.js";
 
 import { t } from "../i18n/index.js";
 import {
@@ -15,6 +31,8 @@ import type {
   ToolPermissionPolicy,
 } from "../permissions/types.js";
 import { logger } from "../utils/logger.js";
+import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
+import { setModelCapabilityDefaults } from "../utils/tokenizer.js";
 
 import { env } from "./env.js";
 import {
@@ -32,6 +50,48 @@ export interface SettingsPermissions {
  * The user-owned settings file. Model definitions and the current model live in
  * config.yaml; this file deliberately has no model fields.
  */
+/**
+ * Context and prompt-cache tuning. Every field is optional; an unset
+ * field keeps the product default, and an invalid value is dropped
+ * rather than rejecting the whole settings file. Example:
+ *
+ * ```json
+ * { "context": { "cacheTtlMs": 3600000, "compactRatio": 0.9 } }
+ * ```
+ */
+export interface SettingsContext {
+  /** `short` (provider minimum), `long` (provider maximum), or `none`. */
+  cacheRetention?: CacheRetention;
+  /**
+   * Requested cache lifetime in milliseconds (default one hour),
+   * matched to what each provider offers: five minutes where that is
+   * all there is, one hour where offered, the largest step not
+   * exceeding the request elsewhere.
+   */
+  cacheTtlMs?: number;
+  /** The same lifetime as a duration string (`"5m"`, `"1h"`). */
+  cacheTtl?: string;
+  /** Compact once input reaches this fraction of the window (0-1). */
+  compactRatio?: number;
+  /** Fraction of the input capacity retained after a compaction (0-1). */
+  retainRatio?: number;
+  /** Absolute compaction threshold cap, in tokens. */
+  compactCeilingTokens?: number;
+  /** Absolute cap on the retained tail, in tokens. */
+  retainCeilingTokens?: number;
+  /** Alias for `retainCeilingTokens`. */
+  keepRecentTokens?: number;
+  /** Output tokens reserved when budgeting input. */
+  reserveTokens?: number;
+  /** Alias for `reserveTokens`. */
+  reserveOutputTokens?: number;
+  outputHeadroomTokens?: number;
+  /** Window assumed for a model with no declared/configured window. */
+  defaultContextLength?: number;
+  /** Window assumed for an Ollama model with no probed window. */
+  ollamaContextLength?: number;
+}
+
 export interface TntSettings {
   permissions?: SettingsPermissions;
   hooks?: Record<string, unknown>;
@@ -39,6 +99,7 @@ export interface TntSettings {
   locale?: string;
   outputStyle?: string;
   defaultMode?: string;
+  context?: SettingsContext;
 }
 
 const PERMISSION_LISTS = ["allow", "ask", "deny"] as const;
@@ -107,8 +168,93 @@ export function isValidSettings(value: unknown): value is TntSettings {
       return false;
     }
   }
+  if (
+    settings.context !== undefined &&
+    (!settings.context ||
+      typeof settings.context !== "object" ||
+      Array.isArray(settings.context))
+  ) {
+    return false;
+  }
 
   return true;
+}
+
+const CONTEXT_NUMBER_FIELDS = [
+  "cacheTtlMs",
+  "compactRatio",
+  "retainRatio",
+  "compactCeilingTokens",
+  "retainCeilingTokens",
+  "keepRecentTokens",
+  "reserveTokens",
+  "reserveOutputTokens",
+  "outputHeadroomTokens",
+  "defaultContextLength",
+  "ollamaContextLength",
+] as const;
+
+/**
+ * Keeps the context fields this build understands, with values that can
+ * produce a budget. A foreign or mistyped field is dropped on its own;
+ * it never costs the rest of the file.
+ */
+function sanitizeContextSettings(
+  value: unknown,
+  file: string,
+): SettingsContext | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const context: SettingsContext = {};
+  const dropped: string[] = [];
+
+  if (record.cacheRetention !== undefined) {
+    if (
+      record.cacheRetention === "short" ||
+      record.cacheRetention === "long" ||
+      record.cacheRetention === "none"
+    ) {
+      context.cacheRetention = record.cacheRetention;
+    } else {
+      dropped.push("cacheRetention");
+    }
+  }
+  if (record.cacheTtl !== undefined) {
+    if (
+      typeof record.cacheTtl === "string" &&
+      parseCacheTtlMs(record.cacheTtl) !== undefined
+    ) {
+      context.cacheTtl = record.cacheTtl;
+    } else {
+      dropped.push("cacheTtl");
+    }
+  }
+  for (const field of CONTEXT_NUMBER_FIELDS) {
+    const fieldValue = record[field];
+    if (fieldValue === undefined) continue;
+    if (typeof fieldValue === "number" && Number.isFinite(fieldValue)) {
+      context[field] = fieldValue;
+    } else {
+      dropped.push(field);
+    }
+  }
+  const known = new Set<string>([
+    "cacheRetention",
+    "cacheTtl",
+    ...CONTEXT_NUMBER_FIELDS,
+  ]);
+  for (const key of Object.keys(record)) {
+    if (!known.has(key)) dropped.push(key);
+  }
+  if (dropped.length > 0) {
+    logger.debug("Ignoring unknown or invalid context settings", {
+      path: file,
+      keys: dropped,
+    });
+  }
+  return Object.keys(context).length > 0 ? context : undefined;
 }
 
 /**
@@ -154,6 +300,14 @@ function sanitizeSettings(parsed: unknown, file: string): TntSettings | null {
       });
     }
   }
+  if (copy.context !== undefined) {
+    const context = sanitizeContextSettings(copy.context, file);
+    if (context) {
+      copy.context = context;
+    } else {
+      delete copy.context;
+    }
+  }
   if (!isValidSettings(copy)) {
     logger.warn("Invalid settings.json structure", { path: file });
     return null;
@@ -173,9 +327,62 @@ export function loadSettings(cwd = process.cwd()): TntSettings {
     const parsed = readSettingsFile(file);
     if (!parsed) continue;
     const settings = sanitizeSettings(parsed, file);
-    if (settings) merged = { ...merged, ...settings };
+    if (settings) {
+      merged = {
+        ...merged,
+        ...settings,
+        // Context fields layer field-by-field: a project file that only
+        // tunes the cache TTL keeps the user's compaction thresholds.
+        ...(merged.context || settings.context
+          ? { context: { ...merged.context, ...settings.context } }
+          : {}),
+      };
+    }
   }
+  // The adapters read the cache request from the environment; settings
+  // are bridged there so every provider path sees the same request.
+  applyContextSettingsToEnv(merged);
+  cachedEffectiveContextSettings = resolveContextSettings(merged);
+  setModelCapabilityDefaults({
+    defaultContextLength: cachedEffectiveContextSettings.defaultContextLength,
+    ollamaContextLength: cachedEffectiveContextSettings.ollamaContextLength,
+  });
+  const effective = cachedEffectiveContextSettings;
+  setCompactionSettingsOverrides({
+    reserveTokens: effective.reserveTokens,
+    compactRatio: effective.compactRatioExplicit
+      ? effective.compactRatio
+      : undefined,
+    retainRatio: effective.retainRatioExplicit
+      ? effective.retainRatio
+      : undefined,
+    keepRecentTokens: effective.keepRecentExplicit
+      ? effective.keepRecentTokens
+      : undefined,
+    compactCeilingTokens: effective.compactCeilingTokens,
+    retainCeilingTokens: effective.keepRecentExplicit
+      ? undefined
+      : effective.retainCeilingTokens,
+  });
   return merged;
+}
+
+let cachedEffectiveContextSettings: EffectiveContextSettings | undefined;
+
+/**
+ * The effective context settings for hot paths (tokenizer, compaction)
+ * that cannot thread settings through every call. Loaded once from the
+ * settings files, refreshed whenever `loadSettings` runs.
+ */
+export function getEffectiveContextSettings(): EffectiveContextSettings {
+  if (!cachedEffectiveContextSettings) {
+    try {
+      loadSettings();
+    } catch {
+      cachedEffectiveContextSettings = resolveContextSettings({});
+    }
+  }
+  return cachedEffectiveContextSettings!;
 }
 
 /** deny is Claude's name for what the policy layer calls exclude. */
@@ -271,4 +478,156 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
     writeFileAtomically(file, `${JSON.stringify(next, null, 2)}\n`);
     logger.info(`Added policy rule to settings.json: ${rule}`);
   });
+}
+
+export interface EffectiveContextSettings {
+  cacheRetention: CacheRetention;
+  /** The requested cache lifetime; one hour unless configured. */
+  cacheTtlMs: number;
+  /**
+   * Whether a TTL was configured (settings or environment). When only
+   * `cacheRetention: "long"` is configured, adapters take each
+   * provider's maximum step instead of clamping to `cacheTtlMs`.
+   */
+  cacheTtlExplicit: boolean;
+  compactRatio: number;
+  retainRatio: number;
+  /** Whether the ratio/ceiling came from settings or env, vs the default. */
+  compactRatioExplicit: boolean;
+  retainRatioExplicit: boolean;
+  keepRecentExplicit: boolean;
+  compactCeilingTokens?: number;
+  retainCeilingTokens?: number;
+  /** How much recent tail a compaction keeps, in tokens. */
+  keepRecentTokens?: number;
+  /** Configured output reserve; unset means derive it from the model. */
+  reserveTokens?: number;
+  outputHeadroomTokens: number;
+  defaultContextLength: number;
+  ollamaContextLength: number;
+  /** Ready to hand to `calculateContextBudget`. */
+  contextPolicy: ContextPolicy;
+}
+
+function envNumber(
+  environ: Record<string, string | undefined>,
+  name: string,
+): number | undefined {
+  const raw = environ[name];
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function positive(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : undefined;
+}
+
+/**
+ * The effective context/cache configuration: environment overrides
+ * settings, settings override the product defaults (one-hour cache,
+ * compact at 90% of the window, 200k unknown-model window, 8k Ollama
+ * floor). Stream and compaction wiring should read thresholds from
+ * here - `contextPolicy` for `calculateContextBudget`,
+ * `defaultContextLength`/`ollamaContextLength` as the defaults argument
+ * of `getModelContextLimit`/`getModelMaxTokens`, and `reserveTokens`
+ * (when set) in place of the model's full output cap as the budget
+ * reserve.
+ */
+export function resolveContextSettings(
+  settings: TntSettings = {},
+  environ: Record<string, string | undefined> = process.env,
+): EffectiveContextSettings {
+  const context = settings.context ?? {};
+
+  const envRetention = (environ[CACHE_RETENTION_ENV] ?? "")
+    .trim()
+    .toLowerCase();
+  const cacheRetention: CacheRetention =
+    envRetention === "short" ||
+    envRetention === "long" ||
+    envRetention === "none"
+      ? envRetention
+      : (context.cacheRetention ?? "long");
+
+  const envTtl =
+    parseCacheTtlMs(environ[CACHE_TTL_MS_ENV]) ??
+    parseCacheTtlMs(environ[CACHE_TTL_ENV]);
+  const settingsTtl =
+    parseCacheTtlMs(context.cacheTtlMs) ?? parseCacheTtlMs(context.cacheTtl);
+  const cacheTtlMs = envTtl ?? settingsTtl ?? DEFAULT_CACHE_TTL_MS;
+
+  const contextPolicy = resolveContextPolicy({
+    compactRatio: context.compactRatio,
+    retainRatio: context.retainRatio,
+    outputHeadroomTokens: context.outputHeadroomTokens,
+    compactCeilingTokens:
+      envNumber(environ, "TNT_COMPACT_CEILING") ?? context.compactCeilingTokens,
+    retainCeilingTokens:
+      envNumber(environ, "TNT_COMPACT_RETAIN") ?? context.retainCeilingTokens,
+    keepRecentTokens: context.keepRecentTokens,
+  });
+
+  return {
+    cacheRetention,
+    cacheTtlMs,
+    cacheTtlExplicit: envTtl !== undefined || settingsTtl !== undefined,
+    compactRatio: contextPolicy.compactRatio,
+    retainRatio: contextPolicy.retainRatio,
+    compactRatioExplicit: context.compactRatio !== undefined,
+    retainRatioExplicit: context.retainRatio !== undefined,
+    keepRecentExplicit: context.keepRecentTokens !== undefined,
+    compactCeilingTokens: contextPolicy.compactCeilingTokens,
+    retainCeilingTokens: contextPolicy.retainCeilingTokens,
+    keepRecentTokens: contextPolicy.retainCeilingTokens,
+    reserveTokens:
+      positive(context.reserveTokens) ?? positive(context.reserveOutputTokens),
+    outputHeadroomTokens: contextPolicy.outputHeadroomTokens,
+    defaultContextLength:
+      positive(context.defaultContextLength) ?? DEFAULT_CONTEXT_LENGTH,
+    ollamaContextLength:
+      positive(context.ollamaContextLength) ?? DEFAULT_OLLAMA_CONTEXT_LENGTH,
+    contextPolicy,
+  };
+}
+
+/**
+ * Values this module last wrote into the environment, so a later
+ * settings load can replace its own bridge without ever overwriting a
+ * value the user set in the real environment (which always wins).
+ */
+const appliedEnvValues = new Map<string, string>();
+
+/**
+ * Bridges the settings cache request into the environment the provider
+ * adapters read. Only fields actually present in settings are bridged;
+ * with no cache settings the adapters apply their own one-hour default.
+ */
+export function applyContextSettingsToEnv(
+  settings: TntSettings,
+  environ: Record<string, string | undefined> = process.env,
+): void {
+  const context = settings.context ?? {};
+  const ttlMs =
+    parseCacheTtlMs(context.cacheTtlMs) ?? parseCacheTtlMs(context.cacheTtl);
+  const desired: Record<string, string | undefined> = {
+    [CACHE_RETENTION_ENV]: context.cacheRetention,
+    [CACHE_TTL_MS_ENV]: ttlMs === undefined ? undefined : String(ttlMs),
+  };
+  for (const [name, value] of Object.entries(desired)) {
+    const current = environ[name];
+    const ours = appliedEnvValues.get(name);
+    if (current !== undefined && current !== ours) {
+      continue; // set by the user; the environment wins
+    }
+    if (value === undefined) {
+      delete environ[name];
+      appliedEnvValues.delete(name);
+    } else {
+      environ[name] = value;
+      appliedEnvValues.set(name, value);
+    }
+  }
 }

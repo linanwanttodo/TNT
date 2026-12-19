@@ -1,7 +1,26 @@
+import {
+  DEFAULT_CONTEXT_LENGTH,
+  DEFAULT_OLLAMA_CONTEXT_LENGTH,
+  defaultMaxOutputTokens,
+  resolveModelCapabilities,
+} from "@tnt/llm-info";
+
+/**
+ * The fallback output reserve for call sites that have no model window to
+ * scale with (autocomplete, edit). A chat model's own cap comes from
+ * `resolveModelCapabilities`: the user's `maxTokens`, the catalogue cap,
+ * or `defaultMaxOutputTokens(window)` for an unknown model - never this
+ * small constant.
+ */
 const DEFAULT_MAX_TOKENS = 4096;
-const DEFAULT_CONTEXT_LENGTH = 32_768;
 const DEFAULT_TEMPERATURE = 0.5;
-const DEFAULT_PRUNING_LENGTH = 128000;
+/**
+ * Pruning plans against the same unknown-model window as everything
+ * else. This used to be a third, smaller guess (128k against the CLI's
+ * 200k and the core's 32k), so the same unknown model was budgeted
+ * three ways in one request.
+ */
+const DEFAULT_PRUNING_LENGTH = DEFAULT_CONTEXT_LENGTH;
 
 /**
  * Thinking budgets per effort level, for providers whose thinking API takes a
@@ -48,6 +67,9 @@ export enum NEXT_EDIT_MODELS {
 export {
   DEFAULT_ARGS,
   DEFAULT_CONTEXT_LENGTH,
+  DEFAULT_OLLAMA_CONTEXT_LENGTH,
+  defaultMaxOutputTokens,
+  resolveModelCapabilities,
   DEFAULT_MAX_BATCH_SIZE,
   DEFAULT_MAX_CHUNK_SIZE,
   DEFAULT_MAX_TOKENS,

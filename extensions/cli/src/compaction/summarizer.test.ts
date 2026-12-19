@@ -7,10 +7,10 @@ import { compactChatHistory } from "./index.js";
 const model = {
   provider: "test",
   model: "test-model",
-  defaultCompletionOptions: { contextLength: 1000, maxTokens: 200 },
+  defaultCompletionOptions: { contextLength: 2000, maxTokens: 200 },
 } as unknown as ModelConfig;
 
-// 400 words is over the retain budget of a 1,000-token window, so the history has
+// 400 words is over the retain budget of a 2,000-token window, so the history has
 // to be summarized rather than merely split.
 const history: ChatHistoryItem[] = [
   {
@@ -36,12 +36,16 @@ describe("the summarizer a compaction runs on", () => {
     for (const part of [
       "Goal",
       "User asks",
+      "Done",
       "Work in progress",
       "Pending",
       "Files",
       "Decisions",
       "Errors",
+      "State",
       "Resume point",
+      "Preserve exact identifiers verbatim",
+      "Distinguish what was verified",
     ]) {
       expect(instruction).toContain(part);
     }

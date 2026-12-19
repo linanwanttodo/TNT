@@ -229,7 +229,9 @@ describe("provider setup config generation", () => {
       expect(protocol.label).toBeTruthy();
       expect(protocol.defaultModel).toBeDefined();
       expect(protocol.contextLength).toBeGreaterThan(0);
-      expect(protocol.maxTokens).toBeGreaterThan(0);
+      if (protocol.maxTokens !== undefined) {
+        expect(protocol.maxTokens).toBeGreaterThan(0);
+      }
     }
   });
 });

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import {
+  compactVsCodeEngineHistory,
   HostChatHistory,
   modelConfigFor,
   policiesForMode,
@@ -195,6 +196,37 @@ describe("VsCodeEngineHost", () => {
       .getHistory()
       .find((item) => item.message.role === "assistant");
     expect(assistant?.message.content).toContain("Hi there");
+  });
+
+  it("compacts history through the shared engine summarizer", async () => {
+    const session = sessionWith([
+      {
+        message: { role: "user", content: "x".repeat(20_000) },
+        contextItems: [],
+      },
+      {
+        message: { role: "assistant", content: "y".repeat(20_000) },
+        contextItems: [],
+      },
+      { message: { role: "user", content: "keep me" }, contextItems: [] },
+    ]);
+
+    const result = await compactVsCodeEngineHistory({
+      session,
+      model,
+      mode: "default",
+      agentMode: "agent",
+      index: 1,
+      emit: () => undefined,
+      llmApi: textOnlyApi("short summary"),
+    });
+
+    expect(result.abandoned).toBeUndefined();
+    const summary = result.history.find((item) => item.conversationSummary);
+    expect(summary?.conversationSummary).toContain("short summary");
+    // Messages after the compacted index are kept verbatim.
+    expect(result.history.at(-1)?.message.content).toBe("keep me");
+    expect(result.history.length).toBeLessThan(session.history.length + 1);
   });
 
   it("sends the workspace prompt with the turn's first request", async () => {

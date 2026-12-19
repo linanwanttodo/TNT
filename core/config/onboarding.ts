@@ -21,7 +21,7 @@ const ANTHROPIC_ONBOARDING_MODELS = (apiKey: string): OnboardingModel[] => [
     model: "claude-sonnet-4-6",
     apiKey,
     roles: ["chat", "edit", "apply"],
-    defaultCompletionOptions: { contextLength: 200000, maxTokens: 64000 },
+    defaultCompletionOptions: { contextLength: 1000000, maxTokens: 128000 },
     capabilities: ["tool_use", "image_input"],
   },
   {
@@ -30,7 +30,7 @@ const ANTHROPIC_ONBOARDING_MODELS = (apiKey: string): OnboardingModel[] => [
     model: "claude-opus-4-6",
     apiKey,
     roles: ["chat", "edit", "apply"],
-    defaultCompletionOptions: { contextLength: 200000, maxTokens: 64000 },
+    defaultCompletionOptions: { contextLength: 1000000, maxTokens: 128000 },
     capabilities: ["tool_use", "image_input"],
   },
 ];

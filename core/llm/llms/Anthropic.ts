@@ -474,8 +474,26 @@ class Anthropic extends BaseLLM {
       this.supportsContextManagement(options),
     );
 
+    const args = this.convertArgs(options);
+    if (
+      (shouldCacheSystemMessage || shouldCachePrompt) &&
+      args.tools &&
+      args.tools.length > 0
+    ) {
+      // One breakpoint on the last tool definition caches the whole tool
+      // list, which is part of the stable prefix. Together with the system
+      // marker and the last two user turns this stays within the
+      // four-breakpoint cap.
+      const last = args.tools.length - 1;
+      args.tools = args.tools.map((tool: AnthropicTool, index: number) =>
+        index === last
+          ? { ...tool, cache_control: { type: "ephemeral" as const } }
+          : tool,
+      );
+    }
+
     const body: MessageCreateParams = {
-      ...this.convertArgs(options),
+      ...args,
       messages: msgs,
       system: shouldCacheSystemMessage
         ? [

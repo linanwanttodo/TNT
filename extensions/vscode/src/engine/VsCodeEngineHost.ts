@@ -401,14 +401,21 @@ export interface VsCodeEngineTurn {
   chatHistory: HostChatHistory;
 }
 
+interface HostEngine {
+  services: EngineServices;
+  chatHistory: HostChatHistory;
+  permissionManager: ToolPermissionManager;
+  modelConfig: ModelConfig;
+  llmApi: BaseLlmApi;
+  workspaceRoot: string;
+}
+
 /**
- * Runs one turn on the shared engine against this host's session, model and
- * permission state. Events leave through `options.emit`; approvals arrive
- * through `permissionManager.approveRequest/rejectRequest`.
+ * The service set one hosted operation runs against. A turn and a manual
+ * compaction build the same set, so both read the same session, model,
+ * permission and prompt state the shared engine expects.
  */
-export function startVsCodeEngineTurn(
-  options: VsCodeEngineHostOptions,
-): VsCodeEngineTurn {
+function createHostEngine(options: VsCodeEngineHostOptions): HostEngine {
   const chatHistory = new HostChatHistory(options.session.history);
   const permissionManager = new ToolPermissionManager();
   const modelConfig = modelConfigFor(options.model);
@@ -464,15 +471,37 @@ export function startVsCodeEngineTurn(
     },
   };
 
-  const controller = runInWorkspaceScope(workspaceRoot, () =>
-    runWithEngineServices(services, () =>
+  return {
+    services,
+    chatHistory,
+    permissionManager,
+    modelConfig,
+    llmApi,
+    workspaceRoot,
+  };
+}
+
+/**
+ * Runs one turn on the shared engine against this host's session, model and
+ * permission state. Events leave through `options.emit`; approvals arrive
+ * through `permissionManager.approveRequest/rejectRequest`.
+ */
+export function startVsCodeEngineTurn(
+  options: VsCodeEngineHostOptions,
+): VsCodeEngineTurn {
+  const host = createHostEngine(options);
+  const { chatHistory, permissionManager } = host;
+
+  // Events leave through services.emit alone. Passing the same sink as the
+  // controller's onEvent as well delivered every event twice.
+  const controller = runInWorkspaceScope(host.workspaceRoot, () =>
+    runWithEngineServices(host.services, () =>
       startAgentTurn({
         sessionId: options.session.sessionId,
         chatHistory: chatHistory.getHistoryForLLM(),
-        model: modelConfig,
-        llmApi,
+        model: host.modelConfig,
+        llmApi: host.llmApi,
         runOverrides: { isHeadless: false, mode: options.mode },
-        onEvent: options.emit,
       }),
     ),
   );
@@ -488,4 +517,55 @@ export function startVsCodeEngineTurn(
   }
 
   return { controller, permissionManager, chatHistory };
+}
+
+export interface VsCodeManualCompactionResult {
+  /** The history to persist: compacted prefix plus everything after it. */
+  history: ChatHistoryItem[];
+  compactionIndex: number;
+  /** The summary did not shrink the history, so the original was kept. */
+  abandoned?: boolean;
+}
+
+/**
+ * Manual compaction on the shared engine: the same summarizer, retain
+ * budget and summary checkpoint the engine's automatic compaction uses, run
+ * against this host's session and model. `index` bounds the compacted
+ * prefix; messages after it are kept verbatim. The caller persists
+ * `result.history`; an aborted signal rejects and nothing is written.
+ */
+export async function compactVsCodeEngineHistory(
+  options: VsCodeEngineHostOptions & {
+    index?: number;
+    abortController?: AbortController;
+  },
+): Promise<VsCodeManualCompactionResult> {
+  const host = createHostEngine(options);
+  const fullHistory = options.session.history;
+  const end =
+    options.index === undefined
+      ? fullHistory.length
+      : Math.min(Math.max(options.index + 1, 0), fullHistory.length);
+  const prefix = fullHistory.slice(0, end);
+  const suffix = fullHistory.slice(end);
+
+  const { compactChatHistory } =
+    await import("../../../cli/src/compaction/index");
+  const { summarizeWithEngine } =
+    await import("../../../cli/src/stream/summarizeWithEngine");
+
+  const result = await runInWorkspaceScope(host.workspaceRoot, () =>
+    runWithEngineServices(host.services, () =>
+      compactChatHistory(prefix, host.modelConfig, host.llmApi, {
+        abortController: options.abortController,
+        summarize: summarizeWithEngine,
+      }),
+    ),
+  );
+
+  return {
+    history: [...result.compactedHistory, ...suffix],
+    compactionIndex: result.compactionIndex,
+    ...(result.abandoned ? { abandoned: true } : {}),
+  };
 }

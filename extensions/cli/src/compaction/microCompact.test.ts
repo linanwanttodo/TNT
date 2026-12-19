@@ -180,10 +180,10 @@ describe("the gap itself", () => {
     fs.rmSync(globalDir, { recursive: true, force: true });
   });
 
-  it("defaults to the five minutes a provider caches for", () => {
+  it("defaults to the one-hour requested cache lifetime", () => {
     delete process.env.TNT_CACHE_GAP_MS;
     expect(cacheGapMs()).toBe(DEFAULT_CACHE_GAP_MS);
-    expect(DEFAULT_CACHE_GAP_MS).toBe(5 * 60 * 1000);
+    expect(DEFAULT_CACHE_GAP_MS).toBe(60 * 60 * 1000);
 
     process.env.TNT_CACHE_GAP_MS = "1000";
     expect(cacheGapMs()).toBe(1000);
@@ -243,7 +243,8 @@ describe("the gap itself", () => {
     noteRequestSent(now - 6 * 60 * 1000);
 
     expect(isCacheCold(now, "deepseek", "deepseek-chat")).toBe(false);
-    expect(isCacheCold(now, "anthropic", "claude-sonnet")).toBe(true);
+    // One-hour default: six idle minutes is still warm.
+    expect(isCacheCold(now, "anthropic", "claude-sonnet")).toBe(false);
   });
 
   it("prefers this process's own last request once one has been sent", async () => {

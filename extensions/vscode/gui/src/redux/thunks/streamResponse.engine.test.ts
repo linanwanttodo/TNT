@@ -31,6 +31,7 @@ function stateWithModel() {
       model: "claude-3-5-sonnet-20241022",
       provider: "anthropic",
       underlyingProviderName: "anthropic",
+      contextLength: 100_000,
     },
   };
   return state;
@@ -55,7 +56,14 @@ describe("engine turn transport", () => {
     const messenger = store.mockIdeMessenger;
     const persisted: ChatHistoryItem[] = [
       { message: { role: "user", content: "Hello" }, contextItems: [] },
-      { message: { role: "assistant", content: "Hi" }, contextItems: [] },
+      {
+        message: {
+          role: "assistant",
+          content: "Hi",
+          usage: { promptTokens: 40_000, completionTokens: 1_000 },
+        },
+        contextItems: [],
+      },
     ];
     let received: FromWebviewProtocol["agent/runTurn"][0] | undefined;
 
@@ -95,6 +103,9 @@ describe("engine turn transport", () => {
     );
     expect(state.session.isStreaming).toBe(false);
     expect(state.session.engineTurnActive).toBe(false);
+    // The context meter is dispatched from the persisted usage:
+    // (40000 prompt + 1000 completion) / 100000 window.
+    expect(state.session.contextPercentage).toBeCloseTo(0.41);
   });
 
   it("drops the trailing empty assistant placeholder before the turn", async () => {

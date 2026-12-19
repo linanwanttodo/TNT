@@ -10,6 +10,11 @@ import {
 } from "../session/index.js";
 import { logger } from "../utils/logger.js";
 
+import {
+  clearBackgroundSubagentRegistry,
+  registerBackgroundSubagentRun,
+  unregisterBackgroundSubagentRun,
+} from "./backgroundRuns.js";
 import { currentDispatchScope } from "./dispatchScope.js";
 import { executeSubAgent, type SubAgentResult } from "./executor.js";
 import type { AgentRunContext } from "./runContext.js";
@@ -30,7 +35,10 @@ export interface AsyncSubAgentOptions extends SubagentRuntimeConfig {
   agent: ModelServiceState;
   prompt: string;
   parentSessionId: string;
-  abortController: AbortController;
+  // No abort controller: a background run owns its controller and registers
+  // in the session-level registry (backgroundRuns.ts). Handing it the
+  // dispatching turn's controller killed it on a same-turn stop and left
+  // it unreachable from every later turn's stop.
   parentContext?: AgentRunContext;
   maxDelegationDepth?: number;
   asTeamMember?: boolean;
@@ -57,7 +65,13 @@ export interface ResumeSubagentOptions extends SubagentRuntimeConfig {
 }
 
 const executionChains = new Map<string, Promise<void>>();
-const parentAbortCleanups = new Map<string, () => void>();
+
+/** Registers a run so an explicit session stop can reach it in any later turn. */
+function registerRun(run: SubagentRun): void {
+  registerBackgroundSubagentRun(run.runId, run.parentSessionId, () =>
+    stopSubagentRun(run.runId, run.parentSessionId),
+  );
+}
 
 function enqueue(sessionId: string, task: () => Promise<void>): Promise<void> {
   const previous = executionChains.get(sessionId) ?? Promise.resolve();
@@ -71,23 +85,6 @@ function enqueue(sessionId: string, task: () => Promise<void>): Promise<void> {
     })
     .catch(() => undefined);
   return next;
-}
-
-function childAbortController(parent: AbortController): {
-  controller: AbortController;
-  detach: () => void;
-} {
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  if (parent.signal.aborted) {
-    controller.abort();
-  } else {
-    parent.signal.addEventListener("abort", onAbort, { once: true });
-  }
-  return {
-    controller,
-    detach: () => parent.signal.removeEventListener("abort", onAbort),
-  };
 }
 
 function publishCompletion(run: SubagentRun, result: SubAgentResult): void {
@@ -174,7 +171,10 @@ async function startRun(
   memberTimeoutMs?: number,
   onOutputUpdate?: (output: string) => void,
 ): Promise<void> {
-  if (isCancelled(run)) return;
+  if (isCancelled(run)) {
+    unregisterBackgroundSubagentRun(run.runId);
+    return;
+  }
   const admitted = consumePendingMessages(run.sessionId, history);
   history = admitted.history;
   run.pendingMessages.splice(0);
@@ -203,7 +203,11 @@ async function startRun(
         persistHistory(run.sessionId, nextHistory);
       },
     });
-    if (run.status === "waiting_input" || isCancelled(run)) return;
+    if (run.status === "waiting_input") return;
+    if (isCancelled(run)) {
+      unregisterBackgroundSubagentRun(run.runId);
+      return;
+    }
 
     if (run.pendingMessages.length > 0) {
       const pending = run.pendingMessages.splice(0);
@@ -223,6 +227,7 @@ async function startRun(
       status: result.success ? "done" : "failed",
       result,
     });
+    unregisterBackgroundSubagentRun(run.runId);
     publishCompletion(run, result);
   } catch (error) {
     logger.error("Asynchronous subagent run failed", error);
@@ -233,11 +238,9 @@ async function startRun(
         error: error instanceof Error ? error.message : String(error),
       };
       updateSubagentRun(run.runId, { status: "failed", result });
+      unregisterBackgroundSubagentRun(run.runId);
       publishCompletion(run, result);
     }
-  } finally {
-    parentAbortCleanups.get(run.runId)?.();
-    parentAbortCleanups.delete(run.runId);
   }
 }
 
@@ -274,7 +277,6 @@ export async function dispatchSubAgent(
   const parentRealm =
     (parent as { realmId?: RealmId } | undefined)?.realmId ?? ROOT_REALM;
   const realmId = realmTree.fork(parentRealm);
-  const abort = childAbortController(options.abortController);
   const run = createSubagentRun({
     sessionId: child.sessionId,
     parentSessionId: options.parentSessionId,
@@ -289,11 +291,11 @@ export async function dispatchSubAgent(
       skills: options.skills,
       isolation: options.isolation,
     },
-    abortController: abort.controller,
-    parentAbortController: options.abortController,
+    abortController: new AbortController(),
+    parentAbortController: new AbortController(),
     teamRunId: options.teamRunId,
   });
-  parentAbortCleanups.set(run.runId, abort.detach);
+  registerRun(run);
   updateSubagentRun(run.runId, { status: "running" });
   void enqueue(run.sessionId, () =>
     startRun(run, history, options.memberTimeoutMs, options.onOutputUpdate),
@@ -339,11 +341,10 @@ export async function resumeSubagentRun(
     if (existing.status === "waiting_input") {
       updateSubagentRun(existing.runId, { status: "pending" });
       void enqueue(sessionId, async () => {
-        const abort = childAbortController(existing.parentAbortController);
         updateSubagentRun(existing.runId, {
-          abortController: abort.controller,
+          abortController: new AbortController(),
         });
-        parentAbortCleanups.set(existing.runId, abort.detach);
+        registerRun(existing);
         await startRun(existing, history, options.memberTimeoutMs);
       });
     }
@@ -360,8 +361,6 @@ export async function resumeSubagentRun(
   const parent = options.parentContext ?? ambient?.context;
   const parentRealm =
     (parent as { realmId?: RealmId } | undefined)?.realmId ?? ROOT_REALM;
-  const parentAbort = new AbortController();
-  const abort = childAbortController(parentAbort);
   const run = createSubagentRun({
     sessionId,
     parentSessionId: target.parentSessionId,
@@ -370,11 +369,11 @@ export async function resumeSubagentRun(
     parentContext: parent,
     maxDelegationDepth: options.maxDelegationDepth,
     config: resumedRuntimeConfig(options, existing),
-    abortController: abort.controller,
-    parentAbortController: parentAbort,
+    abortController: new AbortController(),
+    parentAbortController: new AbortController(),
     teamRunId: options.teamRunId ?? existing?.teamRunId,
   });
-  parentAbortCleanups.set(run.runId, abort.detach);
+  registerRun(run);
   publishSteer(run, content);
   void enqueue(sessionId, () =>
     startRun(run, history, options.memberTimeoutMs),
@@ -408,6 +407,7 @@ export function stopSubagentRun(
     error: "Subagent cancelled by user.",
   };
   updateSubagentRun(run.runId, { status: "cancelled", result });
+  unregisterBackgroundSubagentRun(run.runId);
   run.abortController.abort();
   publishAgentEvent({
     type: "subagent.finished",
@@ -428,7 +428,12 @@ export function stopSubagentRun(
 export function clearAsyncSubagentRuns(): void {
   clearSubagentRuns();
   executionChains.clear();
-  parentAbortCleanups.clear();
+  clearBackgroundSubagentRegistry();
 }
+
+export {
+  backgroundSubagentRunCount,
+  stopAllBackgroundSubagents,
+} from "./backgroundRuns.js";
 
 export type { SubAgentResult };

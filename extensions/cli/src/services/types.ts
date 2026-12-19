@@ -6,7 +6,7 @@ import {
   parseAgentFileRules,
   parseAgentFileTools,
 } from "@tnt/config-yaml";
-import { BaseLlmApi } from "@tnt/openai-adapters";
+import type { BaseLlmApi } from "@tnt/openai-adapters";
 import { AssistantConfig } from "@tnt/sdk";
 import { DefaultApiInterface } from "@tnt/sdk/dist/api/dist/index.js";
 

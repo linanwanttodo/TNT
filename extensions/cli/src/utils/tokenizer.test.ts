@@ -12,6 +12,7 @@ import {
   countChatHistoryTokens,
   countToolDefinitionTokens,
   getModelContextLimit,
+  getModelMaxTokens,
   validateContextLength,
 } from "./tokenizer.js";
 
@@ -316,13 +317,14 @@ describe("tokenizer", () => {
     });
 
     it("should not compact when input tokens are below threshold with maxTokens", () => {
-      const model = createModel(1000, 200); // 1000 context, 200 max output
-      const chatHistory = createChatHistory(700);
+      // Dynamic budget: reserve is half of this tiny window, trigger 500.
+      const model = createModel(1000, 200);
+      const chatHistory = createChatHistory(400);
 
       expect(shouldAutoCompact({ chatHistory, model })).toBe(false);
     });
 
-    it("should use 35% default reservation when maxTokens is not set", () => {
+    it("compacts past the dynamic trigger when maxTokens is not set", () => {
       const model = createModel(1000); // No maxTokens
       const chatHistory = createChatHistory(600);
 
@@ -331,34 +333,28 @@ describe("tokenizer", () => {
 
     it("should not compact when below default threshold without maxTokens", () => {
       const model = createModel(1000); // No maxTokens
-      const chatHistory = createChatHistory(500);
+      const chatHistory = createChatHistory(400);
 
       expect(shouldAutoCompact({ chatHistory, model })).toBe(false);
     });
 
-    it("should compact earlier when output reservation is unusually large", () => {
-      const model = createModel(1000, 800); // maxTokens is 80% of context
+    it("does not subtract the output cap from the trigger", () => {
+      // maxTokens is a reply ceiling, not a reservation: an 800 cap on a
+      // 1000 window does not compact a 140-token history.
+      const model = createModel(1000, 800);
       const chatHistory = createChatHistory(140);
 
-      expect(shouldAutoCompact({ chatHistory, model })).toBe(true);
+      expect(shouldAutoCompact({ chatHistory, model })).toBe(false);
     });
 
-    it("should reject a model with no safe context space", () => {
-      const model = createModel(1000, 1000); // maxTokens equals contextLength
-      const chatHistory = createChatHistory(1); // Minimal input
-
-      expect(() => shouldAutoCompact({ chatHistory, model })).toThrow(
-        "Context window has no safe input space",
-      );
-    });
-
-    it("should throw error when maxTokens exceeds contextLength", () => {
-      const model = createModel(1000, 1200); // maxTokens exceeds contextLength
-      const chatHistory = createChatHistory(1); // Minimal input
-
-      expect(() => shouldAutoCompact({ chatHistory, model })).toThrow(
-        "Context window has no safe input space",
-      );
+    it("never wedges on a cap at or above the window", () => {
+      // Unknown/odd model declarations must not throw: the request
+      // builder clamps max_tokens to what remains.
+      for (const cap of [1000, 1200]) {
+        const model = createModel(1000, cap);
+        const chatHistory = createChatHistory(1);
+        expect(shouldAutoCompact({ chatHistory, model })).toBe(false);
+      }
     });
 
     it("should handle edge case with very small context limit", () => {
@@ -371,8 +367,8 @@ describe("tokenizer", () => {
     it("should log debug information correctly", () => {
       const model = createModel(1000, 200);
       const chatHistory = createChatHistory(550);
-      const expectedBuffer = 64;
-      const expectedThreshold = 736;
+      const expectedBuffer = 500;
+      const expectedThreshold = 500;
 
       shouldAutoCompact({ chatHistory, model });
 
@@ -385,7 +381,8 @@ describe("tokenizer", () => {
         reservedForOutput: 200,
         compactionBuffer: expectedBuffer,
         compactionThreshold: expectedThreshold,
-        retainTokens: 128,
+        retainTokens: 250,
+        keepRecentTokens: 8000,
         shouldCompact: expect.any(Boolean),
         // Nothing was measured for this call, so the number above is the local
         // count and the log says which of the two it was. historyTokens is not
@@ -397,9 +394,9 @@ describe("tokenizer", () => {
 
     it("should handle model with zero maxTokens correctly", () => {
       const model = createModel(1000, 0); // Explicit zero
-      // Zero maxTokens reserves nothing, so the 90% ratio decides on its own:
-      // 850 tokens is under it, 950 is over.
-      const chatHistory = createChatHistory(850);
+      // The dynamic reserve decides regardless of the cap: trigger 500
+      // on this window, so 400 is under and 950 is over.
+      const chatHistory = createChatHistory(400);
       expect(shouldAutoCompact({ chatHistory, model })).toBe(false);
 
       const overflowing = createChatHistory(950);
@@ -439,26 +436,33 @@ describe("tokenizer", () => {
       });
 
       it("should handle models with very high max_tokens", () => {
+        // The cap is not subtracted: 137k of a 200k window is comfortable
+        // even with a 64k output cap; the trigger is 180k.
         const model = createModel(200_000, 64_000);
-        const chatHistory = createChatHistory(137_000);
-
-        expect(shouldAutoCompact({ chatHistory, model })).toBe(true);
+        expect(
+          shouldAutoCompact({
+            chatHistory: createChatHistory(137_000),
+            model,
+          }),
+        ).toBe(false);
+        expect(
+          shouldAutoCompact({
+            chatHistory: createChatHistory(185_000),
+            model,
+          }),
+        ).toBe(true);
       });
 
-      it("should stay below the output-reserved context boundary", () => {
-        const contextLength = 200_000;
-        const maxTokens = 64_000;
-        const model = createModel(contextLength, maxTokens);
-        // The ratio wants 180k, but only 136k of input capacity exists after
-        // the output reservation, and the 64-token headroom comes out of that:
-        // the boundary (135,936) is what binds, so compaction fires the moment
-        // the input reaches it.
-        const justBelow = createChatHistory(135_000);
+      it("should stay below the dynamic context boundary", () => {
+        const model = createModel(200_000, 64_000);
+        // Reserve is a tenth of the window (20k), so the boundary is 180k
+        // regardless of the output cap.
+        const justBelow = createChatHistory(175_000);
         expect(shouldAutoCompact({ chatHistory: justBelow, model })).toBe(
           false,
         );
 
-        const atBoundary = createChatHistory(137_000);
+        const atBoundary = createChatHistory(185_000);
         expect(shouldAutoCompact({ chatHistory: atBoundary, model })).toBe(
           true,
         );
@@ -855,15 +859,57 @@ describe("tokenizer", () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it("leaves cloud providers on the generic default", () => {
+    it("leaves unknown cloud models on the generic default", () => {
       const model: ModelConfig = {
         name: "cloud",
-        model: "gpt-4",
+        model: "acme-ultra-1",
         provider: "openai",
       };
 
       expect(getModelContextLimit(model)).toBe(DEFAULT_CONTEXT_LENGTH);
       expect(logger.warn).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("getModelMaxTokens", () => {
+  const model = (overrides: Partial<ModelConfig>): ModelConfig => ({
+    name: "test",
+    model: "acme-ultra-1",
+    provider: "openai",
+    ...overrides,
+  });
+
+  it("gives an unknown model a window-scaled default, not 64k", () => {
+    expect(getModelMaxTokens(model({}))).toBe(100_000);
+    expect(getModelContextLimit(model({}))).toBe(200_000);
+  });
+
+  it("uses the catalogue cap as declared for DeepSeek", () => {
+    const deepseek = model({ provider: "deepseek", model: "deepseek-chat" });
+    expect(getModelContextLimit(deepseek)).toBe(1_000_000);
+    expect(getModelMaxTokens(deepseek)).toBe(393_216);
+  });
+
+  it("lets the user's configured numbers win", () => {
+    expect(getModelMaxTokens(model({ maxTokens: 12_345 }))).toBe(12_345);
+    expect(
+      getModelMaxTokens(
+        model({ defaultCompletionOptions: { maxTokens: 54_321 } }),
+      ),
+    ).toBe(54_321);
+    expect(getModelContextLimit(model({ contextLength: 500_000 }))).toBe(
+      500_000,
+    );
+  });
+
+  it("honors settings-level unknown-window defaults", () => {
+    expect(
+      getModelContextLimit(model({}), { defaultContextLength: 500_000 }),
+    ).toBe(500_000);
+    const ollama = model({ provider: "ollama", model: "qwen3:8b" });
+    expect(getModelContextLimit(ollama, { ollamaContextLength: 32_768 })).toBe(
+      32_768,
+    );
   });
 });

@@ -7,7 +7,7 @@ import {
   resolveConfiguredSearchEndpoint,
 } from "../utils/urlGuard.js";
 
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
 
 const DEFAULT_SEARCH_URL = "https://html.duckduckgo.com/html/";
 const EXA_SEARCH_URL = "https://mcp.exa.ai/mcp";
@@ -178,6 +178,12 @@ export function queryWithDomains(query: string, domains: string[]): string {
   );
 }
 
+/** The caller's stop alongside the search's own bound, whichever lands first. */
+function searchSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 function boundedCount(value: unknown): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) {
@@ -189,6 +195,7 @@ function boundedCount(value: unknown): number {
 async function searchJsonEndpoint(
   query: string,
   count: number,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   const endpoint = await resolveConfiguredSearchEndpoint();
   endpoint.searchParams.set("q", query);
@@ -202,7 +209,7 @@ async function searchJsonEndpoint(
 
   const response = await fetchPublicUrl(endpoint, {
     headers,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: searchSignal(signal),
   });
   if (!response.ok) {
     throw new TntError(
@@ -235,6 +242,7 @@ async function searchJsonEndpoint(
 async function searchExa(
   query: string,
   count: number,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   const endpoint = new URL(EXA_SEARCH_URL);
   const key = process.env.EXA_API_KEY?.trim();
@@ -254,7 +262,7 @@ async function searchExa(
         arguments: { query, numResults: count },
       },
     }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: searchSignal(signal),
     allowedHosts: [endpoint.hostname],
     resolveWithProxy: true,
   });
@@ -274,6 +282,7 @@ async function searchExa(
 async function searchPublicHtml(
   query: string,
   count: number,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   const endpoint = new URL(DEFAULT_SEARCH_URL);
   const response = await fetchPublicUrl(endpoint, {
@@ -285,7 +294,7 @@ async function searchPublicHtml(
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
     },
     body: new URLSearchParams({ q: query }).toString(),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: searchSignal(signal),
     allowedHosts: [endpoint.hostname],
     resolveWithProxy: true,
   });
@@ -309,15 +318,20 @@ async function searchPublicHtml(
 async function searchBuiltInEndpoints(
   query: string,
   count: number,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   try {
-    const results = await searchExa(query, count);
+    const results = await searchExa(query, count, signal);
     if (results.length > 0) return results;
   } catch (error) {
+    // A stop is not an endpoint failure: falling back would spend the
+    // second endpoint's wait ignoring the stop that ended the first.
+    if (signal?.aborted) throw error;
     loggerDebugSearchFailure("Exa", error);
   }
+  signal?.throwIfAborted();
   try {
-    return await searchPublicHtml(query, count);
+    return await searchPublicHtml(query, count, signal);
   } catch (error) {
     loggerDebugSearchFailure("DuckDuckGo", error);
     throw error;
@@ -364,11 +378,15 @@ Exa is tried first and DuckDuckGo is the keyless fallback. Set EXA_API_KEY to ra
       },
     ],
   }),
-  run: async (args: {
-    query: string;
-    count?: number;
-    domains?: string[];
-  }): Promise<string> => {
+  run: async (
+    args: {
+      query: string;
+      count?: number;
+      domains?: string[];
+    },
+    context?: ToolRunContext,
+  ): Promise<string> => {
+    context?.signal?.throwIfAborted();
     const query = typeof args.query === "string" ? args.query.trim() : "";
     if (!query) {
       throw new TntError(
@@ -384,8 +402,8 @@ Exa is tried first and DuckDuckGo is the keyless fallback. Set EXA_API_KEY to ra
     const searchQuery =
       domains.length > 0 ? queryWithDomains(query, domains) : query;
     const found = hasConfiguredSearchEndpoint()
-      ? await searchJsonEndpoint(searchQuery, count)
-      : await searchBuiltInEndpoints(searchQuery, count);
+      ? await searchJsonEndpoint(searchQuery, count, context?.signal)
+      : await searchBuiltInEndpoints(searchQuery, count, context?.signal);
     // The site: terms are a request, not a guarantee, so the filter holds.
     const results =
       domains.length > 0

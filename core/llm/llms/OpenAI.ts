@@ -300,7 +300,9 @@ class OpenAI extends BaseLLM {
       includeReasoningField: this.supportsReasoningField,
       includeReasoningDetailsField: this.supportsReasoningDetailsField,
       includeReasoningContentField: this.supportsReasoningContentField,
-      includeReasoningEffortField: this.supportsReasoningEffort(options.model),
+      includeReasoningEffortField:
+        this.supportsReasoningEffort(options.model) ||
+        options.reasoningEffort !== undefined,
     });
 
     finalOptions.stop = options.stop?.slice(0, this.getMaxStopWords());
@@ -368,14 +370,13 @@ class OpenAI extends BaseLLM {
       top_p: options.topP ?? null,
     };
 
-    // Reasoning effort is configurable per model. Without reasoning enabled
-    // the reasoning block is left out so non-reasoning models are not sent a
-    // field they reject. xhigh/max are not accepted here and clamp to high.
+    // Reasoning effort is configurable per model and travels verbatim:
+    // the provider owns its level vocabulary, including levels this
+    // client does not know. Without reasoning enabled the block is left
+    // out so non-reasoning models are not sent a field they reject.
     if (options.reasoning !== false) {
-      const requested = options.reasoningEffort ?? "medium";
-      const effort =
-        requested === "xhigh" || requested === "max" ? "high" : requested;
-      body.reasoning = { effort, summary: "auto" };
+      const effort = options.reasoningEffort ?? "medium";
+      body.reasoning = { effort: effort as never, summary: "auto" };
       body.include = ["reasoning.encrypted_content"];
     }
 

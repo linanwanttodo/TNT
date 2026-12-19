@@ -8,6 +8,11 @@ import {
 } from "vitest";
 
 import { messageQueue, type QueuedMessage } from "../stream/messageQueue.js";
+import {
+  backgroundSubagentRunCount,
+  clearBackgroundSubagentRegistry,
+  registerBackgroundSubagentRun,
+} from "../subagent/backgroundRuns.js";
 
 import { TurnRunnerService, type RunTurn } from "./TurnRunnerService.js";
 
@@ -24,6 +29,7 @@ function createRunner() {
 
 afterEach(async () => {
   messageQueue.clearMessages();
+  clearBackgroundSubagentRegistry();
   for (const runner of liveRunners) {
     await vi.waitFor(() => expect(runner.isRunning()).toBe(false));
   }
@@ -146,5 +152,48 @@ describe("TurnRunnerService", () => {
 
     runner.requestStop();
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("requestStop drops queued messages so no new turn starts after a stop", async () => {
+    const runner = createRunner();
+    const ran: string[] = [];
+    await messageQueue.enqueueMessage("first prompt");
+    runner.startDraining(
+      (message, signal) =>
+        new Promise<void>((_resolve, reject) => {
+          ran.push(message.message);
+          signal.addEventListener("abort", () => {
+            ran.push("first-aborted");
+            reject(new Error("aborted"));
+          });
+        }),
+    );
+    await vi.waitFor(() => expect(ran).toEqual(["first prompt"]));
+    await messageQueue.enqueueMessage("second queued");
+
+    runner.requestStop();
+
+    await vi.waitFor(() => expect(runner.isRunning()).toBe(false));
+    expect(ran).toEqual(["first prompt", "first-aborted"]);
+  });
+
+  it("requestStop stops the session's background runs, even with no turn running", () => {
+    const runner = createRunner();
+    const stopMine = vi.fn(() => true);
+    const stopTheirs = vi.fn(() => true);
+    registerBackgroundSubagentRun("run-1", "session-1", stopMine);
+    registerBackgroundSubagentRun("run-2", "session-2", stopTheirs);
+
+    // No turn in flight: this is the cross-turn case, where the run was
+    // dispatched turns ago and only the registry still knows about it.
+    runner.requestStop("session-1");
+
+    expect(stopMine).toHaveBeenCalledTimes(1);
+    expect(stopTheirs).not.toHaveBeenCalled();
+    expect(backgroundSubagentRunCount("session-2")).toBe(1);
+
+    runner.requestStop();
+    expect(stopTheirs).toHaveBeenCalledTimes(1);
+    expect(backgroundSubagentRunCount()).toBe(0);
   });
 });

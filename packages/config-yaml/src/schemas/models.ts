@@ -58,7 +58,11 @@ export const completionOptionsSchema = z.object({
   n: z.number().optional(),
   reasoning: z.boolean().optional(),
   reasoningBudgetTokens: z.number().optional(),
-  reasoningEffort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
+  // Any non-empty string: providers invent effort levels faster than a
+  // schema enum can follow (`minimal`, `off`, vendor-specific names),
+  // and an unknown model must not be rejected for naming its own. The
+  // value is passed through to the provider, which is the judge of it.
+  reasoningEffort: z.string().trim().min(1).optional(),
   responseFormat: z
     .union([z.literal("json"), z.record(z.unknown())])
     .optional(),
@@ -199,6 +203,9 @@ const baseModelFields = {
   apiKey: z.string().optional(),
   apiBase: z.string().optional(),
   contextLength: z.number().optional(),
+  // Model-level output cap, mirroring contextLength: an unknown model
+  // declares both numbers here instead of inheriting guessed defaults.
+  maxTokens: z.number().optional(),
   maxStopWords: z.number().optional(),
   roles: modelRolesSchema.array().optional(),
   capabilities: modelCapabilitySchema.array().optional(),

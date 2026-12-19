@@ -60,6 +60,7 @@ describe("team lifecycle hooks", () => {
         teammate_name: "tester",
         last_assistant_message: "All checks pass.",
       }),
+      undefined,
     );
   });
 });

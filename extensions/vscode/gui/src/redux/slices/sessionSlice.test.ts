@@ -77,6 +77,7 @@ describe("sessionSlice streamUpdate", () => {
     isSessionMetadataLoading: false,
     compactionLoading: {},
     engineTurnActive: false,
+    engineTurnStopping: false,
   });
 
   describe("Basic Chat Message", () => {

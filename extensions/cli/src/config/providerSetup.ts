@@ -51,7 +51,12 @@ export interface ProtocolOption {
   /** True when the key is obtained by signing in through a browser. */
   browserLogin?: boolean;
   contextLength: number;
-  maxTokens: number;
+  /**
+   * The output cap written into the generated config, when the vendor
+   * declares one worth stating. Omitted, the model catalogue and the
+   * unknown-model default decide instead of a guessed small number.
+   */
+  maxTokens?: number;
 }
 
 export const PROTOCOLS: ProtocolOption[] = [
@@ -112,7 +117,9 @@ export const PROTOCOLS: ProtocolOption[] = [
     defaultModel: "",
     modelsPath: "/models",
     contextLength: 1_000_000,
-    maxTokens: 32_768,
+    // DeepSeek's declared maximum output is 384K; writing a smaller cap
+    // here would silently truncate answers the model can produce.
+    maxTokens: 393_216,
   },
   {
     // Zhipu splits by region, and the split is not two addresses for one
@@ -142,7 +149,8 @@ export const PROTOCOLS: ProtocolOption[] = [
     defaultModel: "kimi-k2.5",
     modelsPath: "/v1/models",
     contextLength: 200_000,
-    maxTokens: 8_192,
+    // No output cap is declared for Kimi here: the catalogue and the
+    // unknown-model default decide, rather than an invented 8k ceiling.
   },
   {
     id: "qwen-cn-preset",
@@ -544,6 +552,11 @@ export function contextLengthFor(setup: ProviderSetup): number {
   return preset?.contextLength ?? DEFAULT_CONTEXT_LENGTH;
 }
 
+export function maxTokensFor(setup: ProviderSetup): number | undefined {
+  const preset = PROTOCOLS.find((protocol) => protocol.id === setup.protocol);
+  return preset?.maxTokens;
+}
+
 export function buildConfigYaml(setup: ProviderSetup): string {
   const apiBase = normalizeApiBase(setup.protocol, setup.apiBase);
   // The model field accepts several ids separated by spaces; every id becomes
@@ -562,6 +575,11 @@ export function buildConfigYaml(setup: ProviderSetup): string {
       // or the 200k most long-context models ship. Editable per entry here.
       `    contextLength: ${contextLengthFor(setup)}`,
     );
+
+    const maxTokens = maxTokensFor(setup);
+    if (maxTokens !== undefined) {
+      lines.push(`    maxTokens: ${maxTokens}`);
+    }
 
     const responsesApiFlag = responsesApiFlagFor(setup.protocol, apiBase);
     if (responsesApiFlag !== undefined) {

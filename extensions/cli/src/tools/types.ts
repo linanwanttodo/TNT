@@ -51,6 +51,26 @@ export interface ToolRunContext {
   signal?: AbortSignal;
 }
 
+/**
+ * A child abort handle that follows the parent turn's signal. Foreground
+ * delegation must use this instead of a fresh controller: an unlinked
+ * controller means stopping the parent turn leaves the child running its
+ * full loop, which is exactly the runaway the stop button exists to end.
+ */
+export function linkedAbortController(
+  parent: AbortSignal | undefined,
+): AbortController {
+  const controller = new AbortController();
+  if (parent?.aborted) {
+    controller.abort(parent.reason);
+  } else {
+    parent?.addEventListener("abort", () => controller.abort(parent.reason), {
+      once: true,
+    });
+  }
+  return controller;
+}
+
 /** A bitmap a tool wants the model to see, encoded for a data URL. */
 export interface ToolImage {
   mimeType: string;

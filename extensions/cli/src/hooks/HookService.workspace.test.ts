@@ -29,21 +29,26 @@ describe("HookService workspace", () => {
   it("runs a hook in the workspace carried by its event", async () => {
     const service = new TestHookService();
 
-    await service.fireEvent({
-      session_id: "session-1",
-      transcript_path: "",
-      cwd: "/tmp/child-worktree",
-      hook_event_name: "PreToolUse",
-      tool_name: "Bash",
-      tool_use_id: "tool-1",
-      tool_input: { command: "pwd" },
-    });
+    const controller = new AbortController();
+    await service.fireEvent(
+      {
+        session_id: "session-1",
+        transcript_path: "",
+        cwd: "/tmp/child-worktree",
+        hook_event_name: "PreToolUse",
+        tool_name: "Bash",
+        tool_use_id: "tool-1",
+        tool_input: { command: "pwd" },
+      },
+      controller.signal,
+    );
 
     expect(runHooks).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ cwd: "/tmp/child-worktree" }),
       "/tmp/child-worktree",
       expect.any(Set),
+      controller.signal,
     );
   });
 });

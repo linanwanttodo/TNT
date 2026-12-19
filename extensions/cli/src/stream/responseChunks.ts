@@ -134,6 +134,12 @@ export function processChunk(options: ProcessChunkOptions): {
   shouldContinue: boolean;
   /** The reasoning delta in this chunk, when the provider separates it. */
   reasoningDelta?: string;
+  /**
+   * The provider's finish reason when this chunk carries one. `length` is
+   * the difference between a finished answer and a truncated one; dropping
+   * it here is how a cut-off reply used to be presented as complete.
+   */
+  finishReason?: string;
 } {
   const {
     chunk,
@@ -150,8 +156,12 @@ export function processChunk(options: ProcessChunkOptions): {
   }
 
   const choice = chunk.choices[0];
+  const finishReason =
+    typeof choice.finish_reason === "string" && choice.finish_reason
+      ? choice.finish_reason
+      : undefined;
   if (!choice.delta) {
-    return { aiResponse, shouldContinue: true };
+    return { aiResponse, shouldContinue: true, finishReason };
   }
 
   let updatedResponse = aiResponse;
@@ -187,7 +197,12 @@ export function processChunk(options: ProcessChunkOptions): {
     }
   }
 
-  return { aiResponse: updatedResponse, shouldContinue: true, reasoningDelta };
+  return {
+    aiResponse: updatedResponse,
+    shouldContinue: true,
+    reasoningDelta,
+    finishReason,
+  };
 }
 
 /**
@@ -209,6 +224,12 @@ export interface StreamAccumulator {
    * provider was actually generating, instead of by the whole request.
    */
   firstTokenTime: number | null;
+  /**
+   * Last finish reason the provider reported for this round. Kept on the
+   * accumulator so a stream that throws after reporting `length` still
+   * leaves the truncation visible to the caller.
+   */
+  finishReason?: string;
 }
 
 /**
@@ -269,6 +290,9 @@ export async function consumeProviderStream(
       loopDetector: options.loopDetector,
     });
     state.aiResponse = result.aiResponse;
+    if (result.finishReason) {
+      state.finishReason = result.finishReason;
+    }
     if (result.reasoningDelta) {
       state.reasoningText += result.reasoningDelta;
     }

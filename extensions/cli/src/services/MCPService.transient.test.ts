@@ -172,4 +172,57 @@ describe("MCP call options and transient retry", () => {
     );
     expect(mockClient.callTool).toHaveBeenCalledTimes(1);
   });
+
+  it("hands the caller's signal to the SDK and does not retry a stop", async () => {
+    await service.initialize(assistantWithServer());
+    expect(await until(() => ready(service))).toBe(true);
+
+    // The SDK rejects the in-flight request when the signal fires; the
+    // error it raises here is even the transient kind, and still must not
+    // be retried - a retry would re-issue a call the user just cancelled.
+    mockClient.callTool.mockImplementation(
+      ((_params: unknown, _schema: unknown, options: any) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener(
+            "abort",
+            () => reject(new Error("read ECONNRESET")),
+            { once: true },
+          );
+        })) as any,
+    );
+
+    const controller = new AbortController();
+    const running = service.runTool("flaky", {}, "srv", controller.signal);
+    expect(await until(() => mockClient.callTool.mock.calls.length > 0)).toBe(
+      true,
+    );
+    expect((mockClient.callTool as any).mock.calls[0][2].signal).toBe(
+      controller.signal,
+    );
+    controller.abort();
+
+    await expect(running).rejects.toThrow("ECONNRESET");
+    expect(mockClient.callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the retry wait on abort instead of sleeping through it", async () => {
+    vi.stubEnv("TNT_MCP_RETRY_DELAY_MS", "60000");
+    await service.initialize(assistantWithServer());
+    expect(await until(() => ready(service))).toBe(true);
+
+    mockClient.callTool.mockImplementation(async () => {
+      throw new Error("read ECONNRESET");
+    });
+
+    const controller = new AbortController();
+    const running = service.runTool("flaky", {}, "srv", controller.signal);
+    expect(await until(() => mockClient.callTool.mock.calls.length > 0)).toBe(
+      true,
+    );
+    await beat();
+    controller.abort();
+
+    await expect(running).rejects.toThrow();
+    expect(mockClient.callTool).toHaveBeenCalledTimes(1);
+  });
 });

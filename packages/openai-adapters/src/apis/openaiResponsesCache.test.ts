@@ -26,7 +26,7 @@ function markedParts(body: any): any[] {
 }
 
 describe("Responses prompt caching", () => {
-  it("asks for explicit breakpoints with the short ttl on GPT-5.6 and later", () => {
+  it("asks for explicit breakpoints at the step under the one-hour default", () => {
     const body = request("gpt-5.6-sol");
 
     expect(body.prompt_cache_options).toEqual({
@@ -41,6 +41,20 @@ describe("Responses prompt caching", () => {
 
     const body = request("gpt-5.6-sol");
     expect(body.prompt_cache_options).toEqual({
+      mode: "explicit",
+      ttl: "12h",
+    });
+  });
+
+  it("clamps a configured one-hour TTL to the thirty-minute step", () => {
+    vi.stubEnv("TNT_CACHE_TTL", "1h");
+    expect(request("gpt-5.6-sol").prompt_cache_options).toEqual({
+      mode: "explicit",
+      ttl: "30m",
+    });
+
+    vi.stubEnv("TNT_CACHE_TTL", "12h");
+    expect(request("gpt-5.6-sol").prompt_cache_options).toEqual({
       mode: "explicit",
       ttl: "12h",
     });

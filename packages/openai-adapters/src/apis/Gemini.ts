@@ -25,6 +25,7 @@ import {
   chatChunkFromDelta,
   customFetch,
   embedding,
+  finishReasonFromProvider,
   normalizeUsage,
   usageChatChunk,
 } from "../util.js";
@@ -335,6 +336,7 @@ export class GeminiApi implements BaseLlmApi {
   ): Promise<ChatCompletion> {
     let completion = "";
     let usage: CompletionUsage | undefined = undefined;
+    let finishReason: ChatCompletion["choices"][0]["finish_reason"] = "stop";
     for await (const chunk of this.chatCompletionStream(
       {
         ...body,
@@ -344,6 +346,9 @@ export class GeminiApi implements BaseLlmApi {
     )) {
       if (chunk.choices.length > 0) {
         completion += chunk.choices[0].delta.content || "";
+        if (chunk.choices[0].finish_reason) {
+          finishReason = chunk.choices[0].finish_reason;
+        }
       }
       if (chunk.usage) {
         usage = chunk.usage;
@@ -358,7 +363,7 @@ export class GeminiApi implements BaseLlmApi {
         {
           index: 0,
           logprobs: null,
-          finish_reason: "stop",
+          finish_reason: finishReason,
           message: {
             role: "assistant",
             content: completion,
@@ -375,8 +380,16 @@ export class GeminiApi implements BaseLlmApi {
     model: string,
   ): AsyncGenerator<ChatCompletionChunk> {
     let usage: CompletionUsage | undefined = undefined;
+    let finishReason: string | undefined;
+    let sawFunctionCall = false;
 
     for await (const chunk of response) {
+      // MAX_TOKENS is a truncation, not a finish: keep the candidate's own
+      // reason instead of letting the stream end as an implied "stop".
+      const candidateFinish = chunk?.candidates?.[0]?.finishReason;
+      if (typeof candidateFinish === "string" && candidateFinish) {
+        finishReason = candidateFinish;
+      }
       if (chunk.usageMetadata) {
         // promptTokenCount already includes the cached prefix, so it maps
         // straight through; the cached and thinking parts are what the flat
@@ -408,6 +421,7 @@ export class GeminiApi implements BaseLlmApi {
               model,
             });
           } else if (part.functionCall) {
+            sawFunctionCall = true;
             const thoughtSignature = (part as any)?.thoughtSignature;
             yield chatChunkFromDelta({
               model,
@@ -437,6 +451,13 @@ export class GeminiApi implements BaseLlmApi {
       }
     }
 
+    yield chatChunk({
+      content: null,
+      model,
+      finish_reason:
+        finishReasonFromProvider(finishReason, sawFunctionCall) ??
+        (sawFunctionCall ? "tool_calls" : "stop"),
+    });
     if (usage) {
       yield usageChatChunk({
         model,

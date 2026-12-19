@@ -76,6 +76,7 @@ export async function requestUserPermission(
   permissionManager: ToolPermissionManager = engineServices()
     .permissionManager ?? toolPermissionManager,
   timeoutMs = DEFAULT_PERMISSION_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   if (!callbacks?.onToolPermissionRequest) {
     return false;
@@ -117,6 +118,20 @@ export async function requestUserPermission(
 
   permissionManager.on("permissionRequested", handlePermissionRequested);
 
+  // Stopping the turn must settle a pending prompt immediately: without
+  // this the engine waits out the full permission timeout, and an approval
+  // clicked after the stop would still execute the tool.
+  const onAbort = () => {
+    if (requestId !== undefined) {
+      permissionManager.rejectRequest(requestId);
+    }
+  };
+  if (signal?.aborted) {
+    permissionManager.off("permissionRequested", handlePermissionRequested);
+    return false;
+  }
+  signal?.addEventListener("abort", onAbort, { once: true });
+
   let permissionResult: PermissionRequestResult;
   try {
     permissionResult = await permissionManager.requestPermission(
@@ -124,7 +139,11 @@ export async function requestUserPermission(
       timeoutMs,
     );
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     permissionManager.off("permissionRequested", handlePermissionRequested);
+  }
+  if (signal?.aborted) {
+    return false;
   }
 
   if (permissionResult.timedOut) {
@@ -152,6 +171,7 @@ export async function requestUserPermission(
 async function resolveAutoModeDecision(
   toolCall: PreprocessedToolCall,
   autoContext?: { llmApi?: any; model?: any; history?: any[] },
+  signal?: AbortSignal,
 ): Promise<
   | { kind: "allow" }
   | { kind: "deny"; reason: string }
@@ -205,7 +225,9 @@ async function resolveAutoModeDecision(
     actionIndex: history?.length ?? 0,
     llmApi,
     model,
-    signal: AbortSignal.timeout(30_000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
+      : AbortSignal.timeout(30_000),
   });
 
   logger.info("Auto mode decision", {
@@ -248,6 +270,8 @@ export async function checkToolPermissionApproval(
     hookAllowSkipPrompt?: boolean;
     hookAskReason?: string;
     autoContext?: { llmApi?: any; model?: any; history?: any[] };
+    /** Aborts when the user stops the turn; settles any pending prompt. */
+    signal?: AbortSignal;
   },
 ): Promise<{
   approved: boolean;
@@ -301,6 +325,7 @@ export async function checkToolPermissionApproval(
     const hookResult = await firePermissionRequest(
       toolCall.name,
       toolCall.arguments,
+      options?.signal,
     );
     const decision = hookResult.permissionRequestDecision;
     if (decision?.behavior === "allow") {
@@ -348,7 +373,11 @@ export async function checkToolPermissionApproval(
     }
 
     if (autoActive) {
-      const autoDecision = await resolveAutoModeDecision(toolCall, autoContext);
+      const autoDecision = await resolveAutoModeDecision(
+        toolCall,
+        autoContext,
+        options?.signal,
+      );
       if (autoDecision.kind === "allow") {
         noteAutoSuccess();
         return { approved: true };
@@ -379,6 +408,7 @@ export async function checkToolPermissionApproval(
       `TNT needs your permission to use ${toolCall.name}`,
       "permission_prompt",
       toolCall.name,
+      options?.signal,
     ).catch(() => {});
 
     const userApproved = await requestUserPermission(
@@ -387,6 +417,9 @@ export async function checkToolPermissionApproval(
       // The prompt says why it opened: a hook's reason first, else the policy
       // that escalated this particular call rather than the tool in general.
       hookAskReason ?? permissionCheck.reason,
+      undefined,
+      undefined,
+      options?.signal,
     );
     return userApproved
       ? { approved: true }

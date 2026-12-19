@@ -22,7 +22,9 @@ import * as vscode from "vscode";
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
+import { stopAllBackgroundSubagents } from "../../../cli/src/subagent/backgroundRuns";
 import {
+  compactVsCodeEngineHistory,
   startVsCodeEngineTurn,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
@@ -35,6 +37,7 @@ import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
 import { VsCodeWebviewProtocol } from "../webviewProtocol";
 
+import { EngineTurnRegistry } from "./engineTurnRegistry";
 import { VsCodeExtension } from "./VsCodeExtension";
 
 type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
@@ -45,7 +48,15 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  * so we don't have to rewrite some of the handlers
  */
 export class VsCodeMessenger {
-  private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+  /**
+   * Pending and running engine operations by session. Registration happens
+   * synchronously when a request arrives, so a stop pressed while config
+   * loads still lands, and a concurrent request cannot overwrite the
+   * running operation's handle.
+   */
+  private readonly engineTurns = new EngineTurnRegistry<
+    VsCodeEngineTurn | { kind: "compaction" }
+  >();
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -65,6 +76,31 @@ export class VsCodeMessenger {
       | ToIdeOrWebviewFromCoreProtocol[T][1],
   ): void {
     this.inProcessMessenger.externalOn(messageType, handler);
+  }
+
+  /** The selected chat model as the engine host describes it. */
+  private async loadChatModel(): Promise<ModelDescription> {
+    const configHandler = await this.configHandlerPromise;
+    const { config } = await configHandler.loadConfig();
+    const llm = config?.selectedModelByRole.chat;
+    if (!llm) {
+      throw new Error("No chat model is selected.");
+    }
+    return {
+      title: llm.title ?? llm.model,
+      provider: llm.providerName,
+      underlyingProviderName: llm.underlyingProviderName,
+      model: llm.model,
+      apiKey: llm.apiKey,
+      apiBase: llm.apiBase,
+      contextLength: (llm as { knownContextLength?: number })
+        .knownContextLength,
+      completionOptions: llm.completionOptions,
+      requestOptions: llm.requestOptions,
+      baseAgentSystemMessage: llm.baseAgentSystemMessage,
+      basePlanSystemMessage: llm.basePlanSystemMessage,
+      baseChatSystemMessage: llm.baseChatSystemMessage,
+    };
   }
 
   onWebviewOrCore<T extends keyof ToIdeFromWebviewOrCoreProtocol>(
@@ -115,81 +151,96 @@ export class VsCodeMessenger {
     this.onWebview("plugins/list", () => listInstalledPlugins());
 
     this.onWebview("agent/runTurn", async (msg) => {
-      const configHandler = await this.configHandlerPromise;
-      const { config } = await configHandler.loadConfig();
-      const llm = config?.selectedModelByRole.chat;
-      if (!llm) {
-        throw new Error("No chat model is selected.");
+      // Claim the session synchronously, before any await: a stop pressed
+      // while config loads must find this pending turn, and a second turn
+      // for the same session must not overwrite the running one's handle.
+      const claim = this.engineTurns.begin(msg.data.sessionId);
+      if (!claim) {
+        throw new Error(
+          "A turn is already running for this session; stop it before starting another.",
+        );
       }
-      const model: ModelDescription = {
-        title: llm.title ?? llm.model,
-        provider: llm.providerName,
-        underlyingProviderName: llm.underlyingProviderName,
-        model: llm.model,
-        apiKey: llm.apiKey,
-        apiBase: llm.apiBase,
-        contextLength: llm.contextLength,
-        completionOptions: llm.completionOptions,
-        requestOptions: llm.requestOptions,
-        baseAgentSystemMessage: llm.baseAgentSystemMessage,
-        basePlanSystemMessage: llm.basePlanSystemMessage,
-        baseChatSystemMessage: llm.baseChatSystemMessage,
-      };
-
-      let session: Session;
       try {
-        session = historyManager.load(msg.data.sessionId);
-      } catch {
-        session = {
-          sessionId: msg.data.sessionId,
-          title: "TNT",
-          workspaceDirectory: "",
-          history: [],
-        };
-      }
-      session.history = msg.data.history;
-      session.chatModelTitle = model.title;
-      session.mode = msg.data.agentMode as Session["mode"];
+        const model = await this.loadChatModel();
 
-      const turn = startVsCodeEngineTurn({
-        session,
-        model,
-        mode: msg.data.mode as PermissionMode,
-        agentMode: msg.data.agentMode,
-        toolPolicies: msg.data.toolPolicies,
-        toolGroups: msg.data.toolGroups,
-        workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
-        emit: (event) => {
-          this.webviewProtocol.send("agent/event", event);
-        },
-      });
-
-      this.engineTurns.set(session.sessionId, turn);
-      try {
-        await turn.controller.done;
-      } catch {
-        // The failure is already an event on the stream.
-      } finally {
-        session.history = turn.chatHistory.getHistory();
-        historyManager.save(session);
-        if (this.engineTurns.get(session.sessionId) === turn) {
-          this.engineTurns.delete(session.sessionId);
+        let session: Session;
+        try {
+          session = historyManager.load(msg.data.sessionId);
+        } catch {
+          session = {
+            sessionId: msg.data.sessionId,
+            title: "TNT",
+            workspaceDirectory: "",
+            history: [],
+          };
         }
-      }
+        session.history = msg.data.history;
+        session.chatModelTitle = model.title;
+        session.mode = msg.data.agentMode as Session["mode"];
 
-      return {
-        turnId: turn.controller.turnId,
-        history: session.history,
-      };
+        if (claim.interruptRequested) {
+          // Stopped before the engine started: no model call, no tools.
+          // Persist what the user sent and report the interruption on the
+          // event stream so the webview settles its stopping state.
+          historyManager.save(session);
+          const turnId = `turn-interrupted-${Date.now()}`;
+          this.webviewProtocol.send("agent/event", {
+            type: "turn.interrupted",
+            reason: "user_abort",
+            sessionId: session.sessionId,
+            turnId,
+            seq: 1,
+            timestamp: Date.now(),
+          });
+          return { turnId, history: session.history };
+        }
+
+        const turn = startVsCodeEngineTurn({
+          session,
+          model,
+          mode: msg.data.mode as PermissionMode,
+          agentMode: msg.data.agentMode,
+          toolPolicies: msg.data.toolPolicies,
+          toolGroups: msg.data.toolGroups,
+          workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+          emit: (event) => {
+            this.webviewProtocol.send("agent/event", event);
+          },
+        });
+        // Attaching fires the interrupt at once if a stop landed between
+        // the check above and the engine starting.
+        claim.attach(turn, () => turn.controller.interrupt());
+
+        try {
+          await turn.controller.done;
+        } catch {
+          // The failure is already an event on the stream.
+        } finally {
+          session.history = turn.chatHistory.getHistory();
+          historyManager.save(session);
+        }
+
+        return {
+          turnId: turn.controller.turnId,
+          history: session.history,
+        };
+      } finally {
+        this.engineTurns.finish(claim);
+      }
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
-      this.engineTurns.get(msg.data.sessionId)?.controller.interrupt();
+      // Pending entries record the intent; running turns interrupt now;
+      // repeat stops keep firing. An unknown session is a no-op.
+      this.engineTurns.interrupt(msg.data.sessionId);
+      // Background runs are session-owned and outlive turns; an explicit
+      // stop ends this session's runs whenever they were dispatched.
+      stopAllBackgroundSubagents(msg.data.sessionId);
     });
 
     this.onWebview("agent/permissionResponse", (msg) => {
-      const turn = this.engineTurns.get(msg.data.sessionId);
-      if (!turn) return;
+      const turn = this.engineTurns.operationFor(msg.data.sessionId);
+      if (!turn || "kind" in turn) return;
       if (msg.data.approved) {
         turn.permissionManager.approveRequest(
           msg.data.requestId,
@@ -197,6 +248,55 @@ export class VsCodeMessenger {
         );
       } else {
         turn.permissionManager.rejectRequest(msg.data.requestId);
+      }
+    });
+
+    // Manual compaction runs on the shared engine - the same summarizer
+    // and checkpoint as automatic compaction - instead of the legacy core
+    // path, which read a possibly-unsaved session and swallowed failures.
+    // It claims the session like a turn, so it cannot rewrite history a
+    // running turn is reading, and a stop aborts the summary call.
+    this.onWebview("conversation/compact", async (msg) => {
+      const claim = this.engineTurns.begin(msg.data.sessionId);
+      if (!claim) {
+        throw new Error(
+          "Cannot compact while a turn is running for this session; stop it first.",
+        );
+      }
+      const abortController = new AbortController();
+      try {
+        const model = await this.loadChatModel();
+        // Unlike a turn, compaction has no history in the request: the
+        // persisted session is the input, and a missing one is an error
+        // the caller must see, not a silent success.
+        const session = historyManager.load(msg.data.sessionId);
+        if (claim.interruptRequested) {
+          throw new Error("Compaction was stopped before it started.");
+        }
+        claim.attach({ kind: "compaction" }, () => abortController.abort());
+        const result = await compactVsCodeEngineHistory({
+          session,
+          model,
+          mode: "default",
+          agentMode: "agent",
+          index: msg.data.index,
+          abortController,
+          workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+          emit: (event) => {
+            this.webviewProtocol.send("agent/event", event);
+          },
+        });
+        if (abortController.signal.aborted) {
+          throw new Error("Compaction was stopped.");
+        }
+        session.history = result.history;
+        session.chatModelTitle = model.title;
+        historyManager.save(session);
+        return result.abandoned
+          ? "Compaction summary did not shrink the history; kept the original."
+          : undefined;
+      } finally {
+        this.engineTurns.finish(claim);
       }
     });
 
@@ -357,7 +457,9 @@ export class VsCodeMessenger {
     });
 
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
-    WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {
+    WEBVIEW_TO_CORE_PASS_THROUGH.filter(
+      (messageType) => messageType !== "conversation/compact",
+    ).forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
         return await this.inProcessMessenger.externalRequest(
           messageType,

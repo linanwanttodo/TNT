@@ -206,15 +206,13 @@ class Asksage extends BaseLLM {
         "You are an expert software developer. You give helpful and concise responses.",
       tools,
       tool_choice: toolChoice,
-      // AskSage only accepts low/medium/high: the wider set (xhigh/max) is
-      // clamped down to high rather than rejected.
-      reasoning_effort: ((): "low" | "medium" | "high" | undefined => {
-        const effort = options.reasoningEffort;
-        if (!effort) {
-          return undefined;
-        }
-        return effort === "xhigh" || effort === "max" ? "high" : effort;
-      })(),
+      // The configured level travels verbatim; the provider owns its
+      // vocabulary, including levels this client does not know.
+      reasoning_effort: options.reasoningEffort as
+        | "low"
+        | "medium"
+        | "high"
+        | undefined,
       deep_agent_id: options.deepAgentId as number | undefined,
       streaming: options.streaming as boolean | undefined,
       file: options.file,

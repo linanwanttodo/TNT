@@ -86,7 +86,9 @@ describe("the seam that carries the note", () => {
     const note = describeContextBudget(history, smallModel);
 
     expect(note).toContain("Context budget");
-    expect(note).toContain("of 300");
+    // Reserve is the dynamic budget (half of this tiny window), not the
+    // model's whole 100-token output cap, so usable is 200.
+    expect(note).toContain("of 200");
   });
 
   it("is called from both session entries, so neither loses it", () => {

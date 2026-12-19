@@ -107,6 +107,12 @@ export async function processStreamingResponse(
    * reported as what the vendor said rather than as a generic failure.
    */
   terminalStopMessage?: string;
+  /**
+   * The provider's finish reason for the round, when it reported one.
+   * `length` means the output budget cut the reply off; the caller recovers
+   * (continue text, void tool calls) instead of treating it as complete.
+   */
+  finishReason?: string;
 }> {
   const {
     model,
@@ -129,19 +135,28 @@ export async function processStreamingResponse(
 
   let chatHistory = options.chatHistory;
 
-  // Prune trailing messages until the request fits the window, counting the
+  // Prune the oldest turns until the request fits the window, counting the
   // system message, its updates, the environment and the tool list. Still too
-  // large throws here.
-  const { chatHistory: prunedChatHistory, maxTokens } =
-    pruneHistoryToContextLimit({
-      chatHistory,
-      model,
-      systemMessage,
-      systemMessageUpdates,
-      environmentContext,
-      tools,
-    });
+  // large throws here. The drop is announced: silently answering without
+  // part of the conversation is how a full window looked like a runaway.
+  const {
+    chatHistory: prunedChatHistory,
+    maxTokens,
+    prunedTurns,
+  } = pruneHistoryToContextLimit({
+    chatHistory,
+    model,
+    systemMessage,
+    systemMessageUpdates,
+    environmentContext,
+    tools,
+  });
   chatHistory = prunedChatHistory;
+  if (prunedTurns > 0) {
+    callbacks?.onSystemMessage?.(
+      `Context window full: dropped the ${prunedTurns} oldest turn(s) from this request. The newest instruction was kept.`,
+    );
+  }
 
   // Create OpenAI format history with validated system message. In-history
   // updates are placed at the history position they were produced at, and the
@@ -311,6 +326,7 @@ export async function processStreamingResponse(
         shouldContinue: false,
         usage: streamState.fullUsage,
         reasoning: streamState.reasoningText,
+        finishReason: streamState.finishReason,
       };
     }
 
@@ -332,6 +348,7 @@ export async function processStreamingResponse(
         reasoning: streamState.reasoningText,
         terminalStop: stopKind,
         terminalStopMessage: error.message || String(error),
+        finishReason: streamState.finishReason,
       };
     }
 
@@ -365,6 +382,7 @@ export async function processStreamingResponse(
     usage: streamState.fullUsage,
     loopDetection: loopDetector.finish(),
     reasoning: streamState.reasoningText,
+    finishReason: streamState.finishReason,
   };
 }
 

@@ -357,6 +357,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+.agent-context-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.agent-context-compact-button {
+  padding: 2px 8px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: var(--tnt-radius-sm);
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.agent-context-compact-button:hover:not(:disabled) {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-context-compact-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.agent-context-compact-error {
+  color: var(--tnt-text-error, var(--tnt-text-secondary));
+  font-size: 11px;
+  line-height: 16px;
+}
+
 .agent-context-bar-track {
   display: flex;
   gap: 1px;

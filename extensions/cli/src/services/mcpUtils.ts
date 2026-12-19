@@ -45,13 +45,18 @@ export function mcpRetryDelayMs(): number {
  * (the SDK default of 60s cuts off long-running tools mid-flight) and a reset
  * on progress, so a server that keeps reporting work is not killed for it.
  */
-export function mcpRequestOptions(): {
+export function mcpRequestOptions(signal?: AbortSignal): {
   timeout: number;
   resetTimeoutOnProgress: true;
+  signal?: AbortSignal;
 } {
   return {
     timeout: mcpCallTimeoutMs(),
     resetTimeoutOnProgress: true,
+    // The SDK raises AbortError from the in-flight request when this fires,
+    // which is what makes a user stop reach a tool call whose own budget is
+    // ten minutes.
+    ...(signal ? { signal } : {}),
   };
 }
 

@@ -5,8 +5,9 @@ import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import {
   countChatHistoryTokens,
   getModelContextLimit,
-  getModelMaxTokens,
 } from "../utils/tokenizer.js";
+
+import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
 
 import { measuredRequestFor } from "./measuredContext.js";
 
@@ -68,10 +69,13 @@ export function describeContextBudget(
   model: ModelConfig,
 ): string | undefined {
   const measured = measuredRequestFor(currentPromptCacheKey())?.promptTokens;
+  const limit = getModelContextLimit(model);
   return budgetNoteFrom({
     measured,
     count: () => countChatHistoryTokens(history, model),
-    limit: getModelContextLimit(model),
-    reserve: getModelMaxTokens(model),
+    limit,
+    // The dynamic reserve, not the model's whole output cap: a 384k cap
+    // is a ceiling on one reply, not room held empty every turn.
+    reserve: resolveDynamicCompactionBudget(limit).reserveTokens,
   });
 }

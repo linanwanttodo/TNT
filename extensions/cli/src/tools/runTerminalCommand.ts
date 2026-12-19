@@ -237,20 +237,23 @@ WHAT COMES BACK:
     const maxChars = Math.floor(baseMaxChars / parallelCount);
     const maxLines = Math.floor(baseMaxLines / parallelCount);
 
-    // An editor terminal run cannot be aborted from here: the runner owns the
-    // process and exposes no signal. It still stops at its own timeout.
+    // The editor terminal runner owns the process; the turn signal is
+    // forwarded so a stop can kill it instead of waiting out the timeout.
     const runner = getTerminalRunner();
     if (runner) {
       const { shell, args } = getShellCommand(command);
       const timeoutMs = resolveBashTimeoutMs(timeout);
       emitBashToolStarted();
       try {
-        const result = await runner.run({
-          shell,
-          args,
-          cwd: workspaceRoot(),
-          timeoutMs,
-        });
+        const result = await runner.run(
+          {
+            shell,
+            args,
+            cwd: workspaceRoot(),
+            timeoutMs,
+          },
+          context?.signal,
+        );
         const truncation = truncateOutputFromStart(result.output, {
           maxChars,
           maxLines,

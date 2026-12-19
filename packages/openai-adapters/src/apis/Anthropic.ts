@@ -30,6 +30,7 @@ import {
   chatChunk,
   chatChunkFromDelta,
   customFetch,
+  finishReasonFromProvider,
   type NormalizedUsage,
   normalizeUsage,
   usageChatChunk,
@@ -208,9 +209,10 @@ export class AnthropicApi implements BaseLlmApi {
     const capped = format
       ? applyCacheControlFormat(pruned, format)
       : capBreakpointsForAnthropic(pruned, anthropicBreakpointBudget());
+    // The five-minute default needs no marker field; the one-hour step
+    // (the configured default) travels on every surviving breakpoint.
     return cachePolicy.mode === "explicit" &&
-      cachePolicy.retention === "long" &&
-      cachePolicy.supportsLongRetention
+      cachePolicy.ttlMs >= 60 * 60 * 1000
       ? applyCacheTtl(capped, "1h")
       : capped;
   }
@@ -468,7 +470,10 @@ export class AnthropicApi implements BaseLlmApi {
       choices: [
         {
           logprobs: null,
-          finish_reason: "stop",
+          // `max_tokens` must reach the caller as `length`: rewriting it
+          // to "stop" presented a truncated summary as a finished one.
+          finish_reason:
+            finishReasonFromProvider(completion.stop_reason) ?? "stop",
           message: {
             role: "assistant",
             content: completion.content[0].text,
@@ -484,6 +489,8 @@ export class AnthropicApi implements BaseLlmApi {
   async *handleStreamResponse(response: any, model: string) {
     let lastToolUseId: string | undefined;
     let lastToolUseName: string | undefined;
+    let stopReason: string | undefined;
+    let sawToolUse = false;
 
     const usage: Record<string, unknown> = {};
     for await (const event of streamSse(response)) {
@@ -493,6 +500,7 @@ export class AnthropicApi implements BaseLlmApi {
         case "content_block_start":
           const blockStartEvent = rawEvent as RawContentBlockStartEvent;
           if (blockStartEvent.content_block.type === "tool_use") {
+            sawToolUse = true;
             lastToolUseId = blockStartEvent.content_block.id;
             lastToolUseName = blockStartEvent.content_block.name;
           }
@@ -501,9 +509,14 @@ export class AnthropicApi implements BaseLlmApi {
           const startEvent = rawEvent as RawMessageStartEvent;
           mergeUsage(usage, startEvent.message.usage);
           break;
-        case "message_delta":
-          mergeUsage(usage, (rawEvent as RawMessageDeltaEvent).usage);
+        case "message_delta": {
+          const deltaEvent = rawEvent as RawMessageDeltaEvent;
+          mergeUsage(usage, deltaEvent.usage);
+          // The delta carries why generation stopped; `max_tokens` is a
+          // truncation the caller recovers from, not a clean finish.
+          stopReason = deltaEvent.delta.stop_reason ?? stopReason;
           break;
+        }
         case "content_block_delta":
           // https://docs.anthropic.com/en/api/messages-streaming#delta-types
           const blockDeltaEvent = rawEvent as RawContentBlockDeltaEvent;
@@ -556,6 +569,13 @@ export class AnthropicApi implements BaseLlmApi {
       }
     }
 
+    yield chatChunk({
+      content: null,
+      model,
+      finish_reason:
+        finishReasonFromProvider(stopReason, sawToolUse) ??
+        (sawToolUse ? "tool_calls" : "stop"),
+    });
     yield usageChatChunk({
       model,
       usage: anthropicUsage(usage),

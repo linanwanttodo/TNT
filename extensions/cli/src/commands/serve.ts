@@ -29,6 +29,7 @@ import {
   loadOrCreateSessionById,
 } from "../session/index.js";
 import { messageQueue } from "../stream/messageQueue.js";
+import { stopAllBackgroundSubagents } from "../subagent/backgroundRuns.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import { reportFailureTool } from "../tools/reportFailure.js";
 import { runEnvironmentInstallSafe } from "../utils/environmentHandler.js";
@@ -331,11 +332,15 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
   app.post("/pause", async (_req: Request, res: Response) => {
     state.lastActivity = Date.now();
 
-    // Check if there's anything to pause
+    // Background runs outlive turns; pausing ends them even between turns.
+    const stoppedBackground = stopAllBackgroundSubagents();
     if (!state.isProcessing) {
       return res.json({
-        success: false,
-        message: "No active processing to pause",
+        success: stoppedBackground > 0,
+        message:
+          stoppedBackground > 0
+            ? `Stopped ${stoppedBackground} background run(s)`
+            : "No active processing to pause",
       });
     }
 
@@ -473,9 +478,15 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       // A UserPromptSubmit hook may refuse this prompt outright; the answer is
       // recorded as the assistant turn so the waiting client sees why nothing
       // happened, and the queue moves on.
+      state.currentAbortController = new AbortController();
       const prepared = await prepareServedPrompt(userMessage, {
         model: state.model,
+        signal: state.currentAbortController.signal,
       });
+      if (state.currentAbortController.signal.aborted) {
+        state.isProcessing = false;
+        continue;
+      }
       if (prepared.blocked) {
         const reason =
           prepared.blockReason ?? "blocked by UserPromptSubmit hook";
@@ -506,8 +517,8 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       }
 
       try {
-        // Create new abort controller for this response
-        state.currentAbortController = new AbortController();
+        // The controller created before the prompt hook serves the turn, so
+        // /pause during the hook and during streaming hit the same signal.
 
         // Stream the response with interruption support
         const response = await streamServeResponse(

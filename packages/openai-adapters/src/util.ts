@@ -163,6 +163,56 @@ export function normalizeUsage(usage: unknown): NormalizedUsage | undefined {
     : (normalized as unknown as NormalizedUsage);
 }
 
+/**
+ * One provider's stop vocabulary, said in OpenAI's. `length` is the value
+ * that must survive: it is the only signal that a reply was cut off at the
+ * output cap rather than finished, and every adapter that rewrote it to
+ * `stop` made truncated answers indistinguishable from complete ones.
+ * Unknown or absent reasons return null so the caller decides its fallback
+ * instead of this helper inventing a clean finish.
+ */
+export function finishReasonFromProvider(
+  raw: unknown,
+  hasToolCalls = false,
+): ChatCompletionChunk.Choice["finish_reason"] {
+  if (typeof raw !== "string" || raw === "") {
+    return null;
+  }
+  switch (raw.toLowerCase()) {
+    case "length":
+    case "max_tokens":
+    case "max_output_tokens":
+    case "max-tokens":
+      return "length";
+    case "tool_calls":
+    case "tool-calls":
+    case "tool_use":
+    case "function_call":
+      return "tool_calls";
+    case "content_filter":
+    case "content-filter":
+    case "content_filtered":
+    case "guardrail_intervened":
+    case "safety":
+    case "recitation":
+    case "blocklist":
+    case "prohibited_content":
+    case "spii":
+    case "refusal":
+    case "error_toxic":
+      return "content_filter";
+    case "stop":
+    case "end_turn":
+    case "stop_sequence":
+    case "complete":
+    case "eos":
+    case "eos_token":
+      return hasToolCalls ? "tool_calls" : "stop";
+    default:
+      return null;
+  }
+}
+
 export function chatChunk(options: {
   content: string | null | undefined;
   model: string;
@@ -177,7 +227,9 @@ export function chatChunk(options: {
           content: options.content,
           role: "assistant",
         },
-        finish_reason: options.finish_reason ?? "stop",
+        // Null until the provider actually finishes: defaulting every delta
+        // to "stop" hid `length` truncations behind a clean finish.
+        finish_reason: options.finish_reason ?? null,
         index: 0,
         logprobs: null,
       },
@@ -218,7 +270,7 @@ export function chatChunkFromDelta(options: {
     choices: [
       {
         delta: options.delta,
-        finish_reason: options.finish_reason ?? "stop",
+        finish_reason: options.finish_reason ?? null,
         index: 0,
         logprobs: null,
       },

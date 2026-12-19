@@ -49,6 +49,10 @@ export interface QuestionRequestedEvent {
   questions: QuizQuestion[];
 }
 
+export interface QuestionCancelledEvent {
+  requestId: string;
+}
+
 export interface QuestionAnsweredEvent {
   requestId: string;
   answer: string;
@@ -90,29 +94,57 @@ export class QuizService extends EventEmitter {
     pendingQuestion: null,
   };
 
+  private requestSequence = 0;
+
   /**set a pending question to be answered and return the plain answer string */
-  async askQuestion(question: QuizQuestion): Promise<string> {
-    const answer = await this.askQuestions([question]);
+  async askQuestion(
+    question: QuizQuestion,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const answer = await this.askQuestions([question], signal);
     return answer.answer;
   }
 
   /**set a pending question set and resolve with every question's answer */
-  async askQuestions(questions: QuizQuestion[]): Promise<QuizAnswer> {
+  async askQuestions(
+    questions: QuizQuestion[],
+    signal?: AbortSignal,
+  ): Promise<QuizAnswer> {
     if (questions.length === 0) {
       throw new Error("askQuestions needs at least one question");
     }
-    const requestId = `quiz-${Date.now()}`;
+    // A stopped turn must not leave a question on screen that nobody is
+    // waiting for: an already-aborted caller never gets one posted.
+    signal?.throwIfAborted();
+    this.requestSequence += 1;
+    const requestId = `quiz-${Date.now()}-${this.requestSequence}`;
 
-    return new Promise<QuizAnswer>((resolve) => {
+    return new Promise<QuizAnswer>((resolve, reject) => {
       const pendingQuestion: PendingQuestion = {
         requestId,
         questions: [...questions],
         timestamp: Date.now(),
       };
 
+      const onAbort = () => {
+        if (!this.pendingRequests.delete(requestId)) {
+          return;
+        }
+        if (this.currentState.pendingQuestion?.requestId === requestId) {
+          this.currentState.pendingQuestion = null;
+        }
+        const cancelled: QuestionCancelledEvent = { requestId };
+        this.emit("questionCancelled", cancelled);
+        reject(signal?.reason);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+
       this.pendingRequests.set(requestId, {
         questions: pendingQuestion.questions,
-        resolve,
+        resolve: (answer) => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve(answer);
+        },
       });
 
       this.currentState.pendingQuestion = pendingQuestion;

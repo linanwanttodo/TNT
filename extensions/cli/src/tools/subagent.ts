@@ -49,7 +49,7 @@ import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { logger } from "../utils/logger.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
-import { Tool, ToolRunContext } from "./types.js";
+import { linkedAbortController, Tool, ToolRunContext } from "./types.js";
 
 /**
  * Agents contributed by installed plugins. Failures are swallowed because a
@@ -323,20 +323,14 @@ export const subagentTool = async (): Promise<Tool> => {
 
       const background = shouldDispatchInBackground(args, dispatchable);
       if (background) {
-        const abortController = new AbortController();
-        const signal = context?.signal;
-        if (signal?.aborted) {
-          abortController.abort();
-        } else if (signal) {
-          signal.addEventListener("abort", () => abortController.abort(), {
-            once: true,
-          });
-        }
+        // No linked controller: a background run outlives this turn, so the
+        // turn's signal must not end it. It registers under the session
+        // instead, where an explicit stop (requestStop / interrupt /
+        // TaskStop) can still reach it in a later turn.
         const dispatched = await dispatchSubAgent({
           agent,
           prompt: brief.prompt,
           parentSessionId,
-          abortController,
           onOutputUpdate,
           teamRunId,
           ...runtimeConfig,
@@ -355,7 +349,7 @@ export const subagentTool = async (): Promise<Tool> => {
         agent,
         prompt: brief.prompt,
         parentSessionId,
-        abortController: new AbortController(),
+        abortController: linkedAbortController(context?.signal),
         onOutputUpdate,
         ...runtimeConfig,
       });
