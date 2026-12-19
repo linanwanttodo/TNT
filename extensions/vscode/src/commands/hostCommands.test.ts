@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   executeHostCommand,
   listHostCommands,
+  selectSessionModel,
+  sessionToMarkdown,
   type HostCommandDeps,
 } from "./hostCommands";
 
@@ -480,5 +482,61 @@ describe("executeHostCommand", () => {
     );
     expect(shown.type).toBe("message");
     expect(deps.saved).toHaveLength(0);
+  });
+
+  it("compact refuses while another compaction is in flight", async () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "user", content: "hi" } },
+        { message: { role: "assistant", content: "hello" } },
+      ] as Session["history"],
+    });
+    const deps = { ...makeDeps(session), isCompacting: () => true };
+    const refused = await executeHostCommand(
+      { name: "compact", args: [], sessionId: "session-1" },
+      deps,
+    );
+    expect(refused.type).toBe("error");
+    if (refused.type === "error") {
+      expect(refused.message).toContain("already in progress");
+    }
+    expect(session.history).toHaveLength(2);
+  });
+
+  it("selectSessionModel prefers the session's own model", () => {
+    const models = [{ title: "A" }, { title: "B" }];
+    expect(selectSessionModel(models, "B", models[0])?.title).toBe("B");
+    // Session model no longer configured: fall back to the selected one.
+    expect(selectSessionModel(models, "Gone", models[0])?.title).toBe("A");
+    expect(selectSessionModel(models, undefined, models[1])?.title).toBe("B");
+    expect(selectSessionModel(models, null, undefined)).toBeUndefined();
+  });
+
+  it("markdown export annotates omitted tool/system entries", () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "system", content: "sys" } },
+        { message: { role: "user", content: "hi" } },
+        {
+          message: { role: "assistant", content: "working" },
+          toolCallStates: [{ toolCallId: "t1" }, { toolCallId: "t2" }],
+        },
+        { message: { role: "tool", content: "result" } },
+      ] as Session["history"],
+    });
+    const md = sessionToMarkdown(session);
+    expect(md).toContain("hi");
+    expect(md).toContain("working");
+    expect(md).toContain("4 tool/system/non-text entries were omitted");
+    expect(md).toContain("/export json");
+
+    const clean = sessionToMarkdown(
+      makeSession({
+        history: [
+          { message: { role: "user", content: "hi" } },
+        ] as Session["history"],
+      }),
+    );
+    expect(clean).not.toContain("omitted");
   });
 });

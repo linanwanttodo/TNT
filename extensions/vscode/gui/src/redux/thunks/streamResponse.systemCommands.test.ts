@@ -255,4 +255,27 @@ describe("system command send-path interception", () => {
     const state = store.getState() as RootState;
     expect(state.session.localCommandMessages).toEqual([]);
   });
+
+  it("a normal turn is refused while compaction is in flight", async () => {
+    const initial = stateWithModel();
+    initial.commands.compactingSessionId = initial.session.id;
+    const store = createMockStore(initial);
+    const runTurn = vi.fn(async ({ history }: any) => ({
+      turnId: "t",
+      history,
+    }));
+    store.mockIdeMessenger.responseHandlers["agent/runTurn"] = runTurn as any;
+
+    await (store.dispatch as any)(
+      streamResponseThunk({ editorState: editorState("hello"), modifiers }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(runTurn).not.toHaveBeenCalled();
+    expect(state.session.history).toEqual([]);
+    expect(state.session.localCommandMessages.at(-1)?.error).toBe(true);
+    expect(state.session.localCommandMessages.at(-1)?.text).toContain(
+      "Compaction is in progress",
+    );
+  });
 });

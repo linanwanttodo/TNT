@@ -2,6 +2,7 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { CommandResult } from "core/commands/registry/types";
 import { setLanguage } from "../../i18n";
 import {
+  setCompactingSessionId,
   setSystemCommands,
   setSystemCommandsLoading,
 } from "../slices/commandsSlice";
@@ -79,8 +80,23 @@ export const executeSystemCommand = createAsyncThunk<
       return { type: "error", message } as CommandResult;
     }
     if (name === "compact") {
+      if (getState().commands.compactingSessionId) {
+        const message =
+          "A compaction is already in progress. Wait for it to finish before running /compact again.";
+        dispatch(addLocalCommandMessage({ text: message, error: true }));
+        return { type: "error", message } as CommandResult;
+      }
+      // Mark in-flight before the host round-trip so the send path can
+      // refuse to start a turn for this session until it settles. The
+      // host enforces the same mutex authoritatively.
+      dispatch(setCompactingSessionId(getState().session.id));
       dispatch(addLocalCommandMessage({ text: "Compacting conversation…" }));
     }
+    const clearCompacting = () => {
+      if (name === "compact") {
+        dispatch(setCompactingSessionId(undefined));
+      }
+    };
     let result: CommandResult;
     try {
       const response = await extra.ideMessenger.request("commands/execute", {
@@ -100,6 +116,7 @@ export const executeSystemCommand = createAsyncThunk<
           error: true,
         }),
       );
+      clearCompacting();
       return { type: "error", message };
     }
 
@@ -170,12 +187,30 @@ export const executeSystemCommand = createAsyncThunk<
       case "hostAction": {
         const action = result.action;
         if (action.kind === "openPicker" && action.picker === "model") {
-          dispatch(requestModelPickerOpen());
+          if (getState().ui.modelPickerMounted > 0) {
+            dispatch(requestModelPickerOpen());
+          } else {
+            dispatch(
+              addLocalCommandMessage({
+                text: "The model picker isn't visible in this view, so /model could not open it. Use `/model <name>` to switch directly, or return to the chat view and run /model again.",
+                error: true,
+              }),
+            );
+          }
         } else if (
           action.kind === "openPicker" &&
           action.picker === "session"
         ) {
-          dispatch(requestHistoryPopoverOpen());
+          if (getState().ui.historyPopoverMounted > 0) {
+            dispatch(requestHistoryPopoverOpen());
+          } else {
+            dispatch(
+              addLocalCommandMessage({
+                text: "The session history isn't visible in this view, so /resume could not open it. Use `/resume <title or id>` or `/sessions`, or return to the chat view and run /resume again.",
+                error: true,
+              }),
+            );
+          }
         } else if (
           action.kind === "openConfig" &&
           typeof action.tab === "string"
@@ -239,6 +274,7 @@ export const executeSystemCommand = createAsyncThunk<
       case "none":
         break;
     }
+    clearCompacting();
     return result;
   },
 );

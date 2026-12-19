@@ -12,6 +12,7 @@ import { groupSessionsByDate } from "../History/util";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { newSession } from "../../redux/slices/sessionSlice";
+import { setHistoryPopoverMounted } from "../../redux/slices/uiSlice";
 import {
   addTab,
   handleSessionChange,
@@ -54,6 +55,15 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
       setHistoryOpen(true);
     }
   }, [historyPopoverOpenRequests]);
+
+  // Register mount so /resume can tell the user when no history
+  // popover is visible instead of dropping the request silently.
+  useEffect(() => {
+    dispatch(setHistoryPopoverMounted(true));
+    return () => {
+      dispatch(setHistoryPopoverMounted(false));
+    };
+  }, [dispatch]);
 
   useEffect(() => {
     if (historyOpen) {

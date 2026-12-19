@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/Auth";
 import { translate } from "../../i18n";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { setModelPickerMounted } from "../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
 import {
@@ -104,6 +105,15 @@ function ModelSelect() {
       buttonRef.current?.click();
     }
   }, [modelPickerOpenRequests]);
+
+  // Register mount so /model can tell the user when no picker is
+  // visible instead of dropping the request silently.
+  useEffect(() => {
+    dispatch(setModelPickerMounted(true));
+    return () => {
+      dispatch(setModelPickerMounted(false));
+    };
+  }, [dispatch]);
   const [options, setOptions] = useState<Option[]>([]);
   const [sortedOptions, setSortedOptions] = useState<Option[]>([]);
   const [modelQuery, setModelQuery] = useState("");
