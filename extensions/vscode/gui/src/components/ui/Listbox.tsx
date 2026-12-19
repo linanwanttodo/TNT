@@ -16,19 +16,30 @@ type ListboxButtonProps = React.ComponentProps<typeof HLButton> & {
 const ListboxButton = React.forwardRef<HTMLButtonElement, ListboxButtonProps>(
   ({ fontSizeModifier = -3, ...props }, ref) => {
     const fontSize = useFontSize(fontSizeModifier);
+    // Agent-pane controls (mode/model pills) define their own surface,
+    // radius and type in agent-pane.css; the generic defaults here would
+    // paint over them (inline radius + input background).
+    const agentStyled =
+      typeof props.className === "string" &&
+      props.className.includes("agent-");
     return (
       <HLButton
         ref={ref}
         {...props}
         className={cn(
-          "bg-vsc-input-background text-vsc-foreground border-border m-0 flex flex-1 cursor-pointer flex-row items-center gap-1 border border-solid px-1 py-0.5 text-left transition-colors duration-200",
+          !agentStyled &&
+            "bg-vsc-input-background text-vsc-foreground border-border m-0 flex flex-1 cursor-pointer flex-row items-center gap-1 border border-solid px-1 py-0.5 text-left transition-colors duration-200",
           props.className,
         )}
-        style={{
-          fontSize,
-          borderRadius: defaultBorderRadius,
-          ...props.style,
-        }}
+        style={
+          agentStyled
+            ? props.style
+            : {
+                fontSize,
+                borderRadius: defaultBorderRadius,
+                ...props.style,
+              }
+        }
       />
     );
   },
@@ -40,19 +51,28 @@ type ListboxOptionsProps = React.ComponentProps<typeof HLOptions> & {
 const ListboxOptions = React.forwardRef<HTMLUListElement, ListboxOptionsProps>(
   ({ fontSizeModifier = -3, ...props }, ref) => {
     const fontSize = useFontSize(fontSizeModifier);
+    const agentStyled =
+      typeof props.className === "string" &&
+      props.className.includes("agent-");
     return (
       <HLOptions
         ref={ref}
         anchor={"bottom start"}
         {...props}
         className={cn(
-          "flex w-max min-w-[160px] max-w-[400px] flex-col overflow-auto bg-[color:var(--tnt-bg-elevated)] p-1 shadow-[var(--tnt-shadow-popup)]",
+          "flex w-max max-w-[400px] flex-col overflow-auto",
+          !agentStyled &&
+            "min-w-[160px] bg-[color:var(--tnt-bg-elevated)] p-1 shadow-[var(--tnt-shadow-popup)]",
           props.className,
         )}
         style={{
-          border: `1px solid var(--tnt-stroke-secondary)`,
-          fontSize,
-          borderRadius: "var(--tnt-radius-xl)",
+          ...(agentStyled
+            ? {}
+            : {
+                border: `1px solid var(--tnt-stroke-secondary)`,
+                fontSize,
+                borderRadius: "var(--tnt-radius-xl)",
+              }),
           zIndex: 200000,
           ...props.style,
         }}
@@ -67,22 +87,30 @@ type ListboxOptionProps = React.ComponentProps<typeof HLOption> & {
 const ListboxOption = React.forwardRef<HTMLLIElement, ListboxOptionProps>(
   ({ fontSizeModifier = -3, ...props }, ref) => {
     const fontSize = useFontSize(fontSizeModifier);
+    const agentStyled =
+      typeof props.className === "string" &&
+      props.className.includes("agent-");
     return (
       <HLOption
         ref={ref}
         {...props}
         className={cn(
-          "text-foreground flex select-none flex-row items-center justify-between px-2 py-1",
+          "flex select-none flex-row items-center",
+          !agentStyled && "text-foreground justify-between px-2 py-1",
           props.disabled
             ? "opacity-50"
-            : "hover:text-foreground cursor-pointer opacity-100 hover:bg-[color:var(--tnt-bg-quaternary)]",
+            : "cursor-pointer opacity-100 hover:bg-[color:var(--tnt-bg-quaternary)]",
           props.className,
         )}
-        style={{
-          fontSize,
-          borderRadius: "var(--tnt-radius-base)",
-          ...props.style,
-        }}
+        style={
+          agentStyled
+            ? props.style
+            : {
+                fontSize,
+                borderRadius: "var(--tnt-radius-base)",
+                ...props.style,
+              }
+        }
       />
     );
   },
