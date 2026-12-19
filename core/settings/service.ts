@@ -23,7 +23,10 @@ import {
   resolveApiKeyValue,
   type SecretStorePort,
 } from "./secrets";
-import { isProjectTrusted as coreIsProjectTrusted } from "./trust";
+import {
+  isProjectTrusted as coreIsProjectTrusted,
+  projectConfigFiles,
+} from "./trust";
 import {
   assertSafeSettingsKey,
   assertSafeSettingsValue,
@@ -64,6 +67,26 @@ export interface SettingsServiceOptions {
   secretStore?: SecretStorePort;
   /** Defaults to the core trust gate keyed on globalDir. */
   isProjectTrusted?: (cwd: string) => boolean;
+}
+
+/**
+ * A JSON parse failure reduced to position only. V8 messages embed a
+ * source snippet ("Unexpected token 's', \"sk-...\" is not valid JSON"),
+ * and a settings file is exactly where apiKeys live, so the raw message
+ * must never reach an error surface or a log (external audit G5).
+ */
+export function safeJsonErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  const position = raw.match(
+    /at position (\d+)(?: \(line (\d+) column (\d+)\))?/,
+  );
+  if (position) {
+    const [, pos, line, column] = position;
+    return line
+      ? `invalid JSON at position ${pos} (line ${line} column ${column})`
+      : `invalid JSON at position ${pos}`;
+  }
+  return "invalid JSON";
 }
 
 /** Read a settings JSON file; null when missing or malformed. */
@@ -306,9 +329,9 @@ export class SettingsService {
         errors.push({
           path: descriptor.path,
           key: "",
-          message: `invalid JSON: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          // Position only: the raw parser message can embed file
+          // contents, including apiKeys (external audit G5).
+          message: safeJsonErrorMessage(error),
         });
         continue;
       }
@@ -355,6 +378,84 @@ export class SettingsService {
   }
 
   /**
+   * Project/local writes land inside a checkout that may have been
+   * cloned with crafted links (external audit I5): `.tnt` or the target
+   * file itself can be a symlink to anywhere on disk, and the atomic
+   * writer deliberately resolves symlinks, so without this guard a GUI
+   * preference write overwrites the link target outside the workspace.
+   * Reject any symlinked/non-directory `.tnt`, any symlinked or
+   * non-regular target, and any realpath that escapes the workspace.
+   * The project (committable) layer additionally requires trust when
+   * the checkout carries other project config: writing into an
+   * untrusted repo that ships hooks/MCP/profiles must not happen from a
+   * preference toggle. A checkout whose only project config is the
+   * target file itself stays writable, so creating and then editing
+   * your own project settings does not deadlock on a trust grant that
+   * can only be recorded over existing contents.
+   */
+  private assertProjectLayerWriteSafe(
+    layer: "project" | "local",
+    target: string,
+  ): void {
+    let workspaceRoot: string;
+    try {
+      workspaceRoot = fs.realpathSync(this.cwd);
+    } catch {
+      workspaceRoot = path.resolve(this.cwd);
+    }
+    const withinWorkspace = (candidate: string): boolean =>
+      candidate === workspaceRoot ||
+      candidate.startsWith(`${workspaceRoot}${path.sep}`);
+
+    const tntDir = path.join(this.cwd, ".tnt");
+    try {
+      const dirStat = fs.lstatSync(tntDir);
+      if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+        throw new Error(
+          `refusing to write ${layer} settings: ${tntDir} is not a real directory inside the workspace`,
+        );
+      }
+      if (!withinWorkspace(fs.realpathSync(tntDir))) {
+        throw new Error(
+          `refusing to write ${layer} settings: ${tntDir} resolves outside the workspace`,
+        );
+      }
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ENOENT") throw error;
+      // Absent .tnt is created by the write, inside the workspace.
+    }
+
+    try {
+      const targetStat = fs.lstatSync(target);
+      if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
+        throw new Error(
+          `refusing to write ${layer} settings: ${target} is not a regular file inside the workspace`,
+        );
+      }
+      if (!withinWorkspace(fs.realpathSync(target))) {
+        throw new Error(
+          `refusing to write ${layer} settings: ${target} resolves outside the workspace`,
+        );
+      }
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ENOENT") throw error;
+    }
+
+    if (layer === "project" && !this.trustCheck(this.cwd)) {
+      const others = projectConfigFiles(this.cwd).filter(
+        (file) => path.resolve(file) !== path.resolve(target),
+      );
+      if (others.length > 0) {
+        throw new Error(
+          "refusing to write project settings: this project is not trusted " +
+            `(it carries project config such as ${path.relative(this.cwd, others[0])}); ` +
+            "trust the project first, or write to the user/local layer",
+        );
+      }
+    }
+  }
+
+  /**
    * Write one value (dot-path key) to a writable layer; user layer by
    * default, never a compatibility layer. User layer file is chmod 0600.
    */
@@ -382,7 +483,11 @@ export class SettingsService {
         channel: opts?.channel ?? "internal",
       });
     }
-    writeSettingsFileValues(this.writeTarget(layer), patch, {
+    const target = this.writeTarget(layer);
+    if (layer === "project" || layer === "local") {
+      this.assertProjectLayerWriteSafe(layer, target);
+    }
+    writeSettingsFileValues(target, patch, {
       mode: layer === "user" ? 0o600 : undefined,
     });
     this.load();

@@ -8,7 +8,7 @@ import { writeFileAtomically } from "../util/atomicWrite";
 import { normalizeLanguage, normalizeSettingsLayer } from "./merge";
 import { validateSettingsLayer } from "./schema";
 import { readSettingsFileSafe } from "./service";
-import { isProjectExplicitlyTrusted } from "./trust";
+import { isProjectExplicitlyTrusted, isRegularFile } from "./trust";
 
 /**
  * One-time migration into unified settings (design §3.1/§3.2): config.yaml /
@@ -338,10 +338,50 @@ export function migrateUnifiedSettings(opts: {
   const configTsPath = path.join(globalDir, "config.ts");
   const globalContextPath = path.join(globalDir, "index", "globalContext.json");
 
-  // Idempotency: any prior marker (migrated, nothing or failed) stops a
-  // re-run; a failed migration is retried only after manual marker removal.
+  // Idempotency: a migrated/nothing marker stops a re-run. A failed
+  // marker no longer blocks forever (external audit I7): migration
+  // retries automatically once any source file changed after the
+  // failure (the user fixed the field/file that broke it). With no
+  // source change it stays parked instead of re-backing-up and
+  // re-failing on every launch; deleting the marker forces a retry.
   const priorMarker = readSettingsFileSafe(markerPath);
-  if (priorMarker) {
+  let retryAfterFailure = false;
+  if (priorMarker?.status === "failed") {
+    const failedAt =
+      typeof priorMarker.at === "string"
+        ? Date.parse(priorMarker.at)
+        : Number.NaN;
+    const sourceFiles = [
+      settingsPath,
+      configYamlPath,
+      configJsonPath,
+      configTsPath,
+      globalContextPath,
+      ...STATE_FILES.map((file) => path.join(globalDir, file)),
+    ];
+    for (const base of [globalDir, path.join(cwd, ".tnt")]) {
+      for (const dir of PROFILE_DIRS) {
+        try {
+          for (const entry of fs.readdirSync(path.join(base, dir))) {
+            if (/\.ya?ml$/i.test(entry)) {
+              sourceFiles.push(path.join(base, dir, entry));
+            }
+          }
+        } catch {
+          // Absent profile dir: nothing to watch.
+        }
+      }
+    }
+    retryAfterFailure =
+      Number.isNaN(failedAt) ||
+      sourceFiles.some((file) => mtimeMs(file) > failedAt);
+    if (retryAfterFailure) {
+      report.warnings.push(
+        `retrying unified settings migration after a previous failure (${String(priorMarker.error ?? "unknown error")})`,
+      );
+    }
+  }
+  if (priorMarker && !retryAfterFailure) {
     report.status = "already";
     // Surface the persisted first-run report instead of discarding it.
     const priorReport = readSettingsFileSafe(
@@ -374,7 +414,9 @@ export function migrateUnifiedSettings(opts: {
     }
     if (priorMarker.status === "failed") {
       report.warnings.push(
-        `previous migration failed (${String(priorMarker.error ?? "unknown error")}); delete ${markerPath} to retry`,
+        `previous migration failed (${String(priorMarker.error ?? "unknown error")}); ` +
+          "fix the reported problem (migration then retries automatically) " +
+          `or delete ${markerPath} to retry now`,
       );
     }
     return report;
@@ -385,10 +427,14 @@ export function migrateUnifiedSettings(opts: {
     for (const dir of PROFILE_DIRS) {
       const profileDir = path.join(base, dir);
       try {
+        // Symlinked profile dirs and non-regular entries (dangling
+        // links, directories named *.yaml) are never followed or read
+        // (external audit I6).
+        if (!fs.lstatSync(profileDir).isDirectory()) continue;
         for (const entry of fs.readdirSync(profileDir)) {
-          if (/\.ya?ml$/i.test(entry)) {
-            found.push(path.join(profileDir, entry));
-          }
+          if (!/\.ya?ml$/i.test(entry)) continue;
+          const file = path.join(profileDir, entry);
+          if (isRegularFile(file)) found.push(file);
         }
       } catch {
         // Directory absent: no profiles there.
@@ -732,17 +778,22 @@ export function migrateUnifiedSettings(opts: {
       normalizeSettingsLayer(reread),
       "user",
     );
-    if (validated.errors.length > 0) {
-      throw new Error(
-        `self-check: validation failed: ${validated.errors
-          .map((error) => `${error.key}: ${error.message}`)
-          .join("; ")}`,
+    // Per-field degradation is not a migration failure (external audit
+    // I7): one bad field (e.g. a pre-existing ui.fontSize string) used
+    // to fail the whole migration, roll back every migrated value and
+    // park a failed marker. The loader already drops bad fields
+    // individually, so keep the migrated values and warn per field.
+    // Only structural damage (unreadable file above) fails the check.
+    for (const error of validated.errors) {
+      report.warnings.push(
+        `self-check: settings field ${error.key || "(root)"} will be ignored when loaded: ${error.message}`,
       );
     }
     const actualModelCount = validated.settings.models?.length ?? 0;
     if (actualModelCount !== expectedModelCount) {
-      throw new Error(
-        `self-check: model count ${actualModelCount} != expected ${expectedModelCount}`,
+      report.warnings.push(
+        `self-check: ${expectedModelCount - actualModelCount} model entr${expectedModelCount - actualModelCount === 1 ? "y" : "ies"} ` +
+          "will be ignored when loaded (see field warnings above)",
       );
     }
 
