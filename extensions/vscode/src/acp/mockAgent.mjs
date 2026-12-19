@@ -16,6 +16,9 @@
  *   method-not-found), then reports the outcomes as message text.
  * - contains "fs-sensitive": reads .env, writes .git/hooks/pre-commit and
  *   .vscode/settings.json, reporting denied/allowed per operation.
+ * - contains "fs-dangling": writes/reads through dangling symlinks
+ *   (dangling.txt, linkdir/child.txt; expected denied) and reads/writes
+ *   through a symlink to a real in-workspace file (inside-link.txt).
  * - contains "perm-always-only": requests permission offering only
  *   allow_always/reject_once and reports the selected outcome.
  * - contains "env-test": reports whether a host secret env var and an
@@ -181,6 +184,45 @@ async function runFsSensitivePrompt(sessionId, cwd) {
   return { stopReason: "end_turn" };
 }
 
+async function runFsDanglingPrompt(sessionId, cwd) {
+  const outcomes = [];
+  const attempt = async (label, method, params) => {
+    try {
+      const result = await request(method, { sessionId, ...params });
+      outcomes.push(
+        label +
+          ":allowed" +
+          (result?.content ? ":" + result.content.trim() : ""),
+      );
+    } catch (error) {
+      outcomes.push(label + ":denied-" + error.code);
+    }
+  };
+  await attempt("write-dangling", "fs/write_text_file", {
+    path: cwd + "/dangling.txt",
+    content: "escaped\n",
+  });
+  await attempt("write-dangling-dir", "fs/write_text_file", {
+    path: cwd + "/linkdir/child.txt",
+    content: "escaped\n",
+  });
+  await attempt("read-dangling", "fs/read_text_file", {
+    path: cwd + "/dangling.txt",
+  });
+  await attempt("read-inside-link", "fs/read_text_file", {
+    path: cwd + "/inside-link.txt",
+  });
+  await attempt("write-inside-link", "fs/write_text_file", {
+    path: cwd + "/inside-link.txt",
+    content: "through the link\n",
+  });
+  update(sessionId, {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: outcomes.join(" ") },
+  });
+  return { stopReason: "end_turn" };
+}
+
 async function runPrompt(sessionId, promptBlocks, cwd) {
   const text = promptBlocks
     .filter((block) => block.type === "text")
@@ -189,6 +231,9 @@ async function runPrompt(sessionId, promptBlocks, cwd) {
 
   if (text.includes("fs-sensitive")) {
     return runFsSensitivePrompt(sessionId, cwd);
+  }
+  if (text.includes("fs-dangling")) {
+    return runFsDanglingPrompt(sessionId, cwd);
   }
   if (text.includes("fs-test")) {
     return runFsPrompt(sessionId, cwd);

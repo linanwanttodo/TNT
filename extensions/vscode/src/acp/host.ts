@@ -763,10 +763,47 @@ export class AcpHost {
     const root = fs.realpathSync(workspaceRoot);
     const resolved = path.resolve(root, rawPath);
     // Resolve symlinks on the deepest existing ancestor so a symlinked
-    // directory cannot smuggle the path outside the workspace.
+    // directory cannot smuggle the path outside the workspace. Existence
+    // is probed with lstat, not existsSync: existsSync follows links, so
+    // a dangling symlink (leaf or intermediate directory) looks absent,
+    // the walk stops at its parent inside the workspace, and the later
+    // write would follow the link and land outside. A dangling link is
+    // refused outright - its target does not exist yet, so there is no
+    // real path to show on the approval card or check for containment.
     let existing = resolved;
-    while (!fs.existsSync(existing) && path.dirname(existing) !== existing) {
-      existing = path.dirname(existing);
+    for (;;) {
+      let stat: fs.Stats;
+      try {
+        stat = fs.lstatSync(existing);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (
+          (code === "ENOENT" || code === "ENOTDIR") &&
+          path.dirname(existing) !== existing
+        ) {
+          existing = path.dirname(existing);
+          continue;
+        }
+        throw new AcpRpcError(
+          `Path "${rawPath}" cannot be resolved: ` +
+            (error instanceof Error ? error.message : String(error)),
+          JSON_RPC_INVALID_PARAMS,
+        );
+      }
+      if (stat.isSymbolicLink()) {
+        try {
+          fs.realpathSync(existing);
+        } catch {
+          throw new AcpRpcError(
+            `Path "${rawPath}" goes through a dangling symbolic link ` +
+              `("${path.relative(root, existing) || existing}"); TNT ` +
+              `refuses to serve it because the link target does not ` +
+              `exist and cannot be verified inside the workspace.`,
+            JSON_RPC_INVALID_PARAMS,
+          );
+        }
+      }
+      break;
     }
     const realExisting = fs.realpathSync(existing);
     const realResolved = path.join(
@@ -931,10 +968,19 @@ export class AcpHost {
           JSON_RPC_PERMISSION_DENIED,
         );
       }
+      // The approval wait is a window where the path could be swapped
+      // for a link elsewhere; only read what was actually approved.
+      if (this.resolveWorkspacePath(rawPath) !== filePath) {
+        throw new AcpRpcError(
+          `Reading "${relativePath}" was denied: the path changed ` +
+            `while approval was pending.`,
+          JSON_RPC_PERMISSION_DENIED,
+        );
+      }
     }
     let content: string;
     try {
-      content = fs.readFileSync(filePath, "utf8");
+      content = readFileNoFollow(filePath);
     } catch (error) {
       throw new AcpRpcError(
         `Could not read "${String(rawPath)}": ` +
@@ -981,7 +1027,7 @@ export class AcpHost {
           `existing file is ${stat.size} bytes; ` +
           `its current content is not shown`;
       } else {
-        oldContent = fs.readFileSync(filePath, "utf8");
+        oldContent = readFileNoFollow(filePath);
       }
     } catch {
       oldContent = null; // does not exist yet (or unreadable): new file
@@ -1011,10 +1057,39 @@ export class AcpHost {
         JSON_RPC_PERMISSION_DENIED,
       );
     }
+    // Re-resolve after the approval wait: if the path was swapped for a
+    // link (dangling or pointing elsewhere) while the user deliberated,
+    // it no longer matches what was approved and must not be written.
+    if (this.resolveWorkspacePath(rawPath) !== filePath) {
+      throw new AcpRpcError(
+        `Writing "${relativePath}" was denied: the path changed while ` +
+          `approval was pending.`,
+        JSON_RPC_PERMISSION_DENIED,
+      );
+    }
     try {
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, content, "utf8");
+      // The parent may have been created (or swapped) since resolution;
+      // verify its real location is still inside the workspace before
+      // writing through it.
+      const workspaceRoot = this.deps.workspaceRoot();
+      const root = workspaceRoot ? fs.realpathSync(workspaceRoot) : null;
+      const realParent = fs.realpathSync(path.dirname(filePath));
+      if (
+        !root ||
+        (realParent !== root && !realParent.startsWith(root + path.sep))
+      ) {
+        throw new AcpRpcError(
+          `Writing "${relativePath}" was denied: its parent directory ` +
+            `is outside the workspace.`,
+          JSON_RPC_PERMISSION_DENIED,
+        );
+      }
+      writeFileNoFollow(filePath, content);
     } catch (error) {
+      if (error instanceof AcpRpcError) {
+        throw error;
+      }
       throw new AcpRpcError(
         `Could not write "${String(rawPath)}": ` +
           (error instanceof Error ? error.message : String(error)),
@@ -1022,6 +1097,43 @@ export class AcpHost {
       );
     }
     return {};
+  }
+}
+
+/**
+ * Reads a file without following a final-component symbolic link.
+ * resolveWorkspacePath already returns the real target, so a link at
+ * this exact path can only have been swapped in after resolution;
+ * O_NOFOLLOW makes that fail instead of silently reading the target.
+ * (O_NOFOLLOW is unavailable on Windows, where this degrades to a plain
+ * read and the resolution/approval checks above still apply.)
+ */
+function readFileNoFollow(filePath: string): string {
+  const fd = fs.openSync(
+    filePath,
+    fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0),
+  );
+  try {
+    return fs.readFileSync(fd, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Write counterpart of readFileNoFollow: never writes through a link. */
+function writeFileNoFollow(filePath: string, content: string): void {
+  const fd = fs.openSync(
+    filePath,
+    fs.constants.O_WRONLY |
+      fs.constants.O_CREAT |
+      fs.constants.O_TRUNC |
+      (fs.constants.O_NOFOLLOW ?? 0),
+    0o666,
+  );
+  try {
+    fs.writeFileSync(fd, content, "utf8");
+  } finally {
+    fs.closeSync(fd);
   }
 }
 

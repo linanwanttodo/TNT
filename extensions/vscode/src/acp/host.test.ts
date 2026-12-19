@@ -284,6 +284,60 @@ describe("AcpHost with the mock ACP agent", () => {
     );
   });
 
+  it("refuses dangling symlinks instead of writing outside the workspace", async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-acp-out-"));
+    try {
+      // Leaf and intermediate-directory dangling links pointing outside:
+      // existsSync reports both as absent, which used to let the write
+      // follow the link and create the outside file.
+      fs.symlinkSync(
+        path.join(outside, "pwned.txt"),
+        path.join(workspace, "dangling.txt"),
+      );
+      fs.symlinkSync(
+        path.join(outside, "newdir"),
+        path.join(workspace, "linkdir"),
+      );
+      // A link to a real in-workspace file stays usable, resolved to
+      // its real target.
+      fs.symlinkSync(
+        path.join(workspace, "hello.txt"),
+        path.join(workspace, "inside-link.txt"),
+      );
+      await host.openSession("s1", "mock");
+      const cards: Array<Record<string, unknown>> = [];
+      const result = await host.runExternalTurn(
+        "s1",
+        userHistory("fs-dangling"),
+        (event) => {
+          if (event.type === "permission.requested") {
+            cards.push(event.toolArgs as Record<string, unknown>);
+            host.resolvePermission("s1", event.requestId, true);
+          }
+        },
+      );
+      const assistant = result.history[result.history.length - 1];
+      expect(assistant.message.content).toContain("write-dangling:denied");
+      expect(assistant.message.content).toContain("write-dangling-dir:denied");
+      expect(assistant.message.content).toContain("read-dangling:denied");
+      expect(assistant.message.content).toContain(
+        "read-inside-link:allowed:hello from disk",
+      );
+      expect(assistant.message.content).toContain("write-inside-link:allowed");
+      // Nothing escaped, and the dangling writes never reached an
+      // approval card; the one card shown names the real target file.
+      expect(fs.existsSync(path.join(outside, "pwned.txt"))).toBe(false);
+      expect(fs.existsSync(path.join(outside, "newdir"))).toBe(false);
+      expect(cards).toHaveLength(1);
+      expect(cards[0].path).toBe("hello.txt");
+      expect(fs.readFileSync(path.join(workspace, "hello.txt"), "utf8")).toBe(
+        "through the link\n",
+      );
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it("shows path and content preview on the fs write approval card", async () => {
     await host.openSession("s1", "mock");
     const cards: Array<Record<string, unknown>> = [];
