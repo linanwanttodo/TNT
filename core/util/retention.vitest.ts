@@ -1,3 +1,4 @@
+import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -32,7 +33,7 @@ function session(overrides: Partial<SessionEntry> = {}): SessionEntry {
   return {
     id: "s1",
     kind: "cli-dir",
-    path: "/root/sessions/s1",
+    path: `/root/sessions/${overrides.id ?? "s1"}`,
     sizeBytes: 100,
     mtimeMs: NOW - 10 * DAY,
     updatedAtMs: NOW - 10 * DAY,
@@ -180,6 +181,40 @@ describe("planSessionRetention", () => {
     const plan = planSessionRetention([parent, child], policy(), NOW);
     expect(plan.remove.map((r) => r.entry.id)).toEqual(["p:abc"]);
     expect(plan.remove[0].reason).toBe("age");
+  });
+
+  it("same id at two paths is planned per path, neither vanishing", () => {
+    const dir = session({
+      id: "dup",
+      path: "/root/sessions/dup",
+      sizeBytes: 300,
+      updatedAtMs: NOW - 100 * DAY,
+    });
+    const legacy = session({
+      id: "dup",
+      kind: "vscode-file",
+      path: "/root/sessions/dup.json.legacy",
+      sizeBytes: 200,
+      updatedAtMs: NOW - 100 * DAY,
+    });
+    const plan = planSessionRetention([dir, legacy], policy(), NOW);
+    expect(plan.remove.map((r) => r.entry.path).sort()).toEqual([
+      "/root/sessions/dup",
+      "/root/sessions/dup.json.legacy",
+    ]);
+    expect(plan.keep).toEqual([]);
+    expect(plan.removedBytes).toBe(500);
+    expect(plan.keptBytes).toBe(0);
+
+    // One path active, the other expired: the expired one still goes
+    // and the active one is accounted as kept.
+    const activeDir = { ...dir, mtimeMs: NOW - 60 * 1000 };
+    const mixed = planSessionRetention([activeDir, legacy], policy(), NOW);
+    expect(mixed.remove.map((r) => r.entry.path)).toEqual([
+      "/root/sessions/dup.json.legacy",
+    ]);
+    expect(mixed.keep.map((e) => e.path)).toEqual(["/root/sessions/dup"]);
+    expect(mixed.keptBytes).toBe(300);
   });
 
   it("reports kept sessions over 50 MiB as oversize without removing them", () => {
@@ -415,6 +450,55 @@ describe("runRetention on disk", () => {
     expect(report.freedBytes).toBeGreaterThan(0);
   });
 
+  it("index prune re-reads under the sessions lock, keeping concurrent rows", async () => {
+    vscodeSession("old-vscode", NOW - 100 * DAY);
+    const indexPath = path.join(root, "sessions", "sessions.json");
+    fs.writeFileSync(
+      indexPath,
+      JSON.stringify([{ sessionId: "old-vscode", title: "old" }]),
+    );
+    // Another process holds the index lock, appends its own row, then
+    // releases. The prune must wait for the lock and filter the index
+    // as it stands after that append, not a snapshot from before it.
+    const child = spawn(
+      process.execPath,
+      [
+        "-e",
+        `
+        const fs = require("fs");
+        const indexPath = process.argv[1];
+        const lockPath = indexPath + ".lock";
+        fs.writeFileSync(lockPath, "other-process", { flag: "wx" });
+        fs.writeFileSync(indexPath + ".ready", "1");
+        setTimeout(() => {
+          const rows = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+          rows.push({ sessionId: "concurrent", title: "added meanwhile" });
+          fs.writeFileSync(indexPath, JSON.stringify(rows));
+          fs.unlinkSync(lockPath);
+        }, 600);
+        `,
+        indexPath,
+      ],
+      { stdio: "ignore" },
+    );
+    // Wait until the child actually holds the lock before starting.
+    for (let i = 0; i < 200 && !fs.existsSync(`${indexPath}.ready`); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(fs.existsSync(`${indexPath}.ready`)).toBe(true);
+    try {
+      const report = await runRetention(root, { now: NOW });
+      expect(report.errors).toEqual([]);
+      const index = JSON.parse(fs.readFileSync(indexPath, "utf8")) as {
+        sessionId: string;
+      }[];
+      expect(index.map((row) => row.sessionId)).toEqual(["concurrent"]);
+      expect(fs.existsSync(`${indexPath}.lock`)).toBe(false);
+    } finally {
+      child.kill();
+    }
+  });
+
   it("attachments are only measured until a reference provider registers", async () => {
     const dir = path.join(root, "attachments");
     fs.mkdirSync(dir, { recursive: true });
@@ -435,6 +519,9 @@ describe("runRetention on disk", () => {
     const hook = measured.hooks.find((h) => h.name === "attachments");
     expect(hook?.fileCount).toBe(3);
     expect(hook?.expiredCount).toBe(2);
+    // Expired but not cleanable without reference information: cleanup
+    // plans key off actionableCount and must not promise these.
+    expect(hook?.actionableCount).toBe(0);
     expect(hook?.removedCount).toBe(0);
     expect(hook?.note).toContain("no reference information");
     expect(fs.existsSync(expired)).toBe(true);
@@ -445,6 +532,7 @@ describe("runRetention on disk", () => {
     try {
       const pruned = await runRetention(root, { now: NOW });
       const prunedHook = pruned.hooks.find((h) => h.name === "attachments");
+      expect(prunedHook?.actionableCount).toBe(1);
       expect(prunedHook?.removedCount).toBe(1);
       expect(fs.existsSync(expired)).toBe(false);
       expect(fs.existsSync(referenced)).toBe(true);

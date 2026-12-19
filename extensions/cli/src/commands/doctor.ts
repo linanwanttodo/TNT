@@ -95,7 +95,10 @@ export function formatDoctorReport(report: DoctorReport): string {
       `Attachments: ${attachments.fileCount} files, ` +
         formatBytes(attachments.sizeBytes ?? 0) +
         (attachments.expiredCount
-          ? ` (${attachments.expiredCount} past the age limit)`
+          ? ` (${attachments.expiredCount} past the age limit` +
+            (attachments.actionableCount === 0
+              ? ", kept: no reference information registered)"
+              : ")")
           : ""),
     );
   }
@@ -165,9 +168,13 @@ function formatCleanPlan(plan: RetentionReport): string {
     );
   }
   for (const hook of plan.hooks) {
-    if (hook.expiredCount) {
+    // Only what a prune would actually remove belongs in the plan;
+    // expired-but-blocked files (attachments with no reference
+    // information) are reported in the summary, not promised here.
+    const actionable = hook.actionableCount ?? hook.expiredCount;
+    if (actionable) {
       lines.push(
-        `  ${hook.name}: ${hook.expiredCount} expired file(s)` +
+        `  ${hook.name}: ${actionable} expired file(s)` +
           (hook.note ? ` - ${hook.note}` : ""),
       );
     }
@@ -207,7 +214,7 @@ export async function doctorCommand(
   const nothingToDo =
     plan.sessions.removed.length === 0 &&
     plan.trash.removed.length === 0 &&
-    plan.hooks.every((hook) => !hook.expiredCount);
+    plan.hooks.every((hook) => !(hook.actionableCount ?? hook.expiredCount));
 
   if (nothingToDo) {
     if (options.json) {

@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 
 import { writeFileAtomically } from "./atomicWrite.js";
+import { withSessionsListLock } from "./sessionsListLock.js";
 
 /**
  * Retention for the state directory (`~/.tnt`, or `TNT_GLOBAL_DIR`).
@@ -577,10 +578,15 @@ export function planSessionRetention(
   now: number,
   protectedIds: ReadonlySet<string> = new Set(),
 ): SessionRetentionPlan {
-  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  // Entries are keyed by path, not id: the same session can exist as a
+  // CLI `<id>/` directory and a `<id>.json.legacy` file at once, and
+  // keying by id made one of the two vanish from the plan (neither kept
+  // nor removed, its bytes unaccounted). Parent/child links still join
+  // on id, since that is what a child's metadata names.
+  const ids = new Set(entries.map((entry) => entry.id));
   const childrenOf = new Map<string, SessionEntry[]>();
   for (const entry of entries) {
-    if (entry.parentSessionId && byId.has(entry.parentSessionId)) {
+    if (entry.parentSessionId && ids.has(entry.parentSessionId)) {
       const siblings = childrenOf.get(entry.parentSessionId) ?? [];
       siblings.push(entry);
       childrenOf.set(entry.parentSessionId, siblings);
@@ -589,14 +595,15 @@ export function planSessionRetention(
 
   const removed = new Map<string, PlannedSessionRemoval>();
   const removable = (entry: SessionEntry) =>
-    !removed.has(entry.id) &&
+    !removed.has(entry.path) &&
     !isActiveSession(entry, policy, now, protectedIds);
 
   const removeWithChildren = (
     entry: SessionEntry,
     reason: SessionRemovalReason,
   ) => {
-    removed.set(entry.id, { entry, reason });
+    if (removed.has(entry.path)) return;
+    removed.set(entry.path, { entry, reason });
     for (const child of childrenOf.get(entry.id) ?? []) {
       // An active child outlives its parent and expires on its own age.
       if (removable(child)) removeWithChildren(child, "parent");
@@ -615,7 +622,7 @@ export function planSessionRetention(
   // a large session is open; it converges once the session goes idle.
   const totalBytes = entries.reduce((sum, e) => sum + e.sizeBytes, 0);
   let keptBytes = entries
-    .filter((entry) => !removed.has(entry.id))
+    .filter((entry) => !removed.has(entry.path))
     .reduce((sum, e) => sum + e.sizeBytes, 0);
   if (keptBytes > policy.sessionMaxTotalBytes) {
     const oldestFirst = entries
@@ -627,13 +634,13 @@ export function planSessionRetention(
       const before = keptBytes;
       removeWithChildren(entry, "size");
       keptBytes = entries
-        .filter((e) => !removed.has(e.id))
+        .filter((e) => !removed.has(e.path))
         .reduce((sum, e) => sum + e.sizeBytes, 0);
       if (keptBytes === before) break;
     }
   }
 
-  const keep = entries.filter((entry) => !removed.has(entry.id));
+  const keep = entries.filter((entry) => !removed.has(entry.path));
   return {
     remove: [...removed.values()].sort(
       (a, b) => a.entry.updatedAtMs - b.entry.updatedAtMs,
@@ -726,6 +733,14 @@ export interface PruneHookReport {
   /** Files past the age limit that a prune would consider. */
   expiredCount?: number;
   expiredBytes?: number;
+  /**
+   * Expired files a prune would actually remove. Differs from
+   * `expiredCount` when removal is blocked (e.g. attachments with no
+   * reference information): cleanup plans must list this, not the
+   * expired total, or they promise deletions that cannot happen.
+   * Undefined means the hook does not distinguish the two.
+   */
+  actionableCount?: number;
   removedCount: number;
   removedBytes: number;
   /** Why nothing was removed, when that needs explaining. */
@@ -806,19 +821,28 @@ async function attachmentsReport(
     removedCount: 0,
     removedBytes: 0,
   };
-  if (!prune || expired.length === 0) return report;
+  if (expired.length === 0) {
+    report.actionableCount = 0;
+    return report;
+  }
   if (!attachmentReferenceProvider) {
+    // Reported, never listed as cleanable: without reference
+    // information nothing can prove a file is unreferenced, so a prune
+    // would remove none of these.
+    report.actionableCount = 0;
     report.note =
       "expired attachments kept: no reference information registered, so " +
       "nothing can prove a file is unreferenced";
     return report;
   }
   const referenced = await attachmentReferenceProvider();
-  for (const file of expired) {
-    if (referenced.has(file.path)) continue;
-    // Same containment rule as every other deletion here: never delete
-    // through a path that resolves outside the state root.
-    if (!isReallyWithin(context.root, file.path)) continue;
+  const actionable = expired.filter(
+    (file) =>
+      !referenced.has(file.path) && isReallyWithin(context.root, file.path),
+  );
+  report.actionableCount = actionable.length;
+  if (!prune) return report;
+  for (const file of actionable) {
     if (!context.dryRun) {
       try {
         fs.rmSync(file.path, { force: true });
@@ -1391,19 +1415,24 @@ function pruneSessionsIndex(
     return;
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(indexPath, "utf8")) as unknown;
-    if (!Array.isArray(parsed)) return;
-    const kept = parsed.filter(
-      (row) =>
-        !(
-          row &&
-          typeof row === "object" &&
-          removedIds.has((row as Record<string, unknown>).sessionId as string)
-        ),
-    );
-    if (kept.length !== parsed.length) {
-      writeFileAtomically(indexPath, JSON.stringify(kept));
-    }
+    // Same cross-process lock the history index flush uses, with the
+    // re-read inside it: filtering a snapshot taken before the lock
+    // would drop rows another window or CLI process added meanwhile.
+    withSessionsListLock(indexPath, () => {
+      const parsed = JSON.parse(fs.readFileSync(indexPath, "utf8")) as unknown;
+      if (!Array.isArray(parsed)) return;
+      const kept = parsed.filter(
+        (row) =>
+          !(
+            row &&
+            typeof row === "object" &&
+            removedIds.has((row as Record<string, unknown>).sessionId as string)
+          ),
+      );
+      if (kept.length !== parsed.length) {
+        writeFileAtomically(indexPath, JSON.stringify(kept));
+      }
+    });
   } catch (error) {
     errors.push({
       path: indexPath,
