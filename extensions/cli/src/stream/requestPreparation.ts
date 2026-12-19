@@ -14,7 +14,7 @@ import {
   type CachePrefixVerdict,
 } from "../cache/prefixState.js";
 import type { RequestHeader } from "../cache/requestHeader.js";
-import { pruneLastMessage } from "../compaction/index.js";
+import { dropOldestHistoryTurn } from "../compaction/index.js";
 import { measuredRequestFor } from "../compaction/measuredContext.js";
 import { cacheGapMs, isCacheCold } from "../compaction/microCompact.js";
 import { t } from "../i18n/index.js";
@@ -67,6 +67,7 @@ export interface PrepareRoundOptions {
     callbacks?: StreamCallbacks;
     systemMessage: string;
     tools: ChatCompletionTool[];
+    abortController?: AbortController;
   };
 }
 
@@ -175,6 +176,7 @@ export async function prepareRoundRequest(
     systemMessage: compaction.systemMessage,
     tools: compaction.tools,
     force: forceCompaction,
+    abortController: compaction.abortController,
   });
 
   // Compared against the last request this session sent, not only against the
@@ -248,12 +250,15 @@ function withEvictionAttribution(
 }
 
 /**
- * Prunes trailing messages until the request fits the model's context window,
- * counting the system message, its updates and the tool list. A request that
- * still does not fit after pruning throws rather than reaching the provider.
+ * Prunes the oldest turns until the request fits the model's context window,
+ * counting the system message, its updates and the tool list. The newest
+ * user instruction and its tool results are never pruned: dropping them
+ * left the model answering stale context with no sign anything was lost.
+ * A request that still does not fit after pruning throws rather than
+ * reaching the provider.
  *
- * Returns the possibly shortened history and the token budget the provider
- * call must carry as `max_tokens`.
+ * Returns the possibly shortened history, how many turns were dropped, and
+ * the token budget the provider call must carry as `max_tokens`.
  */
 export function pruneHistoryToContextLimit(options: {
   chatHistory: ChatHistoryItem[];
@@ -263,7 +268,11 @@ export function pruneHistoryToContextLimit(options: {
   /** Environment text that rides in the first user message, not the system field. */
   environmentContext?: string;
   tools?: ChatCompletionTool[];
-}): { chatHistory: ChatHistoryItem[]; maxTokens?: number } {
+}): {
+  chatHistory: ChatHistoryItem[];
+  maxTokens?: number;
+  prunedTurns: number;
+} {
   const {
     model,
     systemMessage,
@@ -321,18 +330,41 @@ export function pruneHistoryToContextLimit(options: {
     systemTokens + updateTokens + environmentTokens + toolTokens;
   let historyCount = historyTokens;
   let validation = totalWith(historyCount + fixedTokens);
+  let prunedTurns = 0;
+  const tokensOf = new Map(
+    history.map((item, index) => [item, itemTokens[index] ?? 0]),
+  );
   while (history.length > 1 && !validation.isValid) {
-    const prunedChatHistory = pruneLastMessage(history);
-    if (prunedChatHistory.length === history.length) {
+    // Never drop the turn that holds the newest user message: if the
+    // oldest droppable turn is also the last one, pruning cannot help and
+    // the request must fail loudly instead of answering without it.
+    const lastUserIndex = history.reduce(
+      (found, item, index) => (item.message.role === "user" ? index : found),
+      -1,
+    );
+    const prunedChatHistory = dropOldestHistoryTurn(history);
+    if (
+      prunedChatHistory.length === history.length ||
+      (lastUserIndex >= 0 &&
+        !prunedChatHistory.includes(history[lastUserIndex]))
+    ) {
       break;
     }
-    // A prune may drop two messages (a prompt whose reply would be left
-    // dangling), so sum the removed tail's counts, not just the last item.
-    for (let i = prunedChatHistory.length; i < history.length; i++) {
-      historyCount -= itemTokens[i] ?? 0;
+    const kept = new Set(prunedChatHistory);
+    for (const item of history) {
+      if (!kept.has(item)) {
+        historyCount -= tokensOf.get(item) ?? 0;
+      }
     }
     history = prunedChatHistory;
+    prunedTurns += 1;
     validation = totalWith(historyCount + fixedTokens);
+  }
+  if (prunedTurns > 0) {
+    logger.warn("Pruned oldest turns to fit the context window", {
+      prunedTurns,
+      remainingItems: history.length,
+    });
   }
   if (!validation.isValid) {
     throw new Error(
@@ -342,5 +374,9 @@ export function pruneHistoryToContextLimit(options: {
     );
   }
 
-  return { chatHistory: history, maxTokens: validation.maxTokens };
+  return {
+    chatHistory: history,
+    maxTokens: validation.maxTokens,
+    prunedTurns,
+  };
 }

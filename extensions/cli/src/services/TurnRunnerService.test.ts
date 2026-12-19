@@ -147,4 +147,27 @@ describe("TurnRunnerService", () => {
     runner.requestStop();
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  it("requestStop drops queued messages so no new turn starts after a stop", async () => {
+    const runner = createRunner();
+    const ran: string[] = [];
+    await messageQueue.enqueueMessage("first prompt");
+    runner.startDraining(
+      (message, signal) =>
+        new Promise<void>((_resolve, reject) => {
+          ran.push(message.message);
+          signal.addEventListener("abort", () => {
+            ran.push("first-aborted");
+            reject(new Error("aborted"));
+          });
+        }),
+    );
+    await vi.waitFor(() => expect(ran).toEqual(["first prompt"]));
+    await messageQueue.enqueueMessage("second queued");
+
+    runner.requestStop();
+
+    await vi.waitFor(() => expect(runner.isRunning()).toBe(false));
+    expect(ran).toEqual(["first prompt", "first-aborted"]);
+  });
 });

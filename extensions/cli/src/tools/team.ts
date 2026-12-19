@@ -28,7 +28,11 @@ import {
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { resolveAgentState } from "./subagent.js";
-import type { Tool } from "./types.js";
+import {
+  linkedAbortController,
+  type Tool,
+  type ToolRunContext,
+} from "./types.js";
 
 const RUN_MODES: readonly TeamRunMode[] = ["auto", "parallel", "serial"];
 
@@ -221,7 +225,7 @@ export const summonTeamTool = async (): Promise<Tool> => {
   return {
     ...SUMMON_TEAM_TOOL_META,
 
-    run: async (args: any, context?: { toolCallId: string }) => {
+    run: async (args: any, context?: ToolRunContext) => {
       // The main agent decides whether a stated goal helps; with none the lead
       // works from the conversation instead of refusing the dispatch.
       const goal = typeof args?.goal === "string" ? args.goal.trim() : "";
@@ -303,7 +307,7 @@ export const summonTeamTool = async (): Promise<Tool> => {
               members: selection.members,
             }),
             parentSessionId,
-            abortController: new AbortController(),
+            abortController: linkedAbortController(context?.signal),
             maxDelegationDepth: TEAM_RUN_MAX_SUBAGENT_DEPTH,
             onOutputUpdate: context?.toolCallId
               ? (output: string) => {

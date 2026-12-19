@@ -129,19 +129,28 @@ export async function processStreamingResponse(
 
   let chatHistory = options.chatHistory;
 
-  // Prune trailing messages until the request fits the window, counting the
+  // Prune the oldest turns until the request fits the window, counting the
   // system message, its updates, the environment and the tool list. Still too
-  // large throws here.
-  const { chatHistory: prunedChatHistory, maxTokens } =
-    pruneHistoryToContextLimit({
-      chatHistory,
-      model,
-      systemMessage,
-      systemMessageUpdates,
-      environmentContext,
-      tools,
-    });
+  // large throws here. The drop is announced: silently answering without
+  // part of the conversation is how a full window looked like a runaway.
+  const {
+    chatHistory: prunedChatHistory,
+    maxTokens,
+    prunedTurns,
+  } = pruneHistoryToContextLimit({
+    chatHistory,
+    model,
+    systemMessage,
+    systemMessageUpdates,
+    environmentContext,
+    tools,
+  });
   chatHistory = prunedChatHistory;
+  if (prunedTurns > 0) {
+    callbacks?.onSystemMessage?.(
+      `Context window full: dropped the ${prunedTurns} oldest turn(s) from this request. The newest instruction was kept.`,
+    );
+  }
 
   // Create OpenAI format history with validated system message. In-history
   // updates are placed at the history position they were produced at, and the

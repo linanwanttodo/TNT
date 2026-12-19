@@ -288,6 +288,7 @@ async function approveAndDispatchCall(options: {
               "A PreToolUse hook asked you to confirm this call."
             : undefined,
         autoContext: execution?.autoContext,
+        signal: execution?.signal,
       },
     );
 
