@@ -8,6 +8,7 @@ import "./index.css";
 import { Chat } from "./pages/gui/Chat";
 import ConfigPage from "./pages/config";
 import HistoryPage from "./pages/history";
+import MeetingPage from "./pages/meeting";
 import Stats from "./pages/stats";
 import { AuthProvider } from "./context/Auth";
 import { IdeMessengerProvider } from "./context/IdeMessenger";
@@ -344,11 +345,13 @@ store.dispatch(
 );
 
 const initialEntry =
-  screen === "history"
-    ? "/history"
-    : screen === "stats"
-      ? "/stats"
-      : screen === "settings" || screen === "general" || params.get("tab")
+  screen === "meeting"
+    ? "/meeting"
+    : screen === "history"
+      ? "/history"
+      : screen === "stats"
+        ? "/stats"
+        : screen === "settings" || screen === "general" || params.get("tab")
         ? `/?tab=${tab}`
         : "/";
 
@@ -380,7 +383,9 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => (
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <Wrapper>
-      {screen === "history" ? (
+      {screen === "meeting" ? (
+        <MeetingPage />
+      ) : screen === "history" ? (
         <HistoryPage />
       ) : screen === "stats" ? (
         <Stats />

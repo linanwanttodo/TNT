@@ -726,6 +726,36 @@ const en = {
     "Team {name} scaffolded at {path}. Edit the lead prompt, add member files, then /team {name}.",
   "team.createFailed": "Could not write {path}: {message}",
   "team.goalActive": "Session goal (optional context): {goal}.",
+  "cmd.meeting":
+    "Meeting room of subagent members: /meeting <topic> [--members a,b] [--rounds N] [--budget USD] [--wait], /meeting status|say|review|summary|stop",
+  "meeting.usage":
+    "Usage: /meeting <topic> [--members explore,verification] [--rounds 6] [--budget 2] [--tokens 200000] [--wait] | /meeting say <text> | /meeting review | /meeting summary | /meeting status | /meeting stop [member]",
+  "meeting.invalidArgs": "Invalid /meeting arguments: {detail}",
+  "meeting.started":
+    'Meeting opened on "{topic}" with {members} (round limit {rounds}). Members work in parallel; only their conclusion bodies enter the room.',
+  "meeting.hint":
+    "Reports land in the background: /meeting status prints new ones, /meeting stop ends the meeting.",
+  "meeting.alreadyRunning":
+    "A meeting round is already running. /meeting status to watch it, /meeting stop to end it.",
+  "meeting.unknownRole":
+    "Unknown member role(s): {roles}. Built-in roles: {available} (configured, markdown, plugin and team agents also work by name).",
+  "meeting.noMeeting": "No meeting is open. Open one with /meeting <topic>.",
+  "meeting.busy":
+    "The current round is still running. /meeting status to watch it, /meeting stop to end it.",
+  "meeting.roundStarted": "Round started.",
+  "meeting.statusHeader":
+    'Meeting "{topic}" - {phase}, round {round}/{maxRounds}',
+  "meeting.budgetLine": "Spent so far: {tokens} tokens, ${usd}.",
+  "meeting.boardHeader": "Board:",
+  "meeting.noNewReports": "No new reports yet.",
+  "meeting.stopped": "Meeting stopped; in-flight members were aborted.",
+  "meeting.memberStopped": "Stopped {name}; the meeting continues.",
+  "meeting.unknownMember": "No member named {name} in this meeting.",
+  "meeting.sub.status": "Member states and unprinted reports",
+  "meeting.sub.say": "Interject; @name targets one member",
+  "meeting.sub.review": "Cross-review round",
+  "meeting.sub.summary": "Summary round, ends the meeting",
+  "meeting.sub.stop": "Stop the meeting, or one member",
   "agent.goalAlignmentLine":
     "Current session goal: {goal}. Align your work and decisions with this goal; confirm before acting on anything outside it.",
   "agent.receptionistDiscipline":
@@ -1689,6 +1719,34 @@ const zhCN: Record<TranslationKey, string> = {
     "团队 {name} 已在 {path} 生成模板。编辑领队提示词、添加成员文件，然后 /team {name} 激活。",
   "team.createFailed": "无法写入 {path}：{message}",
   "team.goalActive": "会话目标（可选上下文）：{goal}。",
+  "cmd.meeting":
+    "子代理成员组会：/meeting <议题> [--members a,b] [--rounds N] [--budget USD] [--wait]，/meeting status|say|review|summary|stop",
+  "meeting.usage":
+    "用法：/meeting <议题> [--members explore,verification] [--rounds 6] [--budget 2] [--tokens 200000] [--wait] | /meeting say <发言> | /meeting review | /meeting summary | /meeting status | /meeting stop [成员]",
+  "meeting.invalidArgs": "/meeting 参数无效：{detail}",
+  "meeting.started":
+    "会议已开启，议题「{topic}」，成员 {members}（轮次上限 {rounds}）。成员并行工作，只有结论正文进会议室。",
+  "meeting.hint":
+    "汇报在后台陆续到达：/meeting status 打印新汇报，/meeting stop 结束会议。",
+  "meeting.alreadyRunning":
+    "已有一轮会议在运行。/meeting status 查看，/meeting stop 结束。",
+  "meeting.unknownRole":
+    "未知成员角色：{roles}。内置角色：{available}（已配置、markdown、插件与团队 agent 也可按名加入）。",
+  "meeting.noMeeting": "当前没有会议。用 /meeting <议题> 开会。",
+  "meeting.busy": "本轮还在运行。/meeting status 查看，/meeting stop 结束。",
+  "meeting.roundStarted": "新一轮已开始。",
+  "meeting.statusHeader": "会议「{topic}」- {phase}，第 {round}/{maxRounds} 轮",
+  "meeting.budgetLine": "已花费：{tokens} tokens，${usd}。",
+  "meeting.boardHeader": "议题板：",
+  "meeting.noNewReports": "暂无新汇报。",
+  "meeting.stopped": "会议已停止，运行中的成员已中止。",
+  "meeting.memberStopped": "已停止 {name}，会议继续。",
+  "meeting.unknownMember": "本会议没有名为 {name} 的成员。",
+  "meeting.sub.status": "成员状态与未打印的汇报",
+  "meeting.sub.say": "主持人插话；@成员 只点名该成员",
+  "meeting.sub.review": "交叉评审轮",
+  "meeting.sub.summary": "汇总轮，结束会议",
+  "meeting.sub.stop": "停止会议，或只停一位成员",
   "agent.goalAlignmentLine":
     "当前会话目标：{goal}。你的工作与决策对齐此目标；目标外的事项先确认再动。",
   "agent.receptionistDiscipline":
