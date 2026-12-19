@@ -14,6 +14,13 @@ export interface CompactionSettingsOverrides {
   /** Explicit settings ratios; replace the clamped tenth-of-window rule. */
   compactRatio?: number;
   retainRatio?: number;
+  /**
+   * Fraction of the compaction trigger at which a background summary is
+   * prepared (default 0.7; 0 disables background preparation).
+   */
+  prepareRatio?: number;
+  /** Background summary timeout in milliseconds. */
+  prepareTimeoutMs?: number;
 }
 
 let registered: CompactionSettingsOverrides = {};
