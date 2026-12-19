@@ -21,6 +21,8 @@ export function registerPluginContributions(): void {
         name: skill.name,
         description: skill.description,
         path: skill.path,
+        group: skill.group,
+        groupDescription: skill.groupDescription,
       })),
       mcpServers: loaded.mcpServers,
     };
