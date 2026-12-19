@@ -9,10 +9,12 @@ import {
   deleteSessionMetadata,
   newSession,
   setAllSessionMetadata,
+  setContextPercentage,
   setIsSessionMetadataLoading,
   updateSessionMetadata,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
+import { computeContextPercentage } from "../util/contextPercentage";
 import { updateSelectedModelByRole } from "../thunks/updateSelectedModelByRole";
 
 const MAX_TITLE_LENGTH = 100;
@@ -93,7 +95,10 @@ export const loadSession = createAsyncThunk<
   ThunkApiType
 >(
   "session/load",
-  async ({ sessionId, saveCurrentSession: save }, { extra, dispatch }) => {
+  async (
+    { sessionId, saveCurrentSession: save },
+    { extra, dispatch, getState },
+  ) => {
     if (save) {
       // save the session in the background
       void dispatch(
@@ -105,6 +110,20 @@ export const loadSession = createAsyncThunk<
     }
     const session = await getSession(extra.ideMessenger, sessionId);
     dispatch(newSession(session));
+
+    // newSession clears the meter; recompute it from the loaded history so
+    // a resumed (or just-compacted) session shows its real fill instead of
+    // a blank ring until the next turn.
+    const selectedChatModel = selectSelectedChatModel(getState());
+    dispatch(
+      setContextPercentage(
+        computeContextPercentage(
+          session.history,
+          (selectedChatModel as { contextLength?: number } | null)
+            ?.contextLength,
+        ),
+      ),
+    );
 
     // Restore selected chat model from session, if present
     if (session.chatModelTitle) {

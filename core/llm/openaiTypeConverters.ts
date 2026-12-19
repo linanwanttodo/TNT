@@ -36,7 +36,6 @@ import {
   CompletionOptions,
   MessageContent,
   MessagePart,
-  ReasoningEffort,
   TextMessagePart,
   ThinkingChatMessage,
   ToolCallDelta,
@@ -217,13 +216,11 @@ export function toChatMessage(
   }
 }
 
-// Chat Completions accepts minimal/low/medium/high: the wider provider set is
-// clamped so a configured xhigh/max does not produce an invalid request.
-function clampReasoningEffort(
-  effort: ReasoningEffort,
-): "minimal" | "low" | "medium" | "high" {
-  return effort === "xhigh" || effort === "max" ? "high" : effort;
-}
+// The configured effort travels verbatim: providers invent levels
+// (`minimal`, `off`, `xhigh`, vendor names) faster than a client-side
+// enum or clamp table can follow, and silently rewriting the user's
+// choice to a neighbouring level is worse than letting the provider
+// judge its own vocabulary.
 
 /**
  * Maps the config-level responseFormat onto the OpenAI response_format shape.
@@ -277,13 +274,13 @@ export function toChatBody(
     tool_choice: options.toolChoice,
   };
 
-  // Reasoning models on Chat Completions take the effort level directly, but
-  // only providers known to accept the parameter receive it: endpoints that do
-  // not understand it can reject the whole request.
+  // Reasoning models on Chat Completions take the effort level directly.
+  // The caller decides whether the field is sent: a provider known to
+  // accept it, or a user who configured an effort explicitly - that
+  // configuration is the opt-in, including for a model the client has
+  // never heard of.
   if (options.reasoningEffort && providerFlags?.includeReasoningEffortField) {
-    (params as any).reasoning_effort = clampReasoningEffort(
-      options.reasoningEffort,
-    );
+    (params as any).reasoning_effort = options.reasoningEffort;
   }
 
   // Structured output is opt-in per model, so a provider only ever sees this

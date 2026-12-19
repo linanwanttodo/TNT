@@ -1,6 +1,6 @@
 import * as fs from "fs";
 
-import { resolveCachePolicy } from "@tnt/openai-adapters";
+import { resolveCachePolicy } from "@tnt/openai-adapters/dist/apis/cachePolicy.js";
 import type { ChatHistoryItem } from "core/index.js";
 
 import { getSessionFilePath } from "../session/index.js";
@@ -20,12 +20,12 @@ import { parseEnvNumber } from "../utils/truncateOutput.js";
  * stopped being free. A provider with no cache never has a reason to prune for
  * cost, and a provider whose cache lives for hours to days must not be pruned
  * at five minutes - that rewrite throws away a warm prefix that was still free
- * to re-send. Unknown providers keep the conservative five minutes until their
- * retention is known.
+ * to re-send. The requested lifetime defaults to one hour, matched to what
+ * each provider offers; unknown providers are estimated at that hour.
  *
  * The last turn is never touched. It is what the running request is about.
  */
-export const DEFAULT_CACHE_GAP_MS = 5 * 60 * 1000;
+export const DEFAULT_CACHE_GAP_MS = 60 * 60 * 1000;
 export const LONG_LIVED_CACHE_GAP_MS = 24 * 60 * 60 * 1000;
 export const CLEARED_TOOL_RESULT_CONTENT = "[Old tool result content cleared]";
 

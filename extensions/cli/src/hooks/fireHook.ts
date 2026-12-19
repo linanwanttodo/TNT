@@ -4,6 +4,13 @@
  * These functions build the hook input with common fields and delegate
  * to the HookService. They are safe to call even if the HookService
  * is not yet initialized (they return no-op results).
+ *
+ * Every function takes the caller's abort signal as its last argument and
+ * forwards it, so stopping a turn ends a hook handler still waiting. The
+ * stop-shaped events (Stop, SubagentStop, SessionEnd, PostToolUseFailure
+ * for an interrupt) are the exception in spirit: they fire because a run
+ * ended, so their callers pass no signal, or a live one, never the aborted
+ * signal of the run that just stopped.
  */
 
 import { services } from "../services/index.js";
@@ -151,6 +158,7 @@ export async function firePreToolUse(
   toolName: string,
   toolInput: unknown,
   toolUseId: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -162,7 +170,7 @@ export async function firePreToolUse(
     tool_use_id: toolUseId,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function firePostToolUse(
@@ -170,6 +178,7 @@ export async function firePostToolUse(
   toolInput: unknown,
   toolResponse: unknown,
   toolUseId: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -182,7 +191,7 @@ export async function firePostToolUse(
     tool_use_id: toolUseId,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function firePostToolUseFailure(
@@ -191,6 +200,7 @@ export async function firePostToolUseFailure(
   toolUseId: string,
   error: string,
   isInterrupt?: boolean,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -204,12 +214,13 @@ export async function firePostToolUseFailure(
     is_interrupt: isInterrupt,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function firePermissionRequest(
   toolName: string,
   toolInput: unknown,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -220,7 +231,7 @@ export async function firePermissionRequest(
     tool_input: toolInput,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +241,7 @@ export async function firePermissionRequest(
 export async function fireSubagentStart(
   agentId: string,
   agentType: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -240,13 +252,14 @@ export async function fireSubagentStart(
     agent_type: agentType,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function fireSubagentStop(
   agentId: string,
   agentType: string,
   lastAssistantMessage?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -262,7 +275,7 @@ export async function fireSubagentStop(
     last_assistant_message: lastAssistantMessage,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function fireTaskCreated(
@@ -270,6 +283,7 @@ export async function fireTaskCreated(
   subject: string,
   description?: string,
   teammateName?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
   const input: TaskCreatedInput = {
@@ -280,7 +294,7 @@ export async function fireTaskCreated(
     ...(description ? { task_description: description } : {}),
     ...(teammateName ? { teammate_name: teammateName } : {}),
   };
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function fireTaskCompleted(
@@ -288,6 +302,7 @@ export async function fireTaskCompleted(
   subject: string,
   description?: string,
   teammateName?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
   const input: TaskCompletedInput = {
@@ -298,12 +313,13 @@ export async function fireTaskCompleted(
     ...(description ? { task_description: description } : {}),
     ...(teammateName ? { teammate_name: teammateName } : {}),
   };
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function fireTeammateIdle(
   teammateName: string,
   lastAssistantMessage?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
   const input: TeammateIdleInput = {
@@ -314,7 +330,7 @@ export async function fireTeammateIdle(
       ? { last_assistant_message: lastAssistantMessage }
       : {}),
   };
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -323,6 +339,7 @@ export async function fireTeammateIdle(
 
 export async function fireUserPromptSubmit(
   prompt: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -333,7 +350,7 @@ export async function fireUserPromptSubmit(
   };
 
   return withCappedContext(
-    await services.hooks.fireEvent(input),
+    await services.hooks.fireEvent(input, signal),
     MAX_PROMPT_HOOK_CONTEXT_CHARS,
   );
 }
@@ -355,6 +372,7 @@ export function takeSessionStartContext(): string | undefined {
 export async function fireSessionStart(
   source: SessionStartSource,
   model?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -365,7 +383,7 @@ export async function fireSessionStart(
     model,
   };
 
-  const result = await services.hooks.fireEvent(input);
+  const result = await services.hooks.fireEvent(input, signal);
   if (result.additionalContext) {
     pendingSessionContext = capHookContext(
       compactSkillReminder(result.additionalContext),
@@ -376,6 +394,7 @@ export async function fireSessionStart(
 
 export async function fireSessionEnd(
   reason: SessionEndReason,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -385,11 +404,12 @@ export async function fireSessionEnd(
     reason,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function fireStop(
   lastAssistantMessage?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -402,7 +422,7 @@ export async function fireStop(
     last_assistant_message: lastAssistantMessage,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +433,7 @@ export async function fireNotification(
   message: string,
   notificationType: string,
   title?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -424,7 +445,7 @@ export async function fireNotification(
     notification_type: notificationType,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -434,6 +455,7 @@ export async function fireNotification(
 export async function firePreCompact(
   trigger: "manual" | "auto",
   customInstructions: string | null = null,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -444,7 +466,7 @@ export async function firePreCompact(
     custom_instructions: customInstructions,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -454,6 +476,7 @@ export async function firePreCompact(
 export async function fireConfigChange(
   source: string,
   filePath?: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -464,7 +487,7 @@ export async function fireConfigChange(
     file_path: filePath,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -473,6 +496,7 @@ export async function fireConfigChange(
 
 export async function fireWorktreeCreate(
   name: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -482,11 +506,12 @@ export async function fireWorktreeCreate(
     name,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }
 
 export async function fireWorktreeRemove(
   worktreePath: string,
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -496,5 +521,5 @@ export async function fireWorktreeRemove(
     worktree_path: worktreePath,
   };
 
-  return services.hooks.fireEvent(input);
+  return services.hooks.fireEvent(input, signal);
 }

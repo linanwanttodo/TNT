@@ -7,8 +7,10 @@ import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
 import { logger } from "../utils/logger.js";
 
 import {
+  applyContextSettingsToEnv,
   loadPermissionPoliciesFromSettings,
   loadSettings,
+  resolveContextSettings,
   settingsPermissionsToPolicies,
   settingsPath,
 } from "./settings.js";
@@ -153,5 +155,93 @@ describe("settings.json", () => {
     expect(loadPermissionPoliciesFromSettings()).toEqual([
       { tool: "Bash", permission: "exclude" },
     ]);
+  });
+});
+
+describe("context settings", () => {
+  it("defaults to a one-hour cache and the shared thresholds", () => {
+    const effective = resolveContextSettings({}, {});
+    expect(effective.cacheRetention).toBe("long");
+    expect(effective.cacheTtlMs).toBe(3_600_000);
+    expect(effective.cacheTtlExplicit).toBe(false);
+    expect(effective.compactRatio).toBe(0.9);
+    expect(effective.retainRatio).toBe(0.16);
+    expect(effective.keepRecentTokens).toBe(32_000);
+    expect(effective.defaultContextLength).toBe(200_000);
+    expect(effective.ollamaContextLength).toBe(8192);
+    expect(effective.contextPolicy.compactRatio).toBe(0.9);
+  });
+
+  it("reads cache and context tuning from settings", () => {
+    const effective = resolveContextSettings(
+      {
+        context: {
+          cacheTtl: "30m",
+          compactRatio: 0.8,
+          keepRecentTokens: 16_000,
+          reserveTokens: 32_000,
+          defaultContextLength: 500_000,
+          ollamaContextLength: 32_768,
+        },
+      },
+      {},
+    );
+    expect(effective.cacheTtlMs).toBe(1_800_000);
+    expect(effective.cacheTtlExplicit).toBe(true);
+    expect(effective.compactRatio).toBe(0.8);
+    expect(effective.keepRecentTokens).toBe(16_000);
+    expect(effective.reserveTokens).toBe(32_000);
+    expect(effective.defaultContextLength).toBe(500_000);
+    expect(effective.ollamaContextLength).toBe(32_768);
+  });
+
+  it("lets the environment override settings", () => {
+    const effective = resolveContextSettings(
+      { context: { cacheRetention: "short", cacheTtlMs: 300_000 } },
+      { TNT_CACHE_RETENTION: "long", TNT_CACHE_TTL: "12h" },
+    );
+    expect(effective.cacheRetention).toBe("long");
+    expect(effective.cacheTtlMs).toBe(43_200_000);
+  });
+
+  it("drops invalid context fields without losing the file", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-settings-"));
+    process.env.TNT_GLOBAL_DIR = dir;
+    fs.writeFileSync(
+      settingsPath(),
+      JSON.stringify({
+        locale: "zh-CN",
+        context: {
+          cacheRetention: "forever",
+          cacheTtlMs: "soon",
+          compactRatio: 0.85,
+          mystery: true,
+        },
+      }),
+      "utf-8",
+    );
+    const settings = loadSettings(dir);
+    expect(settings.locale).toBe("zh-CN");
+    expect(settings.context).toEqual({ compactRatio: 0.85 });
+  });
+
+  it("bridges the settings cache request into the environment", () => {
+    const environ: Record<string, string | undefined> = {};
+    applyContextSettingsToEnv(
+      { context: { cacheRetention: "short", cacheTtl: "5m" } },
+      environ,
+    );
+    expect(environ.TNT_CACHE_RETENTION).toBe("short");
+    expect(environ.TNT_CACHE_TTL_MS).toBe("300000");
+
+    // A later load replaces its own bridge...
+    applyContextSettingsToEnv({ context: { cacheTtlMs: 3_600_000 } }, environ);
+    expect(environ.TNT_CACHE_RETENTION).toBeUndefined();
+    expect(environ.TNT_CACHE_TTL_MS).toBe("3600000");
+
+    // ...but never overwrites a value the user set themselves.
+    environ.TNT_CACHE_TTL_MS = "999";
+    applyContextSettingsToEnv({ context: { cacheTtlMs: 60_000 } }, environ);
+    expect(environ.TNT_CACHE_TTL_MS).toBe("999");
   });
 });
