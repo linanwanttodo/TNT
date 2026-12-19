@@ -44,6 +44,12 @@ export function WorkflowPanel() {
   const [scriptView, setScriptView] = useState<
     { key: string; script: string } | undefined
   >();
+  // Inline delete confirmation: window.confirm is unavailable in the
+  // sandboxed webview (it returns false / is blocked), which made the
+  // delete button a dead control.
+  const [pendingDeleteKey, setPendingDeleteKey] = useState<
+    string | undefined
+  >();
 
   if (!workflow.panelOpen) {
     return null;
@@ -111,11 +117,8 @@ export function WorkflowPanel() {
     saved: SavedWorkflowInfo,
   ) =>
     runAction(async () => {
-      if (
-        action === "delete" &&
-        !window.confirm(t("workflow.panel.deleteConfirm", { name: saved.name }))
-      ) {
-        return;
+      if (action === "delete") {
+        setPendingDeleteKey(undefined);
       }
       const result = await requestWorkflowSavedManage(
         ideMessenger,
@@ -373,11 +376,38 @@ export function WorkflowPanel() {
                   <button
                     type="button"
                     className="agent-workflow-btn agent-workflow-btn-danger"
-                    onClick={() => void manageSaved("delete", saved)}
+                    onClick={() => setPendingDeleteKey(key)}
                   >
                     {t("workflow.panel.delete")}
                   </button>
                 </div>
+                {pendingDeleteKey === key && (
+                  <div
+                    className="agent-workflow-saved-actions"
+                    role="alertdialog"
+                    aria-label={t("workflow.panel.deleteConfirm", {
+                      name: saved.name,
+                    })}
+                  >
+                    <span className="agent-workflow-muted">
+                      {t("workflow.panel.deleteConfirm", { name: saved.name })}
+                    </span>
+                    <button
+                      type="button"
+                      className="agent-workflow-btn agent-workflow-btn-danger"
+                      onClick={() => void manageSaved("delete", saved)}
+                    >
+                      {t("workflow.panel.delete")}
+                    </button>
+                    <button
+                      type="button"
+                      className="agent-workflow-btn"
+                      onClick={() => setPendingDeleteKey(undefined)}
+                    >
+                      {t("workflow.cancel")}
+                    </button>
+                  </div>
+                )}
                 {scriptView?.key === key && (
                   <div className="agent-workflow-script">
                     <pre>{scriptView.script}</pre>

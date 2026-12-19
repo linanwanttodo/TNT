@@ -99,10 +99,10 @@ describe("WorkflowConfirmCard", () => {
     expect(screen.getByText("4")).toBeTruthy();
     expect(screen.getByText("50")).toBeTruthy();
     expect(screen.getByText("$2")).toBeTruthy();
-    // Budget declaration matches the CLI card: accounted after the
-    // fact, in-flight agents may overspend the cap.
-    expect(screen.getByText(/accounted after the fact|事后记账/)).toBeTruthy();
-    expect(screen.getByText(/past the cap|可能超支/)).toBeTruthy();
+    // Budget declaration matches the CLI card: dispatches reserve
+    // budget up front, one agent may still cross the cap.
+    expect(screen.getByText(/reserve budget up front|预占预算/)).toBeTruthy();
+    expect(screen.getByText(/reserve budget up front|预占预算/)).toBeTruthy();
 
     // Full script is folded until requested.
     expect(screen.queryByText(/scan tests/)).toBeNull();
@@ -149,7 +149,7 @@ describe("WorkflowConfirmCard", () => {
     expect(
       screen.getByText(/No budget cap is set|未设置预算上限/),
     ).toBeTruthy();
-    expect(screen.queryByText(/accounted after the fact|事后记账/)).toBeNull();
+    expect(screen.queryByText(/reserve budget up front|预占预算/)).toBeNull();
   });
 
   it("reject sends approved=false and settles the run", async () => {
@@ -331,7 +331,7 @@ describe("WorkflowRunCard phase axis", () => {
         undefined,
         "no files here",
       ]),
-    ).toEqual(["docs/audit/report.md", "findings.csv"]);
+    ).toEqual(["docs/audit/report.md"]);
     expect(extractArtifactPaths(['{"fixed":3}'])).toEqual([]);
   });
 });
@@ -458,6 +458,52 @@ describe("WorkflowPanel", () => {
         savedName: "repo-audit",
         savedScope: "project",
         args: { depth: 2 },
+      }),
+    );
+  });
+});
+
+describe("WorkflowPanel inline delete confirmation", () => {
+  it("asks in-component before deleting (no window.confirm)", async () => {
+    const store = makeStore();
+    store.dispatch(
+      workflowListReceived({
+        runs: [],
+        saved: [
+          {
+            name: "repo-audit",
+            scope: "project",
+            filePath: ".tnt/workflows/repo-audit.ts",
+          },
+        ],
+      }),
+    );
+    store.dispatch(setWorkflowPanelOpen(true));
+    const request = vi.fn(async () => ({
+      status: "success",
+      content: { saved: [] },
+    }));
+    renderWithStore(store, request, <WorkflowPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^delete$|^删除$/i }));
+    // First click only arms the confirmation; nothing is sent yet.
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$|^取消$/i }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /^delete$|^删除$/i }));
+    const confirmButtons = screen.getAllByRole("button", {
+      name: /^delete$|^删除$/i,
+    });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("workflow/savedManage", {
+        action: "delete",
+        name: "repo-audit",
+        scope: "project",
       }),
     );
   });

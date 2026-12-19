@@ -419,7 +419,9 @@ async function runWorkflowSummon(
         args: plan.args,
         name: plan.name,
         limits: plan.limits,
-        dispatch: hostWorkflowDispatch(resolveAgentState),
+        // Bind to the resolved roster: member names must not resolve
+        // against another team that happens to share a member name.
+        dispatch: hostWorkflowDispatch(resolveAgentState, resolved.team),
         signal: context?.signal,
       });
       return record.promise;

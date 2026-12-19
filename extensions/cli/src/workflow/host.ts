@@ -56,6 +56,13 @@ export type ResolveAgentState = (
 
 export interface WorkflowDispatchDeps {
   resolveAgentState: ResolveAgentState;
+  /**
+   * Bind dispatch to one resolved roster: member names resolve only
+   * inside this team (and it counts as the active team), so a same-named
+   * member of another roster can never be substituted. Used by the
+   * team-summon workflow path, which already resolved its team.
+   */
+  boundTeam?: TeamDefinition;
   modelServiceState: () => Promise<ModelServiceState>;
   parentSessionId: () => string | undefined;
   execute?: typeof executeSubAgent;
@@ -239,10 +246,16 @@ export function createWorkflowDispatch(
       );
     }
     const modelServiceState = await deps.modelServiceState();
-    const teams = deps.teams ? deps.teams() : loadTeams(workspaceRoot());
-    const activeTeamName = deps.activeTeamName
-      ? deps.activeTeamName()
-      : getSessionActiveTeam();
+    const teams = deps.boundTeam
+      ? [deps.boundTeam]
+      : deps.teams
+        ? deps.teams()
+        : loadTeams(workspaceRoot());
+    const activeTeamName = deps.boundTeam
+      ? deps.boundTeam.name
+      : deps.activeTeamName
+        ? deps.activeTeamName()
+        : getSessionActiveTeam();
     const resolved = resolveAgent(
       deps.resolveAgentState,
       req,
@@ -401,9 +414,11 @@ export function createWorkflowDispatch(
 /** Dispatch wired to the live services, for the tool and slash commands. */
 export function hostWorkflowDispatch(
   resolveAgentState: ResolveAgentState,
+  boundTeam?: TeamDefinition,
 ): WorkflowDispatch {
   return createWorkflowDispatch({
     resolveAgentState,
+    boundTeam,
     modelServiceState: () =>
       serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL),
     parentSessionId: () => services.chatHistory.getSessionId() || undefined,

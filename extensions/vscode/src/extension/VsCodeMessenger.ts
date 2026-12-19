@@ -472,7 +472,27 @@ export class VsCodeMessenger {
       return ide.showVirtualFile(msg.data.name, msg.data.content);
     });
     this.onWebviewOrCore("openFile", async (msg) => {
-      return ide.openFile(msg.data.path);
+      // Callers may pass a workspace-relative path (workflow artifact
+      // buttons do); Uri.parse cannot resolve those. Anchor relative
+      // paths at a workspace folder, and only when they stay inside it.
+      const requested = String(msg.data.path ?? "");
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(requested)) {
+        return ide.openFile(requested);
+      }
+      if (path.isAbsolute(requested)) {
+        return ide.openFile(vscode.Uri.file(requested).toString());
+      }
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      for (const folder of folders) {
+        const root = path.resolve(folder.uri.fsPath);
+        const candidate = path.resolve(root, requested);
+        if (candidate.startsWith(root + path.sep)) {
+          return ide.openFile(vscode.Uri.file(candidate).toString());
+        }
+      }
+      throw new Error(
+        `Refusing to open "${requested}": not inside a workspace folder.`,
+      );
     });
     this.onWebviewOrCore("runCommand", async (msg) => {
       await ide.runCommand(msg.data.command);

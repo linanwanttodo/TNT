@@ -32,6 +32,9 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
     "idle",
   );
+  // Inline overwrite confirmation (window.confirm is unavailable in
+  // the sandboxed webview).
+  const [overwritePending, setOverwritePending] = useState(false);
 
   const plan = run.plan;
   const script = plan?.script ?? plan?.scriptPreview ?? "";
@@ -70,7 +73,7 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
   };
 
   const effectiveSaveName = saveName ?? plan.meta?.name ?? run.name ?? "";
-  const saveScript = async () => {
+  const saveScript = async (overwrite = false) => {
     const name = effectiveSaveName.trim();
     if (!name || !plan.script) {
       return;
@@ -85,24 +88,18 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
           "save",
           name,
           saveScope,
-          { script: plan.script },
+          { script: plan.script, ...(overwrite ? { overwrite: true } : {}) },
         );
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
-        if (
-          !/already exists/.test(message) ||
-          !window.confirm(t("workflow.saveOverwriteConfirm", { name }))
-        ) {
-          throw e;
+        if (!overwrite && /already exists/.test(message)) {
+          setOverwritePending(true);
+          setSaveState("idle");
+          return;
         }
-        result = await requestWorkflowSavedManage(
-          ideMessenger,
-          "save",
-          name,
-          saveScope,
-          { script: plan.script, overwrite: true },
-        );
+        throw e;
       }
+      setOverwritePending(false);
       if (result.saved) {
         dispatch(savedWorkflowsReceived(result.saved));
       }
@@ -198,9 +195,10 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
         </div>
       </dl>
 
-      {/* Same declaration as the CLI confirm card: the budget is
-          accounted after the fact and can be overspent by in-flight
-          agents; showing only the amount would imply a hard cap. */}
+      {/* Same declaration as the CLI confirm card: dispatches reserve
+          budget up front, but one agent beyond the reserved estimate
+          can still cross the cap; showing only the amount would imply
+          a hard cap. */}
       <p className="agent-workflow-desc">
         {budgetParts.length > 0
           ? t("workflow.budgetOverspendNote")
@@ -241,6 +239,36 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
           >
             {saveState === "saved" ? t("workflow.saved") : t("workflow.save")}
           </button>
+          {overwritePending && (
+            <div
+              className="agent-workflow-saved-actions"
+              role="alertdialog"
+              aria-label={t("workflow.saveOverwriteConfirm", {
+                name: effectiveSaveName.trim(),
+              })}
+            >
+              <span className="agent-workflow-muted">
+                {t("workflow.saveOverwriteConfirm", {
+                  name: effectiveSaveName.trim(),
+                })}
+              </span>
+              <button
+                type="button"
+                className="agent-workflow-btn agent-workflow-btn-danger"
+                disabled={saveState === "saving"}
+                onClick={() => void saveScript(true)}
+              >
+                {t("workflow.overwrite")}
+              </button>
+              <button
+                type="button"
+                className="agent-workflow-btn"
+                onClick={() => setOverwritePending(false)}
+              >
+                {t("workflow.cancel")}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
