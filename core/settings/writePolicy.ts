@@ -27,6 +27,32 @@
 export type SettingsWriteLayerName = "user" | "project" | "local";
 export type SettingsWriteChannel = "gui" | "internal";
 
+/**
+ * The permission-mode enum a settings write may carry. Mirrors the CLI's
+ * mode table; kept here (leaf module) so GUI, host and core validate the
+ * exact same set. An unknown mode must be rejected at write time instead
+ * of persisted and then failing (or being misread) at every startup.
+ */
+export const SETTINGS_PERMISSION_MODES = [
+  "default",
+  "acceptEdits",
+  "plan",
+  "auto",
+  "bypassPermissions",
+  "dontAsk",
+] as const;
+
+export type SettingsPermissionMode = (typeof SETTINGS_PERMISSION_MODES)[number];
+
+export function isSettingsPermissionMode(
+  value: unknown,
+): value is SettingsPermissionMode {
+  return (
+    typeof value === "string" &&
+    (SETTINGS_PERMISSION_MODES as readonly string[]).includes(value)
+  );
+}
+
 const DANGEROUS_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -201,6 +227,22 @@ export function assertSettingsWriteAllowed(opts: {
   if (layer === "project" && (key === "env" || key.startsWith("env."))) {
     throw new Error(
       "env values may be secrets and must not be written to the project settings layer; use the user or local layer",
+    );
+  }
+  // defaultMode is an enum on every channel (external audit G4): the GUI
+  // used to persist arbitrary strings ("AutoBad") because only the
+  // bypassPermissions literal was checked. Whole-object `permissions`
+  // writes carry the same field and get the same check.
+  const modeValue =
+    key === "defaultMode" || key === "permissions.defaultMode"
+      ? value
+      : key === "permissions" && isRecord(value)
+        ? value.defaultMode
+        : undefined;
+  if (modeValue !== undefined && !isSettingsPermissionMode(modeValue)) {
+    throw new Error(
+      `settings key ${key} has an invalid permission mode: ${JSON.stringify(modeValue)}; ` +
+        `expected one of: ${SETTINGS_PERMISSION_MODES.join(", ")}`,
     );
   }
   if (channel === "gui") {
