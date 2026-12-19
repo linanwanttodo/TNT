@@ -38,7 +38,10 @@ import {
   startAgentTurn,
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
-import { applyPatchTool } from "../../../cli/src/tools/applyPatch";
+import {
+  applyPatchTool,
+  parseApplyPatch,
+} from "../../../cli/src/tools/applyPatch";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
 import { editTool } from "../../../cli/src/tools/edit";
 import { fetchTool } from "../../../cli/src/tools/fetch";
@@ -344,6 +347,16 @@ export function createVsCodePermissionEngine(options: {
     ),
     checkContext: {
       boundary,
+      // ApplyPatch rules and workspace bounds judge the files inside
+      // the patch text; without an extractor they were dead rules on
+      // this surface.
+      patchPaths: (patch) => {
+        try {
+          return parseApplyPatch(patch).map((file) => file.path);
+        } catch {
+          return [];
+        }
+      },
       catalog: (toolName) => {
         const tool = tools.find((t) => t.name === toolName);
         if (!tool) return undefined;

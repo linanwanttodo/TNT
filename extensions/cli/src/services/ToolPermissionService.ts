@@ -87,7 +87,33 @@ export class ToolPermissionService
       currentMode: state.currentMode,
       isHeadless: this.currentState.isHeadless,
     });
-    return this.getState();
+    return { ...this.currentState };
+  }
+
+  /**
+   * Mirror the engine's current table into service state. The engine
+   * re-resolves on its own when an "always" grant persists or the
+   * settings file changes under it; without this mirror, callers
+   * reading service state keep judging by the pre-grant table and
+   * prompt again for what was just granted.
+   */
+  refreshFromEngine(): ToolPermissionServiceState {
+    return this.syncFromEngine();
+  }
+
+  override getState(): ToolPermissionServiceState {
+    // Lazy mirror: any engine-side re-resolution (grant, external
+    // settings edit) is visible to the next reader, not just to
+    // callers that remembered to refresh.
+    if (
+      this.engine &&
+      (this.engine.state.permissions.policies !==
+        this.currentState.permissions.policies ||
+        this.engine.currentMode !== this.currentState.currentMode)
+    ) {
+      this.syncFromEngine();
+    }
+    return { ...this.currentState };
   }
 
   generateAgentFilePolicies(
@@ -181,7 +207,6 @@ export class ToolPermissionService
 
     return policies;
   }
-
 
   initializeSync(
     runtimeOverrides?: InitializeToolServiceOverrides,

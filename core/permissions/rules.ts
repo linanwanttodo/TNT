@@ -1,8 +1,10 @@
 import {
   commandSegments,
   hasRedirection,
+  hasUnsafeShapeArguments,
   isCommandRiskyAlone,
 } from "./bashCommandRule";
+import { extractPatchPaths } from "./permissionChecker";
 import { getDefaultToolPolicies } from "./defaultPolicies";
 import type { PermissionPolicy, ToolPermissionPolicy } from "./types";
 
@@ -36,6 +38,9 @@ export const TOOL_RULE_ARGUMENT_KEYS: Record<string, string> = {
   Read: "filepath",
   Delete: "filepath",
   NotebookEdit: "filepath",
+  // The paths live inside the patch text; the checker extracts and
+  // matches each one (allow: all, restrictive: any).
+  ApplyPatch: "patch",
   List: "dirpath",
   Search: "pattern",
   Fetch: "url",
@@ -170,6 +175,19 @@ const MULTI_COMMAND_PROGRAMS = new Set([
   "node",
   "ruby",
   "perl",
+  // Reading programs whose arguments can execute or write: a shape
+  // collapsing to the bare name (`Bash(sed*)`) is screened at match
+  // time, but the exact line is the honest grant to write.
+  "awk",
+  "gawk",
+  "mawk",
+  "nawk",
+  "find",
+  "fd",
+  "sed",
+  "sort",
+  "timeout",
+  "watch",
 ]);
 
 /** Tools an unscoped "always" may cover: reads and inert UI actions. */
@@ -214,6 +232,7 @@ export function generatePolicyRule(toolName: string, toolArgs: any): string {
     if (
       segments.length > 1 ||
       isCommandRiskyAlone(segments[0]) ||
+      hasUnsafeShapeArguments(segments[0]) ||
       hasRedirection(segments[0]) ||
       /^[A-Za-z_][A-Za-z0-9_]*=/.test(segments[0])
     ) {
@@ -232,6 +251,42 @@ export function generatePolicyRule(toolName: string, toolArgs: any): string {
       return `Bash(${command})`;
     }
     return `Bash(${shapeWords.join(" ")}*)`;
+  }
+
+  if (toolName === "ApplyPatch" && typeof toolArgs?.patch === "string") {
+    // Scope the grant to the files the patch names, never the patch
+    // text itself. One file is an exact path rule; several files
+    // share their common directory glob, which the checker still
+    // applies to every file a future patch names. A patch naming no
+    // readable file gets no scoped rule form, so the bare name is
+    // returned only as the documented last resort below.
+    const paths = extractPatchPaths(toolArgs.patch);
+    if (paths.length === 1) {
+      return `ApplyPatch(${paths[0]})`;
+    }
+    if (paths.length > 1) {
+      const directories = paths.map((file) =>
+        file.replace(/\\/g, "/").split("/").slice(0, -1),
+      );
+      const common: string[] = [];
+      for (let i = 0; ; i += 1) {
+        const segment = directories[0][i];
+        if (
+          segment === undefined ||
+          segment === ".." ||
+          !directories.every((dir) => dir[i] === segment)
+        ) {
+          break;
+        }
+        common.push(segment);
+      }
+      if (common.length > 0) {
+        return `ApplyPatch(${common.join("/")}/**)`;
+      }
+      return `ApplyPatch(${paths[0]})`;
+    }
+    // No readable paths: never embed the patch text in a rule.
+    return toolName;
   }
 
   if (BARE_ALWAYS_TOOLS.has(toolName)) {

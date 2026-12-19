@@ -95,6 +95,40 @@ export function outsideWorkspaceNotice(
 }
 
 /**
+ * File paths named by an ApplyPatch-style patch: the `*** Add/Update/
+ * Delete File:` sections (and `*** Move to:` destinations) of the
+ * patch grammar the tool accepts. This is the core fallback so a
+ * host that supplies no extractor (the VS Code engine did not) still
+ * gets working ApplyPatch rules instead of dead ones.
+ */
+export function extractPatchPaths(patch: string): string[] {
+  const paths: string[] = [];
+  for (const line of patch.split("\n")) {
+    const match =
+      /^\*\*\* (?:Add|Update|Delete) File:\s*(.+?)\s*$/.exec(line) ??
+      /^\*\*\* Move to:\s*(.+?)\s*$/.exec(line);
+    if (match && match[1] !== "") paths.push(match[1]);
+  }
+  return paths;
+}
+
+/** Patch paths from the host extractor, falling back to the core one. */
+function resolvePatchPaths(
+  patch: string,
+  patchPaths?: (patch: string) => string[],
+): string[] {
+  if (patchPaths) {
+    try {
+      const extracted = patchPaths(patch);
+      if (extracted.length > 0) return extracted;
+    } catch {
+      // Fall through to the core extractor.
+    }
+  }
+  return extractPatchPaths(patch);
+}
+
+/**
  * Every file a write call names. `Write` and `Edit` put one path in an argument,
  * while `ApplyPatch` carries its paths inside the patch text - so a policy check
  * that read only the argument would judge a patch that rewrites someone else's
@@ -111,11 +145,7 @@ function writtenPaths(
   }
 
   if (typeof toolArguments?.patch === "string") {
-    try {
-      return patchPaths ? patchPaths(toolArguments.patch) : [];
-    } catch {
-      return [];
-    }
+    return resolvePatchPaths(toolArguments.patch, patchPaths);
   }
 
   return [];
@@ -167,16 +197,172 @@ export function matchesToolPattern(
   return false;
 }
 
+/** Argument keys whose value is a filesystem path a rule scopes. */
+const PATH_ARGUMENT_KEYS = new Set([
+  "filepath",
+  "file_path",
+  "path",
+  "dirpath",
+]);
+
+function globMatches(pattern: string, value: string): boolean {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(
+    `^${escaped.replace(/\*/g, ".*").replace(/\?/g, ".")}$`,
+  );
+  return regex.test(value);
+}
+
+function toPosix(value: string): string {
+  return value.replace(/\\/g, "/");
+}
+
+/**
+ * Lexically normalize a path pattern: collapse `.` and `..` segments
+ * that precede any glob, so `src/../outside/**` means what it names
+ * (`outside/**`) instead of matching the raw string `src/../outside`.
+ */
+function normalizePathPattern(pattern: string): string {
+  const posix = toPosix(pattern.trim());
+  const absolute = posix.startsWith("/") || /^[A-Za-z]:\//.test(posix);
+  const stack: string[] = [];
+  for (const segment of posix.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (
+      segment === ".." &&
+      stack.length > 0 &&
+      stack[stack.length - 1] !== ".." &&
+      !/[*?]/.test(stack[stack.length - 1])
+    ) {
+      stack.pop();
+      continue;
+    }
+    stack.push(segment);
+  }
+  const joined = stack.join("/");
+  if (absolute) {
+    return posix.startsWith("/") ? `/${joined}` : joined;
+  }
+  return joined === "" ? "." : joined;
+}
+
+/** The literal leading segments of a pattern, before the first glob. */
+function staticPrefixSegments(pattern: string): string[] {
+  const segments: string[] = [];
+  for (const segment of pattern.split("/")) {
+    if (segment === "" || /[*?]/.test(segment)) break;
+    segments.push(segment);
+  }
+  return segments;
+}
+
+/**
+ * Match a path rule against the location a path argument actually
+ * names. The candidate is resolved first — `..` collapsed, symlinks
+ * (including dangling ones) followed — and the pattern is normalized
+ * the same way, so `Write(src/**)` cannot be traversed into
+ * `src/../outside` or through a symlinked directory (external audit
+ * #16). An explicitly absolute pattern (`Write(/tmp/**)`) or an
+ * explicitly escaping one (`Write(../shared/**)`) still matches the
+ * outside location it names; only the disguised forms stop matching.
+ */
+function pathRuleMatches(
+  candidate: string,
+  pattern: string,
+  boundary: WorkspaceBoundary,
+): boolean {
+  if (candidate.trim() === "" || pattern.trim() === "") return false;
+  const normalized = normalizePathPattern(pattern);
+  const candidateAbsolute = toPosix(boundary.resolvePath(candidate));
+
+  if (normalized.startsWith("/") || /^[A-Za-z]:\//.test(normalized)) {
+    // Resolve symlinks in the pattern's literal prefix too, so a rule
+    // written through a link and a candidate resolved past it agree.
+    const staticSegments = staticPrefixSegments(normalized);
+    let absolutePattern = normalized;
+    if (staticSegments.length > 0) {
+      const prefix = normalized.startsWith("/")
+        ? `/${staticSegments.join("/")}`
+        : staticSegments.join("/");
+      const rest = normalized
+        .split("/")
+        .slice(staticSegments.length + (normalized.startsWith("/") ? 1 : 0));
+      absolutePattern = [toPosix(boundary.resolvePath(prefix)), ...rest].join(
+        "/",
+      );
+    }
+    return globMatches(absolutePattern, candidateAbsolute);
+  }
+
+  if (normalized === ".." || normalized.startsWith("../")) {
+    return boundary
+      .relativePaths(candidate)
+      .some((relative) => globMatches(normalized, relative));
+  }
+
+  // A pattern whose first segment is a glob (`*.ts`, `**/*.ts`,
+  // `**/src/**`) claims no anchored directory, so it matches the
+  // resolved location wherever it is. Only a literal first segment
+  // anchors the rule inside the workspace.
+  const firstSegment = normalized.split("/")[0];
+  if (/[*?]/.test(firstSegment)) {
+    return (
+      globMatches(normalized, candidateAbsolute) ||
+      boundary
+        .relativePaths(candidate)
+        .some((relative) => globMatches(normalized, relative))
+    );
+  }
+
+  // A relative pattern whose literal prefix is a symlink out of the
+  // workspace names that outside location; judge it there.
+  const staticSegments = staticPrefixSegments(normalized);
+  if (staticSegments.length > 0) {
+    const prefixRelative = boundary.relativePaths(staticSegments.join("/"))[0];
+    if (
+      prefixRelative !== undefined &&
+      (prefixRelative === ".." || prefixRelative.startsWith("../"))
+    ) {
+      const rest = normalized.split("/").slice(staticSegments.length);
+      const absolutePattern = [
+        toPosix(boundary.resolvePath(staticSegments.join("/"))),
+        ...rest,
+      ].join("/");
+      return globMatches(absolutePattern, candidateAbsolute);
+    }
+  }
+
+  return boundary
+    .relativePaths(candidate)
+    .some(
+      (relative) =>
+        relative !== ".." &&
+        !relative.startsWith("../") &&
+        globMatches(normalized, relative),
+    );
+}
+
+export interface MatchesArgumentsContext {
+  boundary?: WorkspaceBoundary;
+  toolName?: string;
+  patchPaths?: (patch: string) => string[];
+}
+
 /**
  * Checks if tool call arguments match the specified patterns.
- * Supports glob patterns with * and ? wildcards.
+ * Supports glob patterns with * and ? wildcards. Path patterns match
+ * the resolved location (see pathRuleMatches), and an ApplyPatch
+ * pattern matches the files the patch names: every one for an allow
+ * rule, any one for a restrictive rule.
  */
 export function matchesArguments(
   args: Record<string, any>,
   patterns?: Record<string, any>,
   permission?: PermissionPolicy,
+  context: MatchesArgumentsContext = {},
 ): boolean {
   if (!patterns) return true;
+  const boundary = context.boundary ?? defaultWorkspaceBoundary;
 
   for (const [key, pattern] of Object.entries(patterns)) {
     // Path rules were written against both spellings over the years; the
@@ -188,17 +374,30 @@ export function matchesArguments(
           ? "file_path"
           : undefined;
     let argValue = args[key] ?? (alias ? args[alias] : undefined);
+    let argSourceKey =
+      args[key] !== undefined
+        ? key
+        : alias && args[alias] !== undefined
+          ? alias
+          : key;
     if (argValue === undefined && key === "pattern") {
       // Scoped "always" rules for tools without a known argument key are
       // stored under `pattern` (see generatePolicyRule); the value the
       // user approved may live under any of the usual argument names.
-      argValue =
-        args.filepath ??
-        args.file_path ??
-        args.path ??
-        args.dirpath ??
-        args.url ??
-        args.query;
+      for (const name of [
+        "filepath",
+        "file_path",
+        "path",
+        "dirpath",
+        "url",
+        "query",
+      ]) {
+        if (args[name] !== undefined) {
+          argValue = args[name];
+          argSourceKey = name;
+          break;
+        }
+      }
     }
 
     // A legacy policy that decomposed a Bash shape rule into a command
@@ -216,6 +415,46 @@ export function matchesArguments(
     }
 
     if (pattern === "*") continue; // Wildcard matches anything
+
+    // ApplyPatch rules scope the files inside the patch text, under
+    // the `patch` key now and the legacy `pattern` key before. An
+    // allow must cover every named file; a restrictive rule fires
+    // when any named file matches. A patch naming no readable file
+    // never satisfies an allow, and a restrictive rule fires rather
+    // than guess the patch is harmless. No patch argument at all is
+    // a listing probe, which no scoped rule matches.
+    const isPatchRule =
+      typeof pattern === "string" &&
+      (key === "patch" ||
+        (key === "pattern" &&
+          (context.toolName === "ApplyPatch" ||
+            typeof args.patch === "string")));
+    if (isPatchRule) {
+      if (typeof args.patch !== "string") return false;
+      const paths = resolvePatchPaths(args.patch, context.patchPaths);
+      if (paths.length === 0) {
+        if (permission === "allow") return false;
+        continue;
+      }
+      const matches =
+        permission === "allow"
+          ? paths.every((file) => pathRuleMatches(file, pattern, boundary))
+          : paths.some((file) => pathRuleMatches(file, pattern, boundary));
+      if (!matches) return false;
+      continue;
+    }
+
+    // Path rules judge the resolved location, not the raw argument:
+    // `src/../outside` is outside, whatever it starts with.
+    if (typeof pattern === "string" && PATH_ARGUMENT_KEYS.has(argSourceKey)) {
+      if (
+        typeof argValue !== "string" ||
+        !pathRuleMatches(argValue, pattern, boundary)
+      ) {
+        return false;
+      }
+      continue;
+    }
 
     // Handle glob patterns with wildcards (only for string patterns)
     if (
@@ -357,6 +596,11 @@ export function checkToolPermission(
         toolCall.arguments,
         policy.argumentMatches,
         policy.permission,
+        {
+          boundary,
+          toolName: toolCall.name,
+          patchPaths: context.patchPaths,
+        },
       )
     ) {
       basePermission = policy.permission;

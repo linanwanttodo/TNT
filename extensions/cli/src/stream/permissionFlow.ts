@@ -189,6 +189,11 @@ export async function requestUserPermissionResult(
     if (decision === "always") {
       try {
         await engine.persistAllowRule(toolCall.name, toolCall.arguments);
+        // The grant re-resolved the engine's policy table; mirror it
+        // into the service state callers read, so the next call is
+        // judged by the table that includes the new rule instead of
+        // a stale snapshot that prompts again.
+        engineServices().toolPermissions.refreshFromEngine?.();
       } catch (error) {
         logger.warn("Failed to persist permission rule", { error });
       }
@@ -324,9 +329,11 @@ export async function checkToolPermissionApproval(
   // headless) even when the hook said allow.
   const engine = permissionEngine();
   // A caller-supplied table (delegated/narrowed run) is the table that
-  // judges; the engine answers only for its own current table.
-  const callerTable =
-    !engine || permissions.policies !== engine.state.permissions.policies;
+  // judges; the engine answers for its own tables, including a stale
+  // snapshot captured before an "always" grant re-resolved it. Judging
+  // that snapshot as a caller table would resurrect the pre-grant
+  // rules and prompt again for what was just granted.
+  const callerTable = !engine || !engine.ownsPolicyTable(permissions.policies);
   const permissionCheck =
     engine && !callerTable
       ? engine.check(toolCall)
@@ -375,10 +382,14 @@ export async function checkToolPermissionApproval(
       // or an exclude by allowing the call it replaced. An "ask" verdict needs
       // no second prompt: the hook's allow is the answer to the ask.
       if (isPlainObject(decision.updatedInput)) {
-        const rewrittenCheck = checkToolPermission(
-          { ...toolCall, arguments: decision.updatedInput },
-          permissions,
-        );
+        const rewrittenCall = {
+          ...toolCall,
+          arguments: decision.updatedInput,
+        };
+        const rewrittenCheck =
+          engine && !callerTable
+            ? engine.check(rewrittenCall)
+            : checkToolPermission(rewrittenCall, permissions);
         if (rewrittenCheck.permission === "exclude") {
           return {
             approved: false,

@@ -128,6 +128,13 @@ export class PermissionEngine {
   private overlayPolicies: ToolPermissionPolicy[];
   private readonly isHeadless: boolean;
   private policies: ToolPermissionPolicy[] = [];
+  /**
+   * Every policy table this engine has issued. A caller holding an
+   * older table (captured before an "always" grant re-resolved the
+   * engine) is still holding this engine's table, not a delegated
+   * caller table, so it must be judged by the current table.
+   */
+  private readonly issuedPolicyTables = new WeakSet<ToolPermissionPolicy[]>();
   private unwatch?: () => void;
 
   constructor(private readonly options: PermissionEngineOptions = {}) {
@@ -200,7 +207,19 @@ export class PermissionEngine {
         );
       }
     }
+    this.issuedPolicyTables.add(this.policies);
     return this.policies;
+  }
+
+  /**
+   * True when `policies` is a table this engine issued, current or
+   * superseded. Callers use it to tell their own stale snapshot of
+   * the engine's table apart from a genuinely delegated table: the
+   * stale snapshot must not resurrect the pre-grant rules after an
+   * "always" answer re-resolved the engine (external audit #16).
+   */
+  ownsPolicyTable(policies: ToolPermissionPolicy[]): boolean {
+    return this.issuedPolicyTables.has(policies);
   }
 
   /**

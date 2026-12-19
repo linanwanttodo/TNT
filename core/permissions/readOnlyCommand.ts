@@ -86,6 +86,13 @@ const WRITE_OR_EXEC_FLAGS: Record<string, string[]> = {
     "--ext-diff",
     "--textconv",
     "--edit",
+    // Transport helpers git runs as commands, and config injection
+    // that can point a pager/fsmonitor/alias at arbitrary code.
+    "--upload-pack",
+    "--receive-pack",
+    "--exec",
+    "--config-env",
+    "--lost-found",
   ],
   rg: ["--pre", "--pre-glob", "--search-zip", "--hostname-bin"],
   sed: ["--in-place", "--file"],
@@ -129,14 +136,30 @@ const GIT_READ_ONLY_SUBCOMMANDS = new Set([
   "status",
 ]);
 
-/** Subcommands whose arguments decide whether they write. */
+/**
+ * Subcommands whose first argument decides whether they write. The
+ * read verb must come first: `git stash push -m list` contains the
+ * word `list` as a message, and judging by "some argument matches"
+ * called it a read (external audit #16).
+ */
 const GIT_CONDITIONAL_SUBCOMMANDS: Record<string, string[]> = {
-  config: ["--get", "--get-all", "--get-regexp", "-l", "--list"],
-  reflog: ["show"],
-  remote: ["-v", "--verbose"],
+  bisect: ["log"],
+  bundle: ["list-heads", "verify"],
+  notes: ["get-ref", "list", "show"],
+  "sparse-checkout": ["list"],
   stash: ["list", "show"],
+  submodule: ["status"],
   worktree: ["list"],
 };
+
+/** Conditional subcommands that also read when given no verb at all. */
+const GIT_BARE_READ_SUBCOMMANDS = new Set([
+  "notes",
+  "reflog",
+  "remote",
+  "replace",
+  "submodule",
+]);
 
 /**
  * `git branch` / `git tag` list only with list-shaped flags; `-D`, `-d`,
@@ -176,6 +199,12 @@ const DANGEROUS_ENV_NAME =
   /^(LD_|DYLD_|GIT_|XDG_|RIPGREP_|OPENSSL_|PATH$|HOME$|IFS$|ENV$|BASH_ENV$|ZDOTDIR$|PAGER$|MANPAGER$|LESS$|LESSOPEN$|LESSCLOSE$|EDITOR$|VISUAL$|BROWSER$|INPUTRC$|PROMPT_COMMAND$|SHELLOPTS$|BASHOPTS$|PS4$|GLOBIGNORE$|NODE_OPTIONS$|NODE_PATH$|PYTHONSTARTUP$|PYTHONPATH$|PYTHONHOME$|RUBYOPT$|RUBYLIB$|GEM_HOME$|GEM_PATH$|PERL5OPT$|PERL5LIB$|PERLLIB$|SSLKEYLOGFILE$|GNUPGHOME$|SSH_ASKPASS$)/;
 
 /** Directories a slash-qualified program may live in and still be trusted. */
+/** True for a `NAME=value` word whose name can hijack loading/paging. */
+export function isDangerousEnvAssignment(word: string): boolean {
+  const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word);
+  return assignment !== null && DANGEROUS_ENV_NAME.test(assignment[1]);
+}
+
 const TRUSTED_PROGRAM_DIRS = new Set([
   "/bin",
   "/usr/bin",
@@ -276,14 +305,42 @@ function tokenize(command: string): string[] {
 /**
  * A flag that turns a reading command into a writer/executor, matched in
  * the forms a shell accepts: `--output=file`, `-o file`, `-ofile`,
- * clusters (`-tx`), and the BSD spelling `-i.bak`.
+ * clusters (`-tx`), and the BSD spelling `-i.bak`. Long flags also
+ * match by abbreviation — GNU getopt accepts any unambiguous prefix,
+ * so `sort --out=/tmp/x` and even `sort --o=/tmp/x` write the file
+ * (external audit #16). A longer name that merely starts with a
+ * dangerous flag (`--output-indicator-new`) is a different flag and
+ * stays allowed.
  */
-function hasWriteOrExecFlag(program: string, args: readonly string[]): boolean {
+export function hasWriteOrExecFlag(
+  program: string,
+  args: readonly string[],
+): boolean {
   const longFlags = WRITE_OR_EXEC_FLAGS[program] ?? [];
   const shortFlags = WRITE_OR_EXEC_SHORT_FLAGS[program] ?? "";
   return args.some((arg) => {
-    if (longFlags.some((flag) => arg === flag || arg.startsWith(`${flag}=`))) {
+    // Single-dash long predicates (`find -exec`, `-fprint`) match as
+    // written; they have no abbreviation form.
+    if (
+      longFlags.some(
+        (flag) =>
+          !flag.startsWith("--") &&
+          (arg === flag || arg.startsWith(`${flag}=`)),
+      )
+    ) {
       return true;
+    }
+    if (arg.startsWith("--") && arg.length > 2) {
+      const name = arg.slice(2).split("=")[0];
+      if (
+        longFlags.some((flag) => {
+          if (!flag.startsWith("--")) return false;
+          const flagName = flag.slice(2);
+          return name === flagName || flagName.startsWith(name);
+        })
+      ) {
+        return true;
+      }
     }
     if (
       shortFlags &&
@@ -436,7 +493,8 @@ function isReadOnlySedScript(script: string): boolean {
  * first operand is the script (when no `-e` was given) and the rest are
  * input files. `-i`/`-f` and unknown flags reject.
  */
-function isReadOnlySed(args: readonly string[]): boolean {
+/** Exported for allow-shape screening: a `sed*` rule covers only read-only scripts. */
+export function isReadOnlySedArguments(args: readonly string[]): boolean {
   const scripts: string[] = [];
   let operandsOnly = false;
   for (let i = 0; i < args.length; i += 1) {
@@ -511,7 +569,8 @@ function isReadOnlySed(args: readonly string[]): boolean {
  * is stdin, so `uniq -- - out` and `uniq - out` both write (audit
  * round2). Flags that take a value (`-f 2`) do not eat an operand slot.
  */
-function isReadOnlyUniq(args: readonly string[]): boolean {
+/** Exported for allow-shape screening: `uniq in out` writes its second operand. */
+export function isReadOnlyUniqArguments(args: readonly string[]): boolean {
   let operands = 0;
   let operandsOnly = false;
   for (let i = 0; i < args.length; i += 1) {
@@ -574,7 +633,8 @@ function isReadOnlyUniq(args: readonly string[]): boolean {
  * (including the attached `-F/etc/hostname` spelling, audit round2)
  * and `-b/--boot` set the hostname.
  */
-function isReadOnlyHostname(args: readonly string[]): boolean {
+/** Exported for allow-shape screening: a `hostname` operand sets the hostname. */
+export function isReadOnlyHostnameArguments(args: readonly string[]): boolean {
   let operandsOnly = false;
   for (const arg of args) {
     if (!operandsOnly && arg === "--") {
@@ -614,14 +674,99 @@ function isReadOnlyHostname(args: readonly string[]): boolean {
   return true;
 }
 
-function isReadOnlyGit(subcommand: string, args: string[]): boolean {
+/**
+ * `git config` reads only when a get/list verb leads (after scope
+ * flags): `git config user.name evil` writes, and a `--get` trailing
+ * a write form does not turn it back into a read.
+ */
+function isReadOnlyGitConfig(args: readonly string[]): boolean {
+  let index = 0;
+  while (index < args.length) {
+    const arg = args[index];
+    if (["--global", "--local", "--system", "--worktree"].includes(arg)) {
+      index += 1;
+      continue;
+    }
+    if (arg === "-f" || arg === "--file" || arg === "--blob") {
+      index += 2;
+      continue;
+    }
+    if (arg.startsWith("--file=") || arg.startsWith("--blob=")) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  const verb = args[index];
+  if (
+    verb === undefined ||
+    ![
+      "--get",
+      "--get-all",
+      "--get-regexp",
+      "--get-urlmatch",
+      "-l",
+      "--list",
+    ].includes(verb)
+  ) {
+    return false;
+  }
+  // A get verb takes at most a name (and an optional value pattern for
+  // --get-regexp); more operands are a write form wearing a read verb.
+  const operands = args.slice(index + 1).filter((arg) => !arg.startsWith("-"));
+  return operands.length <= (verb === "--get-regexp" ? 2 : 1);
+}
+
+/**
+ * Whether a git subcommand invocation only reads. Exported for
+ * allow-shape screening, where a mixed read/write subcommand
+ * (`stash`, `worktree`, `branch`, ...) may be covered by a shape
+ * rule only in its read form.
+ */
+export function isReadOnlyGitArguments(
+  subcommand: string,
+  args: readonly string[],
+): boolean {
   const listOnly = GIT_LIST_ONLY_FLAGS[subcommand];
   if (listOnly) {
     return args.every((arg) => listOnly.test(arg));
   }
+  if (subcommand === "config") {
+    return isReadOnlyGitConfig(args);
+  }
   if (subcommand === "remote") {
     // Bare `git remote` / `git remote -v` list; add/remove/set-url write.
     return args.every((arg) => arg === "-v" || arg === "--verbose");
+  }
+  if (subcommand === "reflog") {
+    // Bare `git reflog` and `git reflog show` read; expire/delete write.
+    return (
+      args.length === 0 ||
+      args[0] === "show" ||
+      args.every((arg) => arg.startsWith("-"))
+    );
+  }
+  if (subcommand === "replace") {
+    // Bare `git replace` / `-l` list replacements; other forms create
+    // or delete them.
+    return (
+      args.length === 0 || args.every((arg) => arg === "-l" || arg === "--list")
+    );
+  }
+  if (subcommand === "symbolic-ref") {
+    // One operand reads the ref; two operands or -d/-m rewrite it.
+    const operands = args.filter((arg) => !arg.startsWith("-"));
+    return (
+      operands.length <= 1 &&
+      !args.some(
+        (arg) =>
+          arg === "-d" ||
+          arg === "--delete" ||
+          arg === "-m" ||
+          arg === "--message" ||
+          arg.startsWith("--message="),
+      )
+    );
   }
   if (GIT_READ_ONLY_SUBCOMMANDS.has(subcommand)) {
     return true;
@@ -630,7 +775,14 @@ function isReadOnlyGit(subcommand: string, args: string[]): boolean {
   if (!conditional) {
     return false;
   }
-  return args.some((arg) => conditional.includes(arg));
+  if (args.length === 0) {
+    return GIT_BARE_READ_SUBCOMMANDS.has(subcommand);
+  }
+  return conditional.includes(args[0]);
+}
+
+function isReadOnlyGit(subcommand: string, args: string[]): boolean {
+  return isReadOnlyGitArguments(subcommand, args);
 }
 
 /**
@@ -693,9 +845,10 @@ export function isReadOnlyCommand(command: string | undefined | null): boolean {
   }
 
   // Operand-shaped writers hiding in read-only clothing.
-  if (program === "sed" && !isReadOnlySed(args)) return false;
-  if (program === "uniq" && !isReadOnlyUniq(args)) return false;
-  if (program === "hostname" && !isReadOnlyHostname(args)) return false;
+  if (program === "sed" && !isReadOnlySedArguments(args)) return false;
+  if (program === "uniq" && !isReadOnlyUniqArguments(args)) return false;
+  if (program === "hostname" && !isReadOnlyHostnameArguments(args))
+    return false;
   if (program === "date") {
     // An operand sets the system date; a +FORMAT operand only prints.
     if (args.some((arg) => !arg.startsWith("-") && !arg.startsWith("+"))) {

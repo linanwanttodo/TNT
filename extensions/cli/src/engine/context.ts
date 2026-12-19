@@ -33,7 +33,14 @@ export interface EngineServices {
   toolPermissions: Pick<
     ToolPermissionService,
     "isHeadless" | "getState" | "getCurrentMode"
-  >;
+  > & {
+    /**
+     * Mirror the engine's current policy table into host state after
+     * an "always" grant re-resolves it. Hosts that read the engine
+     * state directly (VS Code) need no mirror and omit this.
+     */
+    refreshFromEngine?: () => void;
+  };
   systemMessage: Pick<
     SystemMessageService,
     "getSystemMessage" | "getSystemMessageSections"
