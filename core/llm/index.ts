@@ -315,6 +315,16 @@ export abstract class BaseLLM implements ILLM {
     return this._contextLength ?? DEFAULT_CONTEXT_LENGTH;
   }
 
+  /**
+   * The window actually known from config or the model catalogue, without
+   * the local fallback. Hosts that hand the model to an engine with its
+   * own unknown-window default must pass this, not `contextLength`, or an
+   * unknown model silently runs with the small fallback window.
+   */
+  get knownContextLength(): number | undefined {
+    return this._contextLength;
+  }
+
   getConfigurationStatus() {
     return LLMConfigurationStatuses.VALID;
   }
