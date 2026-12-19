@@ -107,13 +107,20 @@ async function handleInstall(
         marketplaceSource: source.marketplaceSource,
         pluginSource: source.pluginSource,
       }),
-      ...(source.dependencies.length > 0
-        ? [
-            t("plugin.dependenciesInstalled", {
-              list: source.dependencies.join(", "),
-            }),
-          ]
-        : []),
+      // Every transitive dependency with its own marketplace/source:
+      // confirming the top plugin must not silently consent to code
+      // from another catalogue.
+      ...source.dependencySources.map((dependency) =>
+        t("plugin.dependencySource", {
+          id: dependency.id,
+          marketplace: dependency.marketplace,
+          marketplaceSource: dependency.marketplaceSource,
+          pluginSource: dependency.pluginSource,
+          cross: dependency.crossMarketplace
+            ? t("plugin.dependencyCrossMarketplace")
+            : "",
+        }),
+      ),
     ].join("\n");
     if (!confirmed) {
       if (!options.confirm) {

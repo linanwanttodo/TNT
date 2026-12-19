@@ -16,14 +16,23 @@ import {
   readSettingsStringArray,
   writeSettingsValue,
 } from "../../../cli/src/config/settingsFiles";
-import { loadMcpJsonServers } from "../../../cli/src/config/mcpConfig";
+import {
+  loadMcpJsonServers,
+  removeMcpServer,
+  setMcpServerDisabled,
+  type McpServerEditResult,
+} from "../../../cli/src/config/mcpConfig";
 import { env } from "../../../cli/src/config/env";
 import {
   MCP_MARKETPLACE,
   installResolvedServer,
+  resolveRegistryServer,
   type MarketplaceServer,
+  type RegistryServerEntry,
   type ResolvedMarketplaceServer,
 } from "../../../cli/src/mcp/marketplace";
+
+export { resolveRegistryServer };
 import {
   ensureDefaultMarketplace,
   loadMarketplaceCatalogs,
@@ -222,6 +231,53 @@ export class PluginManager {
     return matches[0];
   }
 
+  /**
+   * Walk the transitive dependency closure over the loaded catalogues,
+   * rendering each dependency with its own marketplace and source.
+   * Cross-marketplace dependencies are marked; one that cannot be
+   * resolved from the catalogues is still named, never silently dropped
+   * from the trust disclosure.
+   */
+  private dependencySources(
+    marketplace: string,
+    plugin: MarketplacePluginEntry,
+  ): string[] {
+    const catalogs = this.deps.loadCatalogs();
+    const lines: string[] = [];
+    const visited = new Set<string>([`${plugin.name}@${marketplace}`]);
+    const walk = (
+      parentMarketplace: string,
+      parent: MarketplacePluginEntry,
+    ): void => {
+      for (const reference of parent.dependencies ?? []) {
+        const at = reference.lastIndexOf("@");
+        const depName = at > 0 ? reference.slice(0, at) : reference;
+        const depMarketplace =
+          at > 0 ? reference.slice(at + 1) : parentMarketplace;
+        const depId = `${depName}@${depMarketplace}`;
+        if (visited.has(depId)) continue;
+        visited.add(depId);
+        const cross =
+          depMarketplace !== marketplace ? " [cross-marketplace]" : "";
+        const entry = catalogs
+          .find((catalog) => catalog.marketplace === depMarketplace)
+          ?.plugins.find((candidate) => candidate.name === depName);
+        if (!entry) {
+          lines.push(
+            `${depId} — source unavailable (not in the registered marketplaces)${cross}`,
+          );
+          continue;
+        }
+        lines.push(
+          `${depId} from marketplace ${depMarketplace}; source: ${describePluginSource(entry)}${cross}`,
+        );
+        walk(depMarketplace, entry);
+      }
+    };
+    walk(marketplace, plugin);
+    return lines;
+  }
+
   private preview(id: string): PluginInstallPreview {
     const { marketplace, plugin } = this.resolveEntry(id);
     const fullId = `${plugin.name}@${marketplace}`;
@@ -238,6 +294,7 @@ export class PluginManager {
       source: describePluginSource(plugin),
       componentTypes: plugin.componentTypes,
       dependencies: plugin.dependencies ?? [],
+      dependencySources: this.dependencySources(marketplace, plugin),
       alreadyInstalled: installed,
     };
   }
@@ -326,45 +383,6 @@ export class PluginManager {
 
 const MCP_REGISTRY_URL = "https://registry.modelcontextprotocol.io/v0/servers";
 const MCP_SERVER_URL = "https://registry.modelcontextprotocol.io/v0/servers/";
-
-interface RegistryServerEntry {
-  name?: string;
-  title?: string;
-  description?: string;
-  version?: string;
-  packages?: Array<{
-    registry_type?: string;
-    identifier?: string;
-    version?: string;
-    transport?: string;
-  }>;
-  remotes?: Array<{ type?: string; url?: string }>;
-}
-
-/**
- * Resolve one registry entry into an installable shape. Mirrors the CLI
- * `/mcp install` handler (which does not export this), so both surfaces
- * write the same mcp.json entry for the same registry name; keep in sync
- * until the CLI exports a shared resolver.
- */
-export function resolveRegistryServer(
-  entry: RegistryServerEntry,
-): ResolvedMarketplaceServer {
-  const name = (entry.name ?? "").replace(/^npm\//, "") || "unknown";
-  const pkg = (entry.packages ?? []).find(
-    (candidate) => candidate.registry_type === "npm" && candidate.identifier,
-  );
-  const remote = (entry.remotes ?? []).find((candidate) => candidate.url);
-  return {
-    name,
-    title: entry.title ?? name,
-    description: entry.description ?? "",
-    command: pkg ? "npx" : undefined,
-    args: pkg?.identifier ? ["-y", pkg.identifier] : undefined,
-    url: pkg ? undefined : remote?.url,
-    transport: remote?.type === "sse" ? "sse" : "streamable-http",
-  };
-}
 
 export interface McpManagerDeps {
   /** Servers from the shared mcp.json files, disabled ones included. */
@@ -465,9 +483,16 @@ export class McpManager {
         ? (payload as { servers: RegistryServerEntry[] }).servers
         : [];
     const installed = new Set(this.list().map((server) => server.name));
-    return servers.map((entry) => {
-      const resolved = resolveRegistryServer(entry);
-      return {
+    return servers.flatMap((entry) => {
+      let resolved: ResolvedMarketplaceServer;
+      try {
+        resolved = resolveRegistryServer(entry);
+      } catch {
+        // An entry with an invalid name/identifier is not installable;
+        // skip it instead of failing the whole search.
+        return [];
+      }
+      return [{
         name: resolved.name,
         title: resolved.title,
         description: resolved.description,
@@ -477,7 +502,7 @@ export class McpManager {
           : resolved.url,
         envKeys: resolved.envKeys,
         installed: installed.has(resolved.name),
-      };
+      }];
     });
   }
 
@@ -487,7 +512,11 @@ export class McpManager {
     preview: McpInstallPreview;
     resolved: ResolvedMarketplaceServer;
   }> {
-    const installed = this.list().some((server) => server.name === name);
+    const existing = this.list().find((server) => server.name === name);
+    const installed = !!existing;
+    const preservedEnvKeys = existing?.envKeys?.length
+      ? existing.envKeys
+      : undefined;
     const curated = this.deps.curated.find((server) => server.name === name);
     if (curated) {
       return {
@@ -499,6 +528,7 @@ export class McpManager {
           target: `${curated.command} ${curated.args.join(" ")}`,
           envKeys: curated.envKeys,
           alreadyInstalled: installed,
+          preservedEnvKeys,
         },
         resolved: {
           name: curated.name,
@@ -540,6 +570,7 @@ export class McpManager {
           : resolved.url,
         envKeys: resolved.envKeys,
         alreadyInstalled: installed,
+        preservedEnvKeys,
       },
       resolved,
     };

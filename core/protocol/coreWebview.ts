@@ -58,6 +58,12 @@ export interface PluginInstallPreview {
   source: string;
   componentTypes?: string[];
   dependencies: string[];
+  /**
+   * Transitive dependencies with their own marketplace/source, for the
+   * trust gate: confirming the top plugin must disclose code fetched
+   * from other marketplaces too.
+   */
+  dependencySources?: string[];
   alreadyInstalled: boolean;
 }
 
@@ -111,6 +117,12 @@ export interface McpInstallPreview {
   target?: string;
   envKeys?: string[];
   alreadyInstalled: boolean;
+  /**
+   * Env keys already set on the existing entry (names only). A reinstall
+   * preserves their values; the preview says so explicitly instead of
+   * silently overwriting secrets with empty placeholders.
+   */
+  preservedEnvKeys?: string[];
 }
 
 export type McpManageRequest =

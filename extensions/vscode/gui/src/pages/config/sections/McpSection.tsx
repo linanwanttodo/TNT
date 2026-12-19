@@ -659,6 +659,16 @@ function McpManagePanel({
                   },
                 ]
               : []),
+            ...(preview.preservedEnvKeys?.length
+              ? [
+                  {
+                    label: t("mcp.fieldEnv"),
+                    value: t("mcp.preservedEnv", {
+                      keys: preview.preservedEnvKeys.join(", "),
+                    }),
+                  },
+                ]
+              : []),
           ]}
           onConfirm={() => void confirmInstall()}
           onCancel={() => setPreview(undefined)}

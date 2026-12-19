@@ -272,14 +272,21 @@ export function PluginsSection() {
                   },
                 ]
               : []),
-            ...(preview.dependencies.length
+            ...(preview.dependencySources?.length
               ? [
                   {
                     label: t("plugins.fieldDependencies"),
-                    value: preview.dependencies.join(", "),
+                    value: preview.dependencySources.join("\n"),
                   },
                 ]
-              : []),
+              : preview.dependencies.length
+                ? [
+                    {
+                      label: t("plugins.fieldDependencies"),
+                      value: preview.dependencies.join(", "),
+                    },
+                  ]
+                : []),
             ...(preview.alreadyInstalled
               ? [
                   {

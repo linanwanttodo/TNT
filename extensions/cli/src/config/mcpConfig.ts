@@ -110,14 +110,38 @@ function editMcpServer(
   if (readOnly) return { status: "read-only", path: readOnly };
 
   // Every declaring layer is edited: removing only the top copy would let
-  // the next layer's entry resurface on the following load.
-  for (const target of declaring) {
-    const parsed: unknown = JSON.parse(fs.readFileSync(target, "utf-8"));
-    const document = parsed as Record<string, unknown>;
+  // the next layer's entry resurface on the following load. All new
+  // contents are computed before any file is written, and if a write
+  // fails partway the files already written are restored from their
+  // original bytes — a half-edited stack would resurrect the server
+  // from the layer that was not reached.
+  const planned = declaring.map((target) => {
+    const original = fs.readFileSync(target, "utf-8");
+    const document = JSON.parse(original) as Record<string, unknown>;
     const servers = { ...(document.mcpServers as Record<string, unknown>) };
     edit(servers);
     document.mcpServers = servers;
-    writeFileAtomically(target, `${JSON.stringify(document, null, 2)}\n`);
+    return {
+      target,
+      original,
+      next: `${JSON.stringify(document, null, 2)}\n`,
+    };
+  });
+  const written: typeof planned = [];
+  try {
+    for (const plan of planned) {
+      writeFileAtomically(plan.target, plan.next);
+      written.push(plan);
+    }
+  } catch (error) {
+    for (const plan of written.reverse()) {
+      try {
+        writeFileAtomically(plan.target, plan.original);
+      } catch {
+        // Best effort: the original error is the one to report.
+      }
+    }
+    throw error;
   }
   return { status: "done", path: declaring[declaring.length - 1] };
 }

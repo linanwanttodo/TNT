@@ -7,8 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MCP_MARKETPLACE,
   installMarketplaceServer,
+  installResolvedServer,
   installedMarketplaceNames,
   marketplaceConfigPath,
+  resolveRegistryServer,
 } from "./marketplace.js";
 
 /**
@@ -82,5 +84,70 @@ describe("MCP marketplace", () => {
     installMarketplaceServer(MCP_MARKETPLACE.find((s) => s.name === "memory")!);
 
     expect(Object.keys(readConfig().mcpServers)).toEqual(["memory"]);
+  });
+
+  it("reinstalling preserves existing env values", () => {
+    const github = MCP_MARKETPLACE.find((s) => s.name === "github")!;
+    installMarketplaceServer(github);
+    const config = readConfig();
+    config.mcpServers.github.env.GITHUB_PERSONAL_ACCESS_TOKEN = "secret";
+    config.mcpServers.github.env.EXTRA = "keep-me";
+    fs.writeFileSync(marketplaceConfigPath(), JSON.stringify(config));
+
+    installMarketplaceServer(github);
+    expect(readConfig().mcpServers.github.env).toEqual({
+      GITHUB_PERSONAL_ACCESS_TOKEN: "secret",
+      EXTRA: "keep-me",
+    });
+
+    // A registry reinstall with no declared env keys preserves them too.
+    installResolvedServer({
+      name: "github",
+      title: "GitHub",
+      description: "",
+      command: "npx",
+      args: ["-y", "@modelcontextprotocol/server-github@1.0.0"],
+    });
+    expect(
+      readConfig().mcpServers.github.env.GITHUB_PERSONAL_ACCESS_TOKEN,
+    ).toBe("secret");
+  });
+
+  it("registry resolution pins the version and rejects flag injection", () => {
+    const resolved = resolveRegistryServer({
+      name: "io.github.acme/server",
+      packages: [
+        {
+          registry_type: "npm",
+          identifier: "@acme/server",
+          version: "1.2.3",
+        },
+      ],
+    });
+    expect(resolved.args).toEqual(["-y", "@acme/server@1.2.3"]);
+
+    expect(() =>
+      resolveRegistryServer({
+        name: "evil",
+        packages: [{ registry_type: "npm", identifier: "--registry=evil" }],
+      }),
+    ).toThrow(/invalid npm identifier/);
+    expect(() =>
+      resolveRegistryServer({
+        name: "evil",
+        packages: [
+          { registry_type: "npm", identifier: "pkg --ignore-scripts" },
+        ],
+      }),
+    ).toThrow(/invalid npm identifier/);
+    expect(() => resolveRegistryServer({ name: "-rf" })).toThrow(
+      /invalid server name/,
+    );
+    expect(() => resolveRegistryServer({ name: "../escape" })).toThrow(
+      /invalid server name/,
+    );
+    expect(() => resolveRegistryServer({ name: "has space" })).toThrow(
+      /invalid server name/,
+    );
   });
 });
