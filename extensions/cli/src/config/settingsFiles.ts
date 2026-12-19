@@ -1,8 +1,15 @@
-import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { writeFileAtomically } from "core/util/atomicWrite.js";
+import {
+  mergeSettingsLayers,
+  normalizeSettingsLayer,
+  settingsLayerDescriptors,
+} from "core/settings/merge.js";
+import {
+  readSettingsFileSafe,
+  writeSettingsFileValue,
+} from "core/settings/service.js";
 
 import { t } from "../i18n/index.js";
 import { getPluginSettingsBase } from "../plugins/pluginSettings.js";
@@ -11,30 +18,21 @@ import { globalDir } from "./globalDir.js";
 import { isProjectTrusted, projectConfigFiles } from "./trust.js";
 
 /**
- * The settings files TNT reads, lowest precedence first. Hooks and the
- * session defaults both come from here, so the list exists once: a second copy
- * is how one of them silently stops honouring a file.
+ * The settings files TNT reads, lowest precedence first. The list itself
+ * lives in core's settings layer descriptors so the CLI, the VS Code host
+ * and the GUI all discover the same six files; this module is the CLI's
+ * synchronous reader over them.
  */
 export function getSettingsFilePaths(
   cwd: string = process.cwd(),
   homeDir?: string,
 ): string[] {
   const home = homeDir ?? os.homedir();
-  const continueHome = globalDir(home);
-
-  return [
-    // User-global (lowest precedence)
-    path.join(home, ".claude", "settings.json"),
-    path.join(continueHome, "settings.json"),
-
-    // Project-level
-    path.join(cwd, ".claude", "settings.json"),
-    path.join(cwd, ".tnt", "settings.json"),
-
-    // Project-local (highest precedence)
-    path.join(cwd, ".claude", "settings.local.json"),
-    path.join(cwd, ".tnt", "settings.local.json"),
-  ];
+  return settingsLayerDescriptors({
+    homeDir: home,
+    globalDir: globalDir(home),
+    cwd,
+  }).map((layer) => layer.path);
 }
 
 let warnedUntrustedProject = false;
@@ -43,7 +41,9 @@ let warnedUntrustedProject = false;
  * The settings files that may apply right now. User-global layers always do;
  * project layers only after `--trust-project` (or TNT_TRUST_PROJECT=1) has
  * recorded the current contents. An untrusted project gets one notice per
- * process rather than a per-reader warning.
+ * process rather than a per-reader warning. Every reader in this module goes
+ * through here: a scalar read that skipped the trust gate would let an
+ * untrusted checkout inject theme/output-style/reasoning choices.
  */
 export function getEffectiveSettingsFilePaths(
   cwd: string = process.cwd(),
@@ -69,80 +69,112 @@ export function getEffectiveSettingsFilePaths(
 export function readSettingsFile(
   filePath: string,
 ): Record<string, unknown> | null {
-  try {
-    if (!fs.existsSync(filePath)) return null;
-    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf-8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
-    return parsed as Record<string, unknown>;
-  } catch {
-    // A malformed settings file must not take down the session; the next file
-    // in the list still applies.
-    return null;
-  }
+  return readSettingsFileSafe(filePath);
 }
 
-/** The project settings file the CLI writes to: committable, not local. */
+/** The project settings file: committable, not local. */
 export function getProjectSettingsPath(cwd: string = process.cwd()): string {
   return path.join(cwd, ".tnt", "settings.json");
 }
 
 /**
- * The user-global settings file. Plugin enablement lives here: it is a user
- * decision that must apply regardless of which project is trusted.
+ * The user-global settings file. Personal preferences and plugin enablement
+ * live here: user decisions that must apply regardless of which project is
+ * trusted, and never land in a committable project file by accident.
  */
 export function getUserSettingsPath(homeDir?: string): string {
   return path.join(globalDir(homeDir), "settings.json");
 }
 
-/** Writes one key into a settings file, keeping every other key in it. */
+/**
+ * Writes one key into a settings file, keeping every other key in it. The
+ * key may be a dotted path (`ui.fontSize`).
+ */
 export function writeSettingsValue(
   filePath: string,
   key: string,
   value: unknown,
 ): void {
-  const existing = readSettingsFile(filePath) ?? {};
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileAtomically(
-    filePath,
-    `${JSON.stringify({ ...existing, [key]: value }, null, 2)}\n`,
-  );
+  writeSettingsFileValue(filePath, key, value);
 }
 
 /**
- * Highest-precedence non-empty string value for a key across the settings
- * files. Returns undefined when no file defines it.
+ * The merged, alias-normalized settings across the effective layers, plus
+ * the plugin-declared defaults underneath. Scalar readers read from this
+ * one merge so `language`/`locale`, `permissions.defaultMode` and
+ * `ui.theme` resolve the same way everywhere.
+ */
+function mergedSettings(
+  cwd: string,
+  homeDir?: string,
+): Record<string, unknown> {
+  const descriptors = settingsLayerDescriptors({
+    homeDir: homeDir ?? os.homedir(),
+    globalDir: globalDir(homeDir),
+    cwd,
+  });
+  const effective = new Set(getEffectiveSettingsFilePaths(cwd, homeDir));
+  const layers = descriptors
+    .filter((layer) => effective.has(layer.path))
+    .flatMap((layer) => {
+      const raw = readSettingsFileSafe(layer.path);
+      return raw
+        ? [{ kind: layer.kind, settings: normalizeSettingsLayer(raw) }]
+        : [];
+    });
+  const merged = mergeSettingsLayers(layers) as Record<string, unknown>;
+  const pluginBase = getPluginSettingsBase();
+  if (pluginBase) {
+    // The lowest layer: defaults an installed plugin declares. Every
+    // settings file outranks them, so a plugin ships defaults rather than
+    // decisions.
+    for (const [key, value] of Object.entries(pluginBase)) {
+      if (merged[key] === undefined) merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+function valueAt(settings: Record<string, unknown>, key: string): unknown {
+  let current: unknown = settings;
+  for (const part of key.split(".")) {
+    if (!current || typeof current !== "object") return undefined;
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current;
+}
+
+/**
+ * Highest-precedence non-empty string value for a key across the effective
+ * settings files. `theme` also resolves from its unified home `ui.theme`,
+ * and `language`/`locale` are the same setting under both names.
  */
 export function readSettingsString(
   key: string,
   cwd: string = process.cwd(),
   homeDir?: string,
 ): string | undefined {
-  let value: string | undefined;
-  for (const filePath of getSettingsFilePaths(cwd, homeDir)) {
-    const settings = readSettingsFile(filePath);
-    const candidate = settings?.[key];
+  const merged = mergedSettings(cwd, homeDir);
+  const candidates =
+    key === "theme"
+      ? [valueAt(merged, "ui.theme"), merged.theme]
+      : key === "language" || key === "locale"
+        ? [merged.language, merged.locale]
+        : [valueAt(merged, key)];
+  for (const candidate of candidates) {
     if (typeof candidate === "string" && candidate.trim()) {
-      value = candidate.trim();
+      return candidate.trim();
     }
   }
-  if (value === undefined) {
-    // The lowest layer: defaults an installed plugin declares. Every settings
-    // file outranks them, so a plugin ships defaults rather than decisions.
-    const fromPlugins = getPluginSettingsBase()?.[key];
-    if (typeof fromPlugins === "string" && fromPlugins.trim()) {
-      value = fromPlugins.trim();
-    }
-  }
-  return value;
+  return undefined;
 }
 
 /**
- * The list value of a key across the settings files. A later file replaces an
- * earlier one rather than merging: a list here is a decision ("these may load"),
- * and a merge would silently add to it. Strings are trimmed and empties dropped;
- * anything that is not a list of strings is ignored rather than guessed at.
+ * The list value of a key across the effective settings files. A later file
+ * replaces an earlier one rather than merging: a list here is a decision
+ * ("these may load"), and a merge would silently add to it. Strings are
+ * trimmed and empties dropped; anything that is not a list of strings is
+ * ignored rather than guessed at.
  */
 export function readSettingsStringArray(
   key: string,
@@ -153,7 +185,7 @@ export function readSettingsStringArray(
   let value: string[] | undefined;
   const paths = options.trustedOnly
     ? getEffectiveSettingsFilePaths(cwd, homeDir)
-    : getSettingsFilePaths(cwd, homeDir);
+    : getEffectiveSettingsFilePaths(cwd, homeDir);
   for (const filePath of paths) {
     const settings = readSettingsFile(filePath);
     const candidate = settings?.[key];
@@ -168,23 +200,16 @@ export function readSettingsStringArray(
 }
 
 /**
- * The boolean value of a key across the settings files, same precedence rules
- * as the string reader. Only a JSON true or false counts: "true" the string
- * or 1 the number are ignored rather than coerced, because a switch a file
- * never really set must not read as on.
+ * The boolean value of a key across the effective settings files, same
+ * precedence rules as the string reader. Only a JSON true or false counts:
+ * "true" the string or 1 the number are ignored rather than coerced,
+ * because a switch a file never really set must not read as on.
  */
 export function readSettingsBoolean(
   key: string,
   cwd: string = process.cwd(),
   homeDir?: string,
 ): boolean | undefined {
-  let value: boolean | undefined;
-  for (const filePath of getSettingsFilePaths(cwd, homeDir)) {
-    const settings = readSettingsFile(filePath);
-    const candidate = settings?.[key];
-    if (typeof candidate === "boolean") {
-      value = candidate;
-    }
-  }
-  return value;
+  const candidate = valueAt(mergedSettings(cwd, homeDir), key);
+  return typeof candidate === "boolean" ? candidate : undefined;
 }

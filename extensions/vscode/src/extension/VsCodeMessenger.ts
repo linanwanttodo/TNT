@@ -27,6 +27,7 @@ import {
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
+import { registerSettingsHost } from "../settings/registerSettings";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
 import { handleLLMError } from "../util/errorHandling";
@@ -113,6 +114,14 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("plugins/list", () => listInstalledPlugins());
+
+    // Unified settings channel (settings/get|update|reportLocalStorage +
+    // settings/changed push), host-handled like plugins/list.
+    registerSettingsHost({
+      context,
+      onWebview: (messageType, handler) => this.onWebview(messageType, handler),
+      send: (messageType, data) => this.webviewProtocol.send(messageType, data),
+    });
 
     this.onWebview("agent/runTurn", async (msg) => {
       const configHandler = await this.configHandlerPromise;

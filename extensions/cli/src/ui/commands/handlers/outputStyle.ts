@@ -3,7 +3,7 @@ import path from "path";
 import chalk from "chalk";
 
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   readSettingsString,
   writeSettingsValue,
 } from "../../../config/settingsFiles.js";
@@ -82,7 +82,7 @@ function saveOutputStyle(
     return { output: t("outputStyle.unknown", { name }) };
   }
 
-  const filePath = getProjectSettingsPath();
+  const filePath = getUserSettingsPath();
   try {
     writeSettingsValue(filePath, "outputStyle", match.name);
   } catch (error) {

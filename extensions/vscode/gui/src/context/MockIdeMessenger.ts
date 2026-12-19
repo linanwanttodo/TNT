@@ -116,6 +116,9 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
 };
 
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
+  "settings/get": async () => ({ settings: {} }),
+  "settings/update": async () => ({ settings: {} }),
+  "settings/reportLocalStorage": async () => ({ applied: [], ignored: [] }),
   "permissions/setMode": async () => undefined,
   "agent/runTurn": async ({ history }) => ({
     turnId: "mock-turn",

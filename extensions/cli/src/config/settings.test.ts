@@ -48,36 +48,29 @@ describe("settings.json", () => {
       allow: ["Read"],
       ask: ["Write"],
       deny: ["Bash"],
+      // top-level defaultMode normalizes into permissions.defaultMode
+      defaultMode: "plan",
     });
     expect(settings.locale).toBe("zh-CN");
+    expect(settings.language).toBe("zh-CN");
     expect(settings.defaultMode).toBe("plan");
+    expect(settings.permissions?.defaultMode).toBe("plan");
   });
 
-  it("drops model fields but keeps the rest of the file", () => {
+  it("keeps model fields: settings is the unified home now", () => {
     write({
       model: "claude",
-      models: [{ name: "x" }],
+      models: [{ name: "x", provider: "anthropic" }],
       permissions: { allow: ["Read"] },
     });
 
     const settings = loadSettings();
     expect(settings.permissions).toEqual({ allow: ["Read"] });
-    expect("model" in settings).toBe(false);
-    expect("models" in settings).toBe(false);
+    expect(settings.model).toBe("claude");
+    expect(settings.models).toEqual([{ name: "x", provider: "anthropic" }]);
   });
 
-  it("drops model fields without an alarming warning", () => {
-    const warn = vi.spyOn(logger, "warn");
-    write({ model: "claude", permissions: { allow: ["Read"] } });
-
-    loadSettings();
-
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
-  });
-
-  it("keeps the permission lists when Claude-only keys ride along", () => {
-    const warn = vi.spyOn(logger, "warn");
+  it("reads permissions.defaultMode and projects it for old consumers", () => {
     write({
       permissions: {
         allow: ["Read"],
@@ -88,9 +81,42 @@ describe("settings.json", () => {
 
     const settings = loadSettings();
 
-    expect(settings.permissions).toEqual({ allow: ["Read"] });
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
+    expect(settings.permissions).toEqual({
+      allow: ["Read"],
+      defaultMode: "acceptEdits",
+      additionalDirectories: ["/tmp"],
+    });
+    expect(settings.defaultMode).toBe("acceptEdits");
+  });
+
+  it("normalizes locale to language and applies env without overriding", () => {
+    process.env.TNT_SETTINGS_TEST_ENV = "from-shell";
+    write({
+      locale: "zh",
+      env: {
+        TNT_SETTINGS_TEST_ENV: "from-settings",
+        TNT_SETTINGS_TEST_NEW: "injected",
+      },
+    });
+
+    const settings = loadSettings();
+    expect(settings.language).toBe("zh-CN");
+    expect(settings.locale).toBe("zh-CN");
+    expect(process.env.TNT_SETTINGS_TEST_ENV).toBe("from-shell");
+    expect(process.env.TNT_SETTINGS_TEST_NEW).toBe("injected");
+    delete process.env.TNT_SETTINGS_TEST_ENV;
+    delete process.env.TNT_SETTINGS_TEST_NEW;
+  });
+
+  it("degrades per field instead of dropping the whole file", () => {
+    write({
+      permissions: { allow: ["Read"], ask: "not-a-list" },
+      outputStyle: "concise",
+    });
+
+    const settings = loadSettings();
+    expect(settings.outputStyle).toBe("concise");
+    expect(settings.permissions?.allow).toEqual(["Read"]);
   });
 
   it("maps deny to exclude, most restrictive first", () => {
