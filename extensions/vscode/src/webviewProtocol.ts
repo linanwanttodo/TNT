@@ -5,7 +5,18 @@ import * as vscode from "vscode";
 
 import { IMessenger } from "../../../core/protocol/messenger";
 
+import type { TntSurface } from "./agentWindow/agentWindowState";
 import { handleLLMError } from "./util/errorHandling";
+
+/**
+ * A webview message with its sending surface stamped by the host.
+ * The stamp is set from which webview the listener was attached to,
+ * never from message contents, so a hidden surface's async message
+ * cannot be misattributed to whichever surface is currently active.
+ */
+export type SurfaceMessage<T = any> = Message<T> & {
+  senderSurface?: TntSurface;
+};
 
 export class VsCodeWebviewProtocol implements IMessenger<
   FromWebviewProtocol,
@@ -40,16 +51,34 @@ export class VsCodeWebviewProtocol implements IMessenger<
 
   _webview?: vscode.Webview;
   _webviewListener?: vscode.Disposable;
+  private _surface: TntSurface = "sidebar";
 
   get webview(): vscode.Webview | undefined {
     return this._webview;
   }
 
+  /** Surface whose webview the protocol is currently attached to. */
+  get surface(): TntSurface {
+    return this._surface;
+  }
+
   set webview(webView: vscode.Webview) {
+    this.attach(webView, this._surface);
+  }
+
+  /**
+   * Attaches the protocol to a surface's webview. Only the attached
+   * webview's listener is live, and it stamps every message with
+   * `surface` captured here, so handlers gate on the actual sender
+   * instead of a process-global "active surface" guess.
+   */
+  attach(webView: vscode.Webview, surface: TntSurface): void {
     this._webview = webView;
+    this._surface = surface;
     this._webviewListener?.dispose();
 
-    const handleMessage = async (msg: Message): Promise<void> => {
+    const handleMessage = async (rawMsg: Message): Promise<void> => {
+      const msg: SurfaceMessage = { ...rawMsg, senderSurface: surface };
       if (!("messageType" in msg) || !("messageId" in msg)) {
         throw new Error(`Invalid webview protocol msg: ${JSON.stringify(msg)}`);
       }
