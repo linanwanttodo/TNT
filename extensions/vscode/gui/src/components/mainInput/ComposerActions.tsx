@@ -17,6 +17,7 @@ import {
   type ComposerDocNode,
 } from "../../util/composerOptimize";
 import { composerButtonMode } from "../../util/composerState";
+import { plainTextNodes } from "../../util/plainTextInsert";
 import { ToolTip } from "../gui/Tooltip";
 
 type VoicePhase = "idle" | "recording" | "transcribing" | "polishing";
@@ -99,7 +100,7 @@ export function ComposerActions(props: ComposerActionsProps) {
         rawTranscriptRef.current && !rawTranscriptRef.current.endsWith(" ")
           ? " "
           : "";
-      editor.commands.insertContent(prefix + text);
+      editor.commands.insertContent(plainTextNodes(prefix + text));
       rawTranscriptRef.current += prefix + text;
     },
     [props.editor],
@@ -108,6 +109,9 @@ export function ComposerActions(props: ComposerActionsProps) {
   const transcribeSegment = useCallback(
     (wav: Blob) => {
       segmentQueueRef.current = segmentQueueRef.current.then(async () => {
+        if (!mountedRef.current) {
+          return;
+        }
         try {
           const audioBase64 = await blobToBase64(wav);
           const result = await ideMessenger.request("composer/transcribe", {
@@ -116,6 +120,9 @@ export function ComposerActions(props: ComposerActionsProps) {
           });
           if (result.status === "error") {
             setError(result.error ?? t("composer.voiceDenied"));
+            return;
+          }
+          if (!mountedRef.current) {
             return;
           }
           const { text, error: transcribeError } = result.content;
@@ -153,6 +160,9 @@ export function ComposerActions(props: ComposerActionsProps) {
         }
       }
       polished = polished.trim();
+      if (!mountedRef.current) {
+        return;
+      }
       if (polished && polished !== raw) {
         const to = from + rawTranscriptRef.current.length;
         // Range-replace only when the range still holds exactly the raw
@@ -164,7 +174,11 @@ export function ComposerActions(props: ComposerActionsProps) {
             ? editor.state.doc.textBetween(from, to)
             : undefined;
         if (current === rawTranscriptRef.current) {
-          editor.chain().focus().insertContentAt({ from, to }, polished).run();
+          editor
+            .chain()
+            .focus()
+            .insertContentAt({ from, to }, plainTextNodes(polished))
+            .run();
           rawTranscriptRef.current = polished;
         }
       }

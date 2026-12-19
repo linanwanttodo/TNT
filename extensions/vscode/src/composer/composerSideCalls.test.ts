@@ -104,6 +104,24 @@ describe("resolveTranscriptionEndpoint", () => {
     );
   });
 
+  it("uses the Groq Whisper model even when the chat model has an apiBase", () => {
+    const endpoint = resolveTranscriptionEndpoint(
+      deps({
+        selectedModelByRole: {
+          chat: {
+            providerName: "groq",
+            apiBase: "https://api.groq.com/openai/v1",
+            apiKey: "k",
+          } as never,
+        },
+      }),
+    );
+    expect(endpoint?.url).toBe(
+      "https://api.groq.com/openai/v1/audio/transcriptions",
+    );
+    expect(endpoint?.model).toBe("whisper-large-v3-turbo");
+  });
+
   it("does not invent an endpoint for Anthropic models", () => {
     const endpoint = resolveTranscriptionEndpoint(
       deps({

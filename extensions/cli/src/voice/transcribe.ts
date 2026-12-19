@@ -127,7 +127,13 @@ export async function transcribeWav(
       ? "https://api.groq.com/openai/v1"
       : undefined)
   )?.replace(/\/$/, "");
-  const apiKey = env.TNT_TRANSCRIPTION_API_KEY || deps.chatModel?.apiKey;
+  // The chat model's key may only be reused when the endpoint is the
+  // chat model's own. An explicit transcription base is a different
+  // origin: sending the chat credential there would leak it to a
+  // third-party/local endpoint the user never gave that key to.
+  const apiKey =
+    env.TNT_TRANSCRIPTION_API_KEY ||
+    (env.TNT_TRANSCRIPTION_API_BASE ? undefined : deps.chatModel?.apiKey);
   if (!apiBase) {
     return { error: VOICE_NOT_CONFIGURED };
   }

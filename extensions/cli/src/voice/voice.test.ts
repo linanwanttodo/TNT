@@ -56,6 +56,47 @@ describe("transcribeWav degradation", () => {
     );
     expect(result.text).toBe("hello");
   });
+  it("never sends the chat model key to an explicit transcription endpoint", async () => {
+    let seenHeaders: Record<string, string> | undefined;
+    const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
+      seenHeaders = init.headers as Record<string, string> | undefined;
+      return Response.json({ text: "hello" });
+    }) as unknown as typeof fetch;
+    const result = await transcribeWav(
+      {
+        env: { TNT_TRANSCRIPTION_API_BASE: "https://example.test/v1" },
+        fetchFn,
+        chatModel: { provider: "openai", apiKey: "chat-secret" },
+        localModelDownloaded: () => false,
+      },
+      wav,
+    );
+    expect(result.text).toBe("hello");
+    expect(seenHeaders?.Authorization).toBeUndefined();
+  });
+
+  it("reuses the chat key only for the chat model's own endpoint", async () => {
+    let seenHeaders: Record<string, string> | undefined;
+    const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
+      seenHeaders = init.headers as Record<string, string> | undefined;
+      return Response.json({ text: "hello" });
+    }) as unknown as typeof fetch;
+    await transcribeWav(
+      {
+        env: {},
+        fetchFn,
+        chatModel: {
+          provider: "openai",
+          apiBase: "https://api.openai.com/v1",
+          apiKey: "chat-secret",
+        },
+        localModelDownloaded: () => false,
+      },
+      wav,
+    );
+    expect(seenHeaders?.Authorization).toBe("Bearer chat-secret");
+  });
+
   it("rejects oversize recordings with a clear error", async () => {
     const result = await transcribeWav(
       { env: {}, localModelDownloaded: () => false, maxBytes: 3 },

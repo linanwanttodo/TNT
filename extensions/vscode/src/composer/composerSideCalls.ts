@@ -162,7 +162,11 @@ export function resolveTranscriptionEndpoint(
     return {
       url: `${apiBase}/audio/transcriptions`,
       apiKey: llm.apiKey,
-      model,
+      // Groq serves Whisper under its own model id; the generic
+      // "whisper-1" default would 404 there even with an explicit base.
+      model:
+        env.TNT_TRANSCRIPTION_MODEL ||
+        (provider === "groq" ? "whisper-large-v3-turbo" : "whisper-1"),
     };
   }
   if (provider === "openai" && llm.apiKey) {

@@ -22,8 +22,19 @@ function fakeEditor(initial: string) {
       setContent: (next: string | object) => {
         text = typeof next === "string" ? next : textOf(next);
       },
-      insertContent: (next: string) => {
-        text += next;
+      insertContent: (next: string | object) => {
+        // Plain-text insertion passes JSON text nodes, never an HTML
+        // string; the fake flattens nodes back to text.
+        const flatten = (nodes: any): string =>
+          (Array.isArray(nodes) ? nodes : [nodes])
+            .map(
+              (node: any) =>
+                node.text ??
+                (node.type === "paragraph" ? "\n" : "") +
+                  flatten(node.content ?? []),
+            )
+            .join("");
+        text += typeof next === "string" ? next : flatten(next);
       },
       focus: () => true,
     },
