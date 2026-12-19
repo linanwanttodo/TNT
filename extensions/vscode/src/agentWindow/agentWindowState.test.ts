@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   decideOpenAgentWindow,
   resolveDefaultWindow,
+  SerialQueue,
   SessionOwnership,
 } from "./agentWindowState";
 
@@ -46,9 +47,10 @@ describe("SessionOwnership", () => {
   it("transfers ownership on explicit user action", () => {
     const ownership = new SessionOwnership();
     ownership.acquire("s1", "sidebar");
-    expect(
-      ownership.acquire("s1", "agentWindow", { transfer: true }),
-    ).toEqual({ ok: true, transferredFrom: "sidebar" });
+    expect(ownership.acquire("s1", "agentWindow", { transfer: true })).toEqual({
+      ok: true,
+      transferredFrom: "sidebar",
+    });
     expect(ownership.ownerOf("s1")).toBe("agentWindow");
   });
 
@@ -74,5 +76,102 @@ describe("SessionOwnership", () => {
     ownership.acquire("s3", "sidebar");
     expect(ownership.releaseAll("agentWindow").sort()).toEqual(["s1", "s2"]);
     expect(ownership.ownerOf("s3")).toBe("sidebar");
+  });
+});
+
+describe("SessionOwnership write gate", () => {
+  it("refuses writes from the surface not displaying the session", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "agentWindow");
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).toThrow(
+      /Agent window/,
+    );
+    expect(() => ownership.assertCanWrite("s1", "agentWindow")).not.toThrow();
+    // A different session is fine for the sidebar.
+    expect(() => ownership.assertCanWrite("s2", "sidebar")).not.toThrow();
+    expect(ownership.currentSessionOf("sidebar")).toBe("s2");
+  });
+
+  it("refuses loading a session the other surface displays, transfers otherwise", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    expect(ownership.noteLoaded("s1", "agentWindow")).toEqual({
+      ok: false,
+      owner: "sidebar",
+    });
+    // Sidebar moves to a fresh session: transfer becomes possible.
+    ownership.clearCurrent("sidebar");
+    expect(ownership.noteLoaded("s1", "agentWindow")).toEqual({
+      ok: true,
+      transferredFrom: "sidebar",
+    });
+    expect(ownership.ownerOf("s1")).toBe("agentWindow");
+    // Now the sidebar is the one refused.
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).toThrow();
+  });
+
+  it("explicit transfer clears the previous surface's current session", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    ownership.acquire("s1", "agentWindow", { transfer: true });
+    expect(ownership.currentSessionOf("sidebar")).toBeUndefined();
+    expect(ownership.currentSessionOf("agentWindow")).toBe("s1");
+    expect(() => ownership.assertCanWrite("s1", "agentWindow")).not.toThrow();
+  });
+
+  it("guards delete/clear against the other surface's open session", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "agentWindow");
+    expect(() => ownership.assertCanDelete("s1", "sidebar")).toThrow(/delete/);
+    expect(() => ownership.assertCanDelete("s2", "sidebar")).not.toThrow();
+    expect(() => ownership.assertCanClear("sidebar")).toThrow(/clear/);
+    ownership.releaseAll("agentWindow");
+    expect(() => ownership.assertCanClear("sidebar")).not.toThrow();
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).not.toThrow();
+  });
+
+  it("forget drops ownership and current tracking after delete", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    ownership.forget("s1");
+    expect(ownership.ownerOf("s1")).toBeUndefined();
+    expect(ownership.currentSessionOf("sidebar")).toBeUndefined();
+    expect(ownership.noteLoaded("s1", "agentWindow")).toEqual({ ok: true });
+  });
+});
+
+describe("SerialQueue", () => {
+  it("runs concurrent operations one at a time in order", async () => {
+    const queue = new SerialQueue();
+    const events: string[] = [];
+    const slow = queue.run(async () => {
+      events.push("first:start");
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      events.push("first:end");
+      return 1;
+    });
+    const fast = queue.run(async () => {
+      events.push("second:start");
+      events.push("second:end");
+      return 2;
+    });
+    await expect(slow).resolves.toBe(1);
+    await expect(fast).resolves.toBe(2);
+    expect(events).toEqual([
+      "first:start",
+      "first:end",
+      "second:start",
+      "second:end",
+    ]);
+  });
+
+  it("a failed operation does not poison the queue", async () => {
+    const queue = new SerialQueue();
+    await expect(
+      queue.run(async () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    await expect(queue.run(async () => "ok")).resolves.toBe("ok");
   });
 });
