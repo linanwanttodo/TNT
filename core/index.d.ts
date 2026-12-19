@@ -1526,6 +1526,13 @@ export interface ModelDescription {
   underlyingProviderName: string;
   model: string;
   apiKey?: string;
+  /**
+   * Whether a key is configured, without the key itself. Settings-sourced
+   * models serialize with an empty apiKey (the resolved $secret/plaintext
+   * value never enters the webview); pickers key their enabled state off
+   * this instead.
+   */
+  hasApiKey?: boolean;
 
   apiBase?: string;
   apiKeyLocation?: string;

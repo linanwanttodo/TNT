@@ -20,6 +20,7 @@ import type { AgentEvent } from "../../../cli/src/protocol/events";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   BYPASS_PERMISSIONS_POLICIES,
+  DONT_ASK_MODE_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
 } from "../../../cli/src/permissions/defaultPolicies";
@@ -270,6 +271,12 @@ export function policiesForMode(
     case "bypassPermissions":
       base = [...BYPASS_PERMISSIONS_POLICIES];
       break;
+    case "dontAsk":
+      // Same table as the CLI: every would-ask tool is excluded, so the
+      // turn never prompts. Falling through to the default table here
+      // silently turned dontAsk into Manual in the editor.
+      base = [...DONT_ASK_MODE_POLICIES];
+      break;
     default:
       base = getDefaultToolPolicies();
   }
@@ -286,7 +293,13 @@ export function policiesForMode(
         ? "exclude"
         : setting === "allowedWithoutPermission"
           ? "allow"
-          : "ask",
+          : // dontAsk never prompts: an explicit per-tool "ask" setting
+            // tightens to exclude instead of reintroducing a prompt the
+            // mode promises not to show. An explicit allow still wins,
+            // like an --allow opt-in.
+            mode === "dontAsk"
+            ? "exclude"
+            : "ask",
     );
   }
   if (builtInOff) {

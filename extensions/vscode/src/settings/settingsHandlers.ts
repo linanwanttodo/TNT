@@ -75,6 +75,9 @@ export interface SettingsServiceLike {
     model: ToCoreFromWebviewProtocol["settings/addModel"][0]["model"],
     secretName?: string,
   ): void | Promise<void>;
+  removeModel?(
+    modelName: string,
+  ): { secretName?: string } | Promise<{ secretName?: string }>;
 }
 
 export type ReportLocalStoragePayload =
@@ -132,6 +135,9 @@ export interface SettingsHandlers {
   addModel(
     data: ToCoreFromWebviewProtocol["settings/addModel"][0],
   ): Promise<ToCoreFromWebviewProtocol["settings/addModel"][1]>;
+  deleteModel(
+    data: ToCoreFromWebviewProtocol["settings/deleteModel"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/deleteModel"][1]>;
 }
 
 /**
@@ -556,6 +562,32 @@ export function createSettingsHandlers(
         ...(apiKey ? { secretName: prepared.secretName } : {}),
       };
     },
+
+    async deleteModel(data) {
+      await awaitReady();
+      const modelName = data.modelName?.trim();
+      if (!modelName) throw new Error("Model name is required");
+      if (!service.removeModel) {
+        throw new Error("Deleting settings models is unavailable");
+      }
+      const removed = await service.removeModel(modelName);
+      if (removed.secretName && deps.deleteSecret) {
+        // The entry is already gone; a failed secret cleanup leaves an
+        // unreferenced value in the store, which must not fail the
+        // deletion the user asked for.
+        try {
+          await deps.deleteSecret(removed.secretName);
+        } catch {
+          log?.(
+            `could not delete the stored secret for removed model "${modelName}"`,
+          );
+        }
+      }
+      return {
+        ...(await payload(["models", "model"])),
+        modelName,
+      };
+    },
   };
 }
 
@@ -586,5 +618,60 @@ export function createSecretStoreAdapter(storage: SecretStorageLike): {
     store: (name, value) => storage.store(prefixed(name), value),
     set: (name, value) => storage.store(prefixed(name), value),
     delete: (name) => storage.delete(prefixed(name)),
+  };
+}
+
+/**
+ * The settings secret store every surface shares, with the editor's
+ * legacy encrypted storage as a read-only fallback: a key saved before
+ * the shared store existed still resolves, and the first read migrates
+ * it into the shared store so the CLI can read it too. New writes go to
+ * the shared store only — writing both would let the copies diverge.
+ * The legacy copy is left in place (deleting it is the user's call via
+ * the editor), and delete clears both so a rollback cannot resurrect a
+ * removed secret through the fallback.
+ */
+export interface SharedSecretStoreLike {
+  get(name: string): string | undefined;
+  store(name: string, value: string): void;
+  delete(name: string): void;
+}
+
+export function createSharedSecretAdapter(
+  shared: SharedSecretStoreLike,
+  legacy: {
+    get(name: string): Promise<string | undefined>;
+    delete(name: string): Promise<void>;
+  },
+): {
+  get(name: string): Promise<string | undefined>;
+  store(name: string, value: string): Promise<void>;
+  set(name: string, value: string): Promise<void>;
+  delete(name: string): Promise<void>;
+} {
+  return {
+    async get(name) {
+      const current = shared.get(name);
+      if (current !== undefined) return current;
+      const legacyValue = await legacy.get(name);
+      if (legacyValue !== undefined) {
+        try {
+          shared.store(name, legacyValue);
+        } catch {
+          // Migration is best-effort; the value still resolves this time.
+        }
+      }
+      return legacyValue;
+    },
+    async store(name, value) {
+      shared.store(name, value);
+    },
+    async set(name, value) {
+      shared.store(name, value);
+    },
+    async delete(name) {
+      shared.delete(name);
+      await legacy.delete(name);
+    },
   };
 }

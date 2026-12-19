@@ -18,10 +18,12 @@ import {
 import {
   addContextItemsAtIndex,
   engineEventReceived,
+  isAgentPermissionMode,
   newSession,
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
   setMode,
+  setPermissionMode,
 } from "../redux/slices/sessionSlice";
 import { setTTSActive } from "../redux/slices/uiSlice";
 
@@ -300,9 +302,20 @@ function ParallelListeners() {
         const lang = result.content.settings.language;
         if (typeof lang === "string")
           setLanguage(lang.startsWith("zh") ? "zh" : "en");
+        // permissions.defaultMode is the startup mode on every surface
+        // (the CLI reads it the same way). Applied once, from the first
+        // settings payload; later changes are defaults for the next
+        // window, not a remote control for this session's mode.
+        const permissions = result.content.settings.permissions as
+          { defaultMode?: unknown } | undefined;
+        const defaultMode =
+          permissions?.defaultMode ?? result.content.settings.defaultMode;
+        if (isAgentPermissionMode(defaultMode)) {
+          dispatch(setPermissionMode(defaultMode));
+        }
       }
     })();
-  }, [ideMessenger]);
+  }, [ideMessenger, dispatch]);
 
   useWebviewListener("settings/changed", async (data) => {
     setSettingsMirror(

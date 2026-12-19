@@ -246,7 +246,7 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.noModels": "No models yet. Click + to add one.",
     "models.current": "Current chat model",
     "models.settingsOnlyNote":
-      "Saved in settings.json: selectable in the CLI (a $secret key there needs a $env reference instead); the IDE model picker still comes from config.",
+      "Saved in settings.json: selectable in the IDE picker and the CLI; loading into the picker…",
     "models.roles": "Model roles",
     "models.configure": "Configure",
     "edited.file": "Edited 1 file",
@@ -695,7 +695,7 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.noModels": "还没有模型，点击 + 添加。",
     "models.current": "当前对话模型",
     "models.settingsOnlyNote":
-      "保存在 settings.json：CLI 可选用（$secret 密钥在 CLI 需改用 $env 引用）；IDE 模型选择器仍来自 config。",
+      "保存在 settings.json：IDE 选择器与 CLI 均可选用；正在载入选择器…",
     "models.roles": "模型角色",
     "models.configure": "配置",
     "edited.file": "已编辑 1 个文件",

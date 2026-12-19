@@ -738,6 +738,65 @@ export class SettingsService {
   }
 
   /**
+   * Remove a settings model from every writable layer defining it (a
+   * shadowed lower entry must not resurrect it), clearing a `model`
+   * default that pointed at it. Refuses up front when a read-only
+   * compatibility layer defines the model, since removal there is
+   * impossible and a partial removal would lie. Returns the model-level
+   * secret name when a removed entry referenced it, so the host can
+   * delete the stored value; custom $secret names are left alone (they
+   * may be shared).
+   */
+  removeModel(modelName: string): { secretName?: string } {
+    const name = cleanModelField("name", modelName);
+    const hits: {
+      descriptor: SettingsLayerDescriptor;
+      data: Record<string, unknown>;
+      models: Record<string, unknown>[];
+    }[] = [];
+    for (const descriptor of this.effectiveLayers()) {
+      const { exists, data } = this.readRawSettingsFile(descriptor.path);
+      if (!exists) continue;
+      const models = Array.isArray(data.models)
+        ? (data.models as Record<string, unknown>[])
+        : undefined;
+      const defines = models?.some(
+        (entry) => entry && typeof entry === "object" && entry.name === name,
+      );
+      if (defines && descriptor.readonly) {
+        throw new Error(
+          `model "${name}" is defined in the read-only layer ${descriptor.path}; edit that file to remove it`,
+        );
+      }
+      if (defines || data.model === name) {
+        hits.push({ descriptor, data, models: models ?? [] });
+      }
+    }
+    if (!hits.some((hit) => hit.models.some((e) => e?.name === name))) {
+      throw new Error(`model not found in settings: ${name}`);
+    }
+    const secretName = modelSecretName(name);
+    let referencedSecret = false;
+    for (const hit of hits) {
+      if (hit.descriptor.readonly) continue;
+      for (const entry of hit.models) {
+        const apiKey = entry?.apiKey as Record<string, unknown> | undefined;
+        if (entry?.name === name && apiKey?.$secret === secretName) {
+          referencedSecret = true;
+        }
+      }
+      hit.data.models = hit.models.filter((entry) => entry?.name !== name);
+      if (hit.data.model === name) delete hit.data.model;
+      this.writeRawSettingsFile(
+        hit.descriptor.path,
+        hit.data,
+        hit.descriptor.scope,
+      );
+    }
+    return referencedSecret ? { secretName } : {};
+  }
+
+  /**
    * Resolve a model's apiKey, falling back to the shared provider entry
    * (providers.<provider>.apiKey; apiBase fallback is a plain settings
    * lookup for the caller). $env resolution order (design §2.4):

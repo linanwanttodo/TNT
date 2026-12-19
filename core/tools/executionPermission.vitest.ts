@@ -20,6 +20,26 @@ describe("deniedByPermissionMode", () => {
     );
   });
 
+  it("dontAsk refuses anything that would prompt, allows read-only", () => {
+    // Mirrors the CLI table: ask becomes exclude, allow stays allow.
+    for (const name of [
+      "editExistingFile",
+      "createNewFile",
+      "runTerminalCommand",
+      "someMcpTool",
+    ]) {
+      expect(deniedByPermissionMode(tool(name, false), "dontAsk")).toContain(
+        "Don't ask mode",
+      );
+    }
+    expect(deniedByPermissionMode(tool("readFile", true), "dontAsk")).toBe(
+      undefined,
+    );
+    expect(
+      deniedByPermissionMode(tool("fetchUrlContent", true), "dontAsk"),
+    ).toBe(undefined);
+  });
+
   it("does not block edits in default, accept edits, auto, or bypass mode", () => {
     for (const mode of [
       "default",

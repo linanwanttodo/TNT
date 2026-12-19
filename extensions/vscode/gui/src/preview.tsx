@@ -26,6 +26,11 @@ const model = {
   provider: "deepseek",
   underlyingProviderName: "deepseek",
   title: "deepseek-flash",
+  // As serialized for a settings-sourced model: no key in the webview,
+  // hasApiKey carries the picker's enabled state.
+  apiKey: "",
+  hasApiKey: true,
+  sourceFile: "settings.json",
   apiBase: "https://api.deepseek.com",
   contextLength: 500000,
   configurationStatus: "valid",
@@ -236,6 +241,12 @@ mock.responseHandlers = {
       modelName: model.name,
       ...(apiKey ? { secretName } : {}),
     } as any;
+  },
+  "settings/deleteModel": async ({ modelName }: any) => {
+    previewSettings.models = (previewSettings.models ?? []).filter(
+      (m: any) => m.name !== modelName,
+    );
+    return { ...previewSettingsPayload(), modelName } as any;
   },
   "settings/openEditor": async () => undefined as any,
   "settings/reportLocalStorage": async () =>

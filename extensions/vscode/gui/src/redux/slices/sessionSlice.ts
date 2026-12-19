@@ -207,7 +207,25 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
 };
 
 export type AgentPermissionMode =
-  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
+  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions" | "dontAsk";
+
+export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = [
+  "default",
+  "acceptEdits",
+  "plan",
+  "auto",
+  "bypassPermissions",
+  "dontAsk",
+];
+
+export function isAgentPermissionMode(
+  value: unknown,
+): value is AgentPermissionMode {
+  return (
+    typeof value === "string" &&
+    (AGENT_PERMISSION_MODES as readonly string[]).includes(value)
+  );
+}
 
 type SessionState = {
   lastSessionId?: string;

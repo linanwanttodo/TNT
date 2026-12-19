@@ -613,7 +613,7 @@ function apiKeyKind(apiKey: unknown, zh: boolean): string {
   return zh ? "未设置" : "not set";
 }
 
-/** $secret entry UI: writes via host SecretStorage, never echoes values. */
+/** $secret entry UI: writes via the host into the shared secret store, never echoes values. */
 function ModelSecrets({ zh }: { zh: boolean }) {
   const ideMessenger = useContext(IdeMessengerContext);
   const mirror = useSettingsMirror();

@@ -10,6 +10,7 @@ import {
 export function rectifySelectedModelsFromGlobalContext(
   continueConfig: TntConfig,
   profileId: string,
+  settingsDefaultModel?: string,
 ): TntConfig {
   const configCopy = { ...continueConfig };
 
@@ -32,7 +33,17 @@ export function rectifySelectedModelsFromGlobalContext(
 
   for (const role of roles) {
     let newModel: ILLM | null = null;
-    const currentSelection = currentForProfile[role] ?? null;
+    // settings.model is the cross-surface default chat model (the CLI
+    // writes it on /model, the editor writes it on picker selection), so
+    // it wins over the legacy per-profile record when it still resolves.
+    const currentSelection =
+      role === "chat" &&
+      settingsDefaultModel &&
+      continueConfig.modelsByRole.chat.some(
+        (m) => m.title === settingsDefaultModel,
+      )
+        ? settingsDefaultModel
+        : (currentForProfile[role] ?? null);
 
     if (currentSelection) {
       const match = continueConfig.modelsByRole[role].find(
