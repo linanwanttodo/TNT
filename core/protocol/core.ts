@@ -78,6 +78,26 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "history/save": [Session, void];
   "history/share": [{ id: string; outputDir?: string }, void];
   "history/clear": [undefined, void];
+  "history/setFlags": [
+    { id: string; pinned?: boolean; archived?: boolean; unread?: boolean },
+    BaseSessionMetadata,
+  ];
+  "history/fork": [{ id: string }, BaseSessionMetadata];
+  "git/changes": [
+    { workspaceDirectory?: string },
+    import("../git/changes.js").GitChangesResult,
+  ];
+  "git/stage": [{ workspaceDirectory?: string; path: string }, void];
+  "git/unstage": [{ workspaceDirectory?: string; path: string }, void];
+  "git/revert": [{ workspaceDirectory?: string; path: string }, void];
+  "git/checkoutBranch": [
+    { workspaceDirectory?: string; branch: string },
+    void,
+  ];
+  "workspace/listFiles": [
+    { workspaceDirectory?: string; dir?: string },
+    { root: string | null; entries: { name: string; path: string; isDirectory: boolean }[]; error?: string },
+  ];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
   "config/addModel": [

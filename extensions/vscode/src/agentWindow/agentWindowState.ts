@@ -58,11 +58,12 @@ export type LoadClaim =
 
 /**
  * Single-writer ownership for sessions shared between the IDE sidebar and
- * the Agent window. Ownership is per extension host (both surfaces live in
- * the same host), so this in-memory registry is authoritative; it does not
- * try to lock against a second VS Code window with its own extension host,
- * where the on-disk session file remains last-writer-wins (documented
- * limitation, same as before this feature).
+ * the Agent window. Ownership here is per extension host (both surfaces
+ * live in the same host); a second VS Code window has its own host and
+ * its own registry, so VsCodeMessenger additionally requires the
+ * on-disk session lease (core/util/sessionLease) before displaying or
+ * writing a session. This registry arbitrates surfaces within the
+ * host, the lease arbitrates hosts.
  */
 export class SessionOwnership {
   private owners = new Map<string, TntSurface>();
@@ -346,9 +347,14 @@ export class SessionOwnership {
 
 /**
  * Process-wide registry + which surface the shared webview protocol is
- * currently attached to. Commands (panel lifecycle) and VsCodeMessenger
- * (write gate) must agree on both, so they live here instead of in
- * commands.ts where the messenger cannot import them without a cycle.
+ * currently attached to. Commands (panel lifecycle) and the webview
+ * provider must agree on both, so they live here instead of in
+ * commands.ts where they cannot import them without a cycle.
+ *
+ * `activeSurface` is only the protocol-attachment hint (which webview
+ * may attach, panel lifecycle). Write gates must not attribute a
+ * message by it: the webview protocol stamps each message with its
+ * actual sending surface, and VsCodeMessenger gates on that stamp.
  */
 export const sessionOwnership = new SessionOwnership();
 

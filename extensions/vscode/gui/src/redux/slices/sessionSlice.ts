@@ -237,6 +237,19 @@ type SessionState = {
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
   /** A shared-engine turn is running in the extension host. */
   engineTurnActive: boolean;
+  /**
+   * Per-session run status from real engine events, keyed by sessionId.
+   * The host runs turns per session in parallel; this is what the Agent
+   * window rail dots / running counter render. Sessions never seen this
+   * window session have no entry (unknown, shown as idle).
+   */
+  sessionRunStates: Record<
+    string,
+    {
+      status: "running" | "completed" | "failed" | "interrupted";
+      updatedAt: number;
+    }
+  >;
 };
 
 export const INITIAL_SESSION_STATE: SessionState = {
@@ -260,6 +273,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
   engineTurnActive: false,
+  sessionRunStates: {},
 };
 
 export const sessionSlice = createSlice({
@@ -757,6 +771,13 @@ export const sessionSlice = createSlice({
         state.title = NEW_SESSION_TITLE;
         state.id = uuidv4();
       }
+      // Switching to a session whose turn is still running in the host
+      // must show it as streaming (and vice versa), not inherit the
+      // previous session's flags.
+      const targetRunning =
+        state.sessionRunStates[state.id]?.status === "running";
+      state.isStreaming = targetRunning;
+      state.engineTurnActive = targetRunning;
     },
     updateSessionTitle: (state, { payload }: PayloadAction<string>) => {
       state.title = payload;
@@ -1086,11 +1107,39 @@ export const sessionSlice = createSlice({
       }
     },
     engineEventReceived: (state, action: PayloadAction<AgentEvent>) => {
+      const event = action.payload;
+      // Record the real per-session status for every session, so the
+      // Agent window can show parallel turns truthfully.
+      if (event.type === "turn.started") {
+        state.sessionRunStates[event.sessionId] = {
+          status: "running",
+          updatedAt: event.timestamp,
+        };
+      } else if (
+        event.type === "turn.completed" ||
+        event.type === "turn.failed" ||
+        event.type === "turn.interrupted"
+      ) {
+        state.sessionRunStates[event.sessionId] = {
+          status:
+            event.type === "turn.completed"
+              ? "completed"
+              : event.type === "turn.failed"
+                ? "failed"
+                : "interrupted",
+          updatedAt: event.timestamp,
+        };
+      }
+      // Only the visible session's events may project into its history;
+      // another session's turn keeps running in the host and is read
+      // back from its session file when opened.
+      if (event.sessionId !== state.id) {
+        return;
+      }
       state.history = projectEngineEvent(
         state.history as ProjectedHistoryItem[],
         action.payload,
       ) as typeof state.history;
-      const event = action.payload;
       if (
         event.type === "turn.completed" ||
         event.type === "turn.interrupted" ||

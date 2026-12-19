@@ -27,7 +27,16 @@ import {
 import { ChatDescriber } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
+import {
+  getGitChanges,
+  gitCheckoutBranch,
+  gitRevert,
+  gitStage,
+  gitUnstage,
+} from "./git/changes";
 import historyManager from "./util/history";
+import { listWorkspaceFiles } from "./workspace/listFiles";
+import { resolveAllowedWorkspaceDir } from "./workspace/workspaceDir";
 import { editConfigFile, migrateV1DevDataFiles } from "./util/paths";
 
 import {
@@ -334,6 +343,66 @@ export class Core {
 
     on("history/clear", (msg) => {
       historyManager.clearAll();
+    });
+
+    on("history/setFlags", (msg) => {
+      const { id, ...flags } = msg.data;
+      return historyManager.setFlags(id, flags);
+    });
+
+    on("history/fork", (msg) => {
+      return historyManager.fork(msg.data.id);
+    });
+
+    // Agent window Changes / Files panels: real git + fs state. The
+    // webview names a workspaceDirectory with each request, but it is
+    // only honored when it is one of the IDE's open workspace folders;
+    // anything else is refused instead of letting webview content aim
+    // git stage/revert/checkout or file listing at an arbitrary repo.
+    const resolveWorkspaceDir = async (given?: string) => {
+      const dirs = await this.ide.getWorkspaceDirs();
+      return resolveAllowedWorkspaceDir(given, dirs);
+    };
+
+    on("git/changes", async (msg) => {
+      return getGitChanges(
+        await resolveWorkspaceDir(msg.data?.workspaceDirectory),
+      );
+    });
+
+    on("git/stage", async (msg) => {
+      await gitStage(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.path,
+      );
+    });
+
+    on("git/unstage", async (msg) => {
+      await gitUnstage(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.path,
+      );
+    });
+
+    on("git/revert", async (msg) => {
+      await gitRevert(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.path,
+      );
+    });
+
+    on("git/checkoutBranch", async (msg) => {
+      await gitCheckoutBranch(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.branch,
+      );
+    });
+
+    on("workspace/listFiles", async (msg) => {
+      return listWorkspaceFiles(
+        await resolveWorkspaceDir(msg.data?.workspaceDirectory),
+        msg.data?.dir ?? "",
+      );
     });
 
     on("devdata/log", async (msg) => {

@@ -1,3 +1,7 @@
+import { randomUUID } from "crypto";
+
+import * as fs from "fs";
+
 import { ConfigHandler } from "core/config/ConfigHandler";
 import { DataLogger } from "core/data/log";
 import { EDIT_MODE_STREAM_ID } from "core/edit/constants";
@@ -8,6 +12,12 @@ import {
   ToCoreProtocol,
 } from "core/protocol";
 import historyManager from "core/util/history";
+import { getSessionFilePath } from "core/util/paths";
+import {
+  defaultSessionLeaseStore,
+  SESSION_LEASE_HEARTBEAT_MS,
+  type SessionLeaseStore,
+} from "core/util/sessionLease";
 import { ToWebviewFromCoreProtocol } from "core/protocol/coreWebview";
 import { ToIdeFromWebviewOrCoreProtocol } from "core/protocol/ide";
 import { ToIdeFromCoreProtocol } from "core/protocol/ideCore";
@@ -22,7 +32,12 @@ import * as vscode from "vscode";
 import {
   getActiveSurface,
   sessionOwnership,
+  type TntSurface,
 } from "../agentWindow/agentWindowState";
+import {
+  isStaleHistoryPrefix,
+  isStaleTurnHistory,
+} from "../agentWindow/sessionSaveGuard";
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
@@ -37,7 +52,10 @@ import { handleLLMError } from "../util/errorHandling";
 import { showTutorial } from "../util/tutorial";
 import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
-import { VsCodeWebviewProtocol } from "../webviewProtocol";
+import {
+  VsCodeWebviewProtocol,
+  type SurfaceMessage,
+} from "../webviewProtocol";
 
 import { VsCodeExtension } from "./VsCodeExtension";
 
@@ -50,6 +68,165 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  */
 export class VsCodeMessenger {
   private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+
+  /**
+   * Cross-window writer lease identity for this extension host. Two
+   * windows are two hosts sharing one sessions directory; the
+   * in-memory SessionOwnership only arbitrates surfaces within this
+   * host, so displaying/running/writing a session also requires the
+   * on-disk lease (see core/util/sessionLease). Held leases are
+   * heartbeated and reconciled against what the surfaces currently
+   * display plus running turns.
+   */
+  private readonly leaseOwnerId = `${process.pid}:${randomUUID()}`;
+  private leaseStore: SessionLeaseStore | undefined;
+  private readonly heldLeases = new Set<string>();
+  private leaseTimer: ReturnType<typeof setInterval> | undefined;
+
+  /**
+   * GUI saves that arrived while a turn was running on the session.
+   * The host's turn-end save is authoritative for history; these are
+   * applied metadata-only (title/mode/model) after it, so a slow
+   * background save from the surface switching away cannot roll the
+   * session back to its partial mid-stream copy.
+   */
+  private readonly deferredSaves = new Map<string, Session>();
+  /** Host-final history per session, to recognize late stale saves. */
+  private readonly finalizedTurns = new Map<
+    string,
+    { history: unknown; at: number }
+  >();
+
+  private leases(): SessionLeaseStore {
+    if (!this.leaseStore) {
+      this.leaseStore = defaultSessionLeaseStore();
+    }
+    return this.leaseStore;
+  }
+
+  /** The sending surface, stamped host-side; global only as fallback. */
+  private surfaceOf(msg: SurfaceMessage): TntSurface {
+    return msg.senderSurface === "agentWindow" ||
+      msg.senderSurface === "sidebar"
+      ? msg.senderSurface
+      : getActiveSurface();
+  }
+
+  private leaseConflictError(sessionId: string, pid: number): Error {
+    return new Error(
+      `Session ${sessionId} is open in another window (process ${pid}); ` +
+        `refusing to write it here to avoid two writers overwriting ` +
+        `each other. Close it there first.`,
+    );
+  }
+
+  /** Acquires (or refreshes) this host's lease, refusing if foreign. */
+  private ensureLease(sessionId: string, surface: TntSurface): void {
+    const result = this.leases().acquire(
+      sessionId,
+      this.leaseOwnerId,
+      surface,
+    );
+    if (!result.ok) {
+      throw this.leaseConflictError(sessionId, result.heldBy.pid);
+    }
+    this.heldLeases.add(sessionId);
+    this.startLeaseHeartbeat();
+  }
+
+  /** Refuses when another host holds a live lease on the session. */
+  private assertNoForeignLease(sessionId: string): void {
+    const holder = this.leases().foreignHolder(
+      sessionId,
+      this.leaseOwnerId,
+    );
+    if (holder) {
+      throw this.leaseConflictError(sessionId, holder.pid);
+    }
+  }
+
+  private startLeaseHeartbeat(): void {
+    if (this.leaseTimer) {
+      return;
+    }
+    this.leaseTimer = setInterval(() => {
+      for (const sessionId of [...this.heldLeases]) {
+        if (!this.leases().refresh(sessionId, this.leaseOwnerId)) {
+          // Lease lost (expired during a long stall and taken over):
+          // stop claiming it; the next gated operation will refuse.
+          this.heldLeases.delete(sessionId);
+        }
+      }
+      this.reconcileLeases();
+    }, SESSION_LEASE_HEARTBEAT_MS);
+    this.leaseTimer.unref?.();
+  }
+
+  /**
+   * Releases leases for sessions no surface displays and no turn is
+   * running on (surface switched, panel closed, load rolled back),
+   * and picks up leases for newly displayed sessions. Runs after
+   * gated operations and on every heartbeat, so a panel dispose that
+   * bypasses the messenger still frees its lease within one tick.
+   */
+  private reconcileLeases(): void {
+    const desired = new Set<string>();
+    for (const surface of ["sidebar", "agentWindow"] as TntSurface[]) {
+      const current = sessionOwnership.currentSessionOf(surface);
+      if (current) {
+        desired.add(current);
+      }
+    }
+    for (const sessionId of this.engineTurns.keys()) {
+      desired.add(sessionId);
+    }
+    for (const sessionId of [...this.heldLeases]) {
+      if (!desired.has(sessionId)) {
+        this.leases().release(sessionId, this.leaseOwnerId);
+        this.heldLeases.delete(sessionId);
+      }
+    }
+    for (const sessionId of desired) {
+      if (!this.heldLeases.has(sessionId)) {
+        const result = this.leases().acquire(
+          sessionId,
+          this.leaseOwnerId,
+          sessionOwnership.currentSessionOf("agentWindow") === sessionId
+            ? "agentWindow"
+            : "sidebar",
+        );
+        if (result.ok) {
+          this.heldLeases.add(sessionId);
+          this.startLeaseHeartbeat();
+        }
+      }
+    }
+    if (this.heldLeases.size === 0 && this.leaseTimer) {
+      clearInterval(this.leaseTimer);
+      this.leaseTimer = undefined;
+    }
+  }
+
+  /**
+   * Applies a deferred/stale GUI save's metadata onto the current
+   * on-disk session without touching its history.
+   */
+  private applySaveMetadata(sessionId: string, incoming: Session): void {
+    if (!fs.existsSync(getSessionFilePath(sessionId))) {
+      return; // Deleted meanwhile; do not resurrect it.
+    }
+    const current = historyManager.load(sessionId);
+    if (incoming.title) {
+      current.title = incoming.title;
+    }
+    if (incoming.mode !== undefined) {
+      current.mode = incoming.mode;
+    }
+    if (incoming.chatModelTitle !== undefined) {
+      current.chatModelTitle = incoming.chatModelTitle;
+    }
+    historyManager.save(current);
+  }
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -124,8 +301,9 @@ export class VsCodeMessenger {
       // holds a stale copy of. A turn runs on the displayed session,
       // so record it as current (this is what protects a fresh
       // session that was never history/load-ed).
-      const surface = getActiveSurface();
+      const surface = this.surfaceOf(msg as SurfaceMessage);
       sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
+      this.ensureLease(msg.data.sessionId, surface);
       sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();
@@ -159,6 +337,17 @@ export class VsCodeMessenger {
           history: [],
         };
       }
+      // A turn started from a stale copy (another writer advanced the
+      // session after this GUI copy was taken) would overwrite their
+      // messages at turn end. Refuse and make the user reload instead
+      // of silently discarding the newer history.
+      if (isStaleTurnHistory(msg.data.history, session.history)) {
+        throw new Error(
+          `Session ${msg.data.sessionId} changed on disk after this ` +
+            `copy was loaded; reopen it to load the latest version ` +
+            `before sending another message.`,
+        );
+      }
       session.history = msg.data.history;
       session.chatModelTitle = model.title;
       session.mode = msg.data.agentMode as Session["mode"];
@@ -184,9 +373,32 @@ export class VsCodeMessenger {
       } finally {
         session.history = turn.chatHistory.getHistory();
         historyManager.save(session);
+        // This save is authoritative. Remember its history so a GUI
+        // background save captured before the turn ended (title
+        // generation can outlast the turn) is recognized as stale
+        // when it finally lands, and apply any save deferred during
+        // the turn as metadata only.
+        this.finalizedTurns.set(session.sessionId, {
+          history: session.history,
+          at: Date.now(),
+        });
+        if (this.finalizedTurns.size > 50) {
+          const oldest = [...this.finalizedTurns.entries()].sort(
+            (a, b) => a[1].at - b[1].at,
+          )[0];
+          if (oldest) {
+            this.finalizedTurns.delete(oldest[0]);
+          }
+        }
+        const deferred = this.deferredSaves.get(session.sessionId);
+        if (deferred) {
+          this.deferredSaves.delete(session.sessionId);
+          this.applySaveMetadata(session.sessionId, deferred);
+        }
         if (this.engineTurns.get(session.sessionId) === turn) {
           this.engineTurns.delete(session.sessionId);
         }
+        this.reconcileLeases();
       }
 
       return {
@@ -220,6 +432,44 @@ export class VsCodeMessenger {
     });
     this.onWebview("toggleFullScreen", (msg) => {
       vscode.commands.executeCommand("tnt.openInNewWindow");
+    });
+
+    this.onWebview("vscode/openEditorWindow", async () => {
+      await vscode.commands.executeCommand("tnt.openEditorWindow");
+    });
+
+    this.onWebview("vscode/openTerminal", () => {
+      const terminal =
+        vscode.window.activeTerminal ??
+        vscode.window.createTerminal({ name: "TNT" });
+      terminal.show();
+    });
+
+    this.onWebview("vscode/openGitDiff", async (msg) => {
+      const { root, path: relPath, staged, untracked } = msg.data;
+      const fileUri = vscode.Uri.file(`${root}/${relPath}`);
+      if (untracked) {
+        await vscode.window.showTextDocument(fileUri, { preview: true });
+        return;
+      }
+      // The built-in git extension serves the `git:` scheme; ref "" is the
+      // index, "HEAD" is the last commit. Staged view: HEAD vs index;
+      // unstaged view: index vs working tree.
+      const gitUri = (ref: string) =>
+        vscode.Uri.from({
+          scheme: "git",
+          path: fileUri.path,
+          query: JSON.stringify({ path: fileUri.fsPath, ref }),
+        });
+      const left = staged ? gitUri("HEAD") : gitUri("");
+      const right = staged ? gitUri("") : fileUri;
+      await vscode.commands.executeCommand(
+        "vscode.diff",
+        left,
+        right,
+        `${relPath} (${staged ? "staged" : "working tree"})`,
+        { preview: true },
+      );
     });
 
     this.onWebview("acceptDiff", async ({ data: { filepath, streamId } }) => {
@@ -376,9 +626,13 @@ export class VsCodeMessenger {
         // other surface is displaying the session; saves, compacts,
         // deletes and clears are refused for a session the other
         // surface currently has open (or this surface only holds a
-        // stale copy of). Without this the ownership registry was
-        // advisory only.
-        const surface = getActiveSurface();
+        // stale copy of). The surface is the message's actual sender,
+        // stamped host-side by the webview protocol, not a global
+        // "active surface" that a hidden surface's async message
+        // could be misattributed to. On top of the in-host registry,
+        // the on-disk lease refuses sessions another window's host is
+        // displaying or writing.
+        const surface = this.surfaceOf(msg as SurfaceMessage);
         let rollbackLoad: (() => void) | undefined;
         if (messageType === "history/load") {
           const data = msg.data as { id?: string; purpose?: string };
@@ -387,8 +641,10 @@ export class VsCodeMessenger {
           // session from the history list used to hijack it. Reads
           // are always safe; the following save is gated instead.
           if (data?.id && data.purpose !== "fetch") {
+            this.ensureLease(data.id, surface);
             const claim = sessionOwnership.beginLoad(data.id, surface);
             if (!claim.ok) {
+              this.reconcileLeases();
               throw new Error(
                 `Session ${data.id} is already open in ` +
                   `${claim.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
@@ -398,9 +654,37 @@ export class VsCodeMessenger {
             rollbackLoad = claim.rollback;
           }
         } else if (messageType === "history/save") {
-          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
+          const incoming = msg.data as Session;
+          const sessionId = incoming?.sessionId;
           if (sessionId) {
             sessionOwnership.assertCanWrite(sessionId, surface);
+            this.assertNoForeignLease(sessionId);
+            if (this.engineTurns.has(sessionId)) {
+              // A turn is running and the host will save the
+              // authoritative history at its end. This GUI copy was
+              // captured before that (switching away mid-stream,
+              // title generation in between); forwarding it now or
+              // letting it land after would roll the session back.
+              // Defer it to a metadata-only apply after the turn.
+              this.deferredSaves.set(sessionId, incoming);
+              return undefined;
+            }
+            const finalized = this.finalizedTurns.get(sessionId);
+            if (
+              finalized &&
+              sessionOwnership.currentSessionOf(surface) !== sessionId &&
+              isStaleHistoryPrefix(incoming.history, finalized.history)
+            ) {
+              // The same stale background save, landing after the
+              // turn ended. Only its metadata (generated title etc.)
+              // is still wanted; its history is not.
+              this.applySaveMetadata(sessionId, incoming);
+              return undefined;
+            }
+            // Hold the lease across the save itself (released by
+            // reconcile when no surface displays the session, e.g. a
+            // rename-save of another session).
+            this.ensureLease(sessionId, surface);
           }
         } else if (messageType === "conversation/compact") {
           // Compact rewrites the session file in core; it must pass
@@ -408,15 +692,24 @@ export class VsCodeMessenger {
           const sessionId = (msg.data as { sessionId?: string })?.sessionId;
           if (sessionId) {
             sessionOwnership.assertCanWrite(sessionId, surface);
+            this.ensureLease(sessionId, surface);
             sessionOwnership.noteDisplayed(sessionId, surface);
           }
         } else if (messageType === "history/delete") {
           const sessionId = (msg.data as { id?: string })?.id;
           if (sessionId) {
             sessionOwnership.assertCanDelete(sessionId, surface);
+            this.assertNoForeignLease(sessionId);
           }
         } else if (messageType === "history/clear") {
           sessionOwnership.assertCanClear(surface);
+          const foreign = this.leases().listLive(this.leaseOwnerId);
+          if (foreign.length > 0) {
+            throw this.leaseConflictError(
+              foreign[0].sessionId,
+              foreign[0].pid,
+            );
+          }
         }
         let result;
         try {
@@ -429,6 +722,7 @@ export class VsCodeMessenger {
           // A failed display load must not leave a ghost current
           // session behind.
           rollbackLoad?.();
+          this.reconcileLeases();
           throw error;
         }
         if (messageType === "history/load" && result == null) {
@@ -438,8 +732,21 @@ export class VsCodeMessenger {
           const sessionId = (msg.data as { id?: string })?.id;
           if (sessionId) {
             sessionOwnership.forget(sessionId);
+            this.deferredSaves.delete(sessionId);
+            this.finalizedTurns.delete(sessionId);
+            this.leases().release(sessionId, this.leaseOwnerId);
+            this.heldLeases.delete(sessionId);
           }
         }
+        if (messageType === "history/clear") {
+          for (const sessionId of [...this.heldLeases]) {
+            this.leases().release(sessionId, this.leaseOwnerId);
+          }
+          this.heldLeases.clear();
+          this.deferredSaves.clear();
+          this.finalizedTurns.clear();
+        }
+        this.reconcileLeases();
         return result;
       });
     });

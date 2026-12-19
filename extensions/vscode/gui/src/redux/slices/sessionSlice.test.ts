@@ -77,6 +77,7 @@ describe("sessionSlice streamUpdate", () => {
     isSessionMetadataLoading: false,
     compactionLoading: {},
     engineTurnActive: false,
+    sessionRunStates: {},
   });
 
   describe("Basic Chat Message", () => {
@@ -478,5 +479,71 @@ describe("context token breakdown", () => {
       sessionSlice.actions.newSession(undefined),
     );
     expect(cleared.tokenBreakdown).toBeUndefined();
+  });
+});
+
+describe("sessionSlice parallel engine events", () => {
+  const baseState = () =>
+    sessionSlice.reducer(undefined, { type: "@@init" } as never);
+
+  it("records other sessions' run status without projecting into history", () => {
+    let state = baseState();
+    const historyBefore = state.history;
+    state = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.engineEventReceived({
+        type: "turn.started",
+        sessionId: "other-session",
+        turnId: "t1",
+        seq: 1,
+        timestamp: 1000,
+        model: "m",
+        historyLength: 0,
+      } as never),
+    );
+    expect(state.sessionRunStates["other-session"].status).toBe("running");
+    expect(state.history).toBe(historyBefore);
+    expect(state.isStreaming).toBe(false);
+
+    state = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.engineEventReceived({
+        type: "turn.failed",
+        sessionId: "other-session",
+        turnId: "t1",
+        seq: 2,
+        timestamp: 2000,
+        message: "boom",
+      } as never),
+    );
+    expect(state.sessionRunStates["other-session"].status).toBe("failed");
+    expect(state.history).toBe(historyBefore);
+  });
+
+  it("switching to a running session shows it as streaming", () => {
+    let state = baseState();
+    state = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.engineEventReceived({
+        type: "turn.started",
+        sessionId: "busy-session",
+        turnId: "t1",
+        seq: 1,
+        timestamp: 1000,
+        model: "m",
+        historyLength: 0,
+      } as never),
+    );
+    state = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.newSession({
+        sessionId: "busy-session",
+        title: "Busy",
+        workspaceDirectory: "",
+        history: [],
+      } as never),
+    );
+    expect(state.isStreaming).toBe(true);
+    expect(state.engineTurnActive).toBe(true);
   });
 });

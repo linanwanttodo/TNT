@@ -93,6 +93,83 @@ store.dispatch(
 
 // Make the preview interactive: model add/delete/select and shared settings
 // update the in-memory store instead of being dropped by the mock messenger.
+
+// ── Agent-window preview data (mock, in-memory only) ────────────────────
+// Stateful so pin/archive/fork/delete/stage/revert visibly work in the
+// browser preview. This is preview scaffolding, not product data.
+const previewSessions: any[] = [
+  {
+    sessionId: "preview-session",
+    title: "帮我看一下这个项目，全面分析",
+    dateCreated: new Date().toISOString(),
+    workspaceDirectory: "/home/user/project",
+    pinned: true,
+  },
+  {
+    sessionId: "preview-1",
+    title: "Refactor auth middleware",
+    dateCreated: new Date(Date.now() - 3600000).toISOString(),
+    workspaceDirectory: "/home/user/project",
+  },
+  {
+    sessionId: "preview-2",
+    title: "Fix flaky workflow test",
+    dateCreated: new Date(Date.now() - 86400000).toISOString(),
+    workspaceDirectory: "/home/user/project",
+    unread: true,
+  },
+  {
+    sessionId: "preview-3",
+    title: "Old experiment",
+    dateCreated: new Date(Date.now() - 9 * 86400000).toISOString(),
+    workspaceDirectory: "/home/user/other-repo",
+    archived: true,
+  },
+  {
+    sessionId: "preview-4",
+    title: "Docs sweep",
+    dateCreated: new Date(Date.now() - 2 * 86400000).toISOString(),
+    workspaceDirectory: "/home/user/other-repo",
+  },
+];
+const previewGit: any = {
+  root: "/home/user/project",
+  branch: "lotus/agent-window-v2",
+  branches: ["lotus/agent-window-v2", "main"],
+  files: [
+    {
+      path: "extensions/vscode/gui/src/pages/gui/Chat.tsx",
+      indexStatus: " ",
+      worktreeStatus: "M",
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 6,
+      unstagedDeletions: 3,
+      binary: false,
+    },
+    {
+      path: "extensions/vscode/gui/src/styles/agent-pane.css",
+      indexStatus: "M",
+      worktreeStatus: " ",
+      stagedAdditions: 2,
+      stagedDeletions: 1,
+      unstagedAdditions: 0,
+      unstagedDeletions: 0,
+      binary: false,
+    },
+    {
+      path: "notes/todo.md",
+      indexStatus: "?",
+      worktreeStatus: "?",
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 12,
+      unstagedDeletions: 0,
+      binary: false,
+    },
+  ],
+};
+
 mock.responseHandlers = {
   ...mock.responseHandlers,
   "config/getSerializedProfileInfo": async () =>
@@ -210,26 +287,95 @@ mock.responseHandlers = {
   "config/refreshProfiles": async () => undefined as any,
   "plugins/list": async () => ({ plugins: [] }) as any,
   "history/list": async () =>
-    [
-      {
-        sessionId: "preview-1",
-        title: "Refactor auth middleware",
-        dateCreated: new Date().toISOString(),
-        workspaceDirectory: "/home/user/project",
-      },
-      {
-        sessionId: "preview-2",
-        title: "Fix flaky workflow test",
-        dateCreated: new Date(Date.now() - 86400000).toISOString(),
-        workspaceDirectory: "/home/user/project",
-      },
-      {
-        sessionId: "preview-3",
-        title: "New Agent",
-        dateCreated: new Date(Date.now() - 2 * 86400000).toISOString(),
-        workspaceDirectory: "/home/user/project",
-      },
-    ] as any,
+    previewSessions.map((s) => ({ ...s })) as any,
+  "history/setFlags": async ({ id, ...flags }: any) => {
+    const found = previewSessions.find((s) => s.sessionId === id);
+    if (found) {
+      Object.assign(found, flags);
+    }
+    return { ...found } as any;
+  },
+  "history/fork": async ({ id }: any) => {
+    const source = previewSessions.find((s) => s.sessionId === id);
+    const forked = {
+      ...source,
+      sessionId: `preview-fork-${Date.now()}`,
+      title: `${source?.title ?? "Session"} (fork)`,
+      dateCreated: new Date().toISOString(),
+      pinned: false,
+      archived: false,
+    };
+    previewSessions.unshift(forked);
+    return { ...forked } as any;
+  },
+  "history/delete": async ({ id }: any) => {
+    const index = previewSessions.findIndex((s) => s.sessionId === id);
+    if (index >= 0) {
+      previewSessions.splice(index, 1);
+    }
+    return undefined as any;
+  },
+  "history/load": async ({ id }: any) => {
+    const found = previewSessions.find((s) => s.sessionId === id);
+    return {
+      sessionId: id,
+      title: found?.title ?? "New Agent",
+      workspaceDirectory: found?.workspaceDirectory ?? "/home/user/project",
+      history: [],
+    } as any;
+  },
+  "history/save": async () => undefined as any,
+  "git/changes": async () =>
+    JSON.parse(JSON.stringify(previewGit)) as any,
+  "git/stage": async ({ path }: any) => {
+    const file = previewGit.files.find((f: any) => f.path === path);
+    if (file) {
+      file.indexStatus = file.indexStatus === "?" ? "A" : "M";
+      file.worktreeStatus = " ";
+      file.stagedAdditions += file.unstagedAdditions;
+      file.stagedDeletions += file.unstagedDeletions;
+      file.unstagedAdditions = 0;
+      file.unstagedDeletions = 0;
+    }
+    return undefined as any;
+  },
+  "git/unstage": async ({ path }: any) => {
+    const file = previewGit.files.find((f: any) => f.path === path);
+    if (file) {
+      file.indexStatus = " ";
+      file.worktreeStatus = "M";
+      file.unstagedAdditions += file.stagedAdditions;
+      file.unstagedDeletions += file.stagedDeletions;
+      file.stagedAdditions = 0;
+      file.stagedDeletions = 0;
+    }
+    return undefined as any;
+  },
+  "git/revert": async ({ path }: any) => {
+    previewGit.files = previewGit.files.filter((f: any) => f.path !== path);
+    return undefined as any;
+  },
+  "git/checkoutBranch": async ({ branch }: any) => {
+    previewGit.branch = branch;
+    return undefined as any;
+  },
+  "workspace/listFiles": async ({ dir }: any) =>
+    ({
+      root: "/home/user/project",
+      entries: dir
+        ? [
+            { name: "index.ts", path: `${dir}/index.ts`, isDirectory: false },
+            { name: "README.md", path: `${dir}/README.md`, isDirectory: false },
+          ]
+        : [
+            { name: "extensions", path: "extensions", isDirectory: true },
+            { name: "core", path: "core", isDirectory: true },
+            { name: "package.json", path: "package.json", isDirectory: false },
+          ],
+    }) as any,
+  "vscode/openGitDiff": async () => undefined as any,
+  "vscode/openEditorWindow": async () => undefined as any,
+  "vscode/openTerminal": async () => undefined as any,
   "docs/getIndexedPages": async () => [] as any,
   "stats/getTokensPerDay": async () =>
     [
@@ -341,6 +487,30 @@ if (screen !== "empty") {
         } as any,
       ],
       mode: "agent",
+    } as any),
+  );
+}
+if (params.get("surface") === "agent") {
+  // Mock run states so status dots / running counter are visible.
+  store.dispatch(
+    sessionSlice.actions.engineEventReceived({
+      type: "turn.started",
+      sessionId: "preview-2",
+      turnId: "preview-turn",
+      seq: 1,
+      timestamp: Date.now(),
+      model: "deepseek-flash",
+      historyLength: 0,
+    } as any),
+  );
+  store.dispatch(
+    sessionSlice.actions.engineEventReceived({
+      type: "turn.failed",
+      sessionId: "preview-4",
+      turnId: "preview-turn-2",
+      seq: 1,
+      timestamp: Date.now(),
+      message: "preview failure",
     } as any),
   );
 }
