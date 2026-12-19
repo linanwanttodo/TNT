@@ -69,6 +69,17 @@ export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] = [
     ],
   },
   { name: "loop", descriptionKey: "cmd.loop" },
+  {
+    name: "meeting",
+    descriptionKey: "cmd.meeting",
+    subcommands: [
+      { name: "status", description: t("meeting.sub.status") },
+      { name: "say", description: t("meeting.sub.say") },
+      { name: "review", description: t("meeting.sub.review") },
+      { name: "summary", description: t("meeting.sub.summary") },
+      { name: "stop", description: t("meeting.sub.stop") },
+    ],
+  },
   { name: "ide", descriptionKey: "cmd.ide" },
   { name: "diagnostics", descriptionKey: "cmd.diagnostics" },
   { name: "index", descriptionKey: "cmd.index" },
