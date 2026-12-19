@@ -353,6 +353,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "composer.optimize": "Optimize prompt",
     "composer.optimizeCancel": "Cancel optimization",
     "composer.optimizeUndo": "Restore original",
+    "composer.optimizeDraftChanged":
+      "Draft changed while optimizing; kept your edits and discarded the rewrite.",
     "composer.ghostHint": "Tab to complete",
     "settings.back": "Back to chat",
     "settings.search": "Search settings",
@@ -809,6 +811,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "composer.optimize": "优化提示词",
     "composer.optimizeCancel": "取消优化",
     "composer.optimizeUndo": "恢复原文",
+    "composer.optimizeDraftChanged":
+      "优化期间草稿已修改，已保留你的编辑并丢弃改写结果。",
     "composer.ghostHint": "Tab 补全",
     "settings.back": "返回对话",
     "settings.search": "搜索设置",

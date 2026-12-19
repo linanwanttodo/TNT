@@ -71,8 +71,8 @@ describe("transcribeSegment degradation", () => {
   });
 
   it("surfaces endpoint HTTP errors instead of swallowing them", async () => {
-    const fetchFn = vi.fn(async () =>
-      new Response("nope", { status: 401 }),
+    const fetchFn = vi.fn(
+      async () => new Response("nope", { status: 401 }),
     ) as unknown as typeof fetch;
     const result = await transcribeSegment(
       deps({
@@ -113,5 +113,32 @@ describe("resolveTranscriptionEndpoint", () => {
       }),
     );
     expect(endpoint).toBeUndefined();
+  });
+  it("rejects oversize audio before decoding or calling out", async () => {
+    const fetchFn = vi.fn() as unknown as typeof fetch;
+    const result = await transcribeSegment(
+      deps({
+        env: { TNT_TRANSCRIPTION_API_BASE: "https://example.test/v1" },
+        fetchFn,
+        maxTranscriptionBytes: 4,
+      }),
+      Buffer.from("much more than four bytes").toString("base64"),
+      "audio/wav",
+    );
+    expect(result.error).toContain("too large");
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("times out a hung local transcription", async () => {
+    const result = await transcribeSegment(
+      deps({
+        localModelDownloaded: () => true,
+        localTranscribe: () => new Promise<string>(() => {}),
+        transcriptionTimeoutMs: 20,
+      }),
+      wavBase64,
+      "audio/wav",
+    );
+    expect(result.error).toContain("timed out");
   });
 });

@@ -12,6 +12,10 @@ import { llmApiFor } from "../engine/VsCodeEngineHost";
  * over the chat model when one is configured.
  */
 
+/** Whisper-compatible endpoints cap uploads around 25 MB. */
+export const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024;
+export const TRANSCRIPTION_TIMEOUT_MS = 60_000;
+
 export interface ComposerSideCallDeps {
   /** Selected models by role from the loaded config. */
   selectedModelByRole: Partial<
@@ -22,6 +26,25 @@ export interface ComposerSideCallDeps {
   /** Injectable for tests; defaults to the core local Whisper runtime. */
   localTranscribe?: (wavBase64: string, model: string) => Promise<string>;
   localModelDownloaded?: (model: string) => boolean;
+  /** Injectable for tests. */
+  transcriptionTimeoutMs?: number;
+  maxTranscriptionBytes?: number;
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`${label} timed out after ${timeoutMs}ms`)),
+        timeoutMs,
+      ),
+    ),
+  ]);
 }
 
 const OPENAI_COMPATIBLE_PROVIDERS = new Set([
@@ -39,13 +62,9 @@ const OPENAI_COMPATIBLE_PROVIDERS = new Set([
   "sglang",
 ]);
 
-export function pickFastModel(
-  deps: ComposerSideCallDeps,
-): ILLM | undefined {
+export function pickFastModel(deps: ComposerSideCallDeps): ILLM | undefined {
   const roles = deps.selectedModelByRole;
-  return (
-    roles.autocomplete ?? roles.summarize ?? roles.apply ?? roles.chat
-  );
+  return roles.autocomplete ?? roles.summarize ?? roles.apply ?? roles.chat;
 }
 
 function toModelDescription(llm: ILLM): ModelDescription {
@@ -140,7 +159,11 @@ export function resolveTranscriptionEndpoint(
   const provider = llm.providerName?.toLowerCase();
   const apiBase = llm.apiBase?.replace(/\/$/, "");
   if (apiBase && provider && OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
-    return { url: `${apiBase}/audio/transcriptions`, apiKey: llm.apiKey, model };
+    return {
+      url: `${apiBase}/audio/transcriptions`,
+      apiKey: llm.apiKey,
+      model,
+    };
   }
   if (provider === "openai" && llm.apiKey) {
     return {
@@ -176,9 +199,9 @@ async function tryLocalTranscribe(
       listVoiceModels().some((m) => m.id === model && m.downloaded));
   // Never silently download hundreds of MB: local transcription runs
   // when the user opted in via env, or the model is already on disk.
-  const model = explicit || (downloaded(DEFAULT_LOCAL_MODEL)
-    ? DEFAULT_LOCAL_MODEL
-    : undefined);
+  const model =
+    explicit ||
+    (downloaded(DEFAULT_LOCAL_MODEL) ? DEFAULT_LOCAL_MODEL : undefined);
   if (!model) {
     return undefined;
   }
@@ -193,7 +216,13 @@ async function tryLocalTranscribe(
             model: modelId,
           })
         ).text);
-    return { text: await run(audioBase64, model) };
+    return {
+      text: await withTimeout(
+        run(audioBase64, model),
+        deps.transcriptionTimeoutMs ?? TRANSCRIPTION_TIMEOUT_MS,
+        "Local transcription",
+      ),
+    };
   } catch (e) {
     return {
       error: `Local transcription failed: ${e instanceof Error ? e.message : String(e)}`,
@@ -207,6 +236,14 @@ export async function transcribeSegment(
   mimeType: string,
 ): Promise<{ text?: string; error?: string }> {
   const env = deps.env ?? process.env;
+  // Reject oversize audio before decoding it: base64 expands by 4/3, so
+  // the encoded length alone bounds the decoded size.
+  const maxBytes = deps.maxTranscriptionBytes ?? MAX_TRANSCRIPTION_BYTES;
+  if (audioBase64.length > Math.ceil((maxBytes * 4) / 3) + 4) {
+    return {
+      error: `Recording is too large to transcribe (limit ${Math.round(maxBytes / (1024 * 1024))} MB). Record a shorter segment.`,
+    };
+  }
   // Explicit API endpoint wins; then on-device Whisper; then the chat
   // model's OpenAI-compatible endpoint.
   if (!env.TNT_TRANSCRIPTION_API_BASE) {
@@ -244,6 +281,9 @@ export async function transcribeSegment(
         ? { Authorization: `Bearer ${endpoint.apiKey}` }
         : undefined,
       body: form,
+      signal: AbortSignal.timeout(
+        deps.transcriptionTimeoutMs ?? TRANSCRIPTION_TIMEOUT_MS,
+      ),
     });
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 300);
@@ -281,6 +321,11 @@ export function optimizePromptText(
     "Rewrite the user's draft into a clear, high-quality prompt for a coding agent.",
     "Keep the original intent and language. Make the goal, scope, constraints and expected output explicit where the draft implies them; do not invent requirements the draft does not imply.",
     mode ? `The agent is in "${mode}" mode.` : "",
+    // ⟦n⟧ tokens stand for @mentions/images the GUI re-inserts after the
+    // rewrite; dropping one moves that attachment to the end.
+    text.includes("⟦")
+      ? "Tokens like ⟦0⟧ stand for attached files, mentions or images: keep each such token exactly once, in a sensible position, and never invent new ones."
+      : "",
     "Output only the rewritten prompt, no preamble or explanation.",
   ]
     .filter(Boolean)

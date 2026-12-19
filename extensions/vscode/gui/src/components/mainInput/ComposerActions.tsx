@@ -11,6 +11,11 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useTranslation } from "../../i18n";
 import { blobToBase64, VoiceRecorder } from "../../util/composerAudio";
+import {
+  flattenDraft,
+  rebuildDraft,
+  type ComposerDocNode,
+} from "../../util/composerOptimize";
 import { composerButtonMode } from "../../util/composerState";
 import { ToolTip } from "../gui/Tooltip";
 
@@ -41,7 +46,7 @@ export function ComposerActions(props: ComposerActionsProps) {
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | undefined>();
   const [optimizing, setOptimizing] = useState(false);
-  const [undoText, setUndoText] = useState<string | undefined>();
+  const [undoDoc, setUndoDoc] = useState<ComposerDocNode | undefined>();
 
   const recorderRef = useRef<VoiceRecorder | undefined>();
   const rawTranscriptRef = useRef("");
@@ -49,6 +54,12 @@ export function ComposerActions(props: ComposerActionsProps) {
   const segmentQueueRef = useRef<Promise<void>>(Promise.resolve());
   const optimizeAbortRef = useRef<AbortController | undefined>();
   const timerRef = useRef<ReturnType<typeof setInterval> | undefined>();
+  // Synchronous guards: phase state updates only after async recorder
+  // start resolves, so a double-click used to open two recorders (the
+  // first one's microphone then leaked, unreachable by stop/unmount).
+  const startingRef = useRef(false);
+  const stoppingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const recording = phase === "recording";
   const buttonMode = composerButtonMode({
@@ -59,6 +70,7 @@ export function ComposerActions(props: ComposerActionsProps) {
 
   useEffect(
     () => () => {
+      mountedRef.current = false;
       recorderRef.current?.stop();
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -137,8 +149,18 @@ export function ComposerActions(props: ComposerActionsProps) {
       polished = polished.trim();
       if (polished && polished !== raw) {
         const to = from + rawTranscriptRef.current.length;
-        editor.chain().focus().insertContentAt({ from, to }, polished).run();
-        rawTranscriptRef.current = polished;
+        // Range-replace only when the range still holds exactly the raw
+        // transcript. If the user typed, deleted or pasted meanwhile,
+        // positions have shifted and replacing [from, to] would delete
+        // unrelated text; keeping the raw transcript is the safe outcome.
+        const current =
+          to <= editor.state.doc.content.size
+            ? editor.state.doc.textBetween(from, to)
+            : undefined;
+        if (current === rawTranscriptRef.current) {
+          editor.chain().focus().insertContentAt({ from, to }, polished).run();
+          rawTranscriptRef.current = polished;
+        }
       }
     } catch {
       // Polish is best-effort: keep the raw transcript.
@@ -146,6 +168,10 @@ export function ComposerActions(props: ComposerActionsProps) {
   }, [ideMessenger, props.editor]);
 
   const startRecording = useCallback(async () => {
+    if (startingRef.current || recorderRef.current || phase !== "idle") {
+      return;
+    }
+    startingRef.current = true;
     setError(undefined);
     rawTranscriptRef.current = "";
     insertFromRef.current = undefined;
@@ -158,7 +184,15 @@ export function ComposerActions(props: ComposerActionsProps) {
     recorderRef.current = recorder;
     try {
       await recorder.start();
+      if (!mountedRef.current) {
+        // Unmounted while the permission prompt was up: release the
+        // microphone instead of recording into a dead component.
+        recorder.stop();
+        recorderRef.current = undefined;
+        return;
+      }
     } catch (e) {
+      recorderRef.current = undefined;
       const denied =
         e instanceof DOMException &&
         (e.name === "NotAllowedError" || e.name === "SecurityError");
@@ -170,13 +204,15 @@ export function ComposerActions(props: ComposerActionsProps) {
             : String(e),
       );
       return;
+    } finally {
+      startingRef.current = false;
     }
     setPhase("recording");
     setElapsed(0);
     timerRef.current = setInterval(() => setElapsed(recorder.elapsedMs), 250);
-  }, [t, transcribeSegment]);
+  }, [phase, t, transcribeSegment]);
 
-  const stopRecording = useCallback(async () => {
+  const stopRecordingInner = useCallback(async () => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
@@ -190,13 +226,31 @@ export function ComposerActions(props: ComposerActionsProps) {
     props.editor?.commands.focus();
   }, [polishTranscript, props.editor]);
 
+  const stopRecording = useCallback(async () => {
+    if (stoppingRef.current) {
+      return;
+    }
+    stoppingRef.current = true;
+    try {
+      await stopRecordingInner();
+    } finally {
+      stoppingRef.current = false;
+    }
+  }, [stopRecordingInner]);
+
   const runOptimize = useCallback(async () => {
     const editor = props.editor;
     if (!editor || optimizing) {
       return;
     }
-    const original = editor.getText().trim();
-    if (!original) {
+    // Snapshot the whole document: @mentions/images are nodes, not text,
+    // and a text-only replacement destroyed them. The draft sent to the
+    // optimizer carries a placeholder per non-text node (see
+    // composerOptimize), and undo restores this exact document.
+    const snapshot = editor.getJSON() as ComposerDocNode;
+    const snapshotJson = JSON.stringify(snapshot);
+    const { text: original, preserved } = flattenDraft(snapshot);
+    if (!original.trim()) {
       return;
     }
     setError(undefined);
@@ -210,32 +264,39 @@ export function ComposerActions(props: ComposerActionsProps) {
         { text: original, mode: props.mode },
         abort.signal,
       );
+      // Collect, do not stream into the editor: writing each chunk with
+      // setContent both destroyed non-text nodes and overwrote whatever
+      // the user typed while the rewrite was in flight.
       for await (const chunks of stream) {
         for (const chunk of chunks) {
           streamed += chunk;
         }
-        if (streamed.trim()) {
-          editor.commands.setContent(streamed.trimStart());
-        }
       }
-      if (streamed.trim() && streamed.trim() !== original) {
-        setUndoText(original);
-      } else if (!streamed.trim()) {
-        editor.commands.setContent(original);
+      if (abort.signal.aborted) {
+        return; // Cancelled: the draft is untouched, partial text dropped.
       }
+      const optimized = streamed.trim();
+      if (!optimized || optimized === original.trim()) {
+        return;
+      }
+      if (JSON.stringify(editor.getJSON()) !== snapshotJson) {
+        // The user kept typing during the rewrite. Their edits win; the
+        // optimized text is discarded rather than merged by guessing.
+        setError(t("composer.optimizeDraftChanged"));
+        return;
+      }
+      editor.commands.setContent(rebuildDraft(optimized, preserved));
+      setUndoDoc(snapshot);
     } catch (e) {
       if (!abort.signal.aborted) {
-        editor.commands.setContent(original);
         setError(e instanceof Error ? e.message : String(e));
-      } else if (streamed.trim()) {
-        setUndoText(original);
       }
     } finally {
       setOptimizing(false);
       optimizeAbortRef.current = undefined;
       editor.commands.focus("end");
     }
-  }, [ideMessenger, optimizing, props.editor, props.mode]);
+  }, [ideMessenger, optimizing, props.editor, props.mode, t]);
 
   const showOptimize =
     props.isMainInput && !props.isInEdit && !props.editorEmpty;
@@ -283,15 +344,15 @@ export function ComposerActions(props: ComposerActionsProps) {
         </span>
       )}
 
-      {undoText !== undefined && !optimizing && (
+      {undoDoc !== undefined && !optimizing && (
         <ToolTip place="top" content={t("composer.optimizeUndo")}>
           <button
             type="button"
             className="agent-composer-icon-btn"
             aria-label={t("composer.optimizeUndo")}
             onClick={() => {
-              props.editor?.commands.setContent(undoText);
-              setUndoText(undefined);
+              props.editor?.commands.setContent(undoDoc);
+              setUndoDoc(undefined);
               props.editor?.commands.focus("end");
             }}
           >

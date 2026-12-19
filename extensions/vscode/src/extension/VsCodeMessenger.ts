@@ -53,6 +53,8 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  */
 export class VsCodeMessenger {
   private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+  /** In-flight composer side calls, abortable by webview message id. */
+  private readonly composerAborts = new Map<string, AbortController>();
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -135,21 +137,44 @@ export class VsCodeMessenger {
       ),
     );
 
+    // The webview's streamRequest posts "abort" with the stream's
+    // message id when its AbortSignal fires. Core handles that for core
+    // streams; composer side calls run here in the extension host, so
+    // they need their own registry or Cancel never reached the model
+    // call (it ran to the 60s timeout while billing tokens).
+    this.onWebview("abort", (msg) => {
+      this.composerAborts.get(msg.messageId)?.abort();
+    });
+
+    const composerSignal = (messageId: string): AbortSignal => {
+      const controller = new AbortController();
+      this.composerAborts.set(messageId, controller);
+      return AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]);
+    };
+
     this.onWebview("composer/polishVoice", async function* (msg) {
-      yield* polishVoiceText(
-        await composerDeps(),
-        msg.data.text,
-        AbortSignal.timeout(60_000),
-      );
+      try {
+        yield* polishVoiceText(
+          await composerDeps(),
+          msg.data.text,
+          composerSignal(msg.messageId),
+        );
+      } finally {
+        this.composerAborts.delete(msg.messageId);
+      }
     });
 
     this.onWebview("composer/optimizePrompt", async function* (msg) {
-      yield* optimizePromptText(
-        await composerDeps(),
-        msg.data.text,
-        msg.data.mode,
-        AbortSignal.timeout(60_000),
-      );
+      try {
+        yield* optimizePromptText(
+          await composerDeps(),
+          msg.data.text,
+          msg.data.mode,
+          composerSignal(msg.messageId),
+        );
+      } finally {
+        this.composerAborts.delete(msg.messageId);
+      }
     });
 
     this.onWebview("composer/suggestNext", async (msg) =>

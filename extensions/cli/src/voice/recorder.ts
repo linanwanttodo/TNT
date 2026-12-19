@@ -96,17 +96,33 @@ function commandExists(command: string): boolean {
   );
 }
 
+export interface RecorderEvents {
+  /** The max-duration cap was hit; the recording is complete on disk. */
+  onAutoStop?: () => void;
+  /**
+   * The recorder process exited before stop() was asked (device lost,
+   * permission revoked, crash). Whatever was captured is still on disk;
+   * the caller decides whether to transcribe it, but it must say so —
+   * this used to be swallowed and the recording silently discarded.
+   */
+  onEarlyExit?: (info: { code: number | null; signal: string | null }) => void;
+}
+
 export class VoiceRecorderProcess {
   private child: ChildProcess | undefined;
   private outputPath: string | undefined;
   private candidate: RecorderCommand | undefined;
   private autoStopTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopRequested = false;
+  private events: RecorderEvents = {};
 
   get recording(): boolean {
     return Boolean(this.child);
   }
 
-  start(maxSeconds = 120): { error?: string } {
+  start(maxSeconds = 120, events: RecorderEvents = {}): { error?: string } {
+    this.events = events;
+    this.stopRequested = false;
     if (this.child) {
       return {};
     }
@@ -128,10 +144,26 @@ export class VoiceRecorderProcess {
       stdio: ["pipe", "ignore", "ignore"],
     });
     this.child.on("error", () => {
+      const wasRecording = Boolean(this.child);
       this.child = undefined;
+      if (wasRecording && !this.stopRequested) {
+        this.events.onEarlyExit?.({ code: null, signal: null });
+      }
+    });
+    this.child.on("exit", (code, signal) => {
+      if (this.child && !this.stopRequested) {
+        this.child = undefined;
+        if (this.autoStopTimer) {
+          clearTimeout(this.autoStopTimer);
+          this.autoStopTimer = undefined;
+        }
+        this.events.onEarlyExit?.({ code, signal });
+      }
     });
     this.autoStopTimer = setTimeout(() => {
-      void this.stop();
+      // Cap reached: notify so the caller transcribes and tells the
+      // user, instead of the recording vanishing into a bare stop().
+      this.events.onAutoStop?.();
     }, maxSeconds * 1000);
     this.autoStopTimer.unref?.();
     return {};
@@ -139,6 +171,7 @@ export class VoiceRecorderProcess {
 
   /** Stop recording and return the WAV bytes (empty when cancelled). */
   async stop(cancel = false): Promise<Buffer> {
+    this.stopRequested = true;
     const child = this.child;
     const outputPath = this.outputPath;
     this.child = undefined;
@@ -147,8 +180,19 @@ export class VoiceRecorderProcess {
       clearTimeout(this.autoStopTimer);
       this.autoStopTimer = undefined;
     }
-    if (!child || !outputPath) {
+    if (!outputPath) {
       return Buffer.alloc(0);
+    }
+    if (!child) {
+      // Recorder already exited on its own (early exit / auto-stop path
+      // raced us): the captured audio is still on disk.
+      try {
+        return cancel ? Buffer.alloc(0) : fs.readFileSync(outputPath);
+      } catch {
+        return Buffer.alloc(0);
+      } finally {
+        fs.rmSync(outputPath, { force: true });
+      }
     }
     await new Promise<void>((resolve) => {
       const done = () => resolve();

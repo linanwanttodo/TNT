@@ -5,11 +5,22 @@ import { ComposerActions } from "./ComposerActions";
 
 function fakeEditor(initial: string) {
   let text = initial;
+  const docFor = (value: string) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: value }] }],
+  });
+  const textOf = (doc: any): string =>
+    (doc?.content ?? [])
+      .map((block: any) =>
+        (block.content ?? []).map((node: any) => node.text ?? "").join(""),
+      )
+      .join("\n");
   return {
     getText: () => text,
+    getJSON: () => docFor(text),
     commands: {
-      setContent: (next: string) => {
-        text = next;
+      setContent: (next: string | object) => {
+        text = typeof next === "string" ? next : textOf(next);
       },
       insertContent: (next: string) => {
         text += next;
