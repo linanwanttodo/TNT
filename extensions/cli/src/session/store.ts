@@ -2086,6 +2086,27 @@ export class SessionStore {
     // then leases release, before the process goes away. Installed when a
     // lease is taken or the first write is deferred, whichever comes first.
     process.once("exit", () => this.releaseAll());
+    // `exit` does not fire when a signal kills the process, and the CLI's
+    // own SIGTERM handler is only registered after argument parsing (and
+    // not at all in some embedding paths), so a SIGTERM inside the
+    // debounce window used to drop deferred state. Flush on the signal,
+    // then hand control back: if another handler exists it decides how
+    // to exit; otherwise re-raise so the process still dies by the
+    // signal exactly as it would have without us.
+    for (const signal of ["SIGTERM", "SIGINT"] as const) {
+      const handler = () => {
+        process.removeListener(signal, handler);
+        try {
+          this.releaseAll();
+        } catch {
+          // Best effort while dying.
+        }
+        if (process.listenerCount(signal) === 0) {
+          process.kill(process.pid, signal);
+        }
+      };
+      process.on(signal, handler);
+    }
   }
 }
 

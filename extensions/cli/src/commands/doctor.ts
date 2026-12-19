@@ -286,7 +286,24 @@ export async function doctorCommand(
  */
 export function scheduleAutoRetention(): void {
   setImmediate(() => {
-    maybeRunAutoRetention(globalDir())
+    void (async () => {
+      // Protect this process's current session explicitly. The lease and
+      // activity-window checks usually cover it, but a resumed session
+      // whose lease has not been taken yet (or an old transcript being
+      // reopened) must never be expired out from under the user by the
+      // startup pass. Resolved lazily: at schedule time the session may
+      // not exist yet.
+      const protectedIds = new Set<string>();
+      try {
+        const session = await import("../session/index.js");
+        if (session.hasSession()) {
+          protectedIds.add(session.getCurrentSessionId());
+        }
+      } catch {
+        // No session module state to protect; lease checks still apply.
+      }
+      return maybeRunAutoRetention(globalDir(), { protectedIds });
+    })()
       .then((result) => {
         if (result.ran && result.report) {
           const { sessions, trash, freedBytes } = result.report;
