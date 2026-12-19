@@ -87,6 +87,29 @@ describe("ComposerActions", () => {
     expect(editor.__getText()).toBe("fix bug");
   });
 
+  it("undo does not overwrite input typed after the rewrite landed", async () => {
+    const editor = fakeEditor("fix bug");
+    await renderWithProviders(
+      <ComposerActions
+        {...baseProps}
+        editor={editor as never}
+        editorEmpty={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("optimize-prompt-button"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Restore original")).toBeInTheDocument(),
+    );
+    const optimized = editor.__getText();
+    expect(optimized).not.toBe("fix bug");
+    // User keeps typing on top of the rewrite, then hits undo: the new
+    // input must survive instead of being replaced by the original.
+    editor.commands.insertContent(" and also add tests");
+    fireEvent.click(screen.getByLabelText("Restore original"));
+    expect(editor.__getText()).toBe(`${optimized} and also add tests`);
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+  });
+
   it("voice click degrades with a hint when capture is unavailable", async () => {
     await renderWithProviders(
       <ComposerActions

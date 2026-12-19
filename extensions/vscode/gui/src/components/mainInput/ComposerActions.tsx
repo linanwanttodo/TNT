@@ -46,7 +46,13 @@ export function ComposerActions(props: ComposerActionsProps) {
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | undefined>();
   const [optimizing, setOptimizing] = useState(false);
-  const [undoDoc, setUndoDoc] = useState<ComposerDocNode | undefined>();
+  // Undo state: the pre-optimize document plus the exact document the
+  // rewrite produced. Undo only restores while the editor still holds
+  // that produced document — if the user typed since, restoring would
+  // silently overwrite their new input.
+  const [undoState, setUndoState] = useState<
+    { doc: ComposerDocNode; appliedJson: string } | undefined
+  >();
 
   const recorderRef = useRef<VoiceRecorder | undefined>();
   const rawTranscriptRef = useRef("");
@@ -249,7 +255,8 @@ export function ComposerActions(props: ComposerActionsProps) {
     // composerOptimize), and undo restores this exact document.
     const snapshot = editor.getJSON() as ComposerDocNode;
     const snapshotJson = JSON.stringify(snapshot);
-    const { text: original, preserved } = flattenDraft(snapshot);
+    const flattened = flattenDraft(snapshot);
+    const original = flattened.text;
     if (!original.trim()) {
       return;
     }
@@ -285,8 +292,13 @@ export function ComposerActions(props: ComposerActionsProps) {
         setError(t("composer.optimizeDraftChanged"));
         return;
       }
-      editor.commands.setContent(rebuildDraft(optimized, preserved));
-      setUndoDoc(snapshot);
+      editor.commands.setContent(rebuildDraft(optimized, flattened));
+      // Capture the document as the editor normalized it, so the undo
+      // guard compares against what is actually on screen.
+      setUndoState({
+        doc: snapshot,
+        appliedJson: JSON.stringify(editor.getJSON()),
+      });
     } catch (e) {
       if (!abort.signal.aborted) {
         setError(e instanceof Error ? e.message : String(e));
@@ -344,16 +356,27 @@ export function ComposerActions(props: ComposerActionsProps) {
         </span>
       )}
 
-      {undoDoc !== undefined && !optimizing && (
+      {undoState !== undefined && !optimizing && (
         <ToolTip place="top" content={t("composer.optimizeUndo")}>
           <button
             type="button"
             className="agent-composer-icon-btn"
             aria-label={t("composer.optimizeUndo")}
             onClick={() => {
-              props.editor?.commands.setContent(undoDoc);
-              setUndoDoc(undefined);
-              props.editor?.commands.focus("end");
+              const editor = props.editor;
+              if (!editor) {
+                return;
+              }
+              if (JSON.stringify(editor.getJSON()) !== undoState.appliedJson) {
+                // Typed since the rewrite landed: their new input wins,
+                // undo is dropped instead of overwriting it.
+                setError(t("composer.optimizeUndoDraftChanged"));
+                setUndoState(undefined);
+                return;
+              }
+              editor.commands.setContent(undoState.doc);
+              setUndoState(undefined);
+              editor.commands.focus("end");
             }}
           >
             <ArrowUturnLeftIcon className="h-3.5 w-3.5" />

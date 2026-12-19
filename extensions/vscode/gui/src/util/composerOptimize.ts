@@ -29,17 +29,42 @@ export interface FlattenedDraft {
   /** Text to send to the optimizer, placeholders included. */
   text: string;
   preserved: PreservedNode[];
+  /**
+   * Per-draft random tag inside every placeholder (`⟦<nonce>:<index>⟧`).
+   * A bare `⟦0⟧` placeholder collided with the same literal typed by the
+   * user: on rebuild the literal was consumed as a placeholder (node
+   * misplaced, literal text lost). The nonce is chosen to not occur in
+   * the draft's own text, so only placeholders we emitted can match.
+   */
+  placeholderNonce: string;
 }
 
-const PLACEHOLDER = (index: number) => `⟦${index}⟧`;
-const PLACEHOLDER_RE = /⟦(\d+)⟧/g;
+function collectText(node: ComposerDocNode, out: string[]): void {
+  if (node.text) {
+    out.push(node.text);
+  }
+  node.content?.forEach((child) => collectText(child, out));
+}
+
+function pickNonce(doc: ComposerDocNode): string {
+  const texts: string[] = [];
+  collectText(doc, texts);
+  const haystack = texts.join("\n");
+  for (;;) {
+    const nonce = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+    if (!haystack.includes(`⟦${nonce}:`)) {
+      return nonce;
+    }
+  }
+}
 
 export function flattenDraft(doc: ComposerDocNode): FlattenedDraft {
   const preserved: PreservedNode[] = [];
+  const placeholderNonce = pickNonce(doc);
   const placeholderFor = (node: ComposerDocNode, block: boolean): string => {
     const index = preserved.length;
     preserved.push({ node, block });
-    return PLACEHOLDER(index);
+    return `⟦${placeholderNonce}:${index}⟧`;
   };
 
   const inlineText = (node: ComposerDocNode): string => {
@@ -64,18 +89,23 @@ export function flattenDraft(doc: ComposerDocNode): FlattenedDraft {
     return placeholderFor(child, true);
   });
 
-  return { text: blocks.join("\n"), preserved };
+  return { text: blocks.join("\n"), preserved, placeholderNonce };
 }
 
 /**
  * Rebuild a composer document from optimized text, re-inserting the
  * preserved nodes. Returns a TipTap/ProseMirror JSON doc suitable for
- * `editor.commands.setContent`.
+ * `editor.commands.setContent`. Only placeholders carrying this draft's
+ * nonce are substituted; lookalike literals (e.g. a user-typed `⟦0⟧`)
+ * pass through as plain text.
  */
 export function rebuildDraft(
   optimized: string,
-  preserved: PreservedNode[],
+  flattened: Pick<FlattenedDraft, "preserved" | "placeholderNonce">,
 ): ComposerDocNode {
+  const { preserved, placeholderNonce } = flattened;
+  // Nonce is [0-9a-z] by construction, safe to interpolate.
+  const placeholderRe = new RegExp(`⟦${placeholderNonce}:(\\d+)⟧`, "g");
   const placed = new Set<number>();
   const blocks: ComposerDocNode[] = [];
   let paragraph: ComposerDocNode[] = [];
@@ -116,7 +146,7 @@ export function rebuildDraft(
   };
 
   let lastIndex = 0;
-  for (const match of optimized.matchAll(PLACEHOLDER_RE)) {
+  for (const match of optimized.matchAll(placeholderRe)) {
     pushText(optimized.slice(lastIndex, match.index));
     pushPreserved(Number(match[1]));
     lastIndex = match.index + match[0].length;

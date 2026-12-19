@@ -24,10 +24,16 @@ describe("composerOptimize draft round-trip", () => {
         { type: "paragraph", content: [{ type: "text", text: "please" }] },
       ],
     };
-    const { text, preserved } = flattenDraft(doc);
-    expect(text).toBe("fix ⟦0⟧ see ⟦1⟧\nplease");
+    const flattened = flattenDraft(doc);
+    const { text, placeholderNonce } = flattened;
+    expect(text).toBe(
+      `fix ⟦${placeholderNonce}:0⟧ see ⟦${placeholderNonce}:1⟧\nplease`,
+    );
 
-    const rebuilt = rebuildDraft("Please fix ⟦0⟧ (see ⟦1⟧).", preserved);
+    const rebuilt = rebuildDraft(
+      `Please fix ⟦${placeholderNonce}:0⟧ (see ⟦${placeholderNonce}:1⟧).`,
+      flattened,
+    );
     expect(rebuilt.content?.[0].content).toEqual([
       { type: "text", text: "Please fix " },
       mention,
@@ -38,24 +44,55 @@ describe("composerOptimize draft round-trip", () => {
   });
 
   it("appends nodes whose placeholder the model dropped instead of losing them", () => {
-    const { preserved } = flattenDraft({
+    const flattened = flattenDraft({
       type: "doc",
       content: [
         { type: "paragraph", content: [{ type: "text", text: "hi " }, mention] },
       ],
     });
-    const rebuilt = rebuildDraft("Hello, please help.", preserved);
+    const rebuilt = rebuildDraft("Hello, please help.", flattened);
     const flat = JSON.stringify(rebuilt);
     expect(flat).toContain('"mention"');
     expect(flat).toContain("src/app.ts");
   });
 
   it("does not duplicate a node when the placeholder repeats", () => {
-    const { preserved } = flattenDraft({
+    const flattened = flattenDraft({
       type: "doc",
       content: [{ type: "paragraph", content: [mention] }],
     });
-    const rebuilt = rebuildDraft("⟦0⟧ and ⟦0⟧ again", preserved);
+    const token = `⟦${flattened.placeholderNonce}:0⟧`;
+    const rebuilt = rebuildDraft(`${token} and ${token} again`, flattened);
     expect(JSON.stringify(rebuilt).match(/"mention"/g)).toHaveLength(1);
+  });
+
+  it("does not consume user-typed placeholder lookalikes as placeholders", () => {
+    // The draft literally contains ⟦0⟧ (and a nonce-shaped lookalike);
+    // only the placeholder flattenDraft emitted may be substituted.
+    const flattened = flattenDraft({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "keep ⟦0⟧ and ⟦abc123:0⟧ literal, fix " },
+            mention,
+          ],
+        },
+      ],
+    });
+    const token = `⟦${flattened.placeholderNonce}:0⟧`;
+    expect(flattened.text).toBe(
+      `keep ⟦0⟧ and ⟦abc123:0⟧ literal, fix ${token}`,
+    );
+    const rebuilt = rebuildDraft(
+      `Keep ⟦0⟧ and ⟦abc123:0⟧ literal; please fix ${token}.`,
+      flattened,
+    );
+    expect(rebuilt.content?.[0].content).toEqual([
+      { type: "text", text: "Keep ⟦0⟧ and ⟦abc123:0⟧ literal; please fix " },
+      mention,
+      { type: "text", text: "." },
+    ]);
   });
 });
