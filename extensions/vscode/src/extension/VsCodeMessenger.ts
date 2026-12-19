@@ -20,6 +20,10 @@ import { stripImages } from "core/util/messageContent";
 import * as vscode from "vscode";
 
 import { ApplyManager } from "../apply";
+import {
+  readFimIdeSettings,
+  updateFimIdeSettings,
+} from "../autocomplete/fimVsCodeSettings";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
 import {
@@ -393,6 +397,12 @@ export class VsCodeMessenger {
 
     this.onWebviewOrCore("getIdeSettings", async (msg) => {
       return ide.getIdeSettings();
+    });
+    this.onWebview("fim/getSettings", async () => {
+      return readFimIdeSettings();
+    });
+    this.onWebview("fim/updateSettings", async (msg) => {
+      return updateFimIdeSettings(msg.data ?? {});
     });
     this.onWebviewOrCore("getDiff", async (msg) => {
       return ide.getDiff(msg.data.includeUnstaged);
