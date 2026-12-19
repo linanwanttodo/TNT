@@ -49,6 +49,15 @@ import {
   getModelContextLimit,
 } from "../utils/tokenizer.js";
 
+import {
+  ACP_MODE_IDS,
+  applyConfigOption,
+  applyThoughtLevel,
+  buildConfigOptions,
+  effectiveThoughtLevel,
+  modeState,
+  parseModeId,
+} from "./configOptions.js";
 import { invalidParams, internalError, sessionNotFound } from "./errors.js";
 import { toMcpServerConfig } from "./mcp.js";
 import { requestToolPermission } from "./permissions.js";
@@ -62,16 +71,6 @@ import {
   toolTitle,
   usageUpdate,
 } from "./updates.js";
-
-const MODES: Array<{ id: PermissionMode; name: string }> = [
-  { id: "default", name: "Manual" },
-  { id: "acceptEdits", name: "Accept edits" },
-  { id: "plan", name: "Plan" },
-  { id: "auto", name: "Auto" },
-  { id: "bypassPermissions", name: "Bypass permissions" },
-];
-
-const MODE_IDS = new Set<PermissionMode>(MODES.map((mode) => mode.id));
 
 interface WorkerState {
   sessionId: string;
@@ -172,34 +171,13 @@ function promptContent(blocks: acp.ContentBlock[]): {
   return { content: parts, text: textParts.join("\n\n") };
 }
 
-function modeState(mode: PermissionMode): acp.SessionModeState {
-  const current = MODE_IDS.has(mode) ? mode : "default";
-  return {
-    currentModeId: current,
-    availableModes: MODES.map((entry) => ({
-      id: entry.id,
-      name: entry.name,
-    })),
-  };
-}
-
-function configOptions(): acp.SessionConfigOption[] {
-  const models = services.model.getAvailableChatModels();
-  if (models.length === 0) return [];
-  const current = Math.max(0, services.model.getCurrentModelIndex());
-  return [
-    {
-      type: "select",
-      id: "model",
-      name: "Model",
-      category: "model",
-      currentValue: String(current),
-      options: models.map((model) => ({
-        value: String(model.index),
-        name: `${model.name} (${model.provider})`,
-      })),
-    },
-  ];
+function configOptions(mode: PermissionMode): acp.SessionConfigOption[] {
+  return buildConfigOptions({
+    models: services.model.getAvailableChatModels(),
+    currentModelIndex: services.model.getCurrentModelIndex(),
+    mode,
+    thoughtLevel: effectiveThoughtLevel(services.model.getState().model),
+  });
 }
 
 function modelState(): { model: ModelConfig; llmApi: BaseLlmApi } {
@@ -226,7 +204,7 @@ async function ensureBooted(state: WorkerState): Promise<void> {
 
   const defaultMode = (loadSettings().defaultMode ??
     "default") as PermissionMode;
-  state.mode = MODE_IDS.has(defaultMode) ? defaultMode : "default";
+  state.mode = ACP_MODE_IDS.has(defaultMode) ? defaultMode : "default";
   services.toolPermissions.initializeSync(
     { isHeadless: false, mode: state.mode },
     services.agentFile.getState(),
@@ -549,7 +527,7 @@ export async function runAcpWorker(
     return {
       sessionId,
       modes: modeState(state.mode),
-      configOptions: configOptions(),
+      configOptions: configOptions(state.mode),
     };
   };
 
@@ -599,7 +577,7 @@ export async function runAcpWorker(
 
     return {
       modes: modeState(state.mode),
-      configOptions: configOptions(),
+      configOptions: configOptions(state.mode),
     };
   });
 
@@ -728,41 +706,61 @@ export async function runAcpWorker(
     return { stopReason } satisfies acp.PromptResponse;
   });
 
-  app.onRequest(acp.methods.agent.session.setMode, async (context) => {
-    const mode = context.params.modeId as PermissionMode;
-    if (!MODE_IDS.has(mode)) {
-      throw invalidParams(`Unknown mode: ${context.params.modeId}`);
-    }
+  // `session/set_mode` and the `mode` config option are the same switch, so
+  // both go through here and both notify: `current_mode_update` for clients
+  // tracking modes, `config_option_update` for clients tracking the options.
+  const applyMode = (mode: PermissionMode): void => {
     state.mode = mode;
     services.toolPermissions.switchMode(mode);
     serviceContainer.set(
       SERVICE_NAMES.TOOL_PERMISSIONS,
       services.toolPermissions.getState(),
     );
+  };
+
+  const sendConfigOptionUpdate = async (
+    client: acp.AgentContext,
+  ): Promise<acp.SessionConfigOption[]> => {
+    const options = configOptions(state.mode);
+    await sendUpdate(client, sessionId, {
+      sessionUpdate: "config_option_update",
+      configOptions: options,
+    });
+    return options;
+  };
+
+  app.onRequest(acp.methods.agent.session.setMode, async (context) => {
+    const mode = parseModeId(context.params.modeId);
+    applyMode(mode);
     await sendUpdate(context.client, sessionId, {
       sessionUpdate: "current_mode_update",
       currentModeId: mode,
     });
+    await sendConfigOptionUpdate(context.client);
     return {};
   });
 
   app.onRequest(acp.methods.agent.session.setConfigOption, async (context) => {
-    if (context.params.configId !== "model") {
-      throw invalidParams(`Unknown config option: ${context.params.configId}`);
+    const applied = await applyConfigOption(
+      context.params.configId,
+      context.params.value,
+      {
+        availableModelCount: services.model.getAvailableChatModels().length,
+        switchModel: async (index) => {
+          await services.model.switchModel(index);
+          serviceContainer.set(SERVICE_NAMES.MODEL, services.model.getState());
+        },
+        switchMode: applyMode,
+        setThoughtLevel: applyThoughtLevel,
+      },
+    );
+    if (applied.configId === "mode") {
+      await sendUpdate(context.client, sessionId, {
+        sessionUpdate: "current_mode_update",
+        currentModeId: applied.mode,
+      });
     }
-    const index = Number.parseInt(String(context.params.value), 10);
-    if (!Number.isInteger(index) || index < 0) {
-      throw invalidParams(
-        `Invalid model index: ${String(context.params.value)}`,
-      );
-    }
-    await services.model.switchModel(index);
-    serviceContainer.set(SERVICE_NAMES.MODEL, services.model.getState());
-    const options = configOptions();
-    await sendUpdate(context.client, sessionId, {
-      sessionUpdate: "config_option_update",
-      configOptions: options,
-    });
+    const options = await sendConfigOptionUpdate(context.client);
     return { configOptions: options };
   });
 

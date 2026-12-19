@@ -1,0 +1,75 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import {
+  AGENT_ROLES,
+  AgentAvatar,
+  KernelIcon,
+  WorkflowIcon,
+  agentRoleForName,
+  isSubagentToolName,
+  kernelMarkFor,
+} from "./AgentAvatar";
+
+describe("agentRoleForName", () => {
+  it("maps role keywords in English and Chinese", () => {
+    expect(agentRoleForName("Explore")).toBe("explore");
+    expect(agentRoleForName("code-reviewer")).toBe("review");
+    expect(agentRoleForName("security-auditor")).toBe("security");
+    expect(agentRoleForName("文档助手")).toBe("docs");
+    expect(agentRoleForName("修复专家")).toBe("fix");
+    expect(agentRoleForName("planner")).toBe("plan");
+    expect(agentRoleForName("test-runner")).toBe("verify");
+  });
+
+  it("hashes unknown names deterministically into the 12 roles", () => {
+    for (const name of ["alpha", "beta", "gamma", "delta", "epsilon"]) {
+      const role = agentRoleForName(name);
+      expect(AGENT_ROLES).toContain(role);
+      expect(agentRoleForName(name)).toBe(role);
+    }
+  });
+});
+
+describe("isSubagentToolName", () => {
+  it("recognizes subagent-spawning tools only", () => {
+    for (const name of ["Task", "Agent", "subagent", "spawn_agent", "workflow"]) {
+      expect(isSubagentToolName(name)).toBe(true);
+    }
+    for (const name of ["Read", "Bash", "Edit", undefined, ""]) {
+      expect(isSubagentToolName(name)).toBe(false);
+    }
+  });
+});
+
+describe("icons render", () => {
+  it("renders all 12 role avatars", () => {
+    render(
+      <div>
+        {AGENT_ROLES.map((role) => (
+          <AgentAvatar key={role} role={role} />
+        ))}
+      </div>,
+    );
+    for (const role of AGENT_ROLES) {
+      expect(screen.getByLabelText(`${role} agent`)).toBeInTheDocument();
+    }
+  });
+
+  it("renders workflow fork and kernel marks", () => {
+    render(
+      <div>
+        <WorkflowIcon />
+        <KernelIcon kernelId="claude-code" name="Claude Code" />
+        <KernelIcon kernelId="codex" name="Codex" />
+        <KernelIcon kernelId="gemini-cli" name="Gemini" />
+        <KernelIcon kernelId="my-agent" name="Mine" />
+      </div>,
+    );
+    expect(screen.getByLabelText("workflow")).toBeInTheDocument();
+    expect(kernelMarkFor("claude-code")).toBe("claude");
+    expect(kernelMarkFor("codex-acp")).toBe("codex");
+    expect(kernelMarkFor("gemini")).toBe("gemini");
+    expect(kernelMarkFor("tnt")).toBe("tnt");
+    expect(kernelMarkFor("whatever")).toBe("acp");
+  });
+});

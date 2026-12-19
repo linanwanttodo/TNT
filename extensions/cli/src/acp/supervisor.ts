@@ -178,6 +178,18 @@ export async function runAcpSupervisor(
     clientApp.onNotification(
       acp.methods.client.session.update,
       async (context) => {
+        // Keep the cached mode/options a load or resume of this live worker
+        // answers with in step with what the worker just announced; a mode
+        // switch reaches here as both updates and neither carries a response
+        // the supervisor could cache from instead.
+        const entry = workers.get(sessionId);
+        const update = context.params.update;
+        if (entry && update.sessionUpdate === "config_option_update") {
+          entry.configOptions = update.configOptions;
+        }
+        if (entry?.modes && update.sessionUpdate === "current_mode_update") {
+          entry.modes = { ...entry.modes, currentModeId: update.currentModeId };
+        }
         if (!realConnectionRef.value) return;
         await realConnectionRef.value.client.notify(
           acp.methods.client.session.update,
@@ -348,12 +360,17 @@ export async function runAcpSupervisor(
       additionalDirectories,
     );
     try {
-      await entry.ctx.request(acp.methods.agent.session.resume, {
-        sessionId,
-        cwd,
-        mcpServers,
-        additionalDirectories,
-      });
+      const response = await entry.ctx.request(
+        acp.methods.agent.session.resume,
+        {
+          sessionId,
+          cwd,
+          mcpServers,
+          additionalDirectories,
+        },
+      );
+      entry.modes = response.modes;
+      entry.configOptions = response.configOptions;
       return entry;
     } catch (error) {
       await stopWorker(entry);

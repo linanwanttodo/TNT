@@ -1,6 +1,8 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { selectSelectedChatModel } from "../slices/configSlice";
+import { NATIVE_KERNEL_ID } from "../../components/modelSelection/acpTypes";
 import {
+  lockKernel,
   setActive,
   setEngineTurnActive,
   setInactive,
@@ -19,10 +21,14 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
   async (_, { dispatch, extra, getState }) => {
     const state = getState();
     const selectedChatModel = selectSelectedChatModel(state);
-    if (!selectedChatModel) {
+    // External ACP kernels own their model choice; only the native kernel
+    // needs a configured chat model. The host routes by sessionId.
+    if (!selectedChatModel && state.session.kernelId === NATIVE_KERNEL_ID) {
       throw new Error("No chat model selected");
     }
 
+    // First send pins the kernel for this session.
+    dispatch(lockKernel());
     dispatch(setActive());
     dispatch(setInlineErrorMessage(undefined));
 
@@ -49,7 +55,7 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
             : state.session.mode === "chat"
               ? "chat"
               : "agent",
-        modelTitle: selectedChatModel.title,
+        modelTitle: selectedChatModel?.title ?? "",
         toolPolicies: state.ui.toolSettings,
         toolGroups: state.ui.toolGroupSettings,
       });

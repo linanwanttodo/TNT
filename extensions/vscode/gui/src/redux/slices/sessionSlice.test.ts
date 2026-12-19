@@ -77,6 +77,11 @@ describe("sessionSlice streamUpdate", () => {
     isSessionMetadataLoading: false,
     compactionLoading: {},
     engineTurnActive: false,
+    kernelId: "tnt",
+    kernelLocked: false,
+    acpConfigOptions: [],
+    acpModes: null,
+    kernels: [],
   });
 
   describe("Basic Chat Message", () => {
@@ -478,5 +483,50 @@ describe("context token breakdown", () => {
       sessionSlice.actions.newSession(undefined),
     );
     expect(cleared.tokenBreakdown).toBeUndefined();
+  });
+});
+
+describe("ACP kernel persistence", () => {
+  it("restores the locked external kernel from acpKernelId on load", () => {
+    const loaded = sessionSlice.reducer(
+      undefined,
+      sessionSlice.actions.newSession({
+        sessionId: "s-acp",
+        title: "External",
+        workspaceDirectory: "/ws",
+        history: [
+          {
+            message: { role: "user", content: "hi" },
+            contextItems: [],
+          } as never,
+        ],
+        acpKernelId: "claude-code",
+      }),
+    );
+    expect(loaded.kernelId).toBe("claude-code");
+    expect(loaded.kernelLocked).toBe(true);
+
+    const rebound = sessionSlice.reducer(
+      loaded,
+      sessionSlice.actions.acpSessionRebound({
+        sessionId: "s-acp",
+        sessionState: {
+          kernelId: "claude-code",
+          configOptions: [],
+          modes: null,
+          agentName: "Claude Code",
+        },
+      }),
+    );
+    expect(rebound.acpAgentName).toBe("Claude Code");
+    expect(rebound.kernelLocked).toBe(true);
+
+    // A fresh session still starts native and unlocked.
+    const fresh = sessionSlice.reducer(
+      rebound,
+      sessionSlice.actions.newSession(undefined),
+    );
+    expect(fresh.kernelId).toBe("tnt");
+    expect(fresh.kernelLocked).toBe(false);
   });
 });

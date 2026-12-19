@@ -1,3 +1,8 @@
+import type {
+  AcpConfigOption,
+  AcpKernelInfo,
+  AcpSessionState,
+} from "../acp/types";
 import type { ChatHistoryItem } from "../index.js";
 import type { ExecutionPermissionMode } from "../tools/executionPermission";
 import type { AgentEvent } from "./agentEvents.js";
@@ -48,7 +53,59 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     },
     void,
   ];
+  /**
+   * ACP shell: the session's kernel is either TNT native or an external
+   * ACP agent. External sessions are opened before the first prompt; once
+   * a prompt has been sent the kernel is locked for that session.
+   */
+  "acp/listKernels": [undefined, { kernels: AcpKernelInfo[] }];
+  "acp/openSession": [
+    {
+      sessionId: string;
+      kernelId: string;
+      /**
+       * True when rebinding a persisted session that already has history:
+       * the binding starts locked, so the kernel cannot be switched.
+       */
+      locked?: boolean;
+    },
+    AcpSessionState,
+  ];
+  "acp/setConfigOption": [
+    { sessionId: string; configId: string; value: string | boolean },
+    { configOptions: AcpConfigOption[] },
+  ];
+  "acp/setMode": [
+    { sessionId: string; modeId: string },
+    { modes: AcpSessionState["modes"] },
+  ];
+  "acp/closeSession": [{ sessionId: string }, void];
+  "acp/manageKernel": [
+    {
+      action: "add" | "remove" | "setEnabled";
+      kernel?: {
+        id: string;
+        name: string;
+        command: string;
+        args?: string[];
+        env?: Record<string, string>;
+      };
+      kernelId?: string;
+      enabled?: boolean;
+    },
+    { kernels: AcpKernelInfo[] },
+  ];
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];
+  /** External kernel state changed outside a direct GUI request. */
+  "acp/kernelStateChanged": [
+    {
+      sessionId: string;
+      configOptions?: AcpConfigOption[];
+      modes?: AcpSessionState["modes"];
+      notice?: string;
+    },
+    void,
+  ];
 };

@@ -6,6 +6,8 @@ import { ToolCallStatusMessage } from "./ToolCallStatusMessage";
 interface ToolCallDisplayProps {
   children: React.ReactNode;
   icon?: React.ReactNode;
+  /** Subagent avatar shown instead of the prompt glyph. */
+  avatar?: React.ReactNode;
   tool: Tool | undefined;
   toolCallState: ToolCallState;
   historyIndex: number;
@@ -15,6 +17,7 @@ export function ToolCallDisplay({
   tool,
   toolCallState,
   children,
+  avatar,
 }: ToolCallDisplayProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -40,9 +43,11 @@ export function ToolCallDisplay({
         aria-label={open ? t("tool.collapse") : t("tool.expand")}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="agent-tool-prompt-icon" aria-hidden="true">
-          {">_"}
-        </span>
+        {avatar ?? (
+          <span className="agent-tool-prompt-icon" aria-hidden="true">
+            {">_"}
+          </span>
+        )}
         {command ? (
           <span className="agent-tool-command">{command}</span>
         ) : (

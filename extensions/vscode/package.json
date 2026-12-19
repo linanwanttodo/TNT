@@ -136,6 +136,47 @@
           "type": "number",
           "default": 60,
           "description": "The period of time in minutes between automatic syncs."
+        },
+        "tnt.acp.kernels": {
+          "type": "array",
+          "scope": "machine",
+          "default": [],
+          "description": "User-defined external ACP agent kernels (machine scope: workspace settings cannot define kernels). Each entry launches an Agent Client Protocol agent process over stdio.",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "command"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Unique kernel id (letters, digits, '.', '_' or '-')."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name shown in the kernel picker."
+              },
+              "command": {
+                "type": "string",
+                "description": "Command that launches the ACP agent (searched on PATH)."
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Arguments passed to the command."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": { "type": "string" },
+                "description": "Extra environment variables for the agent process."
+              }
+            }
+          }
+        },
+        "tnt.acp.disabledKernels": {
+          "type": "array",
+          "scope": "machine",
+          "default": [],
+          "items": { "type": "string" },
+          "description": "Ids of ACP kernels (built-in presets or user kernels) that are disabled in the kernel picker."
         }
       }
     },
