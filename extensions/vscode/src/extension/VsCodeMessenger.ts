@@ -26,6 +26,13 @@ import {
   startVsCodeEngineTurn,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
+import {
+  optimizePromptText,
+  polishVoiceText,
+  suggestNextStep,
+  transcribeSegment,
+  type ComposerSideCallDeps,
+} from "../composer/composerSideCalls";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
@@ -113,6 +120,45 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("plugins/list", () => listInstalledPlugins());
+
+    const composerDeps = async (): Promise<ComposerSideCallDeps> => {
+      const configHandler = await this.configHandlerPromise;
+      const { config } = await configHandler.loadConfig();
+      return { selectedModelByRole: config?.selectedModelByRole ?? {} };
+    };
+
+    this.onWebview("composer/transcribe", async (msg) =>
+      transcribeSegment(
+        await composerDeps(),
+        msg.data.audioBase64,
+        msg.data.mimeType,
+      ),
+    );
+
+    this.onWebview("composer/polishVoice", async function* (msg) {
+      yield* polishVoiceText(
+        await composerDeps(),
+        msg.data.text,
+        AbortSignal.timeout(60_000),
+      );
+    });
+
+    this.onWebview("composer/optimizePrompt", async function* (msg) {
+      yield* optimizePromptText(
+        await composerDeps(),
+        msg.data.text,
+        msg.data.mode,
+        AbortSignal.timeout(60_000),
+      );
+    });
+
+    this.onWebview("composer/suggestNext", async (msg) =>
+      suggestNextStep(
+        await composerDeps(),
+        msg.data.lastUserText,
+        msg.data.lastAssistantText,
+      ),
+    );
 
     this.onWebview("agent/runTurn", async (msg) => {
       const configHandler = await this.configHandlerPromise;
