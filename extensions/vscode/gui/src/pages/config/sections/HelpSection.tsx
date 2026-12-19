@@ -83,6 +83,7 @@ export function HelpSection() {
   const handleViewSessionData = async () => {
     const sessionData = await ideMessenger.request("history/load", {
       id: currentSession.id,
+      purpose: "fetch",
     });
 
     if (sessionData.status === "success") {

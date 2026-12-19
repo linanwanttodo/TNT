@@ -49,21 +49,32 @@ import { Battery } from "./util/battery";
 import { getMetaKeyLabel } from "./util/util";
 import { openEditorAndRevealRange } from "./util/vscode";
 import { VsCodeIde } from "./VsCodeIde";
+import {
+  decideOpenAgentWindow,
+  SerialQueue,
+  sessionOwnership,
+  setActiveSurface,
+} from "./agentWindow/agentWindowState";
 
 let fullScreenPanel: vscode.WebviewPanel | undefined;
 
-function getFullScreenTab() {
-  const tabs = vscode.window.tabGroups.all.flatMap((tabGroup) => tabGroup.tabs);
-  return tabs.find((tab) =>
-    (tab.input as any)?.viewType?.endsWith("tnt.tntAgentView"),
-  );
-}
+/**
+ * Single-writer registry shared by the IDE sidebar and the Agent window
+ * (singleton lives in agentWindowState so VsCodeMessenger can enforce it
+ * on session writes). Re-exported for existing importers.
+ */
+export { sessionOwnership };
+
+/** Serializes Agent-window open/toggle so concurrent commands cannot
+ * both pass the panel-open check and create two panels. */
+const agentWindowQueue = new SerialQueue();
 
 function focusGUI() {
-  const fullScreenTab = getFullScreenTab();
-  if (fullScreenTab) {
-    // focus fullscreen
-    fullScreenPanel?.reveal();
+  // The held panel reference is authoritative across windows:
+  // tabGroups only enumerates the current window, so a panel moved to
+  // an auxiliary window would look closed and get duplicated.
+  if (fullScreenPanel) {
+    fullScreenPanel.reveal();
   } else {
     // focus sidebar
     vscode.commands.executeCommand("tnt.tntAgentView.focus");
@@ -72,10 +83,8 @@ function focusGUI() {
 }
 
 function hideGUI() {
-  const fullScreenTab = getFullScreenTab();
-  if (fullScreenTab) {
-    // focus fullscreen
-    fullScreenPanel?.dispose();
+  if (fullScreenPanel) {
+    fullScreenPanel.dispose();
   } else {
     // focus sidebar
     vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
@@ -750,71 +759,15 @@ const getCommandsMap: (
         vscode.ConfigurationTarget.Global,
       );
     },
+    "tnt.openAgentWindow": async () => {
+      await requestAgentWindow(sidebar, extensionContext, "open");
+    },
+    "tnt.toggleAgentWindow": async () => {
+      await requestAgentWindow(sidebar, extensionContext, "toggle");
+    },
+    // Backwards-compatible alias for the pre-Agent-window command id.
     "tnt.openInNewWindow": async () => {
-      focusGUI();
-
-      const sessionId = await sidebar.webviewProtocol.request(
-        "getCurrentSessionId",
-        undefined,
-      );
-      // Check if full screen is already open by checking open tabs
-      const fullScreenTab = getFullScreenTab();
-
-      if (fullScreenTab && fullScreenPanel) {
-        // Full screen open, but not focused - focus it
-        fullScreenPanel.reveal();
-        return;
-      }
-
-      // Clear the sidebar to prevent overwriting changes made in fullscreen
-      vscode.commands.executeCommand("tnt.newSession");
-
-      // Full screen not open - open it
-      // Create the full screen panel
-      let panel = vscode.window.createWebviewPanel(
-        "tnt.tntAgentView",
-        "TNT",
-        vscode.ViewColumn.One,
-        {
-          retainContextWhenHidden: true,
-          enableScripts: true,
-        },
-      );
-      fullScreenPanel = panel;
-
-      // Add content to the panel
-      panel.webview.html = sidebar.getSidebarContent(
-        extensionContext,
-        panel,
-        undefined,
-        undefined,
-        true,
-      );
-
-      const sessionLoader = panel.onDidChangeViewState(() => {
-        vscode.commands.executeCommand("tnt.newSession");
-        if (sessionId) {
-          vscode.commands.executeCommand(
-            "tnt.focusContinueSessionId",
-            sessionId,
-          );
-        }
-        panel.reveal();
-        sessionLoader.dispose();
-      });
-
-      // When panel closes, reset the webview and focus
-      panel.onDidDispose(
-        () => {
-          sidebar.resetWebviewProtocolWebview();
-          vscode.commands.executeCommand("tnt.focusContinueInput");
-        },
-        null,
-        extensionContext.subscriptions,
-      );
-
-      vscode.commands.executeCommand("workbench.action.copyEditorToNewWindow");
-      vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
+      await requestAgentWindow(sidebar, extensionContext, "open");
     },
     "tnt.forceNextEdit": async () => {
       // This is basically the same logic as forceAutocomplete.
@@ -828,6 +781,144 @@ const getCommandsMap: (
     },
   };
 };
+
+/**
+ * Open (or reveal) the Agent window.
+ *
+ * Form factor, per VS Code API limits: a webview panel moved into a real
+ * auxiliary window (`workbench.action.copyEditorToNewWindow`, VS Code
+ * >= 1.85). If that command is unavailable the panel stays as a full
+ * editor-area tab in the main window — still usable, just not a separate
+ * OS window. Extensions cannot create a custom native window, hide the
+ * main window's chrome, or add title-bar buttons.
+ *
+ * Session handling: the current session transfers to the Agent window
+ * (ownership registry) and the sidebar is moved to a fresh session, so
+ * the same session file never has two writers. While the Agent window is
+ * open the shared webview protocol points at it; closing it restores the
+ * sidebar protocol and releases ownership.
+ */
+function requestAgentWindow(
+  sidebar: TntAgentWebviewViewProvider,
+  extensionContext: vscode.ExtensionContext,
+  mode: "open" | "toggle",
+): Promise<void> {
+  // Queue every open/toggle: a second command issued while the first is
+  // still awaiting the current session id (up to 3s) must observe the
+  // panel the first creates and reveal it, not create a second panel
+  // that hijacks the shared webview protocol.
+  return agentWindowQueue.run(async () => {
+    if (mode === "toggle" && fullScreenPanel) {
+      fullScreenPanel.dispose();
+      return;
+    }
+    await openAgentWindowOnce(sidebar, extensionContext);
+  });
+}
+
+async function openAgentWindowOnce(
+  sidebar: TntAgentWebviewViewProvider,
+  extensionContext: vscode.ExtensionContext,
+): Promise<void> {
+  const action = decideOpenAgentWindow({
+    // Panel reference, not a tab scan: tabGroups cannot see panels in
+    // auxiliary windows (see focusGUI).
+    panelOpen: !!fullScreenPanel,
+    currentSessionId: undefined,
+  });
+  if (action.kind === "reveal") {
+    fullScreenPanel?.reveal();
+    return;
+  }
+
+  focusGUI();
+  let sessionId: string | undefined;
+  try {
+    // The protocol request has no timeout; at startup (defaultWindow=agent)
+    // the sidebar GUI may not be listening yet, so bound the wait and fall
+    // back to a fresh Agent session instead of hanging.
+    sessionId = await Promise.race([
+      sidebar.webviewProtocol.request("getCurrentSessionId", undefined),
+      new Promise<undefined>((resolve) =>
+        setTimeout(() => resolve(undefined), 3000),
+      ),
+    ]);
+  } catch {
+    sessionId = undefined;
+  }
+
+  if (sessionId) {
+    sessionOwnership.acquire(sessionId, "agentWindow", { transfer: true });
+  }
+  // Move the sidebar to a fresh session so it cannot overwrite the
+  // session now owned by the Agent window.
+  sessionOwnership.clearCurrent("sidebar");
+  await vscode.commands.executeCommand("tnt.newSession");
+
+  const panel = vscode.window.createWebviewPanel(
+    "tnt.tntAgentView",
+    "New Agent",
+    vscode.ViewColumn.One,
+    {
+      retainContextWhenHidden: true,
+      enableScripts: true,
+    },
+  );
+  fullScreenPanel = panel;
+  setActiveSurface("agentWindow");
+  panel.iconPath = vscode.Uri.joinPath(
+    extensionContext.extensionUri,
+    "media",
+    "sidebar-icon.png",
+  );
+  panel.webview.html = sidebar.getSidebarContent(
+    extensionContext,
+    panel,
+    undefined,
+    undefined,
+    true,
+    "agentWindow",
+  );
+
+  const sessionLoader = panel.onDidChangeViewState(() => {
+    if (sessionId) {
+      void vscode.commands.executeCommand(
+        "tnt.focusContinueSessionId",
+        sessionId,
+      );
+    }
+    panel.reveal();
+    sessionLoader.dispose();
+  });
+
+  panel.onDidDispose(
+    () => {
+      if (fullScreenPanel !== panel) {
+        // A stale panel (superseded before the open queue existed, or
+        // disposed twice) must not release ownership or steal the
+        // protocol back from the panel that is actually current.
+        return;
+      }
+      fullScreenPanel = undefined;
+      setActiveSurface("sidebar");
+      sessionOwnership.releaseAll("agentWindow");
+      sidebar.resetWebviewProtocolWebview();
+      void vscode.commands.executeCommand("tnt.focusContinueInput");
+    },
+    null,
+    extensionContext.subscriptions,
+  );
+
+  try {
+    await vscode.commands.executeCommand(
+      "workbench.action.copyEditorToNewWindow",
+    );
+    await vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
+  } catch {
+    // Auxiliary windows unavailable (old VS Code / web): the panel
+    // remains a full editor-area tab. Not fatal, do not fake a window.
+  }
+}
 
 async function installModelWithProgress(
   modelName: string,

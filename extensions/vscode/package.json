@@ -136,6 +136,16 @@
           "type": "number",
           "default": 60,
           "description": "The period of time in minutes between automatic syncs."
+        },
+        "tnt.defaultWindow": {
+          "type": "string",
+          "enum": ["ide", "agent"],
+          "enumDescriptions": [
+            "Start in the IDE window; open the Agent window on demand",
+            "Open the Agent window automatically on startup"
+          ],
+          "default": "ide",
+          "markdownDescription": "Which window TNT opens by default. Mirrors the unified-settings key `ui.defaultWindow`."
         }
       }
     },
@@ -364,9 +374,29 @@
         "category": "TNT",
         "title": "Open in new window",
         "group": "TNT"
+      },
+      {
+        "command": "tnt.openAgentWindow",
+        "category": "TNT",
+        "title": "Open Agent Window",
+        "icon": "$(window)",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.toggleAgentWindow",
+        "category": "TNT",
+        "title": "Toggle Agent Window",
+        "icon": "$(window)",
+        "group": "TNT"
       }
     ],
     "keybindings": [
+      {
+        "command": "tnt.toggleAgentWindow",
+        "mac": "cmd+alt+a",
+        "key": "ctrl+alt+a",
+        "when": "!terminalFocus"
+      },
       {
         "command": "tnt.focusContinueInput",
         "mac": "cmd+l",
@@ -509,6 +539,12 @@
         },
         {
           "command": "tnt.openInNewWindow"
+        },
+        {
+          "command": "tnt.openAgentWindow"
+        },
+        {
+          "command": "tnt.toggleAgentWindow"
         }
       ],
       "editor/context": [
@@ -553,6 +589,11 @@
           "when": "view == tnt.tntAgentView"
         },
         {
+          "command": "tnt.openAgentWindow",
+          "group": "navigation@3",
+          "when": "view == tnt.tntAgentView"
+        },
+        {
           "command": "tnt.openConfigPage",
           "group": "navigation@4",
           "when": "view == tnt.tntAgentView"
@@ -564,6 +605,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "tnt.openAgentWindow",
+          "group": "navigation@0",
+          "when": "activeWebviewPanelId != tnt.tntAgentView"
+        },
         {
           "command": "tnt.newSession",
           "group": "navigation@1",
