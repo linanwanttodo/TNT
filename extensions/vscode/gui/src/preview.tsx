@@ -76,6 +76,7 @@ store.dispatch(
         edit: [model as any, secondModel as any],
         apply: [model as any, secondModel as any],
         summarize: [model as any, secondModel as any],
+        commitMessage: [model as any, secondModel as any],
       },
       selectedModelByRole: {
         ...EMPTY_CONFIG.selectedModelByRole,
@@ -178,6 +179,7 @@ mock.responseHandlers = {
       "rerank",
       "subagent",
       "search",
+      "commitMessage",
     ] as const;
     let match = null;
     for (const r of roles) {
