@@ -135,8 +135,12 @@ function loadedHistory(sessionId: string): ChatHistoryItem[] {
   }));
 }
 
-function persistHistory(sessionId: string, history: ChatHistoryItem[]): void {
-  updateSubagentSession({ sessionId, history });
+function persistHistory(
+  sessionId: string,
+  history: ChatHistoryItem[],
+  modelName?: string,
+): void {
+  updateSubagentSession({ sessionId, history, modelName });
 }
 
 function consumePendingMessages(
@@ -200,7 +204,11 @@ async function startRun(
         const now = Date.now();
         if (now - lastPersist < 250) return;
         lastPersist = now;
-        persistHistory(run.sessionId, nextHistory);
+        persistHistory(
+          run.sessionId,
+          nextHistory,
+          run.agent.model?.model ?? run.agent.model?.name,
+        );
       },
     });
     if (run.status === "waiting_input" || isCancelled(run)) return;

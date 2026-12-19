@@ -1,0 +1,344 @@
+import type { ModelConfig } from "@tnt/config-yaml";
+import type {
+  WorkflowAgentOutcome,
+  WorkflowAgentRequest,
+  WorkflowDispatch,
+} from "core/workflow/index.js";
+
+import { createLlmApi } from "../config/index.js";
+import { t } from "../i18n/index.js";
+import { services } from "../services/index.js";
+import { ModelService } from "../services/ModelService.js";
+import { serviceContainer } from "../services/ServiceContainer.js";
+import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
+import { getSessionActiveTeam } from "../session/index.js";
+import { composeSubagentBrief } from "../subagent/brief.js";
+import { executeSubAgent, type SubAgentResult } from "../subagent/executor.js";
+import {
+  getAgentNames,
+  resolveDispatchableAgent,
+  type DispatchableAgent,
+} from "../subagent/get-agents.js";
+import { getDefaultToolPolicies } from "../permissions/defaultPolicies.js";
+import { WRITE_TOOL_NAMES } from "../subagent/runContext.js";
+import { loadTeams, type TeamDefinition } from "../team/loader.js";
+import { workspaceRoot } from "../utils/workspaceScope.js";
+
+/**
+ * The CLI host port for the core workflow runtime: one `agent()` call in a
+ * script becomes one ordinary subagent dispatch, through the same executor
+ * chain the Subagent tool uses. Depth, restrictions, permissions, session
+ * persistence and usage booking are therefore the dispatch chain's, not a
+ * second implementation.
+ *
+ * Nested workflows are impossible here by construction: the Workflow tool
+ * is only offered to a run that may still delegate (`canDelegate` in
+ * `tools/registry.ts`), and a workflow agent sits one depth below its
+ * caller — at the delegation limit in both the plain (depth 1 of 1) and
+ * team-lead (depth 2 of 2) cases — so its toolset never contains Workflow
+ * (or Subagent). Its permission policies additionally turn every "ask"
+ * into "exclude", and Workflow's default policy is "ask".
+ */
+
+/**
+ * Resolves a dispatchable name to a runnable model state. Injected by the
+ * surface that owns it (`tools/subagent.ts`) so this module does not import
+ * the tools group back — the Workflow tool imports this host, and the
+ * architecture ratchet forbids the mutual pair.
+ */
+export type ResolveAgentState = (
+  name: string,
+  modelServiceState: ModelServiceState,
+  activeTeam?: TeamDefinition,
+) => ModelServiceState | null;
+
+export interface WorkflowDispatchDeps {
+  resolveAgentState: ResolveAgentState;
+  modelServiceState: () => Promise<ModelServiceState>;
+  parentSessionId: () => string | undefined;
+  execute?: typeof executeSubAgent;
+  teams?: () => TeamDefinition[];
+  activeTeamName?: () => string | undefined;
+}
+
+interface ResolvedAgent {
+  state: ModelServiceState;
+  dispatchable?: DispatchableAgent | null;
+  /**
+   * True when the executor will re-resolve this agent itself (configured,
+   * built-in, markdown, plugin, or a member of the active team) and apply
+   * its restriction/deniedTools. A roster member borrowed from a team that
+   * is not active is invisible to that re-resolution, so the host must
+   * narrow the toolset itself.
+   */
+  executorResolves: boolean;
+}
+
+function findRosterTeam(
+  name: string,
+  teams: TeamDefinition[],
+  activeTeamName: string | undefined,
+): TeamDefinition | undefined {
+  const active = teams.find((team) => team.name === activeTeamName);
+  if (active?.members.some((member) => member.name === name)) {
+    return active;
+  }
+  // Team rosters double as workflow role templates: any roster member is
+  // addressable by name as an agentType, active team or not. The first
+  // roster (project before global before built-in, as loadTeams orders
+  // them) that carries the name wins.
+  return teams.find((team) =>
+    team.members.some((member) => member.name === name),
+  );
+}
+
+function resolveAgent(
+  resolveAgentState: ResolveAgentState,
+  req: WorkflowAgentRequest,
+  modelServiceState: ModelServiceState,
+  teams: TeamDefinition[],
+  activeTeamName: string | undefined,
+): ResolvedAgent {
+  if (!req.agentType) {
+    // No role named: a general-purpose agent on the session model.
+    const sessionModel = modelServiceState.model;
+    if (!sessionModel) {
+      throw new Error(t("workflow.noSessionModel"));
+    }
+    const model: ModelConfig = {
+      ...sessionModel,
+      name: "general-purpose",
+      roles: ["subagent"],
+    };
+    return {
+      state: {
+        llmApi: createLlmApi(model),
+        model,
+        assistant: modelServiceState.assistant,
+      },
+      executorResolves: true,
+    };
+  }
+
+  const team = findRosterTeam(req.agentType, teams, activeTeamName);
+  const state = resolveAgentState(req.agentType, modelServiceState, team);
+  if (!state) {
+    const rosterNames = teams.flatMap((candidate) =>
+      candidate.members.map((member) => member.name),
+    );
+    const known = [
+      ...new Set([...getAgentNames(modelServiceState), ...rosterNames]),
+    ];
+    throw new Error(
+      t("workflow.unknownAgentType", {
+        name: req.agentType,
+        agents: known.join(", ") || "none",
+      }),
+    );
+  }
+  const dispatchable = resolveDispatchableAgent(
+    req.agentType,
+    modelServiceState,
+    team,
+  );
+  return {
+    state,
+    dispatchable,
+    executorResolves:
+      dispatchable?.kind !== "team" || team?.name === activeTeamName,
+  };
+}
+
+/**
+ * Apply an explicit `model` from the script. Unlike roster model fields —
+ * which fall back to the session model when stale — a model named in the
+ * script is an instruction, so an unknown name is an error, never a silent
+ * substitution. The agent's persona (base system message) is kept.
+ */
+function applyModelOverride(
+  resolved: ResolvedAgent,
+  modelName: string,
+  modelServiceState: ModelServiceState,
+): ModelServiceState {
+  const found = ModelService.findModelByName(modelServiceState, modelName);
+  if (!found?.model) {
+    throw new Error(t("workflow.unknownModel", { name: modelName }));
+  }
+  const current = resolved.state.model;
+  const model: ModelConfig = {
+    ...found.model,
+    name: current?.name ?? found.model.name,
+    roles: ["subagent"],
+    chatOptions: {
+      ...found.model.chatOptions,
+      baseSystemMessage: current?.chatOptions?.baseSystemMessage,
+    },
+  };
+  return {
+    llmApi: createLlmApi(model),
+    model,
+    assistant: modelServiceState.assistant,
+  };
+}
+
+/**
+ * Tool allowlist that reproduces a borrowed roster member's restriction and
+ * deniedTools when the executor cannot see them. Built from the built-in
+ * names only, so MCP tools are also cut for such a member — narrower than
+ * the roster promised, never wider.
+ */
+function narrowedAllowlist(
+  dispatchable: DispatchableAgent,
+): string[] | undefined {
+  // Delegation tools never ride along: a workflow agent is at its depth
+  // limit, and this allowlist must not re-grant what the gate withheld.
+  const excluded = new Set<string>([
+    "Workflow",
+    "Subagent",
+    "SummonTeam",
+    "ListSubagents",
+    "AssignTeamModel",
+    "TaskOutput",
+    "TaskStop",
+    ...(dispatchable.deniedTools ?? []),
+  ]);
+  if (dispatchable.restriction === "readonly") {
+    for (const name of [...WRITE_TOOL_NAMES, "Bash"]) excluded.add(name);
+  } else if (dispatchable.restriction === "no-writes") {
+    for (const name of WRITE_TOOL_NAMES) excluded.add(name);
+  }
+  if (excluded.size === 0) {
+    return dispatchable.allowedTools
+      ? [...dispatchable.allowedTools]
+      : undefined;
+  }
+  // The default policy table names every built-in tool; it is the base the
+  // exclusions cut from (MCP tools are cut too, as the module note says).
+  const base =
+    dispatchable.allowedTools ??
+    getDefaultToolPolicies()
+      .map((policy) => policy.tool)
+      .filter((name) => name !== "*");
+  return base.filter((name) => !excluded.has(name));
+}
+
+export function createWorkflowDispatch(
+  deps: WorkflowDispatchDeps,
+): WorkflowDispatch {
+  const execute = deps.execute ?? executeSubAgent;
+  return async (
+    req: WorkflowAgentRequest,
+    signal: AbortSignal,
+  ): Promise<WorkflowAgentOutcome> => {
+    if (req.isolation !== undefined && req.isolation !== "worktree") {
+      throw new Error(
+        t("workflow.unsupportedIsolation", { isolation: req.isolation }),
+      );
+    }
+    const modelServiceState = await deps.modelServiceState();
+    const teams = deps.teams ? deps.teams() : loadTeams(workspaceRoot());
+    const activeTeamName = deps.activeTeamName
+      ? deps.activeTeamName()
+      : getSessionActiveTeam();
+    const resolved = resolveAgent(
+      deps.resolveAgentState,
+      req,
+      modelServiceState,
+      teams,
+      activeTeamName,
+    );
+    const agent = req.model
+      ? applyModelOverride(resolved, req.model, modelServiceState)
+      : resolved.state;
+
+    const parentSessionId = deps.parentSessionId();
+    if (!parentSessionId) {
+      throw new Error(t("workflow.noActiveSession"));
+    }
+
+    const dispatchable = resolved.dispatchable;
+    // The runtime validates the outcome against req.schema, so the
+    // schema must reach the model: without it the agent answers in
+    // prose and the run fails validation it never knew about.
+    const prompt =
+      req.schema !== undefined
+        ? `${req.prompt}\n\n---\nYour final answer must be a single JSON value (no prose, no markdown fences) conforming to this JSON Schema:\n${JSON.stringify(req.schema, null, 2)}`
+        : req.prompt;
+    const brief = composeSubagentBrief({
+      memberName: req.agentType ?? "general-purpose",
+      description: req.label,
+      prompt,
+      restriction: dispatchable?.restriction,
+      deniedTools: dispatchable?.deniedTools,
+    });
+
+    const abortController = new AbortController();
+    if (signal.aborted) {
+      abortController.abort();
+    } else {
+      signal.addEventListener("abort", () => abortController.abort(), {
+        once: true,
+      });
+    }
+
+    const result: SubAgentResult = await execute({
+      agent,
+      prompt: brief.prompt,
+      parentSessionId,
+      abortController,
+      maxTurns: dispatchable?.maxTurns,
+      allowedTools: resolved.executorResolves
+        ? dispatchable?.allowedTools
+          ? [...dispatchable.allowedTools]
+          : undefined
+        : dispatchable
+          ? narrowedAllowlist(dispatchable)
+          : undefined,
+      permissionMode: dispatchable?.permissionMode,
+      skills: dispatchable?.skills,
+      isolation:
+        req.isolation === "worktree" ? "worktree" : dispatchable?.isolation,
+    });
+
+    if (!result.success) {
+      // Carry the failed child's usage on the rejection: the core
+      // runtime books `error.usage` against the budget, so a run of
+      // expensive failures cannot spend past the cap uncounted.
+      throw Object.assign(
+        new Error(result.error ?? result.response ?? t("workflow.agentFailed")),
+        result.usage
+          ? {
+              usage: {
+                promptTokens: result.usage.promptTokens,
+                completionTokens: result.usage.completionTokens,
+                costUsd: result.usage.costUsd,
+              },
+            }
+          : {},
+      );
+    }
+    return {
+      text: result.response,
+      sessionId: result.usage?.sessionId,
+      usage: result.usage
+        ? {
+            promptTokens: result.usage.promptTokens,
+            completionTokens: result.usage.completionTokens,
+            costUsd: result.usage.costUsd,
+          }
+        : undefined,
+    };
+  };
+}
+
+/** Dispatch wired to the live services, for the tool and slash commands. */
+export function hostWorkflowDispatch(
+  resolveAgentState: ResolveAgentState,
+): WorkflowDispatch {
+  return createWorkflowDispatch({
+    resolveAgentState,
+    modelServiceState: () =>
+      serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL),
+    parentSessionId: () => services.chatHistory.getSessionId() || undefined,
+  });
+}

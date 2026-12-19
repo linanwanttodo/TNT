@@ -55,6 +55,7 @@ describe("tool policy coverage", () => {
     TaskGet: "needs an active team run",
     TaskList: "needs an active team run",
     TaskUpdate: "needs an active team run",
+    Workflow: "needs a run below the depth limit",
     TaskOutput: "needs a run below the depth limit",
     TaskStop: "needs a run below the depth limit",
   };
@@ -143,6 +144,7 @@ describe("tool policy coverage", () => {
       expect(cannotDelegate).not.toContain("ListSubagents");
       expect(cannotDelegate).not.toContain("AssignTeamModel");
       expect(cannotDelegate).not.toContain("SummonTeam");
+      expect(cannotDelegate).not.toContain("Workflow");
       expect(cannotDelegate).not.toContain("TaskOutput");
       expect(cannotDelegate).not.toContain("TaskStop");
       expect(cannotDelegate).not.toContain("TaskCreate");
@@ -153,7 +155,7 @@ describe("tool policy coverage", () => {
       expect(cannotDelegate).toContain("Read");
       // Dispatch and run-control tools disappear; messaging remains available
       // so a depth-limited child can still ask its parent for input.
-      expect(cannotDelegate.length).toBe(mayDelegate.length - 10);
+      expect(cannotDelegate.length).toBe(mayDelegate.length - 11);
     });
   });
 

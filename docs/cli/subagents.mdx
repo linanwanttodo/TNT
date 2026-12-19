@@ -93,6 +93,21 @@ Run `/team tasks` for an interactive task list. Use Up/Down and Enter to inspect
 a task, Left/Right to choose a member, Space to claim it, `c` to complete it,
 `r` to refresh, and Esc to return.
 
+## Workflows
+
+For deterministic multi-stage or large fan-out work, the main agent can write
+an orchestration script and run it with the `Workflow` tool: `agent()` calls
+dispatch subagents (concurrency 8 and at most 200 agents by default, with
+optional USD/token budget caps), intermediate results stay in script
+variables, and only the final synthesis returns to the conversation. The plan
+(name, phases, concurrency, budget) is confirmed before the run starts.
+Team rosters double as role templates: `agent(prompt, { agentType: "<member>" })`
+runs that member with its restriction and denied tools. Saved scripts live in
+`.tnt/workflows/<name>.ts` (project) or `~/.tnt/workflows/<name>.ts` (global);
+`/workflow <name>` runs one after a two-step confirm and `/workflows` lists
+runs and history. Team runs remain available for lead-driven work, but new
+orchestration should prefer workflows.
+
 ## Cache behaviour
 
 A subagent inherits the parent prompt cache key, so the shared prefix is served

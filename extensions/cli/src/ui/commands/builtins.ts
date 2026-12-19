@@ -78,6 +78,8 @@ export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] = [
   { name: "cost", descriptionKey: "cmd.cost" },
   { name: "sessions", descriptionKey: "cmd.sessions" },
   { name: "subagents", descriptionKey: "cmd.subagents" },
+  { name: "workflow", descriptionKey: "cmd.workflow" },
+  { name: "workflows", descriptionKey: "cmd.workflows" },
   { name: "back", descriptionKey: "cmd.back" },
   { name: "parent", descriptionKey: "cmd.parent" },
   { name: "todos", descriptionKey: "cmd.todos" },

@@ -52,6 +52,7 @@ export const BUILT_IN_TOOL_NAMES = [
   "Checklist",
   "Write",
   "WebSearch",
+  "Workflow",
   // The four the request assembles from `src/tools/index.tsx`; they were outside
   // this sweep until 2026-10-20, which left them ungoverned by default-deny.
   "CheckBackgroundJob",

@@ -267,6 +267,26 @@ const en = {
   "tools.unknownAgentTypeWithList":
     "Unknown agent type: {name}. Available agents: {agents}",
   "tools.unknownAgentType": "Unknown agent type: {name}",
+  "workflow.invalidName":
+    'Invalid workflow name "{name}": use letters, digits, ".", "_" or "-", starting with a letter or digit.',
+  "workflow.metaNameMismatch":
+    'Workflow meta.name "{metaName}" does not match the file name "{name}.ts"; rename one of them.',
+  "workflow.noSessionModel":
+    "No session model is configured for workflow agents.",
+  "workflow.unknownAgentType":
+    'Unknown workflow agentType "{name}". Available agents: {agents}.',
+  "workflow.unknownModel":
+    'Unknown workflow model "{name}": no configured model matches that name or id.',
+  "workflow.noActiveSession":
+    "No active session to dispatch workflow agents from.",
+  "workflow.unsupportedIsolation":
+    'Unsupported workflow isolation "{isolation}": only "worktree" is available.',
+  "workflow.agentFailed": "Workflow agent failed.",
+  "workflow.needsScript":
+    "Workflow needs a script, or the name of a saved workflow.",
+  "workflow.noSaved":
+    'No saved workflow named "{name}" in .tnt/workflows or ~/.tnt/workflows.',
+  "workflow.positiveNumber": "Workflow {field} must be a positive number.",
   "tools.noActiveParentSession": "No active parent session.",
   "tools.noActiveSession": "No active session found",
   "tools.summonTeamNoActiveTeam":
@@ -374,6 +394,8 @@ const en = {
   "cmd.cost": "Show context, cache, output and cost for this session",
   "cmd.sessions": "Show all chat sessions",
   "cmd.subagents": "Show sessions delegated from the current one",
+  "cmd.workflow": "Run a saved workflow, or stop a running one",
+  "cmd.workflows": "List workflow runs and saved workflows",
   "cmd.back": "Return from a delegated session to its parent",
   "cmd.parent": "Alias for /back",
   "cmd.todos": "List this session's todo items",
@@ -1261,6 +1283,23 @@ const zhCN: Record<TranslationKey, string> = {
   "tools.unknownAgentTypeWithList":
     "未知的智能体类型：{name}。可用智能体：{agents}",
   "tools.unknownAgentType": "未知的智能体类型：{name}",
+  "workflow.invalidName":
+    '无效的 workflow 名称 "{name}"：只能用字母、数字、"."、"_"、"-"，且以字母或数字开头。',
+  "workflow.metaNameMismatch":
+    'Workflow meta.name "{metaName}" 与文件名 "{name}.ts" 不一致；请改名其一。',
+  "workflow.noSessionModel": "未配置会话模型，无法派发 workflow 智能体。",
+  "workflow.unknownAgentType":
+    '未知的 workflow agentType "{name}"。可用智能体：{agents}。',
+  "workflow.unknownModel":
+    '未知的 workflow 模型 "{name}"：没有配置的模型与该名称或 id 匹配。',
+  "workflow.noActiveSession": "没有活动会话，无法派发 workflow 智能体。",
+  "workflow.unsupportedIsolation":
+    '不支持的 workflow isolation "{isolation}"：只支持 "worktree"。',
+  "workflow.agentFailed": "Workflow 智能体失败。",
+  "workflow.needsScript": "Workflow 需要 script，或已保存 workflow 的名称。",
+  "workflow.noSaved":
+    '.tnt/workflows 与 ~/.tnt/workflows 中都没有名为 "{name}" 的已保存 workflow。',
+  "workflow.positiveNumber": "Workflow {field} 必须是正数。",
   "tools.noActiveParentSession": "当前没有活动父会话。",
   "tools.noActiveSession": "未找到活动会话",
   "tools.summonTeamNoActiveTeam":
@@ -1357,6 +1396,8 @@ const zhCN: Record<TranslationKey, string> = {
   "cmd.cost": "显示本会话的上下文、缓存、输出与费用",
   "cmd.sessions": "显示全部会话",
   "cmd.subagents": "显示由当前会话派生的子代理会话",
+  "cmd.workflow": "运行已保存的 workflow，或停止运行中的一个",
+  "cmd.workflows": "列出 workflow 运行与已保存的 workflow",
   "cmd.back": "从子代理会话返回其父会话",
   "cmd.parent": "/back 的别名",
   "cmd.todos": "列出当前会话的待办项",

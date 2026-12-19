@@ -202,6 +202,13 @@ function selectMembers(
 }
 
 /**
+ * Team is the legacy orchestration surface, kept for compatibility: the
+ * roster is now primarily a library of role templates that workflow
+ * scripts address by name (`agent(prompt, { agentType: "<member>" })`,
+ * restrictions and deniedTools included), and deterministic fan-out belongs
+ * to the Workflow tool. Lead-driven dispatch and member intercom
+ * (SendMessage briefs) are frozen — maintained, not extended.
+ *
  * Runs the active team's lead on a goal, so the main agent can hand the whole
  * team a task in one call instead of relaying between the user and the lead.
  *
@@ -220,6 +227,9 @@ export const summonTeamTool = async (): Promise<Tool> => {
 
   return {
     ...SUMMON_TEAM_TOOL_META,
+    description:
+      SUMMON_TEAM_TOOL_META.description +
+      " For deterministic multi-stage or large fan-out work, prefer the Workflow tool: roster members are available there as agentType role templates, and intermediate results stay out of your context.",
 
     run: async (args: any, context?: { toolCallId: string }) => {
       // The main agent decides whether a stated goal helps; with none the lead

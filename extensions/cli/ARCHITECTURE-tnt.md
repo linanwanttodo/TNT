@@ -335,14 +335,23 @@ data` section (mask values rather than quoting them), a temp-directory exception
   for temporary detached-worktree execution. The schema adds 169 characters,
   moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
+  (dynamic workflow scripts over the core runtime; offered only to a run that
+  may still delegate). The definition adds 3256 characters, moving the digest
+  to `68a3396bc4c2b227`/44003 over 51 tools. Delegating sessions cold-start
+  once; children at their depth limit never bill it. Re-measured
+  2026-12-19 after a later tool-definition change landed without
+  updating the guard: current digest `a20bfbd868f8f1e8`/44055 over the
+  same 51 tools.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `4fcdea23a86d6067` over 50 tools and 40747 characters (name + description + parameter schema, in
+  `a20bfbd868f8f1e8` over 51 tools and 44055 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 50 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  All 51 are in `ALL_BUILT_IN_TOOLS`: the four the request
   assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is
