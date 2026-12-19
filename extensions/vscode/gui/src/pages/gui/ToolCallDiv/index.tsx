@@ -11,11 +11,18 @@ import { McpAppRenderer } from "./MCPAppRenderer";
 import { SimpleToolCallUI } from "./SimpleToolCallUI";
 import { ToolCallDisplay } from "./ToolCallDisplay";
 import { ToolPermissionActions } from "./ToolPermissionActions";
-import { getIconByName, getStatusIcon } from "./utils";
+import { getIconByName, getStatusIcon, type ToolGroupThinking } from "./utils";
 
 interface ToolCallDivProps {
   toolCallStates: ToolCallState[];
   historyIndex: number;
+  /**
+   * Per-state history indexes when the group aggregates several history
+   * entries; defaults to `historyIndex` for every call.
+   */
+  historyIndexes?: number[];
+  /** Thinking that leads this run, merged into the summary line. */
+  thinking?: ToolGroupThinking;
 }
 
 function genericOutput(toolCallState: ToolCallState) {
@@ -36,6 +43,8 @@ function genericOutput(toolCallState: ToolCallState) {
 export function ToolCallDiv({
   toolCallStates,
   historyIndex,
+  historyIndexes,
+  thinking,
 }: ToolCallDivProps) {
   const [open, setOpen] = useState(false);
   const availableTools = useAppSelector(
@@ -44,13 +53,8 @@ export function ToolCallDiv({
 
   if (!toolCallStates?.length) return null;
 
-  const isStreamingComplete = toolCallStates.every(
-    (toolCall) => toolCall.status !== "generating",
-  );
-
-  const shouldShowGroupedUI = toolCallStates.length > 0 && isStreamingComplete;
-
-  const renderToolCall = (toolCallState: ToolCallState) => {
+  const renderToolCall = (toolCallState: ToolCallState, index: number) => {
+    const stateHistoryIndex = historyIndexes?.[index] ?? historyIndex;
     const tool = availableTools.find(
       (tool) => toolCallState.toolCall.function?.name === tool.function.name,
     );
@@ -66,7 +70,7 @@ export function ToolCallDiv({
           icon={getStatusIcon(toolCallState.status)}
           tool={tool}
           toolCallState={toolCallState}
-          historyIndex={historyIndex}
+          historyIndex={stateHistoryIndex}
         >
           <McpAppRenderer toolCallState={toolCallState} />
         </ToolCallDisplay>
@@ -79,7 +83,7 @@ export function ToolCallDiv({
           tool={tool}
           toolCallState={toolCallState}
           icon={toolCallState.status === "generated" ? ArrowRightIcon : icon}
-          historyIndex={historyIndex}
+          historyIndex={stateHistoryIndex}
         />
       );
     }
@@ -98,7 +102,7 @@ export function ToolCallDiv({
         <div className="flex flex-col">
           <FunctionSpecificToolCallDiv
             toolCallState={toolCallState}
-            historyIndex={historyIndex}
+            historyIndex={stateHistoryIndex}
           />
         </div>
       );
@@ -109,12 +113,12 @@ export function ToolCallDiv({
         icon={getStatusIcon(toolCallState.status)}
         tool={tool}
         toolCallState={toolCallState}
-        historyIndex={historyIndex}
+        historyIndex={stateHistoryIndex}
       >
         {functionName !== BuiltInToolNames.RunTerminalCommand && (
           <FunctionSpecificToolCallDiv
             toolCallState={toolCallState}
-            historyIndex={historyIndex}
+            historyIndex={stateHistoryIndex}
           />
         )}
         {genericOutput(toolCallState)}
@@ -122,45 +126,50 @@ export function ToolCallDiv({
     );
   };
 
-  if (shouldShowGroupedUI) {
-    return (
-      <div className="agent-tool-group">
-        <GroupedToolCallHeader
-          toolCallStates={toolCallStates}
-          editedFiles={collectEditedFilesFromStates(toolCallStates)}
-          open={open}
-          onToggle={() => setOpen(!open)}
-        />
-        <div
-          className={`agent-tool-group-body transition-all duration-200 ease-in-out ${
-            open
-              ? "max-h-[50vh] opacity-100"
-              : "max-h-0 overflow-hidden opacity-0"
-          }`}
-        >
-          {toolCallStates.map((toolCallState) => (
-            <div key={toolCallState.toolCallId}>
-              {renderToolCall(toolCallState)}
-              {toolCallState.status === "generated" &&
-                toolCallState.policy === "allowedWithPermission" && (
-                  <ToolPermissionActions
-                    toolCallId={toolCallState.toolCallId}
-                  />
-                )}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  // The run always collapses to one aggregate line, including while calls
+  // are still generating or running: the counts in the header are the live
+  // ones, and the per-call rows (path, command, result) sit behind it.
+  // Permission prompts stay outside the fold; a call waiting on the user
+  // must never hide behind a collapsed summary.
+  const pendingPermission = toolCallStates.filter(
+    (toolCallState) =>
+      toolCallState.status === "generated" &&
+      toolCallState.policy === "allowedWithPermission",
+  );
 
-  return toolCallStates.map((toolCallState) => (
-    <div key={toolCallState.toolCallId}>
-      {renderToolCall(toolCallState)}
-      {toolCallState.status === "generated" &&
-        toolCallState.policy === "allowedWithPermission" && (
-          <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
+  return (
+    <div className="agent-tool-group">
+      <GroupedToolCallHeader
+        toolCallStates={toolCallStates}
+        editedFiles={collectEditedFilesFromStates(toolCallStates)}
+        thinking={thinking}
+        open={open}
+        onToggle={() => setOpen(!open)}
+      />
+      <div
+        className={`agent-tool-group-body transition-all duration-200 ease-in-out ${
+          open
+            ? "max-h-[50vh] opacity-100"
+            : "max-h-0 overflow-hidden opacity-0"
+        }`}
+      >
+        {thinking?.text?.trim() && (
+          <div className="agent-thinking-content agent-group-thinking">
+            {thinking.text}
+          </div>
         )}
+        {toolCallStates.map((toolCallState, index) => (
+          <div key={toolCallState.toolCallId}>
+            {renderToolCall(toolCallState, index)}
+          </div>
+        ))}
+      </div>
+      {pendingPermission.map((toolCallState) => (
+        <ToolPermissionActions
+          key={toolCallState.toolCallId}
+          toolCallId={toolCallState.toolCallId}
+        />
+      ))}
     </div>
-  ));
+  );
 }

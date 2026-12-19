@@ -443,12 +443,12 @@ describe("ToolGroupDisplay", () => {
     ];
 
     const frame = frameOf(<ToolGroupDisplay toolStates={toolStates} />);
-    expect(frame).toContain("2 calls");
+    expect(frame).toContain("Read 1 file, edited 1 file");
     expect(frame).not.toContain("ReadFile");
     expect(frame).not.toContain("WriteFile");
   });
 
-  it("aligns every call's text in the same column", () => {
+  it("folds finished calls into the aggregate and keeps live rows aligned", () => {
     const toolStates: ToolCallState[] = [
       mockToolState({
         toolCallId: "call-1",
@@ -469,16 +469,31 @@ describe("ToolGroupDisplay", () => {
         },
         parsedArgs: { path: "b.ts" },
       }),
+      mockToolState({
+        toolCallId: "call-3",
+        status: "calling",
+        toolCall: {
+          id: "call-3",
+          type: "function",
+          function: { name: "SearchCode", arguments: '{"pattern":"x"}' },
+        },
+        parsedArgs: { pattern: "x" },
+      }),
     ];
 
-    const lines = frameOf(<ToolGroupDisplay toolStates={toolStates} />).split(
-      "\n",
+    const frame = frameOf(<ToolGroupDisplay toolStates={toolStates} />);
+    // The finished read folds into the present-tense aggregate line; the
+    // queued and running calls keep their own rows underneath it.
+    expect(frame).toContain(
+      "Reading 1 file, editing 1 file, searching for 1 pattern",
     );
-    const first = lines.find((line) => line.includes("ReadFile")) ?? "";
-    const second = lines.find((line) => line.includes("WriteFile")) ?? "";
+    expect(frame).not.toContain("ReadFile");
 
-    expect(first.indexOf("ReadFile")).toBeGreaterThan(0);
-    expect(second.indexOf("WriteFile")).toBe(first.indexOf("ReadFile"));
+    const lines = frame.split("\n");
+    const first = lines.find((line) => line.includes("WriteFile")) ?? "";
+    const second = lines.find((line) => line.includes("SearchCode")) ?? "";
+    expect(first.indexOf("WriteFile")).toBeGreaterThan(0);
+    expect(second.indexOf("SearchCode")).toBe(first.indexOf("WriteFile"));
   });
 
   it("draws one dot per visible call and sits tight between calls", () => {
@@ -522,7 +537,7 @@ describe("ToolGroupDisplay", () => {
     ];
     const frame = frameOf(<ToolGroupDisplay toolStates={toolStates} />);
 
-    expect(frame).toContain("3 calls");
+    expect(frame).toContain("Ran 3 shell commands");
     expect(frame).toContain("click to expand");
     expect(frame.split("\n").filter((line) => line.includes(DOT))).toHaveLength(
       0,
@@ -557,7 +572,7 @@ describe("ToolGroupDisplay", () => {
     const tree = render(<ToolGroupDisplay toolStates={toolStates} />);
     try {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(tree.lastFrame()).toContain("2 calls");
+      expect(tree.lastFrame()).toContain("Ran 2 shell commands");
       let handled = false;
       for (let attempt = 0; attempt < 25 && !handled; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -648,6 +663,112 @@ describe("ToolGroupDisplay", () => {
       </ThemeProvider>,
     );
     expect(frameLight).toContain("hello world");
+  });
+});
+
+describe("ToolGroupDisplay aggregate line", () => {
+  function named(
+    id: string,
+    name: string,
+    status: ToolCallState["status"],
+    args: Record<string, unknown>,
+  ): ToolCallState {
+    return mockToolState({
+      toolCallId: id,
+      status,
+      toolCall: {
+        id,
+        type: "function",
+        function: { name, arguments: JSON.stringify(args) },
+      },
+      parsedArgs: args,
+    });
+  }
+
+  it("merges thinking, categories and the failure count into one line", () => {
+    const frame = frameOf(
+      <ToolGroupDisplay
+        toolStates={[
+          named("c1", "Read", "done", { file_path: "a.ts" }),
+          named("c2", "List", "done", { path: "src" }),
+          named("c3", "Bash", "done", { command: "git branch" }),
+          named("c4", "Bash", "errored", { command: "git nope" }),
+        ]}
+        thinking={{
+          text: "Check the branches first.",
+          hasThinking: true,
+          thinkingMs: 216_000,
+        }}
+      />,
+    );
+    expect(frame).toContain(
+      "Thought for 3m 36s, read 1 file, listed 1 directory, ran 2 shell commands",
+    );
+    expect(frame).toContain("1 failed");
+    // The failed call keeps its row so the reason stays visible; the
+    // finished calls and the thought wait behind the fold.
+    expect(frame).toContain("git nope");
+    expect(frame).not.toContain("git branch");
+    expect(frame).not.toContain("Check the branches first.");
+  });
+
+  it("counts live calls in present tense while they run", () => {
+    const frame = frameOf(
+      <ToolGroupDisplay
+        toolStates={[
+          named("c1", "Search", "done", { pattern: "x" }),
+          named("c2", "Bash", "calling", { command: "sleep 1" }),
+          named("c3", "Bash", "generated", { command: "echo hi" }),
+        ]}
+      />,
+    );
+    expect(frame).toContain(
+      "Searching for 1 pattern, running 2 shell commands",
+    );
+    expect(frame).toContain("sleep 1");
+    expect(frame).toContain("echo hi");
+  });
+
+  it("keeps a single call as its plain row", () => {
+    const frame = frameOf(
+      <ToolGroupDisplay
+        toolStates={[named("c1", "Bash", "done", { command: "echo one" })]}
+      />,
+    );
+    expect(frame).toContain("echo one");
+    expect(frame).not.toContain("Ran 1 shell command");
+  });
+
+  it("expands to the thinking text and every call row on click", async () => {
+    const tree = render(
+      <ToolGroupDisplay
+        toolStates={[
+          named("c1", "Read", "done", { file_path: "a.ts" }),
+          named("c2", "Bash", "done", { command: "git branch" }),
+        ]}
+        thinking={{
+          text: "Check the branches first.",
+          hasThinking: true,
+          thinkingMs: 65_000,
+        }}
+      />,
+    );
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(tree.lastFrame()).toContain("Thought for 1m 5s");
+      let handled = false;
+      for (let attempt = 0; attempt < 25 && !handled; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        handled = dispatchClick(1, 2);
+      }
+      expect(handled).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(tree.lastFrame()).toContain("Check the branches first.");
+      expect(tree.lastFrame()).toContain("git branch");
+      expect(tree.lastFrame()).toContain("a.ts");
+    } finally {
+      tree.unmount();
+    }
   });
 });
 
