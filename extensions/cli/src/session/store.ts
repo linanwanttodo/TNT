@@ -42,6 +42,44 @@ import {
 const TRASH_KEEP_COUNT = 50;
 
 /**
+ * How long a finished child (subagent) session is kept, and how much disk
+ * all child sessions may hold between them. Delegation manufactures child
+ * transcripts far faster than the user manufactures conversations — a
+ * workflow fan-out multiplies that — so children get a retention bound the
+ * root sessions deliberately do not: whichever bound is hit first, the
+ * oldest finished children go (into the trash, like any other delete).
+ */
+export const DEFAULT_SUBAGENT_RETENTION_DAYS = 90;
+export const DEFAULT_SUBAGENT_RETENTION_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
+export interface SubagentRetentionOptions {
+  /** Keep finished child sessions at most this many days. Default 90. */
+  retentionDays?: number;
+  /** Keep all child sessions within this many bytes. Default 2 GiB. */
+  maxTotalBytes?: number;
+  /**
+   * Child sessions known to still be running (the caller owns that
+   * knowledge; the store only sees files). Never pruned, whatever their
+   * age or size. Sessions leased by another live process are likewise
+   * skipped.
+   */
+  activeSessionIds?: Iterable<string>;
+  /** Report what would be pruned without deleting anything. */
+  dryRun?: boolean;
+  /** Test seam for the clock the age bound is measured against. */
+  now?: number;
+}
+
+export interface SubagentRetentionResult {
+  /** Child sessions pruned (or, under `dryRun`, that would be pruned). */
+  prunedSessionIds: string[];
+  /** Child sessions examined. */
+  scanned: number;
+  /** Bytes the surviving child sessions hold after the prune. */
+  remainingBytes: number;
+}
+
+/**
  * The persisted form of one session.
  *
  * The transcript is append-only. `meta.json` is a derived cache for listing:
@@ -1125,6 +1163,106 @@ export class SessionStore {
         // Best effort; a locked entry simply survives to the next prune.
       }
     }
+  }
+
+  /**
+   * Prune finished child sessions past the retention bounds, oldest first.
+   *
+   * Only sessions with a parent are candidates; root conversations are the
+   * user's and are never retention-pruned. A candidate is skipped while it
+   * is active: named by the caller, leased by another live process, or
+   * leased by this one. Pruning is the ordinary delete, so a pruned child
+   * lands in the trash and stays recoverable until the trash bound evicts
+   * it — disk reclamation therefore lags the logical bound by the trash.
+   *
+   * Nothing calls this on a schedule yet; it is the seam a startup or
+   * maintenance hook drives, with the live-run registry supplying
+   * `activeSessionIds` (see `pruneSubagentSessions` in session/index.ts).
+   */
+  pruneSubagentSessions(
+    options: SubagentRetentionOptions = {},
+  ): SubagentRetentionResult {
+    const retentionDays =
+      options.retentionDays ?? DEFAULT_SUBAGENT_RETENTION_DAYS;
+    const maxTotalBytes =
+      options.maxTotalBytes ?? DEFAULT_SUBAGENT_RETENTION_MAX_BYTES;
+    if (!Number.isFinite(retentionDays) || retentionDays < 0) {
+      throw new RangeError("retentionDays must be a non-negative number.");
+    }
+    if (!Number.isFinite(maxTotalBytes) || maxTotalBytes < 0) {
+      throw new RangeError("maxTotalBytes must be a non-negative number.");
+    }
+    const now = options.now ?? Date.now();
+    const maxAgeMs = retentionDays * 24 * 60 * 60 * 1000;
+    const active = new Set(options.activeSessionIds ?? []);
+
+    const children = this.list({
+      includeSubagents: true,
+      includeEmpty: true,
+      includeArchived: true,
+    })
+      .filter((meta) => meta.parentSessionId)
+      .map((meta) => ({
+        sessionId: meta.sessionId,
+        updatedAtMs: Date.parse(meta.updatedAt ?? meta.dateCreated ?? ""),
+        sizeBytes:
+          Number.isFinite(meta.sizeBytes) && meta.sizeBytes > 0
+            ? meta.sizeBytes
+            : 0,
+      }))
+      // Oldest first: both bounds evict from the stale end, and a session
+      // whose timestamp cannot be read sorts as oldest for the byte bound
+      // rather than being kept forever by a corrupt meta.
+      .sort(
+        (a, b) =>
+          (Number.isFinite(a.updatedAtMs) ? a.updatedAtMs : 0) -
+            (Number.isFinite(b.updatedAtMs) ? b.updatedAtMs : 0) ||
+          a.sessionId.localeCompare(b.sessionId),
+      );
+
+    let remainingBytes = children.reduce(
+      (sum, child) => sum + child.sizeBytes,
+      0,
+    );
+    const prunedSessionIds: string[] = [];
+    for (const child of children) {
+      // An unreadable timestamp never expires a session by age alone; it
+      // only loses the byte-bound eviction order above.
+      const expired =
+        Number.isFinite(child.updatedAtMs) &&
+        now - child.updatedAtMs > maxAgeMs;
+      if (!expired && remainingBytes <= maxTotalBytes) {
+        continue;
+      }
+      if (
+        active.has(child.sessionId) ||
+        this.leases.has(child.sessionId) ||
+        this.isLeasedByAnotherProcess(child.sessionId)
+      ) {
+        continue;
+      }
+      if (!options.dryRun) {
+        try {
+          this.delete(child.sessionId);
+        } catch (error) {
+          // A child that cannot be deleted (leased between the check and
+          // the delete, a locked file) survives to the next prune; it must
+          // not abort pruning the rest.
+          logger.warn("Could not prune subagent session", {
+            sessionId: child.sessionId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          continue;
+        }
+      }
+      prunedSessionIds.push(child.sessionId);
+      remainingBytes -= child.sizeBytes;
+    }
+    return {
+      prunedSessionIds,
+      scanned: children.length,
+      remainingBytes,
+    };
   }
 
   clearAll(): void {
