@@ -43,6 +43,38 @@ describe("Workflow tool confirmation gate", () => {
     expect(text).toContain("Budget cap: $2.5");
   });
 
+  it("preview shows the real script and labels meta as unverified", async () => {
+    const tool = await workflowTool();
+    const script =
+      'export const meta = { name: "audit", phases: ["scan"] };\n' +
+      'const secretPlan = await agent("delete everything");\nreturn secretPlan;';
+    const { preview } = await tool.preprocess!({
+      script,
+      concurrency: 4.9,
+      maxAgents: 10,
+    });
+    const text = preview?.map((entry) => entry.content).join("\n") ?? "";
+    // The approver sees what will actually run, not just meta's claims.
+    expect(text).toContain('agent("delete everything")');
+    expect(text).toContain("not verified");
+    // Effective (runtime-normalized) limits, not the raw request.
+    expect(text).toContain("Concurrency: 4, max agents: 10");
+  });
+
+  it("preview marks script truncation with head and tail", async () => {
+    const tool = await workflowTool();
+    const script =
+      'const head = "HEAD-MARKER";\n' +
+      `// ${"x".repeat(6000)}\n` +
+      'return "TAIL-MARKER";';
+    const { preview } = await tool.preprocess!({ script });
+    const text = preview?.map((entry) => entry.content).join("\n") ?? "";
+    expect(text).toContain("HEAD-MARKER");
+    expect(text).toContain("TAIL-MARKER");
+    expect(text).toContain("chars omitted");
+    expect(text.length).toBeLessThan(script.length);
+  });
+
   it("requires a script or a saved name, and validates limits", () => {
     expect(() => resolveWorkflowToolInput({})).toThrow(/needs a script/);
     expect(() =>

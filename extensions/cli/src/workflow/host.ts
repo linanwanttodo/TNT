@@ -305,8 +305,20 @@ export function createWorkflowDispatch(
     });
 
     if (!result.success) {
-      throw new Error(
-        result.error ?? result.response ?? t("workflow.agentFailed"),
+      // Carry the failed child's usage on the rejection: the core
+      // runtime books `error.usage` against the budget, so a run of
+      // expensive failures cannot spend past the cap uncounted.
+      throw Object.assign(
+        new Error(result.error ?? result.response ?? t("workflow.agentFailed")),
+        result.usage
+          ? {
+              usage: {
+                promptTokens: result.usage.promptTokens,
+                completionTokens: result.usage.completionTokens,
+                costUsd: result.usage.costUsd,
+              },
+            }
+          : {},
       );
     }
     return {

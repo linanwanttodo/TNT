@@ -57,7 +57,9 @@ export interface WorkflowAgentOutcome {
  * Host port: run one subagent to completion. `signal` aborts when the run
  * is cancelled or the budget cap is hit; hosts should stop the subagent
  * promptly when it fires. Rejecting marks the attempt failed (retryable
- * when the script asked for `retries`).
+ * when the script asked for `retries`). A rejection may carry a `usage`
+ * property ({@link WorkflowAgentUsage}); the runtime books it against the
+ * budget exactly like success usage, because a failed agent still spent.
  */
 export type WorkflowDispatch = (
   req: WorkflowAgentRequest,
@@ -110,7 +112,14 @@ export type WorkflowEvent =
       usage?: WorkflowAgentUsage;
       timestamp: number;
     }
-  | { type: "agent_failed"; id: string; error: string; timestamp: number }
+  | {
+      type: "agent_failed";
+      id: string;
+      error: string;
+      /** Usage booked for this agent across attempts, when reported. */
+      usage?: WorkflowAgentUsage;
+      timestamp: number;
+    }
   | { type: "run_finished"; status: WorkflowRunStatus; timestamp: number };
 
 /** What the host shows on a confirm card before the run starts. */
@@ -132,8 +141,17 @@ export interface RunWorkflowOptions {
   meta?: WorkflowMeta;
   limits?: WorkflowLimits;
   /** Aborting cancels the run: in-flight dispatch signals abort, queued
-   * agents never start, status becomes "cancelled". */
+   * agents never start, the script worker is hard-terminated (even in a
+   * synchronous infinite loop), status becomes "cancelled". */
   signal?: AbortSignal;
+  /**
+   * Max time the script may block its worker thread without yielding
+   * (synchronous loop) before it is hard-terminated. Default 30s.
+   * Time spent awaiting `agent()` does not count.
+   */
+  syncTimeoutMs?: number;
+  /** Optional overall wall-clock cap for the script execution. */
+  wallTimeoutMs?: number;
   dispatch: WorkflowDispatch;
   onEvent?: (e: WorkflowEvent) => void;
   /** Append-only event sink (see createJsonlLedger). Append errors are

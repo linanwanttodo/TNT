@@ -15,7 +15,7 @@ export {
   WORKFLOW_DEFAULT_CONCURRENCY,
   WORKFLOW_DEFAULT_MAX_AGENTS,
 } from "./runtime";
-export { parseWorkflowMeta } from "./sandbox";
+export { parseWorkflowMeta, WorkflowScriptTimeoutError } from "./sandbox";
 export { validateAgainstSchema } from "./schema";
 export type {
   RunWorkflowOptions,
