@@ -15,6 +15,8 @@ import useUpdatingRef from "../../../hooks/useUpdatingRef";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
 import InputToolbar, { ToolbarOptions } from "../InputToolbar";
+import { useGhostSuggestion } from "../useGhostSuggestion";
+import { useTranslation } from "../../../i18n";
 import { ComboBoxItem } from "../types";
 import { DragOverlay } from "./components/DragOverlay";
 import { InputBoxDiv } from "./components/StyledComponents";
@@ -167,6 +169,10 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     [editor],
   );
 
+  const { t } = useTranslation();
+  const { suggestion: ghostSuggestion, handleGhostKeyDown } =
+    useGhostSuggestion(editor, props.isMainInput);
+
   const { handleKeyUp, handleKeyDown } = useEditorEventHandlers({
     editor,
     isOSREnabled: isOSREnabled,
@@ -211,7 +217,12 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     <InputBoxDiv
       onFocus={handleFocus}
       onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => {
+        if (handleGhostKeyDown(event)) {
+          return;
+        }
+        handleKeyDown(event);
+      }}
       onKeyUp={handleKeyUp}
       className={`agent-composer ${
         !props.isMainInput && shouldHideToolbar
@@ -267,7 +278,16 @@ function TipTapEditorInner(props: TipTapEditorProps) {
         event.preventDefault();
       }}
     >
-      <div className="agent-composer-editor">
+      <div
+        className="agent-composer-editor"
+        data-ghost={ghostSuggestion ? "true" : undefined}
+      >
+        {ghostSuggestion && (
+          <div className="agent-ghost-suggestion" aria-hidden="true">
+            <span className="agent-ghost-text">{ghostSuggestion}</span>
+            <span className="agent-ghost-hint">{t("composer.ghostHint")}</span>
+          </div>
+        )}
         <EditorContent
           className={`scroll-container overflow-y-scroll ${props.isMainInput ? "max-h-[70vh]" : ""}`}
           spellCheck={false}

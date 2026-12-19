@@ -343,6 +343,21 @@ const DICT: Record<Language, Record<string, string>> = {
     "composer.send": "Send ({key})",
     "composer.addContext": "Add context",
     "composer.exitEdit": "Esc to exit Edit",
+    "composer.voice": "Voice input",
+    "composer.voiceStop": "Stop recording",
+    "composer.voiceListening": "Listening…",
+    "composer.voiceTranscribing": "Transcribing…",
+    "composer.voicePolishing": "Polishing…",
+    "composer.voiceDenied":
+      "Microphone permission was denied. Allow microphone access for VS Code and try again.",
+    "composer.optimize": "Optimize prompt",
+    "composer.optimizeCancel": "Cancel optimization",
+    "composer.optimizeUndo": "Restore original",
+    "composer.optimizeDraftChanged":
+      "Draft changed while optimizing; kept your edits and discarded the rewrite.",
+    "composer.optimizeUndoDraftChanged":
+      "Draft changed since optimizing; kept your edits instead of restoring the original.",
+    "composer.ghostHint": "Tab to complete",
     "settings.back": "Back to chat",
     "settings.search": "Search settings",
     "settings.tooNarrow": "Screen width too small",
@@ -393,7 +408,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "agents.usageAlways": "Always",
     "agents.usageNever": "Never",
     "agents.autocomplete": "Agent Autocomplete",
-    "agents.autocompleteDesc": "Contextual suggestions while prompting Agent",
+    "agents.autocompleteDesc":
+      "Ghost-text next-step suggestion after each reply; press Tab to accept",
     "agents.autoApprove": "Auto-Approve Mode Transitions",
     "agents.autoApproveDesc":
       "Allow agent to switch between Plan and Auto without asking",
@@ -787,6 +803,21 @@ const DICT: Record<Language, Record<string, string>> = {
     "composer.send": "发送（{key}）",
     "composer.addContext": "添加上下文",
     "composer.exitEdit": "按 Esc 退出编辑",
+    "composer.voice": "语音输入",
+    "composer.voiceStop": "停止录音",
+    "composer.voiceListening": "正在聆听…",
+    "composer.voiceTranscribing": "正在转写…",
+    "composer.voicePolishing": "正在整理…",
+    "composer.voiceDenied":
+      "麦克风权限被拒绝，请允许 VS Code 使用麦克风后重试。",
+    "composer.optimize": "优化提示词",
+    "composer.optimizeCancel": "取消优化",
+    "composer.optimizeUndo": "恢复原文",
+    "composer.optimizeDraftChanged":
+      "优化期间草稿已修改，已保留你的编辑并丢弃改写结果。",
+    "composer.optimizeUndoDraftChanged":
+      "优化后草稿已修改，已保留你的编辑，未恢复原文。",
+    "composer.ghostHint": "Tab 补全",
     "settings.back": "返回对话",
     "settings.search": "搜索设置",
     "settings.tooNarrow": "窗口太窄",
@@ -832,7 +863,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "agents.usageAlways": "始终",
     "agents.usageNever": "永不",
     "agents.autocomplete": "智能体自动补全",
-    "agents.autocompleteDesc": "输入提示词时提供上下文相关的建议",
+    "agents.autocompleteDesc":
+      "每轮回复后在输入框显示下一步幽灵建议，按 Tab 补全",
     "agents.autoApprove": "自动批准模式切换",
     "agents.autoApproveDesc": "允许智能体在规划与自动模式间自行切换，无需询问",
     "agents.thirdParty": "第三方导入",

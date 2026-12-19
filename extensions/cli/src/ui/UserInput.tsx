@@ -50,6 +50,7 @@ import { useKeypress, type Key } from "./hooks/useKeypress.js";
 import { useLocale } from "./hooks/useLocale.js";
 import { useServices } from "./hooks/useService.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
+import { useVoiceInput } from "./hooks/useVoiceInput.js";
 import { handleControlKeys } from "./hooks/useUserInput.js";
 import { filterSlashLevel, parseSlashInput } from "./slashCommandParser.js";
 import { SlashCommandUI } from "./SlashCommandUI.js";
@@ -1050,6 +1051,14 @@ const UserInput: React.FC<UserInputProps> = ({
     consumeComposerDraft(pendingDraft.id);
   }, [pendingDraft, buffer]);
 
+  const voiceInput = useVoiceInput({
+    enabled: !isRemoteMode,
+    onText: (text) => {
+      buffer.insert(text);
+      syncDerivedStateRef.current();
+    },
+  });
+
   /** Ctrl+V pastes a clipboard image as a placeholder in the buffer. */
   const handleImagePaste = (): boolean => {
     logger.debug("Handling Ctrl+V clipboard paste");
@@ -1075,6 +1084,19 @@ const UserInput: React.FC<UserInputProps> = ({
   const handleKey = (key: Key): boolean => {
     // Don't handle any input when disabled.
     if (disabled) {
+      return true;
+    }
+
+    if (
+      key.ctrl &&
+      (key.name === "space" || key.sequence === "\u0000") &&
+      !isRemoteMode
+    ) {
+      voiceInput.toggle();
+      return true;
+    }
+
+    if (key.name === "escape" && voiceInput.cancel()) {
       return true;
     }
 
@@ -1186,6 +1208,23 @@ const UserInput: React.FC<UserInputProps> = ({
               total: historySearch.search.matches.length,
             })}
           </Text>
+        </Box>
+      )}
+
+      {voiceInput.phase !== "idle" && (
+        <Box marginLeft={2}>
+          <Text color={theme.text.secondary} dimColor>
+            {voiceInput.phase === "recording"
+              ? t("composer.voiceRecording", {
+                  seconds: voiceInput.elapsedSeconds,
+                })
+              : t("composer.voiceTranscribing")}
+          </Text>
+        </Box>
+      )}
+      {voiceInput.error && voiceInput.phase === "idle" && (
+        <Box marginLeft={2}>
+          <Text color={theme.status.error}>{voiceInput.error}</Text>
         </Box>
       )}
 

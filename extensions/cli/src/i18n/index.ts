@@ -319,6 +319,9 @@ const en = {
   "composer.placeholderRemote":
     "Ask anything, / for slash commands, ! for shell mode",
   "composer.interruptHint": "esc to interrupt",
+  "composer.voiceRecording":
+    "● recording {seconds}s · ctrl+space stop · esc cancel",
+  "composer.voiceTranscribing": "transcribing voice…",
   "composer.queuedHint": "{count} queued · ctrl+x remove · ctrl+r edit",
   "commands.noMatches": "No matching commands found",
   "cmd.help": "Show help message",
@@ -1304,6 +1307,9 @@ const zhCN: Record<TranslationKey, string> = {
   "composer.placeholder": "输入内容，@ 引用上下文，/ 打开命令，! 执行 shell",
   "composer.placeholderRemote": "输入内容，/ 打开命令，! 执行 shell",
   "composer.interruptHint": "esc 中断",
+  "composer.voiceRecording":
+    "● 录音中 {seconds} 秒 · ctrl+space 停止 · esc 取消",
+  "composer.voiceTranscribing": "正在转写语音…",
   "composer.queuedHint": "{count} 条待发送 · ctrl+x 移除 · ctrl+r 编辑",
   "commands.noMatches": "没有匹配的命令",
   "cmd.help": "显示帮助信息",

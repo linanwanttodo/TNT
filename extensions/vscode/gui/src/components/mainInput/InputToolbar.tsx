@@ -1,8 +1,4 @@
-import {
-  ArrowUpIcon,
-  PaperClipIcon,
-  PlusIcon,
-} from "@heroicons/react/24/outline";
+import { PaperClipIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { InputModifiers } from "core";
 import {
   memo,
@@ -17,11 +13,12 @@ import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectUseActiveFile } from "../../redux/selectors";
 import { exitEdit } from "../../redux/thunks/edit";
 import { useTranslation } from "../../i18n";
-import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
+import { isMetaEquivalentKeyPressed } from "../../util";
 import { ToolTip } from "../gui/Tooltip";
 import ModelSelect from "../modelSelection/ModelSelect";
 import { ModeSelect } from "../ModeSelect";
 import { useFontSize } from "../ui/font";
+import { ComposerActions } from "./ComposerActions";
 import HoverItem from "./InputToolbar/HoverItem";
 import { useMainEditor } from "./TipTapEditor";
 
@@ -62,8 +59,12 @@ function InputToolbar(props: InputToolbarProps) {
     if (!mainEditor) {
       return;
     }
-    const update = () =>
-      setEditorEmpty(mainEditor.getText().trim().length === 0);
+    const update = () => {
+      const hasNode = JSON.stringify(mainEditor.getJSON()).includes(
+        '"type":"image"',
+      );
+      setEditorEmpty(mainEditor.getText().trim().length === 0 && !hasNode);
+    };
     update();
     mainEditor.on("update", update);
     return () => {
@@ -147,32 +148,28 @@ function InputToolbar(props: InputToolbarProps) {
               <span>{t("composer.exitEdit")}</span>
             </HoverItem>
           )}
-          <ToolTip
-            place="top"
-            content={t("composer.send", {
+          <ComposerActions
+            editor={mainEditor}
+            editorEmpty={editorEmpty}
+            isMainInput={props.isMainInput}
+            isInEdit={isInEdit}
+            disabled={props.disabled}
+            mode={mode}
+            sendDisabled={isEnterDisabled}
+            sendTooltip={t("composer.send", {
               key: props.toolbarOptions?.enterText ?? "Enter",
             })}
-          >
-            <button
-              data-mode={mode}
-              aria-label="Send"
-              className="agent-send"
-              data-testid="submit-input-button"
-              onClick={async (e) => {
-                if (props.onEnter) {
-                  props.onEnter({
-                    useCodebase: false,
-                    noContext: useActiveFile
-                      ? isMetaEquivalentKeyPressed(e as any) || e.altKey
-                      : !(isMetaEquivalentKeyPressed(e as any) || e.altKey),
-                  });
-                }
-              }}
-              disabled={isEnterDisabled}
-            >
-              <ArrowUpIcon className="h-3.5 w-3.5" />
-            </button>
-          </ToolTip>
+            onSend={async (e) => {
+              if (props.onEnter) {
+                props.onEnter({
+                  useCodebase: false,
+                  noContext: useActiveFile
+                    ? isMetaEquivalentKeyPressed(e as any) || e.altKey
+                    : !(isMetaEquivalentKeyPressed(e as any) || e.altKey),
+                });
+              }
+            }}
+          />
         </div>
       </div>
     </>

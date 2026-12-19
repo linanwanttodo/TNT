@@ -48,6 +48,30 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     },
     void,
   ];
+  /**
+   * Composer voice input: one recorded segment (WAV) transcribed by the
+   * host through a Whisper-compatible endpoint. Errors are returned, not
+   * thrown, so the composer can show a configure-me hint inline.
+   */
+  "composer/transcribe": [
+    { audioBase64: string; mimeType: string },
+    { text?: string; error?: string },
+  ];
+  /**
+   * Independent lightweight side calls that never enter the main
+   * conversation history (and therefore never disturb its prompt cache):
+   * polish a voice transcript, optimize the composer draft, or suggest
+   * the next step as ghost text. Text streams back chunk by chunk.
+   */
+  "composer/polishVoice": [{ text: string }, AsyncGenerator<string, void>];
+  "composer/optimizePrompt": [
+    { text: string; mode?: string },
+    AsyncGenerator<string, void>,
+  ];
+  "composer/suggestNext": [
+    { lastUserText: string; lastAssistantText: string },
+    { suggestion?: string },
+  ];
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];

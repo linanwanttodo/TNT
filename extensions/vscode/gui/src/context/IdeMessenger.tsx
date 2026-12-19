@@ -219,6 +219,13 @@ export class IdeMessenger implements IIdeMessenger {
 
     try {
       while (!done) {
+        if (cancelToken?.aborted) {
+          // The host may never send a final frame for an aborted stream;
+          // without this the generator (and the UI's busy state) hung
+          // until the host-side timeout, making Cancel look dead.
+          window.removeEventListener("message", handler);
+          return undefined;
+        }
         if (error) {
           throw new Error(error);
         }
@@ -243,6 +250,7 @@ export class IdeMessenger implements IIdeMessenger {
       throw e;
     } finally {
       cancelToken?.removeEventListener("abort", handleAbort);
+      window.removeEventListener("message", handler);
     }
   }
 
