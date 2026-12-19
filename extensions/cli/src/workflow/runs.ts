@@ -33,8 +33,14 @@ export interface WorkflowRunRecord {
   startedAt: number;
   finishedAt?: number;
   phases: string[];
+  /** The phase the script is in now; `phases` keeps first-visit order. */
+  currentPhase?: string;
   agentsStarted: number;
+  /** Settled agents, finished and failed alike. */
   agentsFinished: number;
+  agentsFailed: number;
+  /** Prompt + completion tokens reported by finished agents so far. */
+  tokensUsed: number;
   lastEvent?: string;
   result?: WorkflowRunResult;
   abortController: AbortController;
@@ -60,6 +66,39 @@ export interface StartWorkflowRunOptions {
 const MAX_REMEMBERED_RUNS = 20;
 
 const records = new Map<string, WorkflowRunRecord>();
+
+/**
+ * Change notification for live surfaces (the composer's progress bar).
+ * Every run event bumps the version and wakes subscribers, so a view can
+ * `useSyncExternalStore(subscribeWorkflowRuns, getWorkflowRunsVersion)`
+ * and then read {@link listWorkflowRuns} — no polling, no ledger reads.
+ * Only workflow runs notify: an ordinary subagent dispatch never touches
+ * this registry, so it can never light the workflow progress bar.
+ */
+const listeners = new Set<() => void>();
+let runsVersion = 0;
+
+function notifyWorkflowRunsChanged(): void {
+  runsVersion += 1;
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // A broken subscriber must not break the run reporting to it.
+    }
+  }
+}
+
+export function subscribeWorkflowRuns(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getWorkflowRunsVersion(): number {
+  return runsVersion;
+}
 
 function describeEvent(event: WorkflowEvent): string {
   switch (event.type) {
@@ -107,6 +146,8 @@ export function startWorkflowRun(
     phases: [],
     agentsStarted: 0,
     agentsFinished: 0,
+    agentsFailed: 0,
+    tokensUsed: 0,
     abortController,
     // Replaced below, once the record exists for onEvent to close over.
     promise: Promise.resolve(undefined as never),
@@ -126,19 +167,31 @@ export function startWorkflowRun(
     runId,
     onEvent: (event: WorkflowEvent) => {
       record.lastEvent = describeEvent(event);
-      if (event.type === "phase" && !record.phases.includes(event.title)) {
-        record.phases.push(event.title);
+      if (event.type === "phase") {
+        record.currentPhase = event.title;
+        if (!record.phases.includes(event.title)) {
+          record.phases.push(event.title);
+        }
       }
       if (event.type === "agent_started") record.agentsStarted += 1;
-      if (event.type === "agent_finished" || event.type === "agent_failed") {
+      if (event.type === "agent_finished") {
         record.agentsFinished += 1;
+        record.tokensUsed +=
+          (event.usage?.promptTokens ?? 0) +
+          (event.usage?.completionTokens ?? 0);
       }
+      if (event.type === "agent_failed") {
+        record.agentsFinished += 1;
+        record.agentsFailed += 1;
+      }
+      notifyWorkflowRunsChanged();
     },
   }).then(
     (result: WorkflowRunResult) => {
       record.status = result.status;
       record.finishedAt = Date.now();
       record.result = result;
+      notifyWorkflowRunsChanged();
       if (!options.skipPrune) {
         maybePruneSubagentSessions();
       }
@@ -149,6 +202,7 @@ export function startWorkflowRun(
       // is a host bug, still recorded so /workflows can show it.
       record.status = "failed";
       record.finishedAt = Date.now();
+      notifyWorkflowRunsChanged();
       throw error;
     },
   );
@@ -166,6 +220,9 @@ export function startWorkflowRun(
   )) {
     records.delete(stale.runId);
   }
+  // run_started may already have fired (and notified) before the record
+  // entered the registry; this wake is the one subscribers can act on.
+  notifyWorkflowRunsChanged();
   return record;
 }
 
@@ -190,6 +247,7 @@ export function stopWorkflowRun(runId: string): boolean {
 /** Test seam: forget every remembered run. */
 export function clearWorkflowRunsForTest(): void {
   records.clear();
+  notifyWorkflowRunsChanged();
 }
 
 export interface WorkflowHistoryEntry {

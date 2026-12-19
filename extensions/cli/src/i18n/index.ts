@@ -307,6 +307,21 @@ const en = {
     "No members to run. Name at least one member of {team}, or leave members unset to run every non-lead member.",
   "tools.summonTeamTooManyMembers":
     "{count} members were requested, but a team run may dispatch at most {max}.",
+  "tools.summonTeamWorkflowFailed":
+    "The {team} team workflow run failed: {message}",
+  "tools.summonTeamPlanTitle":
+    "SummonTeam: {team} ({mode}) via a generated workflow script",
+  "tools.summonTeamPlanLegacyTitle":
+    "SummonTeam: {team} ({mode}) via legacy lead dispatch (TNT_TEAM_LEGACY=1)",
+  "tools.summonTeamPlanMembers": "Members in scope: {members}",
+  "tools.summonTeamPlanLead":
+    "Lead {lead} plans (auto) and synthesizes the final report; member reports stay in the script.",
+  "tools.summonTeamPlanLimits":
+    "Concurrency: {concurrency}, max agents: {maxAgents}. Budget cap: {budget}.",
+  "tools.summonTeamPlanNoBudget":
+    "none set (TNT_TEAM_BUDGET_USD / TNT_TEAM_BUDGET_TOKENS set one; the agent-count cap still applies)",
+  "tools.summonTeamPlanFrozen":
+    "Members cannot message each other during the run; set TNT_TEAM_LEGACY=1 to restore lead-driven dispatch with member briefs.",
   "tools.assignTeamModelMemberRequired":
     "A team member name is required to assign a model.",
   "tools.assignTeamModelNoActiveTeam":
@@ -1318,6 +1333,21 @@ const zhCN: Record<TranslationKey, string> = {
     "没有可运行的成员。请指定 {team} 的至少一名成员，或省略 members 以运行所有非领队成员。",
   "tools.summonTeamTooManyMembers":
     "请求了 {count} 名成员，但一次团队运行最多派发 {max} 名。",
+  "tools.summonTeamWorkflowFailed":
+    "{team} 团队的 workflow 运行失败：{message}",
+  "tools.summonTeamPlanTitle":
+    "SummonTeam：{team}（{mode}），经生成的 workflow 脚本运行",
+  "tools.summonTeamPlanLegacyTitle":
+    "SummonTeam：{team}（{mode}），经旧版领队派发运行（TNT_TEAM_LEGACY=1）",
+  "tools.summonTeamPlanMembers": "本次范围内的成员：{members}",
+  "tools.summonTeamPlanLead":
+    "领队 {lead} 负责规划（auto）并汇总最终报告；成员报告只留在脚本变量里。",
+  "tools.summonTeamPlanLimits":
+    "并发：{concurrency}，最多智能体：{maxAgents}。预算上限：{budget}。",
+  "tools.summonTeamPlanNoBudget":
+    "未设置（可用 TNT_TEAM_BUDGET_USD / TNT_TEAM_BUDGET_TOKENS 设置；智能体数量上限仍然生效）",
+  "tools.summonTeamPlanFrozen":
+    "成员在运行期间不能互发消息；设置 TNT_TEAM_LEGACY=1 可恢复领队驱动派发与成员 brief。",
   "tools.assignTeamModelMemberRequired": "分配模型需要团队成员的名称。",
   "tools.assignTeamModelNoActiveTeam":
     "当前没有活动团队：请先激活团队，再为成员分配模型。",

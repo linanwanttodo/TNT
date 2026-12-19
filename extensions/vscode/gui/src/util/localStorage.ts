@@ -18,6 +18,12 @@ type LocalStorageTypes = {
   hasDismissedDeprecationBanner: boolean;
   contextUsageCollapsed: boolean;
   language: "zh" | "en";
+  /**
+   * Workflow timeline direction. Key name matches the planned unified
+   * settings key `ui.workflowDirection` so it can migrate as-is when the
+   * settings page lands; until then it lives in GUI local preferences.
+   */
+  "ui.workflowDirection": "vertical" | "horizontal";
   agentSettingsPrefs: AgentSettingsPrefs;
   agentModelConfigs: Record<string, AgentModelPrefs>;
 };
