@@ -210,6 +210,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onShowPluginsBrowser: () => navigateTo("plugins"),
     onShowUpdateSelector: () => navigateTo("update"),
     onShowThemeSelector: () => navigateTo("theme"),
+    onShowConfigSelector: () => navigateTo("config"),
     onShowSessionSelector: () => navigateTo("session"),
     onShowSubagentsSelector: () => navigateTo("subagents"),
     onShowTeamTasksSelector: () => navigateTo("teamTasks"),

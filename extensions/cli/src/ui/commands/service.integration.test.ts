@@ -27,7 +27,7 @@ describe("Slash Commands Integration", () => {
       expect(commandNames).toContain("exit");
       expect(commandNames).toContain("model");
       // There is one configuration and no switcher, so the command is gone.
-      expect(commandNames).not.toContain("config");
+      expect(commandNames).toContain("config"); // S3 settings panel, not a profile switcher
     });
 
     it("should include assistant prompt commands", async () => {

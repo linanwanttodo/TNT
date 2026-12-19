@@ -1,192 +1,103 @@
-import {
-  ArrowLeftIcon,
-  CircleStackIcon,
-  Cog6ToothIcon,
-  CommandLineIcon,
-  CubeIcon,
-  DocumentIcon,
-  PencilIcon,
-  PuzzlePieceIcon,
-  QuestionMarkCircleIcon,
-  SparklesIcon,
-  WrenchScrewdriverIcon,
-} from "@heroicons/react/24/outline";
 import { ConfigSection } from "./components/ConfigSection";
-import { AgentsSettingsSection } from "./sections/AgentsSettingsSection";
-import { ConfigsSection } from "./sections/ConfigsSection";
 import { HelpSection } from "./sections/HelpSection";
-import { IndexingSettingsSection } from "./sections/IndexingSettingsSection";
 import { McpSection } from "./sections/McpSection";
 import { ModelsSection } from "./sections/ModelsSection";
 import { PluginsSection } from "./sections/PluginsSection";
 import { RulesSection } from "./sections/RulesSection";
 import { ToolsSection } from "./sections/ToolsSection";
-import { UserSettingsSection } from "./sections/UserSettingsSection";
+import { UnifiedSettingsSection } from "./sections/UnifiedSettingsSection";
 
-interface TabOption {
+export interface ConfigTabDef {
   id: string;
-  label: string;
+  labelKey: string;
   component: React.ReactNode;
-  icon: React.ReactNode;
 }
 
-interface TabSection {
-  id: string;
-  tabs: TabOption[];
-  showTopDivider?: boolean;
-  showBottomDivider?: boolean;
-  className?: string;
-}
-
-export const topTabSections: TabSection[] = [
+/** Unified-settings sections (S3): one schema, editor-area page. */
+export const CONFIG_TABS: ConfigTabDef[] = [
   {
-    id: "top",
-    tabs: [
-      {
-        id: "back",
-        label: "Back",
-        component: <div />,
-        icon: <ArrowLeftIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
-      },
-    ],
+    id: "models",
+    labelKey: "settings.nav.models",
+    component: (
+      <ConfigSection>
+        <ModelsSection />
+        <UnifiedSettingsSection section="models" />
+      </ConfigSection>
+    ),
   },
   {
-    id: "blocks",
-    showTopDivider: true,
-    tabs: [
-      {
-        id: "agents",
-        label: "Agents",
-        component: <AgentsSettingsSection />,
-        icon: <SparklesIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
-      },
-      {
-        id: "models",
-        label: "Models",
-        component: (
-          <ConfigSection>
-            <ModelsSection />
-          </ConfigSection>
-        ),
-        icon: <CubeIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
-      },
-      {
-        id: "rules",
-        label: "Rules",
-        component: (
-          <ConfigSection>
-            <RulesSection />
-          </ConfigSection>
-        ),
-        icon: <PencilIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
-      },
-      {
-        id: "tools",
-        label: "Tools",
-        component: (
-          <ConfigSection>
-            <ToolsSection />
-          </ConfigSection>
-        ),
-        icon: (
-          <WrenchScrewdriverIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
-        ),
-      },
-      {
-        id: "plugins",
-        label: "Plugins",
-        component: (
-          <ConfigSection>
-            <PluginsSection />
-          </ConfigSection>
-        ),
-        icon: (
-          <PuzzlePieceIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
-        ),
-      },
-      {
-        id: "mcp",
-        label: "MCP",
-        component: (
-          <ConfigSection>
-            <McpSection />
-          </ConfigSection>
-        ),
-        icon: (
-          <CommandLineIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
-        ),
-      },
-    ],
+    id: "permissions",
+    labelKey: "settings.nav.permissions",
+    component: (
+      <ConfigSection>
+        <UnifiedSettingsSection section="permissions" />
+      </ConfigSection>
+    ),
   },
   {
-    id: "agents-orgs",
-    showTopDivider: true,
-    tabs: [
-      {
-        id: "configs",
-        label: "Configs",
-        component: (
-          <ConfigSection>
-            <ConfigsSection />
-          </ConfigSection>
-        ),
-        icon: <DocumentIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
-      },
-    ],
+    id: "plugins",
+    labelKey: "settings.nav.plugins",
+    component: (
+      <ConfigSection>
+        <PluginsSection />
+      </ConfigSection>
+    ),
   },
   {
-    id: "indexing",
-    showTopDivider: true,
-    tabs: [
-      {
-        id: "indexing",
-        label: "Indexing",
-        component: (
-          <ConfigSection>
-            <IndexingSettingsSection />
-          </ConfigSection>
-        ),
-        icon: (
-          <CircleStackIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
-        ),
-      },
-    ],
+    id: "mcp",
+    labelKey: "settings.nav.mcp",
+    component: (
+      <ConfigSection>
+        <McpSection />
+      </ConfigSection>
+    ),
+  },
+  {
+    id: "appearance",
+    labelKey: "settings.nav.appearance",
+    component: (
+      <ConfigSection>
+        <UnifiedSettingsSection section="appearance" />
+      </ConfigSection>
+    ),
+  },
+  {
+    id: "tools",
+    labelKey: "settings.nav.tools",
+    component: (
+      <ConfigSection>
+        <ToolsSection />
+        <UnifiedSettingsSection section="tools" />
+      </ConfigSection>
+    ),
+  },
+  {
+    id: "rules",
+    labelKey: "settings.nav.rules",
+    component: (
+      <ConfigSection>
+        <RulesSection />
+      </ConfigSection>
+    ),
+  },
+  {
+    id: "advanced",
+    labelKey: "settings.nav.advanced",
+    component: (
+      <ConfigSection>
+        <UnifiedSettingsSection section="advanced" />
+      </ConfigSection>
+    ),
+  },
+  {
+    id: "help",
+    labelKey: "settings.nav.help",
+    component: (
+      <ConfigSection>
+        <HelpSection />
+      </ConfigSection>
+    ),
   },
 ];
 
-export const bottomTabSections: TabSection[] = [
-  {
-    id: "bottom",
-    tabs: [
-      {
-        id: "settings",
-        label: "Settings",
-        component: (
-          <ConfigSection>
-            <UserSettingsSection />
-          </ConfigSection>
-        ),
-        icon: <Cog6ToothIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />,
-      },
-
-      {
-        id: "help",
-        label: "Help",
-        component: (
-          <ConfigSection>
-            <HelpSection />
-          </ConfigSection>
-        ),
-        icon: (
-          <QuestionMarkCircleIcon className="xs:h-4 xs:w-4 h-3 w-3 flex-shrink-0" />
-        ),
-      },
-    ],
-  },
-];
-
-export const getAllTabs = (): TabOption[] => {
-  return [...topTabSections, ...bottomTabSections].flatMap(
-    (section) => section.tabs,
-  );
-};
+export const getAllTabs = (): ConfigTabDef[] => CONFIG_TABS;

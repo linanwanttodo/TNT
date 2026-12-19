@@ -98,8 +98,11 @@ let legacyCache: { path: string; mtimeMs: number; value: LegacyModels } | null =
 /**
  * Dual-read fallback for the compatibility window: model definitions that
  * still live only in config.yaml join the merged view underneath settings,
- * so `loadSettings().models`/`model` is the one exit both surfaces read.
- * Settings entries win by name; the legacy file is never written here.
+ * so `loadSettings().models`/`model` is the one exit both surfaces read
+ * for names/selection. The CLI runtime model table additionally merges
+ * settings models in the config loader (settingsModels.ts), so a
+ * settings-only model can be selected and run in the CLI. Settings
+ * entries win by name; the legacy file is never written here.
  */
 function legacyModels(): LegacyModels {
   const file = path.join(env.continueHome, "config.yaml");
@@ -347,4 +350,26 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
     writeFileAtomically(file, `${JSON.stringify(next, null, 2)}\n`);
     logger.info(`Added policy rule to settings.json: ${rule}`);
   });
+}
+
+/** Merged settings plus per-key winning source, for /config browsing. */
+export function loadSettingsWithSources(cwd = process.cwd()) {
+  migrateOnce(cwd);
+  const loaded = settingsService(cwd).load();
+  return {
+    settings: loaded.settings as Record<string, unknown>,
+    sources: loaded.sources,
+    layers: loaded.layerInfos,
+  };
+}
+
+/** Write one setting to a layer through the core settings service. */
+export function writeSettingValue(
+  key: string,
+  value: unknown,
+  layer: "user" | "project" | "local" = "user",
+  cwd = process.cwd(),
+): void {
+  migrateOnce(cwd);
+  settingsService(cwd).writeValue(key, value, { layer });
 }

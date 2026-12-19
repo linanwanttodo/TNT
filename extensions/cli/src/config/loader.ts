@@ -17,6 +17,7 @@ import { CLIPlatformClient } from "../platform/CLIPlatformClient.js";
 
 import { env } from "./env.js";
 import { readSelectedModelName } from "./modelSelection.js";
+import { mergeSettingsModels } from "./settingsModels.js";
 
 export interface ConfigLoadResult {
   config: AssistantUnrolled;
@@ -48,13 +49,23 @@ export async function loadConfiguration(
   const configSource = determineConfigSource(cliConfigPath, isHeadless);
 
   // Step 2: Load configuration from the determined source
-  const config = await loadFromSource(
+  const loaded = await loadFromSource(
     configSource,
     accessToken,
     organizationId ?? null,
     apiClient,
     injectBlocks,
   );
+
+  // Step 3: unified-settings models join the runtime model table
+  // (external audit I17), except for an explicitly named --config
+  // file, whose model table stays exactly what that file declares.
+  // With no config.yaml at all, settings models alone are enough to
+  // run.
+  const config =
+    configSource.type === "cli-flag"
+      ? loaded
+      : await mergeSettingsModels(loaded);
 
   return {
     config,
@@ -69,8 +80,9 @@ export async function loadConfiguration(
  */
 function selectedModelOf(source: ConfigSource): string | null {
   if (source.type === "cli-flag") return readSelectedModelName(source.path);
-  if (source.type === "local-config-yaml") return readSelectedModelName();
-  return null;
+  // Default and no-config sources both select from unified settings
+  // (`model` in settings.json), falling back to config.yaml's `model:`.
+  return readSelectedModelName();
 }
 
 /**

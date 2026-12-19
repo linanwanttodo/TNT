@@ -5,11 +5,13 @@ import path from "path";
 import { writeFileAtomically } from "../util/atomicWrite";
 
 import {
+  computeSettingsSources,
   diffSettingsKeys,
   mergeSettingsLayers,
   normalizeSettingsLayer,
   settingsLayerDescriptors,
   type SettingsLayerDescriptor,
+  type SettingsSourceInfo,
 } from "./merge";
 import {
   validateSettingsLayer,
@@ -50,6 +52,10 @@ export interface SettingsLoadResult {
   errors: SettingsLoadError[];
   /** Layers whose file existed and parsed, lowest precedence first. */
   layers: { descriptor: SettingsLayerDescriptor; settings: TntSettings }[];
+  /** Winning source layer per dot-path key (absent = default/unset). */
+  sources: Record<string, SettingsSourceInfo>;
+  /** Every layer descriptor with existence, for scope pickers in UIs. */
+  layerInfos: (SettingsLayerDescriptor & { exists: boolean })[];
 }
 
 export type SettingsWriteLayer = "user" | "project" | "local";
@@ -166,6 +172,115 @@ export function writeSettingsFileValues(
   }
 }
 
+/** Model-level secret name: unique per model, never shared per provider. */
+export function modelSecretName(modelName: string): string {
+  return `model:${encodeURIComponent(modelName)}`;
+}
+
+export interface AddModelInput {
+  name: string;
+  provider: string;
+  model: string;
+  apiBase?: string;
+  contextLength?: number;
+  roles?: string[];
+}
+
+export const MODEL_ROLE_VALUES = [
+  "chat",
+  "edit",
+  "apply",
+  "summarize",
+  "autocomplete",
+  "embed",
+  "rerank",
+  "subagent",
+] as const;
+
+function cleanModelField(field: string, value: unknown, max = 200): string {
+  if (typeof value !== "string") {
+    throw new Error(`model ${field} is required`);
+  }
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error(`model ${field} is required`);
+  if (trimmed.length > max) {
+    throw new Error(`model ${field} is too long (max ${max} characters)`);
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
+    throw new Error(`model ${field} must not contain control characters`);
+  }
+  return trimmed;
+}
+
+/**
+ * Validate/normalize an add-model request from the GUI. This is the
+ * controlled channel that replaces writing `models` through the generic
+ * GUI settings update (which the write policy forbids, audit #15): only
+ * these fields can land, the apiKey itself is stored as a $secret by the
+ * host handler and never written into settings.json.
+ */
+export function normalizeAddModelInput(
+  input: AddModelInput,
+): Required<Pick<AddModelInput, "name" | "provider" | "model">> &
+  Omit<AddModelInput, "name" | "provider" | "model"> {
+  if (!input || typeof input !== "object") {
+    throw new Error("model definition is required");
+  }
+  const entry: Record<string, unknown> = {
+    name: cleanModelField("name", input.name),
+    provider: cleanModelField("provider", input.provider, 100),
+    model: cleanModelField("model", input.model),
+  };
+  if (input.apiBase !== undefined && String(input.apiBase).trim() !== "") {
+    const apiBase = cleanModelField("apiBase", input.apiBase, 500);
+    let url: URL;
+    try {
+      url = new URL(apiBase);
+    } catch {
+      throw new Error("model apiBase must be a valid http(s) URL");
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new Error("model apiBase must be a valid http(s) URL");
+    }
+    entry.apiBase = apiBase;
+  }
+  if (input.contextLength !== undefined) {
+    const contextLength = input.contextLength;
+    if (
+      !Number.isInteger(contextLength) ||
+      contextLength <= 0 ||
+      contextLength > 100_000_000
+    ) {
+      throw new Error(
+        "model contextLength must be a positive integer (max 100000000)",
+      );
+    }
+    entry.contextLength = contextLength;
+  }
+  if (input.roles !== undefined) {
+    if (!Array.isArray(input.roles)) {
+      throw new Error("model roles must be an array");
+    }
+    const roles: string[] = [];
+    for (const role of input.roles) {
+      if (!(MODEL_ROLE_VALUES as readonly string[]).includes(role)) {
+        throw new Error(`unknown model role: ${String(role)}`);
+      }
+      if (!roles.includes(role)) roles.push(role);
+    }
+    if (roles.length > 0) entry.roles = roles;
+  }
+  return entry as ReturnType<typeof normalizeAddModelInput>;
+}
+
+interface ModelLayerHit {
+  descriptor: SettingsLayerDescriptor;
+  data: Record<string, unknown>;
+  models: Record<string, unknown>[];
+  indexes: number[];
+}
+
 export class SettingsService {
   private readonly homeDir: string;
   private readonly globalDir: string;
@@ -235,7 +350,16 @@ export class SettingsService {
       })),
     );
     this.cached = settings;
-    return { settings, errors, layers };
+    return {
+      settings,
+      errors,
+      layers,
+      sources: computeSettingsSources(layers),
+      layerInfos: this.effectiveLayers().map((descriptor) => ({
+        ...descriptor,
+        exists: fs.existsSync(descriptor.path),
+      })),
+    };
   }
 
   get(): TntSettings {
@@ -375,7 +499,11 @@ export class SettingsService {
    * Returns an unsubscribe function.
    */
   watch(
-    cb: (settings: TntSettings, changedKeys: string[]) => void,
+    cb: (
+      settings: TntSettings,
+      changedKeys: string[],
+      sources?: Record<string, SettingsSourceInfo>,
+    ) => void,
   ): () => void {
     let previous = this.get();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -402,7 +530,7 @@ export class SettingsService {
         const changedKeys = diffSettingsKeys(previous, next);
         if (changedKeys.length === 0) return;
         previous = next;
-        cb(next, changedKeys);
+        cb(next, changedKeys, loaded.sources);
       }, 150);
     };
 
@@ -431,6 +559,182 @@ export class SettingsService {
       if (timer) clearTimeout(timer);
       for (const watcher of watchers) watcher.close();
     };
+  }
+
+  /** Read one raw layer file; throws on malformed JSON (never clobber). */
+  private readRawSettingsFile(filePath: string): {
+    exists: boolean;
+    data: Record<string, unknown>;
+  } {
+    if (!fs.existsSync(filePath)) return { exists: false, data: {} };
+    const parsed = readSettingsFileSafe(filePath);
+    if (parsed === null) {
+      throw new Error(
+        `Refusing to overwrite malformed settings file: ${filePath}`,
+      );
+    }
+    return { exists: true, data: parsed };
+  }
+
+  private writeRawSettingsFile(
+    filePath: string,
+    data: Record<string, unknown>,
+    scope: SettingsWriteLayer,
+  ): void {
+    // Model-secret commits write the winning layer directly; a
+    // project/local winner gets the same symlink/trust guard as a
+    // preference write (external audit I5).
+    if (scope === "project" || scope === "local") {
+      this.assertProjectLayerWriteSafe(scope, filePath);
+    }
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    writeFileAtomically(filePath, `${JSON.stringify(data, null, 2)}\n`);
+    if (scope === "user") {
+      try {
+        fs.chmodSync(filePath, 0o600);
+      } catch {
+        // Filesystems that reject chmod must not fail the write.
+      }
+    }
+    this.load();
+  }
+
+  /**
+   * Locate the winning (highest-precedence) layer defining a model.
+   * Throws when any effective layer is malformed (the winner would be
+   * ambiguous), when the model is absent, or when the winning layer is
+   * read-only (compatibility layer): editing a shadowed lower entry would silently
+   * not take effect.
+   */
+  private findModelLayer(modelName: string): ModelLayerHit {
+    let winner: ModelLayerHit | undefined;
+    for (const descriptor of this.effectiveLayers()) {
+      const { exists, data } = this.readRawSettingsFile(descriptor.path);
+      if (!exists || data.models === undefined) continue;
+      if (!Array.isArray(data.models)) {
+        throw new Error(
+          `settings models must be an array in ${descriptor.path}; fix the file before saving a model secret`,
+        );
+      }
+      const models = data.models as Record<string, unknown>[];
+      const indexes = models
+        .map((entry, index) =>
+          entry && typeof entry === "object" && entry.name === modelName
+            ? index
+            : -1,
+        )
+        .filter((index) => index >= 0);
+      if (indexes.length > 0) {
+        winner = { descriptor, data, models, indexes };
+      }
+    }
+    if (!winner) {
+      throw new Error(`model not found in settings: ${modelName}`);
+    }
+    if (winner.descriptor.readonly) {
+      throw new Error(
+        `model "${modelName}" is defined in the read-only layer ${winner.descriptor.path}; edit that file or rename the model before saving its secret here`,
+      );
+    }
+    return winner;
+  }
+
+  /**
+   * Validate a model-secret save before the host stores the secret value:
+   * the model must exist in a writable winning layer and that file must
+   * parse. Returns the model-level secret name to store under.
+   */
+  prepareModelSecret(modelName: string): {
+    secretName: string;
+    layer: SettingsWriteLayer;
+    alreadySecretRef: boolean;
+  } {
+    const name = cleanModelField("name", modelName);
+    const { descriptor, models, indexes } = this.findModelLayer(name);
+    const secretName = modelSecretName(name);
+    const alreadySecretRef = indexes.every((index) => {
+      const apiKey = models[index].apiKey as
+        Record<string, unknown> | undefined;
+      return apiKey?.$secret === secretName;
+    });
+    return { secretName, layer: descriptor.scope, alreadySecretRef };
+  }
+
+  /**
+   * Point only the target model's apiKey at its $secret, in the layer
+   * that defines it. Every other entry — including other models'
+   * plaintext apiKeys and unknown keys — is preserved byte-for-byte at
+   * the JSON value level; the merged view is never written back
+   * (audit #20).
+   */
+  commitModelSecret(modelName: string, secretName: string): void {
+    const name = cleanModelField("name", modelName);
+    if (secretName !== modelSecretName(name)) {
+      throw new Error("secret name does not match the model");
+    }
+    const { descriptor, data, models, indexes } = this.findModelLayer(name);
+    for (const index of indexes) {
+      models[index] = { ...models[index], apiKey: { $secret: secretName } };
+    }
+    data.models = models;
+    this.writeRawSettingsFile(descriptor.path, data, descriptor.scope);
+  }
+
+  /** Validate an add-model request; returns the normalized entry. */
+  prepareAddModel(input: AddModelInput): {
+    entry: ReturnType<typeof normalizeAddModelInput>;
+    secretName: string;
+  } {
+    const entry = normalizeAddModelInput(input);
+    // Duplicate check across every effective layer (raw, so even an
+    // entry validation would drop still blocks a shadow duplicate),
+    // and refuse when a layer is malformed (duplicate check ambiguous).
+    for (const descriptor of this.effectiveLayers()) {
+      const { exists, data } = this.readRawSettingsFile(descriptor.path);
+      if (!exists || !Array.isArray(data.models)) continue;
+      const duplicate = (data.models as Record<string, unknown>[]).some(
+        (candidate) =>
+          candidate &&
+          typeof candidate === "object" &&
+          candidate.name === entry.name,
+      );
+      if (duplicate) {
+        throw new Error(
+          `a model named "${entry.name}" already exists in ${descriptor.path}; choose a different name`,
+        );
+      }
+    }
+    const userPath = this.writeTarget("user");
+    const { data } = this.readRawSettingsFile(userPath);
+    if (data.models !== undefined && !Array.isArray(data.models)) {
+      throw new Error(
+        `settings models must be an array in ${userPath}; fix the file before adding a model`,
+      );
+    }
+    return { entry, secretName: modelSecretName(entry.name) };
+  }
+
+  /**
+   * Append a validated model to the user layer only, preserving all
+   * existing entries/keys. `secretName` (when the host stored an apiKey)
+   * becomes the entry's $secret reference; plaintext never lands here.
+   */
+  commitAddModel(input: AddModelInput, secretName?: string): void {
+    const { entry, secretName: expected } = this.prepareAddModel(input);
+    if (secretName !== undefined && secretName !== expected) {
+      throw new Error("secret name does not match the model");
+    }
+    const userPath = this.writeTarget("user");
+    const { data } = this.readRawSettingsFile(userPath);
+    const models = Array.isArray(data.models)
+      ? [...(data.models as Record<string, unknown>[])]
+      : [];
+    models.push({
+      ...entry,
+      ...(secretName ? { apiKey: { $secret: secretName } } : {}),
+    });
+    data.models = models;
+    this.writeRawSettingsFile(userPath, data, "user");
   }
 
   /**

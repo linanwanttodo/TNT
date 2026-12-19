@@ -22,7 +22,7 @@ import { selectSelectedChatModel } from "../../../../redux/slices/configSlice";
 import { AppDispatch } from "../../../../redux/store";
 import { exitEdit } from "../../../../redux/thunks/edit";
 import { getFontSize, isJetBrains } from "../../../../util";
-import { getLocalStorage } from "../../../../util/localStorage";
+import { uiSubmitWithCtrlEnter } from "../../../../util/settingsMirror";
 import { CodeBlock, Mention, PromptBlock, SlashCommand } from "../extensions";
 import { TipTapEditorProps } from "../TipTapEditor";
 import {
@@ -240,9 +240,9 @@ export function createEditorConfig(options: {
                 return false;
               }
 
-              const submitWithCtrlEnter =
-                getLocalStorage("agentSettingsPrefs")?.submitWithCtrlEnter ??
-                true;
+              // Unified settings mirror (audit #20), read at keypress
+              // time so toggling the switch applies immediately.
+              const submitWithCtrlEnter = uiSubmitWithCtrlEnter();
               if (submitWithCtrlEnter) {
                 return this.editor.commands.first(({ commands }) => [
                   () => commands.newlineInCode(),

@@ -77,6 +77,11 @@ export function writeSelectedModelName(
   }
 
   const settings = loadSettings();
+  // Settings models are real runtime models now: the loader merges
+  // them into the CLI model table with resolved apiKeys (external
+  // audit I17), so accepting their names here is honest. The one
+  // caveat is a $secret apiKey, which the CLI cannot read from the
+  // editor's secret storage; the loader warns for those by name.
   const declared = new Set([
     ...(settings.models ?? []).map((model) => model.name),
     ...declaredYamlModels(file),

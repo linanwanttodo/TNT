@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 
 import { ModelRole } from "@tnt/config-yaml";
 import {
@@ -13,7 +14,7 @@ import {
   SharedConfigSchema,
 } from "../config/sharedConfig";
 
-import { getGlobalContextFilePath } from "./paths";
+import { getGlobalContextFilePath, getTntGlobalPath } from "./paths";
 import { writeFileAtomically } from "./atomicWrite.js";
 
 export type GlobalContextModelSelections = Partial<
@@ -23,9 +24,6 @@ export type GlobalContextModelSelections = Partial<
 export type GlobalContextType = {
   indexingPaused: boolean;
   lastSelectedProfileForWorkspace: {
-    [workspaceIdentifier: string]: string | null;
-  };
-  lastSelectedOrgIdForWorkspace: {
     [workspaceIdentifier: string]: string | null;
   };
   selectedModelsByProfileId: {
@@ -39,7 +37,6 @@ export type GlobalContextType = {
    *
    * For VS Code users, it is unnecessary since we use transformers.js by default.
    */
-  hasDismissedConfigTsNoticeJetBrains: boolean;
   hasAlreadyCreatedAPromptFile: boolean;
   hasShownUnsupportedPlatformWarning: boolean;
   showConfigUpdateToast: boolean;
@@ -133,34 +130,143 @@ export class GlobalContext {
     }
   }
 
-  getSharedConfig(): SharedConfigSchema {
-    const sharedConfig = this.get("sharedConfig") ?? {};
-    const result = sharedConfigSchema.safeParse(sharedConfig);
-    if (result.success) {
-      return result.data;
-    } else {
-      // in case of damaged shared config, repair it
-      // Attempt to salvage any values that are security concerns
-      console.error("Failed to load shared config, salvaging...", result.error);
-      const salvagedConfig = salvageSharedConfig(sharedConfig);
-      try {
-        this.update("sharedConfig", salvagedConfig);
-      } catch (error) {
-        // Malformed file: keep the salvaged values in memory, preserve
-        // the original file for manual repair.
-        console.error("Failed to persist salvaged shared config:", error);
-      }
-      return salvagedConfig;
+  /**
+   * S4: sharedConfig is retired as a storage location. The shape remains
+   * as an adapter over unified settings (<global>/settings.json):
+   * ui/*, autocomplete/*, indexing.enabled, telemetry.enabled. S2
+   * migration already converged the old globalContext values there.
+   */
+  private settingsFilePath(): string {
+    return path.join(getTntGlobalPath(), "settings.json");
+  }
+
+  /**
+   * Missing file -> {}. Malformed file -> null: readers use defaults,
+   * writers refuse to clobber a repairable settings.json (audit #20).
+   */
+  private readUserSettings(): Record<string, any> | null {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(this.settingsFilePath(), "utf-8");
+    } catch (error: any) {
+      return error?.code === "ENOENT" ? {} : null;
     }
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  getSharedConfig(): SharedConfigSchema {
+    const settings = this.readUserSettings() ?? {};
+    const ui = settings.ui ?? {};
+    const autocomplete = settings.autocomplete ?? {};
+    const shared: Record<string, unknown> = {
+      fontSize: ui.fontSize,
+      codeWrap: ui.codeWrap,
+      showSessionTabs: ui.showSessionTabs,
+      codeBlockToolbarPosition: ui.codeBlockToolbarPosition,
+      displayRawMarkdown: ui.displayRawMarkdown,
+      showChatScrollbar: ui.showChatScrollbar,
+      continueAfterToolRejection: ui.continueAfterToolRejection,
+      disableSessionTitles: ui.disableSessionTitles,
+      useAutocompleteCache: autocomplete.useCache,
+      useAutocompleteMultilineCompletions: autocomplete.multiline,
+      disableAutocompleteInFiles: autocomplete.disableInFiles,
+      modelTimeout: autocomplete.timeout,
+      debounceDelay: autocomplete.debounce,
+      disableIndexing:
+        typeof settings.indexing?.enabled === "boolean"
+          ? !settings.indexing.enabled
+          : undefined,
+      allowAnonymousTelemetry: settings.telemetry?.enabled,
+    };
+    for (const key of Object.keys(shared)) {
+      if (shared[key] === undefined) delete shared[key];
+    }
+    // Privacy fail-safe (audit #15): when unified settings do not carry
+    // a value, salvage it read-only from the legacy globalContext
+    // sharedConfig (even when that file is corrupted) so e.g.
+    // allowAnonymousTelemetry=false is never silently reset to default.
+    // Settings values always win; nothing is written back here.
+    try {
+      const legacy = this.get("sharedConfig") as
+        | Record<string, unknown>
+        | undefined;
+      if (legacy && typeof legacy === "object") {
+        const salvaged = salvageSharedConfig(legacy);
+        for (const [key, value] of Object.entries(salvaged)) {
+          if (shared[key] === undefined && value !== undefined) {
+            shared[key] = value;
+          }
+        }
+      }
+    } catch {
+      // Salvage is best-effort.
+    }
+    const result = sharedConfigSchema.safeParse(shared);
+    return result.success ? result.data : salvageSharedConfig(shared);
   }
 
   updateSharedConfig(
     newValues: Partial<SharedConfigSchema>,
   ): SharedConfigSchema {
-    const currentSharedConfig = this.getSharedConfig();
-    const updatedSharedConfig = { ...currentSharedConfig, ...newValues };
-    this.update("sharedConfig", updatedSharedConfig);
-    return updatedSharedConfig;
+    const settings = this.readUserSettings();
+    if (settings === null) {
+      console.error(
+        `Refusing to overwrite malformed settings file: ${this.settingsFilePath()}`,
+      );
+      return this.getSharedConfig();
+    }
+    const ui = { ...(settings.ui ?? {}) };
+    const autocomplete = { ...(settings.autocomplete ?? {}) };
+    const uiKeys = [
+      "fontSize",
+      "codeWrap",
+      "showSessionTabs",
+      "codeBlockToolbarPosition",
+      "displayRawMarkdown",
+      "showChatScrollbar",
+      "continueAfterToolRejection",
+      "disableSessionTitles",
+    ] as const;
+    for (const key of uiKeys) {
+      if (newValues[key] !== undefined) ui[key] = newValues[key];
+    }
+    if (newValues.useAutocompleteCache !== undefined)
+      autocomplete.useCache = newValues.useAutocompleteCache;
+    if (newValues.useAutocompleteMultilineCompletions !== undefined)
+      autocomplete.multiline = newValues.useAutocompleteMultilineCompletions;
+    if (newValues.disableAutocompleteInFiles !== undefined)
+      autocomplete.disableInFiles = newValues.disableAutocompleteInFiles;
+    if (newValues.modelTimeout !== undefined)
+      autocomplete.timeout = newValues.modelTimeout;
+    if (newValues.debounceDelay !== undefined)
+      autocomplete.debounce = newValues.debounceDelay;
+    if (Object.keys(ui).length) settings.ui = ui;
+    if (Object.keys(autocomplete).length) settings.autocomplete = autocomplete;
+    if (typeof newValues.disableIndexing === "boolean") {
+      settings.indexing = {
+        ...(settings.indexing ?? {}),
+        enabled: !newValues.disableIndexing,
+      };
+    }
+    if (typeof newValues.allowAnonymousTelemetry === "boolean") {
+      settings.telemetry = {
+        ...(settings.telemetry ?? {}),
+        enabled: newValues.allowAnonymousTelemetry,
+      };
+    }
+    fs.mkdirSync(path.dirname(this.settingsFilePath()), { recursive: true });
+    writeFileAtomically(
+      this.settingsFilePath(),
+      `${JSON.stringify(settings, null, 2)}\n`,
+    );
+    return this.getSharedConfig();
   }
 
   updateSelectedModel(

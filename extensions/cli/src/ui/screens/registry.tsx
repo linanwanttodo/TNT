@@ -4,6 +4,7 @@ import { applyProviderSetup } from "../../services/modelCatalog.js";
 import { ProviderSetupScreen } from "../../startup/ProviderSetupScreen.js";
 import { logger } from "../../utils/logger.js";
 import { CommandPalette } from "../CommandPalette.js";
+import { ConfigSelector } from "../ConfigSelector.js";
 import { ChatScreenContent } from "../components/ChatScreenContent.js";
 import type { ScreenContentProps } from "../components/ScreenContent.js";
 import { SessionSelectorWithLoading } from "../components/SessionSelectorWithLoading.js";
@@ -55,6 +56,10 @@ export const SCREENS: readonly ScreenDefinition[] = [
         onSelect={props.onSelectTheme ?? (() => {})}
       />
     ),
+  },
+  {
+    id: "config",
+    render: (props) => <ConfigSelector onCancel={props.closeCurrentScreen} />,
   },
   {
     id: "palette",

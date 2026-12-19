@@ -681,7 +681,7 @@ class VsCodeIde implements IDE {
   private getIdeSettingsSync(): IdeSettings {
     const settings = vscode.workspace.getConfiguration(EXTENSION_NAME);
     const ideSettings: IdeSettings = {
-      userToken: settings.get<string>("userToken", ""),
+      userToken: "", // S4: plaintext tnt.userToken setting retired
       continueTestEnvironment: "production",
       pauseCodebaseIndexOnStart: settings.get<boolean>(
         "pauseCodebaseIndexOnStart",

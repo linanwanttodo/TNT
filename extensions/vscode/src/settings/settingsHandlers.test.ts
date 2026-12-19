@@ -38,6 +38,8 @@ describe("createSettingsHandlers", () => {
 
     await expect(handlers.getSettings()).resolves.toEqual({
       settings: { language: "zh-CN" },
+      sources: undefined,
+      layers: undefined,
     });
   });
 
@@ -91,7 +93,13 @@ describe("createSettingsHandlers", () => {
       language: "zh-CN",
       "ui.fontSize": 14,
     });
-    expect(broadcast).toHaveBeenCalledWith(result.settings, ["ui.fontSize"]);
+    expect(broadcast).toHaveBeenCalledWith(
+      result.settings,
+      ["ui.fontSize"],
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it("updateSettings defaults to the user layer", async () => {
@@ -140,10 +148,13 @@ describe("createSettingsHandlers", () => {
       applied: ["language", "ui.fontSize"],
       ignored: ["agentSettingsPrefs.webSearchTool"],
     });
-    expect(broadcast).toHaveBeenCalledWith({ language: "zh-CN" }, [
-      "language",
-      "ui.fontSize",
-    ]);
+    expect(broadcast).toHaveBeenCalledWith(
+      { language: "zh-CN" },
+      ["language", "ui.fontSize"],
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it("reportLocalStorage does not broadcast when nothing applied", async () => {
@@ -206,6 +217,25 @@ describe("createSecretStoreAdapter", () => {
   });
 });
 
+describe("setSecret + masking", () => {
+  it("stores via port and never echoes the value", async () => {
+    const setSecret = vi.fn();
+    const handlers = createSettingsHandlers({
+      service: mockService(),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    const result = await handlers.setSecret({
+      name: "deepseek",
+      value: "sk-x",
+    });
+    expect(setSecret).toHaveBeenCalledWith("deepseek", "sk-x");
+    expect(result).toEqual({ stored: true });
+    expect(JSON.stringify(result)).not.toContain("sk-x");
+  });
+});
+
 describe("settingsHandlers audit #15 regressions", () => {
   it("updateSettings rejects prototype pollution and sensitive keys", async () => {
     const service = mockService();
@@ -254,16 +284,84 @@ describe("settingsHandlers audit #15 regressions", () => {
     });
     const { settings } = await handlers.getSettings();
     const models = settings.models as { apiKey: unknown }[];
-    expect(models[0].apiKey).toBe("********");
+    // Plaintext apiKey -> typed marker (no value, not a fake key).
+    expect(models[0].apiKey).toEqual({ $plaintext: true });
     expect(models[1].apiKey).toEqual({ $env: "B_KEY" });
     expect(models[2].apiKey).toEqual({ $secret: "c-key" });
     expect(
-      (settings.providers as Record<string, { apiKey: string }>).p.apiKey,
-    ).toBe("********");
+      (settings.providers as Record<string, { apiKey: unknown }>).p.apiKey,
+    ).toEqual({ $plaintext: true });
     expect(settings.env).toEqual({ TOKEN: "********", EMPTY: "" });
     expect(settings.language).toBe("en");
     expect(JSON.stringify(settings)).not.toContain("sk-plain");
+    expect(JSON.stringify(settings)).not.toContain("sk-provider");
     expect(JSON.stringify(settings)).not.toContain("env-secret");
+  });
+
+  it("redactSettingsForWebview masks env values at any depth", () => {
+    const out = redactSettingsForWebview({
+      env: { MY_CUSTOM: "custom-secret", NESTED: { leaf: "deep-secret" } },
+      mcpServers: { x: { env: { PLAIN_NAME: "nested-secret" } } },
+      environment: "not-a-secret-table",
+    });
+    const serialized = JSON.stringify(out);
+    expect(serialized).not.toContain("custom-secret");
+    expect(serialized).not.toContain("deep-secret");
+    expect(serialized).not.toContain("nested-secret");
+    expect(out.environment).toBe("not-a-secret-table");
+  });
+
+  it("broadcasts carry load errors so a malformed file is visible in the UI", async () => {
+    const broadcast = vi.fn();
+    const handlers = createSettingsHandlers({
+      service: mockService({
+        load: () => ({
+          settings: { language: "en" },
+          errors: [
+            {
+              path: "/home/user/.tnt/settings.json",
+              message: "invalid JSON: Unexpected token",
+            },
+          ],
+        }),
+      }),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      broadcast,
+    });
+    const result = await handlers.updateSettings({
+      key: "language",
+      value: "en",
+    });
+    expect(result.errors).toEqual([
+      "/home/user/.tnt/settings.json: invalid JSON: Unexpected token",
+    ]);
+    expect(broadcast).toHaveBeenCalledWith(
+      expect.anything(),
+      ["language"],
+      undefined,
+      undefined,
+      ["/home/user/.tnt/settings.json: invalid JSON: Unexpected token"],
+    );
+  });
+
+  it("a refused write to a malformed file propagates the reason", async () => {
+    const handlers = createSettingsHandlers({
+      service: mockService({
+        writeValue: vi.fn(() => {
+          throw new Error(
+            "Refusing to overwrite malformed settings file: /home/user/.tnt/settings.json",
+          );
+        }),
+      }),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    // The webview protocol turns this throw into result.error, which
+    // the settings page renders; it must not be swallowed host-side.
+    await expect(
+      handlers.updateSettings({ key: "language", value: "en" }),
+    ).rejects.toThrow("Refusing to overwrite malformed settings file");
   });
 
   it("updateSettings rejects GUI writes of defaultMode=bypassPermissions", async () => {
@@ -374,6 +472,154 @@ describe("settingsHandlers audit #15 regressions", () => {
     const input = { models: [{ name: "a", apiKey: "sk" }] };
     const out = redactSettingsForWebview(input);
     expect(input.models[0].apiKey).toBe("sk");
-    expect((out.models as { apiKey: string }[])[0].apiKey).toBe("********");
+    expect((out.models as { apiKey: unknown }[])[0].apiKey).toEqual({
+      $plaintext: true,
+    });
+  });
+});
+
+describe("dedicated model channels (audit #20)", () => {
+  function modelService(overrides: Partial<SettingsServiceLike> = {}) {
+    return mockService({
+      prepareModelSecret: vi.fn(() => ({
+        secretName: "model:a",
+        layer: "user" as const,
+        alreadySecretRef: false,
+      })),
+      commitModelSecret: vi.fn(),
+      prepareAddModel: vi.fn((model: { name: string }) => ({
+        entry: { ...model },
+        secretName: `model:${model.name}`,
+      })),
+      commitAddModel: vi.fn(),
+      ...overrides,
+    } as Partial<SettingsServiceLike>);
+  }
+
+  it("saveModelSecret stores then commits, never echoes the value", async () => {
+    const service = modelService();
+    const setSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    const result = await handlers.saveModelSecret({
+      modelName: "a",
+      value: "sk-value",
+    });
+    expect(setSecret).toHaveBeenCalledWith("model:a", "sk-value");
+    expect(service.commitModelSecret).toHaveBeenCalledWith("a", "model:a");
+    expect(result.secretName).toBe("model:a");
+    expect(JSON.stringify(result)).not.toContain("sk-value");
+  });
+
+  it("saveModelSecret rolls back and reports when commit fails", async () => {
+    const service = modelService({
+      commitModelSecret: vi.fn(() => {
+        throw new Error("disk full");
+      }),
+    } as Partial<SettingsServiceLike>);
+    const deleteSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret: vi.fn(async () => undefined),
+      deleteSecret,
+    });
+    await expect(
+      handlers.saveModelSecret({ modelName: "a", value: "sk-value" }),
+    ).rejects.toThrow(/not saved.*disk full.*rolled back/);
+    expect(deleteSecret).toHaveBeenCalledWith("model:a");
+  });
+
+  it("saveModelSecret validates before storing anything", async () => {
+    const service = modelService({
+      prepareModelSecret: vi.fn(() => {
+        throw new Error("model not found in settings: ghost");
+      }),
+    } as Partial<SettingsServiceLike>);
+    const setSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    await expect(
+      handlers.saveModelSecret({ modelName: "ghost", value: "sk" }),
+    ).rejects.toThrow(/not found/);
+    expect(setSecret).not.toHaveBeenCalled();
+  });
+
+  it("addModel stores secret, commits, rolls back on failure", async () => {
+    const service = modelService();
+    const setSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    const result = await handlers.addModel({
+      model: { name: "m1", provider: "deepseek", model: "deepseek-chat" },
+      apiKey: "sk-new",
+    });
+    expect(setSecret).toHaveBeenCalledWith("model:m1", "sk-new");
+    expect(service.commitAddModel).toHaveBeenCalledWith(
+      { name: "m1", provider: "deepseek", model: "deepseek-chat" },
+      "model:m1",
+    );
+    expect(result.modelName).toBe("m1");
+    expect(JSON.stringify(result)).not.toContain("sk-new");
+
+    const failing = modelService({
+      commitAddModel: vi.fn(() => {
+        throw new Error("malformed settings file");
+      }),
+    } as Partial<SettingsServiceLike>);
+    const deleteSecret = vi.fn(async () => undefined);
+    const handlers2 = createSettingsHandlers({
+      service: failing,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret: vi.fn(async () => undefined),
+      deleteSecret,
+    });
+    await expect(
+      handlers2.addModel({
+        model: { name: "m2", provider: "p", model: "m" },
+        apiKey: "sk-x",
+      }),
+    ).rejects.toThrow(/not added.*malformed.*rolled back/);
+    expect(deleteSecret).toHaveBeenCalledWith("model:m2");
+  });
+
+  it("updateSettings rejects env in every layer incl. project", async () => {
+    const service = mockService();
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    for (const layer of ["user", "project", "local"] as const) {
+      await expect(
+        handlers.updateSettings({
+          key: "env",
+          value: { TOKEN: "x" },
+          layer,
+        }),
+      ).rejects.toThrow();
+      await expect(
+        handlers.updateSettings({
+          key: "env.TOKEN",
+          value: "x",
+          layer,
+        }),
+      ).rejects.toThrow();
+    }
+    expect(service.writeValue).not.toHaveBeenCalled();
   });
 });

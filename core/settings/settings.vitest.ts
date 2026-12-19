@@ -765,3 +765,169 @@ describe("settings write policy (audit #15)", () => {
     expect(JSON.stringify(result.errors)).not.toContain("sk-");
   });
 });
+
+describe("model secret + addModel channels (audit #20)", () => {
+  let root: string;
+  let homeDir: string;
+  let globalDir: string;
+  let cwd: string;
+
+  const writeJson = (file: string, value: unknown) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(value, null, 2));
+  };
+  const readJson = (file: string) => JSON.parse(fs.readFileSync(file, "utf-8"));
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-model-secret-"));
+    homeDir = path.join(root, "home");
+    globalDir = path.join(homeDir, ".tnt");
+    cwd = path.join(root, "proj");
+    fs.mkdirSync(globalDir, { recursive: true });
+    fs.mkdirSync(cwd, { recursive: true });
+  });
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("commitModelSecret touches only the target model, keeps other plaintext keys", () => {
+    const userFile = path.join(globalDir, "settings.json");
+    writeJson(userFile, {
+      futureKey: { keep: true },
+      models: [
+        { name: "a", provider: "p", model: "a-1", apiKey: "sk-a-plain" },
+        { name: "b", provider: "p", model: "b-1", apiKey: "sk-b-plain" },
+      ],
+    });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    const preparedA = service.prepareModelSecret("a");
+    const preparedB = service.prepareModelSecret("b");
+    // Same provider, different models: secret names must not collide.
+    expect(preparedA.secretName).toBe("model:a");
+    expect(preparedB.secretName).toBe("model:b");
+    service.commitModelSecret("a", preparedA.secretName);
+    const raw = readJson(userFile);
+    expect(raw.futureKey).toEqual({ keep: true });
+    expect(raw.models[0].apiKey).toEqual({ $secret: "model:a" });
+    expect(raw.models[1].apiKey).toBe("sk-b-plain");
+  });
+
+  it("edits the defining layer, not the merged view into user", () => {
+    writeJson(path.join(globalDir, "settings.json"), {
+      models: [{ name: "user-model", provider: "p", apiKey: "sk-user" }],
+    });
+    const projectFile = path.join(cwd, ".tnt", "settings.json");
+    writeJson(projectFile, {
+      models: [{ name: "proj-model", provider: "p", model: "x" }],
+    });
+    trustProject(cwd, globalDir);
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    const prepared = service.prepareModelSecret("proj-model");
+    expect(prepared.layer).toBe("project");
+    service.commitModelSecret("proj-model", prepared.secretName);
+    expect(readJson(projectFile).models[0].apiKey).toEqual({
+      $secret: "model:proj-model",
+    });
+    // User layer untouched: no merged-view write-back.
+    expect(readJson(path.join(globalDir, "settings.json")).models).toHaveLength(
+      1,
+    );
+  });
+
+  it("refuses readonly-layer and missing models, and malformed files", () => {
+    writeJson(path.join(homeDir, ".claude", "settings.json"), {
+      models: [{ name: "claude-model", provider: "p" }],
+    });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    expect(() => service.prepareModelSecret("claude-model")).toThrow(
+      /read-only/,
+    );
+    expect(() => service.prepareModelSecret("nope")).toThrow(/not found/);
+    fs.writeFileSync(path.join(globalDir, "settings.json"), "{ broken");
+    expect(() => service.prepareModelSecret("claude-model")).toThrow(
+      /malformed/,
+    );
+    expect(
+      fs.readFileSync(path.join(globalDir, "settings.json"), "utf-8"),
+    ).toBe("{ broken");
+  });
+
+  it("commitAddModel appends to user layer with $secret, preserves existing", () => {
+    const userFile = path.join(globalDir, "settings.json");
+    writeJson(userFile, {
+      models: [{ name: "old", provider: "p", apiKey: "sk-old-plain" }],
+      env: { KEEP: "1" },
+    });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    const prepared = service.prepareAddModel({
+      name: "new model",
+      provider: "deepseek",
+      model: "deepseek-chat",
+      apiBase: "https://api.deepseek.com",
+      contextLength: 128000,
+      roles: ["chat", "chat", "edit"],
+    });
+    expect(prepared.secretName).toBe("model:new%20model");
+    service.commitAddModel(
+      {
+        name: "new model",
+        provider: "deepseek",
+        model: "deepseek-chat",
+        apiBase: "https://api.deepseek.com",
+        contextLength: 128000,
+        roles: ["chat", "edit"],
+      },
+      prepared.secretName,
+    );
+    const raw = readJson(userFile);
+    expect(raw.env).toEqual({ KEEP: "1" });
+    expect(raw.models[0].apiKey).toBe("sk-old-plain");
+    expect(raw.models[1]).toEqual({
+      name: "new model",
+      provider: "deepseek",
+      model: "deepseek-chat",
+      apiBase: "https://api.deepseek.com",
+      contextLength: 128000,
+      roles: ["chat", "edit"],
+      apiKey: { $secret: "model:new%20model" },
+    });
+    expect(JSON.stringify(raw)).not.toContain("sk-new");
+  });
+
+  it("prepareAddModel rejects duplicates and invalid fields", () => {
+    writeJson(path.join(globalDir, "settings.json"), {
+      models: [{ name: "dup", provider: "p" }],
+    });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    expect(() =>
+      service.prepareAddModel({ name: "dup", provider: "p", model: "m" }),
+    ).toThrow(/already exists/);
+    expect(() =>
+      service.prepareAddModel({ name: "", provider: "p", model: "m" }),
+    ).toThrow(/name is required/);
+    expect(() =>
+      service.prepareAddModel({
+        name: "x",
+        provider: "p",
+        model: "m",
+        apiBase: "ftp://example.com",
+      }),
+    ).toThrow(/apiBase/);
+    expect(() =>
+      service.prepareAddModel({
+        name: "x",
+        provider: "p",
+        model: "m",
+        contextLength: -1,
+      }),
+    ).toThrow(/contextLength/);
+    expect(() =>
+      service.prepareAddModel({
+        name: "x",
+        provider: "p",
+        model: "m",
+        roles: ["bogus"],
+      }),
+    ).toThrow(/unknown model role/);
+  });
+});

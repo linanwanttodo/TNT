@@ -19,6 +19,7 @@ import { configSlice, EMPTY_CONFIG } from "./redux/slices/configSlice";
 import { sessionSlice } from "./redux/slices/sessionSlice";
 import { setShowDialog } from "./redux/slices/uiSlice";
 import { ENGINE_BUILTIN_TOOLS } from "./util/builtinTools";
+import { setSettingsMirror } from "./util/settingsMirror";
 
 const model = {
   model: "deepseek-flash",
@@ -208,8 +209,35 @@ mock.responseHandlers = {
   "config/openProfile": async () => undefined as any,
   "config/refreshProfiles": async () => undefined as any,
   "plugins/list": async () => ({ plugins: [] }) as any,
-  "settings/get": async () => ({ settings: {} }) as any,
-  "settings/update": async () => ({ settings: {} }) as any,
+  "settings/get": async () => previewSettingsPayload() as any,
+  "settings/update": async ({ key, value }: any) => {
+    const parts = String(key).split(".");
+    let cursor: any = previewSettings;
+    for (const part of parts.slice(0, -1)) cursor = cursor[part] ??= {};
+    cursor[parts[parts.length - 1]] = value;
+    return previewSettingsPayload() as any;
+  },
+  "settings/setSecret": async () => ({ stored: true }) as any,
+  "settings/saveModelSecret": async ({ modelName }: any) => {
+    const secretName = `model:${encodeURIComponent(modelName)}`;
+    previewSettings.models = (previewSettings.models ?? []).map((m: any) =>
+      m.name === modelName ? { ...m, apiKey: { $secret: secretName } } : m,
+    );
+    return { ...previewSettingsPayload(), secretName } as any;
+  },
+  "settings/addModel": async ({ model, apiKey }: any) => {
+    const secretName = `model:${encodeURIComponent(model.name)}`;
+    previewSettings.models = [
+      ...(previewSettings.models ?? []),
+      { ...model, ...(apiKey ? { apiKey: { $secret: secretName } } : {}) },
+    ];
+    return {
+      ...previewSettingsPayload(),
+      modelName: model.name,
+      ...(apiKey ? { secretName } : {}),
+    } as any;
+  },
+  "settings/openEditor": async () => undefined as any,
   "settings/reportLocalStorage": async () =>
     ({ applied: [], ignored: [] }) as any,
   "history/list": async () => [] as any,
@@ -225,9 +253,77 @@ mock.responseHandlers = {
     ] as any,
 };
 
+const previewSettings: any = {
+  language: "zh-CN",
+  model: "deepseek-flash",
+  models: [
+    {
+      name: "deepseek-flash",
+      provider: "deepseek",
+      model: "deepseek-chat",
+      apiKey: { $secret: "deepseek" },
+    },
+    {
+      name: "gpt-4o-mini",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      apiKey: { $plaintext: true },
+    },
+  ],
+  permissions: {
+    defaultMode: "auto",
+    allow: ["Bash(git status*)"],
+    deny: ["Bash(rm*)"],
+  },
+  ui: {
+    fontSize: 14,
+    codeWrap: true,
+    submitWithCtrlEnter: true,
+    usageSummary: "auto",
+    newMessages: "steer",
+    queuedMessages: "queue",
+    showSessionTabs: true,
+  },
+  reasoningEffort: "high",
+  telemetry: { enabled: true },
+  autocomplete: { enabled: true, timeout: 500, debounce: 250 },
+};
+function previewSettingsPayload() {
+  const src = (scope: string) => ({
+    scope,
+    kind: scope,
+    path: `/preview/${scope}/settings.json`,
+    readonly: false,
+  });
+  return {
+    settings: previewSettings,
+    sources: {
+      language: src("user"),
+      "permissions.defaultMode": src("user"),
+      "permissions.allow": src("project"),
+      "ui.fontSize": src("local"),
+    },
+    layers: [
+      { ...src("user"), exists: true },
+      { ...src("project"), exists: true },
+      { ...src("local"), exists: false },
+    ],
+  };
+}
+{
+  const payload = previewSettingsPayload();
+  setSettingsMirror(
+    payload.settings,
+    [],
+    payload.sources as any,
+    payload.layers as any,
+  );
+}
+
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "chat";
-const tab = params.get("tab") ?? (screen === "general" ? "settings" : "agents");
+const tab =
+  params.get("tab") ?? (screen === "general" ? "appearance" : "models");
 
 const now = "2026-12-13T00:00:00.000Z";
 function historyItem(role: "user" | "assistant", content: string, id: string) {

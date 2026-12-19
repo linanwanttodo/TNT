@@ -136,8 +136,24 @@ describe("migrateUnifiedSettings", () => {
     expect(settings.memory).toEqual({ enabled: false });
     expect(settings.commands).toEqual({ disabled: ["/x/cmd.md"] });
     expect(settings.subagents["builtin:explore"].model).toBe("deepseek-flash");
-    // Legacy files stay in place for the dual-read window.
+    // Legacy files stay in place; S4 readers no longer need them.
     expect(fs.existsSync(path.join(globalDir, "config.yaml"))).toBe(true);
+    // S4: deleting the old paths after migration loses nothing.
+    for (const legacy of [
+      "config.yaml",
+      "memory-state.json",
+      "commands-state.json",
+      "subagents-state.json",
+      path.join("index", "globalContext.json"),
+    ]) {
+      fs.rmSync(path.join(globalDir, legacy), { force: true });
+    }
+    const after = readSettings();
+    expect(after.models).toHaveLength(2);
+    expect(after.ui.fontSize).toBe(15);
+    expect(after.memory.enabled).toBe(false);
+    expect(after.commands.disabled).toEqual(["/x/cmd.md"]);
+    expect(after.subagents["builtin:explore"].model).toBe("deepseek-flash");
 
     const second = migrateUnifiedSettings({ globalDir, cwd });
     expect(second.status).toBe("already");

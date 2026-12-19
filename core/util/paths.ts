@@ -97,10 +97,6 @@ export function getGlobalContextFilePath(): string {
   return path.join(getIndexFolderPath(), "globalContext.json");
 }
 
-export function getSharedConfigFilePath(): string {
-  return path.join(getTntGlobalPath(), "sharedConfig.json");
-}
-
 export function getSessionFilePath(sessionId: string): string {
   return path.join(getSessionsFolderPath(), `${sessionId}.json`);
 }

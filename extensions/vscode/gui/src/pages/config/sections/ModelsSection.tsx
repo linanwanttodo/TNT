@@ -10,13 +10,13 @@ import Shortcut from "../../../components/gui/Shortcut";
 import { useEditModel } from "../../../hooks/useEditBlock";
 import { useAuth } from "../../../context/Auth";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
-import { AddModelForm } from "../../../forms/AddModelForm";
+import { AddModelInlineForm } from "./AddModelInlineForm";
 import { useTranslation } from "../../../i18n";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { updateConfig } from "../../../redux/slices/configSlice";
-import { setDialogMessage, setShowDialog } from "../../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isJetBrains } from "../../../util";
+import { useSettingsMirror } from "../../../util/settingsMirror";
 import { ModelRoleRow } from "../components/ModelRoleRow";
 
 const MODEL_DOCS_URLS = {
@@ -43,6 +43,8 @@ export function ModelsSection() {
   const config = useAppSelector((state) => state.config.config);
   const jetbrains = isJetBrains();
   const [query, setQuery] = useState("");
+  const [showAddForm, setShowAddForm] = useState(false);
+  const settingsMirror = useSettingsMirror();
 
   function handleRoleUpdate(role: ModelRole, model: ModelDescription | null) {
     if (!model) {
@@ -83,16 +85,8 @@ export function ModelsSection() {
   }
 
   function handleAddModel() {
-    dispatch(setShowDialog(true));
-    dispatch(
-      setDialogMessage(
-        <AddModelForm
-          onDone={() => {
-            dispatch(setShowDialog(false));
-          }}
-        />,
-      ),
-    );
+    // Inline form in the settings page (no translucent dialog).
+    setShowAddForm(true);
   }
 
   const allModels = useMemo(() => {
@@ -110,6 +104,40 @@ export function ModelsSection() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+
+  // Models saved through the inline form live in unified settings
+  // (settings.models); show them in the same list so a just-added model
+  // is visible immediately, de-duplicated against config models. They
+  // are selectable in the CLI (its loader merges settings models
+  // into the runtime table), but the IDE picker still comes from
+  // config, so the row carries that note instead of a select switch
+  // it cannot honour here.
+  const settingsModels = (
+    Array.isArray(settingsMirror.settings.models)
+      ? (settingsMirror.settings.models as {
+          name: string;
+          provider?: string;
+          model?: string;
+        }[])
+      : []
+  ).filter(
+    (entry) =>
+      entry &&
+      typeof entry.name === "string" &&
+      !allModels.some((model) => model.title === entry.name) &&
+      `${entry.name} ${entry.model ?? ""} ${entry.provider ?? ""}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  const existingModelNames = [
+    ...allModels.map((model) => model.title),
+    ...(Array.isArray(settingsMirror.settings.models)
+      ? (settingsMirror.settings.models as { name?: unknown }[])
+      : []
+    )
+      .map((entry) => entry?.name)
+      .filter((name): name is string => typeof name === "string"),
+  ];
 
   const selectedChatModel = config.selectedModelByRole.chat ?? undefined;
 
@@ -144,8 +172,19 @@ export function ModelsSection() {
         </button>
       </div>
 
+      {showAddForm && (
+        <AddModelInlineForm
+          existingNames={existingModelNames}
+          onCancel={() => setShowAddForm(false)}
+          onDone={() => {
+            setShowAddForm(false);
+            setQuery("");
+          }}
+        />
+      )}
+
       <div className="agent-settings-group agent-models-list">
-        {filteredModels.length === 0 ? (
+        {filteredModels.length === 0 && settingsModels.length === 0 ? (
           <div className="agent-settings-row">
             <div className="agent-settings-text">
               <span className="agent-settings-desc">
@@ -187,6 +226,19 @@ export function ModelsSection() {
             );
           })
         )}
+        {settingsModels.map((entry) => (
+          <div key={`settings-${entry.name}`} className="agent-settings-row">
+            <div className="agent-settings-text">
+              <span className="agent-settings-title">{entry.name}</span>
+              <span className="agent-settings-desc">
+                {entry.provider ?? ""} · {entry.model ?? ""} · settings
+              </span>
+              <span className="agent-settings-desc">
+                {t("models.settingsOnlyNote")}
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
 
       <h2 className="agent-settings-heading">{t("models.roles")}</h2>

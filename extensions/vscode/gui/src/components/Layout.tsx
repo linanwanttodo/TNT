@@ -12,7 +12,7 @@ import { setShowDialog } from "../redux/slices/uiSlice";
 import { enterEdit, exitEdit } from "../redux/thunks/edit";
 import { saveCurrentSession } from "../redux/thunks/session";
 import { fontSize, isMetaEquivalentKeyPressed } from "../util";
-import { CONFIG_ROUTES, ROUTES } from "../util/navigation";
+import { ROUTES } from "../util/navigation";
 import { FatalErrorIndicator } from "./config/FatalErrorNotice";
 import TextDialog from "./dialogs";
 import { useMainEditor } from "./mainInput/TipTapEditor";
@@ -121,7 +121,7 @@ const Layout = () => {
   useWebviewListener(
     "addModel",
     async () => {
-      navigate(CONFIG_ROUTES.MODELS);
+      ideMessenger.post("settings/openEditor", { tab: "models" });
     },
     [navigate],
   );

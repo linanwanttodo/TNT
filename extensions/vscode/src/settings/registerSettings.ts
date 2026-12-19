@@ -50,10 +50,13 @@ export function registerSettingsHost(
   const globalDir = getTntGlobalPath();
   const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
+  const secretAdapter = createSecretStoreAdapter(
+    new SecretStorage(opts.context),
+  );
   const service = new SettingsService({
     globalDir,
     cwd,
-    secretStore: createSecretStoreAdapter(new SecretStorage(opts.context)),
+    secretStore: secretAdapter,
   });
 
   const log = (message: string, error?: unknown) => {
@@ -88,10 +91,21 @@ export function registerSettingsHost(
   const broadcast = (
     settings: Record<string, unknown>,
     changedKeys: string[],
+    sources?: Record<string, unknown>,
+    layers?: unknown[],
+    errors?: string[],
   ) => {
-    opts.send("settings/changed", { settings, changedKeys });
+    opts.send("settings/changed", {
+      settings: redactSettingsForWebview(settings),
+      changedKeys,
+      sources,
+      layers,
+      // A malformed settings file refuses writes; the webview needs the
+      // reason on every push, or the page silently shows defaults and
+      // the refusal looks like a dead control (re-audit #20).
+      ...(errors && errors.length > 0 ? { errors } : {}),
+    });
   };
-
   // TntSettings is a closed interface; the webview channel speaks
   // Record<string, unknown>, so adapt at this boundary.
   const serviceLike: SettingsServiceLike = {
@@ -100,15 +114,27 @@ export function registerSettingsHost(
       return {
         settings: result.settings as Record<string, unknown>,
         errors: result.errors,
+        sources: result.sources as Record<string, unknown>,
+        layerInfos: result.layerInfos,
       };
     },
     get: () => service.get() as Record<string, unknown>,
     writeValue: (key, value, writeOpts) =>
       service.writeValue(key, value, writeOpts),
     watch: (cb) =>
-      service.watch((settings, changedKeys) =>
-        cb(settings as Record<string, unknown>, changedKeys),
+      service.watch((settings, changedKeys, sources) =>
+        cb(
+          settings as Record<string, unknown>,
+          changedKeys,
+          sources as Record<string, unknown> | undefined,
+        ),
       ),
+    prepareModelSecret: (modelName) => service.prepareModelSecret(modelName),
+    commitModelSecret: (modelName, secretName) =>
+      service.commitModelSecret(modelName, secretName),
+    prepareAddModel: (model) => service.prepareAddModel(model),
+    commitAddModel: (model, secretName) =>
+      service.commitAddModel(model, secretName),
   };
 
   const handlers = createSettingsHandlers({
@@ -118,6 +144,8 @@ export function registerSettingsHost(
     ready,
     broadcast,
     log,
+    setSecret: (name, value) => secretAdapter.store(name, value),
+    deleteSecret: (name) => secretAdapter.delete(name),
   });
 
   opts.onWebview("settings/get", () => handlers.getSettings());
@@ -125,11 +153,27 @@ export function registerSettingsHost(
   opts.onWebview("settings/reportLocalStorage", (msg) =>
     handlers.reportLocalStorage(msg.data),
   );
+  opts.onWebview("settings/setSecret", (msg) => handlers.setSecret(msg.data));
+  opts.onWebview("settings/saveModelSecret", (msg) =>
+    handlers.saveModelSecret(msg.data),
+  );
+  opts.onWebview("settings/addModel", (msg) => handlers.addModel(msg.data));
 
-  const unsubscribe = serviceLike.watch((settings, changedKeys) => {
-    // Watch broadcasts carry the full merged settings: redact secrets
-    // exactly like settings/get (audit #15).
-    broadcast(redactSettingsForWebview(settings), changedKeys);
+  const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
+    // Watch broadcasts carry the full merged settings: broadcast()
+    // redacts secrets exactly like settings/get (audit #15/#20). The
+    // watch callback has no load errors, so reload to surface a file
+    // that just became malformed (or stopped being malformed).
+    const loaded = service.load();
+    broadcast(
+      settings,
+      changedKeys,
+      sources,
+      loaded.layerInfos,
+      loaded.errors.map((error) =>
+        [error.path, error.key, error.message].filter(Boolean).join(" "),
+      ),
+    );
   });
 
   const disposable = new vscode.Disposable(() => unsubscribe());

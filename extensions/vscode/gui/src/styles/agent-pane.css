@@ -1929,8 +1929,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 62px;
-  padding: 10px 2px;
+  min-height: 46px;
+  padding: 8px 2px;
 }
 
 .agent-settings-row[data-disabled="true"] {
@@ -2591,4 +2591,92 @@
   background: transparent;
   color: inherit;
   border-radius: 0;
+}
+
+/* Unified settings controls follow the editor theme (GitHub theme incl.). */
+.agent-settings-page input,
+.agent-settings-page select,
+.agent-settings-page textarea {
+  background: var(--vscode-input-background, var(--tnt-bg-primary));
+  color: var(--vscode-input-foreground, var(--tnt-text-primary));
+  border: 1px solid var(--vscode-input-border, var(--tnt-stroke-secondary));
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: var(--tnt-font-size-sm);
+}
+.agent-settings-page input:focus,
+.agent-settings-page select:focus,
+.agent-settings-page textarea:focus {
+  outline: 1px solid var(--vscode-focusBorder, var(--tnt-accent));
+  outline-offset: -1px;
+}
+.agent-settings-page button {
+  color: var(--tnt-text-primary);
+}
+
+/* Inline add-model form (settings page): same surfaces/tokens as the
+   rest of the settings page, no dialog overlay. */
+.agent-add-model-form {
+  margin-top: 12px;
+}
+.agent-add-model-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: flex-end;
+}
+.agent-add-model-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tnt-font-size-sm);
+  color: var(--tnt-text-primary);
+  cursor: pointer;
+}
+.agent-add-model-error {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid
+    var(--vscode-inputValidation-errorBorder, var(--tnt-stroke-secondary));
+  border-radius: 6px;
+  background: var(
+    --vscode-inputValidation-errorBackground,
+    var(--tnt-bg-tertiary)
+  );
+  color: var(--vscode-inputValidation-errorForeground, var(--tnt-text-primary));
+  font-size: var(--tnt-font-size-sm);
+}
+.agent-add-model-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.agent-add-model-cancel,
+.agent-add-model-save {
+  padding: 5px 14px;
+  border-radius: 6px;
+  font-size: var(--tnt-font-size-sm);
+  cursor: pointer;
+}
+.agent-add-model-cancel {
+  border: 1px solid var(--tnt-stroke-secondary);
+  background: transparent;
+  color: var(--tnt-text-primary);
+}
+.agent-add-model-cancel:hover {
+  background: var(--tnt-bg-tertiary);
+}
+.agent-add-model-save {
+  border: 1px solid transparent;
+  background: var(--vscode-button-background, var(--tnt-accent));
+  color: var(--vscode-button-foreground, var(--tnt-accent-foreground));
+}
+.agent-add-model-save:hover {
+  background: var(--vscode-button-hoverBackground, var(--tnt-accent));
+}
+.agent-add-model-cancel:disabled,
+.agent-add-model-save:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

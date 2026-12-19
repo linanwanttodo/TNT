@@ -1,5 +1,5 @@
 import { useContext, useMemo } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { useAuth } from "../../context/Auth";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppSelector } from "../../redux/hooks";
@@ -11,7 +11,6 @@ export const FatalErrorIndicator = () => {
   const configError = useAppSelector((store) => store.config.configError);
   const ideMessenger = useContext(IdeMessengerContext);
   const location = useLocation();
-  const navigate = useNavigate();
 
   const hasFatalErrors = useMemo(() => {
     return configError?.some((error) => error.fatal);
@@ -19,7 +18,7 @@ export const FatalErrorIndicator = () => {
 
   const configLoading = useAppSelector((state) => state.config.loading);
   const showConfigPage = () => {
-    navigate(CONFIG_ROUTES.CONFIGS);
+    ideMessenger.post("settings/openEditor", { tab: "models" });
   };
   const currentPath = `${location.pathname}${location.search}`;
 
@@ -61,7 +60,7 @@ export const FatalErrorIndicator = () => {
             Reload
           </div>
         )}
-        {currentPath !== CONFIG_ROUTES.CONFIGS && (
+        {currentPath !== CONFIG_ROUTES.MODELS && (
           <div onClick={showConfigPage} className="cursor-pointer underline">
             View
           </div>

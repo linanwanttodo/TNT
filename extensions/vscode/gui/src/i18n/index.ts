@@ -245,6 +245,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.addModel": "Add model",
     "models.noModels": "No models yet. Click + to add one.",
     "models.current": "Current chat model",
+    "models.settingsOnlyNote":
+      "Saved in settings.json: selectable in the CLI (a $secret key there needs a $env reference instead); the IDE model picker still comes from config.",
     "models.roles": "Model roles",
     "models.configure": "Configure",
     "edited.file": "Edited 1 file",
@@ -357,6 +359,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "settings.nav.configs": "Configs",
     "settings.nav.indexing": "Indexing",
     "settings.nav.general": "General",
+    "settings.nav.permissions": "Permissions",
+    "settings.nav.appearance": "Appearance & Language",
+    "settings.nav.advanced": "Advanced",
     "settings.nav.help": "Help",
     "settings.nav.vscode": "VS Code Settings",
     "agents.title": "Agents",
@@ -689,6 +694,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.addModel": "添加模型",
     "models.noModels": "还没有模型，点击 + 添加。",
     "models.current": "当前对话模型",
+    "models.settingsOnlyNote":
+      "保存在 settings.json：CLI 可选用（$secret 密钥在 CLI 需改用 $env 引用）；IDE 模型选择器仍来自 config。",
     "models.roles": "模型角色",
     "models.configure": "配置",
     "edited.file": "已编辑 1 个文件",
@@ -800,6 +807,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "settings.nav.configs": "配置",
     "settings.nav.indexing": "索引",
     "settings.nav.general": "通用",
+    "settings.nav.permissions": "权限",
+    "settings.nav.appearance": "外观与语言",
+    "settings.nav.advanced": "高级",
     "settings.nav.help": "帮助",
     "settings.nav.vscode": "VS Code 设置",
     "agents.title": "智能体",
@@ -915,8 +925,10 @@ export function getLanguage(): Language {
 }
 
 export function setLanguage(language: Language): void {
+  // S3: language lives in unified settings; callers persist via
+  // settings/update, the mirror pushes it back here.
+  if (currentLanguage === language) return;
   currentLanguage = language;
-  setLocalStorage("language", language);
   listeners.forEach((listener) => listener());
 }
 
