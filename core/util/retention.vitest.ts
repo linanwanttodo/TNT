@@ -361,6 +361,14 @@ describe("runRetention on disk", () => {
       path.join(stale, "lock"),
       JSON.stringify({ pid: 2 ** 30, writerId: "w", startedAt: "x" }),
     );
+    // Writing the lock files bumped both directory mtimes to real now;
+    // when real now is within the active window of the fixed NOW, the
+    // stale session looked active and this test failed by clock luck.
+    for (const dir of [leased, stale]) {
+      const when = new Date(NOW - 365 * DAY);
+      fs.utimesSync(path.join(dir, "lock"), when, when);
+      fs.utimesSync(dir, when, when);
+    }
 
     const scanned = scanSessions(root, { now: NOW });
     expect(scanned.find((e) => e.id === "leased")?.leased).toBe(true);
@@ -499,5 +507,88 @@ describe("runRetention on disk", () => {
     );
     const result = await maybeRunAutoRetention(root, { now: NOW, env: {} });
     expect(result).toEqual({ ran: false, reason: "disabled" });
+  });
+  it("never deletes unstamped trash entries, however old", async () => {
+    const stamp = (ms: number) =>
+      new Date(ms).toISOString().replace(/[:.]/g, "-");
+    const parked = path.join(root, "trash", "my-important-backup");
+    fs.mkdirSync(parked, { recursive: true });
+    fs.writeFileSync(path.join(parked, "data.txt"), "keep me");
+    const parkedSession = path.join(root, "trash", "sessions", "hand-moved");
+    fs.mkdirSync(parkedSession, { recursive: true });
+    const old = new Date(NOW - 365 * DAY);
+    fs.utimesSync(parked, old, old);
+    fs.utimesSync(parkedSession, old, old);
+    const stamped = path.join(
+      root,
+      "trash",
+      "sessions",
+      `${stamp(NOW - 40 * DAY)}-gone`,
+    );
+    fs.mkdirSync(stamped, { recursive: true });
+
+    expect(scanTrash(root).map((e) => e.path)).toEqual([stamped]);
+    const report = await runRetention(root, { now: NOW });
+    expect(report.trash.removed.map((r) => r.path)).toEqual([stamped]);
+    expect(fs.existsSync(path.join(parked, "data.txt"))).toBe(true);
+    expect(fs.existsSync(parkedSession)).toBe(true);
+  });
+
+  it("refuses to delete through a symlinked trash parent", async () => {
+    const stamp = (ms: number) =>
+      new Date(ms).toISOString().replace(/[:.]/g, "-");
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-outside-"));
+    try {
+      const victim = path.join(
+        outside,
+        "sessions",
+        `${stamp(NOW - 40 * DAY)}-victim`,
+      );
+      fs.mkdirSync(victim, { recursive: true });
+      fs.writeFileSync(path.join(victim, "data.txt"), "outside the root");
+      fs.mkdirSync(root, { recursive: true });
+      fs.symlinkSync(outside, path.join(root, "trash"));
+
+      const report = await runRetention(root, { now: NOW });
+      expect(report.trash.removed).toEqual([]);
+      expect(report.errors.length).toBeGreaterThan(0);
+      expect(fs.existsSync(path.join(victim, "data.txt"))).toBe(true);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("skips when another process holds the retention lock, breaks a dead holder's lock", async () => {
+    cliSession("old", NOW - 100 * DAY);
+    const lockPath = path.join(root, ".retention.lock");
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: process.pid, startedAt: Date.now() }),
+    );
+    const skipped = await runRetention(root, { now: NOW });
+    expect(skipped.skipped).toBe(true);
+    expect(skipped.sessions.removed).toEqual([]);
+    expect(fs.existsSync(path.join(root, "sessions", "old"))).toBe(true);
+
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: 2 ** 30, startedAt: Date.now() }),
+    );
+    const ran = await runRetention(root, { now: NOW });
+    expect(ran.skipped).toBeUndefined();
+    expect(ran.sessions.removed.map((r) => r.id)).toEqual(["old"]);
+    expect(fs.existsSync(lockPath)).toBe(false);
+  });
+
+  it("protectedIds keep a session the automatic pass would expire", async () => {
+    cliSession("current", NOW - 365 * DAY);
+    const result = await maybeRunAutoRetention(root, {
+      now: NOW,
+      env: {},
+      protectedIds: new Set(["current"]),
+    });
+    expect(result.ran).toBe(true);
+    expect(result.report?.sessions.removed).toEqual([]);
+    expect(fs.existsSync(path.join(root, "sessions", "current"))).toBe(true);
   });
 });

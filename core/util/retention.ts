@@ -446,9 +446,17 @@ export function trashStampMs(name: string): number | undefined {
 }
 
 /**
- * Trash entries: each child of `trash/sessions/` (deleted sessions) and each
- * stamped child of `trash/` itself (files the Delete tool moved). The two
- * writers share the directory, so both shapes are one pool for the limits.
+ * Trash entries: stamped children of `trash/sessions/` (deleted sessions)
+ * and stamped children of `trash/` itself (files the Delete tool moved).
+ * The two writers share the directory, so both shapes are one pool for
+ * the limits.
+ *
+ * Only names carrying a writer stamp are entries at all. Anything else
+ * under `trash/` — a file the user parked there, another tool's data, a
+ * half-finished manual restore — is not ours to age out, and previously
+ * any such entry older than the trash limit was hard-deleted. Unstamped
+ * entries are left alone entirely (they still show in doctor's directory
+ * totals, which measure the tree independently).
  */
 export function scanTrash(root: string): TrashEntry[] {
   const trashDir = path.join(root, "trash");
@@ -462,6 +470,8 @@ export function scanTrash(root: string): TrashEntry[] {
     }
     for (const name of names) {
       if (name === skip) continue;
+      const stampedAtMs = trashStampMs(name);
+      if (stampedAtMs === undefined) continue;
       const full = path.join(dir, name);
       let stat: fs.Stats;
       try {
@@ -473,7 +483,7 @@ export function scanTrash(root: string): TrashEntry[] {
       entries.push({
         path: full,
         sizeBytes: measure.sizeBytes,
-        trashedAtMs: trashStampMs(name) ?? stat.mtimeMs,
+        trashedAtMs: stampedAtMs,
         mtimeMs: Math.max(measure.newestMtimeMs, stat.mtimeMs),
         symlinked: stat.isSymbolicLink(),
       });
@@ -876,6 +886,8 @@ export interface RetentionReport {
    *  to the trash free nothing until the trash itself is pruned). */
   freedBytes: number;
   errors: { path: string; message: string }[];
+  /** Another process held the retention lock; nothing was touched. */
+  skipped?: boolean;
 }
 
 function isWithin(root: string, target: string): boolean {
@@ -884,6 +896,47 @@ function isWithin(root: string, target: string): boolean {
   return (
     resolved === resolvedRoot || resolved.startsWith(resolvedRoot + path.sep)
   );
+}
+
+/**
+ * Containment after resolving symlinks, for the paths retention is about
+ * to rename or delete. The lexical check alone is fooled by a symlinked
+ * parent: `trash/` (or `sessions/`) pointing outside the state root made
+ * every entry under it look inside while `rm -rf` landed elsewhere. The
+ * root itself may legitimately be a symlink, so both sides are resolved.
+ * A target that no longer exists resolves through its parent.
+ */
+function isReallyWithin(root: string, target: string): boolean {
+  if (!isWithin(root, target)) return false;
+  let realRoot: string;
+  try {
+    realRoot = fs.realpathSync(root);
+  } catch {
+    return false;
+  }
+  let realTarget: string;
+  try {
+    realTarget = fs.realpathSync(target);
+  } catch {
+    try {
+      realTarget = path.join(
+        fs.realpathSync(path.dirname(target)),
+        path.basename(target),
+      );
+    } catch {
+      return false;
+    }
+  }
+  return realTarget === realRoot || realTarget.startsWith(realRoot + path.sep);
+}
+
+/** True when `dir` exists and is a symlink (never write through one). */
+function isSymlink(dir: string): boolean {
+  try {
+    return fs.lstatSync(dir).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
 function trashStamp(now: number): string {
@@ -899,7 +952,126 @@ function trashStamp(now: number): string {
  * hard-deleted as a fallback: the trash lives in the same tree, so a rename
  * failure means something is wrong that deleting would only hide.
  */
+const RETENTION_LOCK_FILE = ".retention.lock";
+const RETENTION_LOCK_STALE_MS = 60 * 60 * 1000;
+
+/**
+ * One retention pass at a time across processes. Two windows starting
+ * together both passed the daily throttle and ran passes concurrently:
+ * renames raced, the trash plan double-counted, and one pass could
+ * delete entries the other had just moved. The lock is an O_EXCL file
+ * naming its holder pid; a lock whose holder is dead (or implausibly
+ * old) is broken. Dry runs are read-only and do not take it.
+ *
+ * Returns a release function, or null when a live pass holds the lock.
+ */
+function acquireRetentionLock(root: string): (() => void) | null {
+  const lockPath = path.join(root, RETENTION_LOCK_FILE);
+  try {
+    fs.mkdirSync(root, { recursive: true });
+  } catch {
+    return null;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = fs.openSync(lockPath, "wx");
+      try {
+        fs.writeSync(
+          fd,
+          JSON.stringify({ pid: process.pid, startedAt: Date.now() }),
+        );
+      } finally {
+        fs.closeSync(fd);
+      }
+      return () => {
+        try {
+          const holder = JSON.parse(fs.readFileSync(lockPath, "utf8")) as {
+            pid?: number;
+          };
+          if (holder.pid === process.pid) fs.unlinkSync(lockPath);
+        } catch {
+          // Already gone or replaced; nothing of ours to release.
+        }
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+      let stale = false;
+      try {
+        const holder = JSON.parse(fs.readFileSync(lockPath, "utf8")) as {
+          pid?: number;
+          startedAt?: number;
+        };
+        if (typeof holder.startedAt === "number") {
+          stale = Date.now() - holder.startedAt > RETENTION_LOCK_STALE_MS;
+        }
+        if (
+          !stale &&
+          typeof holder.pid === "number" &&
+          holder.pid !== process.pid
+        ) {
+          try {
+            process.kill(holder.pid, 0);
+          } catch (killError) {
+            stale = (killError as NodeJS.ErrnoException).code === "ESRCH";
+          }
+        }
+        if (holder.pid === process.pid) stale = false;
+      } catch {
+        // Unreadable lock: fall back to its age.
+        try {
+          stale =
+            Date.now() - fs.statSync(lockPath).mtimeMs >
+            RETENTION_LOCK_STALE_MS;
+        } catch {
+          stale = true; // Vanished; retry the create.
+        }
+      }
+      if (!stale) return null;
+      try {
+        fs.unlinkSync(lockPath);
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
 export async function runRetention(
+  root: string,
+  options: RetentionRunOptions = {},
+): Promise<RetentionReport> {
+  const policy = options.policy ?? DEFAULT_RETENTION_POLICY;
+  if (!options.dryRun) {
+    const release = acquireRetentionLock(root);
+    if (!release) {
+      return {
+        root,
+        dryRun: false,
+        policy,
+        sessions: { totalBytes: 0, keptBytes: 0, removed: [], oversize: [] },
+        trash: { totalBytes: 0, keptBytes: 0, removed: [] },
+        hooks: [],
+        freedBytes: 0,
+        errors: [
+          {
+            path: path.join(root, RETENTION_LOCK_FILE),
+            message: "another retention pass is running; skipped",
+          },
+        ],
+        skipped: true,
+      };
+    }
+    try {
+      return await runRetentionLocked(root, options);
+    } finally {
+      release();
+    }
+  }
+  return runRetentionLocked(root, options);
+}
+
+async function runRetentionLocked(
   root: string,
   options: RetentionRunOptions = {},
 ): Promise<RetentionReport> {
@@ -930,10 +1102,17 @@ export async function runRetention(
       removedSessions.push(record);
       continue;
     }
-    if (!isWithin(root, entry.path) || entry.symlinked) {
+    if (!isReallyWithin(root, entry.path) || entry.symlinked) {
       errors.push({
         path: entry.path,
         message: "refused: outside the state root or behind a symlink",
+      });
+      continue;
+    }
+    if (isSymlink(path.join(root, "trash")) || isSymlink(sessionsTrashDir)) {
+      errors.push({
+        path: sessionsTrashDir,
+        message: "refused: trash directory is a symlink",
       });
       continue;
     }
@@ -975,7 +1154,7 @@ export async function runRetention(
   const removedTrash: RemovedTrashEntry[] = [];
   for (const { entry, reason } of trashPlan.remove) {
     if (!dryRun) {
-      if (!isWithin(root, entry.path) || entry.symlinked) {
+      if (!isReallyWithin(root, entry.path) || entry.symlinked) {
         errors.push({
           path: entry.path,
           message: "refused: outside the state root or behind a symlink",
@@ -1151,6 +1330,12 @@ export async function maybeRunAutoRetention(
     policy: options.policy ?? resolved.policy,
     now,
   });
+  if (report.skipped) {
+    // Another process is running the pass; do not stamp the daily
+    // throttle on its behalf — if it dies mid-pass, the next start
+    // should retry rather than wait a day.
+    return { ran: false, reason: "not-due", report };
+  }
   try {
     fs.mkdirSync(root, { recursive: true });
     writeFileAtomically(
