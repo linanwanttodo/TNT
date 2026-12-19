@@ -24,6 +24,7 @@ import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
 import {
   startVsCodeEngineTurn,
+  VSCODE_ENGINE_TOOLS,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
 import {
@@ -146,6 +147,7 @@ export class VsCodeMessenger {
           };
         },
         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        toolNames: VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
         uiLanguage: vscode.env.language,
         hostVersion: vscode.version,
       };

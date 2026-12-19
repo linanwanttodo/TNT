@@ -87,6 +87,12 @@ export interface HostCommandDeps {
   uiLanguage?: string;
   /** VS Code version string, shown by /info when present. */
   hostVersion?: string;
+  /**
+   * Tool names this surface actually offers the model. /todos reads Todo
+   * tool results from history; when the Todo tool is not offered here, an
+   * empty list must say so instead of implying the model kept no todos.
+   */
+  toolNames?: string[];
 }
 
 function isOfferedInVsCode(descriptor: CommandDescriptor): boolean {
@@ -330,9 +336,14 @@ export function readTodosFromHistory(session: Session): TodoItem[] {
   return todos;
 }
 
-function todosText(session: Session): CommandResult {
+function todosText(session: Session, deps: HostCommandDeps): CommandResult {
   const todos = readTodosFromHistory(session);
   if (todos.length === 0) {
+    if (deps.toolNames && !deps.toolNames.includes("Todo")) {
+      return message(
+        "No todos in this session. The Todo tool is not offered in the VS Code pane yet, so the model cannot keep a todo list here; /todos only shows lists already recorded in this session's history (for example from the CLI).",
+      );
+    }
     return message("No todos in this session yet.");
   }
   const done = todos.filter((todo) => todo.done).length;
@@ -553,9 +564,7 @@ export async function executeHostCommand(
     const mutating =
       (name === "title" || name === "goal") && args.join(" ").trim() !== "";
     const text = `This session has not been saved yet, so /${name} has nothing to ${mutating ? "change" : "show"}. Send a message first, then run /${name} again.`;
-    return mutating
-      ? { type: "error", message: text }
-      : message(text);
+    return mutating ? { type: "error", message: text } : message(text);
   }
   const session = deps.loadSession(input.sessionId);
 
@@ -572,7 +581,7 @@ export async function executeHostCommand(
         deps,
       );
     case "todos":
-      return todosText(session);
+      return todosText(session, deps);
     case "title":
       return titleCommand(session, args, deps);
     case "goal":

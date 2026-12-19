@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import {
+  accumulateSessionUsage,
   HostChatHistory,
   modelConfigFor,
   policiesForMode,
@@ -216,5 +217,60 @@ describe("VsCodeEngineHost", () => {
     await turn.controller.done;
 
     expect(seen[0]).toContain("Prefer tabs over spaces here.");
+  });
+
+  it("accumulates request usage onto the session for /cost", () => {
+    const session = sessionWith([]);
+    accumulateSessionUsage(
+      session,
+      0.01,
+      {
+        promptTokens: 100,
+        completionTokens: 20,
+        promptTokensDetails: { cachedTokens: 40, cacheWriteTokens: 5 },
+      },
+      "turn",
+      false,
+      undefined,
+    );
+    accumulateSessionUsage(
+      session,
+      0,
+      { promptTokens: 50, completionTokens: 10 },
+      "turn",
+      true,
+      { agentType: "explore", sessionId: "child-1" },
+    );
+    expect(session.usage?.promptTokens).toBe(150);
+    expect(session.usage?.completionTokens).toBe(30);
+    expect(session.usage?.totalCost).toBeCloseTo(0.01);
+    expect(session.usage?.unpricedRequests).toBe(1);
+    expect(session.usage?.promptTokensDetails?.cachedTokens).toBe(40);
+    expect(session.usage?.coldStart?.inputTokens).toBe(100);
+    expect(session.usage?.agentRows).toEqual([
+      expect.objectContaining({ agentType: "explore", rounds: 1 }),
+    ]);
+  });
+
+  it("records usage from a real turn on the persisted session", async () => {
+    const session = sessionWith([
+      { message: { role: "user", content: "hello" }, contextItems: [] },
+    ]);
+    const persisted: Session[] = [];
+    const turn = startVsCodeEngineTurn({
+      session,
+      model,
+      mode: "bypassPermissions",
+      agentMode: "agent",
+      emit: () => undefined,
+      llmApi: textOnlyApi("Hi there"),
+      persist: (next) => persisted.push(next),
+    });
+    await turn.controller.done;
+    // persist runs in a finally chained off controller.done
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.usage?.promptTokens).toBe(10);
+    expect(session.usage?.completionTokens).toBe(2);
+    expect(persisted.at(-1)?.usage?.promptTokens).toBe(10);
   });
 });
