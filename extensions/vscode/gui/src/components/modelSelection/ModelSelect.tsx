@@ -237,7 +237,6 @@ function ModelSelect() {
           data-testid="model-select-button"
           ref={buttonRef}
           className="agent-pill agent-model-pill"
-          style={{ borderRadius: 10 }}
         >
           <span className="agent-pill-label">
             {modelSelectTitle(selectedModel) || translate("model.select")}

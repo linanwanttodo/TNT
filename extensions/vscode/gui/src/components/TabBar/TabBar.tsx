@@ -124,7 +124,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
 
   return (
     <div ref={ref} className="agent-navbar">
-      {visibleTabs.length > 1 && (
+      {visibleTabs.length > 0 && (
         <div className="agent-navbar-tabs">
           {visibleTabs.map((tab) => (
             <div
@@ -184,7 +184,6 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
               onKeyDown={(event) => event.stopPropagation()}
             />
           </label>
-          <div className="agent-menu-sep" />
           {groupSessionsByDate(
             allSessionMetadata.filter((session) =>
               session.title.toLowerCase().includes(historyQuery.toLowerCase()),
