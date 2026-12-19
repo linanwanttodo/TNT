@@ -26,8 +26,11 @@ const MAX_TITLE_LENGTH = 100;
 export async function getSession(
   ideMessenger: IIdeMessenger,
   id: string,
+  // "fetch" reads a session without opening it (e.g. rename); it must
+  // not claim the session as this surface's currently displayed one.
+  purpose: "display" | "fetch" = "display",
 ): Promise<Session> {
-  const result = await ideMessenger.request("history/load", { id });
+  const result = await ideMessenger.request("history/load", { id, purpose });
   if (result.status === "error") {
     throw new Error(result.error);
   }
