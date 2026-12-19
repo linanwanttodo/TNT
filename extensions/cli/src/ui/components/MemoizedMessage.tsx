@@ -43,6 +43,17 @@ function formatMessageContentForDisplay(
     } else if (part.type === "imageUrl") {
       imageCounter++;
       displayText += `[Image #${imageCounter}]`;
+    } else if (part.type === "attachment") {
+      if (part.attachment.kind === "image") {
+        imageCounter++;
+        displayText += part.attachment.name
+          ? `[Image: ${part.attachment.name}]`
+          : `[Image #${imageCounter}]`;
+      } else {
+        displayText += part.attachment.name
+          ? `[File: ${part.attachment.name}]`
+          : "[File]";
+      }
     } else {
       // Handle any other part types by converting to JSON
       displayText += JSON.stringify(part);

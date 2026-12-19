@@ -15,6 +15,7 @@ import { useFindWidget } from "../../components/find/FindWidget";
 import ThinkingBlockPeek from "../../components/mainInput/belowMainInput/ThinkingBlockPeek";
 import { ContextItemsPeek } from "../../components/mainInput/belowMainInput/ContextItemsPeek";
 import { RulesPeek } from "../../components/mainInput/belowMainInput/RulesPeek";
+import { MessageAttachmentParts } from "../../components/AttachmentPartView";
 import TntInputBox from "../../components/mainInput/TntInputBox";
 import StyledMarkdownPreview from "../../components/StyledMarkdownPreview";
 import {
@@ -51,6 +52,7 @@ import { collectEditedFiles } from "../../util/collectEditedFiles";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
+import { messageTextOnly } from "../../util/attachments";
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
@@ -327,7 +329,9 @@ export function Chat() {
       const { message, contextItems, appliedRules, toolCallStates } = item;
 
       if (message.role === "user") {
-        const text = renderChatMessage(message);
+        // Text only: attachment/image parts render below as
+        // thumbnails/chips (renderChatMessage would inline placeholders).
+        const text = messageTextOnly(message.content);
         return (
           <div className="agent-message agent-message-user">
             {(appliedRules?.length ?? 0) > 0 && (
@@ -346,6 +350,10 @@ export function Chat() {
                 itemIndex={index}
               />
             )}
+            {/* Image/attachment parts are stripped from the markdown text;
+                render them as thumbnails/placeholders so history (including
+                attachment-only messages) stays visible. */}
+            <MessageAttachmentParts content={message.content} />
           </div>
         );
       }

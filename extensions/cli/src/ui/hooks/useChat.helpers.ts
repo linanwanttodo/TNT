@@ -4,7 +4,9 @@ import type { ChatHistoryItem } from "core/index.js";
 import { getLastNPathParts } from "core/util/uri.js";
 import { v4 as uuidv4 } from "uuid";
 
-import { expandMentions } from "../../agent/atMentions.js";
+import { attachmentRefForPath } from "core/attachments/attachmentStore.js";
+
+import { expandMentions, isImageFilePath } from "../../agent/atMentions.js";
 import { DEFAULT_SESSION_TITLE } from "../../config/constants.js";
 import { loadSession, startNewSession } from "../../session/index.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
@@ -199,8 +201,31 @@ export async function formatMessageWithFiles(
   imageMap?: Map<string, Buffer>,
   userText?: string,
 ): Promise<import("core/index.js").ChatHistoryItem> {
-  // Convert attached files to context items
-  const contextItems = attachedFiles.map((file) => ({
+  // Image files picked from the `@` list are referenced by path as
+  // attachment parts; reading them as utf-8 into a context item only ever
+  // produced binary garbage. Non-image files keep the context-item path.
+  const attachmentParts: import("core/index.js").MessagePart[] = [];
+  const textFiles: typeof attachedFiles = [];
+  for (const file of attachedFiles) {
+    if (!isImageFilePath(file.path)) {
+      textFiles.push(file);
+      continue;
+    }
+    try {
+      const ref = attachmentRefForPath(file.path);
+      if (!ref) {
+        throw new Error("attachment reference unavailable");
+      }
+      attachmentParts.push({ type: "attachment", attachment: ref });
+    } catch (error) {
+      attachmentParts.push({
+        type: "text",
+        text: `[Image not attached: ${path.basename(file.path)} (${error instanceof Error ? error.message : String(error)})]`,
+      });
+    }
+  }
+
+  const contextItems = textFiles.map((file) => ({
     id: {
       providerTitle: "file",
       itemId: uuidv4(),
@@ -217,19 +242,32 @@ export async function formatMessageWithFiles(
   // `@path` in the typed prompt is the user pointing at code: expand it into
   // context here rather than letting the model spend a round on Read for
   // something it was already told. Files picked from the autocomplete are
-  // already in contextItems, so they are not attached a second time.
-  const mentions = expandMentions(message, process.cwd(), contextItems);
+  // already attached, so they are not attached a second time - image picks
+  // are named here too even though they ride as attachment parts.
+  const mentions = expandMentions(message, process.cwd(), [
+    ...contextItems,
+    ...attachedFiles
+      .filter((file) => isImageFilePath(file.path))
+      .map((file) => ({
+        id: { providerTitle: "file", itemId: file.path },
+        content: "",
+        name: path.basename(file.path),
+        description: "",
+        uri: { type: "file" as const, value: `file://${file.path}` },
+      })),
+  ]);
   const allContextItems = [...contextItems, ...mentions.contextItems];
+  for (const attachment of mentions.attachments) {
+    attachmentParts.push({ type: "attachment", attachment });
+  }
 
-  // Process message content for images
   let messageContent: import("core/index.js").MessageContent = message;
 
-  if (imageMap && imageMap.size > 0) {
+  if ((imageMap && imageMap.size > 0) || attachmentParts.length > 0) {
     const messageParts: import("core/index.js").MessagePart[] = [];
     let textContent = message;
 
-    // Replace image placeholders with image parts
-    for (const [placeholder, originalImageBuffer] of imageMap.entries()) {
+    for (const [placeholder, originalImageBuffer] of imageMap ?? []) {
       const result = await processImagePlaceholder(
         placeholder,
         originalImageBuffer,
@@ -239,15 +277,11 @@ export async function formatMessageWithFiles(
       textContent = result.textContent;
     }
 
-    // Add any remaining text
     if (textContent) {
-      messageParts.push({
-        type: "text",
-        text: textContent,
-      });
+      messageParts.push({ type: "text", text: textContent });
     }
+    messageParts.push(...attachmentParts);
 
-    // Use message parts if we have images, otherwise keep as string
     if (messageParts.length > 0) {
       messageContent = messageParts;
     }

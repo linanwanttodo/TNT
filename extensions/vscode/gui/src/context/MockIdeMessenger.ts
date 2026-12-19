@@ -117,6 +117,25 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
 
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   "permissions/setMode": async () => undefined,
+  // Attachment host protocol (loose channel until core/protocol adds these
+  // message types; keys are cast because they are not in FromWebviewProtocol
+  // yet).
+  ...({
+    "attachments/referencePath": async ({ path }: { path: string }) => ({
+      attachment: {
+        kind: /\.(png|jpe?g|gif|webp|svg)$/i.test(path) ? "image" : "file",
+        path,
+        mime: "application/octet-stream",
+        size: 0,
+        name: path.split(/[\\/]/).pop(),
+      },
+    }),
+    "attachments/read": async () => ({
+      // 1x1 transparent PNG placeholder for preview/tests.
+      dataUrl:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+    }),
+  } as unknown as MockResponseHandlers),
   "agent/runTurn": async ({ history }) => ({
     turnId: "mock-turn",
     history,

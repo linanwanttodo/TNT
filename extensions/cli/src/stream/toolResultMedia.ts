@@ -1,4 +1,5 @@
 import type { MessageContent } from "core/index.js";
+import { putAttachment } from "core/attachments/attachmentStore.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import type { ToolImage, ToolRunResult } from "../tools/types.js";
@@ -88,11 +89,13 @@ export function imageObservationContent(
       type: "text",
       text: `${images.length} ${noun} from ${toolName}.`,
     },
+    // Bytes go to the attachment store; the session keeps only the
+    // reference. Inlining base64 here was the transcript-bloat source.
     ...images.map((image) => ({
-      type: "imageUrl" as const,
-      imageUrl: {
-        url: `data:${image.mimeType};base64,${image.data}`,
-      },
+      type: "attachment" as const,
+      attachment: putAttachment(Buffer.from(image.data, "base64"), {
+        mime: image.mimeType,
+      }),
     })),
   ];
 }

@@ -229,6 +229,12 @@ async function attachFileContent(
       return;
     }
   }
+  // An image attachment is referenced by path downstream; reading its bytes
+  // as utf-8 here would only carry binary garbage into the transcript.
+  if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(absolutePath)) {
+    onFileAttached(absolutePath, "");
+    return;
+  }
   try {
     const fs = await import("fs/promises");
     const content = await fs.readFile(absolutePath, "utf-8");

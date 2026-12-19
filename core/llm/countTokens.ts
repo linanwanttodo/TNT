@@ -15,6 +15,7 @@ import {
   messageHasToolCallId,
 } from "./messages.js";
 
+import { materializeMessages } from "../attachments/materialize.js";
 import { renderChatMessage } from "../util/messageContent.js";
 import { BuiltInToolNames } from "../tools/builtIn.js";
 import { AsyncEncoder, LlamaAsyncEncoder } from "./asyncEncoder.js";
@@ -87,10 +88,22 @@ function encodingForModel(modelName: string): Encoding {
 }
 
 function countImageTokens(content: MessagePart): number {
-  if (content.type === "imageUrl") {
+  if (
+    content.type === "imageUrl" ||
+    (content.type === "attachment" && content.attachment.kind === "image")
+  ) {
     return 1024;
   }
   throw new Error("Non-image content type");
+}
+
+/** Rough token cost of a non-image attachment's placeholder text. */
+function attachmentPlaceholderText(part: MessagePart): string {
+  if (part.type !== "attachment") {
+    return "";
+  }
+  const name = part.attachment.name ?? part.attachment.path ?? "attachment";
+  return `[Attached file: ${name}]`;
 }
 
 async function countTokensAsync(
@@ -101,11 +114,17 @@ async function countTokensAsync(
   const encoding = asyncEncoderForModel(modelName);
   if (Array.isArray(content)) {
     const promises = content.map(async (part) => {
-      if (part.type === "imageUrl") {
+      if (
+        part.type === "imageUrl" ||
+        (part.type === "attachment" && part.attachment.kind === "image")
+      ) {
         return countImageTokens(part);
       }
       if (part.type === "audio") {
         return 1024;
+      }
+      if (part.type === "attachment") {
+        return (await encoding.encode(attachmentPlaceholderText(part))).length;
       }
       return (await encoding.encode(part.text ?? "")).length;
     });
@@ -129,7 +148,11 @@ function countTokens(
           ? encoding.encode(part.text ?? "", "all", []).length
           : part.type === "audio"
             ? 1024
-            : countImageTokens(part))
+            : part.type === "attachment" &&
+                part.attachment.kind !== "image"
+              ? encoding.encode(attachmentPlaceholderText(part), "all", [])
+                  .length
+              : countImageTokens(part))
       );
     }, 0);
   } else {
@@ -450,8 +473,11 @@ function compileChatMessages({
 
   let msgsCopy: ChatMessage[] = msgs.map((m) => ({ ...m }));
 
-  // If images not supported, convert MessagePart[] to string
+  // If images not supported, convert MessagePart[] to string. Attachment
+  // refs first become path-reference text so the path survives (the model
+  // may still choose to Read it); legacy inline images are stripped.
   if (!supportsImages) {
+    msgsCopy = materializeMessages(msgsCopy);
     for (const msg of msgsCopy) {
       if ("content" in msg && Array.isArray(msg.content)) {
         const content = renderChatMessage(msg);

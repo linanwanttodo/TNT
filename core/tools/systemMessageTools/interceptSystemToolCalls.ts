@@ -58,7 +58,14 @@ export async function* interceptSystemToolCalls(
         const parts = normalizeToMessageParts(message);
 
         // Image output cannot be combined with tools
-        if (parts.find((part) => part.type === "imageUrl")) {
+        if (
+          parts.find(
+            (part) =>
+              part.type === "imageUrl" ||
+              (part.type === "attachment" &&
+                part.attachment.kind === "image"),
+          )
+        ) {
           yield [message];
           continue;
         }
