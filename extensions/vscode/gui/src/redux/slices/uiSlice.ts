@@ -37,6 +37,14 @@ type UIState = {
    */
   modelPickerOpenRequests: number;
   historyPopoverOpenRequests: number;
+  /**
+   * How many picker components are currently mounted. A host-action
+   * request with no mounted owner would be silently dropped (the owner
+   * initialises its seen-counter on mount), so the command layer checks
+   * these and tells the user instead.
+   */
+  modelPickerMounted: number;
+  historyPopoverMounted: number;
   /** Route a system command asked to open; Layout navigates and clears. */
   pendingRoute: string | undefined;
 };
@@ -61,6 +69,8 @@ export const DEFAULT_UI_SLICE: UIState = {
   reasoningSettings: {},
   modelPickerOpenRequests: 0,
   historyPopoverOpenRequests: 0,
+  modelPickerMounted: 0,
+  historyPopoverMounted: 0,
   pendingRoute: undefined,
 };
 
@@ -161,6 +171,18 @@ export const uiSlice = createSlice({
     requestHistoryPopoverOpen: (state) => {
       state.historyPopoverOpenRequests += 1;
     },
+    setModelPickerMounted: (state, action: PayloadAction<boolean>) => {
+      state.modelPickerMounted = Math.max(
+        0,
+        state.modelPickerMounted + (action.payload ? 1 : -1),
+      );
+    },
+    setHistoryPopoverMounted: (state, action: PayloadAction<boolean>) => {
+      state.historyPopoverMounted = Math.max(
+        0,
+        state.historyPopoverMounted + (action.payload ? 1 : -1),
+      );
+    },
     setPendingRoute: (state, action: PayloadAction<string | undefined>) => {
       state.pendingRoute = action.payload;
     },
@@ -190,6 +212,8 @@ export const {
   setReasoningSetting,
   requestModelPickerOpen,
   requestHistoryPopoverOpen,
+  setModelPickerMounted,
+  setHistoryPopoverMounted,
   setPendingRoute,
 } = uiSlice.actions;
 

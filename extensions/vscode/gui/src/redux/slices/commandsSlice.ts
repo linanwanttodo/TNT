@@ -11,12 +11,19 @@ export type CommandsState = {
   descriptors: CommandDescriptor[];
   loaded: boolean;
   loading: boolean;
+  /**
+   * Session with a /compact in flight, if any. While set, the send path
+   * refuses to start a turn for that session (the host refuses too):
+   * compact and turn both rewrite the stored history.
+   */
+  compactingSessionId: string | undefined;
 };
 
 export const INITIAL_COMMANDS_STATE: CommandsState = {
   descriptors: [],
   loaded: false,
   loading: false,
+  compactingSessionId: undefined,
 };
 
 export const commandsSlice = createSlice({
@@ -31,10 +38,19 @@ export const commandsSlice = createSlice({
       state.loaded = true;
       state.loading = false;
     },
+    setCompactingSessionId: (
+      state,
+      action: PayloadAction<string | undefined>,
+    ) => {
+      state.compactingSessionId = action.payload;
+    },
   },
 });
 
-export const { setSystemCommands, setSystemCommandsLoading } =
-  commandsSlice.actions;
+export const {
+  setSystemCommands,
+  setSystemCommandsLoading,
+  setCompactingSessionId,
+} = commandsSlice.actions;
 
 export default commandsSlice.reducer;

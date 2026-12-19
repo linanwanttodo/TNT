@@ -32,6 +32,8 @@ import { compactHistoryOnce } from "../../../cli/src/compaction/manual";
 import {
   executeHostCommand,
   listHostCommands,
+  selectSessionModel,
+  sessionToMarkdown,
   type HostCommandDeps,
 } from "../commands/hostCommands";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
@@ -54,6 +56,12 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  */
 export class VsCodeMessenger {
   private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+  /**
+   * Sessions with a compaction in flight. A turn must not start for one
+   * of these (and a second compaction must not either): both rewrite
+   * the stored history, and whichever saved last would silently win.
+   */
+  private readonly compactingSessions = new Set<string>();
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -160,31 +168,19 @@ export class VsCodeMessenger {
         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         uiLanguage: vscode.env.language,
         hostVersion: vscode.version,
+        // Metadata index only: loading up to 200 full transcripts here
+        // blocked the host on every /resume, /sessions and /subagents.
+        // parentSessionId/subagentType are mirrored into the index on
+        // save; entries written before that mirroring simply have no
+        // parent link until the session is next saved.
         listSessions: () =>
-          historyManager
-            .list({})
-            .slice(0, 200)
-            .map((meta) => {
-              // Delegation fields live on the session, not the index, so
-              // read them back for /subagents and to keep children out of
-              // /resume. A session that fails to load still lists by title.
-              let parentSessionId: string | undefined;
-              let subagentType: string | undefined;
-              try {
-                const stored = historyManager.load(meta.sessionId);
-                parentSessionId = stored.parentSessionId;
-                subagentType = stored.subagentType;
-              } catch {
-                // Keep the metadata-only entry.
-              }
-              return {
-                sessionId: meta.sessionId,
-                title: meta.title,
-                dateCreated: meta.dateCreated,
-                parentSessionId,
-                subagentType,
-              };
-            }),
+          historyManager.list({ limit: 200 }).map((meta) => ({
+            sessionId: meta.sessionId,
+            title: meta.title,
+            dateCreated: meta.dateCreated,
+            parentSessionId: meta.parentSessionId,
+            subagentType: meta.subagentType,
+          })),
         listPlugins: () => listInstalledPlugins(),
         listJobs: () =>
           [...this.engineTurns.keys()].map((sessionId) => ({
@@ -193,35 +189,57 @@ export class VsCodeMessenger {
             status: "running",
           })),
         isTurnRunning: (sessionId) => this.engineTurns.has(sessionId),
+        isCompacting: (sessionId) => this.compactingSessions.has(sessionId),
         compactSession: async (session) => {
-          const configHandler = await this.configHandlerPromise;
-          const { config } = await configHandler.loadConfig();
-          const llm = config?.selectedModelByRole.chat;
-          if (!llm) {
+          if (this.compactingSessions.has(session.sessionId)) {
             throw new Error(
-              "No chat model is selected, so there is nothing to compact with.",
+              "A compaction is already in progress for this session.",
             );
           }
-          const model: ModelDescription = {
-            title: llm.title ?? llm.model,
-            provider: llm.providerName,
-            underlyingProviderName: llm.underlyingProviderName,
-            model: llm.model,
-            apiKey: llm.apiKey,
-            apiBase: llm.apiBase,
-            contextLength: llm.contextLength,
-            completionOptions: llm.completionOptions,
-            requestOptions: llm.requestOptions,
-          };
-          return compactHistoryOnce(
-            session.history,
-            modelConfigFor(model),
-            llmApiFor(model),
-            (compacted) => {
-              session.history = compacted;
-              historyManager.save(session);
-            },
-          );
+          if (this.engineTurns.has(session.sessionId)) {
+            throw new Error(
+              "Cannot compact while a turn is running for this session.",
+            );
+          }
+          this.compactingSessions.add(session.sessionId);
+          try {
+            const configHandler = await this.configHandlerPromise;
+            const { config } = await configHandler.loadConfig();
+            // Compact with the session's own model when it is still
+            // configured, not whatever is selected right now.
+            const llm = selectSessionModel(
+              config?.modelsByRole.chat ?? [],
+              session.chatModelTitle,
+              config?.selectedModelByRole.chat,
+            );
+            if (!llm) {
+              throw new Error(
+                "No chat model is selected, so there is nothing to compact with.",
+              );
+            }
+            const model: ModelDescription = {
+              title: llm.title ?? llm.model,
+              provider: llm.providerName,
+              underlyingProviderName: llm.underlyingProviderName,
+              model: llm.model,
+              apiKey: llm.apiKey,
+              apiBase: llm.apiBase,
+              contextLength: llm.contextLength,
+              completionOptions: llm.completionOptions,
+              requestOptions: llm.requestOptions,
+            };
+            return await compactHistoryOnce(
+              session.history,
+              modelConfigFor(model),
+              llmApiFor(model),
+              (compacted) => {
+                session.history = compacted;
+                historyManager.save(session);
+              },
+            );
+          } finally {
+            this.compactingSessions.delete(session.sessionId);
+          }
         },
         exportSession: async (session, format) => {
           const safeTitle =
@@ -265,6 +283,11 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/runTurn", async (msg) => {
+      if (this.compactingSessions.has(msg.data.sessionId)) {
+        throw new Error(
+          "Compaction is in progress for this session. Wait for it to finish, then send your message again.",
+        );
+      }
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();
       const llm = config?.selectedModelByRole.chat;
@@ -671,31 +694,4 @@ export class VsCodeMessenger {
       await handleLLMError(msg.data);
     });
   }
-}
-
-/** Render a session transcript as markdown for `/export markdown`. */
-function sessionToMarkdown(session: Session): string {
-  const lines = [`# ${session.title || "TNT session"}`, ""];
-  for (const item of session.history) {
-    const role = item.message.role;
-    if (role !== "user" && role !== "assistant") {
-      continue;
-    }
-    const content = item.message.content;
-    const text =
-      typeof content === "string"
-        ? content
-        : Array.isArray(content)
-          ? content
-              .map((part: any) =>
-                part?.type === "text" ? (part.text ?? "") : "",
-              )
-              .join("")
-          : "";
-    if (!text.trim()) {
-      continue;
-    }
-    lines.push(`## ${role === "user" ? "User" : "Assistant"}`, "", text, "");
-  }
-  return lines.join("\n");
 }

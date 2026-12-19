@@ -4,6 +4,9 @@ import { executeSystemCommand } from "./systemCommands";
 
 function stateWithModel() {
   const state = getEmptyRootState();
+  // Pickers mounted, as in the chat view.
+  state.ui.modelPickerMounted = 1;
+  state.ui.historyPopoverMounted = 1;
   state.config.config.modelsByRole = {
     ...state.config.config.modelsByRole,
     chat: [
@@ -85,5 +88,46 @@ describe("executeSystemCommand host actions", () => {
     expect(execute).not.toHaveBeenCalled();
     expect(result.payload.type).toBe("error");
     expect(result.payload.message).toContain("turn is running");
+  });
+
+  it("/model bare with no picker mounted explains instead of dropping", async () => {
+    const state = stateWithModel();
+    state.ui.modelPickerMounted = 0;
+    const store = createMockStore(state);
+    await (store.dispatch as any)(
+      executeSystemCommand({ name: "model", args: [] }),
+    );
+    expect((store.getState() as any).ui.modelPickerOpenRequests).toBe(0);
+    const messages = (store.getState() as any).session.localCommandMessages;
+    expect(messages.at(-1).error).toBe(true);
+    expect(messages.at(-1).text).toContain("isn't visible");
+  });
+
+  it("/resume bare with no popover mounted explains instead of dropping", async () => {
+    const state = stateWithModel();
+    state.ui.historyPopoverMounted = 0;
+    const store = createMockStore(state);
+    await (store.dispatch as any)(
+      executeSystemCommand({ name: "resume", args: [] }),
+    );
+    expect((store.getState() as any).ui.historyPopoverOpenRequests).toBe(0);
+    const messages = (store.getState() as any).session.localCommandMessages;
+    expect(messages.at(-1).error).toBe(true);
+    expect(messages.at(-1).text).toContain("isn't visible");
+  });
+
+  it("a second /compact while one is in flight is refused locally", async () => {
+    const state = stateWithModel();
+    state.commands.compactingSessionId = state.session.id;
+    const store = createMockStore(state);
+    const execute = vi.fn(async () => ({ type: "none" }));
+    store.mockIdeMessenger.responseHandlers["commands/execute"] =
+      execute as any;
+    const result = await (store.dispatch as any)(
+      executeSystemCommand({ name: "compact", args: [] }),
+    );
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.payload.type).toBe("error");
+    expect(result.payload.message).toContain("already in progress");
   });
 });
