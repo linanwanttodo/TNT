@@ -56,6 +56,94 @@ class PreviewIdeMessenger extends MockIdeMessenger {
 }
 
 const mock = new PreviewIdeMessenger();
+
+// Preview-only meeting sample so the panel can be screenshotted without a
+// host. The product page talks to the extension-host meeting service.
+const previewMeetingState = {
+  snapshot: {
+    topic: "缓存层是否值得重构",
+    phase: "idle",
+    round: 1,
+    members: [
+      {
+        id: "architect",
+        name: "architect",
+        role: "architect",
+        status: "reported",
+        kind: "native",
+        branch: "tnt-meeting/preview/architect",
+        roundsSpoken: 1,
+      },
+      {
+        id: "ext-agent",
+        name: "ext-agent",
+        role: "external",
+        status: "working",
+        kind: "acp",
+        kernelId: "ext-agent",
+        kernelName: "External Agent",
+        branch: "tnt-meeting/preview/ext-agent",
+        roundsSpoken: 0,
+      },
+    ],
+    messages: [
+      {
+        id: "m1",
+        round: 1,
+        phase: "broadcast",
+        authorId: "host",
+        body: "缓存层是否值得重构",
+        mentions: [],
+        ts: Date.now() - 60000,
+      },
+      {
+        id: "m2",
+        round: 1,
+        phase: "report",
+        authorId: "architect",
+        body: "结论：先做失效策略收敛，不必整体重构。\nFINDING: 失效路径有三处重复实现\nTODO: 合并失效入口并补回归测试",
+        mentions: [],
+        ts: Date.now() - 30000,
+      },
+    ],
+    board: {
+      goal: "缓存层是否值得重构",
+      findings: ["失效路径有三处重复实现"],
+      decisions: [],
+      todos: ["合并失效入口并补回归测试"],
+    },
+    budget: { maxRounds: 6, spentUsd: 0.012, spentTokens: 4200 },
+  },
+  pendingPermissions: [
+    {
+      id: "perm-preview",
+      memberId: "ext-agent",
+      title: "External member External Agent asks permission",
+      detail: "Write notes.txt",
+      options: [
+        { id: "allow-once", label: "Allow once", kind: "allow_once" },
+        { id: "reject-once", label: "Reject", kind: "reject_once" },
+      ],
+    },
+  ],
+  kernels: [
+    {
+      id: "ext-agent",
+      name: "External Agent",
+      command: "ext-agent",
+      args: [],
+      installed: true,
+    },
+  ],
+  kernelErrors: [],
+  running: true,
+};
+(mock.responseHandlers as any)["meeting/getState"] = async () =>
+  previewMeetingState;
+(mock.responseHandlers as any)["meeting/processLog"] = async () => ({
+  processLog: "[tool] grep cache invalidation paths\n[fs] wrote notes.txt",
+});
+
 const store = setupStore({ ideMessenger: mock });
 
 function configState() {

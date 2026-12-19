@@ -9,6 +9,10 @@ function hostWith(runner: MemberRunner): MeetingHost {
     createRunner: () => runner,
     roleIsDispatchable: (role) => role !== "nope",
     availableRoles: () => ["explore", "verification", "research"],
+    // Non-git cwd: these tests exercise the room, not worktree isolation,
+    // and must not create worktrees in the real repository.
+    cwd: () => "/tmp",
+    loadKernels: () => ({ kernels: [], errors: [] }),
   });
 }
 
@@ -116,6 +120,98 @@ describe("MeetingHost", () => {
       parseMeetingCommand(["topic", "--members", "explore,nope"]),
     );
     expect(output).toContain("nope");
+    expect(host.currentRoom).toBeUndefined();
+  });
+});
+
+describe("MeetingHost phase 2: external members, isolation, permissions, merge", () => {
+  it("runs an external member in its worktree, forwards permission, merges on confirm", async () => {
+    const { execFileSync } = await import("child_process");
+    const fs = await import("fs");
+    const os = await import("os");
+    const path = await import("path");
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-meeting-cli-"));
+    const git = (args: string[]) =>
+      execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+    git(["init", "-q", "-b", "main"]);
+    git(["config", "user.email", "test@tnt.local"]);
+    git(["config", "user.name", "Test"]);
+    fs.writeFileSync(path.join(repo, "base.txt"), "base\n");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "base"]);
+
+    const fixture = path.resolve(
+      __dirname,
+      "../../../../core/meeting/node/fixtures/mockAcpAgent.mjs",
+    );
+    const host = new MeetingHost({
+      createRunner: () => echoRunner,
+      roleIsDispatchable: () => true,
+      availableRoles: () => ["explore"],
+      cwd: () => repo,
+      loadKernels: () => ({
+        kernels: [
+          {
+            id: "mock",
+            name: "Mock",
+            command: process.execPath,
+            args: [fixture],
+            env: { MOCK_ACP_MODE: "normal" },
+          },
+        ],
+        errors: [],
+      }),
+    });
+
+    // Background round: the external member asks permission mid-run.
+    const started = await host.handle(
+      parseMeetingCommand(["外部联调", "--members", "acp:mock"]),
+    );
+    expect(started).toContain("isolated worktrees");
+    await vi.waitFor(async () => {
+      expect(await host.handle(parseMeetingCommand(["permissions"]))).toContain(
+        "perm-",
+      );
+    });
+    const permissions = await host.handle(parseMeetingCommand(["permissions"]));
+    const requestId = permissions.match(/perm-\d+/)![0];
+    expect(
+      await host.handle(parseMeetingCommand(["approve", requestId])),
+    ).toContain("Approved");
+    await vi.waitFor(() => expect(host.isRunning).toBe(false));
+
+    const status = await host.handle(parseMeetingCommand(["status"]));
+    expect(status).toContain("external member synced body only");
+    expect(status).not.toContain("SECRET");
+    // Member wrote notes.txt in its worktree only.
+    expect(fs.existsSync(path.join(repo, "notes.txt"))).toBe(false);
+
+    const plan = await host.handle(parseMeetingCommand(["merge", "mock"]));
+    expect(plan).toContain("notes.txt");
+    expect(plan).toContain("No conflicts");
+    expect(fs.existsSync(path.join(repo, "notes.txt"))).toBe(false);
+
+    const merged = await host.handle(
+      parseMeetingCommand(["merge", "mock", "--confirm"]),
+    );
+    expect(merged).toContain("Merged mock");
+    expect(fs.existsSync(path.join(repo, "notes.txt"))).toBe(true);
+
+    await host.handle(parseMeetingCommand(["stop"]));
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  it("refuses an unknown external kernel before opening a room", async () => {
+    const host = new MeetingHost({
+      createRunner: () => echoRunner,
+      roleIsDispatchable: () => true,
+      availableRoles: () => ["explore"],
+      loadKernels: () => ({ kernels: [], errors: [] }),
+    });
+    const output = await host.handle(
+      parseMeetingCommand(["topic", "--members", "acp:ghost"]),
+    );
+    expect(output).toContain('Unknown agent kernel "ghost"');
     expect(host.currentRoom).toBeUndefined();
   });
 });
