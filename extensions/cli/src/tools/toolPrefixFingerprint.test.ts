@@ -92,10 +92,16 @@ import { sortToolsByName } from "./stableOrder.js";
  * 2026-11-27: `Subagent` gained `isolation: "worktree"` so delegated filesystem
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
+ *
+ * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
+ * in parallel, synchronize conclusions through a capped board, and a lead
+ * replica synthesizes. One new definition adds 2016 characters, moving the
+ * digest from 4fcdea23a86d6067/40747 to 0d8a45ea4b7ec002/42763 over 51 tools.
+ * It is offered with delegation, so delegating sessions cold-start once.
  */
-const PREFIX_FINGERPRINT = "4fcdea23a86d6067";
-const PREFIX_CHARACTERS = 40_747;
-const PREFIX_TOOLS = 50;
+const PREFIX_FINGERPRINT = "0d8a45ea4b7ec002";
+const PREFIX_CHARACTERS = 42_763;
+const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

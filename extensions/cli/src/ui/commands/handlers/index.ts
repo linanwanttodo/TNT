@@ -14,6 +14,7 @@ import { handleLoop } from "./loop.js";
 import { handleMcp } from "./mcp.js";
 import { handleJobs, handleTodos } from "./misc.js";
 import { handleOutputStyle } from "./outputStyle.js";
+import { handlePeerCommand } from "./peer.js";
 import { handlePlugins } from "./plugins.js";
 import { handleProfile } from "./profile.js";
 import {
@@ -63,6 +64,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     worktree: handleWorktree,
     "output-style": handleOutputStyle,
     team: handleTeamCommand,
+    peer: (args) => handlePeerCommand(args),
     loop: handleLoop,
     ide: (args) => handleIdeCommand(args),
     profile: handleProfile,

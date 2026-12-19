@@ -68,6 +68,7 @@ export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] = [
       { name: "create", description: "Create a team roster" },
     ],
   },
+  { name: "peer", descriptionKey: "cmd.peer" },
   { name: "loop", descriptionKey: "cmd.loop" },
   { name: "ide", descriptionKey: "cmd.ide" },
   { name: "diagnostics", descriptionKey: "cmd.diagnostics" },
