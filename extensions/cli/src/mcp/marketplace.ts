@@ -125,16 +125,36 @@ export function installMarketplaceServer(
 ): string {
   const file = marketplaceConfigPath(home);
   let document: Record<string, unknown> = {};
-  try {
-    if (fs.existsSync(file)) {
-      const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf-8"));
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        document = parsed as Record<string, unknown>;
-      }
+  if (fs.existsSync(file)) {
+    // A malformed existing file is never replaced wholesale: it may hold
+    // other servers (and their env secrets) that a parse failure would
+    // silently destroy. Refuse and let the user fix the file.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+    } catch (error) {
+      throw new Error(
+        `Refusing to overwrite malformed ${file}: ${
+          error instanceof Error ? error.message : String(error)
+        }. Fix the JSON and retry; the file was left untouched.`,
+      );
     }
-  } catch {
-    // A malformed file is replaced, not silently merged into.
-    document = {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(
+        `Refusing to overwrite ${file}: expected a JSON object. The file was left untouched.`,
+      );
+    }
+    document = parsed as Record<string, unknown>;
+    if (
+      document.mcpServers !== undefined &&
+      (typeof document.mcpServers !== "object" ||
+        document.mcpServers === null ||
+        Array.isArray(document.mcpServers))
+    ) {
+      throw new Error(
+        `Refusing to overwrite ${file}: "mcpServers" is not an object. The file was left untouched.`,
+      );
+    }
   }
 
   const servers =

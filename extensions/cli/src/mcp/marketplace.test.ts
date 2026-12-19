@@ -16,7 +16,7 @@ import {
 /**
  * The market writes the same file shape another Claude-compatible client
  * reads, so the tests pin the exact structure, the merge behavior and the
- * fact that a malformed file is replaced rather than corrupted further.
+ * fact that a malformed file is refused rather than replaced wholesale.
  */
 describe("MCP marketplace", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;
@@ -78,12 +78,29 @@ describe("MCP marketplace", () => {
     expect(installedMarketplaceNames()).toEqual(new Set(["memory", "mine"]));
   });
 
-  it("replaces a malformed file instead of merging into it", () => {
-    fs.writeFileSync(marketplaceConfigPath(), "{ not json");
+  it("refuses a malformed file instead of replacing it wholesale", () => {
+    const original = '{ "mcpServers": { "mine": { "command": "x" } }, oops';
+    fs.writeFileSync(marketplaceConfigPath(), original);
 
-    installMarketplaceServer(MCP_MARKETPLACE.find((s) => s.name === "memory")!);
+    expect(() =>
+      installMarketplaceServer(
+        MCP_MARKETPLACE.find((s) => s.name === "memory")!,
+      ),
+    ).toThrow(/Refusing to overwrite malformed/);
+    // Other servers in the broken file must survive untouched.
+    expect(fs.readFileSync(marketplaceConfigPath(), "utf-8")).toBe(original);
+  });
 
-    expect(Object.keys(readConfig().mcpServers)).toEqual(["memory"]);
+  it("refuses a file whose mcpServers is not an object", () => {
+    const original = JSON.stringify({ mcpServers: ["mine"] });
+    fs.writeFileSync(marketplaceConfigPath(), original);
+
+    expect(() =>
+      installMarketplaceServer(
+        MCP_MARKETPLACE.find((s) => s.name === "memory")!,
+      ),
+    ).toThrow(/"mcpServers" is not an object/);
+    expect(fs.readFileSync(marketplaceConfigPath(), "utf-8")).toBe(original);
   });
 
   it("reinstalling preserves existing env values", () => {
