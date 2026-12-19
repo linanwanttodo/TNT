@@ -1,20 +1,17 @@
 import { ProfileDescription } from "core/config/ProfileLifecycleManager";
+import {
+  altKeyLabel,
+  metaKeyLabel,
+  platformFromString,
+  type Platform,
+} from "core/util/platform";
 import { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { getLocalStorage } from "./localStorage";
 
-export type Platform = "mac" | "linux" | "windows" | "unknown";
+export type { Platform };
 
 export function getPlatform(): Platform {
-  const platform = window.navigator.platform.toUpperCase();
-  if (platform.indexOf("MAC") >= 0) {
-    return "mac";
-  } else if (platform.indexOf("LINUX") >= 0) {
-    return "linux";
-  } else if (platform.indexOf("WIN") >= 0) {
-    return "windows";
-  } else {
-    return "unknown";
-  }
+  return platformFromString(window.navigator.platform);
 }
 
 export function isMetaEquivalentKeyPressed({
@@ -34,17 +31,11 @@ export function isMetaEquivalentKeyPressed({
 }
 
 export function getMetaKeyLabel(): string {
-  return getPlatform() === "mac" ? "⌘" : "Ctrl";
+  return metaKeyLabel(getPlatform());
 }
 
 export function getAltKeyLabel(): string {
-  const platform = getPlatform();
-  switch (platform) {
-    case "mac":
-      return "⌥";
-    default:
-      return "Alt";
-  }
+  return altKeyLabel(getPlatform());
 }
 
 export function getFontSize(): number {

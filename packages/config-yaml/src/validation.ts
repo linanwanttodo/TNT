@@ -14,6 +14,23 @@ export interface ConfigResult<T> {
   configName?: string;
 }
 
+/**
+ * Whether a model name looks like a general instruct model rather than one
+ * trained for tab-autocomplete. Shared by the config.yaml validation here
+ * and the legacy config validation in core, which warn with their own
+ * wording but must agree on which models trigger the warning.
+ */
+export function isLikelyNonAutocompleteModel(modelName: string): boolean {
+  const name = modelName.toLowerCase();
+  const nonAutocompleteModels = ["mistral", "instruct"];
+  return (
+    nonAutocompleteModels.some((m) => name.includes(m)) &&
+    !name.includes("deepseek") &&
+    !name.includes("codestral") &&
+    !name.includes("coder")
+  );
+}
+
 function containsUnicode(str: string): boolean {
   return /[^\x00-\x7F]/.test(str);
 }
@@ -73,20 +90,7 @@ export function validateConfigYaml(
     }
 
     if (model.roles?.includes("autocomplete")) {
-      const modelName = model.model.toLocaleLowerCase();
-      const nonAutocompleteModels = [
-        // "gpt",
-        // "claude",
-        "mistral",
-        "instruct",
-      ];
-
-      if (
-        nonAutocompleteModels.some((m) => modelName.includes(m)) &&
-        !modelName.includes("deepseek") &&
-        !modelName.includes("codestral") &&
-        !modelName.toLowerCase().includes("coder")
-      ) {
+      if (isLikelyNonAutocompleteModel(model.model)) {
         errors.push({
           fatal: false,
           message: `${model.model} is not trained for tab-autocomplete, and will result in low-quality suggestions. See the docs to learn more about why: https://github.com/linanwanttodo/TNT/tree/main/docs/features/tab-autocomplete#i-want-better-completions-should-i-use-gpt-4`,

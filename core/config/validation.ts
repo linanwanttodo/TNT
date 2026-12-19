@@ -1,4 +1,7 @@
-import { ConfigValidationError } from "@tnt/config-yaml";
+import {
+  ConfigValidationError,
+  isLikelyNonAutocompleteModel,
+} from "@tnt/config-yaml";
 
 import { ModelDescription, SerializedTntConfig } from "../";
 
@@ -48,20 +51,7 @@ export function validateConfig(config: SerializedTntConfig) {
   // Validate tab autocomplete model(s)
   if (config.tabAutocompleteModel) {
     function validateTabAutocompleteModel(modelDescription: ModelDescription) {
-      const modelName = modelDescription.model.toLowerCase();
-      const nonAutocompleteModels = [
-        // "gpt",
-        // "claude",
-        "mistral",
-        "instruct",
-      ];
-
-      if (
-        nonAutocompleteModels.some((m) => modelName.includes(m)) &&
-        !modelName.includes("deepseek") &&
-        !modelName.includes("codestral") &&
-        !modelName.toLowerCase().includes("coder")
-      ) {
+      if (isLikelyNonAutocompleteModel(modelDescription.model)) {
         errors.push({
           fatal: false,
           message: `${modelDescription.model} is not trained for tab-autocomplete, and will result in low-quality suggestions.`,

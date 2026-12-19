@@ -6,6 +6,7 @@ import { hashString } from "core/util/cacheBreakDetection.js";
 import { describeSystemMessageTextChange } from "../agent/systemMessage.js";
 import { getCacheBreaksDir, getCurrentSession } from "../session/index.js";
 import { logger } from "../utils/logger.js";
+import { pruneOldest } from "../utils/pruneOldest.js";
 
 import type { CachePrefixVerdict } from "./prefixState.js";
 import type { RequestHeader } from "./requestHeader.js";
@@ -268,21 +269,6 @@ function safeFileName(value: string): string {
   return value.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64) || "break";
 }
 
-function pruneOldest(dir: string): void {
-  const files = fs
-    .readdirSync(dir)
-    .map((file) => ({
-      file,
-      mtimeMs: fs.statSync(path.join(dir, file)).mtimeMs,
-    }))
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-  for (const { file } of files.slice(MAX_STORED_PER_SESSION)) {
-    try {
-      fs.rmSync(path.join(dir, file), { force: true });
-    } catch {}
-  }
-}
-
 /**
  * Writes the diff beside the session store and hands back the path, so the line
  * in the log points at something readable. A failed write is not a reason to
@@ -323,7 +309,7 @@ export function writeCacheBreakReport(options: {
       `${safeFileName(body.at.replace(/[:.]/g, "-"))}-${Math.floor(Math.random() * 1e6)}.json`,
     );
     fs.writeFileSync(file, JSON.stringify(body, null, 2), "utf-8");
-    pruneOldest(dir);
+    pruneOldest(dir, MAX_STORED_PER_SESSION);
     return file;
   } catch (error) {
     logger.warn("Could not write the cache break report", {

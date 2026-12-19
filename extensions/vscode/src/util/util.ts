@@ -2,6 +2,14 @@ import * as os from "node:os";
 
 import * as vscode from "vscode";
 
+import {
+  altKeyLabel,
+  metaKeyLabel,
+  metaKeyName,
+  platformFromString,
+  type Platform,
+} from "core/util/platform";
+
 function charIsEscapedAtIndex(index: number, str: string): boolean {
   if (index === 0) {
     return false;
@@ -69,20 +77,10 @@ export function debounced(delay: number, fn: (...args: any[]) => void) {
   };
 }
 
-type Platform = "mac" | "linux" | "windows" | "unknown";
 type Architecture = "x64" | "arm64" | "unknown";
 
 export function getPlatform(): Platform {
-  const platform = os.platform();
-  if (platform === "darwin") {
-    return "mac";
-  } else if (platform === "linux") {
-    return "linux";
-  } else if (platform === "win32") {
-    return "windows";
-  } else {
-    return "unknown";
-  }
+  return platformFromString(os.platform());
 }
 
 export function getArchitecture(): Architecture {
@@ -122,37 +120,15 @@ export function isUnsupportedPlatform(): {
 }
 
 export function getAltOrOption() {
-  if (getPlatform() === "mac") {
-    return "⌥";
-  } else {
-    return "Alt";
-  }
+  return altKeyLabel(getPlatform());
 }
 
 export function getMetaKeyLabel() {
-  const platform = getPlatform();
-  switch (platform) {
-    case "mac":
-      return "⌘";
-    case "linux":
-    case "windows":
-      return "Ctrl";
-    default:
-      return "Ctrl";
-  }
+  return metaKeyLabel(getPlatform());
 }
 
 export function getMetaKeyName() {
-  const platform = getPlatform();
-  switch (platform) {
-    case "mac":
-      return "Cmd";
-    case "linux":
-    case "windows":
-      return "Ctrl";
-    default:
-      return "Ctrl";
-  }
+  return metaKeyName(getPlatform());
 }
 
 export function getExtensionVersion(): string {

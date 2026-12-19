@@ -262,3 +262,25 @@ export {
 export { normalizeUsage } from "./util.js";
 export { OPENROUTER_HEADERS } from "./apis/OpenRouter.js";
 export { extractBase64FromDataUrl, parseDataUrl } from "./util/url.js";
+
+export {
+  convertOpenAIToolToGeminiFunction,
+  mergeConsecutiveGeminiMessages,
+  type GeminiChatContent,
+  type GeminiChatContentPart,
+  type GeminiChatRequestBody,
+  type GeminiChatResponse,
+  type GeminiChatResponseError,
+  type GeminiChatResponseSuccess,
+  type GeminiFileDataContentPart,
+  type GeminiFunctionCallContentPart,
+  type GeminiFunctionResponseContentPart,
+  type GeminiGenerationConfig,
+  type GeminiInlineDataContentPart,
+  type GeminiObjectSchema,
+  type GeminiObjectSchemaType,
+  type GeminiTextContentPart,
+  type GeminiTool,
+  type GeminiToolConfig,
+  type GeminiToolFunctionDeclaration,
+} from "./util/gemini-types.js";
