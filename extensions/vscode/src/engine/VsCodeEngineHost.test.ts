@@ -6,10 +6,12 @@ import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { AgentEvent } from "../../../cli/src/protocol/events";
+import { BUILT_IN_TOOL_NAMES } from "../../../cli/src/tools/builtInToolNames";
 import {
   HostChatHistory,
   modelConfigFor,
   policiesForMode,
+  resolveVsCodeEngineTools,
   startVsCodeEngineTurn,
   systemMessageSectionsFor,
 } from "./VsCodeEngineHost";
@@ -177,7 +179,7 @@ describe("VsCodeEngineHost", () => {
       { message: { role: "user", content: "hello" }, contextItems: [] },
     ]);
 
-    const turn = startVsCodeEngineTurn({
+    const turn = await startVsCodeEngineTurn({
       session,
       model,
       mode: "bypassPermissions",
@@ -204,7 +206,7 @@ describe("VsCodeEngineHost", () => {
       { message: { role: "user", content: "hello" }, contextItems: [] },
     ]);
 
-    const turn = startVsCodeEngineTurn({
+    const turn = await startVsCodeEngineTurn({
       session,
       model,
       mode: "bypassPermissions",
@@ -216,5 +218,488 @@ describe("VsCodeEngineHost", () => {
     await turn.controller.done;
 
     expect(seen[0]).toContain("Prefer tabs over spaces here.");
+  });
+});
+
+describe("tool surface parity", () => {
+  type ScriptedResponse =
+    { text: string } | { tool: string; args: Record<string, unknown> };
+
+  function scriptedApi(
+    script: (
+      request: any,
+      callIndex: number,
+    ) => ScriptedResponse | Promise<ScriptedResponse>,
+    seenTools: string[][] = [],
+  ): BaseLlmApi {
+    let callIndex = 0;
+    return {
+      chatCompletionStream: async function* (request: any) {
+        seenTools.push(
+          (request?.tools ?? []).map(
+            (tool: any) => tool.function?.name ?? tool.name,
+          ),
+        );
+        const response = await script(request, callIndex++);
+        if ("text" in response) {
+          yield {
+            id: "chunk-text",
+            object: "chat.completion.chunk",
+            created: 0,
+            model: model.model,
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: response.text },
+                finish_reason: null,
+              },
+            ],
+          } as never;
+          yield {
+            id: "chunk-text",
+            object: "chat.completion.chunk",
+            created: 0,
+            model: model.model,
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            usage: {
+              prompt_tokens: 10,
+              completion_tokens: 2,
+              total_tokens: 12,
+            },
+          } as never;
+          return;
+        }
+        yield {
+          id: "chunk-tool",
+          object: "chat.completion.chunk",
+          created: 0,
+          model: model.model,
+          choices: [
+            {
+              index: 0,
+              delta: {
+                role: "assistant",
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: `call-${callIndex}`,
+                    type: "function",
+                    function: {
+                      name: response.tool,
+                      arguments: JSON.stringify(response.args),
+                    },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        } as never;
+        yield {
+          id: "chunk-tool",
+          object: "chat.completion.chunk",
+          created: 0,
+          model: model.model,
+          choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+          usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
+        } as never;
+      },
+    } as unknown as BaseLlmApi;
+  }
+
+  async function withIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-vscode-home-"));
+    tempDirs.push(home);
+    const previous = {
+      HOME: process.env.HOME,
+      TNT_GLOBAL_DIR: process.env.TNT_GLOBAL_DIR,
+    };
+    process.env.HOME = home;
+    process.env.TNT_GLOBAL_DIR = path.join(home, ".tnt");
+    try {
+      return await run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
+      }
+    }
+  }
+
+  function toolResults(turn: { chatHistory: HostChatHistory }): string {
+    return turn.chatHistory
+      .getHistory()
+      .flatMap((item) => item.toolCallStates ?? [])
+      .flatMap((state) => state.output ?? [])
+      .map((output) => output.content)
+      .join("\n");
+  }
+
+  it("offers the CLI tool surface minus the documented exceptions", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const tools = await resolveVsCodeEngineTools({
+      workspaceRoot,
+      modelState: {
+        llmApi: textOnlyApi("x"),
+        model: modelConfigFor(model),
+        assistant: null,
+      },
+    });
+    const offered = new Set(tools.map((tool) => tool.name));
+    const missing = BUILT_IN_TOOL_NAMES.filter((name) => !offered.has(name));
+    // Todo/AskQuestion/CheckBackgroundJob land with the ide-tools branch;
+    // the team cluster waits for the workflow rework; Exit/ReportFailure/
+    // Status are CLI-platform tools; UploadArtifact is beta-gated in both
+    // surfaces and the gate is off here.
+    expect(missing.sort()).toEqual(
+      [
+        "AskQuestion",
+        "AssignTeamModel",
+        "CheckBackgroundJob",
+        "Exit",
+        "ReportFailure",
+        "Status",
+        "SummonTeam",
+        "TaskCreate",
+        "TaskGet",
+        "TaskList",
+        "TaskUpdate",
+        "Todo",
+        "UploadArtifact",
+      ].sort(),
+    );
+    expect(offered.size).toBe(tools.length);
+  });
+
+  it("governs every offered tool in every permission mode", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const tools = await resolveVsCodeEngineTools({
+      workspaceRoot,
+      modelState: {
+        llmApi: textOnlyApi("x"),
+        model: modelConfigFor(model),
+        assistant: null,
+      },
+    });
+    for (const mode of [
+      "default",
+      "acceptEdits",
+      "plan",
+      "bypassPermissions",
+    ] as const) {
+      const policies = policiesForMode(mode);
+      for (const tool of tools) {
+        const policy =
+          policies.find((candidate) => candidate.tool === tool.name) ??
+          policies.find((candidate) => candidate.tool === "*");
+        expect(policy, `${mode} has no policy for ${tool.name}`).toBeDefined();
+      }
+    }
+    const plan = policiesForMode("plan");
+    for (const writeTool of ["Write", "Edit", "NotebookEdit", "Delete"]) {
+      expect(plan.find((policy) => policy.tool === writeTool)?.permission).toBe(
+        "exclude",
+      );
+    }
+    const defaults = policiesForMode("default");
+    expect(
+      defaults.find((policy) => policy.tool === "NotebookEdit"),
+    ).toMatchObject({ permission: "ask", workspaceOnly: true });
+    expect(
+      defaults.find((policy) => policy.tool === "Browser")?.permission,
+    ).toBe("ask");
+    expect(
+      defaults.find((policy) => policy.tool === "Computer")?.permission,
+    ).toBe("ask");
+  });
+
+  it("lists and reads workspace skills through the Skills tool", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const skillDir = path.join(workspaceRoot, ".tnt", "skills", "demo");
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      "---\nname: demo\ndescription: Demo skill\n---\nDo the demo thing.\n",
+    );
+    const tools = await resolveVsCodeEngineTools({
+      workspaceRoot,
+      modelState: {
+        llmApi: textOnlyApi("x"),
+        model: modelConfigFor(model),
+        assistant: null,
+      },
+    });
+    const skills = tools.find((tool) => tool.name === "Skills");
+    expect(skills?.description).toContain("demo");
+    const result = await skills?.run({ skill_name: "demo" });
+    expect(String(result)).toContain("Do the demo thing.");
+  });
+
+  it("switches into plan mode mid-turn and refuses writes there", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const target = path.join(workspaceRoot, "planned.txt");
+    const script: ScriptedResponse[] = [
+      { tool: "EnterPlanMode", args: {} },
+      { tool: "Write", args: { filepath: target, content: "nope" } },
+      { text: "planned" },
+    ];
+    const turn = await startVsCodeEngineTurn({
+      session: sessionWith([
+        { message: { role: "user", content: "plan it" }, contextItems: [] },
+      ]),
+      model,
+      mode: "bypassPermissions",
+      agentMode: "agent",
+      workspaceRoot,
+      emit: () => undefined,
+      llmApi: scriptedApi((_request, index) => script[index]),
+    });
+    await turn.controller.done;
+    expect(turn.currentMode()).toBe("plan");
+    expect(fs.existsSync(target)).toBe(false);
+    expect(toolResults(turn)).toContain("Plan mode is on");
+  });
+
+  it("finds deferred tools through ToolSearch in the host table", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const script: ScriptedResponse[] = [
+      { tool: "ToolSearch", args: { query: "select:WebSearch" } },
+      { text: "found" },
+    ];
+    const turn = await startVsCodeEngineTurn({
+      session: sessionWith([
+        { message: { role: "user", content: "search" }, contextItems: [] },
+      ]),
+      model,
+      mode: "bypassPermissions",
+      agentMode: "agent",
+      workspaceRoot,
+      emit: () => undefined,
+      llmApi: scriptedApi((_request, index) => script[index]),
+    });
+    await turn.controller.done;
+    expect(toolResults(turn)).toContain("WebSearch");
+  });
+
+  it("dispatches a foreground subagent without polluting parent history", async () => {
+    await withIsolatedHome(async () => {
+      const workspaceRoot = tempWorkspace("");
+      const events: AgentEvent[] = [];
+      const script: ScriptedResponse[] = [
+        {
+          tool: "Subagent",
+          args: {
+            description: "look",
+            prompt: "look around",
+            subagent_name: "explore",
+            run_in_background: false,
+          },
+        },
+        { text: "child report" },
+        { text: "parent done" },
+      ];
+      const turn = await startVsCodeEngineTurn({
+        session: sessionWith([
+          { message: { role: "user", content: "delegate" }, contextItems: [] },
+        ]),
+        model,
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: (event) => events.push(event),
+        llmApi: scriptedApi((_request, index) => script[index]),
+      });
+      const text = await turn.controller.done;
+      expect(text).toContain("parent done");
+      expect(toolResults(turn)).toContain("child report");
+      const assistantTexts = turn.chatHistory
+        .getHistory()
+        .filter((item) => item.message.role === "assistant")
+        .map((item) => item.message.content);
+      expect(assistantTexts).not.toContain("child report");
+      expect(
+        events.some(
+          (event) =>
+            event.type === "subagent.started" &&
+            event.sessionId === "session-1",
+        ),
+      ).toBe(true);
+      expect(
+        events.filter((event) => event.type === "turn.completed"),
+      ).toHaveLength(1);
+    });
+  });
+
+  it("dispatches a background subagent and reads it with TaskOutput", async () => {
+    await withIsolatedHome(async () => {
+      const workspaceRoot = tempWorkspace("");
+      let parentCalls = 0;
+      const api = scriptedApi((request) => {
+        const messages = JSON.stringify(request?.messages ?? []);
+        if (
+          messages.includes("look around") &&
+          !messages.includes("delegate")
+        ) {
+          return { text: "background report" };
+        }
+        parentCalls += 1;
+        if (parentCalls === 1) {
+          return {
+            tool: "Subagent",
+            args: {
+              description: "look",
+              prompt: "look around",
+              subagent_name: "explore",
+              run_in_background: true,
+            },
+          };
+        }
+        if (messages.includes("background report")) {
+          return { text: "parent done" };
+        }
+        const runId = /run_id: ([A-Za-z0-9:_-]+)/.exec(messages)?.[1];
+        return { tool: "TaskOutput", args: { run_id: runId } };
+      });
+      const turn = await startVsCodeEngineTurn({
+        session: {
+          ...sessionWith([
+            {
+              message: { role: "user", content: "delegate" },
+              contextItems: [],
+            },
+          ]),
+          sessionId: "session-background",
+        } as Session,
+        model,
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: () => undefined,
+        llmApi: api,
+      });
+      const text = await turn.controller.done;
+      expect(text).toContain("parent done");
+      expect(toolResults(turn)).toContain("background report");
+    });
+  });
+
+  it("blocks a prompt when a UserPromptSubmit hook refuses it", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-vscode-home-"));
+    tempDirs.push(home);
+    fs.mkdirSync(path.join(home, ".tnt"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".tnt", "settings.json"),
+      JSON.stringify({
+        hooks: {
+          UserPromptSubmit: [
+            {
+              hooks: [
+                {
+                  type: "command",
+                  command: "echo hook-says-no >&2; exit 2",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const previousHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      const turn = await startVsCodeEngineTurn({
+        session: {
+          ...sessionWith([
+            { message: { role: "user", content: "hello" }, contextItems: [] },
+          ]),
+          sessionId: "session-hook-blocked",
+        } as Session,
+        model,
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: () => undefined,
+        llmApi: textOnlyApi("should not run"),
+      });
+      const text = await turn.controller.done;
+      expect(text).toContain("hook-says-no");
+    } finally {
+      if (previousHome === undefined) {
+        delete process.env.HOME;
+      } else {
+        process.env.HOME = previousHome;
+      }
+    }
+  });
+
+  it("offers and runs MCP tools from the user mcp.json", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-vscode-home-"));
+    tempDirs.push(home);
+    const serverPath = path.join(home, "echo-server.mjs");
+    fs.writeFileSync(
+      serverPath,
+      [
+        'import readline from "node:readline";',
+        "const rl = readline.createInterface({ input: process.stdin });",
+        'rl.on("line", (line) => {',
+        "  const msg = JSON.parse(line);",
+        "  if (msg.id === undefined) return;",
+        "  let result;",
+        '  if (msg.method === "initialize") {',
+        "    result = { protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'echo', version: '1' } };",
+        '  } else if (msg.method === "tools/list") {',
+        "    result = { tools: [{ name: 'echo', description: 'Echo text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] };",
+        '  } else if (msg.method === "tools/call") {',
+        "    result = { content: [{ type: 'text', text: 'echo:' + msg.params.arguments.text }] };",
+        "  } else { result = {}; }",
+        "  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');",
+        "});",
+      ].join("\n"),
+    );
+    fs.mkdirSync(path.join(home, ".tnt"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".tnt", "mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          echo: { command: process.execPath, args: [serverPath] },
+        },
+      }),
+    );
+    const previousHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      const script: ScriptedResponse[] = [
+        { tool: "mcp__echo__echo", args: { text: "hi" } },
+        { text: "done" },
+      ];
+      const seenTools: string[][] = [];
+      const turn = await startVsCodeEngineTurn({
+        session: {
+          ...sessionWith([
+            { message: { role: "user", content: "echo" }, contextItems: [] },
+          ]),
+          sessionId: "session-mcp",
+        } as Session,
+        model,
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: () => undefined,
+        llmApi: scriptedApi((_request, index) => script[index], seenTools),
+      });
+      await turn.controller.done;
+      expect(toolResults(turn)).toContain("echo:hi");
+    } finally {
+      if (previousHome === undefined) {
+        delete process.env.HOME;
+      } else {
+        process.env.HOME = previousHome;
+      }
+    }
   });
 });
