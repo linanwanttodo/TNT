@@ -108,10 +108,12 @@ import { sortToolsByName } from "./stableOrder.js";
  * digest from 68a3396bc4c2b227/44003 to 22ff2e4c36f3fdd4/44715 over the
  * same 51 tools. It sits in
  * every delegating session's prefix, so the cold start is paid once on the
- * next request.
+ * next request. Re-measured 2026-12-19 when the workflow fixes merged
+ * in: the recorded 22ff2e4c36f3fdd4/44715 was already stale by the same
+ * 52 characters as the parent branch; measured c17bad48f61b2ae3/44767.
  */
-const PREFIX_FINGERPRINT = "22ff2e4c36f3fdd4";
-const PREFIX_CHARACTERS = 44_715;
+const PREFIX_FINGERPRINT = "c17bad48f61b2ae3";
+const PREFIX_CHARACTERS = 44_767;
 const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(
