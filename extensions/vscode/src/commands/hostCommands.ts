@@ -19,10 +19,10 @@ import type {
  * CLI declares from); this module is the VS Code host's executor. Phase 1
  * shipped the read-only subset, Phase 2 adds the host-action commands
  * (`hostAction`/`stateChange` results the GUI renders). Everything else the
- * registry knows about is reported as not-yet-available here rather than
- * silently treated as model text, and names the registry does not know at
- * all return `none` so the GUI sends them as ordinary input (`/usr/bin`
- * must never be intercepted).
+ * registry knows about — unshipped here or CLI-only — is reported as a
+ * local error rather than silently treated as model text, and names the
+ * registry does not know at all return `none` so the GUI sends them as
+ * ordinary input (`/usr/bin` must never be intercepted).
  */
 export const HOST_COMMAND_NAMES = [
   "help",
@@ -238,6 +238,13 @@ export interface ManagementService {
 export interface HostCommandDeps {
   loadSession: (sessionId: string) => Session;
   saveSession: (session: Session) => void;
+  /**
+   * Whether the session is actually persisted. `loadSession` fabricates
+   * an empty session for a missing id, so without this check /title or
+   * /goal on a brand-new, never-saved session would persist that empty
+   * shell as a real session.
+   */
+  sessionExists: (sessionId: string) => boolean;
   getConfigSummary: () => Promise<HostConfigSummary | undefined>;
   workspaceRoot?: string;
   /** VS Code's UI language, e.g. "en" or "zh-cn". */
@@ -255,6 +262,12 @@ export interface HostCommandDeps {
   listJobs?: () => HostJobSummary[];
   /** Whether an engine turn is running for the session (`/compact` mutex). */
   isTurnRunning?: (sessionId: string) => boolean;
+  /**
+   * Whether a compaction is already in flight for the session. The host
+   * also refuses to start a turn while this holds, so compact and turn
+   * can never rewrite the same history concurrently.
+   */
+  isCompacting?: (sessionId: string) => boolean;
   /**
    * Compact the session's history through the engine summarizer and
    * persist the result. The host owns model/LLM wiring; this module owns
@@ -296,6 +309,13 @@ export function listHostCommands(): CommandDescriptor[] {
       !descriptor.hidden,
   ).map((descriptor) => ({
     ...descriptor,
+    // /rename is the alias users type for /title; advertising it lets
+    // the GUI recognise hand-typed /rename instead of sending it to
+    // the model. The executor maps it back via COMMAND_ALIASES.
+    aliases:
+      descriptor.name === "title"
+        ? [...(descriptor.aliases ?? []), "rename"]
+        : descriptor.aliases,
     argsHint: descriptor.argsHint ?? ARGS_HINTS[descriptor.name],
   }));
   // Commands this host already executes but whose registry descriptor has
@@ -845,6 +865,11 @@ async function compactCommand(
   if (deps.isTurnRunning?.(session.sessionId)) {
     return errorResult(
       "Cannot compact while a turn is running. Wait for it to finish (or stop it), then run /compact again.",
+    );
+  }
+  if (deps.isCompacting?.(session.sessionId)) {
+    return errorResult(
+      "A compaction is already in progress for this session. Wait for it to finish, then run /compact again if you still need it.",
     );
   }
   if (!deps.compactSession) {
@@ -1671,6 +1696,81 @@ async function exportCommand(
   );
 }
 
+/**
+ * Pick the model a session-scoped operation (compaction) should run
+ * with: the session's own recorded model when it is still configured,
+ * otherwise the currently selected one. Compacting with whatever model
+ * happens to be selected now would silently change cost/quality for a
+ * session that ran on a different model.
+ */
+export function selectSessionModel<T extends { title?: string }>(
+  models: T[],
+  chatModelTitle: string | null | undefined,
+  fallback: T | undefined,
+): T | undefined {
+  if (chatModelTitle) {
+    const own = models.find((model) => model.title === chatModelTitle);
+    if (own) {
+      return own;
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Render a session transcript as markdown for `/export markdown`.
+ * Tool/system entries and non-text parts are not rendered, but they are
+ * counted and the omission is stated in the output — an export must
+ * never silently pretend to be the whole transcript. (The JSON export
+ * is the lossless one.)
+ */
+export function sessionToMarkdown(session: Session): string {
+  const lines = [`# ${session.title || "TNT session"}`, ""];
+  let omitted = 0;
+  for (const item of session.history) {
+    const role = item.message.role;
+    if (role !== "user" && role !== "assistant") {
+      omitted += 1;
+      continue;
+    }
+    const content = item.message.content;
+    let text: string;
+    if (typeof content === "string") {
+      text = content;
+    } else if (Array.isArray(content)) {
+      text = content
+        .map((part: any) =>
+          part?.type === "text" ? (part.text ?? "") : "",
+        )
+        .join("");
+      if (content.some((part: any) => part?.type !== "text")) {
+        omitted += 1;
+      }
+    } else {
+      text = "";
+    }
+    if ((item as any).toolCallStates?.length) {
+      omitted += (item as any).toolCallStates.length;
+    }
+    if (!text.trim()) {
+      if (typeof content === "string" && content.trim()) {
+        omitted += 1;
+      }
+      continue;
+    }
+    lines.push(`## ${role === "user" ? "User" : "Assistant"}`, "", text, "");
+  }
+  if (omitted > 0) {
+    lines.push(
+      "---",
+      "",
+      `> Note: ${omitted} tool/system/non-text entr${omitted === 1 ? "y was" : "ies were"} omitted from this markdown export. Use \`/export json\` for the complete transcript.`,
+      "",
+    );
+  }
+  return lines.join("\n");
+}
+
 export async function executeHostCommand(
   input: { name: string; args: string[]; sessionId?: string },
   deps: HostCommandDeps,
@@ -1687,13 +1787,18 @@ export async function executeHostCommand(
           (alias) => alias.toLowerCase() === name,
         ),
     );
-    if (known && isOfferedInVsCode(known)) {
+    if (known) {
+      // A known builtin is never ordinary model text, even when this
+      // surface cannot run it: say so locally instead of silently
+      // sending e.g. /theme or an unshipped /compact to the model.
       return {
         type: "error",
-        message: `/${known.name} is not available in the VS Code pane yet. Run /help for the commands that are.`,
+        message: isOfferedInVsCode(known)
+          ? `/${known.name} is not available in the VS Code pane yet. Run /help for the commands that are.`
+          : `/${known.name} is only available in the CLI, not in the VS Code pane. Run /help for the commands that are.`,
       };
     }
-    // Unknown or CLI-only name: not a command here, ordinary model text.
+    // Unknown name: not a command at all, ordinary model text.
     return { type: "none" };
   }
 
@@ -1757,6 +1862,17 @@ export async function executeHostCommand(
       type: "error",
       message: `/${name} needs an active session.`,
     };
+  }
+  if (!deps.sessionExists(input.sessionId)) {
+    // Never materialise an empty session just to hold a title/goal.
+    // Mutations are a local error; read-only commands explain locally.
+    // Either way nothing is saved and nothing reaches the model.
+    const mutating =
+      (name === "title" || name === "goal") && args.join(" ").trim() !== "";
+    const text = `This session has not been saved yet, so /${name} has nothing to ${mutating ? "change" : "show"}. Send a message first, then run /${name} again.`;
+    return mutating
+      ? { type: "error", message: text }
+      : message(text);
   }
   const session = deps.loadSession(input.sessionId);
 

@@ -86,6 +86,11 @@ export class HistoryManager {
     fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
   }
 
+  /** Whether a session file is actually persisted for this id. */
+  exists(sessionId: string): boolean {
+    return fs.existsSync(getSessionFilePath(sessionId));
+  }
+
   load(sessionId: string): Session {
     try {
       const sessionFile = getSessionFilePath(sessionId);
@@ -166,6 +171,12 @@ export class HistoryManager {
           sessionMetadata.title = session.title;
           sessionMetadata.workspaceDirectory = session.workspaceDirectory;
           sessionMetadata.messageCount = messageCount;
+          // Mirror the fields list views filter on, so /resume and
+          // /subagents read only this index instead of loading every
+          // transcript to find parent/subagent links.
+          sessionMetadata.parentSessionId = session.parentSessionId;
+          sessionMetadata.subagentType = session.subagentType;
+          sessionMetadata.chatModelTitle = session.chatModelTitle;
           found = true;
           break;
         }
@@ -178,6 +189,9 @@ export class HistoryManager {
           dateCreated: String(Date.now()),
           workspaceDirectory: session.workspaceDirectory,
           messageCount,
+          parentSessionId: session.parentSessionId,
+          subagentType: session.subagentType,
+          chatModelTitle: session.chatModelTitle,
         };
         sessionsList.push(sessionMetadata);
       }
