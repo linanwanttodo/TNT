@@ -581,6 +581,12 @@ export class SettingsService {
     data: Record<string, unknown>,
     scope: SettingsWriteLayer,
   ): void {
+    // Model-secret commits write the winning layer directly; a
+    // project/local winner gets the same symlink/trust guard as a
+    // preference write (external audit I5).
+    if (scope === "project" || scope === "local") {
+      this.assertProjectLayerWriteSafe(scope, filePath);
+    }
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileAtomically(filePath, `${JSON.stringify(data, null, 2)}\n`);
     if (scope === "user") {

@@ -1,3 +1,4 @@
+import { isGuiWritableSettingsKey } from "core/settings/writePolicy";
 import { useContext, useMemo, useState } from "react";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { useTranslation } from "../../../i18n";
@@ -41,12 +42,16 @@ export const SETTINGS_FIELDS: FieldDef[] = [
     desc: ["Mode new sessions start in", "新会话的起始权限模式"],
     type: "select",
     defaultValue: "auto",
+    // No bypassPermissions option: the GUI write policy rejects it on
+    // every layer, so offering it was a control that always failed
+    // (external audit I14). Setting it requires hand-editing the file;
+    // a current bypass value is shown as a disabled option below.
     options: [
       opt("auto", "Auto", "Auto"),
       opt("default", "Manual", "Manual"),
       opt("acceptEdits", "Accept edits", "Accept edits"),
       opt("plan", "Plan", "Plan"),
-      opt("bypassPermissions", "Bypass permissions", "Bypass permissions"),
+      opt("dontAsk", "Don't ask", "Don't ask"),
     ],
   },
   {
@@ -379,8 +384,8 @@ export function UnifiedSettingsSection({
           </span>
           <span className="agent-settings-desc">
             {zh
-              ? "修改写入所选层；每项右侧标注当前来源层"
-              : "Changes write to the selected layer; each row shows its source layer"}
+              ? "修改写入所选层；每项右侧标注当前来源层。项目层写入要求项目已信任，且不跟随符号链接"
+              : "Changes write to the selected layer; each row shows its source layer. Project-layer writes require a trusted project and never follow symlinks"}
           </span>
         </div>
         <div className="agent-settings-control gap-2">
@@ -441,6 +446,50 @@ export function UnifiedSettingsSection({
               </SettingsRow>
             );
           }
+          if (!isGuiWritableSettingsKey(field.key, layer)) {
+            // Read-only, never a fake control (external audit I14):
+            // permission rules, always-allow tools and disableAllHooks
+            // are rejected by the GUI write allowlist on every layer,
+            // and defaultMode is rejected in the project layer. Show
+            // the current value and where to change it instead of an
+            // editable control whose save always fails. The writable
+            // check is the host's own policy function, so the UI cannot
+            // drift from what the host accepts.
+            const writableElsewhere = (
+              ["user", "project", "local"] as Layer[]
+            ).some(
+              (candidate) =>
+                candidate !== layer &&
+                isGuiWritableSettingsKey(field.key, candidate),
+            );
+            const display =
+              field.type === "toggle"
+                ? value
+                  ? zh
+                    ? "开"
+                    : "On"
+                  : zh
+                    ? "关"
+                    : "Off"
+                : field.type === "list"
+                  ? listToText(raw) || (zh ? "未设置" : "Not set")
+                  : String(value ?? (zh ? "未设置" : "Not set"));
+            return (
+              <SettingsRow key={field.key} title={title} description={desc}>
+                <span className="agent-settings-desc">
+                  {display}
+                  {" · "}
+                  {writableElsewhere
+                    ? zh
+                      ? "此层只读，请切换写入层"
+                      : "Read-only in this layer; switch the write layer"
+                    : zh
+                      ? "只读：请直接编辑 settings.json（权限规则也可在工具审批时选择 Always 写入）"
+                      : "Read-only: edit settings.json directly (permission rules can also be saved via Always on a tool approval)"}
+                </span>
+              </SettingsRow>
+            );
+          }
           if (field.type === "toggle") {
             return (
               <SettingsRow key={field.key} title={title} description={desc}>
@@ -467,6 +516,14 @@ export function UnifiedSettingsSection({
                       {option.label[zh ? 1 : 0]}
                     </option>
                   ))}
+                  {field.key === "permissions.defaultMode" &&
+                    value === "bypassPermissions" && (
+                      <option value="bypassPermissions" disabled>
+                        {zh
+                          ? "Bypass permissions（已在 settings.json 中设置，界面不可选）"
+                          : "Bypass permissions (set in settings.json; not selectable here)"}
+                      </option>
+                    )}
                 </select>
               </SettingsRow>
             );
