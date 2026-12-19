@@ -93,6 +93,11 @@ const persistConfig = {
   version: 1,
   key: "root",
   storage,
+  // Without a throttle, every streaming chunk dispatch queues a
+  // localStorage write of the persisted subset. 100ms still coalesces a
+  // chunk burst, and keeps the window in which an abnormal close loses
+  // the last id/title/mode/tabs change small; pagehide also flushes.
+  throttle: 100,
   transforms: [...saveSubsetFilters],
   stateReconciler: autoMergeLevel2,
   migrate: createMigrate(migrations, { debug: false }),
@@ -151,3 +156,18 @@ export type RootState = ReturnType<typeof rootReducer>;
 export type AppDispatch = typeof store.dispatch;
 
 export const persistor = persistStore(store);
+
+// The throttle above delays the last write; flush it when the webview is
+// being torn down or hidden so a close inside that window does not lose
+// the final session/tab state.
+if (typeof window !== "undefined") {
+  const flushPersistedState = () => {
+    void persistor.flush();
+  };
+  window.addEventListener("pagehide", flushPersistedState);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      flushPersistedState();
+    }
+  });
+}

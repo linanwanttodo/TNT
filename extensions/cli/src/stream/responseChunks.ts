@@ -235,7 +235,16 @@ export async function consumeProviderStream(
   for await (const chunk of stream) {
     chunkCount++;
 
-    logger.debug("Received chunk", { chunkCount, chunk });
+    // Metadata only: logging the full chunk JSON at debug level wrote
+    // the entire streamed response (plus tool-call argument deltas) to
+    // disk a second time, chunk by chunk.
+    logger.debug("Received chunk", {
+      chunkCount,
+      contentLength:
+        typeof chunk.content === "string" ? chunk.content.length : 0,
+      toolCallDeltas: chunk.toolCalls?.length ?? 0,
+      hasUsage: Boolean(chunk.usage),
+    });
 
     // Track token usage if available
     if (chunk.usage) {

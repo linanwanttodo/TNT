@@ -84,6 +84,12 @@ export class DevDataSqliteDb {
     });
 
     await DevDataSqliteDb.db.exec("PRAGMA busy_timeout = 3000;");
+    // WAL + NORMAL synchronous: the default rollback journal with FULL
+    // sync fsyncs on every token-usage insert, which was the only
+    // per-event fsync source in the codebase. Token stats are
+    // best-effort, so trading crash durability for write volume is fine.
+    await DevDataSqliteDb.db.exec("PRAGMA journal_mode = WAL;");
+    await DevDataSqliteDb.db.exec("PRAGMA synchronous = NORMAL;");
 
     await DevDataSqliteDb.createTables(DevDataSqliteDb.db!);
 

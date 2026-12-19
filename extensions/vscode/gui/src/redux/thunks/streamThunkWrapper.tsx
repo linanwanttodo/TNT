@@ -11,6 +11,8 @@ function isOverloadedErrorMessage(message?: string): boolean {
   const lower = message.toLowerCase();
   return lower.includes("overloaded") || lower.includes("529");
 }
+import { NEW_SESSION_TITLE } from "core/util/constants";
+
 import { selectSelectedChatModel } from "../slices/configSlice";
 import { setDialogMessage, setShowDialog } from "../slices/uiSlice";
 import { ThunkApiType } from "../store";
@@ -26,7 +28,18 @@ export const streamThunkWrapper = createAsyncThunk<
     try {
       await runStream();
       const state = getState();
-      if (!state.session.isInEdit) {
+      // The extension host is the single writer for a finished turn: its
+      // agent/runTurn handler saves the authoritative history in a
+      // finally block, even if this webview goes away mid-stream. The
+      // GUI used to save the whole session again here, rewriting the
+      // full history file a second time every turn (O(n^2) write
+      // amplification on long sessions). The one thing the host save
+      // does not do is generate a title, so only a still-untitled
+      // session (first turn) saves from here.
+      if (
+        !state.session.isInEdit &&
+        state.session.title === NEW_SESSION_TITLE
+      ) {
         await dispatch(
           saveCurrentSession({
             openNewSession: false,

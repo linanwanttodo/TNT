@@ -177,4 +177,62 @@ describe("the session writer", () => {
       "history",
     ]);
   });
+
+  it("debounces sessions.json index writes but flushes before listing", () => {
+    const session = sessionWith(4);
+    historyManager.flushSessionsList();
+    const indexBefore = fs.readFileSync(
+      path.join(sessionDir, "sessions.json"),
+      "utf-8",
+    );
+
+    historyManager.save(session as never);
+    historyManager.save({ ...session, title: "Renamed" } as never);
+
+    // Session file is written synchronously; the index is not yet.
+    expect(fs.existsSync(writePathFor(session))).toBe(true);
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toBe(indexBefore);
+
+    const listed = historyManager.list({});
+    expect(
+      listed.find((entry) => entry.sessionId === session.sessionId)?.title,
+    ).toBe("Renamed");
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toContain("Renamed");
+  });
+  it("merges into the on-disk index instead of overwriting rows other processes added during the debounce window", () => {
+    const session = sessionWith(5);
+    historyManager.flushSessionsList();
+    historyManager.save(session as never);
+
+    // Another window/CLI writes its own row while our update is still
+    // debounced. The old full-snapshot flush erased this row, orphaning
+    // that session file.
+    const indexPath = path.join(sessionDir, "sessions.json");
+    const external = {
+      sessionId: "external-process-session",
+      title: "From another window",
+      dateCreated: "1",
+      workspaceDirectory: process.cwd(),
+      messageCount: 2,
+    };
+    const onDisk = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
+    onDisk.push(external);
+    fs.writeFileSync(indexPath, JSON.stringify(onDisk));
+
+    historyManager.flushSessionsList();
+
+    const merged = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
+    expect(
+      merged.find((e: any) => e.sessionId === "external-process-session"),
+    ).toEqual(external);
+    expect(
+      merged.find((e: any) => e.sessionId === session.sessionId)?.title,
+    ).toBe(session.title);
+    // The lock file is released after the merge.
+    expect(fs.existsSync(`${indexPath}.lock`)).toBe(false);
+  });
 });
