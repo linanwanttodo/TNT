@@ -73,7 +73,13 @@ export type CommandResult =
   | { type: "message"; text: string; localOnly: true }
   /** Expanded prompt text; run as a normal model turn. */
   | { type: "prompt"; text: string }
-  /** The host should perform a UI action (open a picker/panel, exit, ...). */
+  /**
+   * The host should perform a UI action. Known kinds (Phase 2):
+   * `{kind:"openPicker", picker:"model"|"session"}` and
+   * `{kind:"openConfig", tab:string}`. The shape stays open so new
+   * surfaces can add actions without a core release; a host that does
+   * not know a kind must degrade to an error message, never crash.
+   */
   | { type: "hostAction"; action: { kind: string; [key: string]: unknown } }
   /** The host should perform a session operation. */
   | {
@@ -81,7 +87,12 @@ export type CommandResult =
       op: "clear" | "compact" | "load";
       sessionId?: string;
     }
-  /** Engine state changed (model, mode, effort, ...); host re-syncs its UI. */
+  /**
+   * Engine state changed; the host re-syncs its UI. Known kinds:
+   * `{kind:"model", modelTitle}` and
+   * `{kind:"compacted", sessionId, historyLength, message}`. Unknown
+   * kinds degrade to an error message on the receiving surface.
+   */
   | { type: "stateChange"; change: { kind: string; [key: string]: unknown } }
   | { type: "error"; message: string }
   /** No command matched; the input is ordinary text for the model. */

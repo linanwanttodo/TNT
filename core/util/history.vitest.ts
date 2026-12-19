@@ -178,6 +178,38 @@ describe("the session writer", () => {
     ]);
   });
 
+  it("mirrors parent/subagent/model into the metadata index", () => {
+    const session = {
+      ...sessionWith(4),
+      parentSessionId: "parent-9",
+      subagentType: "Explore",
+      chatModelTitle: "DeepSeek Flash",
+    };
+    historyManager.save(session as never);
+
+    // List views filter on these without loading the transcript.
+    const meta = historyManager
+      .list({})
+      .find((entry) => entry.sessionId === session.sessionId);
+    expect(meta?.parentSessionId).toBe("parent-9");
+    expect(meta?.subagentType).toBe("Explore");
+    expect(meta?.chatModelTitle).toBe("DeepSeek Flash");
+    expect(historyManager.exists(session.sessionId)).toBe(true);
+    expect(historyManager.exists("no-such-session")).toBe(false);
+
+    // A later save without the link clears the mirrored fields.
+    historyManager.save({
+      ...session,
+      parentSessionId: undefined,
+      subagentType: undefined,
+    } as never);
+    const updated = historyManager
+      .list({})
+      .find((entry) => entry.sessionId === session.sessionId);
+    expect(updated?.parentSessionId).toBeUndefined();
+    expect(updated?.subagentType).toBeUndefined();
+  });
+
   it("keeps persisted fields a partial save does not carry", () => {
     // The GUI save (e.g. on /clear) only carries the fields its state
     // holds. It used to erase everything the engine/host had persisted

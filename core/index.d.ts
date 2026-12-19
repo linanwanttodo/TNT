@@ -540,6 +540,14 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
+  /**
+   * Delegation/model fields mirrored from the session on save, so list
+   * views (/resume, /subagents) can filter without loading every
+   * transcript. Absent on entries written before these were mirrored.
+   */
+  parentSessionId?: string;
+  subagentType?: string;
+  chatModelTitle?: string | null;
 }
 
 export interface RangeInFile {

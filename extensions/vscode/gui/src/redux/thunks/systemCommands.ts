@@ -2,6 +2,8 @@ import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import type { CommandResult } from "core/commands/registry/types";
 import { setLanguage } from "../../i18n";
 import {
+  clearCompactingSessionId,
+  setCompactingSessionId,
   setSystemCommands,
   setSystemCommandsLoading,
 } from "../slices/commandsSlice";
@@ -11,8 +13,16 @@ import {
   setSessionGoal,
   updateSessionTitle,
 } from "../slices/sessionSlice";
+import {
+  requestHistoryPopoverOpen,
+  requestModelPickerOpen,
+  setPendingRoute,
+} from "../slices/uiSlice";
+import { selectSelectedProfile } from "../slices/profilesSlice";
+import { buildConfigRoute, type ConfigTab } from "../../util/navigation";
 import { ThunkApiType } from "../store";
 import { loadSession, saveCurrentSession } from "./session";
+import { updateSelectedModelByRole } from "./updateSelectedModelByRole";
 
 /**
  * Fetch the host's system command descriptors once and cache them in
@@ -47,9 +57,12 @@ export const fetchSystemCommands = createAsyncThunk<void, void, ThunkApiType>(
 /**
  * Execute one system command in the host and apply its result locally:
  * `message`/`error` render as a local transcript entry that never enters
- * model history, `sessionOp clear` starts a new session, and `prompt` /
- * `none` are handed back to the caller (the send path turns `prompt` into
- * a normal turn and `none` into ordinary model text).
+ * model history, `sessionOp` clears/loads a session, `hostAction` opens
+ * the picker/panel the host asked for, `stateChange` re-syncs redux
+ * (model switch, compaction), and `prompt` / `none` are handed back to
+ * the caller (the send path turns `prompt` into a normal turn and `none`
+ * into ordinary model text). Unknown actions/changes degrade to an error
+ * entry instead of crashing or silently dropping the intent.
  */
 export const executeSystemCommand = createAsyncThunk<
   CommandResult,
@@ -58,6 +71,40 @@ export const executeSystemCommand = createAsyncThunk<
 >(
   "commands/executeSystemCommand",
   async ({ name, args }, { dispatch, extra, getState }) => {
+    // Compaction rewrites the stored history, so it must not run under a
+    // live turn. Refuse instantly from the GUI's streaming state; the
+    // host re-checks authoritatively before compacting.
+    if (name === "compact" && getState().session.isStreaming) {
+      const message =
+        "Cannot compact while a turn is running. Wait for it to finish (or stop it), then run /compact again.";
+      dispatch(addLocalCommandMessage({ text: message, error: true }));
+      return { type: "error", message } as CommandResult;
+    }
+    const compactSessionId =
+      name === "compact" ? getState().session.id : undefined;
+    if (name === "compact") {
+      if (
+        compactSessionId &&
+        getState().commands.compactingSessionIds.includes(compactSessionId)
+      ) {
+        const message =
+          "A compaction is already in progress. Wait for it to finish before running /compact again.";
+        dispatch(addLocalCommandMessage({ text: message, error: true }));
+        return { type: "error", message } as CommandResult;
+      }
+      // Mark in-flight before the host round-trip so the send path can
+      // refuse to start a turn for this session until it settles. The
+      // host enforces the same mutex authoritatively.
+      if (compactSessionId) {
+        dispatch(setCompactingSessionId(compactSessionId));
+      }
+      dispatch(addLocalCommandMessage({ text: "Compacting conversation…" }));
+    }
+    const clearCompacting = () => {
+      if (compactSessionId) {
+        dispatch(clearCompactingSessionId(compactSessionId));
+      }
+    };
     let result: CommandResult;
     try {
       const response = await extra.ideMessenger.request("commands/execute", {
@@ -77,6 +124,7 @@ export const executeSystemCommand = createAsyncThunk<
           error: true,
         }),
       );
+      clearCompacting();
       return { type: "error", message };
     }
 
@@ -162,21 +210,106 @@ export const executeSystemCommand = createAsyncThunk<
           );
         }
         break;
-      case "hostAction":
-      case "stateChange":
-        // Phase 1 hosts do not return these; if one does, say so instead
-        // of silently dropping the intent.
-        dispatch(
-          addLocalCommandMessage({
-            text: `/${name} is not supported in this pane yet.`,
-            error: true,
-          }),
-        );
+      case "hostAction": {
+        const action = result.action;
+        if (action.kind === "openPicker" && action.picker === "model") {
+          if (getState().ui.modelPickerMounted > 0) {
+            dispatch(requestModelPickerOpen());
+          } else {
+            dispatch(
+              addLocalCommandMessage({
+                text: "The model picker isn't visible in this view, so /model could not open it. Use `/model <name>` to switch directly, or return to the chat view and run /model again.",
+                error: true,
+              }),
+            );
+          }
+        } else if (
+          action.kind === "openPicker" &&
+          action.picker === "session"
+        ) {
+          if (getState().ui.historyPopoverMounted > 0) {
+            dispatch(requestHistoryPopoverOpen());
+          } else {
+            dispatch(
+              addLocalCommandMessage({
+                text: "The session history isn't visible in this view, so /resume could not open it. Use `/resume <title or id>` or `/sessions`, or return to the chat view and run /resume again.",
+                error: true,
+              }),
+            );
+          }
+        } else if (
+          action.kind === "openConfig" &&
+          typeof action.tab === "string"
+        ) {
+          dispatch(setPendingRoute(buildConfigRoute(action.tab as ConfigTab)));
+        } else {
+          dispatch(
+            addLocalCommandMessage({
+              text: `/${name} asked for an action this pane does not know (${String(action.kind)}).`,
+              error: true,
+            }),
+          );
+        }
         break;
+      }
+      case "stateChange": {
+        const change = result.change;
+        if (change.kind === "model" && typeof change.modelTitle === "string") {
+          await dispatch(
+            updateSelectedModelByRole({
+              role: "chat",
+              modelTitle: change.modelTitle,
+              selectedProfile: selectSelectedProfile(getState()),
+            }),
+          );
+          dispatch(
+            addLocalCommandMessage({
+              text: `Model switched to **${change.modelTitle}**.`,
+            }),
+          );
+        } else if (change.kind === "compacted") {
+          // The host persisted the compacted history. Reload it only
+          // when that session is still the one on screen: the user may
+          // have switched away while compaction ran, and yanking them
+          // back would discard the view they chose. The compacted
+          // history is on disk either way and loads on return.
+          const stillCurrent =
+            typeof change.sessionId === "string" &&
+            change.sessionId === getState().session.id;
+          if (stillCurrent) {
+            await dispatch(
+              loadSession({
+                sessionId: change.sessionId as string,
+                saveCurrentSession: false,
+              }),
+            );
+          }
+          const text =
+            typeof change.message === "string"
+              ? change.message
+              : "Conversation compacted.";
+          dispatch(
+            addLocalCommandMessage({
+              text: stillCurrent
+                ? text
+                : `${text} That session is not open right now; it will show the compacted history when you return to it.`,
+            }),
+          );
+        } else {
+          dispatch(
+            addLocalCommandMessage({
+              text: `/${name} reported a state change this pane does not know (${String(change.kind)}).`,
+              error: true,
+            }),
+          );
+        }
+        break;
+      }
       case "prompt":
       case "none":
         break;
     }
+    clearCompacting();
     return result;
   },
 );

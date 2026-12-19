@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   executeHostCommand,
   listHostCommands,
+  selectSessionModel,
+  sessionToMarkdown,
   type HostCommandDeps,
 } from "./hostCommands";
 
@@ -22,6 +24,41 @@ function makeDeps(session: Session): HostCommandDeps & { saved: Session[] } {
       provider: "test",
       contextLength: 128_000,
       slashCommandNames: ["review"],
+      models: [
+        { title: "Test Model", model: "test-model", provider: "test" },
+        {
+          title: "DeepSeek Flash",
+          model: "deepseek-flash",
+          provider: "deepseek",
+        },
+        { title: "DeepSeek Pro", model: "deepseek-pro", provider: "deepseek" },
+      ],
+      mcpServers: [{ name: "filesystem", status: "connected" }],
+    }),
+    listSessions: () => [
+      { sessionId: "session-1", title: "Current chat" },
+      { sessionId: "session-2", title: "Fix login bug" },
+      { sessionId: "session-3", title: "Fix logout bug" },
+      {
+        sessionId: "child-1",
+        title: "Explore repo",
+        parentSessionId: "session-1",
+        subagentType: "Explore",
+      },
+    ],
+    listPlugins: () => ({
+      plugins: [
+        { id: "p1", name: "Formatter", version: "1.0.0", enabled: true },
+      ],
+    }),
+    listJobs: () => [],
+    isTurnRunning: () => false,
+    compactSession: async (session) => {
+      session.history = session.history.slice(0, 1);
+      return { historyLength: 1 };
+    },
+    exportSession: async (_session, format) => ({
+      path: `/tmp/export.${format === "json" ? "json" : "md"}`,
     }),
     workspaceRoot: "/workspace",
     uiLanguage: "en",
@@ -40,17 +77,26 @@ function makeSession(extra: Partial<Session> = {}): Session {
 }
 
 describe("listHostCommands", () => {
-  it("returns the Phase 1 subset without CLI-only commands", () => {
+  it("returns the implemented subset without CLI-only commands", () => {
     const names = listHostCommands().map((cmd) => cmd.name);
     expect(names.sort()).toEqual(
       [
         "clear",
+        "compact",
         "cost",
+        "export",
         "goal",
         "help",
         "info",
         "init",
+        "jobs",
         "language",
+        "mcp",
+        "model",
+        "plugins",
+        "resume",
+        "sessions",
+        "subagents",
         "title",
         "todos",
       ].sort(),
@@ -244,13 +290,207 @@ describe("executeHostCommand", () => {
     if (theme.type === "error") {
       expect(theme.message).toContain("only available in the CLI");
     }
-    const model = await executeHostCommand({ name: "model", args: [] }, deps);
-    expect(model.type).toBe("error");
-    const compact = await executeHostCommand(
-      { name: "compact", args: [] },
+    const brief = await executeHostCommand({ name: "brief", args: [] }, deps);
+    expect(brief.type).toBe("error");
+  });
+
+  it("model with no argument opens the picker; with an argument switches", async () => {
+    const deps = makeDeps(makeSession());
+    await expect(
+      executeHostCommand({ name: "model", args: [] }, deps),
+    ).resolves.toEqual({
+      type: "hostAction",
+      action: { kind: "openPicker", picker: "model" },
+    });
+    await expect(
+      executeHostCommand({ name: "model", args: ["flash"] }, deps),
+    ).resolves.toEqual({
+      type: "stateChange",
+      change: { kind: "model", modelTitle: "DeepSeek Flash" },
+    });
+    const ambiguous = await executeHostCommand(
+      { name: "model", args: ["deepseek"] },
       deps,
     );
-    expect(compact.type).toBe("error");
+    expect(ambiguous.type).toBe("error");
+    if (ambiguous.type === "error") {
+      expect(ambiguous.message).toContain("DeepSeek Flash");
+      expect(ambiguous.message).toContain("DeepSeek Pro");
+    }
+    const missing = await executeHostCommand(
+      { name: "model", args: ["nope"] },
+      deps,
+    );
+    expect(missing.type).toBe("error");
+    if (missing.type === "error") {
+      expect(missing.message).toContain("Test Model");
+    }
+  });
+
+  it("resume opens the history picker bare and loads by fuzzy title", async () => {
+    const deps = makeDeps(makeSession());
+    await expect(
+      executeHostCommand({ name: "resume", args: [] }, deps),
+    ).resolves.toEqual({
+      type: "hostAction",
+      action: { kind: "openPicker", picker: "session" },
+    });
+    await expect(
+      executeHostCommand({ name: "resume", args: ["login"] }, deps),
+    ).resolves.toEqual({
+      type: "sessionOp",
+      op: "load",
+      sessionId: "session-2",
+    });
+    const ambiguous = await executeHostCommand(
+      { name: "resume", args: ["fix"] },
+      deps,
+    );
+    expect(ambiguous.type).toBe("error");
+    const listed = await executeHostCommand(
+      { name: "sessions", args: [] },
+      deps,
+    );
+    expect(listed.type === "message" && listed.text).toContain("Fix login bug");
+    // Child sessions stay out of /resume and /sessions.
+    expect(listed.type === "message" && listed.text).not.toContain(
+      "Explore repo",
+    );
+  });
+
+  it("compact refuses while a turn is running and reports stateChange", async () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "user", content: "hi" } },
+        { message: { role: "assistant", content: "hello" } },
+      ] as Session["history"],
+    });
+    const running = {
+      ...makeDeps(session),
+      isTurnRunning: () => true,
+    };
+    const refused = await executeHostCommand(
+      { name: "compact", args: [], sessionId: "session-1" },
+      running,
+    );
+    expect(refused.type).toBe("error");
+    if (refused.type === "error") {
+      expect(refused.message).toContain("turn is running");
+    }
+
+    const done = await executeHostCommand(
+      { name: "compact", args: [], sessionId: "session-1" },
+      makeDeps(session),
+    );
+    expect(done.type).toBe("stateChange");
+    if (done.type === "stateChange") {
+      expect(done.change.kind).toBe("compacted");
+      expect(done.change.historyLength).toBe(1);
+      // The stored history is overwritten by the summary; the message
+      // must not claim the full transcript remains on disk.
+      expect(done.change.message).not.toContain("stays on disk");
+      expect(done.change.message).toContain("no longer in this session");
+    }
+  });
+
+  it("compact forwards its instructions to the host compactor", async () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "user", content: "hi" } },
+        { message: { role: "assistant", content: "hello" } },
+      ] as Session["history"],
+    });
+    const seen: (string | undefined)[] = [];
+    const deps = {
+      ...makeDeps(session),
+      compactSession: async (_session: Session, instructions?: string) => {
+        seen.push(instructions);
+        return { historyLength: 1 };
+      },
+    };
+
+    await executeHostCommand(
+      {
+        name: "compact",
+        args: ["focus", "on", "the", "tests"],
+        sessionId: "session-1",
+      },
+      deps,
+    );
+    await executeHostCommand(
+      { name: "compact", args: [], sessionId: "session-1" },
+      deps,
+    );
+    // Given instructions arrive joined; none arrive as undefined, not
+    // as an empty string the prompt would have to guess about.
+    expect(seen).toEqual(["focus on the tests", undefined]);
+  });
+
+  it("plugins and mcp open real config sections; list prints real data", async () => {
+    const deps = makeDeps(makeSession());
+    await expect(
+      executeHostCommand({ name: "plugins", args: [] }, deps),
+    ).resolves.toEqual({
+      type: "hostAction",
+      action: { kind: "openConfig", tab: "plugins" },
+    });
+    await expect(
+      executeHostCommand({ name: "mcp", args: [] }, deps),
+    ).resolves.toEqual({
+      type: "hostAction",
+      action: { kind: "openConfig", tab: "mcp" },
+    });
+    const plugins = await executeHostCommand(
+      { name: "plugins", args: ["list"] },
+      deps,
+    );
+    expect(plugins.type === "message" && plugins.text).toContain("Formatter");
+    const mcp = await executeHostCommand({ name: "mcp", args: ["list"] }, deps);
+    expect(mcp.type === "message" && mcp.text).toContain("filesystem");
+    const bad = await executeHostCommand(
+      { name: "plugins", args: ["install", "x"] },
+      deps,
+    );
+    expect(bad.type).toBe("error");
+  });
+
+  it("subagents lists children and loads one by id", async () => {
+    const deps = makeDeps(makeSession());
+    const listed = await executeHostCommand(
+      { name: "subagents", args: [], sessionId: "session-1" },
+      deps,
+    );
+    expect(listed.type === "message" && listed.text).toContain("Explore");
+    await expect(
+      executeHostCommand(
+        { name: "subagents", args: ["child-1"], sessionId: "session-1" },
+        deps,
+      ),
+    ).resolves.toEqual({
+      type: "sessionOp",
+      op: "load",
+      sessionId: "child-1",
+    });
+  });
+
+  it("jobs prints running work and export writes through the host", async () => {
+    const deps = makeDeps(makeSession());
+    const none = await executeHostCommand({ name: "jobs", args: [] }, deps);
+    expect(none.type === "message" && none.text).toContain(
+      "No background work",
+    );
+    const exported = await executeHostCommand(
+      { name: "export", args: ["markdown"], sessionId: "session-1" },
+      deps,
+    );
+    expect(exported.type === "message" && exported.text).toContain(
+      "/tmp/export.md",
+    );
+    const badFormat = await executeHostCommand(
+      { name: "export", args: ["pdf"], sessionId: "session-1" },
+      deps,
+    );
+    expect(badFormat.type).toBe("error");
   });
 
   it("title/goal on a never-saved session error without creating it", async () => {
@@ -279,6 +519,82 @@ describe("executeHostCommand", () => {
     );
     expect(shown.type).toBe("message");
     expect(deps.saved).toHaveLength(0);
+  });
+
+  it("compact refuses while another compaction is in flight", async () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "user", content: "hi" } },
+        { message: { role: "assistant", content: "hello" } },
+      ] as Session["history"],
+    });
+    const deps = { ...makeDeps(session), isCompacting: () => true };
+    const refused = await executeHostCommand(
+      { name: "compact", args: [], sessionId: "session-1" },
+      deps,
+    );
+    expect(refused.type).toBe("error");
+    if (refused.type === "error") {
+      expect(refused.message).toContain("already in progress");
+    }
+    expect(session.history).toHaveLength(2);
+  });
+
+  it("selectSessionModel prefers the session's own model", () => {
+    const models = [{ title: "A" }, { title: "B" }];
+    expect(selectSessionModel(models, "B", models[0])?.title).toBe("B");
+    // Session model no longer configured: fall back to the selected one.
+    expect(selectSessionModel(models, "Gone", models[0])?.title).toBe("A");
+    expect(selectSessionModel(models, undefined, models[1])?.title).toBe("B");
+    expect(selectSessionModel(models, null, undefined)).toBeUndefined();
+  });
+
+  it("markdown export annotates omitted tool/system entries", () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "system", content: "sys" } },
+        { message: { role: "user", content: "hi" } },
+        {
+          message: { role: "assistant", content: "working" },
+          toolCallStates: [{ toolCallId: "t1" }, { toolCallId: "t2" }],
+        },
+        { message: { role: "tool", content: "result" } },
+      ] as Session["history"],
+    });
+    const md = sessionToMarkdown(session);
+    expect(md).toContain("hi");
+    expect(md).toContain("working");
+    // The count is a lower bound, and the note must say so.
+    expect(md).toContain(
+      "at least 4 tool/system/non-text entries were omitted",
+    );
+    expect(md).toContain("/export json");
+
+    // Attached context items are omitted too, so they are counted:
+    // an export whose only omission is context must still say so.
+    const withContext = sessionToMarkdown(
+      makeSession({
+        history: [
+          {
+            message: { role: "user", content: "see attached" },
+            contextItems: [{ name: "a.ts" }, { name: "b.ts" }],
+          },
+        ] as Session["history"],
+      }),
+    );
+    expect(withContext).toContain("see attached");
+    expect(withContext).toContain(
+      "at least 2 tool/system/non-text entries were omitted",
+    );
+
+    const clean = sessionToMarkdown(
+      makeSession({
+        history: [
+          { message: { role: "user", content: "hi" } },
+        ] as Session["history"],
+      }),
+    );
+    expect(clean).not.toContain("omitted");
   });
 
   it("todos says when the Todo tool is not offered on this surface", async () => {

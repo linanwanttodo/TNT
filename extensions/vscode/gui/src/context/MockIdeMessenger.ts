@@ -137,7 +137,7 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
 };
 
 /**
- * The Phase 1 system commands, mirroring what the VS Code host returns
+ * The system commands, mirroring what the VS Code host returns
  * from `commands/list`, so tests and the preview exercise the same
  * dropdown and send-path behaviour as the real pane.
  */
@@ -202,6 +202,68 @@ export const MOCK_SYSTEM_COMMANDS: CommandDescriptor[] = [
     source: "builtin",
     argsHint: "[en | zh-CN]",
     subcommands: [{ name: "en" }, { name: "zh-CN" }],
+  },
+  // Phase 2 host-action commands.
+  {
+    name: "model",
+    descriptionKey: "cmd.model",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[model name]",
+  },
+  {
+    name: "resume",
+    descriptionKey: "cmd.resume",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[session title or id]",
+  },
+  {
+    name: "sessions",
+    descriptionKey: "cmd.sessions",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "compact",
+    descriptionKey: "cmd.compact",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[instructions]",
+  },
+  {
+    name: "plugins",
+    descriptionKey: "cmd.plugins",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[list]",
+  },
+  {
+    name: "mcp",
+    descriptionKey: "cmd.mcp",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[list]",
+  },
+  {
+    name: "subagents",
+    descriptionKey: "cmd.subagents",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[session id]",
+  },
+  {
+    name: "jobs",
+    descriptionKey: "cmd.jobs",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "export",
+    descriptionKey: "cmd.export",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[json | markdown]",
   },
 ];
 
@@ -309,6 +371,52 @@ export function executeMockSystemCommand(
       );
     case "todos":
       return message("No todos in this session yet.");
+    case "model":
+      return joined
+        ? {
+            type: "stateChange",
+            change: { kind: "model", modelTitle: joined },
+          }
+        : {
+            type: "hostAction",
+            action: { kind: "openPicker", picker: "model" },
+          };
+    case "resume":
+      return joined
+        ? { type: "sessionOp", op: "load", sessionId: joined }
+        : {
+            type: "hostAction",
+            action: { kind: "openPicker", picker: "session" },
+          };
+    case "sessions":
+      return message("**Sessions**\n\n- **Mock session** `mock-session`");
+    case "compact":
+      return {
+        type: "stateChange",
+        change: {
+          kind: "compacted",
+          sessionId: input.sessionId,
+          historyLength: 1,
+          message: "Conversation compacted (mock).",
+        },
+      };
+    case "plugins":
+      return args[0] === "list"
+        ? message("No plugins installed.")
+        : {
+            type: "hostAction",
+            action: { kind: "openConfig", tab: "plugins" },
+          };
+    case "mcp":
+      return args[0] === "list"
+        ? message("No MCP servers configured.")
+        : { type: "hostAction", action: { kind: "openConfig", tab: "mcp" } };
+    case "subagents":
+      return message("This session has no subagent sessions yet.");
+    case "jobs":
+      return message("No background work is running in this pane.");
+    case "export":
+      return message("Session exported to `/tmp/mock-session.json` (json).");
     default: {
       // Known builtins the pane does not offer error locally, exactly
       // like the real host; only unknown names are ordinary text.

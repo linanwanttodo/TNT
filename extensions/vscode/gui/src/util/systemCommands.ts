@@ -15,7 +15,13 @@ import { ComboBoxItem } from "../components/mainInput/types";
  */
 
 /** Commands that take an argument, so selecting one inserts `/name `. */
-const ARG_TAKING_COMMANDS = new Set(["title", "goal", "language", "rename"]);
+const ARG_TAKING_COMMANDS = new Set([
+  "title",
+  "goal",
+  "language",
+  "rename",
+  "export",
+]);
 
 /**
  * Commands that run on selection even though they accept an optional
@@ -28,6 +34,18 @@ const IMMEDIATE_COMMANDS = new Set([
   "todos",
   "clear",
   "init",
+  // Host-action commands whose bare form is the action (open picker /
+  // panel, compact, list). Their optional argument is for hand-typed use:
+  // selecting from the dropdown runs the bare form, typing `/model foo`
+  // still switches directly.
+  "model",
+  "resume",
+  "sessions",
+  "compact",
+  "plugins",
+  "mcp",
+  "subagents",
+  "jobs",
 ]);
 
 /**
