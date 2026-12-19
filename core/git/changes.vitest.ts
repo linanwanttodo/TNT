@@ -160,6 +160,62 @@ describe("git working tree operations (temp repo)", () => {
     );
   });
 
+  it("refuses symlink escapes and .git paths on revert/stage", async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-git-out-"));
+    try {
+      fs.writeFileSync(path.join(outside, "victim.txt"), "victim\n");
+      fs.symlinkSync(outside, path.join(repo, "link"));
+      // Reverting through the link used to delete the outside file;
+      // staging through it would index outside content.
+      await expect(gitRevert(repo, "link/victim.txt")).rejects.toThrow(
+        /symbolic link/,
+      );
+      await expect(gitStage(repo, "link/victim.txt")).rejects.toThrow(
+        /symbolic link/,
+      );
+      await expect(gitUnstage(repo, "link/victim.txt")).rejects.toThrow(
+        /symbolic link/,
+      );
+      expect(fs.readFileSync(path.join(outside, "victim.txt"), "utf8")).toBe(
+        "victim\n",
+      );
+      // Repository internals are never revert/stage targets.
+      await expect(gitRevert(repo, ".git/config")).rejects.toThrow(
+        /outside the repo/,
+      );
+      await expect(gitStage(repo, ".git/hooks/pre-commit")).rejects.toThrow(
+        /outside the repo/,
+      );
+      expect(fs.existsSync(path.join(repo, ".git", "config"))).toBe(true);
+      // A leaf symlink is a real repo entry: reverting the untracked
+      // link removes the link only, never its outside target.
+      fs.symlinkSync(
+        path.join(outside, "victim.txt"),
+        path.join(repo, "leaf-link.txt"),
+      );
+      await gitRevert(repo, "leaf-link.txt");
+      expect(fs.existsSync(path.join(repo, "leaf-link.txt"))).toBe(false);
+      expect(fs.existsSync(path.join(outside, "victim.txt"))).toBe(true);
+    } finally {
+      fs.rmSync(path.join(repo, "link"), { force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("only checks out existing local branches", async () => {
+    // `git checkout .` would discard the working tree; a revision
+    // would detach HEAD. Neither is a branch-picker choice.
+    await expect(gitCheckoutBranch(repo, ".")).rejects.toThrow(
+      /Invalid branch/,
+    );
+    await expect(gitCheckoutBranch(repo, "HEAD")).rejects.toThrow(
+      /Invalid branch/,
+    );
+    await expect(gitCheckoutBranch(repo, "--orphan")).rejects.toThrow(
+      /Invalid branch/,
+    );
+  });
+
   it("reports non-repo workspaces honestly", async () => {
     const plain = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-plain-"));
     try {
