@@ -16,12 +16,29 @@ import { getLocalStorage, setLocalStorage } from "./localStorage";
  *   this mirror; nothing here re-renders UI yet.
  */
 
+export interface SettingsSourceView {
+  scope: "user" | "project" | "local";
+  kind: string;
+  path: string;
+  readonly: boolean;
+}
+export interface SettingsLayerView extends SettingsSourceView {
+  exists: boolean;
+}
+
 export interface SettingsMirror {
   settings: Record<string, unknown>;
+  sources: Record<string, SettingsSourceView>;
+  layers: SettingsLayerView[];
   changedKeys: string[];
 }
 
-let mirror: SettingsMirror = { settings: {}, changedKeys: [] };
+let mirror: SettingsMirror = {
+  settings: {},
+  sources: {},
+  layers: [],
+  changedKeys: [],
+};
 const listeners = new Set<(mirror: SettingsMirror) => void>();
 
 export function getSettingsMirror(): SettingsMirror {
@@ -31,8 +48,10 @@ export function getSettingsMirror(): SettingsMirror {
 export function setSettingsMirror(
   settings: Record<string, unknown>,
   changedKeys: string[],
+  sources: Record<string, SettingsSourceView> = mirror.sources,
+  layers: SettingsLayerView[] = mirror.layers,
 ): void {
-  mirror = { settings, changedKeys };
+  mirror = { settings, changedKeys, sources, layers };
   for (const listener of listeners) {
     listener(mirror);
   }
@@ -127,7 +146,19 @@ export function reportLocalStoragePrefs(
       if (!ack) {
         return false;
       }
-      // Keys stay until S3 switches the readers to the mirror (see header).
+      // S3: readers use the mirror now, so legacy preference keys can go.
+      // State keys (history/markers/tabs) are untouched.
+      for (const key of [
+        "language",
+        "fontSize",
+        "agentSettingsPrefs",
+      ] as const) {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          // Storage may be unavailable in some webview contexts.
+        }
+      }
       setLocalStorage("settingsLocalStorageReportedV1", true);
       return true;
     } catch (error) {
@@ -145,4 +176,25 @@ export function reportLocalStoragePrefs(
     }
   });
   return promise;
+}
+
+import { useEffect, useState } from "react";
+
+/** React binding for the settings mirror (S3 settings page). */
+export function useSettingsMirror(): SettingsMirror {
+  const [value, setValue] = useState<SettingsMirror>(getSettingsMirror);
+  useEffect(() => subscribeSettingsMirror(setValue), []);
+  return value;
+}
+
+export function settingsValueAt(
+  settings: Record<string, unknown>,
+  key: string,
+): unknown {
+  let cursor: unknown = settings;
+  for (const part of key.split(".")) {
+    if (!cursor || typeof cursor !== "object") return undefined;
+    cursor = (cursor as Record<string, unknown>)[part];
+  }
+  return cursor;
 }

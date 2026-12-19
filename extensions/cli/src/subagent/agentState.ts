@@ -1,12 +1,12 @@
-import fs from "node:fs";
-import path from "node:path";
-
-import { globalDir } from "../config/globalDir.js";
+import {
+  readSettingsSection,
+  writeSettingsSection,
+} from "../utils/settingsState.js";
 
 /**
  * The operator's per-agent preferences: whether a subagent may be dispatched,
  * and which configured model it runs on. Both the engine (dispatch, listing)
- * and the web settings page read this file, so a toggle in the UI changes what
+ * and the web settings page read unified settings, so a toggle in the UI changes what
  * a turn actually does instead of only repainting the list.
  *
  * Keys name the agent's origin so the same display name in two scopes cannot
@@ -23,18 +23,11 @@ interface SubagentStateFile {
   agents: Record<string, SubagentPreference>;
 }
 
-const STATE_FILE = "subagents-state.json";
 const MAX_ENTRIES = 500;
-
-function statePath(): string {
-  return path.join(globalDir(), STATE_FILE);
-}
 
 function readState(): SubagentStateFile {
   try {
-    const parsed = JSON.parse(fs.readFileSync(statePath(), "utf-8")) as {
-      agents?: unknown;
-    };
+    const parsed = { agents: readSettingsSection<unknown>("subagents") };
     const agents: Record<string, SubagentPreference> = {};
     if (parsed?.agents && typeof parsed.agents === "object") {
       for (const [key, value] of Object.entries(
@@ -65,25 +58,7 @@ function readState(): SubagentStateFile {
 
 function writeState(state: SubagentStateFile): void {
   const entries = Object.entries(state.agents).slice(-MAX_ENTRIES);
-  const file = statePath();
-  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(
-      temp,
-      `${JSON.stringify({ agents: Object.fromEntries(entries) }, null, 2)}\n`,
-      {
-        mode: 0o600,
-      },
-    );
-    fs.renameSync(temp, file);
-  } catch {
-    try {
-      fs.rmSync(temp, { force: true });
-    } catch {
-      // ignore
-    }
-  }
+  writeSettingsSection("subagents", Object.fromEntries(entries));
 }
 
 export function getSubagentPreference(key: string): SubagentPreference {

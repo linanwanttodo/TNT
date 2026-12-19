@@ -1,6 +1,14 @@
 // Valid config tab names
 export type ConfigTab =
-  "models" | "rules" | "tools" | "configs" | "indexing" | "settings" | "help";
+  | "models"
+  | "permissions"
+  | "plugins"
+  | "mcp"
+  | "appearance"
+  | "tools"
+  | "rules"
+  | "advanced"
+  | "help";
 
 // TODO: Move all the routes here
 export const ROUTES = {
@@ -22,8 +30,30 @@ export const CONFIG_ROUTES = {
   MODELS: buildConfigRoute("models"),
   RULES: buildConfigRoute("rules"),
   TOOLS: buildConfigRoute("tools"),
-  CONFIGS: buildConfigRoute("configs"),
-  INDEXING: buildConfigRoute("indexing"),
-  SETTINGS: buildConfigRoute("settings"),
+  PERMISSIONS: buildConfigRoute("permissions"),
+  APPEARANCE: buildConfigRoute("appearance"),
+  ADVANCED: buildConfigRoute("advanced"),
+  SETTINGS: buildConfigRoute("appearance"),
   HELP: buildConfigRoute("help"),
 } as const;
+
+import { useContext } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { IdeMessengerContext } from "../context/IdeMessenger";
+
+/**
+ * Open settings in the editor area (singleton panel).
+ * When already inside that panel, navigate internally instead.
+ */
+export function useOpenSettings(): (tab?: string) => void {
+  const ideMessenger = useContext(IdeMessengerContext);
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (tab?: string) => {
+    if (location.pathname === ROUTES.CONFIG) {
+      navigate(tab ? `${ROUTES.CONFIG}?tab=${tab}` : ROUTES.CONFIG);
+    } else {
+      ideMessenger.post("settings/openEditor", tab ? { tab } : undefined);
+    }
+  };
+}

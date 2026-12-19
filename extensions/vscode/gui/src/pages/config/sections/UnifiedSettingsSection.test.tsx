@@ -1,0 +1,91 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { renderWithProviders } from "../../../util/test/render";
+import { setSettingsMirror } from "../../../util/settingsMirror";
+import { UnifiedSettingsSection } from "./UnifiedSettingsSection";
+import { setLanguage } from "../../../i18n";
+
+test("shows source layer, writes to chosen layer, secret not echoed", async () => {
+  setLanguage("zh");
+  setSettingsMirror(
+    {
+      language: "zh-CN",
+      permissions: { defaultMode: "auto", allow: ["Bash(git status*)"] },
+      models: [
+        {
+          name: "deepseek-flash",
+          provider: "deepseek",
+          model: "deepseek-chat",
+          apiKey: { $plaintext: true },
+        },
+      ],
+      ui: { fontSize: 14 },
+    },
+    [],
+    {
+      "permissions.defaultMode": {
+        scope: "project",
+        kind: "project",
+        path: "/repo/.tnt/settings.json",
+        readonly: false,
+      },
+    },
+    [],
+  );
+  const { ideMessenger } = await renderWithProviders(
+    <UnifiedSettingsSection section="permissions" />,
+  );
+  expect(screen.getByText(/默认权限模式 · 项目/)).toBeTruthy();
+
+  const request = vi.spyOn(ideMessenger, "request");
+  fireEvent.change(screen.getByLabelText("写入层"), {
+    target: { value: "local" },
+  });
+  fireEvent.change(screen.getByLabelText("默认权限模式"), {
+    target: { value: "plan" },
+  });
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("settings/update", {
+      key: "permissions.defaultMode",
+      value: "plan",
+      layer: "local",
+    }),
+  );
+});
+
+test("secret entry stores host-side and clears the input", async () => {
+  setLanguage("en");
+  setSettingsMirror(
+    {
+      language: "en",
+      models: [
+        {
+          name: "deepseek-flash",
+          provider: "deepseek",
+          model: "deepseek-chat",
+          apiKey: { $plaintext: true },
+        },
+      ],
+    },
+    [],
+    {},
+    [],
+  );
+  const { ideMessenger } = await renderWithProviders(
+    <UnifiedSettingsSection section="models" />,
+  );
+  const request = vi.spyOn(ideMessenger, "request");
+  const input = screen.getByLabelText(
+    "deepseek-flash API key",
+  ) as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "sk-secret-value" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("settings/setSecret", {
+      name: "deepseek",
+      value: "sk-secret-value",
+    }),
+  );
+  await waitFor(() => expect(input.value).toBe(""));
+  expect(document.body.textContent).not.toContain("sk-secret-value");
+});

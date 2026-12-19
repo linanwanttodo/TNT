@@ -19,18 +19,15 @@ export interface SettingsLoadErrorLike {
 }
 
 /** Structural subset of core's SettingsService (sync or async both fit). */
+export interface SettingsPayloadLike {
+  settings: Record<string, unknown>;
+  errors?: (string | SettingsLoadErrorLike)[];
+  sources?: Record<string, unknown>;
+  layerInfos?: unknown[];
+}
+
 export interface SettingsServiceLike {
-  load():
-    | {
-        settings: Record<string, unknown>;
-        errors?: (string | SettingsLoadErrorLike)[];
-        layers?: unknown;
-      }
-    | Promise<{
-        settings: Record<string, unknown>;
-        errors?: (string | SettingsLoadErrorLike)[];
-        layers?: unknown;
-      }>;
+  load(): SettingsPayloadLike | Promise<SettingsPayloadLike>;
   get(): Record<string, unknown> | Promise<Record<string, unknown>>;
   writeValue(
     key: string,
@@ -38,7 +35,11 @@ export interface SettingsServiceLike {
     opts?: { layer?: SettingsWriteLayer },
   ): void | Promise<void>;
   watch(
-    cb: (settings: Record<string, unknown>, changedKeys: string[]) => void,
+    cb: (
+      settings: Record<string, unknown>,
+      changedKeys: string[],
+      sources?: Record<string, unknown>,
+    ) => void,
   ): () => void;
 }
 
@@ -69,7 +70,11 @@ export interface SettingsHandlersDeps {
   broadcast?: (
     settings: Record<string, unknown>,
     changedKeys: string[],
+    sources?: Record<string, unknown>,
+    layers?: unknown[],
   ) => void;
+  /** Store a secret host-side; value must never be returned to webview. */
+  setSecret?: (name: string, value: string) => Promise<void> | void;
   log?: (message: string, error?: unknown) => void;
 }
 
@@ -81,6 +86,29 @@ export interface SettingsHandlers {
   reportLocalStorage(
     data: ReportLocalStoragePayload,
   ): Promise<ToCoreFromWebviewProtocol["settings/reportLocalStorage"][1]>;
+  setSecret(
+    data: ToCoreFromWebviewProtocol["settings/setSecret"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/setSecret"][1]>;
+}
+
+/** Never ship plaintext apiKeys to the webview; refs pass through. */
+export function maskPlaintextKeys(
+  settings: Record<string, unknown>,
+): Record<string, unknown> {
+  const clone = JSON.parse(JSON.stringify(settings)) as Record<string, unknown>;
+  const mask = (entry: unknown) => {
+    if (entry && typeof entry === "object") {
+      const record = entry as Record<string, unknown>;
+      if (typeof record.apiKey === "string" && record.apiKey) {
+        record.apiKey = { $plaintext: true };
+      }
+    }
+  };
+  if (Array.isArray(clone.models)) clone.models.forEach(mask);
+  if (clone.providers && typeof clone.providers === "object") {
+    Object.values(clone.providers as Record<string, unknown>).forEach(mask);
+  }
+  return clone;
 }
 
 function formatLoadErrors(
@@ -121,9 +149,14 @@ export function createSettingsHandlers(
   return {
     async getSettings() {
       await awaitReady();
-      const { settings, errors } = await service.load();
-      const formatted = formatLoadErrors(errors);
-      return formatted ? { settings, errors: formatted } : { settings };
+      const loaded = await service.load();
+      const formatted = formatLoadErrors(loaded.errors);
+      return {
+        settings: maskPlaintextKeys(loaded.settings),
+        sources: loaded.sources as never,
+        layers: loaded.layerInfos as never,
+        ...(formatted ? { errors: formatted } : {}),
+      };
     },
 
     async updateSettings(data) {
@@ -133,9 +166,18 @@ export function createSettingsHandlers(
         data.value,
         data.layer ? { layer: data.layer } : undefined,
       );
-      const settings = await service.get();
-      broadcast?.(settings, [data.key]);
-      return { settings };
+      const loaded = await service.load();
+      broadcast?.(
+        maskPlaintextKeys(loaded.settings),
+        [data.key],
+        loaded.sources,
+        loaded.layerInfos,
+      );
+      return {
+        settings: maskPlaintextKeys(loaded.settings),
+        sources: loaded.sources as never,
+        layers: loaded.layerInfos as never,
+      };
     },
 
     async reportLocalStorage(data) {
@@ -146,11 +188,26 @@ export function createSettingsHandlers(
       });
       // The merge writes the settings file directly; reload so the mirror
       // (and the service cache) reflects it immediately.
-      const { settings } = await service.load();
+      const loaded = await service.load();
       if (result.applied.length > 0) {
-        broadcast?.(settings, result.applied);
+        broadcast?.(
+          maskPlaintextKeys(loaded.settings),
+          result.applied,
+          loaded.sources,
+          loaded.layerInfos,
+        );
       }
       return result;
+    },
+
+    async setSecret(data) {
+      await awaitReady();
+      if (!deps.setSecret) throw new Error("Secret storage is unavailable");
+      const name = data.name.trim();
+      if (!name || !data.value)
+        throw new Error("Secret name and value are required");
+      await deps.setSecret(name, data.value);
+      return { stored: true as const };
     },
   };
 }

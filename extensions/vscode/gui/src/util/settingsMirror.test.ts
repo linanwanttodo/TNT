@@ -58,7 +58,7 @@ describe("collectLocalStoragePrefs", () => {
 });
 
 describe("reportLocalStoragePrefs", () => {
-  it("reports, keeps legacy keys until S3, and sets the marker on ack", async () => {
+  it("reports, clears legacy keys in S3, and sets the marker on ack", async () => {
     setLocalStorage("language", "zh");
     setLocalStorage("fontSize", 13);
     setLocalStorage("agentSettingsPrefs", { usageSummary: "never" });
@@ -75,16 +75,16 @@ describe("reportLocalStoragePrefs", () => {
       fontSize: 13,
       agentSettingsPrefs: { usageSummary: "never" },
     });
-    expect(localStorage.getItem("language")).not.toBeNull();
-    expect(localStorage.getItem("fontSize")).not.toBeNull();
-    expect(localStorage.getItem("agentSettingsPrefs")).not.toBeNull();
+    expect(localStorage.getItem("language")).toBeNull();
+    expect(localStorage.getItem("fontSize")).toBeNull();
+    expect(localStorage.getItem("agentSettingsPrefs")).toBeNull();
     expect(
       JSON.parse(localStorage.getItem("settingsLocalStorageReportedV1")!),
     ).toBe(true);
 
-    // A later launch re-reports; the host merge is fill-only/idempotent.
+    // Legacy keys are gone; a later launch has nothing to report.
     await expect(reportLocalStoragePrefs(request)).resolves.toBe(true);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("keeps legacy keys and marker unset when the host errors", async () => {
@@ -147,14 +147,15 @@ describe("settings mirror", () => {
 
     setSettingsMirror({ language: "zh-CN" }, ["language"]);
 
-    expect(getSettingsMirror()).toEqual({
+    expect(getSettingsMirror()).toMatchObject({
       settings: { language: "zh-CN" },
       changedKeys: ["language"],
+      sources: {},
+      layers: [],
     });
-    expect(listener).toHaveBeenCalledWith({
-      settings: { language: "zh-CN" },
-      changedKeys: ["language"],
-    });
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ settings: { language: "zh-CN" } }),
+    );
 
     unsubscribe();
     setSettingsMirror({}, []);

@@ -18,7 +18,7 @@ import {
   getLocalStorage,
   setLocalStorage,
 } from "../../util/localStorage";
-import { CONFIG_ROUTES } from "../../util/navigation";
+import { useOpenSettings } from "../../util/navigation";
 import {
   Button,
   Listbox,
@@ -85,6 +85,7 @@ function modelSelectTitle(model: any): string {
 function ModelSelect() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const openSettings = useOpenSettings();
 
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
   const config = useAppSelector((state) => state.config.config);
@@ -209,7 +210,7 @@ function ModelSelect() {
       });
     }
 
-    navigate(CONFIG_ROUTES.MODELS);
+    openSettings("models");
   }
 
   const hasNoModels = allModels?.length === 0;
