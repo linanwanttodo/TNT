@@ -184,7 +184,28 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
-      this.engineTurns.get(msg.data.sessionId)?.controller.interrupt();
+      const turn = this.engineTurns.get(msg.data.sessionId);
+      // Settle a pending AskQuestion too, or the interrupted turn would
+      // stay parked on a card nobody is going to answer.
+      turn?.quiz.cancelAll(
+        "AskQuestion was cancelled because the turn was interrupted.",
+      );
+      turn?.controller.interrupt();
+    });
+
+    this.onWebview("agent/questionResponse", (msg) => {
+      const turn = this.engineTurns.get(msg.data.sessionId);
+      if (!turn) return;
+      if (msg.data.cancelled) {
+        turn.quiz.cancel(msg.data.requestId);
+      } else {
+        turn.quiz.answer(
+          msg.data.requestId,
+          msg.data.answer ?? "",
+          msg.data.isCustomAnswer ?? false,
+          msg.data.answers,
+        );
+      }
     });
 
     this.onWebview("agent/permissionResponse", (msg) => {

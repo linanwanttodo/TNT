@@ -40,6 +40,7 @@ import { streamEditThunk } from "../../redux/thunks/edit";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
 import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
 import { ToolCallDiv } from "./ToolCallDiv";
+import { PendingQuestionCard } from "./ToolCallDiv/PendingQuestionCard";
 import ResponseActions from "../../components/StepContainer/ResponseActions";
 
 import { useStore } from "react-redux";
@@ -483,6 +484,7 @@ export function Chat() {
               <ContextUsagePanel onClose={() => setContextUsageOpen(false)} />
             </div>
           )}
+          <PendingQuestionCard />
           <TntInputBox
             isMainInput
             isLastUserInput={false}

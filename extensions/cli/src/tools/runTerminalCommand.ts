@@ -6,7 +6,7 @@ import {
   type ToolPolicy,
 } from "@tnt/terminal-security";
 
-import { engineServices } from "../engine/context.js";
+import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import { backgroundJobService } from "../services/BackgroundJobService.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
@@ -23,6 +23,11 @@ import {
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { getTerminalRunner } from "./terminalRunner.js";
+import {
+  formatToolError,
+  inlineToolResultMaxChars,
+  spillNote,
+} from "./toolOutput.js";
 import { Tool, ToolRunContext } from "./types.js";
 
 // Output truncation defaults. 30k chars ≈ 7.5k tokens: every byte past this
@@ -67,12 +72,15 @@ function getBashMaxLines(): number {
   );
 }
 
-function resolveBashTimeoutMs(timeout?: number): number {
+export function resolveBashTimeoutMs(timeout?: number): number {
   // The spec's shell-mode timeout: 180 seconds of no output by default,
-  // capped at ten minutes when the call supplies one.
+  // capped at ten minutes when the call supplies one. The floor matters as
+  // much as the cap: a zero or negative timeout used to arm a timer that had
+  // already expired, killing the command before it produced anything and
+  // reporting that as a timeout the caller asked for.
   let TIMEOUT_MS = 180000;
-  if (timeout !== undefined) {
-    const cappedTimeout = Math.min(timeout, 600);
+  if (timeout !== undefined && Number.isFinite(timeout)) {
+    const cappedTimeout = Math.max(1, Math.min(timeout, 600));
     TIMEOUT_MS = cappedTimeout * 1000;
   } else if (
     process.env.NODE_ENV === "test" &&
@@ -94,6 +102,48 @@ function parallelLimitNote(
     output +
     `\n\n(Note: output limit reduced due to ${parallelCount} parallel tool calls. ` +
     `Single-tool limit: ${baseMaxChars.toLocaleString()} characters or ${baseMaxLines.toLocaleString()} lines.)`
+  );
+}
+
+/**
+ * The output as the model receives it: the tail inside the inline budget,
+ * and - when anything was cut - a note saying how much and where the whole
+ * output was spilled. Truncating without the spill used to destroy the head
+ * of a build log irretrievably; the model then re-ran the command piped
+ * through head/tail to recover it, paying for the run twice.
+ *
+ * The inline budget is the session's 25k tool-result cap (toolOutput.ts),
+ * not this tool's own 30k ceiling: past the session cap the stream layer
+ * head-previews the result, which would discard exactly the tail kept here.
+ * Headroom is reserved for the notes appended after the cut.
+ */
+export function presentBashOutput(
+  output: string,
+  limits: { maxChars: number; maxLines: number; parallelCount: number },
+): string {
+  const { maxLines, parallelCount } = limits;
+  const inlineBudget = Math.max(
+    500,
+    Math.min(limits.maxChars, inlineToolResultMaxChars() - 800),
+  );
+  const truncation = truncateOutputFromStart(output, {
+    maxChars: inlineBudget,
+    maxLines,
+  });
+  if (!truncation.wasTruncated) {
+    return truncation.output;
+  }
+  const omittedChars = Math.max(0, output.length - truncation.output.length);
+  const note = spillNote({
+    toolName: "Bash",
+    fullContent: output,
+    omittedDescription: `about ${omittedChars.toLocaleString()} of ${output.length.toLocaleString()} characters were omitted from the start; the end of the output is shown`,
+  });
+  return parallelLimitNote(
+    `${truncation.output}\n\n${note}`,
+    parallelCount,
+    getBashMaxChars(),
+    getBashMaxLines(),
   );
 }
 
@@ -126,12 +176,15 @@ function getShellCommand(command: string): { shell: string; args: string[] } {
   return { shell: userShell, args: ["-l", "-c", command] };
 }
 
-export function runCommandInBackground(command: string): {
+export function runCommandInBackground(
+  command: string,
+  sessionId: string = currentEngineSessionId(),
+): {
   success: boolean;
   jobId?: string;
   error?: string;
 } {
-  const job = backgroundJobService.createJob(command);
+  const job = backgroundJobService.createJob(command, "shell", sessionId);
   if (!job) {
     return {
       success: false,
@@ -140,7 +193,12 @@ export function runCommandInBackground(command: string): {
   }
 
   const { shell, args } = getShellCommand(command);
-  const child = backgroundJobService.startJob(job.id, shell, args);
+  const child = backgroundJobService.startJob(
+    job.id,
+    shell,
+    args,
+    workspaceRoot(),
+  );
 
   if (!child) {
     return {
@@ -176,6 +234,7 @@ HOW TO SHAPE A COMMAND:
 WHAT COMES BACK:
 - The output returns to you, not reliably to the user, so anything that matters has to be repeated in your answer.
 - There is no terminal to answer a prompt: an interactive command ('git rebase -i', 'git add -i', an editor) waits forever. Pass flags that make it non-interactive, or leave it to the user.
+- A command expected to run for minutes (a build, a test suite, a server) belongs in the background: pass run_in_background=true and poll it with CheckBackgroundJob instead of blocking the turn on it. Output longer than the inline limit is truncated to its tail, with the full output saved to a file whose path the result names.
 `,
   parameters: {
     type: "object",
@@ -188,7 +247,12 @@ WHAT COMES BACK:
       timeout: {
         type: "number",
         description:
-          "Optional timeout in seconds (max 600). Use this parameter for commands that take longer than the default 180 second timeout.",
+          "Optional timeout in seconds of no output (default 180, max 600). Use this parameter for commands that take longer than the default timeout.",
+      },
+      run_in_background: {
+        type: "boolean",
+        description:
+          "Run the command as a background job and return its job ID immediately; check on it with CheckBackgroundJob. Use for long builds, test suites and servers.",
       },
     },
   },
@@ -206,7 +270,13 @@ WHAT COMES BACK:
   preprocess: async (args) => {
     const command = args.command;
     if (!command || typeof command !== "string") {
-      throw new Error(t("tools.commandArgRequired"));
+      throw new Error(
+        formatToolError({
+          what: t("tools.commandArgRequired"),
+          why: "there is no command to run",
+          nextStep: "pass the shell command as the command argument",
+        }),
+      );
     }
     const truncatedCmd =
       command.length > 60 ? command.substring(0, 60) + "..." : command;
@@ -224,12 +294,37 @@ WHAT COMES BACK:
     {
       command,
       timeout,
+      run_in_background,
     }: {
       command: string;
       timeout?: number;
+      run_in_background?: boolean;
     },
     context?: ToolRunContext,
   ): Promise<string> => {
+    // Capture the owning session now: moveToBackground can fire from a
+    // UI event whose async context no longer names this turn's session,
+    // and the job must belong to the session that started the command.
+    const ownerSessionId = currentEngineSessionId();
+    // A background start is the model's own decision, not only the user's
+    // keystroke mid-run: without this parameter the job service and
+    // CheckBackgroundJob existed but nothing the model could call reached
+    // them, so a long build either blocked the turn or timed out.
+    if (run_in_background) {
+      const started = runCommandInBackground(command, ownerSessionId);
+      if (!started.success || !started.jobId) {
+        throw new Error(
+          formatToolError({
+            what: "the command was not started in the background",
+            why: started.error ?? "the background job could not be created",
+            nextStep:
+              "list the running jobs with CheckBackgroundJob (no job_id), wait for one to finish, or run the command in the foreground",
+          }),
+        );
+      }
+      return `Command started in background. Job ID: ${started.jobId}\nUse CheckBackgroundJob("${started.jobId}") to check its status and output.`;
+    }
+
     // Divide limits by parallel tool call count to avoid context overflow
     const parallelCount = context?.parallelToolCallCount ?? 1;
     const baseMaxChars = getBashMaxChars();
@@ -251,18 +346,11 @@ WHAT COMES BACK:
           cwd: workspaceRoot(),
           timeoutMs,
         });
-        const truncation = truncateOutputFromStart(result.output, {
+        let output = presentBashOutput(result.output, {
           maxChars,
           maxLines,
+          parallelCount,
         });
-        let output = truncation.wasTruncated
-          ? parallelLimitNote(
-              truncation.output,
-              parallelCount,
-              baseMaxChars,
-              baseMaxLines,
-            )
-          : truncation.output;
         if (result.backgroundJobId) {
           return `Command moved to background. Job ID: ${result.backgroundJobId}\nOutput so far:\n${output}\nUse CheckBackgroundJob("${result.backgroundJobId}") to check status. The editor terminal stays open, so answer any prompt there.`;
         }
@@ -276,9 +364,9 @@ WHAT COMES BACK:
           output = `Exit code ${result.exitCode}\n${output}`;
         }
         if (result.timedOut) {
-          output += `\n\nCommand timed out after ${Math.round(
+          output += `\n\n[Command timed out after ${Math.round(
             timeoutMs / 1000,
-          )} seconds.`;
+          )} seconds of no output. Next step: re-run with a larger timeout (max 600), or with run_in_background=true and poll CheckBackgroundJob.]`;
         }
         return output;
       } finally {
@@ -329,12 +417,6 @@ WHAT COMES BACK:
       // Determine timeout: use provided timeout (capped at 600s), test env variable, or default 180s
       const TIMEOUT_MS = resolveBashTimeoutMs(timeout);
 
-      /**
-       * Appends a note about reduced limits when parallel tool calls are in effect.
-       */
-      const appendParallelLimitNote = (output: string): string =>
-        parallelLimitNote(output, parallelCount, baseMaxChars, baseMaxLines);
-
       const moveToBackground = () => {
         if (isResolved) return;
         isResolved = true;
@@ -354,22 +436,25 @@ WHAT COMES BACK:
           command,
           child as ChildProcess,
           stdout,
+          "shell",
+          ownerSessionId,
         );
 
         if (job) {
-          const truncationResult = truncateOutputFromStart(stdout, {
+          const outputSoFar = presentBashOutput(stdout, {
             maxChars,
             maxLines,
+            parallelCount,
           });
-          const outputSoFar = truncationResult.wasTruncated
-            ? appendParallelLimitNote(truncationResult.output)
-            : truncationResult.output;
           resolve(
             `Command moved to background. Job ID: ${job.id}\nOutput so far:\n${outputSoFar}\nUse CheckBackgroundJob("${job.id}") to check status.`,
           );
         } else {
           resolve(
-            `Failed to move to background (job limit reached). Command continues in foreground.\nOutput so far: ${stdout}`,
+            `Failed to move to background (job limit reached). Command continues in foreground.\nOutput so far: ${presentBashOutput(
+              stdout,
+              { maxChars, maxLines, parallelCount },
+            )}`,
           );
         }
       };
@@ -385,16 +470,11 @@ WHAT COMES BACK:
           isResolved = true;
           terminate();
           let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
-          output += `\n\n[Command timed out after ${TIMEOUT_MS / 1000} seconds of no output]`;
+          output += `\n\n[Command timed out after ${TIMEOUT_MS / 1000} seconds of no output. Next step: re-run with a larger timeout (max 600), or with run_in_background=true and poll CheckBackgroundJob.]`;
 
-          const truncationResult = truncateOutputFromStart(output, {
-            maxChars,
-            maxLines,
-          });
-          const finalOutput = truncationResult.wasTruncated
-            ? appendParallelLimitNote(truncationResult.output)
-            : truncationResult.output;
-          resolve(finalOutput);
+          resolve(
+            presentBashOutput(output, { maxChars, maxLines, parallelCount }),
+          );
         }, TIMEOUT_MS);
       };
 
@@ -426,14 +506,8 @@ WHAT COMES BACK:
         terminate();
         let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
         output += "\n\n[Command stopped: the run reached its time limit.]";
-        const truncationResult = truncateOutputFromStart(output, {
-          maxChars,
-          maxLines,
-        });
         resolve(
-          truncationResult.wasTruncated
-            ? appendParallelLimitNote(truncationResult.output)
-            : truncationResult.output,
+          presentBashOutput(output, { maxChars, maxLines, parallelCount }),
         );
       };
       if (context?.signal?.aborted) {
@@ -487,9 +561,18 @@ WHAT COMES BACK:
           moveToBackground,
         );
 
-        // Only reject on non-zero exit code if there's also stderr
+        // Only reject on non-zero exit code if there's also stderr. The
+        // rejection carries stdout too: a failing test run prints its
+        // failures to stdout and a summary to stderr, and dropping the
+        // former left the model with the summary and no cause.
         if (code !== 0 && stderr) {
-          reject(`Error (exit code ${code}): ${stderr}`);
+          const combined = stdout + `\nStderr: ${stderr}`;
+          reject(
+            `Error (exit code ${code}): the command failed.\n${presentBashOutput(
+              combined,
+              { maxChars, maxLines, parallelCount },
+            )}\nNext step: fix the cause named in the output above, then re-run the command.`,
+          );
           return;
         }
 
@@ -507,14 +590,9 @@ WHAT COMES BACK:
           output = stdout + `\nStderr: ${stderr}`;
         }
 
-        const truncationResult = truncateOutputFromStart(output, {
-          maxChars,
-          maxLines,
-        });
-        const finalOutput = truncationResult.wasTruncated
-          ? appendParallelLimitNote(truncationResult.output)
-          : truncationResult.output;
-        resolve(finalOutput);
+        resolve(
+          presentBashOutput(output, { maxChars, maxLines, parallelCount }),
+        );
       });
 
       child.on("error", (error) => {
@@ -528,7 +606,13 @@ WHAT COMES BACK:
           clearTimeout(timeoutId);
         }
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
-        reject(`Error: ${error.message}`);
+        reject(
+          formatToolError({
+            what: "the command could not be started",
+            why: error.message,
+            nextStep: "check that the shell and the command exist, then retry",
+          }),
+        );
       });
     });
 

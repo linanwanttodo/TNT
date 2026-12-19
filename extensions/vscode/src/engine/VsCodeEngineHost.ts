@@ -14,7 +14,7 @@ import { createHistoryItem } from "core/util/messageConversion";
 import { buildSystemMessageSections } from "../../../cli/src/agent/systemMessage";
 import type { SystemMessageSection } from "../../../cli/src/agent/systemMessage";
 import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageSections";
-import type { EngineServices } from "../../../cli/src/engine/context";
+import type { EngineServices, QuizPort } from "../../../cli/src/engine/context";
 import { runWithEngineServices } from "../../../cli/src/engine/context";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import {
@@ -32,7 +32,16 @@ import {
   startAgentTurn,
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
+import {
+  QuizService,
+  type QuestionRequestedEvent,
+  type QuizAnswer,
+  type QuizItemAnswer,
+  type QuizQuestion,
+} from "../../../cli/src/services/QuizService";
 import { applyPatchTool } from "../../../cli/src/tools/applyPatch";
+import { askQuestionTool } from "../../../cli/src/tools/askQuestion";
+import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
 import { editTool } from "../../../cli/src/tools/edit";
 import { fetchTool } from "../../../cli/src/tools/fetch";
@@ -42,11 +51,21 @@ import { multiEditTool } from "../../../cli/src/tools/multiEdit";
 import { readFileTool } from "../../../cli/src/tools/readFile";
 import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
 import { searchCodeTool } from "../../../cli/src/tools/searchCode";
+import { todoTool } from "../../../cli/src/tools/todo";
 import type { Tool as CliTool } from "../../../cli/src/tools/types";
 import { runInWorkspaceScope } from "../../../cli/src/utils/workspaceScope";
 import { writeFileTool } from "../../../cli/src/tools/writeFile";
 
-/** The CLI tools that work without the CLI's process-wide service container. */
+/**
+ * The CLI tools that work without the CLI's process-wide service container.
+ * Todo replays from the injected history port and AskQuestion asks through
+ * the injected quiz port, so neither touches a CLI singleton here. Tools
+ * still excluded - Skills, Subagent, MCP and friends - are singleton-backed;
+ * the ports they need are listed on `EngineServices` in the CLI's
+ * `engine/context.ts`. Hooks likewise stay inactive in this host until a
+ * hooks port exists: the engine's hook calls check the CLI singleton's
+ * readiness, which is never initialized here, so they no-op.
+ */
 export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   readFileTool,
   writeFileTool,
@@ -59,6 +78,13 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   deleteFileTool,
   fetchTool,
   runTerminalCommandTool,
+  // Bash can start background jobs in this host (run_in_background), so
+  // the model must be able to check them here too; without this the job
+  // id Bash returned was a dead end in the IDE. The tool reads the same
+  // background-job service instance Bash writes to.
+  checkBackgroundJobTool,
+  todoTool,
+  askQuestionTool,
 ];
 
 export type EngineAgentMode = "agent" | "plan" | "chat";
@@ -68,7 +94,14 @@ export interface VsCodeEngineHostOptions {
   model: ModelDescription;
   mode: PermissionMode;
   agentMode: EngineAgentMode;
+  /**
+   * The turn's event sink. AskQuestion asks arrive here too, as
+   * `question.requested` events (settled by `question.answered`); the GUI
+   * answers through `turn.quiz.answer/cancel`.
+   */
   emit: (event: AgentEvent) => void;
+  /** Unanswered AskQuestion timeout; defaults to DEFAULT_QUIZ_TIMEOUT_MS. */
+  quizTimeoutMs?: number;
   persist?: (session: Session) => void;
   tools?: readonly CliTool[];
   toolPolicies?: Record<string, string>;
@@ -254,6 +287,172 @@ export class HostChatHistory {
   }
 }
 
+/** An AskQuestion ask the GUI has to answer, identified for the reply. */
+export interface HostQuizRequest {
+  requestId: string;
+  toolCallId?: string;
+  questions: QuizQuestion[];
+}
+
+/** How long an unanswered AskQuestion waits before the tool call errors. */
+export const DEFAULT_QUIZ_TIMEOUT_MS = 15 * 60 * 1000;
+
+/**
+ * The quiz port for one hosted turn: a per-turn `QuizService` instance (not
+ * the CLI singleton) whose asks leave through `onRequest` and settle through
+ * `answer`/`cancel`. `QuizService` itself never rejects, so this wrapper
+ * owns settlement: an answer resolves, a cancel or the timeout rejects, and
+ * a late answer after either is refused instead of resolving a dead ask.
+ * Asks are serialized - the GUI shows one card at a time, and the service's
+ * timestamp request ids would collide on parallel asks.
+ */
+export class HostQuiz implements QuizPort {
+  private readonly service = new QuizService();
+  private readonly pending = new Map<
+    string,
+    { reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> }
+  >();
+  private queue: Promise<unknown> = Promise.resolve();
+  /**
+   * Set by cancelAll. This port belongs to one turn, so once the turn
+   * is interrupted or over, no ask may raise a card again: asks still
+   * queued behind the pending one (invisible to `pending`, which only
+   * holds the raised ask) check this before raising, and later asks
+   * reject immediately instead of waiting out the timeout.
+   */
+  private cancelledReason: string | undefined;
+
+  constructor(
+    private readonly onRequest?: (request: HostQuizRequest) => void,
+    private readonly timeoutMs: number = DEFAULT_QUIZ_TIMEOUT_MS,
+    /** Fires once per ask however it settled, so the GUI can clear its card. */
+    private readonly onSettled?: (requestId: string) => void,
+  ) {}
+
+  askQuestions(
+    questions: QuizQuestion[],
+    context?: { toolCallId?: string },
+  ): Promise<QuizAnswer> {
+    if (this.cancelledReason !== undefined) {
+      return Promise.reject(new Error(this.cancelledReason));
+    }
+    const ask = () => {
+      if (this.cancelledReason !== undefined) {
+        return Promise.reject(new Error(this.cancelledReason));
+      }
+      return this.askOnce(questions, context?.toolCallId);
+    };
+    const result = this.queue.then(ask, ask);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+
+  /** Settle an ask with the GUI's answer; false if it already settled. */
+  answer(
+    requestId: string,
+    answer: string,
+    isCustomAnswer = false,
+    answers?: QuizItemAnswer[],
+  ): boolean {
+    if (!this.pending.has(requestId)) {
+      return false;
+    }
+    return this.service.answerQuestion(
+      requestId,
+      answer,
+      isCustomAnswer,
+      answers,
+    );
+  }
+
+  /** Settle an ask as an error; false if it already settled. */
+  cancel(requestId: string, reason?: string): boolean {
+    const pending = this.pending.get(requestId);
+    if (!pending) {
+      return false;
+    }
+    this.pending.delete(requestId);
+    if (pending.timer) {
+      clearTimeout(pending.timer);
+    }
+    pending.reject(
+      new Error(reason ?? "AskQuestion was cancelled before it was answered."),
+    );
+    this.onSettled?.(requestId);
+    return true;
+  }
+
+  /**
+   * Settle every outstanding ask, e.g. when the turn is interrupted:
+   * the raised ask through `pending`, and queued asks through the
+   * cancelled flag they check before raising.
+   */
+  cancelAll(reason?: string): void {
+    this.cancelledReason ??=
+      reason ?? "AskQuestion was cancelled before it was answered.";
+    for (const requestId of [...this.pending.keys()]) {
+      this.cancel(requestId, this.cancelledReason);
+    }
+  }
+
+  private askOnce(
+    questions: QuizQuestion[],
+    toolCallId?: string,
+  ): Promise<QuizAnswer> {
+    return new Promise<QuizAnswer>((resolve, reject) => {
+      // The service emits synchronously inside askQuestions, so the request
+      // id is known before the GUI is told - a reply can never race ahead
+      // of the pending entry it settles.
+      let requestId = "";
+      const capture = (event: QuestionRequestedEvent) => {
+        requestId = event.requestId;
+      };
+      this.service.once("questionRequested", capture);
+      const answered = this.service.askQuestions(questions);
+      if (!requestId) {
+        reject(new Error("AskQuestion could not be raised."));
+        return;
+      }
+
+      const timer =
+        this.timeoutMs > 0 && Number.isFinite(this.timeoutMs)
+          ? setTimeout(() => {
+              this.cancel(
+                requestId,
+                "AskQuestion timed out waiting for an answer. " +
+                  "Proceed without it, or ask again if the answer matters.",
+              );
+            }, this.timeoutMs)
+          : undefined;
+      timer?.unref?.();
+      this.pending.set(requestId, { reject, timer });
+
+      answered.then(
+        (answer) => {
+          if (this.pending.delete(requestId)) {
+            if (timer) {
+              clearTimeout(timer);
+            }
+            resolve(answer);
+            this.onSettled?.(requestId);
+          }
+        },
+        (error: unknown) => {
+          if (this.pending.delete(requestId)) {
+            if (timer) {
+              clearTimeout(timer);
+            }
+            reject(error instanceof Error ? error : new Error(String(error)));
+            this.onSettled?.(requestId);
+          }
+        },
+      );
+
+      this.onRequest?.({ requestId, toolCallId, questions });
+    });
+  }
+}
+
 export function policiesForMode(
   mode: PermissionMode,
   toolPolicies?: Record<string, string>,
@@ -399,18 +598,70 @@ export interface VsCodeEngineTurn {
   controller: AgentTurnController;
   permissionManager: ToolPermissionManager;
   chatHistory: HostChatHistory;
+  /** Settle AskQuestion asks raised through `onQuizRequest`. */
+  quiz: HostQuiz;
 }
 
 /**
  * Runs one turn on the shared engine against this host's session, model and
  * permission state. Events leave through `options.emit`; approvals arrive
- * through `permissionManager.approveRequest/rejectRequest`.
+ * through `permissionManager.approveRequest/rejectRequest`; AskQuestion
+ * asks leave as `question.requested` events on the same sink and settle
+ * through `quiz.answer/cancel`, mirroring the permission round-trip.
  */
 export function startVsCodeEngineTurn(
   options: VsCodeEngineHostOptions,
 ): VsCodeEngineTurn {
   const chatHistory = new HostChatHistory(options.session.history);
   const permissionManager = new ToolPermissionManager();
+
+  // The host stamps every event the surface sees, engine- and quiz-raised
+  // alike, so seq stays a total order for the turn even though the quiz
+  // port raises its events outside the engine's own sequence.
+  let seq = 0;
+  let turnId = "";
+  const emit = (event: AgentEvent): void => {
+    seq += 1;
+    options.emit({ ...event, seq });
+  };
+  const emitQuizEvent = (
+    event:
+      | {
+          type: "question.requested";
+          requestId: string;
+          toolCallId?: string;
+          question: string;
+          options?: readonly string[];
+          defaultAnswer?: string;
+          questions: QuizQuestion[];
+        }
+      | { type: "question.answered"; requestId: string },
+  ): void => {
+    seq += 1;
+    options.emit({
+      ...event,
+      sessionId: options.session.sessionId,
+      turnId,
+      seq,
+      timestamp: Date.now(),
+    } as AgentEvent);
+  };
+  const quiz = new HostQuiz(
+    (request) => {
+      const first = request.questions[0];
+      emitQuizEvent({
+        type: "question.requested",
+        requestId: request.requestId,
+        toolCallId: request.toolCallId,
+        question: first?.question ?? "",
+        options: first?.options,
+        defaultAnswer: first?.defaultAnswer,
+        questions: request.questions,
+      });
+    },
+    options.quizTimeoutMs,
+    (requestId) => emitQuizEvent({ type: "question.answered", requestId }),
+  );
   const modelConfig = modelConfigFor(options.model);
   const llmApi = options.llmApi ?? llmApiFor(options.model);
   const policies = policiesForMode(
@@ -446,12 +697,15 @@ export function startVsCodeEngineTurn(
     model: {
       getState: () => ({ llmApi, model: modelConfig, assistant: null }),
     },
-    emit: options.emit,
+    emit,
     permissionManager,
+    quiz,
+    todoHistory: chatHistory,
     tools: (options.tools ?? VSCODE_ENGINE_TOOLS) as unknown as {
       name: string;
     }[],
     session: {
+      sessionId: options.session.sessionId,
       promptCacheKey: () => options.session.sessionId,
       current: () => ({ history: chatHistory.getHistory() }),
       historyGeneration: () => generation,
@@ -472,20 +726,24 @@ export function startVsCodeEngineTurn(
         model: modelConfig,
         llmApi,
         runOverrides: { isHeadless: false, mode: options.mode },
-        onEvent: options.emit,
+        onEvent: emit,
       }),
     ),
   );
+  turnId = controller.turnId;
 
   const persist = options.persist;
-  if (persist) {
-    void controller.done
-      .catch(() => undefined)
-      .finally(() => {
+  void controller.done
+    .catch(() => undefined)
+    .finally(() => {
+      // No ask outlives its turn: settle any straggler instead of leaving
+      // its timer (and the GUI card it raised) behind.
+      quiz.cancelAll("AskQuestion was cancelled because the turn ended.");
+      if (persist) {
         options.session.history = chatHistory.getHistory();
         persist(options.session);
-      });
-  }
+      }
+    });
 
-  return { controller, permissionManager, chatHistory };
+  return { controller, permissionManager, chatHistory, quiz };
 }

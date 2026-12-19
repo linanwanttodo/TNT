@@ -123,6 +123,7 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   }),
   "agent/interruptTurn": async () => undefined,
   "agent/permissionResponse": async () => undefined,
+  "agent/questionResponse": async () => undefined,
   "tools/evaluatePolicy": async (data) => {
     return {
       policy: data.basePolicy,

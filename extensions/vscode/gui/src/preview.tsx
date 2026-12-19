@@ -226,6 +226,74 @@ const screen = params.get("screen") ?? "chat";
 const tab = params.get("tab") ?? (screen === "general" ? "settings" : "agents");
 
 const now = "2026-12-13T00:00:00.000Z";
+
+// ?cards=1 seeds Todo / AskQuestion / Subagent tool calls plus a pending
+// question docked above the composer, for card screenshots.
+const cardToolStates =
+  params.get("cards") === "1"
+    ? [
+        {
+          toolCallId: "todo-1",
+          toolCall: {
+            id: "todo-1",
+            type: "function",
+            function: { name: "Todo", arguments: "{}" },
+          },
+          status: "done",
+          parsedArgs: { action: "toggle", id: 2 },
+          output: [
+            {
+              name: "Tool Result",
+              description: "",
+              content: `Toggled todo #2\n\ntnt-todo:${JSON.stringify({
+                action: "toggle",
+                todos: [
+                  { id: 1, text: "读现有 permission 通道", done: true },
+                  { id: 2, text: "实现 Todo 列表卡片", done: true },
+                  { id: 3, text: "AskQuestion 卡片可答", done: false },
+                  { id: 4, text: "截图验证", done: false },
+                ],
+                nextId: 5,
+              })}`,
+            },
+          ],
+        },
+        {
+          toolCallId: "ask-1",
+          toolCall: {
+            id: "ask-1",
+            type: "function",
+            function: { name: "AskQuestion", arguments: "{}" },
+          },
+          status: "done",
+          parsedArgs: {
+            question: "卡片样式跟随哪套主题？",
+            options: ["编辑器主题变量", "硬编码暖色"],
+          },
+          output: [
+            {
+              name: "Tool Result",
+              description: "",
+              content: 'User selected option 1: "编辑器主题变量"',
+            },
+          ],
+        },
+        {
+          toolCallId: "sub-1",
+          toolCall: {
+            id: "sub-1",
+            type: "function",
+            function: { name: "Subagent", arguments: "{}" },
+          },
+          status: "calling",
+          parsedArgs: {
+            subagent_name: "implementer",
+            description: "实现 GUI 工具卡片",
+            prompt: "…",
+          },
+        },
+      ]
+    : [];
 function historyItem(role: "user" | "assistant", content: string, id: string) {
   return {
     message: { role, content, id },
@@ -251,6 +319,7 @@ if (screen !== "empty") {
             endAt: Date.now(),
           },
           toolCallStates: [
+            ...(cardToolStates as any[]),
             {
               toolCallId: "t2",
               toolCall: {
@@ -329,6 +398,44 @@ store.dispatch(
     timestamp: Date.now() - 10_000,
   }),
 );
+if (params.get("cards") === "1") {
+  store.dispatch(
+    sessionSlice.actions.engineEventReceived({
+      type: "tool.started",
+      sessionId: "preview-session",
+      turnId: "preview-turn",
+      seq: 1,
+      timestamp: Date.now() - 42_000,
+      toolCallId: "sub-1",
+      toolName: "Subagent",
+    } as any),
+  );
+  store.dispatch(
+    sessionSlice.actions.engineEventReceived({
+      type: "question.requested",
+      sessionId: "preview-session",
+      turnId: "preview-turn",
+      seq: 2,
+      timestamp: Date.now(),
+      requestId: "quiz-preview",
+      question: "截图用深色还是浅色主题？",
+      options: ["深色", "浅色"],
+      questions: [
+        {
+          question: "截图用深色还是浅色主题？",
+          options: ["深色", "浅色"],
+          header: "主题",
+        },
+        {
+          question: "附带验证哪些状态？",
+          options: ["折叠", "多选", "自由输入"],
+          multiSelect: true,
+          header: "状态",
+        },
+      ],
+    } as any),
+  );
+}
 store.dispatch(sessionSlice.actions.setContextPercentage(0.189));
 store.dispatch(
   sessionSlice.actions.setTokenBreakdown({

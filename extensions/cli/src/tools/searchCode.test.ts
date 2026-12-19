@@ -104,8 +104,9 @@ describe("searchCodeTool", () => {
       // Dropping a line used to be invisible; the count of what was left out is
       // now part of the answer, so this is the message the tool owes the model.
       expect(result).toContain(
-        "[Results truncated: 1 match line(s) over 1000 characters were not shown]",
+        "[Results truncated: 1 match line(s) over 1000 characters were not shown;",
       );
+      expect(result).toContain("full match list saved to");
     });
 
     it("hands the pattern to the program as one argument", async () => {
@@ -135,6 +136,10 @@ describe("searchCodeTool", () => {
         "--with-filename",
         "--color",
         "never",
+        "--glob",
+        "!**/node_modules/**",
+        "--glob",
+        "!**/.git/**",
         "--glob",
         "*.ts",
         "--",
@@ -317,5 +322,40 @@ describe("searchCodeTool policy", () => {
       fs.rmSync(link, { force: true, recursive: true });
       fs.rmSync(outside, { recursive: true, force: true });
     }
+  });
+});
+
+describe("search ordering and default excludes", () => {
+  it("sorts matches by path then line, whatever order the program emitted", async () => {
+    const childProc = await import("child_process");
+    vi.mocked(childProc.execFile as any).mockImplementation(
+      (...callArgs: any[]) => {
+        const cb = callArgs[callArgs.length - 1];
+        cb(null, "b.ts:1:two\na.ts:10:ten\na.ts:2:two\n", "");
+        return {} as any;
+      },
+    );
+    const { searchCodeTool } = await import("./searchCode.js");
+    const result = (await searchCodeTool.run({
+      pattern: "x",
+      path: ".",
+    })) as string;
+
+    const body = result.split("\n\n")[1];
+    expect(body).toBe("a.ts:2:two\na.ts:10:ten\nb.ts:1:two");
+  });
+
+  it("steps aside when the caller names node_modules explicitly", async () => {
+    const { defaultSearchExcludes } = await import("./searchCode.js");
+    expect(defaultSearchExcludes("/repo")).toEqual([
+      "**/node_modules/**",
+      "**/.git/**",
+    ]);
+    expect(defaultSearchExcludes("/repo/node_modules/pkg")).toEqual([
+      "**/.git/**",
+    ]);
+    expect(defaultSearchExcludes("/repo", "node_modules/**/*.js")).toEqual([
+      "**/.git/**",
+    ]);
   });
 });

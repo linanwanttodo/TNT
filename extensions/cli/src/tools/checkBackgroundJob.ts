@@ -1,8 +1,14 @@
 import { resolveCachePolicy } from "@tnt/openai-adapters";
 
-import type { BackgroundJob } from "../services/BackgroundJobService.js";
-import { services } from "../services/index.js";
+import { currentEngineSessionId, engineServices } from "../engine/context.js";
+import {
+  backgroundJobService,
+  type BackgroundJob,
+} from "../services/BackgroundJobService.js";
 
+import { truncateOutputFromStart } from "../utils/truncateOutput.js";
+
+import { inlineToolResultMaxChars, spillToolOutput } from "./toolOutput.js";
 import { Tool } from "./types.js";
 
 const POLL_INTERVAL_MS = 250;
@@ -56,31 +62,41 @@ Leave job_id out to list the jobs this session started, with their status.`,
     job_id?: string;
     block_until_ms?: number;
   }): Promise<string> => {
+    // Jobs belong to the session that started them. This tool is
+    // readonly (no approval), and in the IDE several sessions share one
+    // extension host, so every lookup is scoped to the calling session:
+    // another session's job is indistinguishable from a mistyped id.
+    const sessionId = currentEngineSessionId();
     // The listing is the same entry point doing the same job: a model that lost
     // the id - or never had one, because a turn was compacted - should not have
     // to guess one to find out what is running.
     if (!job_id) {
       return JSON.stringify({
-        jobs: services.backgroundJobs.getAllJobs().map((j: BackgroundJob) => ({
-          id: j.id,
-          status: j.status,
-          command:
-            j.command.substring(0, 50) + (j.command.length > 50 ? "..." : ""),
-          started_at: j.startTime.toISOString(),
-          ...(j.exitCode === null ? {} : { exit_code: j.exitCode }),
-        })),
+        jobs: backgroundJobService
+          .getJobsForSession(sessionId)
+          .map((j: BackgroundJob) => ({
+            id: j.id,
+            status: j.status,
+            command:
+              j.command.substring(0, 50) + (j.command.length > 50 ? "..." : ""),
+            started_at: j.startTime.toISOString(),
+            ...(j.exitCode === null ? {} : { exit_code: j.exitCode }),
+          })),
       });
     }
 
     // A job owned by the editor's terminal has no local process, so its output
     // and status only change when this check asks the client.
-    let job = await services.backgroundJobs.refreshJob(job_id);
+    let job = await backgroundJobService.refreshJob(job_id, sessionId);
 
     if (!job) {
       return JSON.stringify({
-        error: `Job ${job_id} not found`,
-        available_jobs: services.backgroundJobs
-          .getAllJobs()
+        error: `Error: job ${job_id} not found`,
+        why: "no background job with that ID exists in this session; it may belong to an earlier session or have been mistyped",
+        next_step:
+          "use one of the available_jobs IDs below, or omit job_id to list this session's jobs",
+        available_jobs: backgroundJobService
+          .getJobsForSession(sessionId)
           .map((j: BackgroundJob) => ({
             id: j.id,
             status: j.status,
@@ -102,7 +118,10 @@ Leave job_id out to list the jobs this session started, with their status.`,
         break;
       }
       await delay(Math.min(POLL_INTERVAL_MS, remaining));
-      const refreshed = await services.backgroundJobs.refreshJob(job_id);
+      const refreshed = await backgroundJobService.refreshJob(
+        job_id,
+        sessionId,
+      );
       if (!refreshed) {
         break;
       }
@@ -110,13 +129,31 @@ Leave job_id out to list the jobs this session started, with their status.`,
       waited = Date.now() - waitStarted;
     }
 
+    // The job service caps output by lines, not characters, so one long
+    // line (a minified bundle, a progress bar) could still return far past
+    // the session's inline budget and be head-previewed by the stream
+    // layer. Keep the tail inline - the end is where a job's outcome is -
+    // and spill the whole output, naming the path in the result.
+    const inlineBudget = Math.max(500, inlineToolResultMaxChars() - 1000);
+    const truncation = truncateOutputFromStart(job.output, {
+      maxChars: inlineBudget,
+      maxLines: Number.MAX_SAFE_INTEGER,
+    });
     const result: Record<string, unknown> = {
       job_id: job.id,
       status: job.status,
       command: job.command,
-      output: job.output,
+      output: truncation.output,
       started_at: job.startTime.toISOString(),
     };
+    if (truncation.wasTruncated) {
+      result.output_truncated = true;
+      result.output_characters = job.output.length;
+      const spillPath = spillToolOutput("CheckBackgroundJob", job.output);
+      if (spillPath) {
+        result.full_output_path = spillPath;
+      }
+    }
 
     if (job.endTime) {
       result.ended_at = job.endTime.toISOString();
@@ -141,7 +178,7 @@ Leave job_id out to list the jobs this session started, with their status.`,
     // decision the provider's cache lifetime should inform: past it, the next
     // request re-writes the whole prefix instead of reading it.
     if (waited > 0 && (job.status === "running" || job.status === "pending")) {
-      const modelState = services.model.getState();
+      const modelState = engineServices().model.getState();
       const current = modelState.model as {
         provider?: string;
         model?: string;

@@ -2592,3 +2592,413 @@
   color: inherit;
   border-radius: 0;
 }
+
+/* Todo checklist card, AskQuestion card, and sub-agent status row.
+   Same quiet bordered box as .agent-tool-card: 10px radius, hairline
+   stroke, gray scale from the --tnt-* tokens, no hard-coded colors. */
+.agent-todo-card,
+.agent-ask-card {
+  margin: 4px 0;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 10px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.agent-todo-head,
+.agent-ask-head {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+
+.agent-todo-toggle {
+  border: 0;
+  cursor: pointer;
+}
+
+.agent-todo-toggle:hover .agent-todo-title {
+  color: var(--tnt-text-primary);
+}
+
+.agent-todo-icon,
+.agent-ask-icon,
+.agent-subagent-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--tnt-text-tertiary);
+}
+
+.agent-todo-title,
+.agent-ask-title {
+  flex: none;
+  font-weight: 500;
+  color: var(--tnt-text-secondary);
+}
+
+.agent-todo-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+}
+
+.agent-todo-progress {
+  flex: none;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-todo-progressbar {
+  flex: 1;
+  height: 3px;
+  min-width: 24px;
+  border-radius: var(--tnt-radius-full, 999px);
+  background: var(--tnt-bg-tertiary);
+  overflow: hidden;
+}
+
+.agent-todo-progressfill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tnt-status-done);
+  transition: width 200ms ease-in-out;
+}
+
+.agent-todo-chevron,
+.agent-subagent-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--tnt-text-tertiary);
+  transition: transform 200ms ease-in-out;
+}
+
+.agent-todo-chevron[data-open="false"],
+.agent-subagent-chevron[data-open="false"] {
+  transform: rotate(-90deg);
+}
+
+.agent-todo-body {
+  padding: 4px 12px 8px;
+  border-top: 1px solid var(--tnt-stroke-tertiary);
+}
+
+.agent-todo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--tnt-text-secondary);
+}
+
+.agent-todo-item[data-done="true"] .agent-todo-text {
+  color: var(--tnt-text-tertiary);
+  text-decoration: line-through;
+}
+
+.agent-todo-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--tnt-status-done);
+}
+
+.agent-todo-circle {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 3px 1px 0 2px;
+  border: 1px solid var(--tnt-stroke-primary);
+  border-radius: 50%;
+}
+
+.agent-todo-empty {
+  padding: 3px 0;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.agent-todo-error {
+  padding: 3px 0 0;
+  color: var(--tnt-status-error);
+  font-size: 12px;
+}
+
+.agent-ask-dock {
+  margin-bottom: 8px;
+}
+
+.agent-ask-dock .agent-ask-card {
+  margin: 0;
+  background: var(--tnt-bg-elevated);
+}
+
+.agent-ask-question {
+  padding: 2px 12px 10px;
+}
+
+.agent-ask-label {
+  color: var(--tnt-text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.agent-ask-text {
+  color: var(--tnt-text-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.agent-ask-hint {
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+}
+
+.agent-ask-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.agent-ask-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: var(--tnt-radius-lg);
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 19px;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.agent-ask-option:hover:not(:disabled) {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-ask-option[data-marked="true"] {
+  border-color: var(--tnt-stroke-focused);
+  background: var(--tnt-bg-tertiary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-ask-option-static {
+  cursor: default;
+}
+
+.agent-ask-radio,
+.agent-ask-checkbox {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--tnt-stroke-primary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-ask-radio {
+  border-radius: 50%;
+}
+
+.agent-ask-checkbox {
+  border-radius: var(--tnt-radius-sm);
+}
+
+.agent-ask-radio[data-marked="true"],
+.agent-ask-checkbox[data-marked="true"] {
+  border-color: var(--tnt-stroke-focused);
+  background: var(--tnt-bg-active);
+}
+
+.agent-ask-input {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: var(--tnt-radius-lg);
+  background: transparent;
+  color: var(--tnt-text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 19px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.agent-ask-input::placeholder {
+  color: var(--tnt-text-tertiary);
+}
+
+.agent-ask-input:focus {
+  border-color: var(--tnt-stroke-focused);
+}
+
+.agent-ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--tnt-stroke-tertiary);
+}
+
+.agent-ask-action {
+  padding: 3px 12px;
+  border: 1px solid var(--tnt-stroke-primary);
+  border-radius: var(--tnt-radius-base);
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.agent-ask-action:hover:not(:disabled) {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-ask-action[data-kind="submit"]:not(:disabled) {
+  border-color: var(--tnt-stroke-focused);
+  background: var(--tnt-bg-active);
+  color: var(--tnt-text-primary);
+}
+
+.agent-ask-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.agent-ask-waiting {
+  padding: 0 12px 10px;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.agent-ask-answer {
+  margin: 0 12px 10px;
+  padding: 6px 10px;
+  border-radius: var(--tnt-radius-lg);
+  background: var(--tnt-bg-quinary);
+  color: var(--tnt-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agent-subagent-row {
+  margin: 4px 0;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 10px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.agent-subagent-head {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-subagent-head:disabled {
+  cursor: default;
+}
+
+.agent-subagent-name {
+  flex: none;
+  font-weight: 500;
+  color: var(--tnt-text-secondary);
+}
+
+.agent-subagent-desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+}
+
+.agent-subagent-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: var(--tnt-radius-full, 999px);
+  color: var(--tnt-text-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.agent-subagent-status[data-status="done"] {
+  color: var(--tnt-status-done);
+  border-color: color-mix(in srgb, var(--tnt-status-done) 35%, transparent);
+}
+
+.agent-subagent-status[data-status="errored"] {
+  color: var(--tnt-status-error);
+  border-color: color-mix(in srgb, var(--tnt-status-error) 35%, transparent);
+}
+
+.agent-subagent-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--tnt-text-tertiary);
+}
+
+.agent-subagent-output {
+  padding: 8px 12px;
+  border-top: 1px solid var(--tnt-stroke-tertiary);
+  max-height: 50vh;
+  overflow-y: auto;
+}

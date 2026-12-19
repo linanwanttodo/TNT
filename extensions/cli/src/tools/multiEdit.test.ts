@@ -148,6 +148,28 @@ describe("multiEditTool CLI specific", () => {
     });
   });
 
+  describe("structured failures", () => {
+    it("names the failing edit index and the match lines", async () => {
+      markFileAsSeen(testFilePath);
+
+      const error = await multiEditTool.preprocess!({
+        file_path: testFilePath,
+        edits: [
+          { old_string: "Hello", new_string: "Hi" },
+          { old_string: "world", new_string: "universe" },
+        ],
+      }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(TntError);
+      expect(error.reason).toBe(
+        TntErrorReason.FindAndReplaceMultipleOccurrences,
+      );
+      expect(error.message).toContain("edit at index 1 failed");
+      expect(error.message).toContain("lines 1, 3");
+      expect(error.message).toContain("Next step:");
+    });
+  });
+
   describe("run", () => {
     it("should successfully write file and return success message", async () => {
       const newContent = "Hi there\nThis is a test file\nGoodbye world";

@@ -3,15 +3,18 @@ import type { ChatHistoryItem, ModelDescription, Session } from "core";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import {
   HostChatHistory,
+  HostQuiz,
   modelConfigFor,
   policiesForMode,
   startVsCodeEngineTurn,
   systemMessageSectionsFor,
+  VSCODE_ENGINE_TOOLS,
+  type HostQuizRequest,
 } from "./VsCodeEngineHost";
 
 const model: ModelDescription = {
@@ -89,6 +92,112 @@ describe("VsCodeEngineHost", () => {
     expect(
       policiesForMode("plan").some((policy) => policy.permission === "ask"),
     ).toBe(true);
+  });
+
+  it("offers Todo, AskQuestion and CheckBackgroundJob, allowed in every mode", () => {
+    const names = VSCODE_ENGINE_TOOLS.map((tool) => tool.name);
+    expect(names).toContain("Todo");
+    expect(names).toContain("AskQuestion");
+    // Bash can start background jobs in the IDE; checking them must work
+    // there too, not only in the CLI.
+    expect(names).toContain("CheckBackgroundJob");
+    expect(names).toContain("Bash");
+    expect(names).toHaveLength(14);
+
+    for (const mode of ["default", "plan", "acceptEdits", "dontAsk"] as const) {
+      const policies = policiesForMode(mode);
+      for (const tool of ["Todo", "AskQuestion", "CheckBackgroundJob"]) {
+        expect(
+          policies.find((policy) => policy.tool === tool)?.permission,
+          `${tool} in ${mode}`,
+        ).toBe("allow");
+      }
+    }
+    // bypassPermissions is the wildcard table; both tools fall under it.
+    expect(policiesForMode("bypassPermissions")).toEqual([
+      { tool: "*", permission: "allow", allowUnsafeCalls: true },
+    ]);
+  });
+
+  it("settles a quiz ask by answer, and refuses a second answer", async () => {
+    const requests: HostQuizRequest[] = [];
+    const settled: string[] = [];
+    const quiz = new HostQuiz(
+      (request) => requests.push(request),
+      1_000,
+      (requestId) => settled.push(requestId),
+    );
+
+    const asking = quiz.askQuestions(
+      [{ question: "Pick", options: ["Alpha", "Beta"] }],
+      { toolCallId: "call-1" },
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].toolCallId).toBe("call-1");
+    expect(requests[0].questions[0].question).toBe("Pick");
+
+    expect(quiz.answer(requests[0].requestId, "Beta")).toBe(true);
+    await expect(asking).resolves.toMatchObject({ answer: "Beta" });
+    expect(settled).toEqual([requests[0].requestId]);
+    expect(quiz.answer(requests[0].requestId, "Alpha")).toBe(false);
+  });
+
+  it("settles an unanswered quiz ask by timeout instead of hanging", async () => {
+    const requests: HostQuizRequest[] = [];
+    const settled: string[] = [];
+    const quiz = new HostQuiz(
+      (request) => requests.push(request),
+      20,
+      (requestId) => settled.push(requestId),
+    );
+
+    const asking = quiz.askQuestions([{ question: "Anyone there?" }]);
+    await expect(asking).rejects.toThrow(/timed out/);
+    expect(settled).toEqual([requests[0].requestId]);
+    // A late GUI answer settles nothing.
+    expect(quiz.answer(requests[0].requestId, "yes")).toBe(false);
+  });
+
+  it("settles a quiz ask by cancel, and serializes parallel asks", async () => {
+    const requests: HostQuizRequest[] = [];
+    const quiz = new HostQuiz((request) => requests.push(request), 1_000);
+
+    const first = quiz.askQuestions([{ question: "First?" }]);
+    const second = quiz.askQuestions([{ question: "Second?" }]);
+    // Only one card at a time: the second ask is not raised yet.
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+
+    expect(quiz.cancel(requests[0].requestId)).toBe(true);
+    await expect(first).rejects.toThrow(/cancelled/);
+
+    // The queued ask raises once the first has settled.
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1].questions[0].question).toBe("Second?");
+    quiz.cancelAll();
+    await expect(second).rejects.toThrow(/cancelled/);
+  });
+
+  it("cancelAll also settles asks still queued behind the raised one", async () => {
+    const requests: HostQuizRequest[] = [];
+    const quiz = new HostQuiz((request) => requests.push(request), 60_000);
+
+    const first = quiz.askQuestions([{ question: "First?" }]);
+    const second = quiz.askQuestions([{ question: "Second?" }]);
+    const third = quiz.askQuestions([{ question: "Third?" }]);
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+
+    quiz.cancelAll("AskQuestion was cancelled because the turn ended.");
+    await expect(first).rejects.toThrow(/turn ended/);
+    // Queued asks reject without ever raising a card.
+    await expect(second).rejects.toThrow(/turn ended/);
+    await expect(third).rejects.toThrow(/turn ended/);
+    expect(requests).toHaveLength(1);
+
+    // And no new ask can raise one after the turn is over.
+    await expect(quiz.askQuestions([{ question: "Late?" }])).rejects.toThrow(
+      /turn ended/,
+    );
+    expect(requests).toHaveLength(1);
   });
 
   it("builds the shared CLI system prompt for each composer mode", async () => {
@@ -195,6 +304,132 @@ describe("VsCodeEngineHost", () => {
       .getHistory()
       .find((item) => item.message.role === "assistant");
     expect(assistant?.message.content).toContain("Hi there");
+  });
+
+  it("runs Todo and AskQuestion through the host's injected ports", async () => {
+    const events: AgentEvent[] = [];
+    const session = sessionWith([
+      { message: { role: "user", content: "plan it" }, contextItems: [] },
+    ]);
+    const toolRound = (id: string, name: string, args: unknown) => [
+      {
+        id: `chunk-${id}`,
+        object: "chat.completion.chunk",
+        created: 0,
+        model: model.model,
+        choices: [
+          {
+            index: 0,
+            delta: {
+              tool_calls: [
+                {
+                  index: 0,
+                  id,
+                  type: "function",
+                  function: { name, arguments: JSON.stringify(args) },
+                },
+              ],
+            },
+            finish_reason: null,
+          },
+        ],
+      },
+      {
+        id: `chunk-${id}-end`,
+        object: "chat.completion.chunk",
+        created: 0,
+        model: model.model,
+        choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+        usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
+      },
+    ];
+    const rounds: unknown[][] = [
+      toolRound("call-todo", "Todo", { action: "add", text: "hosted todo" }),
+      toolRound("call-ask", "AskQuestion", {
+        question: "Pick",
+        options: ["Alpha", "Beta"],
+      }),
+    ];
+    const llmApi = {
+      chatCompletionStream: async function* () {
+        const round = rounds.shift();
+        if (round) {
+          yield* round as never[];
+          return;
+        }
+        yield {
+          id: "chunk-final",
+          object: "chat.completion.chunk",
+          created: 0,
+          model: model.model,
+          choices: [
+            {
+              index: 0,
+              delta: { role: "assistant", content: "Done" },
+              finish_reason: null,
+            },
+          ],
+        } as never;
+        yield {
+          id: "chunk-final-end",
+          object: "chat.completion.chunk",
+          created: 0,
+          model: model.model,
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+          usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
+        } as never;
+      },
+    } as unknown as BaseLlmApi;
+
+    const turn = startVsCodeEngineTurn({
+      session,
+      model,
+      mode: "default",
+      agentMode: "agent",
+      emit: (event) => events.push(event),
+      llmApi,
+    });
+
+    // The ask surfaces as an engine event; answering it settles the tool.
+    await vi.waitFor(() =>
+      expect(events.some((event) => event.type === "question.requested")).toBe(
+        true,
+      ),
+    );
+    const requested = events.find(
+      (event) => event.type === "question.requested",
+    )!;
+    if (requested.type !== "question.requested") throw new Error("unreachable");
+    expect(requested.toolCallId).toBe("call-ask");
+    expect(requested.questions?.[0]).toMatchObject({
+      question: "Pick",
+      options: ["Alpha", "Beta"],
+    });
+    expect(turn.quiz.answer(requested.requestId, "Beta")).toBe(true);
+
+    await expect(turn.controller.done).resolves.toContain("Done");
+    expect(
+      events.some(
+        (event) =>
+          event.type === "question.answered" &&
+          event.requestId === requested.requestId,
+      ),
+    ).toBe(true);
+    // Seq is a total order across engine- and quiz-raised events.
+    const seqs = events.map((event) => event.seq);
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+    expect(new Set(seqs).size).toBe(seqs.length);
+
+    const outputs = turn.chatHistory
+      .getHistory()
+      .flatMap((item) => item.toolCallStates ?? [])
+      .map((state) => state.output?.[0]?.content ?? "");
+    expect(outputs.some((output) => output.includes("Added todo #1"))).toBe(
+      true,
+    );
+    expect(
+      outputs.some((output) => output.includes('selected option 2: "Beta"')),
+    ).toBe(true);
   });
 
   it("sends the workspace prompt with the turn's first request", async () => {

@@ -93,6 +93,43 @@ describe("ApplyPatch", () => {
     expect(read("src/old.ts")).toBe("const a = 1;\n");
   });
 
+  it("refuses a hunk whose lines match several places, naming them", async () => {
+    write("src/dup.ts", "const a = 1;\nconst b = 2;\nconst a = 1;\n");
+
+    const error = (await run(
+      [
+        "*** Begin Patch",
+        "*** Update File: src/dup.ts",
+        "@@",
+        "-const a = 1;",
+        "+const a = 5;",
+        "*** End Patch",
+      ].join("\n"),
+    ).catch((e: Error) => e)) as Error;
+
+    expect(error.message).toContain("match 2 places");
+    expect(error.message).toContain("starting at lines 1, 3");
+    expect(error.message).toContain("no file was changed");
+    expect(read("src/dup.ts")).toContain("const a = 1;");
+    expect(read("src/dup.ts")).not.toContain("const a = 5;");
+  });
+
+  it("reports per-file line counts in the summary", async () => {
+    write("src/old.ts", "const a = 1;\n");
+    const summary = await run(
+      [
+        "*** Begin Patch",
+        "*** Update File: src/old.ts",
+        "@@ const a = 1;",
+        "-const a = 1;",
+        "+const a = 5;",
+        "+const b = 6;",
+        "*** End Patch",
+      ].join("\n"),
+    );
+    expect(summary).toContain("(+2 -1 lines)");
+  });
+
   it("refuses to overwrite a file an Add names", async () => {
     write("src/there.ts", "keep me\n");
 

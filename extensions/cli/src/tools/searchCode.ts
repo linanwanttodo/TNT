@@ -13,6 +13,15 @@ import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
+import {
+  defaultSearchExcludes,
+  formatToolError,
+  inlineToolResultMaxChars,
+  sortSearchLines,
+  spillToolOutput,
+} from "./toolOutput.js";
+
+export { defaultSearchExcludes, sortSearchLines } from "./toolOutput.js";
 import { Tool } from "./types.js";
 
 const execFilePromise = util.promisify(child_process.execFile);
@@ -99,6 +108,9 @@ async function searchWithRipgrep(
   for (const denied of deniedGlobs) {
     args.push("--glob", `!${denied}`);
   }
+  for (const excluded of defaultSearchExcludes(searchPath, filePattern)) {
+    args.push("--glob", `!${excluded}`);
+  }
 
   if (filePattern) {
     args.push("--glob", filePattern);
@@ -165,6 +177,10 @@ async function searchWithGrepOrFindstr(
     );
   }
   const args = ["-R", "-n", "-H", "-I"];
+  for (const excluded of defaultSearchExcludes(searchPath, filePattern)) {
+    const dir = excluded.split("/")[1];
+    args.push(`--exclude-dir=${dir}`);
+  }
   for (const ignorePattern of ignorePatterns) {
     // use both exclude and exclude-dir because ignorePattern can be a file or directory
     args.push(`--exclude=${ignorePattern}`, `--exclude-dir=${ignorePattern}`);
@@ -213,7 +229,7 @@ export const searchCodeTool: Tool = {
   name: "Search",
   displayName: "Search",
   description: `Search the codebase using ripgrep (rg) for a specific pattern.
-Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with head_limit, and drops any match line longer than ${DEFAULT_SEARCH_MAX_RESULT_CHARS} characters - when it drops something, the result says so rather than claiming there were no matches. It searches the content of files, not their names: file names in one directory come from List, and a name lookup across the tree from Bash.`,
+Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with head_limit, sorted by path and line number, and drops any match line longer than ${DEFAULT_SEARCH_MAX_RESULT_CHARS} characters - when it drops something, the result says so rather than claiming there were no matches, and the full match list is saved to a file whose path the result names. node_modules and .git are excluded unless the path or file_pattern names them. It searches the content of files, not their names: file names in one directory come from List, and a name lookup across the tree from Bash.`,
   parameters: {
     type: "object",
     required: ["pattern"],
@@ -258,6 +274,15 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
     return isWithinWorkspace(target) ? basePolicy : "allowedWithPermission";
   },
   preprocess: async (args) => {
+    if (typeof args.pattern !== "string" || args.pattern === "") {
+      throw new Error(
+        formatToolError({
+          what: "pattern is required",
+          why: "there is nothing to search for",
+          nextStep: "pass the text or regular expression as pattern",
+        }),
+      );
+    }
     const truncatedPattern =
       args.pattern.length > 50
         ? args.pattern.substring(0, 50) + "..."
@@ -278,11 +303,25 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
     file_pattern?: string;
     head_limit?: number;
   }): Promise<string> => {
+    if (typeof args.pattern !== "string" || args.pattern === "") {
+      throw new TntError(
+        TntErrorReason.Unspecified,
+        formatToolError({
+          what: "pattern is required",
+          why: "there is nothing to search for",
+          nextStep: "pass the text or regular expression as pattern",
+        }),
+      );
+    }
     const searchPath = path.resolve(workspaceRoot(), args.path || ".");
     if (!fs.existsSync(searchPath)) {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `Path does not exist: ${searchPath}`,
+        formatToolError({
+          what: `path does not exist: ${searchPath}`,
+          why: "there is nothing at that path to search",
+          nextStep: "check the path, or omit it to search the workspace root",
+        }),
       );
     }
 
@@ -310,12 +349,13 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
         stderr = results.stderr;
       }
 
-      if (stderr) {
-        return `Warning during search: ${stderr}\n\n${stdout}`;
-      }
+      // A warning (the .gitignore fallback) rides along with the results
+      // instead of replacing them: returning raw stdout here used to bypass
+      // every limit below, handing the session an unbounded dump.
+      const warning = stderr ? `Warning during search: ${stderr}\n\n` : "";
 
       if (!stdout.trim()) {
-        return `No matches found for pattern "${args.pattern}"${
+        return `${warning}No matches found for pattern "${args.pattern}"${
           args.file_pattern ? ` in files matching "${args.file_pattern}"` : ""
         }.`;
       }
@@ -324,7 +364,9 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
       const maxResults = resolveMaxResults(args.head_limit);
       const maxResultChars = getSearchMaxResultChars();
 
-      const matchLines = stdout.split("\n").filter((line) => line.length > 0);
+      const matchLines = sortSearchLines(
+        stdout.split("\n").filter((line) => line.length > 0),
+      );
       const lines = matchLines.filter((line) => line.length <= maxResultChars);
       const droppedLongLines = matchLines.length - lines.length;
 
@@ -332,30 +374,61 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
         // Matches existed and every one of them was too long to show. Answering
         // "no matches" here tells the model its pattern was wrong, and it goes
         // and re-searches for something that was found the first time.
-        return `Matches found for pattern "${args.pattern}"${
+        const spillPath = spillToolOutput("Search", matchLines.join("\n"));
+        return `${warning}Matches found for pattern "${args.pattern}"${
           args.file_pattern ? ` in files matching "${args.file_pattern}"` : ""
-        }, but all ${droppedLongLines} line(s) are longer than the ${maxResultChars}-character limit. Narrow the pattern or search a smaller path.`;
+        }, but all ${droppedLongLines} line(s) are longer than the ${maxResultChars}-character limit. Narrow the pattern or search a smaller path.${
+          spillPath ? ` The full matches were saved to ${spillPath}.` : ""
+        }`;
       }
 
-      const truncated = lines.length > maxResults;
-      const limitedLines = lines.slice(0, maxResults);
+      // The line count alone does not bound the answer: 100 lines of 1,000
+      // characters is 100k, past the session's inline budget, where the
+      // stream layer would head-preview it. Trim whole lines to the budget
+      // (reserving room for the header and the truncation note) and spill
+      // the full match list.
+      const header = `Search results for pattern "${args.pattern}"${
+        args.file_pattern ? ` in files matching "${args.file_pattern}"` : ""
+      }:\n\n`;
+      const charBudget = Math.max(
+        500,
+        inlineToolResultMaxChars() - warning.length - header.length - 600,
+      );
+      const limitedLines: string[] = [];
+      let usedChars = 0;
+      for (const line of lines.slice(0, maxResults)) {
+        if (
+          limitedLines.length > 0 &&
+          usedChars + line.length + 1 > charBudget
+        ) {
+          break;
+        }
+        limitedLines.push(line);
+        usedChars += line.length + 1;
+      }
       const resultText = limitedLines.join("\n");
 
       const notes: string[] = [];
-      if (truncated) {
-        notes.push(`showing ${maxResults} of ${lines.length} matches`);
+      if (limitedLines.length < lines.length) {
+        notes.push(`showing ${limitedLines.length} of ${lines.length} matches`);
       }
       if (droppedLongLines > 0) {
         notes.push(
           `${droppedLongLines} match line(s) over ${maxResultChars} characters were not shown`,
         );
       }
+      if (notes.length > 0) {
+        const spillPath = spillToolOutput("Search", matchLines.join("\n"));
+        if (spillPath) {
+          notes.push(
+            `full match list saved to ${spillPath} - Read or Search that file for the rest, or narrow the pattern`,
+          );
+        }
+      }
       const truncationMessage =
         notes.length > 0 ? `\n\n[Results truncated: ${notes.join("; ")}]` : "";
 
-      return `Search results for pattern "${args.pattern}"${
-        args.file_pattern ? ` in files matching "${args.file_pattern}"` : ""
-      }:\n\n${resultText}${truncationMessage}`;
+      return `${warning}${header}${resultText}${truncationMessage}`;
     } catch (error: any) {
       if (error instanceof TntError) {
         throw error;
@@ -365,10 +438,16 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
           args.file_pattern ? ` in files matching "${args.file_pattern}"` : ""
         }.`;
       }
+      const detail =
+        (typeof error?.stderr === "string" && error.stderr.trim()) ||
+        (error instanceof Error ? error.message : String(error));
       throw new Error(
-        `Error executing search: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        formatToolError({
+          what: `search for "${args.pattern}" could not run`,
+          why: detail,
+          nextStep:
+            "if the pattern is a regular expression, check its syntax; otherwise narrow the path and retry",
+        }),
       );
     }
   },

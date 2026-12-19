@@ -22,6 +22,18 @@ export interface BackgroundJob {
   startTime: Date;
   endTime: Date | null;
   error?: string;
+  /**
+   * The session that started the job. The service is a process-wide
+   * singleton, and in the IDE several sessions share one extension host:
+   * without an owner, session B could read (CheckBackgroundJob is
+   * readonly, so no approval) or cancel session A's background command
+   * output just by knowing or guessing its id. Model-facing access goes
+   * through the *ForSession methods / scoped refresh+cancel; unscoped
+   * access is for the human's own UI and process teardown. Undefined
+   * only for jobs created without a session context, which no session
+   * may then claim.
+   */
+  sessionId?: string;
 }
 
 const MAX_CONCURRENT_JOBS = 5;
@@ -132,6 +144,7 @@ export class BackgroundJobService {
   createJob(
     command: string,
     kind: BackgroundJobKind = "shell",
+    sessionId?: string,
   ): BackgroundJob | null {
     const runningCount = this.getRunningJobCount();
     if (runningCount >= MAX_CONCURRENT_JOBS) {
@@ -151,6 +164,7 @@ export class BackgroundJobService {
       exitCode: null,
       startTime: new Date(),
       endTime: null,
+      sessionId,
     };
 
     this.jobs.set(id, job);
@@ -158,7 +172,12 @@ export class BackgroundJobService {
     return job;
   }
 
-  startJob(jobId: string, shell: string, args: string[]): ChildProcess | null {
+  startJob(
+    jobId: string,
+    shell: string,
+    args: string[],
+    cwd?: string,
+  ): ChildProcess | null {
     const job = this.jobs.get(jobId);
     if (!job) {
       logger.error(`Cannot start job ${jobId}: job not found`);
@@ -172,6 +191,11 @@ export class BackgroundJobService {
     const child = spawn(shell, args, {
       stdio: "pipe",
       detached: process.platform !== "win32",
+      // Explicit cwd: the foreground path runs in the workspace, and a
+      // background job inheriting the host process's cwd (the extension
+      // host's directory in the IDE) made relative paths resolve
+      // somewhere the user never pointed at.
+      cwd,
     });
     this.processes.set(jobId, child);
     this.notify();
@@ -203,6 +227,7 @@ export class BackgroundJobService {
     child: ChildProcess,
     existingOutput: string = "",
     kind: BackgroundJobKind = "shell",
+    sessionId?: string,
   ): BackgroundJob | null {
     const runningCount = this.getRunningJobCount();
     if (runningCount >= MAX_CONCURRENT_JOBS) {
@@ -222,6 +247,7 @@ export class BackgroundJobService {
       exitCode: null,
       startTime: new Date(),
       endTime: null,
+      sessionId,
     };
 
     this.jobs.set(id, job);
@@ -275,6 +301,7 @@ export class BackgroundJobService {
       exitCode: null,
       startTime: new Date(),
       endTime: null,
+      sessionId,
     };
 
     this.jobs.set(id, created);
@@ -283,9 +310,20 @@ export class BackgroundJobService {
     return created;
   }
 
-  /** Refresh one polled job before a caller reads its output and status. */
-  async refreshJob(jobId: string): Promise<BackgroundJob | undefined> {
+  /**
+   * Refresh one polled job before a caller reads its output and status.
+   * With `sessionId`, a job owned by another session is reported as
+   * absent (and not polled — polling an editor terminal has side
+   * effects), so a foreign id is indistinguishable from a typo.
+   */
+  async refreshJob(
+    jobId: string,
+    sessionId?: string,
+  ): Promise<BackgroundJob | undefined> {
     const job = this.jobs.get(jobId);
+    if (sessionId !== undefined && job?.sessionId !== sessionId) {
+      return undefined;
+    }
     const entry = this.polled.get(jobId);
     if (!job || !entry) return job;
     if (job.status !== "running" && job.status !== "pending") return job;
@@ -374,11 +412,19 @@ export class BackgroundJobService {
     }
   }
 
-  cancelJob(jobId: string): boolean {
+  /**
+   * Cancel a job. With `sessionId`, only the owning session may cancel;
+   * a foreign job is left running and reported as not found. Unscoped
+   * is for the human's jobs UI and teardown paths.
+   */
+  cancelJob(jobId: string, sessionId?: string): boolean {
     const job = this.jobs.get(jobId);
     const jobProcess = this.processes.get(jobId);
 
     if (!job) return false;
+    if (sessionId !== undefined && job.sessionId !== sessionId) {
+      return false;
+    }
 
     if (jobProcess) {
       terminateJob(jobProcess, true);
@@ -392,8 +438,25 @@ export class BackgroundJobService {
     return true;
   }
 
+  /** Unscoped: human UI / internal bookkeeping, never model-facing. */
   getJob(jobId: string): BackgroundJob | undefined {
     return this.jobs.get(jobId);
+  }
+
+  /** The job only if `sessionId` owns it; foreign ids look absent. */
+  getJobForSession(
+    jobId: string,
+    sessionId: string,
+  ): BackgroundJob | undefined {
+    const job = this.jobs.get(jobId);
+    return job?.sessionId === sessionId ? job : undefined;
+  }
+
+  /** Only the jobs `sessionId` started, for model-facing listing. */
+  getJobsForSession(sessionId: string): BackgroundJob[] {
+    return Array.from(this.jobs.values()).filter(
+      (job) => job.sessionId === sessionId,
+    );
   }
 
   getRunningJobs(): BackgroundJob[] {

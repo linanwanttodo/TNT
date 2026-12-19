@@ -1,9 +1,19 @@
 import { textRun } from "../../test-utils/toolText.js";
 
+import fs from "fs";
+import os from "os";
+import path from "path";
+
+import { afterEach, beforeEach } from "vitest";
+
+import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import {
   isRunningInWsl,
+  presentBashOutput,
+  resolveBashTimeoutMs,
   runTerminalCommandTool,
 } from "./runTerminalCommand.js";
+import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 const runText = textRun(runTerminalCommandTool);
 
@@ -296,4 +306,92 @@ describe("runTerminalCommandTool", () => {
       });
     }
   });
+});
+
+describe("Bash timeout, spill and background start", () => {
+  let globalDir: string;
+  const previousGlobalDir = process.env.TNT_GLOBAL_DIR;
+
+  beforeEach(() => {
+    globalDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-bash-spill-"));
+    process.env.TNT_GLOBAL_DIR = globalDir;
+  });
+
+  afterEach(() => {
+    if (previousGlobalDir === undefined) {
+      delete process.env.TNT_GLOBAL_DIR;
+    } else {
+      process.env.TNT_GLOBAL_DIR = previousGlobalDir;
+    }
+    fs.rmSync(globalDir, { recursive: true, force: true });
+  });
+
+  it("clamps the timeout to 1..600 seconds, defaulting to 180", () => {
+    expect(resolveBashTimeoutMs(undefined)).toBe(180_000);
+    expect(resolveBashTimeoutMs(0)).toBe(1_000);
+    expect(resolveBashTimeoutMs(-5)).toBe(1_000);
+    expect(resolveBashTimeoutMs(10_000)).toBe(600_000);
+    expect(resolveBashTimeoutMs(Number.NaN)).toBe(180_000);
+  });
+
+  it("keeps the tail inline and spills the full output to a named file", () => {
+    const full = `${"head line\n".repeat(4000)}the actual failure\n`;
+    const presented = presentBashOutput(full, {
+      maxChars: 30_000,
+      maxLines: 1000,
+      parallelCount: 1,
+    });
+
+    expect(presented.length).toBeLessThanOrEqual(25_000);
+    expect(presented).toContain("the actual failure");
+    expect(presented).toContain("[Output truncated:");
+    const spillPath = presented.match(/saved to (\S+) -/)?.[1];
+    expect(spillPath).toBeDefined();
+    expect(spillPath).toContain(path.join(globalDir, "tool-output"));
+    expect(fs.readFileSync(spillPath!, "utf-8")).toBe(full);
+  });
+
+  it("leaves output inside the budget untouched", () => {
+    expect(
+      presentBashOutput("short\n", {
+        maxChars: 30_000,
+        maxLines: 1000,
+        parallelCount: 1,
+      }),
+    ).toBe("short\n");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "starts a background job when the model asks for one",
+    async () => {
+      const result = await runText({
+        command: "echo from-background",
+        run_in_background: true,
+      } as any);
+      expect(result).toContain("Command started in background. Job ID:");
+      expect(result).toContain("CheckBackgroundJob");
+    },
+  );
+  it.skipIf(process.platform === "win32")(
+    "runs background jobs in the workspace directory and CheckBackgroundJob can read them",
+    async () => {
+      const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-bg-cwd-"));
+      try {
+        const result = await runInWorkspaceScope(workspace, () =>
+          runText({ command: "pwd", run_in_background: true } as any),
+        );
+        const jobId = result.match(/Job ID: (\S+)/)?.[1];
+        expect(jobId).toBeDefined();
+        const checked = await (checkBackgroundJobTool.run as any)({
+          job_id: jobId,
+          block_until_ms: 10_000,
+        });
+        const parsed = JSON.parse(checked);
+        expect(parsed.status).toBe("completed");
+        expect(parsed.output.trim()).toBe(fs.realpathSync(workspace));
+      } finally {
+        fs.rmSync(workspace, { recursive: true, force: true });
+      }
+    },
+  );
 });

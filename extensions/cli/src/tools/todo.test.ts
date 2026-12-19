@@ -11,6 +11,8 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
+import { runWithEngineServices } from "../engine/context.js";
+
 import { buildTodoCarryContextItem, readTodoState, todoTool } from "./todo.js";
 
 function assistantItem(results: { name: string; content: string }[]) {
@@ -166,6 +168,49 @@ describe("todo tool", () => {
       todos: [{ id: 1, text: "carried work", done: false }],
       nextId: 2,
     });
+  });
+
+  test("replays from the host's injected history, not the CLI singleton", async () => {
+    const singleton = {
+      action: "add",
+      todos: [{ id: 1, text: "cli singleton", done: false }],
+      nextId: 2,
+    };
+    getHistory.mockReturnValue([
+      assistantItem([
+        { name: "Todo", content: `x\n\ntnt-todo:${JSON.stringify(singleton)}` },
+      ]),
+    ]);
+    const hosted = {
+      action: "add",
+      todos: [{ id: 1, text: "hosted session", done: false }],
+      nextId: 2,
+    };
+    const hostHistory = [
+      assistantItem([
+        { name: "Todo", content: `x\n\ntnt-todo:${JSON.stringify(hosted)}` },
+      ]),
+    ];
+
+    // An explicit todoHistory port wins over both other histories.
+    const viaPort = {
+      chatHistory: { getHistory: () => [] },
+      todoHistory: { getHistory: () => hostHistory },
+    } as never;
+    expect(runWithEngineServices(viaPort, () => readTodoState().todos)).toEqual(
+      [{ id: 1, text: "hosted session", done: false }],
+    );
+
+    // Without one, the host's chatHistory port is the replay source, and
+    // the tool itself reads it too.
+    const viaChatHistory = {
+      chatHistory: { getHistory: () => hostHistory },
+    } as never;
+    const listed = await runWithEngineServices(viaChatHistory, () =>
+      todoTool.run({ action: "list" }),
+    );
+    expect(listed).toContain("hosted session");
+    expect(listed).not.toContain("cli singleton");
   });
 
   test("lets a todo call after the carry override it", () => {

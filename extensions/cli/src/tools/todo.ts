@@ -1,6 +1,6 @@
 import type { ChatHistoryItem, ContextItemWithId } from "core/index.js";
 
-import { services } from "../services/index.js";
+import { engineServices } from "../engine/context.js";
 
 import type { Tool } from "./types.js";
 
@@ -21,6 +21,17 @@ const DETAILS_PREFIX = "tnt-todo:";
 const TODO_TOOL_NAME = "Todo";
 
 /**
+ * The history a replay reads when the caller passes none: the host's
+ * `todoHistory` port when it supplied one, else its `chatHistory` port.
+ * Outside a hosted turn `engineServices()` is the CLI registry, so this is
+ * the same singleton history the tool always read.
+ */
+function defaultTodoHistory(): ChatHistoryItem[] {
+  const engine = engineServices();
+  return engine.todoHistory?.getHistory() ?? engine.chatHistory.getHistory();
+}
+
+/**
  * Todo state lives in the tool result of each todo call rather than in a
  * side file. Replaying the branch and applying the latest payload therefore
  * reconstructs exactly the list that was current at that point in history,
@@ -29,7 +40,7 @@ const TODO_TOOL_NAME = "Todo";
  * still finds it after the tool calls it came from were summarized away.
  */
 export function readTodoState(
-  history: ChatHistoryItem[] = services.chatHistory?.getHistory?.() ?? [],
+  history: ChatHistoryItem[] = defaultTodoHistory(),
 ): { todos: Todo[]; nextId: number } {
   let todos: Todo[] = [];
   let nextId = 1;
