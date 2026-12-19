@@ -1,13 +1,18 @@
 import type { ToCoreFromWebviewProtocol } from "core/protocol/coreWebview";
+// Relative (not "core/...") so this module's unit tests run without the
+// extension's node_modules core alias installed.
+import { assertSettingsWriteAllowed } from "../../../../core/settings/writePolicy";
 
 /**
  * Host-side handlers for the unified-settings webview channel
  * (`settings/get`, `settings/update`, `settings/reportLocalStorage`).
  *
- * This module is deliberately free of `vscode` and `core/settings` imports:
- * the service and migration functions arrive through injected ports so the
- * handler logic is unit-testable with mocks. The wiring that constructs the
- * real `SettingsService` lives in `registerSettings.ts`.
+ * This module is deliberately free of `vscode` imports: the service and
+ * migration functions arrive through injected ports so the handler logic
+ * is unit-testable with mocks. The only core import is the leaf write
+ * policy (pure functions, no Node) so the GUI allowlist enforced here is
+ * byte-identical to the one the service enforces. The wiring that
+ * constructs the real `SettingsService` lives in `registerSettings.ts`.
  */
 
 export type SettingsWriteLayer = "user" | "project" | "local";
@@ -32,7 +37,7 @@ export interface SettingsServiceLike {
   writeValue(
     key: string,
     value: unknown,
-    opts?: { layer?: SettingsWriteLayer },
+    opts?: { layer?: SettingsWriteLayer; channel?: "gui" | "internal" },
   ): void | Promise<void>;
   watch(
     cb: (
@@ -91,24 +96,15 @@ export interface SettingsHandlers {
   ): Promise<ToCoreFromWebviewProtocol["settings/setSecret"][1]>;
 }
 
-/** Never ship plaintext apiKeys to the webview; refs pass through. */
+/**
+ * Back-compat alias: plaintext apiKeys become `{ $plaintext: true }`
+ * markers (never the value), env/secret-shaped strings are masked.
+ * Prefer redactSettingsForWebview in new code.
+ */
 export function maskPlaintextKeys(
   settings: Record<string, unknown>,
 ): Record<string, unknown> {
-  const clone = JSON.parse(JSON.stringify(settings)) as Record<string, unknown>;
-  const mask = (entry: unknown) => {
-    if (entry && typeof entry === "object") {
-      const record = entry as Record<string, unknown>;
-      if (typeof record.apiKey === "string" && record.apiKey) {
-        record.apiKey = { $plaintext: true };
-      }
-    }
-  };
-  if (Array.isArray(clone.models)) clone.models.forEach(mask);
-  if (clone.providers && typeof clone.providers === "object") {
-    Object.values(clone.providers as Record<string, unknown>).forEach(mask);
-  }
-  return clone;
+  return redactSettingsForWebview(settings);
 }
 
 function formatLoadErrors(
@@ -126,6 +122,54 @@ function formatLoadErrors(
       ? `${where}: ${error.message ?? ""}`.trim()
       : (error.message ?? "unknown settings error");
   });
+}
+
+export const REDACTED_SECRET = "********";
+
+const SECRET_KEY_PATTERN =
+  /^(apiKey|api_key|secret|token|password|passwd|authorization)$/i;
+
+/**
+ * Deep-clone settings for the webview with plaintext secrets masked
+ * (audit #15: settings/get used to ship every plaintext apiKey and env
+ * value into the webview). $env/$secret references pass through — they
+ * name a secret, they are not one. `env` values are masked wholesale;
+ * the GUI only needs the key names. The masked placeholder must never be
+ * written back: the GUI write allowlist rejects models/providers/env.
+ */
+export function redactSettingsForWebview(
+  settings: Record<string, unknown>,
+): Record<string, unknown> {
+  const visit = (node: unknown, key: string): unknown => {
+    if (typeof node === "string") {
+      if (node.length > 0 && /^apiKey$/i.test(key)) {
+        // Typed marker, not a fake key: the GUI shows "plaintext, move to
+        // secret" and must never write this back (GUI allowlist also
+        // rejects models/providers writes).
+        return { $plaintext: true };
+      }
+      if (SECRET_KEY_PATTERN.test(key) && node.length > 0) {
+        return REDACTED_SECRET;
+      }
+      return node;
+    }
+    if (Array.isArray(node)) return node.map((entry) => visit(entry, key));
+    if (node && typeof node === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [childKey, childValue] of Object.entries(
+        node as Record<string, unknown>,
+      )) {
+        if (key === "env" && typeof childValue === "string") {
+          out[childKey] = childValue.length > 0 ? REDACTED_SECRET : childValue;
+        } else {
+          out[childKey] = visit(childValue, childKey);
+        }
+      }
+      return out;
+    }
+    return node;
+  };
+  return visit(settings, "") as Record<string, unknown>;
 }
 
 export function createSettingsHandlers(
@@ -152,7 +196,7 @@ export function createSettingsHandlers(
       const loaded = await service.load();
       const formatted = formatLoadErrors(loaded.errors);
       return {
-        settings: maskPlaintextKeys(loaded.settings),
+        settings: redactSettingsForWebview(loaded.settings),
         sources: loaded.sources as never,
         layers: loaded.layerInfos as never,
         ...(formatted ? { errors: formatted } : {}),
@@ -161,22 +205,31 @@ export function createSettingsHandlers(
 
     async updateSettings(data) {
       await awaitReady();
-      await service.writeValue(
-        data.key,
-        data.value,
-        data.layer ? { layer: data.layer } : undefined,
-      );
+      const layer = data.layer ?? "user";
+      // GUI-channel allowlist (audit #15): rejects __proto__ paths,
+      // permissions.allow/hooks/env/models/... and plaintext keys in
+      // project/local layers before anything is written. The service
+      // re-checks with channel:"gui" as defense in depth. Model/secret
+      // writes go through the dedicated validated handlers below.
+      assertSettingsWriteAllowed({
+        key: data.key,
+        value: data.value,
+        layer,
+        channel: "gui",
+      });
+      await service.writeValue(data.key, data.value, {
+        layer,
+        channel: "gui",
+      });
       const loaded = await service.load();
-      broadcast?.(
-        maskPlaintextKeys(loaded.settings),
-        [data.key],
-        loaded.sources,
-        loaded.layerInfos,
-      );
+      const redacted = redactSettingsForWebview(loaded.settings);
+      broadcast?.(redacted, [data.key], loaded.sources, loaded.layerInfos);
+      const formatted = formatLoadErrors(loaded.errors);
       return {
-        settings: maskPlaintextKeys(loaded.settings),
+        settings: redacted,
         sources: loaded.sources as never,
         layers: loaded.layerInfos as never,
+        ...(formatted ? { errors: formatted } : {}),
       };
     },
 
@@ -191,7 +244,7 @@ export function createSettingsHandlers(
       const loaded = await service.load();
       if (result.applied.length > 0) {
         broadcast?.(
-          maskPlaintextKeys(loaded.settings),
+          redactSettingsForWebview(loaded.settings),
           result.applied,
           loaded.sources,
           loaded.layerInfos,

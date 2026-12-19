@@ -13,7 +13,7 @@ import { SecretStorage } from "../stubs/SecretStorage";
 import {
   createSecretStoreAdapter,
   createSettingsHandlers,
-  maskPlaintextKeys,
+  redactSettingsForWebview,
   type SettingsServiceLike,
 } from "./settingsHandlers";
 
@@ -67,6 +67,23 @@ export function registerSettingsHost(
   // forget for activation; handlers await `ready` so they never race it.
   const ready: Promise<unknown> = Promise.resolve()
     .then(() => migrateUnifiedSettings({ globalDir, cwd }))
+    .then((report) => {
+      // The report is also persisted next to the migration marker in
+      // core; log it here so dropped/warning items are never invisible.
+      if (
+        report.status === "failed" ||
+        report.dropped.length > 0 ||
+        report.warnings.length > 0
+      ) {
+        log(
+          `unified settings migration ${report.status}: ` +
+            `migrated=[${report.migratedKeys.join(", ")}] ` +
+            `dropped=[${report.dropped.join("; ")}] ` +
+            `warnings=[${report.warnings.join("; ")}]`,
+        );
+      }
+      return report;
+    })
     .catch((error) => {
       log("unified settings migration failed", error);
     });
@@ -78,7 +95,7 @@ export function registerSettingsHost(
     layers?: unknown[],
   ) => {
     opts.send("settings/changed", {
-      settings: maskPlaintextKeys(settings),
+      settings: redactSettingsForWebview(settings),
       changedKeys,
       sources,
       layers,
@@ -127,7 +144,10 @@ export function registerSettingsHost(
   opts.onWebview("settings/setSecret", (msg) => handlers.setSecret(msg.data));
 
   const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
+    // Watch broadcasts carry the full merged settings: broadcast()
+    // redacts secrets exactly like settings/get (audit #15/#20).
     broadcast(settings, changedKeys, sources);
+
   });
 
   const disposable = new vscode.Disposable(() => unsubscribe());

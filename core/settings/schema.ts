@@ -111,7 +111,6 @@ const secretRefSchema = z.union([
   z.object({ $secret: z.string().min(1) }).passthrough(),
 ]);
 const apiKeySchema = z.union([z.string(), secretRefSchema]);
-const stringArray = z.array(z.string());
 const recordSchema = z.record(z.string(), z.unknown());
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -182,6 +181,71 @@ export function validateSettingsLayer(
     if (!check(key, schema, settings[key])) delete settings[key];
   };
 
+  /**
+   * String-array fields degrade per entry, never as a whole (audit #15):
+   * a bare string coerces to a one-element array and non-string entries
+   * are dropped individually, each with a visible error. This matters
+   * most for permissions.deny — deleting the whole list on a type error
+   * is fail-open. Only a value with no parseable entries at all (e.g. a
+   * number) removes the field, and that error is reported too.
+   */
+  const sanitizeStringArray = (
+    key: string,
+    value: unknown,
+  ): string[] | undefined => {
+    if (typeof value === "string") {
+      errors.push({
+        key,
+        message: "must be an array of strings; coerced the single string",
+      });
+      return [value];
+    }
+    if (!Array.isArray(value)) {
+      errors.push({ key, message: "must be an array of strings" });
+      return undefined;
+    }
+    const cleaned: string[] = [];
+    value.forEach((entry, index) => {
+      if (typeof entry === "string") cleaned.push(entry);
+      else {
+        errors.push({
+          key: `${key}[${index}]`,
+          message: "must be a string; entry dropped, other entries kept",
+        });
+      }
+    });
+    return cleaned;
+  };
+
+  /** Like checkObject, but string-array subfields sanitize per entry. */
+  const checkObjectWithStringArrays = (
+    key: string,
+    fields: Record<string, z.ZodTypeAny>,
+    stringArrayFields: string[],
+  ): void => {
+    const value = settings[key];
+    if (value === undefined) return;
+    if (!isRecord(value)) {
+      errors.push({ key, message: "must be an object" });
+      delete settings[key];
+      return;
+    }
+    const cleaned = { ...value };
+    for (const field of stringArrayFields) {
+      if (cleaned[field] === undefined) continue;
+      const sanitized = sanitizeStringArray(`${key}.${field}`, cleaned[field]);
+      if (sanitized === undefined) delete cleaned[field];
+      else cleaned[field] = sanitized;
+    }
+    for (const [field, schema] of Object.entries(fields)) {
+      if (cleaned[field] === undefined) continue;
+      if (!check(`${key}.${field}`, schema, cleaned[field])) {
+        delete cleaned[field];
+      }
+    }
+    settings[key] = cleaned;
+  };
+
   // --- models -------------------------------------------------------------
   if (settings.models !== undefined) {
     if (!Array.isArray(settings.models)) {
@@ -204,7 +268,6 @@ export function validateSettingsLayer(
           model: z.string(),
           apiBase: z.string(),
           apiKey: apiKeySchema,
-          roles: stringArray,
           capabilities: recordSchema,
           completionOptions: recordSchema,
           requestOptions: recordSchema,
@@ -215,6 +278,11 @@ export function validateSettingsLayer(
           if (!check(`${label}.${field}`, schema, model[field])) {
             delete model[field];
           }
+        }
+        if (model.roles !== undefined) {
+          const roles = sanitizeStringArray(`${label}.roles`, model.roles);
+          if (roles === undefined) delete model.roles;
+          else model.roles = roles;
         }
         if (scope !== "user" && typeof model.apiKey === "string") {
           errors.push({
@@ -281,7 +349,11 @@ export function validateSettingsLayer(
   checkScalar("defaultMode", z.string());
   checkScalar("disableAllHooks", z.boolean());
   checkScalar("userBrief", z.boolean());
-  checkScalar("notify", stringArray);
+  if (settings.notify !== undefined) {
+    const notify = sanitizeStringArray("notify", settings.notify);
+    if (notify === undefined) delete settings.notify;
+    else settings.notify = notify;
+  }
 
   // --- record-of-string / record-of-boolean fields ------------------------
   const checkStringRecord = (key: string): void => {
@@ -356,18 +428,17 @@ export function validateSettingsLayer(
   }
 
   // --- nested object fields, per-subfield degradation ---------------------
-  checkObject("permissions", {
-    defaultMode: z.string(),
-    allow: stringArray,
-    ask: stringArray,
-    deny: stringArray,
-    additionalDirectories: stringArray,
-  });
+  checkObjectWithStringArrays("permissions", { defaultMode: z.string() }, [
+    "allow",
+    "ask",
+    "deny",
+    "additionalDirectories",
+  ]);
   checkObject("team", { autoConvoke: z.boolean() });
   checkObject("memory", { enabled: z.boolean() });
-  checkObject("tools", { disabled: stringArray, alwaysAllow: stringArray });
-  checkObject("commands", { disabled: stringArray });
-  checkObject("skills", { disabled: stringArray });
+  checkObjectWithStringArrays("tools", {}, ["disabled", "alwaysAllow"]);
+  checkObjectWithStringArrays("commands", {}, ["disabled"]);
+  checkObjectWithStringArrays("skills", {}, ["disabled"]);
   checkObject("ui", {
     theme: z.string(),
     fontSize: z.number(),
