@@ -10,6 +10,12 @@
  * carry apiKeys and apiBase URLs) can never be written from the GUI; those
  * change through host-owned flows (permission "Always", plugin manager,
  * settings UI forms with their own validation) or by hand-editing the file.
+ * The one preference-shaped key with permission-widening power,
+ * `permissions.defaultMode`, may be written from the GUI only to a
+ * non-bypass mode: `bypassPermissions` (every tool runs without asking)
+ * must never be reachable from rendered content, so setting it requires
+ * hand-editing the settings file or an internal (host/CLI) flow — the
+ * same explicit-opt-in bar the CLI puts on `--dangerously-skip-permissions`.
  * Internal (host/CLI) writes keep full access except for the rules that
  * apply to every channel:
  *  - prototype-pollution path segments / nested keys are always rejected;
@@ -104,7 +110,9 @@ export function assertSafeSettingsValue(
  * GUI-channel allowlist. Returns true only for preference-shaped keys.
  * `permissions.defaultMode` (and its top-level alias) is allowed in the
  * user/local layers only — a committable project file must not silently
- * widen the mode for everyone who clones the repo.
+ * widen the mode for everyone who clones the repo. The value is further
+ * restricted in `assertSettingsWriteAllowed`: the GUI channel can never
+ * set it to `bypassPermissions`.
  */
 export function isGuiWritableSettingsKey(
   key: string,
@@ -204,6 +212,18 @@ export function assertSettingsWriteAllowed(opts: {
     if (value !== undefined) {
       if (GUI_STRING_KEYS.has(key) && typeof value !== "string") {
         throw new Error(`settings key ${key} must be a string`);
+      }
+      if (
+        (key === "defaultMode" || key === "permissions.defaultMode") &&
+        typeof value === "string" &&
+        // Normalize so case/whitespace variants cannot slip past if a
+        // downstream reader ever compares loosely.
+        value.trim().toLowerCase() === "bypasspermissions"
+      ) {
+        throw new Error(
+          `settings key ${key} cannot be set to bypassPermissions from the GUI channel; ` +
+            "edit the settings file by hand or use a host/CLI flow to opt in explicitly",
+        );
       }
       if (key === "userBrief" && typeof value !== "boolean") {
         throw new Error("settings key userBrief must be a boolean");
