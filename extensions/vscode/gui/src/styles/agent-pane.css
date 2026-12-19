@@ -38,7 +38,7 @@
   align-items: center;
   gap: 6px;
   height: 34px;
-  padding: 0 8px;
+  padding: 0 6px 0 8px;
   flex: none;
   color: var(--tnt-text-secondary);
 }
@@ -55,12 +55,13 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 22px;
-  max-width: 160px;
-  padding: 0 6px;
-  border-radius: var(--tnt-radius-base);
+  height: 25px;
+  max-width: 180px;
+  padding: 0 8px;
+  border-radius: 7px;
   color: var(--tnt-text-tertiary);
-  font-size: var(--tnt-font-size-sm);
+  font-size: var(--tnt-font-size-base);
+  line-height: 20px;
   cursor: pointer;
   transition:
     background-color 0.12s ease,
@@ -74,7 +75,7 @@
 
 .agent-tab-active,
 .agent-tab-active:hover {
-  background: var(--tnt-bg-active);
+  background: color-mix(in srgb, var(--tnt-base) 9%, transparent);
   color: var(--tnt-text-primary);
 }
 
@@ -88,8 +89,9 @@
   display: none;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  margin-right: -3px;
   padding: 0;
   border: 0;
   border-radius: var(--tnt-radius-full);
@@ -105,6 +107,15 @@
 .agent-tab-close:hover {
   color: var(--tnt-text-primary);
   background: var(--tnt-bg-secondary);
+}
+
+.agent-tab-error {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-errorForeground, #f14c4c);
+  font-size: var(--tnt-font-size-sm, 11px);
 }
 
 .agent-navbar-actions {
@@ -170,13 +181,13 @@
 }
 
 .agent-shell[data-empty="true"] .agent-composer .tiptap {
-  min-height: 88px;
+  min-height: 108px;
 }
 
 /* Cline's TaskHeader: a quiet card holding the task text + context bar. */
 .agent-task-header {
   flex: none;
-  padding: 2px 15px 6px;
+  padding: 2px 12px 8px;
 }
 
 .agent-task-card {
@@ -282,11 +293,11 @@
 
 .agent-context-overlay {
   position: absolute;
-  left: auto;
+  left: 0;
   right: 0;
   bottom: calc(100% + 8px);
   z-index: 60;
-  width: min(280px, calc(100% - 8px));
+  width: 100%;
 }
 
 .agent-context-overlay .agent-context-panel {
@@ -297,10 +308,10 @@
 .agent-context-panel {
   width: 100%;
   margin-bottom: 6px;
-  padding: 6px 9px;
+  padding: 10px 12px 9px;
   border: 1px solid var(--tnt-stroke-secondary);
   border-radius: 10px;
-  background: var(--tnt-bg-elevated);
+  background: color-mix(in srgb, var(--tnt-base) 4%, var(--tnt-pane));
 }
 
 .agent-context-panel[data-collapsed="true"] {
@@ -315,8 +326,9 @@
 }
 
 .agent-context-panel-title {
-  color: var(--tnt-text-secondary);
-  font-size: var(--tnt-font-size-sm);
+  color: var(--tnt-text-primary);
+  font-size: var(--tnt-font-size-base);
+  line-height: 20px;
 }
 
 .agent-context-panel-toggle {
@@ -342,14 +354,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 2px;
-  font-size: 11px;
-  line-height: 16px;
+  margin-top: 6px;
+  font-size: var(--tnt-font-size-sm);
+  line-height: 17px;
   color: var(--tnt-text-tertiary);
 }
 
 .agent-context-panel-percent {
-  color: var(--tnt-text-secondary);
+  color: var(--tnt-text-primary);
 }
 
 .agent-context-panel-tokens {
@@ -361,7 +373,7 @@
   display: flex;
   gap: 1px;
   height: 6px;
-  margin-top: 6px;
+  margin-top: 8px;
   border-radius: var(--tnt-radius-full);
   background: var(--tnt-bg-tertiary);
   overflow: hidden;
@@ -376,17 +388,17 @@
 .agent-context-legend {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 6px;
+  gap: 3px;
+  margin-top: 10px;
 }
 
 .agent-context-legend-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--tnt-text-tertiary);
+  gap: 8px;
+  font-size: var(--tnt-font-size-sm);
+  line-height: 18px;
+  color: var(--tnt-text-secondary);
 }
 
 .agent-context-legend-dot {
@@ -483,7 +495,7 @@
      the composer share the same centre line. */
   overflow-y: overlay;
   overscroll-behavior: contain;
-  padding: 12px 15px 6px;
+  padding: 10px 12px 6px;
 }
 
 /* Cursor keeps the conversation in a centred, readable column; without this a
@@ -572,10 +584,10 @@
   position: relative;
   width: 100%;
   max-width: none;
-  margin: 16px 0 4px;
-  padding: 8px 12px;
-  background: transparent;
-  border: 1px solid var(--tnt-stroke-primary);
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  background: var(--tnt-user-msg-bg);
+  border: 1px solid var(--tnt-stroke-secondary);
   border-radius: 10px;
   color: var(--tnt-text-primary);
 }
@@ -600,7 +612,7 @@
   padding: 0;
   color: var(--tnt-text-primary);
   font-size: var(--tnt-font-size-base);
-  line-height: 1.65;
+  line-height: 1.58;
 }
 
 /* Browser paragraph margins are reading rhythm between paragraphs, not
@@ -794,13 +806,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0;
+  padding: 1px 0;
   border: 0;
   background: transparent;
   color: var(--tnt-text-description);
   font-family: inherit;
   font-size: var(--tnt-font-size-base);
-  line-height: 1.65;
+  line-height: 20px;
   cursor: pointer;
 }
 
@@ -825,7 +837,7 @@
   color: var(--tnt-text-description);
   font-family: inherit;
   font-size: var(--tnt-font-size-base);
-  line-height: 1.65;
+  line-height: 1.58;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -854,8 +866,8 @@
 .agent-file-card {
   margin: 4px 0;
   overflow: hidden;
-  border: 1px solid var(--tnt-stroke-tertiary);
-  border-radius: var(--tnt-radius-lg);
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 10px;
   background: var(--tnt-bg-quinary);
 }
 
@@ -1223,20 +1235,24 @@
 /* Cursor-style composer: rounded box, and the mode / model row sits flush with
    the bottom edge instead of floating above a block of padding. */
 .agent-composer {
-  border: 1px solid var(--vscode-input-border, var(--tnt-composer-border));
-  border-radius: 10px;
-  background: var(--vscode-input-background, var(--tnt-composer-bg));
+  border: 1px solid var(--tnt-composer-border);
+  border-radius: var(--tnt-composer-radius);
+  background: var(--tnt-composer-bg);
   width: 100%;
   min-height: 0;
-  padding: 6px 8px 0;
+  padding: 8px 8px 2px;
   display: flex;
   flex-direction: column;
   box-shadow: none;
   transition: border-color 0.15s ease;
 }
 
+.agent-composer:hover {
+  border-color: var(--tnt-composer-border-hover);
+}
+
 .agent-composer:focus-within {
-  border-color: var(--vscode-input-border, var(--tnt-composer-border));
+  border-color: var(--tnt-composer-stroke-focus);
 }
 
 .agent-composer .ProseMirror:focus,
@@ -1247,7 +1263,7 @@
 /* The editor itself: Cline-like compact text with a comfortable line height. */
 .agent-composer .tiptap {
   color: var(--tnt-text-primary);
-  font-size: var(--tnt-font-size-base);
+  font-size: 14px;
   line-height: 20px;
   min-height: 36px;
   word-break: break-word;
@@ -1312,7 +1328,7 @@
 }
 
 .agent-composer-editor {
-  padding: 2px 6px 0;
+  padding: 2px 4px 0;
   flex: 0 0 auto;
   min-height: 0;
 }
@@ -1320,12 +1336,12 @@
 /* Bottom row inside the composer: mode + model on the left, actions on the
    right; 2px from the bottom edge of the box. */
 .agent-composer-footer {
-  height: 30px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 0 0 2px;
+  padding: 0 0 4px;
 }
 
 .agent-footer-left,
@@ -1355,18 +1371,19 @@
 .agent-pill {
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 22px;
+  gap: 5px;
+  height: 24px;
   min-width: 0;
   max-width: 100%;
   flex-shrink: 1;
   overflow: hidden;
-  padding: 0 6px;
-  border: 1px solid var(--tnt-stroke-secondary);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--tnt-text-secondary);
-  font-size: 12px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--tnt-radius-full);
+  background: var(--tnt-bg-tertiary);
+  color: var(--tnt-text-primary);
+  font-size: var(--tnt-font-size-base);
+  line-height: 20px;
   cursor: pointer;
   transition:
     background-color 0.12s ease,
@@ -1380,14 +1397,24 @@
   box-shadow: none;
 }
 
-.agent-pill:hover {
-  background: var(--tnt-bg-quaternary);
+.agent-pill:hover,
+.agent-pill[data-headlessui-state="open"] {
+  background: var(--tnt-bg-secondary);
   color: var(--tnt-text-primary);
 }
 
+/* Model selector is plain text next to the filled mode pill, as in the reference design:
+   model name in primary, effort suffix muted. */
 .agent-model-pill {
   border: 0;
-  color: var(--tnt-text-secondary);
+  background: transparent;
+  padding: 0 4px;
+  color: var(--tnt-text-primary);
+}
+
+.agent-model-pill:hover,
+.agent-model-pill[data-headlessui-state="open"] {
+  background: var(--tnt-bg-quaternary);
 }
 
 .agent-model-pill:focus,
@@ -1413,8 +1440,8 @@
 .agent-send {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1438,28 +1465,30 @@
 
 .agent-popover {
   z-index: 40;
-  background: var(--tnt-bg-elevated);
+  background: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
   border: 1px solid var(--tnt-stroke-secondary);
-  border-radius: var(--tnt-radius-xl);
-  box-shadow: 0 12px 35px #00000090;
-  padding: 6px;
+  border-radius: 10px;
+  box-shadow: var(--tnt-shadow-popup);
+  padding: 5px;
   min-width: 190px;
   color: var(--tnt-text-primary);
 }
 
 .agent-menu-item {
   width: 100%;
+  min-height: 29px;
   border: 0;
   background: transparent;
   color: var(--tnt-text-primary);
-  padding: 7px 8px;
-  border-radius: var(--tnt-radius-base);
+  padding: 4px 8px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   text-align: left;
   cursor: pointer;
-  font-size: var(--tnt-font-size-sm);
+  font-size: var(--tnt-font-size-base);
+  line-height: 20px;
   gap: 8px;
 }
 
@@ -1528,19 +1557,30 @@
 }
 
 .agent-mode-popover {
-  min-width: 0;
+  min-width: 168px;
   width: max-content;
   max-width: calc(100vw - 24px);
-  padding: 4px;
+  padding: 5px;
   border-radius: 10px;
-  box-shadow: none;
 }
 
 .agent-mode-option {
-  padding: 5px 9px 5px 7px;
-  font-size: 12px;
-  gap: 18px;
+  justify-content: flex-start;
+  padding: 4px 8px;
+  font-size: var(--tnt-font-size-base);
+  gap: 8px;
   outline: none;
+}
+
+.agent-mode-option-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--tnt-text-tertiary);
+}
+
+.agent-mode-option-label {
+  flex: 1 1 auto;
+  text-align: left;
 }
 
 .agent-popover:focus,
@@ -1561,20 +1601,26 @@
 }
 
 .agent-mode-check {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   color: var(--tnt-text-secondary);
+}
+
+.agent-history-popover .agent-search-row {
+  margin: -2px -6px 4px;
+  padding: 0 14px;
 }
 
 .agent-history-popover {
   position: absolute;
   right: 6px;
-  top: 34px;
+  top: 36px;
   z-index: 50;
-  width: min(300px, calc(100% - 12px));
-  max-height: 380px;
+  width: min(288px, calc(100% - 12px));
+  max-height: 420px;
   overflow-y: auto;
+  padding: 6px;
 }
 
 .agent-history-row-text {
@@ -1602,8 +1648,9 @@
 
 .agent-menu-heading {
   font-size: var(--tnt-font-size-sm);
+  line-height: 18px;
   color: var(--tnt-text-tertiary);
-  padding: 7px 8px 4px;
+  padding: 8px 8px 3px;
 }
 
 .agent-dropdown-row {
@@ -1661,15 +1708,16 @@
 }
 
 .agent-search-row {
-  height: 30px;
+  height: 32px;
   display: flex;
   align-items: center;
   gap: 7px;
-  margin: 2px 2px 6px;
+  margin: 0 0 4px;
   padding: 0 8px;
-  border: 1px solid var(--tnt-stroke-secondary);
-  border-radius: 6px;
-  background: var(--tnt-bg-primary);
+  border: 0;
+  border-bottom: 1px solid var(--tnt-stroke-tertiary);
+  border-radius: 0;
+  background: transparent;
   color: var(--tnt-text-tertiary);
 }
 
@@ -2327,6 +2375,7 @@
 
 /* Group summary line: 13px description text with the chevron right after it. */
 .agent-group-header {
+  padding: 1px 0;
   color: var(--tnt-text-description);
   font-size: 13px;
   line-height: 20px;
@@ -2341,8 +2390,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -2357,8 +2406,8 @@
 
 /* Context usage swatches: square markers like the reference panel. */
 .agent-context-legend-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 2px;
 }
 

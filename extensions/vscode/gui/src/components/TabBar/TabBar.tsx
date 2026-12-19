@@ -39,6 +39,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     (state: RootState) => state.session.allSessionMetadata,
   );
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [closeError, setCloseError] = useState<string | undefined>(undefined);
   const [historyQuery, setHistoryQuery] = useState("");
 
   const generateId = useCallback(() => {
@@ -85,6 +86,14 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const handleTabClick = async (id: string) => {
     const targetTab = tabs.find((tab) => tab.id === id);
     if (!targetTab) return;
+    // Clicking the tab that is already showing must not reload its session:
+    // a reload races any in-flight stream and re-saves the current history.
+    if (
+      targetTab.isActive ||
+      (targetTab.sessionId && targetTab.sessionId === currentSessionId)
+    ) {
+      return;
+    }
     if (targetTab.sessionId) {
       await dispatch(
         loadSession({
@@ -112,6 +121,22 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           ),
         );
       } else {
+        // Closing the last tab discards the current view, so persist the
+        // session first and keep the tab when saving fails.
+        if (hasHistory) {
+          try {
+            await dispatch(
+              saveCurrentSession({
+                openNewSession: false,
+                generateTitle: true,
+              }),
+            ).unwrap();
+          } catch {
+            setCloseError(t("tabs.saveFailed"));
+            return;
+          }
+        }
+        setCloseError(undefined);
         dispatch(setTabs([]));
         dispatch(newSession());
       }
@@ -124,7 +149,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
 
   return (
     <div ref={ref} className="agent-navbar">
-      {visibleTabs.length > 1 && (
+      {visibleTabs.length > 0 && (
         <div className="agent-navbar-tabs">
           {visibleTabs.map((tab) => (
             <div
@@ -144,6 +169,11 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {closeError && (
+        <div className="agent-tab-error" role="alert">
+          {closeError}
         </div>
       )}
       <div className="agent-navbar-actions">
@@ -184,7 +214,6 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
               onKeyDown={(event) => event.stopPropagation()}
             />
           </label>
-          <div className="agent-menu-sep" />
           {groupSessionsByDate(
             allSessionMetadata.filter((session) =>
               session.title.toLowerCase().includes(historyQuery.toLowerCase()),
@@ -200,12 +229,14 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
                     type="button"
                     className="agent-menu-item agent-history-row"
                     onClick={async () => {
-                      await dispatch(
-                        loadSession({
-                          sessionId: session.sessionId,
-                          saveCurrentSession: hasHistory,
-                        }),
-                      );
+                      if (!isCurrent) {
+                        await dispatch(
+                          loadSession({
+                            sessionId: session.sessionId,
+                            saveCurrentSession: hasHistory,
+                          }),
+                        );
+                      }
                       setHistoryOpen(false);
                     }}
                   >

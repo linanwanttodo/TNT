@@ -85,15 +85,23 @@ select {
 
 @keyframes fadeIn {
   from {
-    opacity: 0;
+    opacity: 0.25;
   }
   to {
     opacity: 1;
   }
 }
 
+/* Streaming text settles in rather than popping: short, linear-ish fade
+   from partial opacity so re-renders never flash. */
 .fade-in-span {
-  animation: fadeIn 0.3s ease-in-out;
+  animation: fadeIn 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in-span {
+    animation: none;
+  }
 }
 
 .thin-scrollbar {
@@ -101,8 +109,8 @@ select {
 }
 
 *::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 *::-webkit-scrollbar-track {
@@ -110,12 +118,15 @@ select {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: var(--tnt-bg-secondary);
+  background: var(--tnt-bg-tertiary);
+  border: 3px solid transparent;
+  background-clip: padding-box;
   border-radius: var(--tnt-radius-full);
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: var(--tnt-bg-primary);
+  background: var(--tnt-bg-secondary);
+  background-clip: padding-box;
 }
 
 /* Hide scrollbar for Chrome, Safari and Opera */
