@@ -60,7 +60,6 @@ const UNREAD_DECLARATIONS: string[] = [
   "indexing/utils.ts:MAX_DIR_LENGTH",
   "indexing/walkDir.ts:start",
   "llm/countTokens.ts:isUserOrToolMsg",
-  "llm/defaultSystemMessages.ts:TOOL_RULES",
   "llm/llms/Asksage.ts:AskSageToolCall",
   "llm/llms/Bedrock.ts:_promptCachingMetrics",
   "llm/llms/Ollama.ts:params",
