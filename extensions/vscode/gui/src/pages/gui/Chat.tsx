@@ -48,6 +48,10 @@ import FeedbackDialog from "../../components/dialogs/FeedbackDialog";
 import { DeprecationBanner } from "../../components/DeprecationBanner";
 import { EditedFilesCard } from "../../components/gui/EditedFilesCard";
 import { collectEditedFiles } from "../../util/collectEditedFiles";
+import {
+  UI_SETTING_DEFAULTS,
+  useSettingsMirror,
+} from "../../util/settingsMirror";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
@@ -140,8 +144,10 @@ export function Chat() {
   const reduxStore = useStore<RootState>();
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
+  const settingsMirror = useSettingsMirror();
   const usageSummary =
-    getLocalStorage("agentSettingsPrefs")?.usageSummary ?? "auto";
+    (settingsMirror.settings.ui as Record<string, unknown> | undefined)
+      ?.usageSummary ?? UI_SETTING_DEFAULTS.usageSummary;
   const showContextUsage = usageSummary !== "never";
   const [contextUsageOpen, setContextUsageOpen] = useState(false);
   const mainTextInputRef = useRef<HTMLInputElement>(null);

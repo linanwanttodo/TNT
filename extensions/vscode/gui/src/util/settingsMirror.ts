@@ -187,6 +187,33 @@ export function useSettingsMirror(): SettingsMirror {
   return value;
 }
 
+/**
+ * Unified defaults for ui.* switches (audit #20): the settings page,
+ * the editor, the chat surface and core /config must agree. Consumers
+ * read the mirror (host-pushed unified settings), never localStorage —
+ * legacy agentSettingsPrefs are migrated once and then cleared.
+ */
+export const UI_SETTING_DEFAULTS = {
+  submitWithCtrlEnter: true,
+  usageSummary: "auto",
+} as const;
+
+export function uiSubmitWithCtrlEnter(): boolean {
+  const ui = getSettingsMirror().settings.ui as
+    Record<string, unknown> | undefined;
+  return typeof ui?.submitWithCtrlEnter === "boolean"
+    ? ui.submitWithCtrlEnter
+    : UI_SETTING_DEFAULTS.submitWithCtrlEnter;
+}
+
+export function uiUsageSummary(): string {
+  const ui = getSettingsMirror().settings.ui as
+    Record<string, unknown> | undefined;
+  return typeof ui?.usageSummary === "string"
+    ? ui.usageSummary
+    : UI_SETTING_DEFAULTS.usageSummary;
+}
+
 export function settingsValueAt(
   settings: Record<string, unknown>,
   key: string,

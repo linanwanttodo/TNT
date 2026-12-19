@@ -30,26 +30,45 @@ function settingsFile(): string {
   return path.join(globalDir(), "settings.json");
 }
 
-function readUserSettings(): Record<string, unknown> {
+/**
+ * Read the user settings file. Missing file -> {}. A malformed file
+ * (invalid JSON or a non-object root) returns null: readers fall back to
+ * defaults, but writers must refuse rather than overwrite the user's
+ * (repairable) file with a single toggle (audit #20).
+ */
+function readUserSettings(): Record<string, unknown> | null {
   ensureMigrated();
+  let raw: string;
   try {
-    const parsed: unknown = JSON.parse(
-      fs.readFileSync(settingsFile(), "utf-8"),
-    );
+    raw = fs.readFileSync(settingsFile(), "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
-      : {};
+      : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
 export function readSettingsSection<T>(key: string): T | undefined {
-  return readUserSettings()[key] as T | undefined;
+  return readUserSettings()?.[key] as T | undefined;
 }
 
 export function writeSettingsSection(key: string, value: unknown): void {
   const settings = readUserSettings();
+  if (settings === null) {
+    // Malformed settings.json: preserve it for manual repair instead of
+    // clobbering every other setting with this one toggle.
+    console.error(
+      `Refusing to overwrite malformed settings file: ${settingsFile()}`,
+    );
+    return;
+  }
   settings[key] = value;
   const file = settingsFile();
   try {

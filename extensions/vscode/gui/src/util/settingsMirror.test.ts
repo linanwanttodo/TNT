@@ -7,6 +7,9 @@ import {
   reportLocalStoragePrefs,
   setSettingsMirror,
   subscribeSettingsMirror,
+  UI_SETTING_DEFAULTS,
+  uiSubmitWithCtrlEnter,
+  uiUsageSummary,
 } from "./settingsMirror";
 
 beforeEach(() => {
@@ -160,5 +163,30 @@ describe("settings mirror", () => {
     unsubscribe();
     setSettingsMirror({}, []);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ui switch consumers read the mirror (audit #20)", () => {
+  it("defaults are unified: submitWithCtrlEnter=true, usageSummary=auto", () => {
+    expect(UI_SETTING_DEFAULTS).toEqual({
+      submitWithCtrlEnter: true,
+      usageSummary: "auto",
+    });
+    setSettingsMirror({}, []);
+    expect(uiSubmitWithCtrlEnter()).toBe(true);
+    expect(uiUsageSummary()).toBe("auto");
+  });
+
+  it("mirror values win over defaults and localStorage", () => {
+    setLocalStorage("agentSettingsPrefs", {
+      submitWithCtrlEnter: true,
+      usageSummary: "always",
+    });
+    setSettingsMirror(
+      { ui: { submitWithCtrlEnter: false, usageSummary: "never" } },
+      [],
+    );
+    expect(uiSubmitWithCtrlEnter()).toBe(false);
+    expect(uiUsageSummary()).toBe("never");
   });
 });

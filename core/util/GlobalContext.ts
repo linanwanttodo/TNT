@@ -140,21 +140,29 @@ export class GlobalContext {
     return path.join(getTntGlobalPath(), "settings.json");
   }
 
-  private readUserSettings(): Record<string, any> {
+  /**
+   * Missing file -> {}. Malformed file -> null: readers use defaults,
+   * writers refuse to clobber a repairable settings.json (audit #20).
+   */
+  private readUserSettings(): Record<string, any> | null {
+    let raw: string;
     try {
-      const parsed = JSON.parse(
-        fs.readFileSync(this.settingsFilePath(), "utf-8"),
-      );
+      raw = fs.readFileSync(this.settingsFilePath(), "utf-8");
+    } catch (error: any) {
+      return error?.code === "ENOENT" ? {} : null;
+    }
+    try {
+      const parsed = JSON.parse(raw);
       return parsed && typeof parsed === "object" && !Array.isArray(parsed)
         ? parsed
-        : {};
+        : null;
     } catch {
-      return {};
+      return null;
     }
   }
 
   getSharedConfig(): SharedConfigSchema {
-    const settings = this.readUserSettings();
+    const settings = this.readUserSettings() ?? {};
     const ui = settings.ui ?? {};
     const autocomplete = settings.autocomplete ?? {};
     const shared: Record<string, unknown> = {
@@ -180,6 +188,26 @@ export class GlobalContext {
     for (const key of Object.keys(shared)) {
       if (shared[key] === undefined) delete shared[key];
     }
+    // Privacy fail-safe (audit #15): when unified settings do not carry
+    // a value, salvage it read-only from the legacy globalContext
+    // sharedConfig (even when that file is corrupted) so e.g.
+    // allowAnonymousTelemetry=false is never silently reset to default.
+    // Settings values always win; nothing is written back here.
+    try {
+      const legacy = this.get("sharedConfig") as
+        | Record<string, unknown>
+        | undefined;
+      if (legacy && typeof legacy === "object") {
+        const salvaged = salvageSharedConfig(legacy);
+        for (const [key, value] of Object.entries(salvaged)) {
+          if (shared[key] === undefined && value !== undefined) {
+            shared[key] = value;
+          }
+        }
+      }
+    } catch {
+      // Salvage is best-effort.
+    }
     const result = sharedConfigSchema.safeParse(shared);
     return result.success ? result.data : salvageSharedConfig(shared);
   }
@@ -188,6 +216,12 @@ export class GlobalContext {
     newValues: Partial<SharedConfigSchema>,
   ): SharedConfigSchema {
     const settings = this.readUserSettings();
+    if (settings === null) {
+      console.error(
+        `Refusing to overwrite malformed settings file: ${this.settingsFilePath()}`,
+      );
+      return this.getSharedConfig();
+    }
     const ui = { ...(settings.ui ?? {}) };
     const autocomplete = { ...(settings.autocomplete ?? {}) };
     const uiKeys = [

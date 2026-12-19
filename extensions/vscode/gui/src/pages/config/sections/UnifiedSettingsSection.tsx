@@ -4,6 +4,7 @@ import { useTranslation } from "../../../i18n";
 import {
   setSettingsMirror,
   settingsValueAt,
+  UI_SETTING_DEFAULTS,
   useSettingsMirror,
   type SettingsSourceView,
 } from "../../../util/settingsMirror";
@@ -113,7 +114,7 @@ export const SETTINGS_FIELDS: FieldDef[] = [
     label: ["Submit with Ctrl+Enter", "Ctrl+Enter 发送"],
     desc: ["Require Ctrl/Cmd+Enter to send", "需要 Ctrl/Cmd+Enter 才发送"],
     type: "toggle",
-    defaultValue: true,
+    defaultValue: UI_SETTING_DEFAULTS.submitWithCtrlEnter,
   },
   {
     section: "appearance",
@@ -121,7 +122,7 @@ export const SETTINGS_FIELDS: FieldDef[] = [
     label: ["Context usage summary", "上下文用量"],
     desc: ["When to show the context ring", "何时显示上下文圆圈"],
     type: "select",
-    defaultValue: "auto",
+    defaultValue: UI_SETTING_DEFAULTS.usageSummary,
     options: [
       opt("auto", "Auto", "自动"),
       opt("always", "Always", "始终"),
@@ -295,8 +296,8 @@ export const SETTINGS_FIELDS: FieldDef[] = [
     key: "env",
     label: ["Environment", "环境变量"],
     desc: [
-      "KEY=value per line; injected into tools and providers",
-      "每行 KEY=value；注入工具与 provider",
+      "Values masked; edit in user/local settings.json (project layer forbidden)",
+      "值已脱敏；在用户/本地层 settings.json 编辑（项目层禁止）",
     ],
     type: "env",
   },
@@ -317,12 +318,6 @@ function sourceLabel(
 
 function listToText(value: unknown): string {
   return Array.isArray(value) ? value.join("\n") : "";
-}
-function envToText(value: unknown): string {
-  if (!value || typeof value !== "object") return "";
-  return Object.entries(value as Record<string, unknown>)
-    .map(([k, v]) => `${k}=${String(v)}`)
-    .join("\n");
 }
 
 export function UnifiedSettingsSection({
@@ -366,7 +361,11 @@ export function UnifiedSettingsSection({
         result.content.layers,
       );
     } else {
-      setError(zh ? "保存失败" : "Failed to save");
+      // Surface the host reason (e.g. write-policy rejection) instead of
+      // a bare "failed" the user cannot act on.
+      setError(
+        `${zh ? "保存失败" : "Failed to save"}: ${result.error ?? ""}`.trim(),
+      );
     }
   };
 
@@ -410,6 +409,27 @@ export function UnifiedSettingsSection({
           const source = mirror.sources[field.key];
           const title = `${field.label[zh ? 1 : 0]} · ${sourceLabel(source, zh)}`;
           const desc = `${field.desc[zh ? 1 : 0]} (${field.key})`;
+          if (field.type === "env") {
+            // env values are masked host-side and the GUI write policy
+            // forbids writing env (never into the project layer, audit
+            // #15/#20): show key names only, edit in settings.json
+            // user/local layer by hand.
+            const envKeys =
+              raw && typeof raw === "object"
+                ? Object.keys(raw as Record<string, unknown>)
+                : [];
+            return (
+              <SettingsRow key={field.key} title={title} description={desc}>
+                <span className="agent-settings-desc">
+                  {envKeys.length > 0
+                    ? envKeys.map((k) => `${k}=********`).join("  ")
+                    : zh
+                      ? "未设置（在用户层 settings.json 中编辑，项目层禁止）"
+                      : "Not set (edit in user-layer settings.json; project layer is forbidden)"}
+                </span>
+              </SettingsRow>
+            );
+          }
           if (field.type === "toggle") {
             return (
               <SettingsRow key={field.key} title={title} description={desc}>
@@ -462,11 +482,7 @@ export function UnifiedSettingsSection({
           }
           const text =
             drafts[field.key] ??
-            (field.type === "list"
-              ? listToText(raw)
-              : field.type === "env"
-                ? envToText(raw)
-                : String(value ?? ""));
+            (field.type === "list" ? listToText(raw) : String(value ?? ""));
           return (
             <SettingsRow key={field.key} title={title} description={desc}>
               {field.type === "text" ? (
@@ -487,23 +503,13 @@ export function UnifiedSettingsSection({
                     setDrafts((d) => ({ ...d, [field.key]: e.target.value }))
                   }
                   onBlur={(e) => {
-                    if (field.type === "list") {
-                      void update(
-                        field.key,
-                        e.target.value
-                          .split("\n")
-                          .map((line) => line.trim())
-                          .filter(Boolean),
-                      );
-                    } else {
-                      const env: Record<string, string> = {};
-                      for (const line of e.target.value.split("\n")) {
-                        const eq = line.indexOf("=");
-                        if (eq > 0)
-                          env[line.slice(0, eq).trim()] = line.slice(eq + 1);
-                      }
-                      void update(field.key, env);
-                    }
+                    void update(
+                      field.key,
+                      e.target.value
+                        .split("\n")
+                        .map((line) => line.trim())
+                        .filter(Boolean),
+                    );
                   }}
                 />
               )}
@@ -552,43 +558,33 @@ function ModelSecrets({ zh }: { zh: boolean }) {
   const save = async (model: ModelEntry) => {
     const value = values[model.name];
     if (!value) return;
-    const secretName = model.provider || model.name;
-    const result = await ideMessenger.request("settings/setSecret", {
-      name: secretName,
+    setStatus((s) => ({ ...s, [model.name]: zh ? "保存中…" : "Saving…" }));
+    // One host-side operation (audit #20): the host validates the target
+    // model/layer, stores the secret under a model-level name, then
+    // points only this model's apiKey at it. No merged-view write-back,
+    // other models' plaintext keys are untouched, and a failure is
+    // reported here instead of silently half-saving.
+    const result = await ideMessenger.request("settings/saveModelSecret", {
+      modelName: model.name,
       value,
     });
-    if (result.status !== "success") {
-      setStatus((s) => ({ ...s, [model.name]: zh ? "保存失败" : "Failed" }));
-      return;
-    }
-    setValues((v) => ({ ...v, [model.name]: "" }));
-    const nextModels = models.map((entry) => {
-      if (entry.name === model.name) {
-        return { ...entry, apiKey: { $secret: secretName } };
-      }
-      // Masked plaintext markers must never be written back to disk.
-      const apiKey = entry.apiKey as Record<string, unknown> | undefined;
-      if (apiKey && apiKey.$plaintext === true) {
-        const { apiKey: _masked, ...rest } = entry;
-        return rest;
-      }
-      return entry;
-    });
-    const updated = await ideMessenger.request("settings/update", {
-      key: "models",
-      value: nextModels,
-      layer: "user",
-    });
-    if (updated.status === "success") {
+    if (result.status === "success") {
+      setValues((v) => ({ ...v, [model.name]: "" }));
       setSettingsMirror(
-        updated.content.settings,
+        result.content.settings,
         ["models"],
-        updated.content.sources,
-        updated.content.layers,
+        result.content.sources,
+        result.content.layers,
       );
       setStatus((s) => ({
         ...s,
         [model.name]: zh ? "已存入 secret" : "Stored in secret storage",
+      }));
+    } else {
+      setStatus((s) => ({
+        ...s,
+        [model.name]:
+          `${zh ? "保存失败" : "Failed to save"}: ${result.error ?? ""}`.trim(),
       }));
     }
   };

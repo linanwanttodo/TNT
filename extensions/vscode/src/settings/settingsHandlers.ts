@@ -46,6 +46,35 @@ export interface SettingsServiceLike {
       sources?: Record<string, unknown>,
     ) => void,
   ): () => void;
+  /**
+   * Dedicated model channels (core SettingsService): validate first,
+   * then commit only the target entry. Optional so older test doubles
+   * still type-check; handlers throw a clear error when absent.
+   */
+  prepareModelSecret?(modelName: string):
+    | {
+        secretName: string;
+        layer: SettingsWriteLayer;
+        alreadySecretRef: boolean;
+      }
+    | Promise<{
+        secretName: string;
+        layer: SettingsWriteLayer;
+        alreadySecretRef: boolean;
+      }>;
+  commitModelSecret?(
+    modelName: string,
+    secretName: string,
+  ): void | Promise<void>;
+  prepareAddModel?(
+    model: ToCoreFromWebviewProtocol["settings/addModel"][0]["model"],
+  ):
+    | { entry: Record<string, unknown>; secretName: string }
+    | Promise<{ entry: Record<string, unknown>; secretName: string }>;
+  commitAddModel?(
+    model: ToCoreFromWebviewProtocol["settings/addModel"][0]["model"],
+    secretName?: string,
+  ): void | Promise<void>;
 }
 
 export type ReportLocalStoragePayload =
@@ -80,6 +109,8 @@ export interface SettingsHandlersDeps {
   ) => void;
   /** Store a secret host-side; value must never be returned to webview. */
   setSecret?: (name: string, value: string) => Promise<void> | void;
+  /** Roll back a just-stored secret when the settings commit fails. */
+  deleteSecret?: (name: string) => Promise<void> | void;
   log?: (message: string, error?: unknown) => void;
 }
 
@@ -94,6 +125,12 @@ export interface SettingsHandlers {
   setSecret(
     data: ToCoreFromWebviewProtocol["settings/setSecret"][0],
   ): Promise<ToCoreFromWebviewProtocol["settings/setSecret"][1]>;
+  saveModelSecret(
+    data: ToCoreFromWebviewProtocol["settings/saveModelSecret"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/saveModelSecret"][1]>;
+  addModel(
+    data: ToCoreFromWebviewProtocol["settings/addModel"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/addModel"][1]>;
 }
 
 /**
@@ -190,6 +227,19 @@ export function createSettingsHandlers(
     }
   }
 
+  async function payload(changedKeys: string[]) {
+    const loaded = await service.load();
+    const redacted = redactSettingsForWebview(loaded.settings);
+    broadcast?.(redacted, changedKeys, loaded.sources, loaded.layerInfos);
+    const formatted = formatLoadErrors(loaded.errors);
+    return {
+      settings: redacted,
+      sources: loaded.sources as never,
+      layers: loaded.layerInfos as never,
+      ...(formatted ? { errors: formatted } : {}),
+    };
+  }
+
   return {
     async getSettings() {
       await awaitReady();
@@ -261,6 +311,93 @@ export function createSettingsHandlers(
         throw new Error("Secret name and value are required");
       await deps.setSecret(name, data.value);
       return { stored: true as const };
+    },
+
+    async saveModelSecret(data) {
+      await awaitReady();
+      const modelName = data.modelName?.trim();
+      if (!modelName || !data.value) {
+        throw new Error("Model name and API key are required");
+      }
+      if (
+        !deps.setSecret ||
+        !service.prepareModelSecret ||
+        !service.commitModelSecret
+      ) {
+        throw new Error("Model secret storage is unavailable");
+      }
+      // Validate (model exists in a writable layer, file parses) BEFORE
+      // storing anything, so a bad target never leaves a half-save.
+      const prepared = await service.prepareModelSecret(modelName);
+      await deps.setSecret(prepared.secretName, data.value);
+      try {
+        await service.commitModelSecret(modelName, prepared.secretName);
+      } catch (error) {
+        // Roll back the orphan secret unless the model already pointed
+        // at this name (then the new value is the intended update).
+        let rollbackNote = "";
+        if (!prepared.alreadySecretRef && deps.deleteSecret) {
+          try {
+            await deps.deleteSecret(prepared.secretName);
+            rollbackNote = " The stored secret was rolled back.";
+          } catch {
+            rollbackNote =
+              " Rolling back the stored secret also failed; it is not referenced by any model.";
+          }
+        }
+        throw new Error(
+          `API key was not saved for model "${modelName}": ${
+            error instanceof Error ? error.message : String(error)
+          }.${rollbackNote}`,
+        );
+      }
+      return {
+        ...(await payload(["models"])),
+        secretName: prepared.secretName,
+      };
+    },
+
+    async addModel(data) {
+      await awaitReady();
+      if (!service.prepareAddModel || !service.commitAddModel) {
+        throw new Error("Adding models is unavailable");
+      }
+      const apiKey = data.apiKey?.trim() ? data.apiKey : undefined;
+      if (apiKey && !deps.setSecret) {
+        throw new Error("Secret storage is unavailable");
+      }
+      // Full validation + duplicate check before storing the secret.
+      const prepared = await service.prepareAddModel(data.model);
+      if (apiKey) {
+        await deps.setSecret!(prepared.secretName, apiKey);
+      }
+      try {
+        await service.commitAddModel(
+          data.model,
+          apiKey ? prepared.secretName : undefined,
+        );
+      } catch (error) {
+        let rollbackNote = "";
+        if (apiKey && deps.deleteSecret) {
+          try {
+            await deps.deleteSecret(prepared.secretName);
+            rollbackNote = " The stored secret was rolled back.";
+          } catch {
+            rollbackNote =
+              " Rolling back the stored secret also failed; it is not referenced by any model.";
+          }
+        }
+        throw new Error(
+          `Model was not added: ${
+            error instanceof Error ? error.message : String(error)
+          }.${rollbackNote}`,
+        );
+      }
+      return {
+        ...(await payload(["models"])),
+        modelName: String(prepared.entry.name),
+        ...(apiKey ? { secretName: prepared.secretName } : {}),
+      };
     },
   };
 }

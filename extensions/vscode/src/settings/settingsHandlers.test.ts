@@ -305,3 +305,149 @@ describe("settingsHandlers audit #15 regressions", () => {
     });
   });
 });
+
+describe("dedicated model channels (audit #20)", () => {
+  function modelService(overrides: Partial<SettingsServiceLike> = {}) {
+    return mockService({
+      prepareModelSecret: vi.fn(() => ({
+        secretName: "model:a",
+        layer: "user" as const,
+        alreadySecretRef: false,
+      })),
+      commitModelSecret: vi.fn(),
+      prepareAddModel: vi.fn((model: { name: string }) => ({
+        entry: { ...model },
+        secretName: `model:${model.name}`,
+      })),
+      commitAddModel: vi.fn(),
+      ...overrides,
+    } as Partial<SettingsServiceLike>);
+  }
+
+  it("saveModelSecret stores then commits, never echoes the value", async () => {
+    const service = modelService();
+    const setSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    const result = await handlers.saveModelSecret({
+      modelName: "a",
+      value: "sk-value",
+    });
+    expect(setSecret).toHaveBeenCalledWith("model:a", "sk-value");
+    expect(service.commitModelSecret).toHaveBeenCalledWith("a", "model:a");
+    expect(result.secretName).toBe("model:a");
+    expect(JSON.stringify(result)).not.toContain("sk-value");
+  });
+
+  it("saveModelSecret rolls back and reports when commit fails", async () => {
+    const service = modelService({
+      commitModelSecret: vi.fn(() => {
+        throw new Error("disk full");
+      }),
+    } as Partial<SettingsServiceLike>);
+    const deleteSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret: vi.fn(async () => undefined),
+      deleteSecret,
+    });
+    await expect(
+      handlers.saveModelSecret({ modelName: "a", value: "sk-value" }),
+    ).rejects.toThrow(/not saved.*disk full.*rolled back/);
+    expect(deleteSecret).toHaveBeenCalledWith("model:a");
+  });
+
+  it("saveModelSecret validates before storing anything", async () => {
+    const service = modelService({
+      prepareModelSecret: vi.fn(() => {
+        throw new Error("model not found in settings: ghost");
+      }),
+    } as Partial<SettingsServiceLike>);
+    const setSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    await expect(
+      handlers.saveModelSecret({ modelName: "ghost", value: "sk" }),
+    ).rejects.toThrow(/not found/);
+    expect(setSecret).not.toHaveBeenCalled();
+  });
+
+  it("addModel stores secret, commits, rolls back on failure", async () => {
+    const service = modelService();
+    const setSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    const result = await handlers.addModel({
+      model: { name: "m1", provider: "deepseek", model: "deepseek-chat" },
+      apiKey: "sk-new",
+    });
+    expect(setSecret).toHaveBeenCalledWith("model:m1", "sk-new");
+    expect(service.commitAddModel).toHaveBeenCalledWith(
+      { name: "m1", provider: "deepseek", model: "deepseek-chat" },
+      "model:m1",
+    );
+    expect(result.modelName).toBe("m1");
+    expect(JSON.stringify(result)).not.toContain("sk-new");
+
+    const failing = modelService({
+      commitAddModel: vi.fn(() => {
+        throw new Error("malformed settings file");
+      }),
+    } as Partial<SettingsServiceLike>);
+    const deleteSecret = vi.fn(async () => undefined);
+    const handlers2 = createSettingsHandlers({
+      service: failing,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret: vi.fn(async () => undefined),
+      deleteSecret,
+    });
+    await expect(
+      handlers2.addModel({
+        model: { name: "m2", provider: "p", model: "m" },
+        apiKey: "sk-x",
+      }),
+    ).rejects.toThrow(/not added.*malformed.*rolled back/);
+    expect(deleteSecret).toHaveBeenCalledWith("model:m2");
+  });
+
+  it("updateSettings rejects env in every layer incl. project", async () => {
+    const service = mockService();
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    for (const layer of ["user", "project", "local"] as const) {
+      await expect(
+        handlers.updateSettings({
+          key: "env",
+          value: { TOKEN: "x" },
+          layer,
+        }),
+      ).rejects.toThrow();
+      await expect(
+        handlers.updateSettings({
+          key: "env.TOKEN",
+          value: "x",
+          layer,
+        }),
+      ).rejects.toThrow();
+    }
+    expect(service.writeValue).not.toHaveBeenCalled();
+  });
+});

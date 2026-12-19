@@ -35,6 +35,15 @@ export interface SettingsSourceView {
 export interface SettingsLayerView extends SettingsSourceView {
   exists: boolean;
 }
+export interface SettingsAddModelInput {
+  name: string;
+  provider: string;
+  model: string;
+  apiBase?: string;
+  contextLength?: number;
+  roles?: string[];
+}
+
 export interface SettingsPayload {
   settings: Record<string, unknown>;
   sources?: Record<string, SettingsSourceView>;
@@ -63,6 +72,21 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   ];
   /** Store a secret value host-side; the value is never echoed back. */
   "settings/setSecret": [{ name: string; value: string }, { stored: true }];
+  /**
+   * Dedicated controlled model channels (audit #15/#20): the generic
+   * settings/update allowlist forbids `models`, so saving a model secret
+   * or adding a model goes through these host-validated handlers. The
+   * apiKey value is stored in secret storage and referenced as
+   * `{ $secret: "model:<name>" }`; it is never echoed back.
+   */
+  "settings/saveModelSecret": [
+    { modelName: string; value: string },
+    SettingsPayload & { secretName: string },
+  ];
+  "settings/addModel": [
+    { model: SettingsAddModelInput; apiKey?: string },
+    SettingsPayload & { modelName: string; secretName?: string },
+  ];
   /** Ask the host to open settings in an editor tab (singleton panel). */
   "settings/openEditor": [{ tab?: string } | undefined, void];
   /**

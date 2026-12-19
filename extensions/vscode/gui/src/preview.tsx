@@ -218,6 +218,25 @@ mock.responseHandlers = {
     return previewSettingsPayload() as any;
   },
   "settings/setSecret": async () => ({ stored: true }) as any,
+  "settings/saveModelSecret": async ({ modelName }: any) => {
+    const secretName = `model:${encodeURIComponent(modelName)}`;
+    previewSettings.models = (previewSettings.models ?? []).map((m: any) =>
+      m.name === modelName ? { ...m, apiKey: { $secret: secretName } } : m,
+    );
+    return { ...previewSettingsPayload(), secretName } as any;
+  },
+  "settings/addModel": async ({ model, apiKey }: any) => {
+    const secretName = `model:${encodeURIComponent(model.name)}`;
+    previewSettings.models = [
+      ...(previewSettings.models ?? []),
+      { ...model, ...(apiKey ? { apiKey: { $secret: secretName } } : {}) },
+    ];
+    return {
+      ...previewSettingsPayload(),
+      modelName: model.name,
+      ...(apiKey ? { secretName } : {}),
+    } as any;
+  },
   "settings/openEditor": async () => undefined as any,
   "settings/reportLocalStorage": async () =>
     ({ applied: [], ignored: [] }) as any,
