@@ -2,7 +2,15 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   AttachmentTooLargeError,
@@ -19,6 +27,7 @@ import {
   putAttachment,
   putAttachmentDataUrl,
   readAttachment,
+  setAttachmentWorkspaceRoots,
 } from "./attachmentStore.js";
 
 let root: string;
@@ -48,6 +57,7 @@ beforeAll(() => {
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-attachments-"));
   process.env.TNT_ATTACHMENTS_DIR = root;
+  setAttachmentWorkspaceRoots(null);
 });
 
 afterAll(() => {
@@ -154,7 +164,9 @@ describe("attachmentStore", () => {
 
     const ref = attachmentRefForPath(filePath);
     expect(ref.path).toBe(filePath);
-    expect(ref.ref).toBeUndefined();
+    // The ref binds the path to the content hash so later reads through
+    // craftable session/webview refs must present matching bytes.
+    expect(ref.ref).toMatch(/^[a-f0-9]{64}$/);
     expect(ref.kind).toBe("file");
     expect(ref.mime).toBe("text/markdown");
     expect(ref.name).toBe("notes.md");
@@ -348,5 +360,262 @@ describe("attachmentStore", () => {
       }
       fs.rmSync(globalDir, { recursive: true, force: true });
     }
+  });
+
+  describe("path ref validation (reaudit #13)", () => {
+    function tmpDir(prefix: string): string {
+      return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    }
+
+    it("hash-less path refs outside the store/workspace are refused", () => {
+      const workspace = tmpDir("tnt-attach-ws-");
+      const outside = tmpDir("tnt-attach-outside-");
+      try {
+        setAttachmentWorkspaceRoots([workspace]);
+        const secret = path.join(outside, "secret.txt");
+        fs.writeFileSync(secret, "top secret");
+        const crafted = {
+          kind: "file" as const,
+          path: secret,
+          mime: "text/plain",
+          size: 10,
+        };
+        expect(readAttachment(crafted)).toBeNull();
+        expect(attachmentFilePath(crafted)).toBeNull();
+
+        // The same shape inside the workspace (legacy path-only ref)
+        // and inside the store still resolves.
+        const inWorkspace = path.join(workspace, "notes.txt");
+        fs.writeFileSync(inWorkspace, "workspace notes");
+        expect(
+          readAttachment({ ...crafted, path: inWorkspace })?.toString(),
+        ).toBe("workspace notes");
+        const inStore = path.join(root, "loose.txt");
+        fs.writeFileSync(inStore, "store notes");
+        expect(readAttachment({ ...crafted, path: inStore })?.toString()).toBe(
+          "store notes",
+        );
+      } finally {
+        fs.rmSync(workspace, { recursive: true, force: true });
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+
+    it("symlinks cannot smuggle an outside file into the workspace", () => {
+      if (process.platform === "win32") return;
+      const workspace = tmpDir("tnt-attach-ws-");
+      const outside = tmpDir("tnt-attach-outside-");
+      try {
+        setAttachmentWorkspaceRoots([workspace]);
+        const secret = path.join(outside, "secret.txt");
+        fs.writeFileSync(secret, "top secret");
+        const link = path.join(workspace, "innocent.txt");
+        fs.symlinkSync(secret, link);
+        expect(
+          readAttachment({
+            kind: "file",
+            path: link,
+            mime: "text/plain",
+            size: 10,
+          }),
+        ).toBeNull();
+        // A `..` traversal out of the workspace is judged at realpath too.
+        expect(
+          readAttachment({
+            kind: "file",
+            path: path.join(
+              workspace,
+              "..",
+              path.basename(outside),
+              "secret.txt",
+            ),
+            mime: "text/plain",
+            size: 10,
+          }),
+        ).toBeNull();
+      } finally {
+        fs.rmSync(workspace, { recursive: true, force: true });
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+
+    it("user-attached outside files read via hash match, and only then", () => {
+      const workspace = tmpDir("tnt-attach-ws-");
+      const outside = tmpDir("tnt-attach-outside-");
+      try {
+        setAttachmentWorkspaceRoots([workspace]);
+        const photo = path.join(outside, "photo.txt");
+        fs.writeFileSync(photo, "attached bytes");
+        const ref = attachmentRefForPath(photo);
+        expect(ref.ref).toMatch(/^[a-f0-9]{64}$/);
+        expect(readAttachment(ref)?.toString()).toBe("attached bytes");
+        expect(attachmentFilePath(ref)).toBe(fs.realpathSync(photo));
+
+        // Crafted ref: same path, someone else's hash. The path bytes
+        // must not leak; an unstored hash resolves to nothing, and a
+        // stored hash resolves to the store's bytes, never the path's.
+        expect(readAttachment({ ...ref, ref: "e".repeat(64) })).toBeNull();
+        const other = putAttachment(Buffer.from("other"), {
+          mime: "text/plain",
+        });
+        expect(readAttachment({ ...ref, ref: other.ref })?.toString()).toBe(
+          "other",
+        );
+        // Crafted ref: hash present but not a hash at all -> path-only
+        // rules apply, and the path is outside every allowed root.
+        expect(readAttachment({ ...ref, ref: "not-a-hash" })).toBeNull();
+
+        // The file changed after attaching: the ref must not serve the
+        // new bytes under the old attachment's identity.
+        fs.writeFileSync(photo, "swapped bytes!");
+        expect(readAttachment(ref)).toBeNull();
+        expect(attachmentFilePath(ref)).toBeNull();
+      } finally {
+        fs.rmSync(workspace, { recursive: true, force: true });
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+
+    it("a mismatched hash is refused even inside the workspace", () => {
+      const workspace = tmpDir("tnt-attach-ws-");
+      try {
+        setAttachmentWorkspaceRoots([workspace]);
+        const file = path.join(workspace, "doc.txt");
+        fs.writeFileSync(file, "real content");
+        expect(
+          readAttachment({
+            kind: "file",
+            ref: "e".repeat(64),
+            path: file,
+            mime: "text/plain",
+            size: 12,
+          }),
+        ).toBeNull();
+      } finally {
+        fs.rmSync(workspace, { recursive: true, force: true });
+      }
+    });
+
+    it("registered roots are authoritative over the cwd fallback", () => {
+      const inCwd = path.join(
+        process.cwd(),
+        `.tnt-attach-cwd-test-${process.pid}.txt`,
+      );
+      fs.writeFileSync(inCwd, "cwd file");
+      try {
+        const hashless = {
+          kind: "file" as const,
+          path: inCwd,
+          mime: "text/plain",
+          size: 8,
+        };
+        // No host registration: cwd is the CLI workspace.
+        setAttachmentWorkspaceRoots(null);
+        expect(readAttachment(hashless)?.toString()).toBe("cwd file");
+        // Host registered no folders: cwd must not widen the range.
+        setAttachmentWorkspaceRoots([]);
+        expect(readAttachment(hashless)).toBeNull();
+      } finally {
+        fs.rmSync(inCwd, { force: true });
+      }
+    });
+  });
+
+  describe("prune reference scan reporting (reaudit #13)", () => {
+    function withGlobalDir(fn: (globalDir: string) => void) {
+      const globalDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), "tnt-attach-global-"),
+      );
+      const previousGlobal = process.env.TNT_GLOBAL_DIR;
+      process.env.TNT_GLOBAL_DIR = globalDir;
+      try {
+        fn(globalDir);
+      } finally {
+        if (previousGlobal === undefined) {
+          delete process.env.TNT_GLOBAL_DIR;
+        } else {
+          process.env.TNT_GLOBAL_DIR = previousGlobal;
+        }
+        fs.rmSync(globalDir, { recursive: true, force: true });
+      }
+    }
+
+    function ageStoredFiles() {
+      const old = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000);
+      for (const file of storedFiles()) {
+        fs.utimesSync(file, old, old);
+      }
+      fs.rmSync(path.join(root, ".prune-state.json"), { force: true });
+    }
+
+    it("scans sessions over 64MB instead of skipping them", () => {
+      withGlobalDir((globalDir) => {
+        const referenced = putAttachment(Buffer.from("keep me"), {
+          mime: "image/png",
+        });
+        const orphan = putAttachment(Buffer.from("drop me"), {
+          mime: "image/png",
+        });
+        const sessions = path.join(globalDir, "sessions");
+        fs.mkdirSync(sessions, { recursive: true });
+        // >64MB of filler with the only reference after the old cap,
+        // plus a hash straddling the 1MB chunk boundary in s2.
+        const filler = Buffer.alloc(65 * 1024 * 1024, "x");
+        fs.writeFileSync(
+          path.join(sessions, "big.json"),
+          Buffer.concat([
+            filler,
+            Buffer.from(JSON.stringify({ ref: referenced.ref })),
+          ]),
+        );
+        const boundary = Buffer.alloc(1024 * 1024 - 10, "y");
+        fs.writeFileSync(
+          path.join(sessions, "boundary.json"),
+          Buffer.concat([boundary, Buffer.from(orphan.ref!)]),
+        );
+        ageStoredFiles();
+
+        const result = maybePruneAttachments();
+        expect(result.skippedSessions).toEqual([]);
+        expect(result.ran).toBe(true);
+        expect(result.removed).toBe(0);
+        expect(readAttachment(referenced)?.toString()).toBe("keep me");
+        expect(readAttachment(orphan)?.toString()).toBe("drop me");
+      });
+    });
+
+    it("reports skipped session files and prunes nothing", () => {
+      if (process.platform === "win32") return;
+      withGlobalDir((globalDir) => {
+        const orphan = putAttachment(Buffer.from("drop me"), {
+          mime: "image/png",
+        });
+        const sessions = path.join(globalDir, "sessions");
+        fs.mkdirSync(sessions, { recursive: true });
+        // Dangling symlink: present in the listing, unscannable.
+        const dangling = path.join(sessions, "gone.json");
+        fs.symlinkSync(path.join(sessions, "no-such-target"), dangling);
+        ageStoredFiles();
+
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+          const result = maybePruneAttachments();
+          expect(result.ran).toBe(false);
+          expect(result.removed).toBe(0);
+          expect(result.skippedSessions).toEqual([dangling]);
+          expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining("gone.json"),
+          );
+        } finally {
+          warn.mockRestore();
+        }
+        // Nothing was pruned blind, and the skip is persisted for audit.
+        expect(readAttachment(orphan)?.toString()).toBe("drop me");
+        const state = JSON.parse(
+          fs.readFileSync(path.join(root, ".prune-state.json"), "utf8"),
+        );
+        expect(state.skippedSessions).toEqual([dangling]);
+      });
+    });
   });
 });
