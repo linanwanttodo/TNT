@@ -55,21 +55,130 @@ export function clearPendingConfirmationsForTest(): void {
   pending.clear();
 }
 
-function formatRun(record: WorkflowRunRecord): string {
+/** `1m 28s` / `40s` / `1h 2m`, for the /workflows detail lines. */
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes < 60) return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+}
+
+/** `56.9k` / `637.5k` / `1.2m`, matching the progress bar's style. */
+function formatTokens(count: number): string {
+  if (count < 1000) return `${Math.round(count)}`;
+  const [value, unit] =
+    count >= 1_000_000 ? [count / 1_000_000, "m"] : [count / 1000, "k"];
+  return `${Number.isInteger(value) ? value : value.toFixed(1)}${unit}`;
+}
+
+/** A running agent silent this long is named idle, as in the GUI. */
+const AGENT_IDLE_THRESHOLD_MS = 10_000;
+/** Agent rows per run in /workflows before folding into a count. */
+const MAX_AGENT_ROWS = 20;
+
+/**
+ * One run as a header plus phase/agent detail lines: settled/total,
+ * elapsed and settled-token total on the header; per phase its own
+ * settled/total, reported tokens and span; per agent its model,
+ * tokens, idle time, tool count and elapsed — each segment only when
+ * the event stream actually reported it (running agents have no live
+ * token source, so their token segment appears at settle).
+ */
+function formatRun(record: WorkflowRunRecord, now: number): string {
+  const elapsed = (record.finishedAt ?? now) - record.startedAt;
   const parts = [
     `${record.runId}  ${record.name}  ${record.status}`,
     `agents ${record.agentsFinished}/${record.agentsStarted}`,
+    formatElapsed(elapsed),
   ];
-  if (record.phases.length) {
-    parts.push(`phases: ${record.phases.join(" → ")}`);
+  const tokens = record.result
+    ? record.result.usage.promptTokens + record.result.usage.completionTokens
+    : record.tokensUsed;
+  if (tokens > 0) {
+    parts.push(`${formatTokens(tokens)} tokens`);
   }
-  if (record.status === "running" && record.lastEvent) {
-    parts.push(record.lastEvent);
+  if (record.agentsFailed > 0) {
+    parts.push(`${record.agentsFailed} failed`);
   }
   if (record.result) {
     parts.push(`$${record.result.usage.costUsd.toFixed(4)}`);
+  } else if (record.status === "running" && record.lastEvent) {
+    parts.push(record.lastEvent);
   }
-  return `- ${parts.join(" · ")}`;
+  const lines = [`- ${parts.join(" · ")}`];
+
+  const phaseTitles = [...record.phases];
+  for (const agent of record.agents) {
+    if (agent.phase && !phaseTitles.includes(agent.phase)) {
+      phaseTitles.push(agent.phase);
+    }
+  }
+  const groups: { title?: string; agents: typeof record.agents }[] =
+    phaseTitles.map((title) => ({
+      title,
+      agents: record.agents.filter((agent) => agent.phase === title),
+    }));
+  const unphased = record.agents.filter((agent) => !agent.phase);
+  if (unphased.length > 0) {
+    groups.push({ agents: unphased });
+  }
+
+  let rowsLeft = MAX_AGENT_ROWS;
+  for (const group of groups) {
+    if (group.title !== undefined) {
+      const settled = group.agents.filter(
+        (agent) => agent.status !== "running",
+      ).length;
+      const segments = [`${group.title} ${settled}/${group.agents.length}`];
+      const reported = group.agents.filter(
+        (agent) => agent.tokens !== undefined,
+      );
+      if (reported.length > 0) {
+        segments.push(
+          `${formatTokens(reported.reduce((sum, agent) => sum + (agent.tokens ?? 0), 0))} tokens`,
+        );
+      }
+      if (group.agents.length > 0) {
+        const start = Math.min(...group.agents.map((a) => a.startedAt));
+        const end = Math.max(...group.agents.map((a) => a.finishedAt ?? now));
+        segments.push(formatElapsed(end - start));
+      }
+      lines.push(`  ${segments.join(" · ")}`);
+    }
+    for (const agent of group.agents) {
+      if (rowsLeft <= 0) break;
+      rowsLeft -= 1;
+      const segments = [agent.label ?? agent.agentType ?? agent.id];
+      if (agent.model) segments.push(agent.model);
+      if (agent.tokens !== undefined) {
+        segments.push(`${formatTokens(agent.tokens)} tokens`);
+      }
+      if (agent.toolCalls.size > 0) {
+        segments.push(
+          `${agent.toolCalls.size} tool${agent.toolCalls.size === 1 ? "" : "s"}`,
+        );
+      }
+      if (agent.status === "running") {
+        const idle = now - agent.lastActivityAt;
+        if (idle >= AGENT_IDLE_THRESHOLD_MS) {
+          segments.push(`idle ${formatElapsed(idle)}`);
+        }
+      } else if (agent.status === "failed") {
+        segments.push("failed");
+      }
+      segments.push(formatElapsed((agent.finishedAt ?? now) - agent.startedAt));
+      lines.push(`    ${segments.join(" · ")}`);
+    }
+  }
+  const hidden = record.agents.length - (MAX_AGENT_ROWS - rowsLeft);
+  if (hidden > 0) {
+    lines.push(`    … ${hidden} more agents`);
+  }
+  return lines.join("\n");
 }
 
 function formatSaved(workflow: SavedWorkflow): string {
@@ -83,10 +192,22 @@ function formatSaved(workflow: SavedWorkflow): string {
 }
 
 function formatHistory(entry: WorkflowHistoryEntry): string {
-  return `- ${entry.runId}  ${entry.name ?? "workflow"}  ${entry.status} · agents ${entry.agentsStarted} · $${entry.costUsd.toFixed(4)}`;
+  const parts = [
+    `${entry.runId}  ${entry.name ?? "workflow"}  ${entry.status}`,
+    `agents ${entry.agentsFinished}/${entry.agentsStarted}`,
+  ];
+  if (entry.startedAt !== undefined && entry.finishedAt !== undefined) {
+    parts.push(formatElapsed(entry.finishedAt - entry.startedAt));
+  }
+  if (entry.tokens > 0) {
+    parts.push(`${formatTokens(entry.tokens)} tokens`);
+  }
+  parts.push(`$${entry.costUsd.toFixed(4)}`);
+  return `- ${parts.join(" · ")}`;
 }
 
 export function handleWorkflowsCommand(deps: WorkflowCommandDeps = {}): string {
+  const now = deps.now ? deps.now() : Date.now();
   const runs = listWorkflowRuns();
   const running = runs.filter((record) => record.status === "running");
   const recent = runs.filter((record) => record.status !== "running");
@@ -96,12 +217,12 @@ export function handleWorkflowsCommand(deps: WorkflowCommandDeps = {}): string {
   const sections: string[] = [];
   sections.push(
     running.length
-      ? `Running:\n${running.map(formatRun).join("\n")}`
+      ? `Running:\n${running.map((record) => formatRun(record, now)).join("\n")}`
       : "Running: none",
   );
   if (recent.length) {
     sections.push(
-      `Recent (this session):\n${recent.map(formatRun).join("\n")}`,
+      `Recent (this session):\n${recent.map((record) => formatRun(record, now)).join("\n")}`,
     );
   }
   sections.push(

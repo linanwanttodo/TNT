@@ -14,7 +14,7 @@ import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";
  * `├─` tree above the composer; a workflow run (the Workflow tool, or a
  * background `/workflow <name>`) gets one bar line per run below the input:
  *
- *   Workflow audit-repo · Verify · ██████░░░░ 12/30 · 3 running · 1m 5s
+ *   Workflow audit-repo · Verify 3/17 · ██████░░░░ 12/30 · 3 running · 1m 5s · 637.5k tokens
  *
  * The denominator is the agents started so far (queued `agent()` calls have
  * not dispatched yet, so the total is not knowable up front); the numerator
@@ -34,6 +34,10 @@ export interface WorkflowProgressRun {
   finishedAt?: number;
   /** Phase the script is in now, when it has declared one. */
   currentPhase?: string;
+  /** Agents started in the current phase, when known. */
+  phaseAgentsStarted?: number;
+  /** Of those, settled (finished + failed). */
+  phaseAgentsFinished?: number;
   agentsStarted: number;
   /** Settled agents, finished and failed alike. */
   agentsFinished: number;
@@ -133,6 +137,10 @@ export function workflowProgressLineParts(
 ): WorkflowProgressLineParts {
   const name = sanitizeTerminalText(run.name) || "workflow";
   const phase = run.currentPhase ? sanitizeTerminalText(run.currentPhase) : "";
+  const phaseCounts =
+    phase && run.phaseAgentsStarted !== undefined
+      ? ` ${run.phaseAgentsFinished ?? 0}/${run.phaseAgentsStarted}`
+      : "";
   const parts = [
     `${run.agentsFinished}/${run.agentsStarted}`,
     `${workflowRunningAgents(run)} running`,
@@ -141,8 +149,15 @@ export function workflowProgressLineParts(
     parts.push(t("subagent.tree.failedCount", { count: run.agentsFailed }));
   }
   parts.push(formatDuration(now - run.startedAt));
+  // Settled agents' token total; absent until usage is reported, since
+  // running agents have no live usage source to estimate from.
+  if (run.tokens) {
+    parts.push(
+      t("subagent.tree.tokens", { count: formatTokenCount(run.tokens) }),
+    );
+  }
   return {
-    prefix: `Workflow ${name}${phase ? ` · ${phase}` : ""} · `,
+    prefix: `Workflow ${name}${phase ? ` · ${phase}${phaseCounts}` : ""} · `,
     bar: workflowProgressBar(run.agentsFinished, run.agentsStarted),
     suffix: ` ${parts.join(" · ")}`,
   };

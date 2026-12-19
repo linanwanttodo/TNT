@@ -91,6 +91,19 @@ describe("formatWorkflowProgressLine", () => {
     );
   });
 
+  it("adds phase counts and the settled token total when known", () => {
+    const line = formatWorkflowProgressLine(
+      run({
+        phaseAgentsStarted: 17,
+        phaseAgentsFinished: 3,
+        tokens: 637_500,
+      }),
+      NOW + 88_000,
+    );
+    expect(line).toContain("Verify 3/17 ·");
+    expect(line).toContain("637.5k tokens");
+  });
+
   it("names failed agents separately from the settled count", () => {
     const line = formatWorkflowProgressLine(
       run({ agentsFailed: 2 }),
@@ -315,7 +328,7 @@ describe("WorkflowProgressIndicator (live registry)", () => {
     });
 
     await vi.waitFor(() =>
-      expect(tree.lastFrame()).toContain("Workflow audit-repo · Scan ·"),
+      expect(tree.lastFrame()).toContain("Workflow audit-repo · Scan 0/1 ·"),
     );
     await vi.waitFor(() =>
       expect(tree.lastFrame()).toContain("0/1 · 1 running"),
@@ -323,12 +336,13 @@ describe("WorkflowProgressIndicator (live registry)", () => {
 
     releases[0]();
     await vi.waitFor(() =>
-      expect(tree.lastFrame()).toContain("Workflow audit-repo · Verify ·"),
+      expect(tree.lastFrame()).toContain("Workflow audit-repo · Verify 0/2 ·"),
     );
     await vi.waitFor(() =>
       expect(tree.lastFrame()).toContain("1/3 · 2 running"),
     );
     expect(tree.lastFrame()).toContain("███░░░░░░░");
+    expect(tree.lastFrame()).toContain("150 tokens");
 
     releases[1]();
     releases[2]();

@@ -2,6 +2,8 @@ import type {
   WorkflowAgentOutcome,
   WorkflowAgentRequest,
   WorkflowDispatch,
+  WorkflowProgressReporter,
+  WorkflowToolCallInfo,
 } from "../../../../core/workflow/index";
 
 /**
@@ -18,13 +20,69 @@ import type {
 export interface SubagentTurnResult {
   text: string;
   sessionId?: string;
+  /** Resolved model the turn ran on, when known. */
+  model?: string;
+  /** Tool calls the turn made, in start order. */
+  toolCalls?: WorkflowToolCallInfo[];
   usage?: WorkflowAgentOutcome["usage"];
 }
 
 export type RunSubagentTurn = (
   prompt: string,
   signal: AbortSignal,
+  report: WorkflowProgressReporter,
 ) => Promise<SubagentTurnResult>;
+
+/**
+ * Pairs engine tool.started / tool.finished events into stable tool-call
+ * records. Engine events may omit toolCallId; those get a synthesized id
+ * (prefixed per turn so retries never merge two attempts' calls) and a
+ * finish matches the oldest still-open call of the same name.
+ */
+export function createToolCallTracker(prefix: string): {
+  started: (name: string, toolCallId?: string) => WorkflowToolCallInfo;
+  finished: (
+    name: string,
+    toolCallId: string | undefined,
+    failed: boolean,
+  ) => WorkflowToolCallInfo;
+  list: () => WorkflowToolCallInfo[];
+} {
+  const calls: WorkflowToolCallInfo[] = [];
+  let sequence = 0;
+  const upsert = (call: WorkflowToolCallInfo): WorkflowToolCallInfo => {
+    const existing = calls.find((entry) => entry.id === call.id);
+    if (existing) {
+      existing.name = call.name;
+      existing.status = call.status;
+      return { ...existing };
+    }
+    calls.push({ ...call });
+    return { ...call };
+  };
+  return {
+    started: (name, toolCallId) =>
+      upsert({
+        id: toolCallId ?? `${prefix}-tool-${++sequence}`,
+        name,
+        status: "running",
+      }),
+    finished: (name, toolCallId, failed) => {
+      const open =
+        toolCallId !== undefined
+          ? calls.find((entry) => entry.id === toolCallId)
+          : calls.find(
+              (entry) => entry.name === name && entry.status === "running",
+            );
+      return upsert({
+        id: open?.id ?? toolCallId ?? `${prefix}-tool-${++sequence}`,
+        name,
+        status: failed ? "failed" : "completed",
+      });
+    },
+    list: () => calls.map((call) => ({ ...call })),
+  };
+}
 
 export function composeWorkflowSubagentPrompt(
   req: WorkflowAgentRequest,
@@ -45,7 +103,7 @@ export function composeWorkflowSubagentPrompt(
 export function createVsCodeWorkflowDispatch(
   runTurn: RunSubagentTurn,
 ): WorkflowDispatch {
-  return async (req, signal) => {
+  return async (req, signal, report = () => {}) => {
     if (req.agentType && req.agentType !== "general-purpose") {
       throw new Error(
         `IDE workflow dispatch does not support agentType "${req.agentType}": the IDE host has no agent/team roster and runs every workflow agent as general-purpose on the selected chat model. Use the CLI for roster agents.`,
@@ -64,13 +122,21 @@ export function createVsCodeWorkflowDispatch(
     if (signal.aborted) {
       throw new Error("workflow run cancelled");
     }
-    const result = await runTurn(composeWorkflowSubagentPrompt(req), signal);
+    const result = await runTurn(
+      composeWorkflowSubagentPrompt(req),
+      signal,
+      report,
+    );
     if (signal.aborted) {
       throw new Error("workflow run cancelled");
     }
     return {
       text: result.text,
       sessionId: result.sessionId,
+      // The engine turn's session is ephemeral (never persisted), so it
+      // is reported for identification only, never as openable.
+      model: result.model,
+      toolCalls: result.toolCalls,
       usage: result.usage,
     };
   };

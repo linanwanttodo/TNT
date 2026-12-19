@@ -54,3 +54,50 @@ describe("createVsCodeWorkflowDispatch", () => {
     expect(prompt).toContain("count files");
   });
 });
+
+describe("createToolCallTracker", () => {
+  it("pairs started/finished by id and synthesizes ids when absent", async () => {
+    const { createToolCallTracker } = await import("./dispatch");
+    const tracker = createToolCallTracker("turn-1");
+    expect(tracker.started("Read", "c1")).toEqual({
+      id: "c1",
+      name: "Read",
+      status: "running",
+    });
+    const synthesized = tracker.started("Search");
+    expect(synthesized.id).toBe("turn-1-tool-1");
+    expect(tracker.finished("Search", undefined, false)).toEqual({
+      id: "turn-1-tool-1",
+      name: "Search",
+      status: "completed",
+    });
+    expect(tracker.finished("Read", "c1", true).status).toBe("failed");
+    expect(tracker.list()).toHaveLength(2);
+  });
+
+  it("passes the progress reporter through to the turn", async () => {
+    const reports: unknown[] = [];
+    const runTurn = vi.fn(async (_prompt, _signal, report) => {
+      report({ model: "m", outputDelta: "hi" });
+      return {
+        text: "answer",
+        sessionId: "s1",
+        model: "m",
+        toolCalls: [{ id: "t1", name: "Read", status: "completed" as const }],
+      };
+    });
+    const dispatch = createVsCodeWorkflowDispatch(runTurn as never);
+    const outcome = await dispatch(
+      { prompt: "look", attempt: 1 },
+      signal,
+      (progress) => reports.push(progress),
+    );
+    expect(reports).toEqual([{ model: "m", outputDelta: "hi" }]);
+    expect(outcome).toMatchObject({
+      model: "m",
+      toolCalls: [{ id: "t1", name: "Read", status: "completed" }],
+    });
+    // Ephemeral engine session: never marked openable.
+    expect(outcome.sessionOpenable).toBeUndefined();
+  });
+});

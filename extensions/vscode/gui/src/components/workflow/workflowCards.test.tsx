@@ -101,9 +101,7 @@ describe("WorkflowConfirmCard", () => {
     expect(screen.getByText("$2")).toBeTruthy();
     // Budget declaration matches the CLI card: accounted after the
     // fact, in-flight agents may overspend the cap.
-    expect(
-      screen.getByText(/accounted after the fact|事后记账/),
-    ).toBeTruthy();
+    expect(screen.getByText(/accounted after the fact|事后记账/)).toBeTruthy();
     expect(screen.getByText(/past the cap|可能超支/)).toBeTruthy();
 
     // Full script is folded until requested.
@@ -516,5 +514,89 @@ describe("WorkflowConfirmCard disclosures and save entry", () => {
       ).toBeTruthy(),
     );
     expect(store.getState().workflow.saved).toHaveLength(1);
+  });
+});
+
+describe("WorkflowRunCard agent detail", () => {
+  it("shows phase/agent summaries and a detail layer with tools + output", async () => {
+    const store = makeStore();
+    const send = (event: any) =>
+      store.dispatch(workflowEventReceived({ runId: "r7", event }));
+    const t0 = Date.now() - 88_000;
+    send({
+      type: "run_started",
+      runId: "r7",
+      meta: { name: "audit", phases: ["Review", "Verify"] },
+      timestamp: t0,
+    });
+    send({ type: "phase", title: "Review", timestamp: t0 + 1000 });
+    send({
+      type: "agent_started",
+      id: "a1",
+      label: "review:pr10",
+      timestamp: t0 + 2000,
+    });
+    send({
+      type: "agent_started",
+      id: "a2",
+      label: "review:pr11",
+      timestamp: t0 + 2000,
+    });
+    send({
+      type: "agent_progress",
+      id: "a1",
+      model: "resolved-model",
+      sessionId: "child-1",
+      timestamp: t0 + 3000,
+    });
+    send({
+      type: "agent_progress",
+      id: "a1",
+      toolCall: { id: "t1", name: "Read", status: "completed" },
+      outputDelta: "checking permission paths",
+      timestamp: t0 + 4000,
+    });
+    send({
+      type: "agent_finished",
+      id: "a1",
+      model: "resolved-model",
+      sessionId: "child-1",
+      toolCalls: [{ id: "t1", name: "Read", status: "completed" }],
+      usage: { promptTokens: 50_000, completionTokens: 6_900 },
+      timestamp: t0 + 60_000,
+    });
+    // a2 reported a model then went silent: idle, no token segment.
+    send({
+      type: "agent_progress",
+      id: "a2",
+      model: "resolved-model",
+      timestamp: t0 + 3000,
+    });
+
+    const request = vi.fn(async () => ({
+      status: "success",
+      content: undefined,
+    }));
+    renderWithStore(store, request, <WorkflowStream />);
+
+    // Header + phase summary: settled/total and reported tokens.
+    expect(screen.getAllByText(/1\/2/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/56\.9K/).length).toBeGreaterThan(0);
+    // Chip meta: model + tokens for the settled agent, idle for a2.
+    expect(screen.getAllByText(/resolved-model/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/idle|空闲/)).toBeTruthy();
+
+    // Detail layer: status/model/tokens/tool list/live output.
+    fireEvent.click(screen.getByText("review:pr10"));
+    expect(screen.getByText(/checking permission paths/)).toBeTruthy();
+    expect(screen.getByText(/tool calls \(1\)|工具调用（1）/i)).toBeTruthy();
+    expect(screen.getByText("Read")).toBeTruthy();
+    // Ephemeral session id is shown but never offered as openable.
+    expect(screen.getByText("child-1")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: /open subagent session|打开子智能体会话/i,
+      }),
+    ).toBeNull();
   });
 });

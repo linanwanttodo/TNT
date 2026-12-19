@@ -352,11 +352,9 @@ describe("cancellation and confirmation", () => {
       if (req.prompt === "first") {
         controller.abort();
         await new Promise<void>((_resolve, reject) => {
-          signal.addEventListener(
-            "abort",
-            () => reject(new Error("aborted")),
-            { once: true },
-          );
+          signal.addEventListener("abort", () => reject(new Error("aborted")), {
+            once: true,
+          });
         });
       }
       return { text: req.prompt, usage: { costUsd: 0.5 } };
@@ -416,9 +414,9 @@ describe("cancellation and confirmation", () => {
       meta: { name: "demo", phases: ["A"] },
       limits: { concurrency: 4, maxAgents: 200, budgetUsd: 2 },
     });
-    expect(
-      (planSeen as { scriptPreview: string }).scriptPreview,
-    ).toContain("agent");
+    expect((planSeen as { scriptPreview: string }).scriptPreview).toContain(
+      "agent",
+    );
   });
 
   it("confirm approval runs the script; preview is truncated", async () => {
@@ -638,9 +636,7 @@ describe("meta parsing", () => {
       parseWorkflowMeta(`export const meta = { description: "no name" };`),
     ).toBeUndefined();
     expect(
-      parseWorkflowMeta(
-        "export const meta = { name: `x-${1}` };",
-      ),
+      parseWorkflowMeta("export const meta = { name: `x-${1}` };"),
     ).toBeUndefined();
   });
 
@@ -912,5 +908,114 @@ describe("budget accounting for failed agents", () => {
     expect(result.result).toEqual(["pricey", null]);
     // Both spends are booked even though the stubborn result is dropped.
     expect(result.usage.costUsd).toBeCloseTo(1.7);
+  });
+});
+
+describe("agent progress reporting", () => {
+  it("emits structural progress immediately, coalesces output, and carries detail on the final event", async () => {
+    const events: WorkflowEvent[] = [];
+    const ledgerEvents: (WorkflowEvent & { runId: string })[] = [];
+    const dispatch: WorkflowDispatch = async (_req, _signal, report) => {
+      report({
+        model: "resolved-model",
+        sessionId: "child-1",
+        sessionOpenable: true,
+      });
+      report({ toolCall: { id: "t1", name: "Read", status: "running" } });
+      report({ outputDelta: "hel" });
+      report({ outputDelta: "lo" });
+      report({ toolCall: { id: "t1", name: "Read", status: "completed" } });
+      return {
+        text: "hello",
+        sessionId: "child-1",
+        sessionOpenable: true,
+        model: "resolved-model",
+        usage: { promptTokens: 10, completionTokens: 5 },
+      };
+    };
+    const result = await runWorkflow({
+      script: `return await agent("go", { label: "scout" });`,
+      dispatch,
+      onEvent: (e) => events.push(e),
+      ledger: {
+        append: (e) => {
+          ledgerEvents.push(e);
+        },
+      },
+    });
+    expect(result.status).toBe("completed");
+    const progress = events.filter((e) => e.type === "agent_progress");
+    // model/session, tool started, tool completed, one coalesced output
+    // flush (before agent_finished, not after the 250ms timer).
+    expect(progress).toHaveLength(4);
+    expect(progress[0]).toMatchObject({
+      model: "resolved-model",
+      sessionId: "child-1",
+      sessionOpenable: true,
+    });
+    expect(progress[3]).toMatchObject({ outputDelta: "hello" });
+    const finished = events.find((e) => e.type === "agent_finished");
+    expect(finished).toMatchObject({
+      sessionId: "child-1",
+      sessionOpenable: true,
+      model: "resolved-model",
+      toolCalls: [{ id: "t1", name: "Read", status: "completed" }],
+    });
+    // The ledger keeps structural progress but never output deltas.
+    const ledgerProgress = ledgerEvents.filter(
+      (e) => e.type === "agent_progress",
+    );
+    expect(ledgerProgress).toHaveLength(3);
+    expect(
+      ledgerProgress.every(
+        (e) => e.type !== "agent_progress" || e.outputDelta === undefined,
+      ),
+    ).toBe(true);
+  });
+
+  it("carries detail attached to a rejection onto agent_failed", async () => {
+    const events: WorkflowEvent[] = [];
+    const dispatch: WorkflowDispatch = async (_req, _signal, report) => {
+      report({ toolCall: { id: "t9", name: "Bash", status: "running" } });
+      throw Object.assign(new Error("boom"), {
+        usage: { promptTokens: 3, completionTokens: 1 },
+        sessionId: "child-2",
+        model: "m2",
+        toolCalls: [{ id: "t9", name: "Bash", status: "failed" }],
+      });
+    };
+    const result = await runWorkflow({
+      script: `return await agent("go");`,
+      dispatch,
+      onEvent: (e) => events.push(e),
+    });
+    expect(result.status).toBe("failed");
+    expect(events.find((e) => e.type === "agent_failed")).toMatchObject({
+      sessionId: "child-2",
+      model: "m2",
+      toolCalls: [{ id: "t9", name: "Bash", status: "failed" }],
+      usage: { promptTokens: 3, completionTokens: 1, costUsd: 0 },
+    });
+  });
+
+  it("drops reports after the agent settles and sanitizes junk", async () => {
+    const events: WorkflowEvent[] = [];
+    let lateReport: ((p: never) => void) | undefined;
+    const dispatch: WorkflowDispatch = async (_req, _signal, report) => {
+      report({ model: "  " } as never);
+      report({ toolCall: { id: "", name: "Read", status: "running" } });
+      lateReport = report as (p: never) => void;
+      return { text: "done" };
+    };
+    await runWorkflow({
+      script: `return await agent("go");`,
+      dispatch,
+      onEvent: (e) => events.push(e),
+    });
+    lateReport?.({ model: "too-late" } as never);
+    expect(events.filter((e) => e.type === "agent_progress")).toHaveLength(0);
+    expect(events.find((e) => e.type === "agent_finished")).not.toMatchObject({
+      model: expect.anything(),
+    });
   });
 });

@@ -3359,8 +3359,7 @@
   align-items: center;
 }
 
-.agent-workflow-axis[data-direction="vertical"]
-  .agent-workflow-phase-agents {
+.agent-workflow-axis[data-direction="vertical"] .agent-workflow-phase-agents {
   flex-direction: row;
   flex-wrap: wrap;
   clear: both;
@@ -3383,4 +3382,100 @@
 .agent-workflow-direction-toggle .agent-workflow-icon-btn[data-open="true"] {
   background: var(--tnt-bg-active);
   color: var(--tnt-text-primary);
+}
+
+/* Agent chip meta (model · tokens · idle · elapsed) + phase summary. */
+.agent-workflow-phase-meta {
+  color: var(--tnt-text-quaternary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-workflow-agent-chip {
+  align-items: flex-start;
+  border-radius: var(--tnt-radius-lg);
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.agent-workflow-agent-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.agent-workflow-agent-meta {
+  color: var(--tnt-text-quaternary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Agent detail: tool-call list + live output stream. */
+.agent-workflow-agent-tools,
+.agent-workflow-agent-output {
+  margin-top: 10px;
+}
+
+.agent-workflow-agent-tools ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.agent-workflow-agent-tools li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: var(--tnt-font-size-sm);
+  color: var(--tnt-text-secondary);
+}
+
+.agent-workflow-tool-name {
+  font-family: var(--tnt-font-mono, monospace);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-workflow-tool-status {
+  flex: none;
+  color: var(--tnt-text-quaternary);
+  font-size: 11px;
+}
+
+.agent-workflow-agent-tools
+  li[data-status="failed"]
+  .agent-workflow-tool-status {
+  color: var(--tnt-status-error);
+}
+
+.agent-workflow-agent-tools
+  li[data-status="running"]
+  .agent-workflow-tool-status {
+  color: var(--tnt-status-running);
+}
+
+.agent-workflow-agent-output pre {
+  margin: 4px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--tnt-radius-lg);
+  background: var(--tnt-bg-tertiary);
+  color: var(--tnt-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

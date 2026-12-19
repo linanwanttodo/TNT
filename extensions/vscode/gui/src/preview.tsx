@@ -504,10 +504,30 @@ if (screen === "workflow") {
       agentType,
       timestamp: startedAt + at,
     });
+    send({
+      type: "agent_progress",
+      id,
+      model: "deepseek-flash",
+      sessionId: `preview-child-${id}`,
+      timestamp: startedAt + at + 1000,
+    });
+    send({
+      type: "agent_progress",
+      id,
+      toolCall: { id: `${id}-t1`, name: "Read", status: "completed" },
+      outputDelta: `正在检查 ${label} 的高风险路径，先读权限与边界代码。\n`,
+      timestamp: startedAt + at + 6000,
+    });
     if (outcome === "done") {
       send({
         type: "agent_finished",
         id,
+        model: "deepseek-flash",
+        sessionId: `preview-child-${id}`,
+        toolCalls: [
+          { id: `${id}-t1`, name: "Read", status: "completed" },
+          { id: `${id}-t2`, name: "Search", status: "completed" },
+        ],
         usage: { promptTokens: 8200, completionTokens: 1400, costUsd: 0.006 },
         timestamp: startedAt + at + 20_000,
       });
@@ -516,7 +536,17 @@ if (screen === "workflow") {
         type: "agent_failed",
         id,
         error: "context window exceeded",
+        usage: { promptTokens: 3100, completionTokens: 200, costUsd: 0.002 },
         timestamp: startedAt + at + 15_000,
+      });
+    } else {
+      // Running but silent since +6s: reads as idle at screenshot time.
+      send({
+        type: "agent_progress",
+        id,
+        toolCall: { id: `${id}-t2`, name: "Search", status: "running" },
+        outputDelta: "已定位三处可疑调用，正在逐一核对调用方。\n",
+        timestamp: startedAt + at + 6000,
       });
     }
   };
@@ -552,6 +582,23 @@ if (screen === "workflow") {
   });
   if (params.get("panel") === "1") {
     store.dispatch(setWorkflowPanelOpen(true));
+  }
+  if (params.get("detail") === "1") {
+    // Screenshot aid: open the running reviewer's detail layer.
+    setTimeout(() => {
+      // The running reviewers sit behind the folded "N more" chip.
+      const more = [...document.querySelectorAll("button")].find((el) =>
+        /\d+ more|还有/.test(el.textContent ?? ""),
+      );
+      more?.click();
+      setTimeout(() => {
+        const chip = [...document.querySelectorAll("button")].find((el) =>
+          el.textContent?.includes("评审员·性能与容量"),
+        );
+        chip?.click();
+        chip?.scrollIntoView({ block: "center" });
+      }, 300);
+    }, 600);
   }
 }
 
