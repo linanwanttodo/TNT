@@ -1,0 +1,306 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+import { parseWorkflowMeta } from "./sandbox";
+import type { WorkflowMeta } from "./types";
+
+/**
+ * Saved workflow scripts: `.tnt/workflows/<name>.ts` in the project and
+ * `<globalDir>/workflows/<name>.ts` for the user. A project script shadows
+ * a global one of the same name when resolving by name, mirroring team
+ * rosters; management listings show both scopes so a shadowed file stays
+ * reachable.
+ *
+ * The file name is authoritative for the workflow's name. `meta.name`
+ * inside the script is documentation for the confirm card; when it
+ * disagrees with the file name the file name wins on read, and saving
+ * refuses the mismatch outright so the two never drift apart on disk.
+ *
+ * Directory roots are injected: core does not know where a host keeps its
+ * global state or what the workspace root is. Errors carry a stable
+ * `code` so hosts with i18n (the CLI) can localize the two user-facing
+ * validation failures without string matching.
+ */
+export type SavedWorkflowScope = "project" | "global";
+
+export interface SavedWorkflow {
+  name: string;
+  scope: SavedWorkflowScope;
+  filePath: string;
+  meta?: WorkflowMeta;
+}
+
+export interface SavedWorkflowDirs {
+  projectDir: string;
+  globalDirPath: string;
+}
+
+export type SavedWorkflowErrorCode =
+  "invalidName" | "metaNameMismatch" | "notFound" | "alreadyExists";
+
+export class SavedWorkflowError extends Error {
+  readonly code: SavedWorkflowErrorCode;
+  readonly workflowName: string;
+  readonly metaName?: string;
+
+  constructor(
+    code: SavedWorkflowErrorCode,
+    message: string,
+    workflowName: string,
+    metaName?: string,
+  ) {
+    super(message);
+    this.name = "SavedWorkflowError";
+    this.code = code;
+    this.workflowName = workflowName;
+    this.metaName = metaName;
+  }
+}
+
+/** Run ledgers live beside the global saved scripts, one JSONL per run. */
+export function workflowRunsDir(globalDirPath: string): string {
+  return path.join(globalDirPath, "workflows", "runs");
+}
+
+const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function assertWorkflowName(name: string): string {
+  const trimmed = name.trim();
+  if (!NAME_PATTERN.test(trimmed) || trimmed.includes("..")) {
+    throw new SavedWorkflowError(
+      "invalidName",
+      `Invalid workflow name "${name}": use letters, digits, ".", "_" or "-", starting with a letter or digit.`,
+      name,
+    );
+  }
+  return trimmed;
+}
+
+function dirForScope(
+  dirs: SavedWorkflowDirs,
+  scope: SavedWorkflowScope,
+): string {
+  return scope === "project" ? dirs.projectDir : dirs.globalDirPath;
+}
+
+/**
+ * Absolute path of `<dir>/<name>.ts`, anchored inside `dir`. The name
+ * pattern already excludes separators; the resolve check is the second
+ * lock, so a future pattern change cannot reopen path traversal.
+ */
+function filePathFor(
+  dirs: SavedWorkflowDirs,
+  scope: SavedWorkflowScope,
+  validName: string,
+): string {
+  const dir = path.resolve(dirForScope(dirs, scope));
+  const filePath = path.resolve(dir, `${validName}.ts`);
+  if (!filePath.startsWith(dir + path.sep)) {
+    throw new SavedWorkflowError(
+      "invalidName",
+      `Invalid workflow name "${validName}": use letters, digits, ".", "_" or "-", starting with a letter or digit.`,
+      validName,
+    );
+  }
+  return filePath;
+}
+
+function readDir(dir: string, scope: SavedWorkflowScope): SavedWorkflow[] {
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const found: SavedWorkflow[] = [];
+  for (const entry of entries.sort()) {
+    if (!entry.endsWith(".ts")) {
+      continue;
+    }
+    const name = entry.slice(0, -".ts".length);
+    if (!NAME_PATTERN.test(name) || name.includes("..")) {
+      continue;
+    }
+    const filePath = path.join(dir, entry);
+    let meta: WorkflowMeta | undefined;
+    try {
+      meta = parseWorkflowMeta(fs.readFileSync(filePath, "utf8"));
+    } catch {
+      meta = undefined;
+    }
+    found.push({
+      name,
+      scope,
+      filePath,
+      // The file name wins over meta.name (see module note).
+      meta: meta ? { ...meta, name } : undefined,
+    });
+  }
+  return found;
+}
+
+/** Every saved workflow, project scope shadowing global by name. */
+export function listSavedWorkflows(dirs: SavedWorkflowDirs): SavedWorkflow[] {
+  const byName = new Map<string, SavedWorkflow>();
+  for (const workflow of readDir(dirs.globalDirPath, "global")) {
+    byName.set(workflow.name, workflow);
+  }
+  for (const workflow of readDir(dirs.projectDir, "project")) {
+    byName.set(workflow.name, workflow);
+  }
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Every saved workflow in both scopes, unshadowed, for management UIs
+ * that must reach a global file hidden behind a project namesake.
+ */
+export function listAllSavedWorkflows(
+  dirs: SavedWorkflowDirs,
+): SavedWorkflow[] {
+  return [
+    ...readDir(dirs.projectDir, "project"),
+    ...readDir(dirs.globalDirPath, "global"),
+  ].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope),
+  );
+}
+
+export function readSavedWorkflow(
+  name: string,
+  dirs: SavedWorkflowDirs,
+): (SavedWorkflow & { script: string }) | null {
+  const valid = assertWorkflowName(name);
+  const found = listSavedWorkflows(dirs).find(
+    (workflow) => workflow.name === valid,
+  );
+  if (!found) {
+    return null;
+  }
+  return { ...found, script: fs.readFileSync(found.filePath, "utf8") };
+}
+
+/** Read the file in one exact scope, ignoring shadowing. */
+export function readSavedWorkflowInScope(
+  name: string,
+  scope: SavedWorkflowScope,
+  dirs: SavedWorkflowDirs,
+): SavedWorkflow & { script: string } {
+  const valid = assertWorkflowName(name);
+  const filePath = filePathFor(dirs, scope, valid);
+  let script: string;
+  try {
+    script = fs.readFileSync(filePath, "utf8");
+  } catch {
+    throw new SavedWorkflowError(
+      "notFound",
+      `No saved workflow "${valid}" in ${scope} scope.`,
+      valid,
+    );
+  }
+  const meta = parseWorkflowMeta(script);
+  return {
+    name: valid,
+    scope,
+    filePath,
+    meta: meta ? { ...meta, name: valid } : undefined,
+    script,
+  };
+}
+
+/**
+ * Persist a script under `name`. Refuses when the script's `meta.name`
+ * disagrees with the file name, so a saved workflow always answers to the
+ * name its own meta declares.
+ */
+export function saveWorkflow(
+  name: string,
+  script: string,
+  scope: SavedWorkflowScope,
+  dirs: SavedWorkflowDirs,
+): SavedWorkflow {
+  const valid = assertWorkflowName(name);
+  const meta = parseWorkflowMeta(script);
+  if (meta && meta.name !== valid) {
+    throw new SavedWorkflowError(
+      "metaNameMismatch",
+      `Workflow meta.name "${meta.name}" does not match the file name "${valid}"; rename one of them.`,
+      valid,
+      meta.name,
+    );
+  }
+  const filePath = filePathFor(dirs, scope, valid);
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, script, "utf8");
+  return { name: valid, scope, filePath, meta };
+}
+
+export function deleteSavedWorkflow(
+  name: string,
+  scope: SavedWorkflowScope,
+  dirs: SavedWorkflowDirs,
+): void {
+  const valid = assertWorkflowName(name);
+  const filePath = filePathFor(dirs, scope, valid);
+  try {
+    fs.unlinkSync(filePath);
+  } catch {
+    throw new SavedWorkflowError(
+      "notFound",
+      `No saved workflow "${valid}" in ${scope} scope.`,
+      valid,
+    );
+  }
+}
+
+/**
+ * Move a saved workflow between scopes (promote project→global, or bring
+ * a global one into the project). Refuses when the destination already
+ * has a file of that name; the source is left untouched on any failure.
+ */
+export function moveSavedWorkflow(
+  name: string,
+  fromScope: SavedWorkflowScope,
+  toScope: SavedWorkflowScope,
+  dirs: SavedWorkflowDirs,
+): SavedWorkflow {
+  const valid = assertWorkflowName(name);
+  if (fromScope === toScope) {
+    throw new SavedWorkflowError(
+      "alreadyExists",
+      `Saved workflow "${valid}" is already in ${toScope} scope.`,
+      valid,
+    );
+  }
+  const sourcePath = filePathFor(dirs, fromScope, valid);
+  const destPath = filePathFor(dirs, toScope, valid);
+  let script: string;
+  try {
+    script = fs.readFileSync(sourcePath, "utf8");
+  } catch {
+    throw new SavedWorkflowError(
+      "notFound",
+      `No saved workflow "${valid}" in ${fromScope} scope.`,
+      valid,
+    );
+  }
+  if (fs.existsSync(destPath)) {
+    throw new SavedWorkflowError(
+      "alreadyExists",
+      `A saved workflow "${valid}" already exists in ${toScope} scope; delete or rename it first.`,
+      valid,
+    );
+  }
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  // Copy-then-unlink: project and global dirs may be on different
+  // filesystems, where rename would fail with EXDEV.
+  fs.writeFileSync(destPath, script, { encoding: "utf8", flag: "wx" });
+  fs.unlinkSync(sourcePath);
+  const meta = parseWorkflowMeta(script);
+  return {
+    name: valid,
+    scope: toScope,
+    filePath: destPath,
+    meta: meta ? { ...meta, name: valid } : undefined,
+  };
+}

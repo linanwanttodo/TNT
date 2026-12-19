@@ -99,9 +99,19 @@ import { sortToolsByName } from "./stableOrder.js";
  * may still delegate, so delegating sessions cold-start once; a child at its
  * depth limit never bills it, which is also what makes nested workflows
  * impossible.
+ *
+ * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
+ * roster instead of dispatching the lead to orchestrate turn by turn, and
+ * its description says so (mode semantics are structural, member intercom
+ * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
+ * the run first). Deliberate wording change: 712 more characters move the
+ * digest from 68a3396bc4c2b227/44003 to 22ff2e4c36f3fdd4/44715 over the
+ * same 51 tools. It sits in
+ * every delegating session's prefix, so the cold start is paid once on the
+ * next request.
  */
-const PREFIX_FINGERPRINT = "68a3396bc4c2b227";
-const PREFIX_CHARACTERS = 44_003;
+const PREFIX_FINGERPRINT = "22ff2e4c36f3fdd4";
+const PREFIX_CHARACTERS = 44_715;
 const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(

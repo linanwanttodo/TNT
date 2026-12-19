@@ -42,6 +42,7 @@ import {
 } from "./components/text-buffer.js";
 import { TextInput } from "./components/TextInput.js";
 import { TodoIndicator } from "./components/TodoIndicator.js";
+import { WorkflowProgressIndicator } from "./components/WorkflowProgressIndicator.js";
 import { consumeComposerDraft, useComposerDraft } from "./composerDraft.js";
 import { FileSearchUI } from "./FileSearchUI.js";
 import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
@@ -1291,6 +1292,11 @@ const UserInput: React.FC<UserInputProps> = ({
           <Text color="gray">{keyPerfSummary()}</Text>
         </Box>
       ) : null}
+
+      {/* Workflow runs report below the input box, one progress-bar line
+          per run; ordinary subagents keep their tree above the composer.
+          Renders nothing while no workflow is running or freshly settled. */}
+      <WorkflowProgressIndicator />
 
       {/* Mode and directory left, model and reasoning depth right. */}
       <ComposerFooter

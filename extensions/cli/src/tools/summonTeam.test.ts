@@ -26,6 +26,11 @@ import {
   setSessionActiveTeam,
   setSessionTeamModelOverride,
 } from "../session/index.js";
+import {
+  ACCEPT_EDITS_MODE_POLICIES,
+  getDefaultToolPolicies,
+  PLAN_MODE_POLICIES,
+} from "../permissions/defaultPolicies.js";
 import { resolveDispatchableAgent } from "../subagent/get-agents.js";
 import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
 import type { TeamDefinition } from "../team/loader.js";
@@ -84,7 +89,31 @@ beforeEach(() => {
   clearSessionTeamModelOverride();
   clearSessionTeamRuns();
   executeMock.mockReset();
-  executeMock.mockResolvedValue({ success: true, response: "lead report" });
+  // Mock dispatch for both paths: the workflow script's plan call gets a
+  // schema-shaped assignment list, synthesis and the legacy lead brief get
+  // the lead report, members get their own report.
+  executeMock.mockImplementation(async (options: any) => {
+    const name = options.agent.model.name;
+    if (options.prompt.includes("Plan the work: choose only")) {
+      return {
+        success: true,
+        response: JSON.stringify({
+          assignments: [
+            { member: "implementer", task: "build it" },
+            { member: "tester", task: "test it" },
+          ],
+        }),
+      };
+    }
+    if (
+      options.prompt.includes("Member reports:") ||
+      options.prompt.includes("dispatch these with the Subagent tool")
+    ) {
+      return { success: true, response: "lead report" };
+    }
+    return { success: true, response: `${name} report` };
+  });
+  delete process.env.TNT_TEAM_LEGACY;
   serviceContainer.registerValue(SERVICE_NAMES.MODEL, modelState() as never);
   serviceContainer.registerValue(SERVICE_NAMES.MCP, {
     connections: [],
@@ -93,6 +122,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete process.env.TNT_TEAM_LEGACY;
   clearSessionTeamModelOverride();
   clearSessionTeamRuns();
   setSessionActiveTeam(undefined);
@@ -176,35 +206,79 @@ describe("the lead brief", () => {
 });
 
 describe("SummonTeam", () => {
-  it("runs the lead with its persona and returns the lead report", async () => {
+  it("runs the generated workflow: lead plans, members dispatch, lead synthesizes", async () => {
     parentSession();
     const tool = await summonTeamTool();
 
     const output = await tool.run({ goal: "ship the feature" });
 
-    expect(executeMock).toHaveBeenCalledTimes(1);
-    const options = executeMock.mock.calls[0][0];
-    expect(options.parentSessionId).toBe("parent-session-id");
-    expect(options.agent.model.name).toBe("project-manager");
-    expect(options.agent.model.chatOptions.baseSystemMessage).toContain(
+    // Plan (lead) -> assigned members -> synthesis (lead). The lead never
+    // dispatches members itself; the script structure does.
+    const names = executeMock.mock.calls.map(
+      (call: any[]) => call[0].agent.model.name,
+    );
+    expect(names[0]).toBe("project-manager");
+    expect(names[names.length - 1]).toBe("project-manager");
+    expect(names).toContain("implementer");
+    expect(names).toContain("tester");
+    expect(names).not.toContain("code-reviewer");
+
+    const planOptions = executeMock.mock.calls[0][0];
+    expect(planOptions.parentSessionId).toBe("parent-session-id");
+    expect(planOptions.agent.model.chatOptions.baseSystemMessage).toContain(
       "你是 dev 团队的管理者",
     );
-    expect(options.prompt).toContain("ship the feature");
-    expect(options.prompt).toContain(
+    expect(planOptions.prompt).toContain("ship the feature");
+    expect(planOptions.prompt).toContain(
       devTeam().members.find((m) => m.name === "implementer")!.description,
     );
+
+    // Member prompts are self-contained and state the frozen intercom.
+    const memberOptions = executeMock.mock.calls.find(
+      (call: any[]) => call[0].agent.model.name === "implementer",
+    )![0];
+    expect(memberOptions.prompt).toContain("build it");
+    expect(memberOptions.prompt).toContain("cannot message the other members");
+    // No brief broadcast is injected on this path.
+    expect(memberOptions.prompt).not.toContain("Team briefs available");
 
     // The dispatched name resolves to the lead's roster restriction in the
     // same dispatch chain the Subagent tool uses.
     const dispatchable = resolveDispatchableAgent(
-      options.agent.model.name,
-      options.agent,
+      planOptions.agent.model.name,
+      planOptions.agent,
       devTeam(),
     );
     expect(dispatchable?.restriction).toBe("readonly");
 
+    // Return shape unchanged: the lead's report in the usual envelope.
     expect(output).toContain("lead report");
     expect(output).toContain("status: completed");
+  });
+
+  it("parallel mode dispatches every selected member, then synthesizes", async () => {
+    parentSession();
+    const tool = await summonTeamTool();
+
+    const output = await tool.run({
+      goal: "ship the feature",
+      mode: "parallel",
+      members: ["tester", "implementer", "code-reviewer"],
+    });
+
+    const names = executeMock.mock.calls.map(
+      (call: any[]) => call[0].agent.model.name,
+    );
+    expect(names.slice(0, 3).sort()).toEqual([
+      "code-reviewer",
+      "implementer",
+      "tester",
+    ]);
+    expect(names[3]).toBe("project-manager");
+    const synthesis = executeMock.mock.calls[3][0];
+    expect(synthesis.prompt).toContain("tester report");
+    expect(synthesis.prompt).toContain("code-reviewer report");
+    expect(output).toContain("lead report");
   });
 
   it("runs the lead on the roster's model", async () => {
@@ -233,7 +307,8 @@ describe("SummonTeam", () => {
     );
   });
 
-  it("streams the lead's output against the tool call", async () => {
+  it("streams the lead's output against the tool call (legacy path)", async () => {
+    process.env.TNT_TEAM_LEGACY = "1";
     parentSession();
     const tool = await summonTeamTool();
 
@@ -257,9 +332,10 @@ describe("SummonTeam", () => {
 
     await tool.run({ goal: "ship the feature" });
 
-    const options = executeMock.mock.calls[0][0];
-    expect(options.maxDelegationDepth).toBe(2);
-    expect(options.prompt).toContain("Run strategy: auto");
+    // Auto: the plan prompt scopes every non-lead member; the lead's plan
+    // decides the dispatched subset.
+    const planOptions = executeMock.mock.calls[0][0];
+    expect(planOptions.prompt).toContain("- code-reviewer:");
 
     const [run] = getSessionTeamRuns();
     expect(run).toMatchObject({
@@ -273,12 +349,9 @@ describe("SummonTeam", () => {
         .members.filter((member) => !member.lead)
         .map((member) => member.name),
     );
-    expect(run.members.every((member) => member.status === "pending")).toBe(
-      true,
-    );
   });
 
-  it("passes the chosen mode and member order into the brief and ledger", async () => {
+  it("serial mode runs members in order, chaining reports, and opens the ledger", async () => {
     parentSession();
     const tool = await summonTeamTool();
 
@@ -288,12 +361,14 @@ describe("SummonTeam", () => {
       members: ["tester", "implementer"],
     });
 
-    const options = executeMock.mock.calls[0][0];
-    expect(options.prompt).toContain("Run strategy: serial");
-    expect(options.prompt.indexOf("- tester:")).toBeLessThan(
-      options.prompt.indexOf("- implementer:"),
+    const names = executeMock.mock.calls.map(
+      (call: any[]) => call[0].agent.model.name,
     );
-    expect(options.prompt).not.toContain("- code-reviewer:");
+    expect(names).toEqual(["tester", "implementer", "project-manager"]);
+    // The second member is handed the first member's report explicitly —
+    // the structured replacement for brief broadcasts.
+    expect(executeMock.mock.calls[1][0].prompt).toContain("tester report");
+    expect(executeMock.mock.calls[0][0].prompt).not.toContain("code-reviewer");
 
     const [run] = getSessionTeamRuns();
     expect(run.mode).toBe("serial");
@@ -390,7 +465,8 @@ describe("SummonTeam failures", () => {
     const output = await tool.run({ team: "dev", goal: "ship the feature" });
 
     expect(output).not.toContain("status: failed");
-    expect(executeMock).toHaveBeenCalledTimes(1);
+    // Plan + two assigned members + synthesis.
+    expect(executeMock).toHaveBeenCalledTimes(4);
   });
 
   it("runs with no stated goal when the main agent decides not to set one", async () => {
@@ -401,7 +477,7 @@ describe("SummonTeam failures", () => {
 
     expect(output).not.toContain("needs a goal");
     expect(output).not.toContain("status: failed");
-    expect(executeMock).toHaveBeenCalledTimes(1);
+    expect(executeMock).toHaveBeenCalledTimes(4);
   });
 
   it("returns a clear failure when the active team has no lead", async () => {
@@ -448,5 +524,110 @@ describe("SummonTeam failures", () => {
 
     expect(output).toContain("lead stopped");
     expect(output).toContain("status: failed");
+  });
+});
+
+describe("SummonTeam confirmation gate", () => {
+  it("asks like Workflow by default and in acceptEdits, excluded in plan mode", () => {
+    // The permission ask is the confirmation card; denial happens in the
+    // permission flow before run() is called, so a refused summon
+    // dispatches zero agents. The preview below is what the ask shows.
+    expect(
+      getDefaultToolPolicies().find((policy) => policy.tool === "SummonTeam")
+        ?.permission,
+    ).toBe("ask");
+    expect(
+      ACCEPT_EDITS_MODE_POLICIES.find((policy) => policy.tool === "SummonTeam")
+        ?.permission,
+    ).toBe("ask");
+    expect(
+      PLAN_MODE_POLICIES.find((policy) => policy.tool === "SummonTeam")
+        ?.permission,
+    ).toBe("exclude");
+  });
+
+  it("previews team, mode, members and limits without dispatching", async () => {
+    parentSession();
+    const tool = await summonTeamTool();
+
+    const { preview } = await tool.preprocess!({
+      goal: "ship the feature",
+      mode: "parallel",
+      members: ["implementer", "tester"],
+    });
+    const text = preview?.map((entry) => entry.content).join("\n") ?? "";
+
+    expect(text).toContain("SummonTeam: dev (parallel)");
+    expect(text).toContain("implementer, tester");
+    expect(text).toContain("Concurrency: 2, max agents: 4");
+    expect(text).toContain("cannot message each other");
+    expect(text).toContain("TNT_TEAM_LEGACY=1");
+    // Preprocess is the gate's preview only: nothing has dispatched, and
+    // no ledger run exists for a summon the user has not approved.
+    expect(executeMock).not.toHaveBeenCalled();
+    expect(getSessionTeamRuns()).toEqual([]);
+  });
+
+  it("previews the resolution error instead of throwing", async () => {
+    parentSession();
+    const tool = await summonTeamTool();
+
+    const { preview } = await tool.preprocess!({
+      goal: "ship the feature",
+      members: ["no-such-member"],
+    });
+    const text = preview?.map((entry) => entry.content).join("\n") ?? "";
+
+    expect(text).toContain("not a dispatchable member");
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("states the frozen intercom and the legacy switch in its description", async () => {
+    const tool = await summonTeamTool();
+    expect(tool.description).toContain(
+      "Members cannot message each other during the run",
+    );
+    expect(tool.description).toContain("TNT_TEAM_LEGACY=1");
+  });
+});
+
+describe("SummonTeam legacy dispatch (TNT_TEAM_LEGACY=1)", () => {
+  it("dispatches only the lead, with the old brief, at depth 2", async () => {
+    process.env.TNT_TEAM_LEGACY = "1";
+    parentSession();
+    const tool = await summonTeamTool();
+
+    const output = await tool.run({
+      goal: "ship the feature",
+      mode: "serial",
+      members: ["tester", "implementer"],
+    });
+
+    expect(executeMock).toHaveBeenCalledTimes(1);
+    const options = executeMock.mock.calls[0][0];
+    expect(options.agent.model.name).toBe("project-manager");
+    expect(options.maxDelegationDepth).toBe(2);
+    expect(options.prompt).toContain("Run strategy: serial");
+    expect(options.prompt.indexOf("- tester:")).toBeLessThan(
+      options.prompt.indexOf("- implementer:"),
+    );
+    expect(output).toContain("lead report");
+    expect(output).toContain("status: completed");
+    expect(getSessionTeamRuns()[0]).toMatchObject({
+      mode: "serial",
+      status: "completed",
+    });
+  });
+
+  it("previews the legacy path as legacy", async () => {
+    process.env.TNT_TEAM_LEGACY = "1";
+    parentSession();
+    const tool = await summonTeamTool();
+
+    const { preview } = await tool.preprocess!({ goal: "ship the feature" });
+    const text = preview?.map((entry) => entry.content).join("\n") ?? "";
+
+    expect(text).toContain("legacy lead dispatch (TNT_TEAM_LEGACY=1)");
+    expect(executeMock).not.toHaveBeenCalled();
   });
 });

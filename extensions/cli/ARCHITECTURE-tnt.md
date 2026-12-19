@@ -341,8 +341,24 @@ data` section (mask values rather than quoting them), a temp-directory exception
   to `68a3396bc4c2b227`/44003 over 51 tools. Delegating sessions cold-start
   once; children at their depth limit never bill it.
 
+- **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
+  script from the roster (`workflow/teamScript.ts`) and runs it on the core
+  runtime through the existing CLI dispatch, instead of dispatching the lead
+  to orchestrate members turn by turn. Mode is structural: auto has the lead
+  plan assignments under a schema then dispatches in parallel, parallel
+  dispatches every selected member, serial chains reports in order; the lead
+  synthesizes the returned report. Member intercom/brief broadcasts are
+  frozen on this path. The confirmation gate matches `Workflow` (default
+  policy ask with the plan preview, plan mode excludes it), concurrency and
+  budget go through the workflow limits (`TNT_TEAM_CONCURRENCY`,
+  `TNT_TEAM_BUDGET_USD`, `TNT_TEAM_BUDGET_TOKENS`), and
+  `TNT_TEAM_LEGACY=1` restores the legacy lead-driven dispatch. The reworded
+  definition adds 712 characters, moving the digest to
+  `22ff2e4c36f3fdd4`/44715 over the same 51 tools. Delegating sessions
+  cold-start once.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `68a3396bc4c2b227` over 51 tools and 44003 characters (name + description + parameter schema, in
+  `22ff2e4c36f3fdd4` over 51 tools and 44715 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

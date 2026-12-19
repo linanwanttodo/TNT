@@ -22,6 +22,7 @@ import {
 import { AppDispatch, RootState } from "../../redux/store";
 import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
 import { CONFIG_ROUTES } from "../../util/navigation";
+import { WorkflowEntryButton } from "../workflow/WorkflowStream";
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const { t } = useTranslation();
@@ -162,6 +163,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         >
           <ClockIcon className="h-4 w-4" />
         </button>
+        <WorkflowEntryButton />
         <button
           className="agent-icon-btn"
           onClick={() => navigate(CONFIG_ROUTES.SETTINGS)}
