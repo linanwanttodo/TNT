@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   executeHostCommand,
   listHostCommands,
+  selectSessionModel,
+  sessionToMarkdown,
   type HostCommandDeps,
 } from "./hostCommands";
 
@@ -12,6 +14,7 @@ function makeDeps(session: Session): HostCommandDeps & { saved: Session[] } {
   return {
     saved,
     loadSession: () => session,
+    sessionExists: () => true,
     saveSession: (next) => {
       saved.push(next);
     },
@@ -328,6 +331,11 @@ describe("listHostCommands", () => {
         "todos",
       ].sort(),
     );
+    // /rename rides along as the /title alias so hand-typed input is
+    // recognised instead of reaching the model.
+    expect(
+      listHostCommands().find((cmd) => cmd.name === "title")?.aliases,
+    ).toContain("rename");
     expect(names).not.toContain("theme");
     expect(names).not.toContain("ide");
     expect(names).not.toContain("exit");
@@ -502,14 +510,16 @@ describe("executeHostCommand", () => {
     expect(bad.type).toBe("error");
   });
 
-  it("unknown and CLI-only names return none; unshipped builtins error", async () => {
+  it("unknown names return none; CLI-only and unshipped builtins error locally", async () => {
     const deps = makeDeps(makeSession());
     await expect(
       executeHostCommand({ name: "usr", args: ["/bin"] }, deps),
     ).resolves.toEqual({ type: "none" });
-    await expect(
-      executeHostCommand({ name: "theme", args: [] }, deps),
-    ).resolves.toEqual({ type: "none" });
+    const theme = await executeHostCommand({ name: "theme", args: [] }, deps);
+    expect(theme.type).toBe("error");
+    if (theme.type === "error") {
+      expect(theme.message).toContain("only available in the CLI");
+    }
     const brief = await executeHostCommand({ name: "brief", args: [] }, deps);
     expect(brief.type).toBe("error");
   });
@@ -870,5 +880,89 @@ describe("executeHostCommand", () => {
       deps,
     );
     expect(badSub.type).toBe("error");
+  });
+
+  it("title/goal on a never-saved session error without creating it", async () => {
+    const session = makeSession();
+    const deps = makeDeps(session);
+    deps.sessionExists = () => false;
+
+    const title = await executeHostCommand(
+      { name: "title", args: ["New"], sessionId: "session-1" },
+      deps,
+    );
+    expect(title.type).toBe("error");
+    const goal = await executeHostCommand(
+      { name: "goal", args: ["Ship"], sessionId: "session-1" },
+      deps,
+    );
+    expect(goal.type).toBe("error");
+    expect(deps.saved).toHaveLength(0);
+    expect(session.title).toBe("Old title");
+    expect(session.goal).toBeUndefined();
+
+    // Read-only forms explain locally instead of materialising a shell.
+    const shown = await executeHostCommand(
+      { name: "title", args: [], sessionId: "session-1" },
+      deps,
+    );
+    expect(shown.type).toBe("message");
+    expect(deps.saved).toHaveLength(0);
+  });
+
+  it("compact refuses while another compaction is in flight", async () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "user", content: "hi" } },
+        { message: { role: "assistant", content: "hello" } },
+      ] as Session["history"],
+    });
+    const deps = { ...makeDeps(session), isCompacting: () => true };
+    const refused = await executeHostCommand(
+      { name: "compact", args: [], sessionId: "session-1" },
+      deps,
+    );
+    expect(refused.type).toBe("error");
+    if (refused.type === "error") {
+      expect(refused.message).toContain("already in progress");
+    }
+    expect(session.history).toHaveLength(2);
+  });
+
+  it("selectSessionModel prefers the session's own model", () => {
+    const models = [{ title: "A" }, { title: "B" }];
+    expect(selectSessionModel(models, "B", models[0])?.title).toBe("B");
+    // Session model no longer configured: fall back to the selected one.
+    expect(selectSessionModel(models, "Gone", models[0])?.title).toBe("A");
+    expect(selectSessionModel(models, undefined, models[1])?.title).toBe("B");
+    expect(selectSessionModel(models, null, undefined)).toBeUndefined();
+  });
+
+  it("markdown export annotates omitted tool/system entries", () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "system", content: "sys" } },
+        { message: { role: "user", content: "hi" } },
+        {
+          message: { role: "assistant", content: "working" },
+          toolCallStates: [{ toolCallId: "t1" }, { toolCallId: "t2" }],
+        },
+        { message: { role: "tool", content: "result" } },
+      ] as Session["history"],
+    });
+    const md = sessionToMarkdown(session);
+    expect(md).toContain("hi");
+    expect(md).toContain("working");
+    expect(md).toContain("4 tool/system/non-text entries were omitted");
+    expect(md).toContain("/export json");
+
+    const clean = sessionToMarkdown(
+      makeSession({
+        history: [
+          { message: { role: "user", content: "hi" } },
+        ] as Session["history"],
+      }),
+    );
+    expect(clean).not.toContain("omitted");
   });
 });
