@@ -1,32 +1,23 @@
 import { createSelector } from "@reduxjs/toolkit";
-import {
-  ComboBoxItem,
-  ComboBoxItemType,
-} from "../../components/mainInput/types";
+import { ComboBoxItem } from "../../components/mainInput/types";
+import { translate } from "../../i18n";
+import { mergeSlashCommandItems } from "../../util/systemCommands";
 import { RootState } from "../store";
 
+/**
+ * Slash dropdown items: system commands from the host (`commands/list`,
+ * cached in the commands slice) merged ahead of config prompt commands,
+ * de-duplicated by name with the system command winning.
+ */
 export const selectSlashCommandComboBoxInputs = createSelector(
-  [(state: RootState) => state.config.config.slashCommands],
-  (slashCommands) => {
-    return (
-      slashCommands?.map((cmd) => {
-        let content = cmd.prompt;
-
-        // For MCP prompts without content, show that it failed to load
-        if (cmd.source === "mcp-prompt" && !content) {
-          content = "[MCP Prompt - failed to load content during startup]";
-        }
-
-        return {
-          title: cmd.name,
-          description: cmd.description,
-          type: "slashCommand" as ComboBoxItemType,
-          content: content,
-          source: cmd.source,
-        } as ComboBoxItem;
-      }) || []
-    );
-  },
+  [
+    (state: RootState) => state.config.config.slashCommands,
+    (state: RootState) => state.commands.descriptors,
+  ],
+  (slashCommands, systemCommands): ComboBoxItem[] =>
+    mergeSlashCommandItems(systemCommands, slashCommands, (key) =>
+      translate(key),
+    ),
 );
 
 export const selectSlashCommands = createSelector(

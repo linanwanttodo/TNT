@@ -254,6 +254,9 @@ export const saveCurrentSession = createAsyncThunk<
       history: session.history,
       mode: session.mode,
       chatModelTitle: selectedChatModel?.title ?? null,
+      // Keep the /goal value; omitting it here would erase the goal the
+      // host persisted on the next save.
+      goal: session.goal,
     };
 
     const result = await dispatch(updateSession(updatedSession));

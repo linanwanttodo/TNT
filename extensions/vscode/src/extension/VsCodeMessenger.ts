@@ -26,6 +26,11 @@ import {
   startVsCodeEngineTurn,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
+import {
+  executeHostCommand,
+  listHostCommands,
+  type HostCommandDeps,
+} from "../commands/hostCommands";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
@@ -113,6 +118,38 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("plugins/list", () => listInstalledPlugins());
+
+    this.onWebview("commands/list", () => ({
+      commands: listHostCommands(),
+    }));
+
+    this.onWebview("commands/execute", async (msg) => {
+      const deps: HostCommandDeps = {
+        loadSession: (sessionId) => historyManager.load(sessionId),
+        saveSession: (session) => historyManager.save(session),
+        getConfigSummary: async () => {
+          const configHandler = await this.configHandlerPromise;
+          const { config } = await configHandler.loadConfig();
+          if (!config) {
+            return undefined;
+          }
+          const llm = config.selectedModelByRole.chat;
+          return {
+            modelTitle: llm?.title ?? llm?.model,
+            model: llm?.model,
+            provider: llm?.providerName,
+            contextLength: llm?.contextLength,
+            slashCommandNames: (config.slashCommands ?? []).map(
+              (cmd) => cmd.name,
+            ),
+          };
+        },
+        workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        uiLanguage: vscode.env.language,
+        hostVersion: vscode.version,
+      };
+      return executeHostCommand(msg.data, deps);
+    });
 
     this.onWebview("agent/runTurn", async (msg) => {
       const configHandler = await this.configHandlerPromise;
