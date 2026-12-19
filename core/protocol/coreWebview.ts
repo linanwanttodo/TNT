@@ -52,7 +52,7 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   ];
   "settings/update": [
     { key: string; value: unknown; layer?: "user" | "project" | "local" },
-    { settings: Record<string, unknown> },
+    { settings: Record<string, unknown>; errors?: string[] },
   ];
   /**
    * One-time migration report of GUI localStorage preferences. The host
