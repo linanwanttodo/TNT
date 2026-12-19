@@ -198,6 +198,15 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
         </div>
       </dl>
 
+      {/* Same declaration as the CLI confirm card: the budget is
+          accounted after the fact and can be overspent by in-flight
+          agents; showing only the amount would imply a hard cap. */}
+      <p className="agent-workflow-desc">
+        {budgetParts.length > 0
+          ? t("workflow.budgetOverspendNote")
+          : t("workflow.budgetUnsetNote")}
+      </p>
+
       <p className="agent-workflow-desc">{t("workflow.readonlyTools")}</p>
 
       {plan.script && (

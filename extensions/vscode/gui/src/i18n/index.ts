@@ -474,6 +474,10 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.budgetUnset": "Not set",
     "workflow.budgetUsd": "${amount}",
     "workflow.budgetTokens": "{amount} tokens",
+    "workflow.budgetOverspendNote":
+      "Budget is accounted after the fact as usage is reported (including failed agents); it is not reserved up front, so agents already in flight may push spend past the cap before the abort takes effect.",
+    "workflow.budgetUnsetNote":
+      "No budget cap is set; the agent-count cap still applies.",
     "workflow.viewScript": "View full script",
     "workflow.hideScript": "Hide script",
     "workflow.scriptPreviewOnly":
@@ -1002,6 +1006,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.budgetUnset": "未设置",
     "workflow.budgetUsd": "${amount}",
     "workflow.budgetTokens": "{amount} token",
+    "workflow.budgetOverspendNote":
+      "预算是事后记账：按用量上报时累计（含失败的子智能体），不会预先预留；已在运行的子智能体可能在中止生效前把花费推过上限，即实际花费可能超支。",
+    "workflow.budgetUnsetNote": "未设置预算上限；子智能体数量上限仍然生效。",
     "workflow.viewScript": "查看完整脚本",
     "workflow.hideScript": "收起脚本",
     "workflow.scriptPreviewOnly": "仅预览；宿主未提供完整脚本。",

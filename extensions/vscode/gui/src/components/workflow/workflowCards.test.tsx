@@ -99,6 +99,12 @@ describe("WorkflowConfirmCard", () => {
     expect(screen.getByText("4")).toBeTruthy();
     expect(screen.getByText("50")).toBeTruthy();
     expect(screen.getByText("$2")).toBeTruthy();
+    // Budget declaration matches the CLI card: accounted after the
+    // fact, in-flight agents may overspend the cap.
+    expect(
+      screen.getByText(/accounted after the fact|事后记账/),
+    ).toBeTruthy();
+    expect(screen.getByText(/past the cap|可能超支/)).toBeTruthy();
 
     // Full script is folded until requested.
     expect(screen.queryByText(/scan tests/)).toBeNull();
@@ -120,6 +126,32 @@ describe("WorkflowConfirmCard", () => {
       expect(store.getState().workflow.runs.r1.status).toBe("running"),
     );
     expect(store.getState().workflow.confirmQueue).toEqual([]);
+  });
+
+  it("declares when no budget cap is set", () => {
+    const store = makeStore();
+    store.dispatch(
+      workflowEventReceived({
+        runId: "r-no-budget",
+        event: {
+          type: "confirm_requested",
+          plan: {
+            meta: { name: "no-budget", phases: ["Scan"] },
+            limits: { concurrency: 2, maxAgents: 10 },
+            script: SCRIPT,
+          },
+        },
+      }),
+    );
+    const request = vi.fn(async () => ({
+      status: "success",
+      content: undefined,
+    }));
+    renderWithStore(store, request, <WorkflowStream />);
+    expect(
+      screen.getByText(/No budget cap is set|未设置预算上限/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/accounted after the fact|事后记账/)).toBeNull();
   });
 
   it("reject sends approved=false and settles the run", async () => {
