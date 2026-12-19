@@ -16,6 +16,7 @@ import type {
   ToolCallState,
   ToolStatus,
 } from "../index.js";
+import { materializeMessages } from "../attachments/materialize.js";
 
 /**
  * Convert ChatCompletionMessageParam to ChatMessage
@@ -186,7 +187,17 @@ function convertFromMessageContent(
   }
 
   if (Array.isArray(content)) {
-    return content.map((part: any) => {
+    return content.flatMap((part: any) => {
+      if (part.type === "attachment") {
+        // Materialize the single part (image -> data URL, file/missing ->
+        // placeholder text) and convert the result.
+        const [materialized] = materializeMessages([
+          { role: "user", content: [part] },
+        ]);
+        return convertFromMessageContent(
+          materialized.content,
+        ) as Array<any>;
+      }
       if (part.type === "text") {
         return {
           type: "text",

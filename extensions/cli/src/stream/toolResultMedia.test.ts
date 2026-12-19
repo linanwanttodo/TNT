@@ -1,4 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("core/attachments/attachmentStore.js", () => ({
+  putAttachment: (data: Buffer, opts: { mime: string; name?: string }) => ({
+    kind: opts.mime.startsWith("image/") ? "image" : "file",
+    ref: `test-ref-${data.length}`,
+    mime: opts.mime,
+    size: data.length,
+    ...(opts.name ? { name: opts.name } : {}),
+  }),
+  putAttachmentDataUrl: () => {
+    throw new Error("not used in this test");
+  },
+  readAttachment: () => null,
+  attachmentRefForPath: (filePath: string) => ({
+    kind: "image",
+    path: filePath,
+    mime: "image/png",
+    size: 123,
+    name: filePath.split("/").pop(),
+  }),
+  AttachmentTooLargeError: class extends Error {},
+}));
 
 import {
   imageObservationContent,
@@ -53,7 +75,7 @@ describe("normalizeToolResult", () => {
 });
 
 describe("imageObservationContent", () => {
-  it("attaches every image as a data URL after explaining it", () => {
+  it("attaches every image as an attachment reference, never base64", () => {
     const content = imageObservationContent("Computer", [png]);
     expect(Array.isArray(content)).toBe(true);
     if (!Array.isArray(content)) {
@@ -65,9 +87,15 @@ describe("imageObservationContent", () => {
       text: "1 image from Computer.",
     });
     expect(content[1]).toEqual({
-      type: "imageUrl",
-      imageUrl: { url: "data:image/png;base64,aGVsbG8=" },
+      type: "attachment",
+      attachment: {
+        kind: "image",
+        ref: "test-ref-5",
+        mime: "image/png",
+        size: 5,
+      },
     });
+    expect(JSON.stringify(content)).not.toContain("base64");
   });
 
   it("pluralizes the caption and keeps image order", () => {
@@ -82,10 +110,9 @@ describe("imageObservationContent", () => {
     expect(content[0]).toMatchObject({
       text: expect.stringContaining("2 images"),
     });
-    expect(content.slice(1).map((part) => (part as any).imageUrl.url)).toEqual([
-      "data:image/png;base64,aGVsbG8=",
-      "data:image/jpeg;base64,d29ybGQ=",
-    ]);
+    expect(
+      content.slice(1).map((part) => (part as any).attachment.mime),
+    ).toEqual(["image/png", "image/jpeg"]);
   });
 
   it("returns empty content when there is nothing to show", () => {

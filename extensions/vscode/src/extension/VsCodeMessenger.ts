@@ -17,9 +17,17 @@ import {
   WEBVIEW_TO_CORE_PASS_THROUGH,
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
+import {
+  attachmentRefForPath,
+  readAttachment,
+} from "core/attachments/attachmentStore";
 import * as vscode from "vscode";
 
 import { ApplyManager } from "../apply";
+import {
+  readAttachmentDataUrl,
+  referenceAttachmentPath,
+} from "../attachments/hostAttachments";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
 import {
@@ -355,6 +363,21 @@ export class VsCodeMessenger {
         msg.data.sessionId,
       );
     });
+
+    // Attachment host protocol (core/protocol/ideWebview.ts). Errors throw
+    // and surface in the webview as toasts / placeholder degradation.
+    const attachmentStore = { attachmentRefForPath, readAttachment };
+    this.webviewProtocol.on(
+      "attachments/referencePath",
+      async (msg: Message<{ path: string }>) =>
+        referenceAttachmentPath(msg.data, attachmentStore),
+    );
+    this.webviewProtocol.on(
+      "attachments/read",
+      async (
+        msg: Message<{ ref?: string; path?: string; mime?: string }>,
+      ) => readAttachmentDataUrl(msg.data, attachmentStore),
+    );
 
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
     WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {

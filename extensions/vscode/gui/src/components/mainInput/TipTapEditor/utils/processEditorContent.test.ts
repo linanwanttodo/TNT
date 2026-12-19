@@ -598,3 +598,100 @@ describe("processEditorContent inline context", () => {
     ]);
   });
 });
+
+describe("processEditorContent attachments", () => {
+  const hash = "a".repeat(64);
+
+  test("tnt-attachment:// image src becomes an attachment part (top level)", () => {
+    const result = processEditorContent({
+      type: "doc",
+      content: [
+        { type: "image", attrs: { src: `tnt-attachment://${hash}` } },
+      ],
+    });
+    expect(result.parts).toEqual([
+      {
+        type: "attachment",
+        attachment: {
+          kind: "image",
+          ref: hash,
+          mime: "image/jpeg",
+          size: 0,
+        },
+      },
+    ]);
+  });
+
+  test("tnt-attachment:// image src inside a paragraph becomes an attachment part", () => {
+    const result = processEditorContent({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "see " },
+            { type: "image", attrs: { src: `tnt-attachment://${hash}` } },
+          ],
+        },
+      ],
+    });
+    expect(result.parts[0]).toEqual({ type: "text", text: "see " });
+    expect(result.parts[1].type).toBe("attachment");
+  });
+
+  test("data URL image src stays an imageUrl part", () => {
+    const result = processEditorContent({
+      type: "doc",
+      content: [
+        {
+          type: "image",
+          attrs: { src: "data:image/jpeg;base64,abc" },
+        },
+      ],
+    });
+    expect(result.parts).toEqual([
+      { type: "imageUrl", imageUrl: { url: "data:image/jpeg;base64,abc" } },
+    ]);
+  });
+
+  test("attachment chip node becomes an attachment part", () => {
+    const attachment = {
+      kind: "file",
+      path: "/tmp/report.pdf",
+      mime: "application/pdf",
+      size: 1234,
+      name: "report.pdf",
+    };
+    const result = processEditorContent({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "read " },
+            { type: "attachment", attrs: { attachment } },
+            { type: "text", text: " please" },
+          ],
+        },
+      ],
+    });
+    expect(result.parts).toEqual([
+      { type: "text", text: "read " },
+      { type: "attachment", attachment },
+      { type: "text", text: " please" },
+    ]);
+  });
+
+  test("attachment chip without attrs is skipped, not fatal", () => {
+    const result = processEditorContent({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "attachment", attrs: {} }],
+        },
+      ],
+    });
+    expect(result.parts).toEqual([]);
+  });
+});

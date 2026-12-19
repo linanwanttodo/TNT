@@ -12,8 +12,18 @@ export function stripImages(messageContent: MessageContent): string {
   }
 
   return messageContent
-    .filter((part) => part.type === "text")
-    .map((part) => (part as TextMessagePart).text)
+    .flatMap((part): string[] => {
+      if (part.type === "text") {
+        return [(part as TextMessagePart).text];
+      }
+      if (part.type === "attachment") {
+        const ref = part.attachment;
+        const label = ref.path ?? ref.name ?? ref.ref ?? "attachment";
+        return [ref.kind === "image" ? `[Image: ${label}]` : `[File: ${label}]`];
+      }
+      // Legacy inline imageUrl/audio parts are stripped, as before.
+      return [];
+    })
     .join("\n");
 }
 

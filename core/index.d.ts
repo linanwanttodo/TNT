@@ -595,7 +595,31 @@ export type AudioMessagePart = {
   audio: { data: string; format: "wav" | "mp3" };
 };
 
-export type MessagePart = TextMessagePart | ImageMessagePart | AudioMessagePart;
+/**
+ * A reference to attachment bytes kept outside the session: either `ref`
+ * (sha256 hash in the content-addressed store ~/.tnt/attachments) or `path`
+ * (a file referenced in place). Materialized back to inline content only
+ * when a message is sent.
+ */
+export interface AttachmentRef {
+  kind: "image" | "file";
+  ref?: string;
+  path?: string;
+  mime: string;
+  size: number;
+  name?: string;
+}
+
+export type AttachmentMessagePart = {
+  type: "attachment";
+  attachment: AttachmentRef;
+};
+
+export type MessagePart =
+  | TextMessagePart
+  | ImageMessagePart
+  | AudioMessagePart
+  | AttachmentMessagePart;
 
 export type MessageContent = string | MessagePart[];
 

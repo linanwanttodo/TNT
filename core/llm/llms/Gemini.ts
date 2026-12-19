@@ -213,6 +213,12 @@ class Gemini extends BaseLLM {
       // image support here and do not send a wrong media type.
       return { text: "[Audio attachment omitted]" };
     }
+    if (part.type === "attachment") {
+      // Materialized to text/imageUrl before sending; never inline a ref.
+      return {
+        text: `[${part.attachment.kind === "image" ? "Image" : "File"}: ${part.attachment.path ?? part.attachment.name ?? part.attachment.ref ?? "attachment"}]`,
+      };
+    }
     if (part.imageUrl?.url) {
       const extracted = extractBase64FromDataUrl(part.imageUrl.url);
       if (extracted) {
