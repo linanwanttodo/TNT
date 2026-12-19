@@ -117,6 +117,62 @@ describe("system command send-path interception", () => {
     expect(saved[0].history).toHaveLength(2);
   });
 
+  it("/clear reports a failed save and stays in the unsaved session", async () => {
+    const initial = stateWithModel();
+    initial.session.history = [
+      {
+        message: { id: "u1", role: "user", content: "hi" },
+        contextItems: [],
+      },
+      {
+        message: { id: "a1", role: "assistant", content: "hello" },
+        contextItems: [],
+      },
+    ] as any;
+    const store = createMockStore(initial);
+    const beforeId = (store.getState() as RootState).session.id;
+    // The host answers history/save with an error status (a full disk,
+    // a broken sessions.json, ...). That used to be swallowed: /clear
+    // switched to a fresh session as if the old one were saved.
+    const originalRequest = store.mockIdeMessenger.request.bind(
+      store.mockIdeMessenger,
+    );
+    store.mockIdeMessenger.request = (async (
+      messageType: string,
+      data: any,
+    ) => {
+      if (messageType === "history/save") {
+        return {
+          status: "error",
+          error: "no space left on device",
+          done: true,
+        };
+      }
+      return originalRequest(messageType as any, data);
+    }) as any;
+
+    await (store.dispatch as any)(
+      streamResponseThunk({ editorState: editorState("/clear"), modifiers }),
+    );
+
+    const state = store.getState() as RootState;
+    // Not cleared, not pretending to be saved: same session, history
+    // intact, and a visible local error saying so.
+    expect(state.session.id).toBe(beforeId);
+    expect(state.session.history).toHaveLength(2);
+    expect(state.session.localCommandMessages).toHaveLength(1);
+    expect(state.session.localCommandMessages[0].error).toBe(true);
+    expect(state.session.localCommandMessages[0].text).toContain(
+      "could not be saved",
+    );
+    expect(state.session.localCommandMessages[0].text).toContain(
+      "no space left on device",
+    );
+    expect(state.session.localCommandMessages[0].text).toContain(
+      "has not been cleared",
+    );
+  });
+
   it("/title on a never-saved session errors locally and creates nothing", async () => {
     const store = createMockStore(stateWithModel());
     const runTurn = vi.fn(async ({ history }: any) => ({
@@ -162,9 +218,9 @@ describe("system command send-path interception", () => {
     const state = store.getState() as RootState;
     expect(state.session.title).toBe("My Session");
     expect(state.session.history).toHaveLength(historyLength);
-    expect(
-      state.session.localCommandMessages.at(-1)?.text,
-    ).toContain("My Session");
+    expect(state.session.localCommandMessages.at(-1)?.text).toContain(
+      "My Session",
+    );
   });
 
   it("unimplemented and CLI-only commands error locally, never reaching the model", async () => {
@@ -174,8 +230,7 @@ describe("system command send-path interception", () => {
         turnId: "t",
         history,
       }));
-      store.mockIdeMessenger.responseHandlers["agent/runTurn"] =
-        runTurn as any;
+      store.mockIdeMessenger.responseHandlers["agent/runTurn"] = runTurn as any;
 
       await (store.dispatch as any)(
         streamResponseThunk({ editorState: editorState(text), modifiers }),
