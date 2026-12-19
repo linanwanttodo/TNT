@@ -554,6 +554,44 @@ describe("settings write policy (audit #15)", () => {
     ).toThrow(/not writable/);
   });
 
+  it("GUI channel can never set defaultMode to bypassPermissions", () => {
+    const service = new SettingsService({ globalDir, cwd });
+    for (const key of ["permissions.defaultMode", "defaultMode"]) {
+      for (const layer of ["user", "local"] as const) {
+        expect(
+          () =>
+            service.writeValue(key, "bypassPermissions", {
+              channel: "gui",
+              layer,
+            }),
+          `${key} (${layer})`,
+        ).toThrow(/cannot be set to bypassPermissions from the GUI/);
+      }
+    }
+    // Case/whitespace variants must not slip past a loose reader.
+    expect(() =>
+      service.writeValue("permissions.defaultMode", " BypassPermissions ", {
+        channel: "gui",
+      }),
+    ).toThrow(/bypassPermissions/);
+    // Nothing was persisted by the rejected writes.
+    expect(service.get().permissions?.defaultMode).not.toBe(
+      "bypassPermissions",
+    );
+    // Other modes stay GUI-writable, and deleting the key is allowed.
+    for (const mode of ["default", "acceptEdits", "plan", "auto", "dontAsk"]) {
+      service.writeValue("permissions.defaultMode", mode, { channel: "gui" });
+      expect(service.get().permissions?.defaultMode).toBe(mode);
+    }
+    service.writeValue("permissions.defaultMode", undefined, {
+      channel: "gui",
+    });
+    // Internal (host/CLI) writes keep full access: explicit opt-in flows
+    // and hand-edited files are how bypassPermissions is set.
+    service.writeValue("permissions.defaultMode", "bypassPermissions");
+    expect(service.get().permissions?.defaultMode).toBe("bypassPermissions");
+  });
+
   it("plaintext apiKey / env cannot be written to project/local layers", () => {
     const service = new SettingsService({ globalDir, cwd });
     expect(() =>
