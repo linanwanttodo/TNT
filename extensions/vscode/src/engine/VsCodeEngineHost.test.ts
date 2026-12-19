@@ -177,6 +177,29 @@ describe("VsCodeEngineHost", () => {
     await expect(second).rejects.toThrow(/cancelled/);
   });
 
+  it("cancelAll also settles asks still queued behind the raised one", async () => {
+    const requests: HostQuizRequest[] = [];
+    const quiz = new HostQuiz((request) => requests.push(request), 60_000);
+
+    const first = quiz.askQuestions([{ question: "First?" }]);
+    const second = quiz.askQuestions([{ question: "Second?" }]);
+    const third = quiz.askQuestions([{ question: "Third?" }]);
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+
+    quiz.cancelAll("AskQuestion was cancelled because the turn ended.");
+    await expect(first).rejects.toThrow(/turn ended/);
+    // Queued asks reject without ever raising a card.
+    await expect(second).rejects.toThrow(/turn ended/);
+    await expect(third).rejects.toThrow(/turn ended/);
+    expect(requests).toHaveLength(1);
+
+    // And no new ask can raise one after the turn is over.
+    await expect(quiz.askQuestions([{ question: "Late?" }])).rejects.toThrow(
+      /turn ended/,
+    );
+    expect(requests).toHaveLength(1);
+  });
+
   it("builds the shared CLI system prompt for each composer mode", async () => {
     const agent = await systemMessageSectionsFor({
       model,
