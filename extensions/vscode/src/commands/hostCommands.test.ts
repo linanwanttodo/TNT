@@ -12,6 +12,7 @@ function makeDeps(session: Session): HostCommandDeps & { saved: Session[] } {
   return {
     saved,
     loadSession: () => session,
+    sessionExists: () => true,
     saveSession: (next) => {
       saved.push(next);
     },
@@ -98,6 +99,11 @@ describe("listHostCommands", () => {
         "todos",
       ].sort(),
     );
+    // /rename rides along as the /title alias so hand-typed input is
+    // recognised instead of reaching the model.
+    expect(
+      listHostCommands().find((cmd) => cmd.name === "title")?.aliases,
+    ).toContain("rename");
     expect(names).not.toContain("theme");
     expect(names).not.toContain("ide");
     expect(names).not.toContain("exit");
@@ -272,14 +278,16 @@ describe("executeHostCommand", () => {
     expect(bad.type).toBe("error");
   });
 
-  it("unknown and CLI-only names return none; unshipped builtins error", async () => {
+  it("unknown names return none; CLI-only and unshipped builtins error locally", async () => {
     const deps = makeDeps(makeSession());
     await expect(
       executeHostCommand({ name: "usr", args: ["/bin"] }, deps),
     ).resolves.toEqual({ type: "none" });
-    await expect(
-      executeHostCommand({ name: "theme", args: [] }, deps),
-    ).resolves.toEqual({ type: "none" });
+    const theme = await executeHostCommand({ name: "theme", args: [] }, deps);
+    expect(theme.type).toBe("error");
+    if (theme.type === "error") {
+      expect(theme.message).toContain("only available in the CLI");
+    }
     const brief = await executeHostCommand({ name: "brief", args: [] }, deps);
     expect(brief.type).toBe("error");
   });
@@ -444,5 +452,33 @@ describe("executeHostCommand", () => {
       deps,
     );
     expect(badFormat.type).toBe("error");
+  });
+
+  it("title/goal on a never-saved session error without creating it", async () => {
+    const session = makeSession();
+    const deps = makeDeps(session);
+    deps.sessionExists = () => false;
+
+    const title = await executeHostCommand(
+      { name: "title", args: ["New"], sessionId: "session-1" },
+      deps,
+    );
+    expect(title.type).toBe("error");
+    const goal = await executeHostCommand(
+      { name: "goal", args: ["Ship"], sessionId: "session-1" },
+      deps,
+    );
+    expect(goal.type).toBe("error");
+    expect(deps.saved).toHaveLength(0);
+    expect(session.title).toBe("Old title");
+    expect(session.goal).toBeUndefined();
+
+    // Read-only forms explain locally instead of materialising a shell.
+    const shown = await executeHostCommand(
+      { name: "title", args: [], sessionId: "session-1" },
+      deps,
+    );
+    expect(shown.type).toBe("message");
+    expect(deps.saved).toHaveLength(0);
   });
 });

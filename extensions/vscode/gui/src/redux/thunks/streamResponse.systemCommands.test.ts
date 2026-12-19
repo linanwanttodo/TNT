@@ -95,6 +95,13 @@ describe("system command send-path interception", () => {
     ] as any;
     const store = createMockStore(initial);
     const beforeId = (store.getState() as RootState).session.id;
+    const saved: any[] = [];
+    store.mockIdeMessenger.responseHandlers["history/save"] = async (
+      session: any,
+    ) => {
+      saved.push(session);
+      return undefined;
+    };
 
     await (store.dispatch as any)(
       streamResponseThunk({ editorState: editorState("/clear"), modifiers }),
@@ -104,10 +111,19 @@ describe("system command send-path interception", () => {
     expect(state.session.id).not.toBe(beforeId);
     expect(state.session.history).toEqual([]);
     expect(state.session.localCommandMessages).toEqual([]);
+    // The outgoing session was saved, not dropped.
+    expect(saved).toHaveLength(1);
+    expect(saved[0].sessionId).toBe(beforeId);
+    expect(saved[0].history).toHaveLength(2);
   });
 
-  it("/title sets the session title locally and in redux", async () => {
+  it("/title on a never-saved session errors locally and creates nothing", async () => {
     const store = createMockStore(stateWithModel());
+    const runTurn = vi.fn(async ({ history }: any) => ({
+      turnId: "t",
+      history,
+    }));
+    store.mockIdeMessenger.responseHandlers["agent/runTurn"] = runTurn as any;
 
     await (store.dispatch as any)(
       streamResponseThunk({
@@ -117,9 +133,83 @@ describe("system command send-path interception", () => {
     );
 
     const state = store.getState() as RootState;
+    expect(runTurn).not.toHaveBeenCalled();
+    expect(state.session.title).not.toBe("My Session");
+    expect(state.session.localCommandMessages[0].error).toBe(true);
+    expect(state.session.localCommandMessages[0].text).toContain(
+      "has not been saved yet",
+    );
+  });
+
+  it("/title sets the session title locally and in redux once saved", async () => {
+    const store = createMockStore(stateWithModel());
+
+    // A normal turn persists the session in the mock host.
+    await (store.dispatch as any)(
+      streamResponseThunk({ editorState: editorState("hi"), modifiers }),
+    );
+    const historyLength = (store.getState() as RootState).session.history
+      .length;
+    expect(historyLength).toBeGreaterThan(0);
+
+    await (store.dispatch as any)(
+      streamResponseThunk({
+        editorState: editorState('/rename "My Session"'),
+        modifiers,
+      }),
+    );
+
+    const state = store.getState() as RootState;
     expect(state.session.title).toBe("My Session");
-    expect(state.session.history).toEqual([]);
-    expect(state.session.localCommandMessages[0].text).toContain("My Session");
+    expect(state.session.history).toHaveLength(historyLength);
+    expect(
+      state.session.localCommandMessages.at(-1)?.text,
+    ).toContain("My Session");
+  });
+
+  it("unimplemented and CLI-only commands error locally, never reaching the model", async () => {
+    for (const text of ["/brief", "/theme", "/fork"]) {
+      const store = createMockStore(stateWithModel());
+      const runTurn = vi.fn(async ({ history }: any) => ({
+        turnId: "t",
+        history,
+      }));
+      store.mockIdeMessenger.responseHandlers["agent/runTurn"] =
+        runTurn as any;
+
+      await (store.dispatch as any)(
+        streamResponseThunk({ editorState: editorState(text), modifiers }),
+      );
+
+      const state = store.getState() as RootState;
+      expect(runTurn).not.toHaveBeenCalled();
+      expect(state.session.history).toEqual([]);
+      expect(state.session.localCommandMessages).toHaveLength(1);
+      expect(state.session.localCommandMessages[0].error).toBe(true);
+    }
+  });
+
+  it("/title/foo is ordinary text, not a title change", async () => {
+    const store = createMockStore(stateWithModel());
+    let received: any;
+    store.mockIdeMessenger.responseHandlers["agent/runTurn"] = async (
+      turn: any,
+    ) => {
+      received = turn;
+      return { turnId: "t", history: turn.history };
+    };
+
+    await (store.dispatch as any)(
+      streamResponseThunk({
+        editorState: editorState("/title/foo"),
+        modifiers,
+      }),
+    );
+
+    expect(received).toBeDefined();
+    expect(received.history.at(-1).message.content).toBe("/title/foo");
+    const state = store.getState() as RootState;
+    expect(state.session.localCommandMessages).toEqual([]);
   });
 
   it("/init expands to a prompt and runs a normal turn", async () => {
