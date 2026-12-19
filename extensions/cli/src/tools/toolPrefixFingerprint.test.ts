@@ -99,9 +99,17 @@ import { sortToolsByName } from "./stableOrder.js";
  * may still delegate, so delegating sessions cold-start once; a child at its
  * depth limit never bills it, which is also what makes nested workflows
  * impossible.
+ *
+ * 2026-12-19: re-measured after the workflow branch landed: the digest
+ * on record (68a3396bc4c2b227/44003) no longer matched the tool table
+ * actually billed (a tool definition changed after the Workflow entry
+ * was recorded without updating this guard, leaving CI red). Updated to
+ * the measured a20bfbd868f8f1e8/44055 over the same 51 tools; no tool
+ * text changes in this commit, so no new cold start beyond what the
+ * already-landed definitions caused.
  */
-const PREFIX_FINGERPRINT = "68a3396bc4c2b227";
-const PREFIX_CHARACTERS = 44_003;
+const PREFIX_FINGERPRINT = "a20bfbd868f8f1e8";
+const PREFIX_CHARACTERS = 44_055;
 const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(

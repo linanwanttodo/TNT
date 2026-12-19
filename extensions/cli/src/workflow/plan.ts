@@ -69,6 +69,8 @@ export function formatWorkflowPlan(options: {
   limits?: WorkflowLimits;
   /** The actual script that will run; shown verbatim (truncated). */
   script?: string;
+  /** The args value exposed to the script; shown so approval covers it. */
+  args?: unknown;
 }): string {
   const limits = effectiveLimits(options.limits ?? {});
   const lines = [`Workflow: ${options.name}`];
@@ -95,13 +97,28 @@ export function formatWorkflowPlan(options: {
   }
   lines.push(
     budgets.length
-      ? `Budget cap: ${budgets.join(", ")} (enforced as usage is reported, including failed agents; in-flight agents may push spend past the cap before the abort takes effect)`
+      ? `Budget cap: ${budgets.join(", ")} (dispatches reserve budget up front and usage is booked as reported, including failed agents; at most one agent beyond the reserved estimate can cross the cap)`
       : "Budget cap: none set (agent-count cap still applies)",
   );
   lines.push(
     "Agents run as subagents under the session permission policy; " +
       "intermediate results stay in the script, only the final result returns.",
   );
+  if (options.args !== undefined) {
+    let rendered: string;
+    try {
+      rendered = JSON.stringify(options.args, null, 2) ?? String(options.args);
+    } catch {
+      rendered = String(options.args);
+    }
+    lines.push(
+      "",
+      `Args (exposed to the script as the args global):`,
+      rendered.length > 2000
+        ? `${rendered.slice(0, 2000)}\n…[args truncated for display, ${rendered.length} chars total]`
+        : rendered,
+    );
+  }
   if (options.script !== undefined) {
     lines.push("", ...scriptSection(options.script));
   }

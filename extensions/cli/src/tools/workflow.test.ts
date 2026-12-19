@@ -75,6 +75,29 @@ describe("Workflow tool confirmation gate", () => {
     expect(text.length).toBeLessThan(script.length);
   });
 
+  it("preview shows the args the script will receive", async () => {
+    const tool = await workflowTool();
+    const { preview } = await tool.preprocess!({
+      script: "return args.target;",
+      args: { target: "src/auth" },
+    });
+    const text = preview?.map((entry) => entry.content).join("\n") ?? "";
+    expect(text).toContain("Args");
+    expect(text).toContain("src/auth");
+  });
+
+  it("pins the approved script by hash and refuses a changed script", async () => {
+    const tool = await workflowTool();
+    const { args } = await tool.preprocess!({ script: "return 1;" });
+    expect(args.confirmedScriptHash).toMatch(/^[0-9a-f]{64}$/);
+    await expect(
+      tool.run({
+        script: "return 2;",
+        confirmedScriptHash: args.confirmedScriptHash,
+      }),
+    ).rejects.toThrow(/changed after it was approved/);
+  });
+
   it("requires a script or a saved name, and validates limits", () => {
     expect(() => resolveWorkflowToolInput({})).toThrow(/needs a script/);
     expect(() =>
