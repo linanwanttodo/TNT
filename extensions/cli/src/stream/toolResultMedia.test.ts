@@ -43,13 +43,28 @@ describe("normalizeToolResult", () => {
     );
   });
 
-  it("refuses more images than one observation may carry", () => {
-    expect(() =>
-      normalizeToolResult({
-        content: "too many",
-        images: Array.from({ length: 5 }, () => png),
-      }),
-    ).toThrow(/at most 4 images/);
+  it("keeps the first images and says so when a result carries too many", () => {
+    const result = normalizeToolResult({
+      content: "too many",
+      images: Array.from({ length: 5 }, () => png),
+    });
+    expect(result.images).toHaveLength(4);
+    expect(result.content).toContain("only the first 4 are shown");
+  });
+
+  it("omits an oversize image with an explicit note instead of losing the result", () => {
+    const big = {
+      mimeType: "image/png",
+      data: "A".repeat(Math.ceil((9 * 1024 * 1024 * 4) / 3)),
+    };
+    const result = normalizeToolResult({
+      content: "screenshot taken",
+      images: [big, png],
+    });
+    expect(result.images).toEqual([png]);
+    expect(result.content).toContain("screenshot taken");
+    expect(result.content).toContain("exceeded the 8 MB limit and was omitted");
+    expect(result.content).toContain("you did not see it");
   });
 
   it("refuses a payload that is not an image", () => {

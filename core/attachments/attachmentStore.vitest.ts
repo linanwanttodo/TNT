@@ -13,6 +13,7 @@ import {
   attachmentUri,
   collectAttachmentRefs,
   getAttachmentsRoot,
+  maybePruneAttachments,
   parseAttachmentUri,
   pruneAttachments,
   putAttachment,
@@ -127,9 +128,9 @@ describe("attachmentStore", () => {
     }
 
     const bigFile = Buffer.alloc(MAX_FILE_ATTACHMENT_BYTES + 1);
-    expect(() =>
-      putAttachment(bigFile, { mime: "application/pdf" }),
-    ).toThrow(/25 MB/);
+    expect(() => putAttachment(bigFile, { mime: "application/pdf" })).toThrow(
+      /25 MB/,
+    );
   });
 
   it("parses data URLs and returns null for other URLs", () => {
@@ -211,7 +212,9 @@ describe("attachmentStore", () => {
             ],
           },
           editorState: {
-            content: [{ type: "image", attrs: { src: `tnt-attachment://${h1}` } }],
+            content: [
+              { type: "image", attrs: { src: `tnt-attachment://${h1}` } },
+            ],
           },
         },
       ],
@@ -270,5 +273,80 @@ describe("attachmentStore", () => {
       process.env.TNT_ATTACHMENTS_DIR = path.join(root, "does-not-exist");
       expect(pruneAttachments()).toEqual({ removed: 0, bytesFreed: 0 });
     });
+  });
+  it("readAttachment refuses oversize and unvalidated paths without reading them", () => {
+    const big = path.join(root, "big.png");
+    fs.writeFileSync(big, Buffer.alloc(MAX_IMAGE_ATTACHMENT_BYTES + 1));
+    expect(
+      readAttachment({
+        kind: "image",
+        path: big,
+        mime: "image/png",
+        size: MAX_IMAGE_ATTACHMENT_BYTES + 1,
+      }),
+    ).toBeNull();
+
+    // Relative paths and paths escaping the store behind a hash ref are
+    // not read, however valid the file at the end of them is.
+    const secret = path.join(root, "secret.txt");
+    fs.writeFileSync(secret, "secret");
+    expect(
+      readAttachment({
+        kind: "file",
+        path: "secret.txt",
+        mime: "text/plain",
+        size: 6,
+      }),
+    ).toBeNull();
+    const stored = putAttachment(Buffer.from("stored"), {
+      mime: "text/plain",
+    });
+    expect(readAttachment({ ...stored, path: secret })?.toString()).toBe(
+      "stored",
+    );
+  });
+
+  it("maybePruneAttachments prunes old unreferenced files, keeps referenced, and throttles", () => {
+    const globalDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "tnt-attach-global-"),
+    );
+    const previousGlobal = process.env.TNT_GLOBAL_DIR;
+    process.env.TNT_GLOBAL_DIR = globalDir;
+    try {
+      const referenced = putAttachment(Buffer.from("keep me"), {
+        mime: "image/png",
+      });
+      const orphan = putAttachment(Buffer.from("drop me"), {
+        mime: "image/png",
+      });
+      const sessions = path.join(globalDir, "sessions");
+      fs.mkdirSync(sessions, { recursive: true });
+      fs.writeFileSync(
+        path.join(sessions, "s1.json"),
+        JSON.stringify({ ref: referenced.ref }),
+      );
+      const old = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000);
+      for (const file of storedFiles()) {
+        fs.utimesSync(file, old, old);
+      }
+      // Clear the throttle state the puts above may have written.
+      fs.rmSync(path.join(root, ".prune-state.json"), { force: true });
+
+      const first = maybePruneAttachments();
+      expect(first.ran).toBe(true);
+      expect(first.removed).toBe(1);
+      expect(readAttachment(referenced)?.toString()).toBe("keep me");
+      expect(readAttachment(orphan)).toBeNull();
+
+      const second = maybePruneAttachments();
+      expect(second.ran).toBe(false);
+    } finally {
+      if (previousGlobal === undefined) {
+        delete process.env.TNT_GLOBAL_DIR;
+      } else {
+        process.env.TNT_GLOBAL_DIR = previousGlobal;
+      }
+      fs.rmSync(globalDir, { recursive: true, force: true });
+    }
   });
 });
