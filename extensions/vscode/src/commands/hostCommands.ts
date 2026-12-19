@@ -955,13 +955,20 @@ export function selectSessionModel<T extends { title?: string }>(
  * Render a session transcript as markdown for `/export markdown`.
  * Tool/system entries and non-text parts are not rendered, but they are
  * counted and the omission is stated in the output — an export must
- * never silently pretend to be the whole transcript. (The JSON export
- * is the lossless one.)
+ * never silently pretend to be the whole transcript. The count is a
+ * lower bound (a message with several non-text parts counts once, a
+ * tool entry's nested payload is not itemised), and the note says
+ * "at least" rather than stating it as exact. (The JSON export is the
+ * lossless one.)
  */
 export function sessionToMarkdown(session: Session): string {
   const lines = [`# ${session.title || "TNT session"}`, ""];
   let omitted = 0;
   for (const item of session.history) {
+    // Attached context (files, selections, ...) is not rendered either.
+    if ((item as any).contextItems?.length) {
+      omitted += (item as any).contextItems.length;
+    }
     const role = item.message.role;
     if (role !== "user" && role !== "assistant") {
       omitted += 1;
@@ -998,7 +1005,7 @@ export function sessionToMarkdown(session: Session): string {
     lines.push(
       "---",
       "",
-      `> Note: ${omitted} tool/system/non-text entr${omitted === 1 ? "y was" : "ies were"} omitted from this markdown export. Use \`/export json\` for the complete transcript.`,
+      `> Note: at least ${omitted} tool/system/non-text entr${omitted === 1 ? "y was" : "ies were"} omitted from this markdown export. Use \`/export json\` for the complete transcript.`,
       "",
     );
   }
