@@ -43,6 +43,17 @@ const secondModel = {
   roles: ["chat", "edit", "apply", "summarize"],
 };
 
+const fimModel = {
+  model: "qwen2.5-coder-1.5b",
+  provider: "ollama",
+  underlyingProviderName: "ollama",
+  title: "qwen2.5-coder-1.5b",
+  apiBase: "http://localhost:11434",
+  contextLength: 32768,
+  configurationStatus: "valid",
+  roles: ["autocomplete"],
+};
+
 class PreviewIdeMessenger extends MockIdeMessenger {
   override post<T extends keyof any>(messageType: T, data: any): void {
     const handler = (this.responseHandlers as any)[messageType as string];
@@ -76,6 +87,7 @@ store.dispatch(
         edit: [model as any, secondModel as any],
         apply: [model as any, secondModel as any],
         summarize: [model as any, secondModel as any],
+        autocomplete: [fimModel as any],
       },
       selectedModelByRole: {
         ...EMPTY_CONFIG.selectedModelByRole,
@@ -83,6 +95,7 @@ store.dispatch(
         edit: model as any,
         apply: model as any,
         summarize: model as any,
+        autocomplete: fimModel as any,
       },
     },
     errors: [],
@@ -92,8 +105,20 @@ store.dispatch(
 
 // Make the preview interactive: model add/delete/select and shared settings
 // update the in-memory store instead of being dropped by the mock messenger.
+let previewFimSettings = {
+  enabled: true,
+  modelTitle: "qwen2.5-coder-1.5b",
+  debounceDelayMs: 200 as number | null,
+  maxPromptTokens: 2048 as number | null,
+  prefixPercentage: 0.3 as number | null,
+};
 mock.responseHandlers = {
   ...mock.responseHandlers,
+  "fim/getSettings": async () => ({ ...previewFimSettings }) as any,
+  "fim/updateSettings": async (patch: any) => {
+    previewFimSettings = { ...previewFimSettings, ...patch };
+    return { ...previewFimSettings } as any;
+  },
   "config/getSerializedProfileInfo": async () =>
     ({
       profileId: "local",

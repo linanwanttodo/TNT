@@ -319,6 +319,8 @@ export class VsCodeExtension {
           setupStatusBar(undefined, undefined, true);
         } else if (newConfig) {
           setupStatusBar(undefined, undefined, false);
+          // 模型配置变化后刷新状态栏的补全模型可用状态。
+          void this.completionProvider.refreshFimModelStatus();
 
           registerAllCodeLensProviders(
             context,
@@ -349,6 +351,8 @@ export class VsCodeExtension {
         this.completionProvider,
       ),
     );
+    // 初始判定补全模型可用性，无模型时状态栏明确提示。
+    void this.completionProvider.refreshFimModelStatus();
 
     // Handle uri events
     this.uriHandler.event((uri) => {
@@ -625,6 +629,14 @@ export class VsCodeExtension {
 
         if (event.affectsConfiguration(`${EXTENSION_NAME}.enableNextEdit`)) {
           await this.updateNextEditState(context);
+        }
+
+        if (
+          event.affectsConfiguration(`${EXTENSION_NAME}.models.fim`) ||
+          event.affectsConfiguration(`${EXTENSION_NAME}.fim`) ||
+          event.affectsConfiguration(`${EXTENSION_NAME}.enableTabAutocomplete`)
+        ) {
+          void this.completionProvider.refreshFimModelStatus();
         }
       }
     });

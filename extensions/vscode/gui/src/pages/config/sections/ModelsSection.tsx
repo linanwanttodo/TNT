@@ -17,6 +17,7 @@ import { updateConfig } from "../../../redux/slices/configSlice";
 import { setDialogMessage, setShowDialog } from "../../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isJetBrains } from "../../../util";
+import { FimSettingsBlock } from "../components/FimSettingsBlock";
 import { ModelRoleRow } from "../components/ModelRoleRow";
 
 const MODEL_DOCS_URLS = {
@@ -112,6 +113,20 @@ export function ModelsSection() {
   );
 
   const selectedChatModel = config.selectedModelByRole.chat ?? undefined;
+
+  // FIM 模型候选：autocomplete 角色候选优先，其余已配置模型在后。
+  const fimModelTitles = useMemo(() => {
+    const titles: string[] = [];
+    for (const model of [
+      ...(config.modelsByRole.autocomplete ?? []),
+      ...allModels,
+    ]) {
+      if (!titles.includes(model.title)) {
+        titles.push(model.title);
+      }
+    }
+    return titles;
+  }, [config.modelsByRole.autocomplete, allModels]);
 
   return (
     <div className="agent-settings-page">
@@ -276,6 +291,13 @@ export function ModelsSection() {
           />
         )}
       </div>
+
+      <FimSettingsBlock
+        modelTitles={fimModelTitles}
+        selectedAutocompleteTitle={
+          config.selectedModelByRole.autocomplete?.title
+        }
+      />
 
       <h2 className="agent-settings-heading">{t("models.additionalRoles")}</h2>
       <div className="agent-settings-group">

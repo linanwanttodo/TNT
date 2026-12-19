@@ -102,6 +102,32 @@
           "default": true,
           "markdownDescription": "Enable TNT's tab autocomplete feature. Read our walkthrough to learn about configuration and how to share feedback: [tnt.dev › Walkthrough: Tab Autocomplete (beta)](https://docs.tnt.dev/features/tab-autocomplete)"
         },
+        "tnt.models.fim": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "指定行内补全（FIM）使用的模型 title。留空表示跟随 autocomplete 角色所选模型；填了但找不到该模型时会明确报错，不会静默改用其他模型。"
+        },
+        "tnt.fim.debounceDelayMs": {
+          "type": ["number", "null"],
+          "default": null,
+          "minimum": 0,
+          "maximum": 2000,
+          "markdownDescription": "行内补全触发延迟（毫秒，0–2000）。留空（null）表示沿用配置文件的 tabAutocompleteOptions.debounceDelay；模型自身的 autocompleteOptions 优先级更高。"
+        },
+        "tnt.fim.maxPromptTokens": {
+          "type": ["number", "null"],
+          "default": null,
+          "minimum": 128,
+          "maximum": 32768,
+          "markdownDescription": "行内补全上下文 token 上限（128–32768）。留空（null）表示沿用配置文件的 tabAutocompleteOptions.maxPromptTokens；模型自身的 autocompleteOptions 优先级更高。"
+        },
+        "tnt.fim.prefixPercentage": {
+          "type": ["number", "null"],
+          "default": null,
+          "minimum": 0.05,
+          "maximum": 0.95,
+          "markdownDescription": "行内补全提示词中光标前内容所占比例（0.05–0.95）。留空（null）表示沿用配置文件的 tabAutocompleteOptions.prefixPercentage；模型自身的 autocompleteOptions 优先级更高。"
+        },
         "tnt.enableNextEdit": {
           "type": "boolean",
           "default": true,

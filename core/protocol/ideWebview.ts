@@ -1,3 +1,4 @@
+import type { FimIdeSettings } from "../autocomplete/fimSettings";
 import { ToIdeFromWebviewOrCoreProtocol } from "./ide";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview";
 
@@ -14,6 +15,10 @@ import {
 } from "../";
 
 export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
+  // 行内补全设置：界面读写宿主设置（启用开关、models.fim、fim.* 数值）。
+  // 数值传 null 表示清除该项、沿用配置文件；返回值为实际生效值（已 clamp）。
+  "fim/getSettings": [undefined, FimIdeSettings];
+  "fim/updateSettings": [Partial<FimIdeSettings>, FimIdeSettings];
   openUrl: [string, void];
   applyToFile: [ApplyToFilePayload, void];
   overwriteFile: [{ filepath: string; prevFileContent: string | null }, void];
