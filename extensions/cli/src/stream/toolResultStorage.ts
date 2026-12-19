@@ -27,16 +27,31 @@ function safeFileName(callId: string): string {
 }
 
 /**
+ * Stored results carry this prefix so pruning can tell its own files
+ * from anything else that lands in the session's tool-results
+ * directory: only marked regular files are ever deleted or counted
+ * toward the cap, however old a foreign file is.
+ */
+const STORED_RESULT_PREFIX = "result-";
+
+/**
  * Keep the newest results only. A long run can produce hundreds of oversized
  * calls, and nothing else prunes this directory.
  */
 function pruneOldest(dir: string): void {
   const files = fs
     .readdirSync(dir)
-    .map((file) => ({
-      file,
-      mtimeMs: fs.statSync(path.join(dir, file)).mtimeMs,
-    }))
+    .filter(
+      (file) => file.startsWith(STORED_RESULT_PREFIX) && file.endsWith(".txt"),
+    )
+    .flatMap((file) => {
+      try {
+        const stat = fs.lstatSync(path.join(dir, file));
+        return stat.isFile() ? [{ file, mtimeMs: stat.mtimeMs }] : [];
+      } catch {
+        return []; // Vanished between readdir and stat; nothing to prune.
+      }
+    })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
   for (const { file } of files.slice(MAX_STORED_PER_SESSION)) {
     try {
@@ -63,7 +78,10 @@ export async function spillOversizedToolResult(options: {
     const { getCurrentSession, getToolResultsDir } =
       await import("../session/index.js");
     const dir = getToolResultsDir(getCurrentSession().sessionId);
-    const candidate = path.join(dir, `${safeFileName(callId)}.txt`);
+    const candidate = path.join(
+      dir,
+      `${STORED_RESULT_PREFIX}${safeFileName(callId)}.txt`,
+    );
     fs.writeFileSync(candidate, content, "utf-8");
     // Only a finished write is worth pointing the model at.
     storedPath = candidate;

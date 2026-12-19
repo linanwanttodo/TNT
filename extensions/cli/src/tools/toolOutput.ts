@@ -56,15 +56,31 @@ const MAX_SPILLED_FILES = 50;
  */
 const SPILL_PRUNE_MIN_AGE_MS = 60 * 60 * 1000;
 
+/**
+ * The only files pruning may delete: ones this module wrote, named
+ * `<tool>-<ISO stamp>-<suffix>.txt` by spillToolOutput below. The
+ * directory is a plain folder under the global dir — anything else in
+ * it (a file the user or another tool dropped there, a subdirectory, a
+ * symlink) is not ours to remove, however old it is, and must not count
+ * toward the cap either.
+ */
+const SPILL_FILE_RE =
+  /^.+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-z]{6}\.txt$/;
+
 function pruneOldest(dir: string, protectPath: string): void {
   const now = Date.now();
   const files = fs
     .readdirSync(dir)
-    .map((file) => ({
-      file,
-      full: path.join(dir, file),
-      mtimeMs: fs.statSync(path.join(dir, file)).mtimeMs,
-    }))
+    .filter((file) => SPILL_FILE_RE.test(file))
+    .flatMap((file) => {
+      const full = path.join(dir, file);
+      try {
+        const stat = fs.lstatSync(full);
+        return stat.isFile() ? [{ file, full, mtimeMs: stat.mtimeMs }] : [];
+      } catch {
+        return []; // Vanished between readdir and stat; nothing to prune.
+      }
+    })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
   for (const { full, mtimeMs } of files.slice(MAX_SPILLED_FILES)) {
     if (full === protectPath || now - mtimeMs < SPILL_PRUNE_MIN_AGE_MS) {
@@ -102,7 +118,8 @@ export function spillToolOutput(
     }
     const safeTool = toolName.replace(/[^A-Za-z0-9._-]/g, "_") || "tool";
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const suffix = Math.random().toString(36).slice(2, 8);
+    // Padded: SPILL_FILE_RE (what pruning may delete) expects 6 chars.
+    const suffix = Math.random().toString(36).slice(2, 8).padEnd(6, "0");
     const candidate = path.join(dir, `${safeTool}-${stamp}-${suffix}.txt`);
     fs.writeFileSync(candidate, content, { encoding: "utf-8", mode: 0o600 });
     pruneOldest(dir, candidate);

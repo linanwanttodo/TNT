@@ -1,6 +1,6 @@
 import { resolveCachePolicy } from "@tnt/openai-adapters";
 
-import { engineServices } from "../engine/context.js";
+import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import {
   backgroundJobService,
   type BackgroundJob,
@@ -62,25 +62,32 @@ Leave job_id out to list the jobs this session started, with their status.`,
     job_id?: string;
     block_until_ms?: number;
   }): Promise<string> => {
+    // Jobs belong to the session that started them. This tool is
+    // readonly (no approval), and in the IDE several sessions share one
+    // extension host, so every lookup is scoped to the calling session:
+    // another session's job is indistinguishable from a mistyped id.
+    const sessionId = currentEngineSessionId();
     // The listing is the same entry point doing the same job: a model that lost
     // the id - or never had one, because a turn was compacted - should not have
     // to guess one to find out what is running.
     if (!job_id) {
       return JSON.stringify({
-        jobs: backgroundJobService.getAllJobs().map((j: BackgroundJob) => ({
-          id: j.id,
-          status: j.status,
-          command:
-            j.command.substring(0, 50) + (j.command.length > 50 ? "..." : ""),
-          started_at: j.startTime.toISOString(),
-          ...(j.exitCode === null ? {} : { exit_code: j.exitCode }),
-        })),
+        jobs: backgroundJobService
+          .getJobsForSession(sessionId)
+          .map((j: BackgroundJob) => ({
+            id: j.id,
+            status: j.status,
+            command:
+              j.command.substring(0, 50) + (j.command.length > 50 ? "..." : ""),
+            started_at: j.startTime.toISOString(),
+            ...(j.exitCode === null ? {} : { exit_code: j.exitCode }),
+          })),
       });
     }
 
     // A job owned by the editor's terminal has no local process, so its output
     // and status only change when this check asks the client.
-    let job = await backgroundJobService.refreshJob(job_id);
+    let job = await backgroundJobService.refreshJob(job_id, sessionId);
 
     if (!job) {
       return JSON.stringify({
@@ -89,7 +96,7 @@ Leave job_id out to list the jobs this session started, with their status.`,
         next_step:
           "use one of the available_jobs IDs below, or omit job_id to list this session's jobs",
         available_jobs: backgroundJobService
-          .getAllJobs()
+          .getJobsForSession(sessionId)
           .map((j: BackgroundJob) => ({
             id: j.id,
             status: j.status,
@@ -111,7 +118,10 @@ Leave job_id out to list the jobs this session started, with their status.`,
         break;
       }
       await delay(Math.min(POLL_INTERVAL_MS, remaining));
-      const refreshed = await backgroundJobService.refreshJob(job_id);
+      const refreshed = await backgroundJobService.refreshJob(
+        job_id,
+        sessionId,
+      );
       if (!refreshed) {
         break;
       }

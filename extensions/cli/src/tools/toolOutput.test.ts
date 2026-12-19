@@ -79,6 +79,47 @@ describe("spillToolOutput", () => {
     expect(fs.readdirSync(spillDir).length).toBeLessThanOrEqual(50);
   });
 
+  it("pruning never deletes files it did not write, however old", () => {
+    const spillDir = path.join(dir, "tool-output");
+    fs.mkdirSync(spillDir, { recursive: true });
+    // Foreign residents: a user file, a lookalike without the stamp
+    // shape, and a subdirectory. None is a spill this module wrote.
+    const foreign = [
+      path.join(spillDir, "notes.txt"),
+      path.join(spillDir, "Bash-output.txt"),
+      path.join(spillDir, "keep-forever.log"),
+    ];
+    for (const file of foreign) {
+      fs.writeFileSync(file, "not a spill");
+    }
+    const subdir = path.join(spillDir, "archive");
+    fs.mkdirSync(subdir);
+    fs.writeFileSync(path.join(subdir, "old.txt"), "nested");
+
+    const paths: string[] = [];
+    for (let i = 0; i < 55; i++) {
+      paths.push(spillToolOutput("Bash", `output ${i}`)!);
+    }
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    for (const file of fs.readdirSync(spillDir)) {
+      fs.utimesSync(path.join(spillDir, file), old, old);
+    }
+    const fresh = spillToolOutput("Bash", "fresh output")!;
+
+    for (const file of foreign) {
+      expect(fs.existsSync(file)).toBe(true);
+      expect(fs.readFileSync(file, "utf-8")).toBe("not a spill");
+    }
+    expect(fs.readFileSync(path.join(subdir, "old.txt"), "utf-8")).toBe(
+      "nested",
+    );
+    expect(fs.existsSync(fresh)).toBe(true);
+    // The cap counts only managed spills: 50 of them remain, plus the
+    // foreign files and the subdirectory pruning must not touch.
+    const remaining = fs.readdirSync(spillDir);
+    expect(remaining).toHaveLength(50 + foreign.length + 1);
+  });
+
   it("writes spills owner-only", () => {
     if (process.platform === "win32") return;
     const spillPath = spillToolOutput("Bash", "secret-ish output")!;

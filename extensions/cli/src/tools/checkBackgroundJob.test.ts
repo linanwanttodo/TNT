@@ -5,7 +5,9 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
+import { runWithEngineServices } from "../engine/context.js";
 import { backgroundJobService } from "../services/BackgroundJobService.js";
+import { getCurrentSessionId } from "../session/index.js";
 
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 
@@ -42,7 +44,7 @@ describe("CheckBackgroundJob", () => {
           exitCode: 0,
         }),
       },
-      "session-1",
+      getCurrentSessionId(),
     );
 
     const result = JSON.parse(await runText({ job_id: job!.id }));
@@ -64,7 +66,7 @@ describe("CheckBackgroundJob", () => {
             : { done: false, output: "" };
         },
       },
-      "session-wait",
+      getCurrentSessionId(),
     );
 
     const started = Date.now();
@@ -87,7 +89,7 @@ describe("CheckBackgroundJob", () => {
     const job = backgroundJobService.registerPolledJob(
       "sleep 60",
       { poll: async () => ({ done: false, output: "partial\n" }) },
-      "session-slow",
+      getCurrentSessionId(),
     );
 
     const result = JSON.parse(
@@ -110,14 +112,14 @@ describe("CheckBackgroundJob", () => {
       {
         poll: async () => ({ done: true, output: "out\n", exitCode: 0 }),
       },
-      "session-1",
+      getCurrentSessionId(),
     );
     const running = backgroundJobService.registerPolledJob(
       "npm test",
       {
         poll: async () => ({ done: false, output: "still going\n" }),
       },
-      "session-1",
+      getCurrentSessionId(),
     );
     await runText({ job_id: finished!.id });
 
@@ -155,7 +157,7 @@ describe("CheckBackgroundJob", () => {
         {
           poll: async () => ({ done: true, output: huge, exitCode: 0 }),
         },
-        "session-huge",
+        getCurrentSessionId(),
       );
 
       const result = JSON.parse(await runText({ job_id: job!.id }));
@@ -187,7 +189,7 @@ describe("CheckBackgroundJob", () => {
       {
         poll: async () => ({ done: true, output: "ok\n", exitCode: 0 }),
       },
-      "session-done",
+      getCurrentSessionId(),
     );
 
     const result = JSON.parse(
@@ -200,5 +202,67 @@ describe("CheckBackgroundJob", () => {
     expect(result.status).toBe("completed");
     expect(result.waited_ms).toBeUndefined();
     expect(result.cache_hint).toBeUndefined();
+  });
+
+  it("does not expose another session's job to a hosted session", async () => {
+    // IDE shape: several sessions share one host process, each turn
+    // carrying its own session port. Session B asking for session A's
+    // job id must learn nothing — not the output, not the command, not
+    // even that the job exists.
+    const job = backgroundJobService.registerPolledJob(
+      "cat ~/.aws/credentials",
+      {
+        poll: async () => ({
+          done: true,
+          output: "secret output\n",
+          exitCode: 0,
+        }),
+      },
+      "session-a",
+    )!;
+    const asSessionB = <T>(run: () => Promise<T>): Promise<T> =>
+      runWithEngineServices(
+        {
+          session: {
+            sessionId: "session-b",
+            promptCacheKey: () => "session-b",
+            current: () => ({ history: [] }),
+            historyGeneration: () => 0,
+            replaceHistoryIfGeneration: () => false,
+          },
+          model: { getState: () => ({ model: null }) },
+        } as never,
+        run,
+      );
+
+    const checked = JSON.parse(
+      await asSessionB(() => runText({ job_id: job.id })),
+    );
+    expect(checked.error).toContain("not found");
+    expect(JSON.stringify(checked)).not.toContain("secret output");
+    expect(JSON.stringify(checked)).not.toContain("credentials");
+    expect(checked.available_jobs).toEqual([]);
+
+    const listed = JSON.parse(await asSessionB(() => runText({})));
+    expect(listed).toEqual({ jobs: [] });
+
+    // The owning session still sees it through its own port.
+    const asSessionA = <T>(run: () => Promise<T>): Promise<T> =>
+      runWithEngineServices(
+        {
+          session: {
+            sessionId: "session-a",
+            promptCacheKey: () => "session-a",
+            current: () => ({ history: [] }),
+            historyGeneration: () => 0,
+            replaceHistoryIfGeneration: () => false,
+          },
+          model: { getState: () => ({ model: null }) },
+        } as never,
+        run,
+      );
+    const own = JSON.parse(await asSessionA(() => runText({ job_id: job.id })));
+    expect(own.status).toBe("completed");
+    expect(own.output).toBe("secret output\n");
   });
 });
