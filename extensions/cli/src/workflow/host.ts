@@ -20,6 +20,7 @@ import {
   type DispatchableAgent,
 } from "../subagent/get-agents.js";
 import { getDefaultToolPolicies } from "../permissions/defaultPolicies.js";
+import { WRITE_TOOL_NAMES } from "../subagent/runContext.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
@@ -38,18 +39,6 @@ import { workspaceRoot } from "../utils/workspaceScope.js";
  * (or Subagent). Its permission policies additionally turn every "ask"
  * into "exclude", and Workflow's default policy is "ask".
  */
-
-/** Tools a restriction cuts, mirroring `subagent/runContext.ts`. */
-const WRITE_TOOL_NAMES = [
-  "Edit",
-  "Write",
-  "MultiEdit",
-  "ApplyPatch",
-  "Create",
-  "Checklist",
-  "UploadArtifact",
-  "Computer",
-];
 
 /**
  * Resolves a dispatchable name to a runnable model state. Injected by the
@@ -268,10 +257,17 @@ export function createWorkflowDispatch(
     }
 
     const dispatchable = resolved.dispatchable;
+    // The runtime validates the outcome against req.schema, so the
+    // schema must reach the model: without it the agent answers in
+    // prose and the run fails validation it never knew about.
+    const prompt =
+      req.schema !== undefined
+        ? `${req.prompt}\n\n---\nYour final answer must be a single JSON value (no prose, no markdown fences) conforming to this JSON Schema:\n${JSON.stringify(req.schema, null, 2)}`
+        : req.prompt;
     const brief = composeSubagentBrief({
       memberName: req.agentType ?? "general-purpose",
       description: req.label,
-      prompt: req.prompt,
+      prompt,
       restriction: dispatchable?.restriction,
       deniedTools: dispatchable?.deniedTools,
     });
