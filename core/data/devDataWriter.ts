@@ -34,6 +34,14 @@ export interface DevDataWriterOptions {
   flushIntervalMs?: number;
   /** Flush early once this many bytes are queued for one file. */
   flushBytes?: number;
+  /**
+   * Minimum interval between whole-directory total-cap scans. The scan
+   * walks and stats every dev-data file; running it on every flush made
+   * each 1s batch pay for the whole tree. It now runs on the first
+   * flush, after a rotation (the only moment rotated files appear), and
+   * at most once per this interval otherwise.
+   */
+  capScanIntervalMs?: number;
 }
 
 export const DEV_DATA_MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -41,6 +49,7 @@ export const DEV_DATA_MAX_FILES = 3;
 export const DEV_DATA_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 export const DEV_DATA_FLUSH_INTERVAL_MS = 1000;
 export const DEV_DATA_FLUSH_BYTES = 64 * 1024;
+export const DEV_DATA_CAP_SCAN_INTERVAL_MS = 60_000;
 
 export class BatchedRotatingAppendWriter {
   private readonly maxFileBytes: number;
@@ -48,6 +57,8 @@ export class BatchedRotatingAppendWriter {
   private readonly maxTotalBytes: number;
   private readonly flushIntervalMs: number;
   private readonly flushBytes: number;
+  private readonly capScanIntervalMs: number;
+  private lastCapScanAt = 0;
 
   private queues = new Map<string, string[]>();
   private queuedBytes = new Map<string, number>();
@@ -61,6 +72,8 @@ export class BatchedRotatingAppendWriter {
     this.flushIntervalMs =
       options.flushIntervalMs ?? DEV_DATA_FLUSH_INTERVAL_MS;
     this.flushBytes = options.flushBytes ?? DEV_DATA_FLUSH_BYTES;
+    this.capScanIntervalMs =
+      options.capScanIntervalMs ?? DEV_DATA_CAP_SCAN_INTERVAL_MS;
   }
 
   /** Queue one line (without trailing newline) for `filepath`. */
@@ -99,6 +112,43 @@ export class BatchedRotatingAppendWriter {
     return this.flushChain;
   }
 
+  /**
+   * Synchronous flush for process-exit hooks, where awaiting the async
+   * chain is impossible. Appends whatever is still queued (lines an
+   * in-flight async flush already took are its responsibility) with the
+   * same rotation rule; the total-cap scan is skipped — it is a
+   * periodic cleanup, not something to walk the tree for while exiting.
+   */
+  flushSync(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    const pending = this.queues;
+    this.queues = new Map();
+    this.queuedBytes = new Map();
+    for (const [filepath, lines] of pending) {
+      try {
+        const payload = lines.map((line) => `${line}\n`).join("");
+        fs.mkdirSync(path.dirname(filepath), { recursive: true });
+        this.rotateIfNeededSync(filepath, Buffer.byteLength(payload));
+        fs.appendFileSync(filepath, payload, "utf8");
+      } catch (error) {
+        console.error("Error writing local dev data:", error);
+      }
+    }
+  }
+
+  /** Drop queued lines without writing them (e.g. telemetry opt-out). */
+  discard(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.queues = new Map();
+    this.queuedBytes = new Map();
+  }
+
   private scheduleFlush(): void {
     if (this.timer) {
       return;
@@ -115,9 +165,20 @@ export class BatchedRotatingAppendWriter {
     try {
       const payload = lines.map((line) => `${line}\n`).join("");
       await fs.promises.mkdir(path.dirname(filepath), { recursive: true });
-      await this.rotateIfNeeded(filepath, Buffer.byteLength(payload));
+      const rotated = await this.rotateIfNeeded(
+        filepath,
+        Buffer.byteLength(payload),
+      );
       await fs.promises.appendFile(filepath, payload, "utf8");
-      await this.enforceTotalCap(path.dirname(path.dirname(filepath)));
+      // Whole-tree cap scan: first flush, after rotation, or once per
+      // interval — not on every batch (see capScanIntervalMs).
+      if (
+        rotated ||
+        Date.now() - this.lastCapScanAt >= this.capScanIntervalMs
+      ) {
+        this.lastCapScanAt = Date.now();
+        await this.enforceTotalCap(path.dirname(path.dirname(filepath)));
+      }
     } catch (error) {
       console.error("Error writing local dev data:", error);
     }
@@ -126,15 +187,15 @@ export class BatchedRotatingAppendWriter {
   private async rotateIfNeeded(
     filepath: string,
     incomingBytes: number,
-  ): Promise<void> {
+  ): Promise<boolean> {
     let size = 0;
     try {
       size = (await fs.promises.stat(filepath)).size;
     } catch {
-      return; // File does not exist yet; nothing to rotate.
+      return false; // File does not exist yet; nothing to rotate.
     }
     if (size === 0 || size + incomingBytes <= this.maxFileBytes) {
-      return;
+      return false;
     }
     // Shift rotated siblings up, dropping the oldest beyond maxFiles.
     for (let index = this.maxFiles - 1; index >= 1; index--) {
@@ -148,6 +209,31 @@ export class BatchedRotatingAppendWriter {
     }
     if (this.maxFiles === 1) {
       await fs.promises.rm(filepath, { force: true });
+    }
+    return true;
+  }
+
+  private rotateIfNeededSync(filepath: string, incomingBytes: number): void {
+    let size = 0;
+    try {
+      size = fs.statSync(filepath).size;
+    } catch {
+      return;
+    }
+    if (size === 0 || size + incomingBytes <= this.maxFileBytes) {
+      return;
+    }
+    for (let index = this.maxFiles - 1; index >= 1; index--) {
+      const from = index === 1 ? filepath : `${filepath}.${index - 1}`;
+      const to = `${filepath}.${index}`;
+      try {
+        fs.renameSync(from, to);
+      } catch {
+        // Missing sibling is fine; rotation is best-effort.
+      }
+    }
+    if (this.maxFiles === 1) {
+      fs.rmSync(filepath, { force: true });
     }
   }
 

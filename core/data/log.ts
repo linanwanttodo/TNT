@@ -37,9 +37,20 @@ export class DataLogger {
    * fires many times a minute) and the directory grew without bound.
    */
   private localWriter = new BatchedRotatingAppendWriter();
-  private telemetryAllowedCache: { value: boolean; at: number } | null = null;
+  private warnedMissingNoCodeSchema = new Set<string>();
 
-  private constructor() {}
+  private constructor() {
+    // Shutdown flush, actually wired: a clean process exit (extension
+    // host teardown, CLI gracefulExit -> process.exit) lands queued
+    // lines synchronously instead of dropping the last batch.
+    process.once("exit", () => {
+      try {
+        this.localWriter.flushSync();
+      } catch {
+        // Nothing useful can be done while exiting.
+      }
+    });
+  }
 
   /** Flush queued local dev-data lines (tests, shutdown). */
   async flushLocalWrites(): Promise<void> {
@@ -48,10 +59,14 @@ export class DataLogger {
 
   /**
    * Local dev data honors the same opt-out as anonymous telemetry, plus
-   * an explicit `TNT_DEV_DATA=off` kill switch. The config read is
-   * cached briefly so high-frequency events do not reload config each
-   * time. When no config is available yet, logging stays on (the
-   * historical default) unless the env switch says otherwise.
+   * an explicit `TNT_DEV_DATA=off` kill switch. There is deliberately
+   * no time-based cache here: an earlier 5s cache meant flipping
+   * `allowAnonymousTelemetry` off kept writing local logs for up to 5s
+   * (plus whatever was already queued). `loadConfig()` itself returns
+   * the profile's cached result, so checking per event is cheap and an
+   * opt-out takes effect on the next event after the config reloads.
+   * When no config is available yet, logging stays on (the historical
+   * default) unless the env switch says otherwise.
    */
   private async isLocalLoggingAllowed(): Promise<boolean> {
     const envSwitch = (process.env.TNT_DEV_DATA ?? "").toLowerCase();
@@ -61,22 +76,12 @@ export class DataLogger {
     if (!this.core) {
       return true;
     }
-    const now = Date.now();
-    if (
-      this.telemetryAllowedCache &&
-      now - this.telemetryAllowedCache.at < 5000
-    ) {
-      return this.telemetryAllowedCache.value;
-    }
-    let allowed = true;
     try {
       const config = (await this.core.configHandler.loadConfig())?.config;
-      allowed = config?.allowAnonymousTelemetry !== false;
+      return config?.allowAnonymousTelemetry !== false;
     } catch {
-      allowed = true;
+      return true;
     }
-    this.telemetryAllowedCache = { value: allowed, at: now };
-    return allowed;
   }
 
   public static getInstance(): DataLogger {
@@ -124,6 +129,9 @@ export class DataLogger {
   async logLocalData(event: DevDataLogEvent) {
     try {
       if (!(await this.isLocalLoggingAllowed())) {
+        // Opted out: also drop anything queued before the opt-out so it
+        // is not written by a later flush or the exit hook.
+        this.localWriter.discard();
         return;
       }
       const filepath: string = getDevDataFilePath(
@@ -131,17 +139,23 @@ export class DataLogger {
         LOCAL_DEV_DATA_VERSION,
       );
       // Local files use the noCode schema: full prompt/completion/code
-      // text stays out of the local log. Remote destinations
-      // keep whatever level their own config asks for.
+      // text stays out of the local log. If an event has no noCode
+      // schema we skip the local write and say so — silently falling
+      // back to the "all" schema (the previous behavior) put exactly
+      // the code text this path exists to exclude into the local log.
+      // Remote destinations keep whatever level their own config asks
+      // for.
       const versionSchemas = devDataVersionedSchemas[LOCAL_DEV_DATA_VERSION];
-      const localSchema =
-        versionSchemas["noCode"]?.[event.name] ??
-        versionSchemas["all"][event.name];
+      const localSchema = versionSchemas?.["noCode"]?.[event.name];
 
       if (!localSchema) {
-        throw new Error(
-          `Schema ${LOCAL_DEV_DATA_VERSION} doesn't exist at level "noCode" or "all"`,
-        );
+        if (!this.warnedMissingNoCodeSchema.has(event.name)) {
+          this.warnedMissingNoCodeSchema.add(event.name);
+          console.warn(
+            `Skipping local dev-data log for "${event.name}": no "noCode" schema at version ${LOCAL_DEV_DATA_VERSION} (not falling back to "all", which includes code text)`,
+          );
+        }
+        return;
       }
 
       const eventDataWithBaseValues = await this.addBaseValues(

@@ -208,9 +208,7 @@ describe("DataLogger", () => {
       dataLogger.core!.configHandler.loadConfig = vi
         .fn()
         .mockResolvedValue({ config: { allowAnonymousTelemetry: false } });
-      // Bypass the 5s opt-out cache from earlier tests.
-      (dataLogger as any).telemetryAllowedCache = null;
-
+      // No opt-out cache to bypass: the flip applies to the next event.
       await dataLogger.logLocalData(TEST_EVENT);
       await dataLogger.flushLocalWrites();
 
@@ -218,7 +216,27 @@ describe("DataLogger", () => {
         ? fs.readFileSync(filepath, "utf8")
         : null;
       expect(after).toBe(before);
-      (dataLogger as any).telemetryAllowedCache = null;
+    });
+
+    it("skips the local write with a warning when no noCode schema exists instead of falling back to all", async () => {
+      // quickEdit has no 0.2.0 schema at either level; the old code fell
+      // back from noCode to "all" silently when only "all" existed.
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await dataLogger.logLocalData({
+          name: "quickEdit",
+          data: {},
+        } as never);
+        await dataLogger.flushLocalWrites();
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining('no "noCode" schema'),
+        );
+        expect(
+          fs.existsSync(getDevDataFilePath("quickEdit" as never, SCHEMA)),
+        ).toBe(false);
+      } finally {
+        warn.mockRestore();
+      }
     });
   });
 

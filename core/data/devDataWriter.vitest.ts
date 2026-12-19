@@ -87,4 +87,35 @@ describe("BatchedRotatingAppendWriter", () => {
     writer.append(path.join(blocker, "0.2.0", "x.jsonl"), '{"a":1}');
     await expect(writer.flush()).resolves.toBeUndefined();
   });
+  it("does not rescan the whole directory on every flush", async () => {
+    const writer = new BatchedRotatingAppendWriter({
+      maxTotalBytes: 1000,
+      flushIntervalMs: 60_000,
+      capScanIntervalMs: 60_000,
+    });
+    writer.append(filepath, '{"a":1}');
+    await writer.flush(); // first flush scans
+
+    // An over-cap rotated file appears afterwards; a flush inside the
+    // scan interval must not walk the tree again to delete it.
+    const rotated = path.join(versionDir, "autocomplete.jsonl.1");
+    fs.writeFileSync(rotated, "x".repeat(2000));
+    writer.append(filepath, '{"a":2}');
+    await writer.flush();
+    expect(fs.existsSync(rotated)).toBe(true);
+  });
+
+  it("flushSync lands queued lines for exit hooks, discard drops them", () => {
+    const writer = new BatchedRotatingAppendWriter({
+      flushIntervalMs: 60_000,
+    });
+    writer.append(filepath, '{"a":1}');
+    writer.flushSync();
+    expect(fs.readFileSync(filepath, "utf8")).toBe('{"a":1}\n');
+
+    writer.append(filepath, '{"a":2}');
+    writer.discard();
+    writer.flushSync();
+    expect(fs.readFileSync(filepath, "utf8")).toBe('{"a":1}\n');
+  });
 });
