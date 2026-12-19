@@ -129,9 +129,7 @@ export interface KernelRegistryDeps {
 
 const KERNEL_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
-export function validateUserKernel(
-  kernel: UserKernelConfig,
-): UserKernelConfig {
+export function validateUserKernel(kernel: UserKernelConfig): UserKernelConfig {
   if (!kernel || typeof kernel !== "object") {
     throw new Error("Kernel definition is missing.");
   }
@@ -174,6 +172,12 @@ export function validateUserKernel(
   };
 }
 
+/** Host-only launch view: like AcpKernelInfo plus the kernel's env.
+ * Never send this to the webview - env values may be secrets. */
+export interface KernelLaunchInfo extends AcpKernelInfo {
+  env?: Record<string, string>;
+}
+
 export class KernelRegistry {
   constructor(private readonly deps: KernelRegistryDeps) {}
 
@@ -181,9 +185,15 @@ export class KernelRegistry {
     return (this.deps.probeCommand ?? probeCommandOnPath)(command);
   }
 
+  /** GUI-facing list. Env is stripped: it may hold secrets and the
+   * webview has no need for it. */
   list(): AcpKernelInfo[] {
+    return this.buildList(false);
+  }
+
+  private buildList(includeEnv: boolean): KernelLaunchInfo[] {
     const disabled = new Set(this.deps.getDisabledKernelIds());
-    const kernels: AcpKernelInfo[] = [
+    const kernels: KernelLaunchInfo[] = [
       {
         id: NATIVE_KERNEL_ID,
         name: "TNT",
@@ -236,7 +246,7 @@ export class KernelRegistry {
         kind: "external",
         command: kernel.command,
         args: kernel.args ? [...kernel.args] : undefined,
-        env: kernel.env ? { ...kernel.env } : undefined,
+        ...(includeEnv && kernel.env ? { env: { ...kernel.env } } : {}),
         enabled: !disabled.has(kernel.id),
         installed,
         installHint: installed
@@ -247,6 +257,12 @@ export class KernelRegistry {
     }
 
     return kernels;
+  }
+
+  /** Host-only lookup including env, for spawning. Do not forward the
+   * result to the webview; use list() for anything GUI-facing. */
+  getLaunchInfo(kernelId: string): KernelLaunchInfo | undefined {
+    return this.buildList(true).find((kernel) => kernel.id === kernelId);
   }
 
   get(kernelId: string): AcpKernelInfo | undefined {

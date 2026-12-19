@@ -98,10 +98,14 @@ export class VsCodeMessenger {
   ) {
     const acpConfig = () => vscode.workspace.getConfiguration("tnt.acp");
     this.acpKernels = new KernelRegistry({
+      // Machine scope already makes VS Code ignore workspace values for
+      // these settings; reading only the global value is defense in
+      // depth so a workspace .vscode/settings.json can never inject a
+      // kernel command even if the scope declaration regresses.
       getUserKernels: () =>
-        acpConfig().get<UserKernelConfig[]>("kernels") ?? [],
+        acpConfig().inspect<UserKernelConfig[]>("kernels")?.globalValue ?? [],
       getDisabledKernelIds: () =>
-        acpConfig().get<string[]>("disabledKernels") ?? [],
+        acpConfig().inspect<string[]>("disabledKernels")?.globalValue ?? [],
       saveUserKernels: async (kernels) => {
         await acpConfig().update(
           "kernels",
@@ -119,10 +123,23 @@ export class VsCodeMessenger {
     });
     this.acpHost = new AcpHost({
       kernels: this.acpKernels,
-      workspaceRoot: () =>
-        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
       sendKernelStateChanged: (payload) => {
         this.webviewProtocol.send("acp/kernelStateChanged", payload);
+      },
+      onKernelLocked: (sessionId, kernelId) => {
+        // Persist the lock on the session record so a reload/restart
+        // rebinds this kernel instead of silently using native.
+        try {
+          const session = historyManager.load(sessionId);
+          if (session.acpKernelId !== kernelId) {
+            session.acpKernelId = kernelId;
+            historyManager.save(session);
+          }
+        } catch {
+          // The runTurn handler also stamps acpKernelId when it saves
+          // the turn's history; a failure here must not break the turn.
+        }
       },
     });
     context.subscriptions.push({
@@ -156,7 +173,9 @@ export class VsCodeMessenger {
     }));
 
     this.onWebview("acp/openSession", (msg) =>
-      this.acpHost.openSession(msg.data.sessionId, msg.data.kernelId),
+      this.acpHost.openSession(msg.data.sessionId, msg.data.kernelId, {
+        locked: msg.data.locked,
+      }),
     );
 
     this.onWebview("acp/setConfigOption", (msg) =>
@@ -180,6 +199,26 @@ export class VsCodeMessenger {
     }));
 
     this.onWebview("agent/runTurn", async (msg) => {
+      if (!this.acpHost.hasExternalBinding(msg.data.sessionId)) {
+        // Rebind a persisted external-kernel session (reload/restart):
+        // without this the turn would silently run on the native engine
+        // even though the session is locked to an external kernel. A
+        // failed rebind is an explicit error, never a native fallback.
+        const persistedKernelId = (() => {
+          try {
+            return historyManager.load(msg.data.sessionId).acpKernelId;
+          } catch {
+            return undefined;
+          }
+        })();
+        if (persistedKernelId && persistedKernelId !== "tnt") {
+          await this.acpHost.openSession(
+            msg.data.sessionId,
+            persistedKernelId,
+            { locked: true },
+          );
+        }
+      }
       if (this.acpHost.hasExternalBinding(msg.data.sessionId)) {
         let externalSession: Session;
         try {
@@ -201,6 +240,9 @@ export class VsCodeMessenger {
           },
         );
         externalSession.history = result.history;
+        externalSession.acpKernelId =
+          this.acpHost.bindingKernelId(msg.data.sessionId) ??
+          externalSession.acpKernelId;
         externalSession.chatModelTitle =
           this.acpHost.bindingDisplayName(msg.data.sessionId) ??
           externalSession.chatModelTitle;

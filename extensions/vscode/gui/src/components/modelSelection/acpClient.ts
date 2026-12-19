@@ -41,8 +41,13 @@ export function openAcpSession(
   messenger: IIdeMessenger,
   sessionId: string,
   kernelId: string,
+  locked?: boolean,
 ): Promise<AcpSessionState> {
-  return acpRequest(messenger, "acp/openSession", { sessionId, kernelId });
+  return acpRequest(messenger, "acp/openSession", {
+    sessionId,
+    kernelId,
+    locked,
+  });
 }
 
 export function setAcpConfigOption(

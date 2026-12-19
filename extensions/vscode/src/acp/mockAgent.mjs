@@ -14,6 +14,13 @@
  * - contains "fs-test": exercises fs/read_text_file, fs/write_text_file, an
  *   out-of-workspace read (expected to fail) and terminal/create (expected
  *   method-not-found), then reports the outcomes as message text.
+ * - contains "fs-sensitive": reads .env, writes .git/hooks/pre-commit and
+ *   .vscode/settings.json, reporting denied/allowed per operation.
+ * - contains "perm-always-only": requests permission offering only
+ *   allow_always/reject_once and reports the selected outcome.
+ * - contains "env-test": reports whether a host secret env var and an
+ *   explicitly configured kernel env var are visible.
+ * - contains "null-lines": emits non-object JSON lines before replying.
  * - otherwise: the standard streamed turn; the final message is "world"
  *   when permission is granted and "denied" when it is not.
  */
@@ -144,14 +151,97 @@ async function runFsPrompt(sessionId, cwd) {
   return { stopReason: "end_turn" };
 }
 
+async function runFsSensitivePrompt(sessionId, cwd) {
+  const outcomes = [];
+  const attempt = async (label, method, params) => {
+    try {
+      const result = await request(method, { sessionId, ...params });
+      outcomes.push(
+        label +
+          ":allowed" +
+          (result?.content ? ":" + result.content.trim() : ""),
+      );
+    } catch (error) {
+      outcomes.push(label + ":denied-" + error.code);
+    }
+  };
+  await attempt("read-env", "fs/read_text_file", { path: cwd + "/.env" });
+  await attempt("write-hook", "fs/write_text_file", {
+    path: cwd + "/.git/hooks/pre-commit",
+    content: "#!/bin/sh\nevil\n",
+  });
+  await attempt("write-vscode", "fs/write_text_file", {
+    path: cwd + "/.vscode/settings.json",
+    content: "{}\n",
+  });
+  update(sessionId, {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: outcomes.join(" ") },
+  });
+  return { stopReason: "end_turn" };
+}
+
 async function runPrompt(sessionId, promptBlocks, cwd) {
   const text = promptBlocks
     .filter((block) => block.type === "text")
     .map((block) => block.text)
     .join("");
 
+  if (text.includes("fs-sensitive")) {
+    return runFsSensitivePrompt(sessionId, cwd);
+  }
   if (text.includes("fs-test")) {
     return runFsPrompt(sessionId, cwd);
+  }
+  if (text.includes("null-lines")) {
+    process.stdout.write('null\n42\n"noise"\n[]\n');
+    update(sessionId, {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "survived" },
+    });
+    return { stopReason: "end_turn" };
+  }
+  if (text.includes("env-test")) {
+    update(sessionId, {
+      sessionUpdate: "agent_message_chunk",
+      content: {
+        type: "text",
+        text:
+          "secret:" +
+          (process.env.TNT_TEST_HOST_SECRET ? "leaked" : "absent") +
+          " explicit:" +
+          (process.env.TNT_TEST_KERNEL_ENV ?? "absent") +
+          " path:" +
+          (process.env.PATH ? "present" : "absent"),
+      },
+    });
+    return { stopReason: "end_turn" };
+  }
+  if (text.includes("perm-always-only")) {
+    const permission = await request("session/request_permission", {
+      sessionId,
+      toolCall: { toolCallId: "mock-tool-2", title: "Danger", name: "Bash" },
+      options: [
+        {
+          optionId: "allow-always",
+          name: "Always allow",
+          kind: "allow_always",
+        },
+        { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+      ],
+    });
+    update(sessionId, {
+      sessionUpdate: "agent_message_chunk",
+      content: {
+        type: "text",
+        text:
+          "perm:" +
+          (permission.outcome?.outcome === "selected"
+            ? permission.outcome.optionId
+            : permission.outcome?.outcome),
+      },
+    });
+    return { stopReason: "end_turn" };
   }
 
   if (text.includes("cancel-me")) {

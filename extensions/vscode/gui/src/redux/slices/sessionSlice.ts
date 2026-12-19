@@ -775,10 +775,11 @@ export const sessionSlice = createSlice({
       state.engineTurnActive = false;
       state.messageTimestamps = {};
 
-      // A fresh session starts on the native kernel, unlocked. Loading an
-      // existing session with history locks it (its kernel is whatever ran
-      // it; the host rebinds by sessionId). The kernels list survives.
-      state.kernelId = NATIVE_KERNEL_ID;
+      // A fresh session starts on the native kernel, unlocked. Loading a
+      // persisted session restores its locked external kernel (if any)
+      // from acpKernelId - never silently reset to native - and the load
+      // thunk rebinds it on the host. The kernels list survives.
+      state.kernelId = payload?.acpKernelId ?? NATIVE_KERNEL_ID;
       state.acpConfigOptions = [];
       state.acpModes = null;
       state.acpAgentName = undefined;
@@ -1133,6 +1134,40 @@ export const sessionSlice = createSlice({
     lockKernel: (state) => {
       state.kernelLocked = true;
     },
+    /**
+     * Result of rebinding a persisted locked session on the host after
+     * load: fills in config options/modes for the already-locked kernel.
+     * Unlike setKernelSelection this applies while locked, but only for
+     * the kernel the session is locked to.
+     */
+    acpSessionRebound: (
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        sessionState: AcpSessionState;
+      }>,
+    ) => {
+      if (
+        action.payload.sessionId !== state.id ||
+        action.payload.sessionState.kernelId !== state.kernelId
+      ) {
+        return;
+      }
+      state.acpConfigOptions = action.payload.sessionState.configOptions;
+      state.acpModes = action.payload.sessionState.modes ?? null;
+      state.acpAgentName = action.payload.sessionState.agentName;
+      state.kernelLocked = true;
+    },
+    /** Rebind failed on load: surface it instead of pretending native. */
+    acpRebindFailed: (
+      state,
+      action: PayloadAction<{ sessionId: string; message: string }>,
+    ) => {
+      if (action.payload.sessionId !== state.id) {
+        return;
+      }
+      state.acpNotice = action.payload.message;
+    },
     /** Host push: config options / modes changed outside the selector. */
     acpKernelStateChanged: (
       state,
@@ -1319,6 +1354,8 @@ export const {
   setAcpConfigOptions,
   setAcpModes,
   lockKernel,
+  acpSessionRebound,
+  acpRebindFailed,
   acpKernelStateChanged,
 } = sessionSlice.actions;
 

@@ -60,7 +60,15 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
    */
   "acp/listKernels": [undefined, { kernels: AcpKernelInfo[] }];
   "acp/openSession": [
-    { sessionId: string; kernelId: string },
+    {
+      sessionId: string;
+      kernelId: string;
+      /**
+       * True when rebinding a persisted session that already has history:
+       * the binding starts locked, so the kernel cannot be switched.
+       */
+      locked?: boolean;
+    },
     AcpSessionState,
   ];
   "acp/setConfigOption": [

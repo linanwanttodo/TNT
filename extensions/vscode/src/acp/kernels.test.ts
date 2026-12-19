@@ -33,9 +33,7 @@ function registryWith(options?: {
 describe("probeCommandOnPath", () => {
   it("finds real commands and rejects missing ones", () => {
     expect(probeCommandOnPath("node")).toBe(true);
-    expect(probeCommandOnPath("tnt-definitely-not-a-command-xyz")).toBe(
-      false,
-    );
+    expect(probeCommandOnPath("tnt-definitely-not-a-command-xyz")).toBe(false);
     expect(probeCommandOnPath(process.execPath)).toBe(true);
     expect(probeCommandOnPath("/nonexistent/path/to/agent")).toBe(false);
     expect(probeCommandOnPath("")).toBe(false);
@@ -106,8 +104,12 @@ describe("KernelRegistry.list", () => {
       builtin: false,
       enabled: false,
       installed: false,
-      env: { FOO: "bar" },
     });
+    // Env may hold secrets: the GUI-facing list must not carry it, while
+    // the host-only launch view still does.
+    expect(kernels.find((k) => k.id === "my-agent")).not.toHaveProperty("env");
+    expect(registry.getLaunchInfo("my-agent")?.env).toEqual({ FOO: "bar" });
+    expect(registry.get("my-agent")).not.toHaveProperty("env");
   });
 
   it("surfaces malformed user entries instead of breaking the list", () => {

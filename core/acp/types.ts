@@ -52,7 +52,9 @@ export interface AcpKernelInfo {
   kind: "native" | "external";
   command?: string;
   args?: string[];
-  env?: Record<string, string>;
+  // NOTE: kernel env is deliberately NOT part of this GUI-facing type.
+  // Env values may hold secrets; they stay host-side (see KernelRegistry)
+  // and are never sent to the webview.
   enabled: boolean;
   /**
    * Whether the launch command was found on PATH. For `npx`-launched
