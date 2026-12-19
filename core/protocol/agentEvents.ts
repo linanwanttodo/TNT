@@ -33,12 +33,15 @@ export type AgentEvent = AgentEventBase &
         toolCallId?: string;
         toolName: string;
         args?: unknown;
+        /** Set when a composite tool (e.g. a Code script) made this call. */
+        parentToolCallId?: string;
       }
     | {
         type: "tool.updated";
         toolCallId?: string;
         toolName: string;
         status: ToolStatusName;
+        parentToolCallId?: string;
       }
     | {
         type: "tool.finished";
@@ -47,6 +50,7 @@ export type AgentEvent = AgentEventBase &
         args?: unknown;
         status: ToolStatusName;
         result?: string;
+        parentToolCallId?: string;
       }
     | {
         type: "permission.requested";
@@ -55,6 +59,7 @@ export type AgentEvent = AgentEventBase &
         toolName: string;
         toolArgs: unknown;
         preview?: unknown;
+        parentToolCallId?: string;
       }
     | {
         type: "question.requested";

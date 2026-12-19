@@ -165,6 +165,24 @@ const definitions: Array<{
   },
 ];
 
+/** Code Mode pilot: shown in the catalog only when the setting is on. */
+export const CODE_MODE_TOOL_DEFINITION = {
+  name: "Code",
+  title: "Code",
+  descriptionKey: "tools.desc.Code",
+  readonly: true,
+  parameters: {
+    type: "object" as const,
+    required: ["script"],
+    properties: {
+      script: {
+        type: "string",
+        description: "Program composing read-only tools",
+      },
+    },
+  },
+};
+
 export const ENGINE_BUILTIN_TOOLS: Tool[] = definitions.map((definition) => ({
   type: "function",
   displayTitle: definition.title,
@@ -182,3 +200,16 @@ export const ENGINE_BUILTIN_TOOLS: Tool[] = definitions.map((definition) => ({
     ? "allowedWithoutPermission"
     : "allowedWithPermission",
 })) as unknown as Tool[];
+
+export const CODE_MODE_TOOL: Tool = {
+  type: "function",
+  displayTitle: CODE_MODE_TOOL_DEFINITION.title,
+  readonly: true,
+  group: BUILT_IN_GROUP_NAME,
+  function: {
+    name: CODE_MODE_TOOL_DEFINITION.name,
+    description: CODE_MODE_TOOL_DEFINITION.descriptionKey,
+    parameters: CODE_MODE_TOOL_DEFINITION.parameters,
+  },
+  defaultToolPolicy: "allowedWithoutPermission",
+} as unknown as Tool;

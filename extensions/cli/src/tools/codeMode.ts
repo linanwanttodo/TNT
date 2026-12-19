@@ -5,8 +5,9 @@ import { runCodeScript, type CodeModeResult } from "core/codemode/runner.js";
 
 import { loadSettings } from "../config/settings.js";
 import { env } from "../config/env.js";
-import { engineServices } from "../engine/context.js";
+import { engineServices, runWithEngineServices } from "../engine/context.js";
 import { logger } from "../utils/logger.js";
+import { runInWorkspaceScope, workspaceRoot } from "../utils/workspaceScope.js";
 
 import { astSearchTool } from "./astSearch.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
@@ -112,47 +113,131 @@ Write operations are not available in scripts. Each tools.* call goes through th
     const engine = engineServices();
     const permissions = engine.toolPermissions.getState().permissions;
     const isHeadless = engine.toolPermissions.isHeadless();
+    const parentToolCallId = context?.toolCallId;
+    // Inner calls ride the turn's event stream as child rows of this call,
+    // so a surface can aggregate them under the script and expand the
+    // detail. Results are capped: the full text is intermediate data the
+    // script already consumed, not transcript material.
+    const publish = engine.publishEvent;
+    const publishChild = (
+      event: Parameters<NonNullable<typeof publish>>[0],
+    ) => {
+      try {
+        publish?.(event);
+      } catch {
+        // Reporting must never break the run it describes.
+      }
+    };
+    // Only a surface that renders mid-run prompts (the IDE) gets ask
+    // prompts for inner calls; elsewhere an "ask" stays fail-closed, as in
+    // the CLI pilot.
+    const callbacks =
+      engine.interactivePermissions && publish
+        ? {
+            onToolPermissionRequest: (
+              toolName: string,
+              toolArgs: unknown,
+              requestId: string,
+              preview: unknown,
+              toolCallId?: string,
+            ) =>
+              publishChild({
+                type: "permission.requested",
+                requestId,
+                toolCallId,
+                toolName,
+                toolArgs,
+                preview,
+                parentToolCallId,
+              }),
+          }
+        : undefined;
     let callIndex = 0;
+    // The sandbox calls back from a worker message handler, outside the
+    // async context that carries the workspace root; capture it here and
+    // re-enter it per dispatch so relative paths resolve as they would for
+    // a direct tool call.
+    const root = workspaceRoot();
 
     try {
       const result = await runCodeScript(script, {
         tools: [...byName.keys()],
         signal: context?.signal,
-        dispatch: async (toolName, toolArgs, signal) => {
-          const tool = byName.get(toolName)!;
-          const call = {
-            id: `${context?.toolCallId ?? "code"}-${callIndex++}`,
-            name: toolName,
-            arguments: toolArgs,
-            argumentsStr: JSON.stringify(toolArgs),
-            startNotified: true,
-            tool,
-          };
-          const approval = await checkToolPermissionApproval(
-            permissions,
-            call as never,
-            undefined,
-            isHeadless,
-          );
-          if (!approval.approved) {
-            const error = new Error(
-              approval.message ??
-                `permission denied for ${toolName} (${approval.denialReason ?? "policy"})`,
-            );
-            error.name = "PermissionDenied";
-            throw error;
-          }
-          const effectiveArgs =
-            approval.updatedArguments !== undefined
-              ? (approval.updatedArguments as Record<string, unknown>)
-              : toolArgs;
-          const output = await tool.run(effectiveArgs, {
-            toolCallId: call.id,
-            parallelToolCallCount: 1,
-            signal,
-          });
-          return typeof output === "string" ? output : output.content;
-        },
+        dispatch: (toolName, toolArgs, signal) =>
+          runWithEngineServices(engine, () =>
+            runInWorkspaceScope(root, async () => {
+              const tool = byName.get(toolName)!;
+              const call = {
+                id: `${parentToolCallId ?? "code"}-${callIndex++}`,
+                name: toolName,
+                arguments: toolArgs,
+                argumentsStr: JSON.stringify(toolArgs),
+                startNotified: true,
+                tool,
+              };
+              publishChild({
+                type: "tool.started",
+                toolCallId: call.id,
+                toolName,
+                args: toolArgs,
+                parentToolCallId,
+              });
+              try {
+                const approval = await checkToolPermissionApproval(
+                  permissions,
+                  call as never,
+                  callbacks as never,
+                  isHeadless,
+                );
+                if (!approval.approved) {
+                  const error = new Error(
+                    approval.message ??
+                      `permission denied for ${toolName} (${approval.denialReason ?? "policy"})`,
+                  );
+                  error.name = "PermissionDenied";
+                  throw error;
+                }
+                const effectiveArgs =
+                  approval.updatedArguments !== undefined
+                    ? (approval.updatedArguments as Record<string, unknown>)
+                    : toolArgs;
+                const output = await tool.run(effectiveArgs, {
+                  toolCallId: call.id,
+                  parallelToolCallCount: 1,
+                  signal,
+                });
+                const text =
+                  typeof output === "string" ? output : output.content;
+                publishChild({
+                  type: "tool.finished",
+                  toolCallId: call.id,
+                  toolName,
+                  args: effectiveArgs,
+                  status: "done",
+                  result:
+                    text.length > 2000
+                      ? `${text.slice(0, 2000)}\n[truncated: ${text.length} chars total]`
+                      : text,
+                  parentToolCallId,
+                });
+                return text;
+              } catch (error) {
+                const denied =
+                  error instanceof Error && error.name === "PermissionDenied";
+                publishChild({
+                  type: "tool.finished",
+                  toolCallId: call.id,
+                  toolName,
+                  args: toolArgs,
+                  status: denied ? "canceled" : "errored",
+                  result:
+                    error instanceof Error ? error.message : String(error),
+                  parentToolCallId,
+                });
+                throw error;
+              }
+            }),
+          ),
       });
       recordMetrics(result);
       const summary = `[Code: ${result.metrics.calls} calls, intermediate ${result.metrics.intermediateChars} chars, returned ${result.metrics.returnedChars} chars, filter ratio ${result.metrics.filterRatio}x, ${result.metrics.durationMs}ms]`;

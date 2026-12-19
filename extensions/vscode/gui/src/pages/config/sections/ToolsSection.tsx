@@ -3,31 +3,39 @@ import { useMemo } from "react";
 import Alert from "../../../components/gui/Alert";
 import { useTranslation } from "../../../i18n";
 import { useAppSelector } from "../../../redux/hooks";
-import { ENGINE_BUILTIN_TOOLS } from "../../../util/builtinTools";
+import {
+  CODE_MODE_TOOL,
+  ENGINE_BUILTIN_TOOLS,
+} from "../../../util/builtinTools";
 import { ConfigHeader } from "../components/ConfigHeader";
 import { ToolPoliciesGroup } from "../components/ToolPoliciesGroup";
 
 export function ToolsSection() {
   const { t } = useTranslation();
   const mode = useAppSelector((store) => store.session.mode);
+  const codeMode = useAppSelector(
+    (store) => store.config.config.experimental?.codeMode ?? false,
+  );
 
   // The built-in tools are the ones the engine actually exposes. Use that
   // catalog directly so the list never shows an empty 0 count and every
   // policy toggle maps to the name the engine executes.
   const availableTools = useMemo(() => {
-    return ENGINE_BUILTIN_TOOLS.map((tool) => {
-      const key = `tools.desc.${tool.function.name}`;
-      const description = t(key);
-      return {
-        ...tool,
-        function: {
-          ...tool.function,
-          description:
-            description === key ? tool.function.description : description,
-        },
-      };
-    });
-  }, [t]);
+    return [...ENGINE_BUILTIN_TOOLS, ...(codeMode ? [CODE_MODE_TOOL] : [])].map(
+      (tool) => {
+        const key = `tools.desc.${tool.function.name}`;
+        const description = t(key);
+        return {
+          ...tool,
+          function: {
+            ...tool.function,
+            description:
+              description === key ? tool.function.description : description,
+          },
+        };
+      },
+    );
+  }, [t, codeMode]);
 
   const duplicateDetection = useMemo(() => {
     const counts: Record<string, number> = {};
