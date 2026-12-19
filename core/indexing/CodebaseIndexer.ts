@@ -1,4 +1,5 @@
 import * as fs from "fs/promises";
+import * as path from "path";
 
 import { ConfigHandler } from "../config/ConfigHandler.js";
 import {
@@ -23,7 +24,13 @@ import { CodeSnippetsCodebaseIndex } from "./CodeSnippetsIndex.js";
 import { embedModelsAreEqual } from "./embedModels.js";
 import { FullTextSearchCodebaseIndex } from "./FullTextSearchCodebaseIndex.js";
 import { LanceDbIndex } from "./LanceDbIndex.js";
-import { getComputeDeleteAddRemove, IndexLock } from "./refreshIndex.js";
+import { maybeRunIndexMaintenance } from "./indexMaintenance.js";
+import {
+  getComputeDeleteAddRemove,
+  IndexLock,
+  SqliteDb,
+} from "./refreshIndex.js";
+import { lanceTableNameForTag } from "./utils.js";
 import {
   CodebaseIndex,
   IndexResultType,
@@ -759,12 +766,115 @@ export class CodebaseIndexer {
     );
   }
 
+  /**
+   * Weekly index disk governance (stale-table TTL, size cap, orphan sweep,
+   * VACUUM). Fire-and-forget from the caller's perspective: a maintenance
+   * failure must never fail indexing. The due-check inside
+   * maybeRunIndexMaintenance runs before any of this preparation, so the
+   * common path is one marker-file read.
+   */
+  protected async runIndexMaintenanceIfDue(
+    paths: string[],
+    indexes: CodebaseIndex[],
+  ): Promise<void> {
+    // dirname of the sqlite path, not getIndexFolderPath(): the latter
+    // creates the directory, which a no-provider startup must not do.
+    const indexDir = path.dirname(getIndexSqlitePath());
+    try {
+      await maybeRunIndexMaintenance(indexDir, async () => {
+        const activeTags = [];
+        const activeTableNames: string[] = [];
+        for (const directory of paths) {
+          const branch = await this.ide.getBranch(directory);
+          activeTags.push({ directory, branch });
+          for (const index of indexes) {
+            if (index.artifactId.startsWith("vectordb")) {
+              activeTableNames.push(
+                lanceTableNameForTag({
+                  directory,
+                  branch,
+                  artifactId: index.artifactId,
+                }),
+              );
+            }
+          }
+        }
+        const { config } = await this.configHandler.loadConfig();
+        const embeddingId = config?.selectedModelByRole.embed?.embeddingId;
+        if (embeddingId) {
+          // Docs table for the current embedding model (DocsService naming).
+          activeTableNames.push(
+            `docs${embeddingId}`.replace(/[^a-zA-Z0-9_.-]/g, "_"),
+          );
+          // When the gate above skipped building indexes (no provider, or
+          // indexing disabled) the vectordb table for the current model is
+          // still this workspace's table; name it so maintenance spares it.
+          for (const { directory, branch } of activeTags) {
+            activeTableNames.push(
+              lanceTableNameForTag({
+                directory,
+                branch,
+                artifactId: `vectordb::${embeddingId}`,
+              }),
+            );
+          }
+        }
+        return {
+          activeTags,
+          activeTableNames,
+          // Without an embedding model we cannot tell which docs table is
+          // current, so spare them all rather than guess.
+          protectedTablePrefixes: embeddingId ? [] : ["docs"],
+          // Only open sqlite if it already exists; opening creates it.
+          db: (await fs
+            .stat(getIndexSqlitePath())
+            .then(() => true)
+            .catch(() => false))
+            ? await SqliteDb.get()
+            : null,
+        };
+      });
+    } catch (e) {
+      Logger.debug("Index maintenance failed", { error: `${e}` });
+    }
+  }
+
   public async refreshCodebaseIndex(paths: string[]) {
     if (!this.indexingCancellationController.signal.aborted) {
       this.indexingCancellationController.abort();
     }
     const localController = new AbortController();
     this.indexingCancellationController = localController;
+
+    // No provider asks for indexing (the default config): skip the walk
+    // and the IndexLock entirely instead of creating an empty index.sqlite
+    // and scanning the workspace on every startup. This mirrors the CLI
+    // warmup gate. Maintenance still gets its weekly chance to reclaim
+    // tables left behind by a since-removed provider.
+    const { config } = await this.configHandler.loadConfig();
+    // Checked before building indexes so a disabled config does not even
+    // load the LanceDB native module.
+    const indexesToBuild = config?.disableIndexing
+      ? []
+      : await this.getIndexesToBuild();
+    if (indexesToBuild.length === 0 || config?.disableIndexing) {
+      Logger.debug("Skipping codebase index refresh", {
+        indexesToBuild: indexesToBuild.map((index) => index.artifactId),
+        disableIndexing: !!config?.disableIndexing,
+      });
+      this.updateProgress({
+        progress: 1,
+        desc: config?.disableIndexing
+          ? "Indexing is disabled"
+          : "No indexing provider configured",
+        status: config?.disableIndexing ? "disabled" : "done",
+      });
+      void this.runIndexMaintenanceIfDue(paths, indexesToBuild);
+      if (this.indexingCancellationController === localController) {
+        this.indexingCancellationController.abort();
+      }
+      return;
+    }
 
     for await (const update of this.waitForDBIndex()) {
       this.updateProgress(update);
@@ -792,6 +902,8 @@ export class CodebaseIndexer {
       await this.handleIndexingError(e);
     }
 
+    await this.runIndexMaintenanceIfDue(paths, indexesToBuild);
+
     clearInterval(indexLockTimestampUpdateInterval); // interval will also be cleared when window closes before indexing is finished
     await IndexLock.unlock();
 
@@ -809,6 +921,11 @@ export class CodebaseIndexer {
   public async refreshCodebaseIndexFiles(files: string[]) {
     // Can be cancelled by codebase index but not vice versa
     if (!this.indexingCancellationController.signal.aborted) {
+      return;
+    }
+    // Same no-provider gate as the full refresh: a save must not walk or
+    // touch sqlite when nothing would be built from it.
+    if ((await this.getIndexesToBuild()).length === 0) {
       return;
     }
     const localController = new AbortController();

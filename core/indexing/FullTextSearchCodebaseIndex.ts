@@ -3,7 +3,7 @@ import { RETRIEVAL_PARAMS } from "../util/parameters";
 import { getUriPathBasename } from "../util/uri";
 
 import { ChunkCodebaseIndex } from "./chunk/ChunkCodebaseIndex";
-import { DatabaseConnection, SqliteDb } from "./refreshIndex";
+import { DatabaseConnection, runInTransaction, SqliteDb } from "./refreshIndex";
 import {
   IndexResultType,
   MarkCompleteCallback,
@@ -55,61 +55,66 @@ export class FullTextSearchCodebaseIndex implements CodebaseIndex {
 
     for (let i = 0; i < results.compute.length; i++) {
       const item = results.compute[i];
-      // Insert chunks
-      const chunks = await db.all(
-        "SELECT * FROM chunks WHERE path = ? AND cacheKey = ?",
-        [item.path, item.cacheKey],
-      );
+      // One commit per file: the FTS row + metadata pair per chunk used to
+      // autocommit statement by statement.
+      await runInTransaction(db, async () => {
+        const chunks = await db.all(
+          "SELECT * FROM chunks WHERE path = ? AND cacheKey = ?",
+          [item.path, item.cacheKey],
+        );
 
-      for (const chunk of chunks) {
-        const { lastID } = await db.run(
-          "INSERT INTO fts (path, content) VALUES (?, ?)",
-          [item.path, chunk.content],
-        );
-        await db.run(
-          `INSERT INTO fts_metadata (id, path, cacheKey, chunkId)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-           path = excluded.path,
-           cacheKey = excluded.cacheKey,
-           chunkId = excluded.chunkId`,
-          [lastID, item.path, item.cacheKey, chunk.id],
-        );
-      }
+        for (const chunk of chunks) {
+          const { lastID } = await db.run(
+            "INSERT INTO fts (path, content) VALUES (?, ?)",
+            [item.path, chunk.content],
+          );
+          await db.run(
+            `INSERT INTO fts_metadata (id, path, cacheKey, chunkId)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+             path = excluded.path,
+             cacheKey = excluded.cacheKey,
+             chunkId = excluded.chunkId`,
+            [lastID, item.path, item.cacheKey, chunk.id],
+          );
+        }
+
+        await markComplete([item], IndexResultType.Compute);
+      });
 
       yield {
         progress: i / results.compute.length,
         desc: `Indexing ${getUriPathBasename(item.path)}`,
         status: "indexing",
       };
-      await markComplete([item], IndexResultType.Compute);
     }
 
-    // Add tag
-    for (const item of results.addTag) {
-      await markComplete([item], IndexResultType.AddTag);
+    // Add tag / remove tag: no FTS rows move, only the bookkeeping, which
+    // markComplete now writes as one batch transaction.
+    if (results.addTag.length > 0) {
+      await markComplete(results.addTag, IndexResultType.AddTag);
     }
-
-    // Remove tag
-    for (const item of results.removeTag) {
-      await markComplete([item], IndexResultType.RemoveTag);
+    if (results.removeTag.length > 0) {
+      await markComplete(results.removeTag, IndexResultType.RemoveTag);
     }
 
     // Delete
     for (const item of results.del) {
-      await db.run(
-        `
-        DELETE FROM fts WHERE rowid IN (
-          SELECT id FROM fts_metadata WHERE path = ? AND cacheKey = ?
-        )
-      `,
-        [item.path, item.cacheKey],
-      );
-      await db.run("DELETE FROM fts_metadata WHERE path = ? AND cacheKey = ?", [
-        item.path,
-        item.cacheKey,
-      ]);
-      await markComplete([item], IndexResultType.Delete);
+      await runInTransaction(db, async () => {
+        await db.run(
+          `
+          DELETE FROM fts WHERE rowid IN (
+            SELECT id FROM fts_metadata WHERE path = ? AND cacheKey = ?
+          )
+        `,
+          [item.path, item.cacheKey],
+        );
+        await db.run(
+          "DELETE FROM fts_metadata WHERE path = ? AND cacheKey = ?",
+          [item.path, item.cacheKey],
+        );
+        await markComplete([item], IndexResultType.Delete);
+      });
     }
   }
 

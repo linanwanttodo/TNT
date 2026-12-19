@@ -10,6 +10,7 @@ import type {
   ChatHistoryItem,
   Session,
   TeamRunRecord,
+  ToolCallState,
 } from "core/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
@@ -33,6 +34,7 @@ import {
   getSessionsTrashDir,
   getTranscriptPath,
 } from "./paths.js";
+import { installSignalFlush } from "./signalFlush.js";
 
 /**
  * How many deleted sessions the trash keeps. A conversation the user asked to
@@ -40,6 +42,18 @@ import {
  * keeps the trash from growing without bound.
  */
 const TRASH_KEEP_COUNT = 50;
+
+/**
+ * Write-coalescing windows for the sync path. State-only changes (session
+ * scalars, tool status flips without a result) merge for this long before
+ * they append; a continuous burst still flushes by the max wait. Records
+ * that carry content - a new message, a tool result, a compaction - never
+ * wait. `meta.json` is a listing cache, so its atomic rewrite is throttled
+ * to at most one per window; the transcript append itself is not delayed.
+ */
+export const STATE_SYNC_DEBOUNCE_MS = 200;
+export const STATE_SYNC_MAX_WAIT_MS = 1_000;
+export const META_WRITE_THROTTLE_MS = 1_000;
 
 /**
  * The persisted form of one session.
@@ -90,11 +104,38 @@ export interface SessionMessageRecord {
   item: ChatHistoryItem;
 }
 
+/** One tool call state's changed fields, keyed by the call it belongs to. */
+export interface ToolCallStatePatch {
+  toolCallId: string;
+  fields: Partial<ToolCallState>;
+  removedFields?: string[];
+}
+
+/**
+ * A field-level update to one history item. Only what changed is written:
+ * top-level item fields in `fields`/`removedFields`, and per-call changes
+ * split into added states (whole, they are new content), changed states
+ * (field-level, so a status flip after a large output does not rewrite the
+ * output), removals, and an explicit order when the surviving states were
+ * rearranged. A parallel tool batch therefore appends each result once
+ * instead of re-appending every earlier result with each new one.
+ *
+ * Records written before this shape carry the whole replacement in `item`;
+ * replay still accepts those, so old transcripts resume unchanged.
+ */
 export interface SessionMessagePatchRecord {
   type: "message-patch";
   messageId: string;
   timestamp: string;
-  item: ChatHistoryItem;
+  /** Legacy whole-item patch; absent on field-level records. */
+  item?: ChatHistoryItem;
+  fields?: Partial<ChatHistoryItem>;
+  removedFields?: string[];
+  /** States whose toolCallId was not present before, written whole. */
+  toolCallStates?: ToolCallState[];
+  toolCallStatePatches?: ToolCallStatePatch[];
+  removedToolCallIds?: string[];
+  toolCallStateOrder?: string[];
 }
 
 export interface SessionCompactionRecord {
@@ -254,6 +295,318 @@ function stampMissingTimestamps(
   }
 }
 
+/**
+ * The form of an item that may reach disk. `calling` is a live-process fact:
+ * it says a tool is executing right now, which is false the moment the
+ * process stops, and flipping into it used to cost one patch per call in a
+ * parallel batch. It is persisted as `generated` (ready, not finished), so
+ * a crash mid-batch resumes with the call unanswered and
+ * `repairDanglingToolCalls` closes it as interrupted - the same outcome as
+ * before, without the status-flip writes. The live item is not mutated.
+ */
+function normalizeItemForPersist(item: ChatHistoryItem): ChatHistoryItem {
+  const states = item.toolCallStates;
+  if (!states?.some((state) => state.status === "calling")) return item;
+  return {
+    ...item,
+    toolCallStates: states.map((state) =>
+      state.status === "calling"
+        ? { ...state, status: "generated" as const }
+        : state,
+    ),
+  };
+}
+
+function normalizeHistoryForPersist(
+  history: readonly ChatHistoryItem[],
+): ChatHistoryItem[] {
+  return history.map(normalizeItemForPersist);
+}
+
+interface FieldDiff<T> {
+  fields: Partial<T>;
+  removedFields: string[];
+}
+
+/**
+ * Top-level field diff between two versions of one object. A key whose new
+ * value is `undefined` counts as removed: JSON would drop it anyway, and
+ * replay has to delete the old value rather than keep it.
+ */
+function diffFields<T extends object>(
+  previous: T,
+  next: T,
+  excluded: ReadonlySet<string>,
+): FieldDiff<T> {
+  const fields: Record<string, unknown> = {};
+  const removedFields: string[] = [];
+  const prev = previous as Record<string, unknown>;
+  const curr = next as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(prev), ...Object.keys(curr)])) {
+    if (excluded.has(key)) continue;
+    if (isDeepStrictEqual(prev[key], curr[key])) continue;
+    if (curr[key] === undefined) removedFields.push(key);
+    else fields[key] = curr[key];
+  }
+  return { fields: fields as Partial<T>, removedFields };
+}
+
+const ITEM_DIFF_EXCLUDED: ReadonlySet<string> = new Set([
+  "messageId",
+  "messageTimestamp",
+  "toolCallStates",
+]);
+const STATE_DIFF_EXCLUDED: ReadonlySet<string> = new Set(["toolCallId"]);
+
+/** States keyed by call id, or null when ids are missing or duplicated. */
+function statesById(
+  states: ToolCallState[],
+): Map<string, ToolCallState> | null {
+  const byId = new Map<string, ToolCallState>();
+  for (const state of states) {
+    if (!state?.toolCallId || byId.has(state.toolCallId)) return null;
+    byId.set(state.toolCallId, state);
+  }
+  return byId;
+}
+
+/**
+ * The field-level patch that turns `previous` into `next`, or null when
+ * nothing persistable changed (identity and stamp churn only). Both sides
+ * are already normalized, so a `calling` flip never reaches this diff.
+ */
+function buildMessagePatch(
+  previous: ChatHistoryItem,
+  next: ChatHistoryItem,
+  messageId: string,
+  timestamp: string,
+): SessionMessagePatchRecord | null {
+  const { fields, removedFields } = diffFields(
+    previous,
+    next,
+    ITEM_DIFF_EXCLUDED,
+  );
+  const record: SessionMessagePatchRecord = {
+    type: "message-patch",
+    messageId,
+    timestamp,
+  };
+  if (Object.keys(fields).length > 0) record.fields = fields;
+  if (removedFields.length > 0) record.removedFields = removedFields;
+
+  const prevStates = previous.toolCallStates;
+  const nextStates = next.toolCallStates;
+  if (!isDeepStrictEqual(prevStates, nextStates)) {
+    const prevById = prevStates && nextStates ? statesById(prevStates) : null;
+    const nextById = prevStates && nextStates ? statesById(nextStates) : null;
+    if (!prevById || !nextById || !prevStates || !nextStates) {
+      // Appearing/vanishing wholesale, or ids that cannot key a per-call
+      // diff: the array itself is the changed field.
+      if (nextStates === undefined) {
+        record.removedFields = [
+          ...(record.removedFields ?? []),
+          "toolCallStates",
+        ];
+      } else {
+        record.fields = { ...record.fields, toolCallStates: nextStates };
+      }
+    } else {
+      const added = nextStates.filter(
+        (state) => !prevById.has(state.toolCallId),
+      );
+      const removed = prevStates
+        .filter((state) => !nextById.has(state.toolCallId))
+        .map((state) => state.toolCallId);
+      const patches: ToolCallStatePatch[] = [];
+      for (const state of nextStates) {
+        const before = prevById.get(state.toolCallId);
+        if (!before || isDeepStrictEqual(before, state)) continue;
+        const diff = diffFields(before, state, STATE_DIFF_EXCLUDED);
+        if (
+          Object.keys(diff.fields).length === 0 &&
+          diff.removedFields.length === 0
+        ) {
+          continue;
+        }
+        patches.push({
+          toolCallId: state.toolCallId,
+          fields: diff.fields,
+          ...(diff.removedFields.length > 0
+            ? { removedFields: diff.removedFields }
+            : {}),
+        });
+      }
+      if (added.length > 0) record.toolCallStates = added;
+      if (patches.length > 0) record.toolCallStatePatches = patches;
+      if (removed.length > 0) record.removedToolCallIds = removed;
+      // Replay keeps survivors in place and appends additions; only a
+      // rearrangement beyond that needs the order spelled out.
+      const replayOrder = [
+        ...prevStates
+          .map((state) => state.toolCallId)
+          .filter((id) => nextById.has(id)),
+        ...added.map((state) => state.toolCallId),
+      ];
+      const nextOrder = nextStates.map((state) => state.toolCallId);
+      if (!isDeepStrictEqual(replayOrder, nextOrder)) {
+        record.toolCallStateOrder = nextOrder;
+      }
+    }
+  }
+
+  const hasChange =
+    record.fields !== undefined ||
+    record.removedFields !== undefined ||
+    record.toolCallStates !== undefined ||
+    record.toolCallStatePatches !== undefined ||
+    record.removedToolCallIds !== undefined ||
+    record.toolCallStateOrder !== undefined;
+  return hasChange ? record : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Replay one patch onto the item it targets. Legacy records replace the
+ * item whole; field-level records merge. Malformed pieces are skipped
+ * rather than failing the whole resume: the rest of the transcript is
+ * still the user's conversation.
+ */
+function applyMessagePatch(
+  item: ChatHistoryItem,
+  record: SessionMessagePatchRecord,
+): ChatHistoryItem {
+  if (record.item) return record.item;
+
+  const next: Record<string, unknown> = { ...(item as object) };
+  if (Array.isArray(record.removedFields)) {
+    for (const key of record.removedFields) {
+      if (typeof key === "string") delete next[key];
+    }
+  }
+  if (isRecord(record.fields)) {
+    for (const [key, value] of Object.entries(record.fields)) {
+      next[key] = value;
+    }
+  }
+
+  const hasStatePatch =
+    record.toolCallStates !== undefined ||
+    record.toolCallStatePatches !== undefined ||
+    record.removedToolCallIds !== undefined ||
+    record.toolCallStateOrder !== undefined;
+  if (hasStatePatch) {
+    let states: ToolCallState[] = Array.isArray(next.toolCallStates)
+      ? [...(next.toolCallStates as ToolCallState[])]
+      : [];
+    if (Array.isArray(record.removedToolCallIds)) {
+      const removed = new Set(record.removedToolCallIds);
+      states = states.filter((state) => !removed.has(state.toolCallId));
+    }
+    if (Array.isArray(record.toolCallStatePatches)) {
+      for (const patch of record.toolCallStatePatches) {
+        if (!isRecord(patch) || typeof patch.toolCallId !== "string") {
+          continue;
+        }
+        const index = states.findIndex(
+          (state) => state.toolCallId === patch.toolCallId,
+        );
+        if (index < 0) continue;
+        const merged: Record<string, unknown> = { ...states[index] };
+        if (Array.isArray(patch.removedFields)) {
+          for (const key of patch.removedFields) {
+            if (typeof key === "string") delete merged[key];
+          }
+        }
+        if (isRecord(patch.fields)) {
+          for (const [key, value] of Object.entries(patch.fields)) {
+            merged[key] = value;
+          }
+        }
+        states[index] = merged as unknown as ToolCallState;
+      }
+    }
+    if (Array.isArray(record.toolCallStates)) {
+      for (const state of record.toolCallStates) {
+        if (!isRecord(state) || typeof state.toolCallId !== "string") {
+          continue;
+        }
+        const index = states.findIndex(
+          (candidate) => candidate.toolCallId === state.toolCallId,
+        );
+        if (index >= 0) states[index] = state as unknown as ToolCallState;
+        else states.push(state as unknown as ToolCallState);
+      }
+    }
+    if (Array.isArray(record.toolCallStateOrder)) {
+      const byId = new Map(states.map((state) => [state.toolCallId, state]));
+      const ordered: ToolCallState[] = [];
+      for (const id of record.toolCallStateOrder) {
+        const state = byId.get(id);
+        if (state) {
+          ordered.push(state);
+          byId.delete(id);
+        }
+      }
+      // Anything the order does not name keeps its relative place at the end.
+      ordered.push(...byId.values());
+      states = ordered;
+    }
+    next.toolCallStates = states;
+  }
+
+  return next as unknown as ChatHistoryItem;
+}
+
+/**
+ * Whether a record may wait out the debounce window. Only state flips
+ * qualify: session scalars, and patches that touch neither message content
+ * nor a tool result. A result (output change, or a terminal status) is the
+ * record a crash must not lose, so it - like every new message, compaction
+ * and rewind - appends immediately, carrying any deferred state with it.
+ */
+const DEFERRABLE_ITEM_FIELDS: ReadonlySet<string> = new Set([
+  "reasoning",
+  "isGatheringContext",
+  "modifiers",
+  "promptLogs",
+  "appliedRules",
+]);
+const TERMINAL_TOOL_STATUSES: ReadonlySet<string> = new Set([
+  "done",
+  "errored",
+  "canceled",
+]);
+
+function isDeferrableRecord(record: SessionRecord): boolean {
+  if (record.type === "session-info") return true;
+  if (record.type !== "message-patch" || record.item) return false;
+  for (const key of Object.keys(record.fields ?? {})) {
+    if (!DEFERRABLE_ITEM_FIELDS.has(key)) return false;
+  }
+  for (const key of record.removedFields ?? []) {
+    if (!DEFERRABLE_ITEM_FIELDS.has(key)) return false;
+  }
+  for (const state of record.toolCallStates ?? []) {
+    if (state.output?.length || TERMINAL_TOOL_STATUSES.has(state.status)) {
+      return false;
+    }
+  }
+  for (const patch of record.toolCallStatePatches ?? []) {
+    if ("output" in patch.fields) return false;
+    if (
+      patch.fields.status !== undefined &&
+      TERMINAL_TOOL_STATUSES.has(patch.fields.status)
+    ) {
+      return false;
+    }
+    if (patch.removedFields?.includes("output")) return false;
+  }
+  return true;
+}
+
 function workspaceIdentityOf(session: Session): string | undefined {
   const value = (session as Session & { workspaceIdentity?: string })
     .workspaceIdentity;
@@ -400,10 +753,11 @@ function projectRecords(records: SessionRecord[]): {
     if (record.type === "message-patch") {
       const index = byId.get(record.messageId);
       if (index === undefined) continue;
-      (record.item as ItemWithId).messageId = record.messageId;
+      const patched = applyMessagePatch(history[index], record);
+      (patched as ItemWithId).messageId = record.messageId;
       timestamps.set(record.messageId, record.timestamp);
-      setMessageTimestamp(record.item, record.timestamp);
-      history[index] = record.item;
+      setMessageTimestamp(patched, record.timestamp);
+      history[index] = patched;
       continue;
     }
 
@@ -481,6 +835,11 @@ function projectRecords(records: SessionRecord[]): {
     );
   }
 
+  // Transcripts written before `calling` stopped being persisted can still
+  // carry it; no tool is executing in a session being read back, so it
+  // projects as unfinished exactly like a fresh write would store it.
+  history = normalizeHistoryForPersist(history);
+
   return { header, history, scalars, compactionIds, lastTimestamp };
 }
 
@@ -509,12 +868,16 @@ function legacyMeta(
   };
 }
 
+/**
+ * Records that turn the persisted history into `next` (already normalized
+ * for disk). The bound history is the persisted projection, so a deferred
+ * state sync simply diffs against it again later and merges for free.
+ */
 function buildHistoryRecords(
-  session: Session,
+  next: ChatHistoryItem[],
   previous: BoundSession,
   timestamp: string,
 ): SessionRecord[] {
-  const next = session.history;
   const prev = previous.history;
   const prevIds = prev.map(ensureMessageId);
   const nextIds = next.map(ensureMessageId);
@@ -555,19 +918,23 @@ function buildHistoryRecords(
     common === nextIds.length &&
     nextIds.every((id, index) => id === prevIds[index]);
 
-  if (isPrefixExtension) {
-    for (let index = 0; index < common; index += 1) {
-      if (!isDeepStrictEqual(prev[index], next[index])) {
-        const itemTimestamp = messageTimestampOf(next[index]) ?? timestamp;
-        setMessageTimestamp(next[index], itemTimestamp);
-        records.push({
-          type: "message-patch",
-          messageId: nextIds[index],
-          timestamp: itemTimestamp,
-          item: next[index],
-        });
-      }
+  const collectPatches = (upto: number): void => {
+    for (let index = 0; index < upto; index += 1) {
+      if (isDeepStrictEqual(prev[index], next[index])) continue;
+      const itemTimestamp = messageTimestampOf(next[index]) ?? timestamp;
+      setMessageTimestamp(next[index], itemTimestamp);
+      const patch = buildMessagePatch(
+        prev[index],
+        next[index],
+        nextIds[index],
+        itemTimestamp,
+      );
+      if (patch) records.push(patch);
     }
+  };
+
+  if (isPrefixExtension) {
+    collectPatches(common);
     for (let index = common; index < next.length; index += 1) {
       const itemTimestamp = messageTimestampOf(next[index]) ?? timestamp;
       setMessageTimestamp(next[index], itemTimestamp);
@@ -580,6 +947,9 @@ function buildHistoryRecords(
       });
     }
   } else if (isSimpleRewind) {
+    // Patches to surviving items land before the truncation that replays
+    // after them; dropping them would resurrect the pre-patch state.
+    collectPatches(common);
     records.push({
       type: "rewind",
       timestamp,
@@ -596,10 +966,25 @@ function buildHistoryRecords(
   return records;
 }
 
+interface PendingStateSync {
+  /** Latest snapshot handed to sync(); re-diffed against the bound state. */
+  session: Session;
+  firstDeferredAt: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+interface PendingMetaWrite {
+  meta: SessionMeta;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
 export class SessionStore {
   private readonly writerId = `${process.pid}-${randomUUID().slice(0, 8)}`;
   private readonly bound = new Map<string, BoundSession>();
   private readonly leases = new Map<string, SessionLeaseHolder>();
+  private readonly pendingSyncs = new Map<string, PendingStateSync>();
+  private readonly pendingMeta = new Map<string, PendingMetaWrite>();
+  private readonly lastMetaWriteAt = new Map<string, number>();
   private exitHookInstalled = false;
   private legacyImportAttempted = false;
 
@@ -673,7 +1058,7 @@ export class SessionStore {
 
     const meta = this.buildMeta(session, options.source ?? "cli");
     this.bound.set(session.sessionId, {
-      history: session.history,
+      history: normalizeHistoryForPersist(session.history),
       scalars: scalarOf(session),
       meta,
       origin: "v2",
@@ -731,6 +1116,9 @@ export class SessionStore {
   }
 
   releaseLease(sessionId: string): void {
+    // Releasing the lease is the session-switch boundary: deferred state
+    // and a throttled meta land before another process may take over.
+    this.flushPending(sessionId);
     const holder = this.leases.get(sessionId);
     if (!holder) return;
     this.leases.delete(sessionId);
@@ -746,6 +1134,7 @@ export class SessionStore {
   }
 
   releaseAll(): void {
+    this.flushPending();
     for (const sessionId of [...this.leases.keys()]) {
       this.releaseLease(sessionId);
     }
@@ -760,6 +1149,9 @@ export class SessionStore {
 
   load(sessionId: string): LoadedSession | null {
     assertSessionId(sessionId);
+    // A read-back in this process must see its own deferred state, not the
+    // transcript as of the last immediate record.
+    this.flushPending(sessionId);
 
     const transcript = getTranscriptPath(sessionId);
     if (fs.existsSync(transcript)) {
@@ -772,7 +1164,7 @@ export class SessionStore {
     const session = this.readLegacy(sessionId, legacyPath);
     const meta = legacyMeta(sessionId, session, legacyPath);
     this.bound.set(sessionId, {
-      history: session.history,
+      history: normalizeHistoryForPersist(session.history),
       scalars: scalarOf(session),
       meta,
       origin: "legacy",
@@ -785,8 +1177,61 @@ export class SessionStore {
    * Persist one live session. Appends only what changed; a compaction that
    * replaced the visible history writes a compaction record instead of
    * rewriting or deleting the earlier bodies.
+   *
+   * Content records (new messages, tool results, compaction, rewind) append
+   * before this returns. A sync whose changes are state only - session
+   * scalars, a tool status flip with no result - is coalesced for
+   * STATE_SYNC_DEBOUNCE_MS instead, because a parallel batch flips state
+   * far more often than anyone reads it back. The bound state stays at the
+   * persisted projection while deferred, so the next sync (or the timer, a
+   * read-back, a lease release, process exit) re-diffs and writes the
+   * merged result once. A crash inside the window loses at most that
+   * state; content is never in it.
    */
   sync(session: Session): void {
+    this.syncInternal(session, false);
+  }
+
+  /**
+   * Write out deferred state and any throttled meta now, for one session
+   * or all of them. The boundaries that call this - read-back, listing,
+   * lease release, exit - are where another reader could otherwise see a
+   * stale transcript. Failures are logged and the pending entry kept for
+   * the next boundary rather than failing the read that triggered it.
+   */
+  flushPending(sessionId?: string): void {
+    const ids =
+      sessionId !== undefined
+        ? [sessionId]
+        : [
+            ...new Set([
+              ...this.pendingSyncs.keys(),
+              ...this.pendingMeta.keys(),
+            ]),
+          ];
+    for (const id of ids) {
+      const pending = this.pendingSyncs.get(id);
+      if (pending) {
+        if (!fs.existsSync(getTranscriptPath(id))) {
+          // The transcript is gone (deleted under us); resurrecting it from
+          // a deferred snapshot would undo that deletion.
+          this.discardPending(id);
+          continue;
+        }
+        try {
+          this.syncInternal(pending.session, true);
+        } catch (error) {
+          logger.warn("Could not flush deferred session state", {
+            sessionId: id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      this.flushMeta(id);
+    }
+  }
+
+  private syncInternal(session: Session, force: boolean): void {
     assertSessionId(session.sessionId);
     if (this.isLeasedByAnotherProcess(session.sessionId)) {
       throw new SessionLeaseError(
@@ -806,7 +1251,7 @@ export class SessionStore {
         this.migrateLegacy(session, loaded.meta);
         return;
       }
-      return this.sync(session);
+      return this.syncInternal(session, force);
     }
 
     if (previous.origin === "legacy") {
@@ -823,8 +1268,12 @@ export class SessionStore {
     }
 
     const timestamp = nowIso();
-    const records = buildHistoryRecords(session, previous, timestamp);
-    const next = session.history;
+    // Ids and stamps go on the live items first so the normalized copies
+    // (which differ only where a tool is `calling`) carry the same ones.
+    for (const item of session.history) ensureMessageId(item);
+    stampMissingTimestamps(session.history, timestamp);
+    const next = normalizeHistoryForPersist(session.history);
+    const records = buildHistoryRecords(next, previous, timestamp);
 
     const scalars = scalarOf(session);
     if (!sameScalars(previous.scalars, scalars)) {
@@ -846,17 +1295,28 @@ export class SessionStore {
       });
     }
 
-    if (records.length > 0) {
-      this.appendRecords(session.sessionId, records);
-    } else {
-      // Nothing changed in the transcript, so the metadata cache is already
-      // accurate: a redundant saveSession() must not pay a statSync plus an
-      // atomic rewrite, and updatedAt stays the time of the last real change.
+    if (records.length === 0) {
+      // Nothing changed against the persisted projection - including the
+      // case where a deferred change was reverted before it flushed, which
+      // cancels the pending write. The metadata cache is already accurate:
+      // a redundant saveSession() must not pay a statSync plus an atomic
+      // rewrite, and updatedAt stays the time of the last real change.
+      this.discardPendingSync(session.sessionId);
       return;
     }
 
+    if (!force && records.every(isDeferrableRecord)) {
+      this.deferSync(session);
+      return;
+    }
+
+    this.appendRecords(session.sessionId, records);
+    // The append carried any deferred change with it (the diff ran against
+    // the persisted bound), so the pending entry is spent. It is cleared
+    // only after the append succeeds; a failure keeps it for a retry.
+    this.discardPendingSync(session.sessionId);
+
     const meta = this.buildMeta(session, previous.meta.source, previous.meta);
-    this.writeMeta(session.sessionId, meta);
     this.bound.set(session.sessionId, {
       history: next,
       scalars,
@@ -864,9 +1324,104 @@ export class SessionStore {
       origin: "v2",
       compactionIds: previous.compactionIds,
     });
+    this.scheduleMetaWrite(session.sessionId, meta);
+  }
+
+  /** Coalesce a state-only sync; the latest snapshot wins. */
+  private deferSync(session: Session): void {
+    this.installExitHook();
+    const sessionId = session.sessionId;
+    const now = Date.now();
+    const existing = this.pendingSyncs.get(sessionId);
+    if (existing?.timer) clearTimeout(existing.timer);
+    const firstDeferredAt = existing?.firstDeferredAt ?? now;
+    const delay = Math.max(
+      0,
+      Math.min(
+        STATE_SYNC_DEBOUNCE_MS,
+        firstDeferredAt + STATE_SYNC_MAX_WAIT_MS - now,
+      ),
+    );
+    const pending: PendingStateSync = {
+      session,
+      firstDeferredAt,
+      timer: null,
+    };
+    pending.timer = setTimeout(() => {
+      pending.timer = null;
+      this.flushPending(sessionId);
+    }, delay);
+    // A deferred state write must not keep an otherwise-finished process
+    // alive; the exit hook flushes it synchronously instead.
+    pending.timer.unref?.();
+    this.pendingSyncs.set(sessionId, pending);
+  }
+
+  private discardPendingSync(sessionId: string): void {
+    const pending = this.pendingSyncs.get(sessionId);
+    if (pending?.timer) clearTimeout(pending.timer);
+    this.pendingSyncs.delete(sessionId);
+  }
+
+  /** Drop deferred state and meta for a session being deleted or cleared. */
+  private discardPending(sessionId: string): void {
+    this.discardPendingSync(sessionId);
+    const pendingMeta = this.pendingMeta.get(sessionId);
+    if (pendingMeta?.timer) clearTimeout(pendingMeta.timer);
+    this.pendingMeta.delete(sessionId);
+  }
+
+  /**
+   * `meta.json` is a derived listing cache; rewriting it atomically after
+   * every append in a tool batch is pure write amplification. The first
+   * write in a window lands immediately, later ones coalesce to the
+   * window's end with the newest meta. Read paths in this process flush
+   * first, and another process's listing rebuilds a meta that lags its
+   * transcript by more than the window.
+   */
+  private scheduleMetaWrite(sessionId: string, meta: SessionMeta): void {
+    const now = Date.now();
+    const last = this.lastMetaWriteAt.get(sessionId) ?? 0;
+    if (now - last >= META_WRITE_THROTTLE_MS) {
+      this.writeMeta(sessionId, meta);
+      return;
+    }
+    this.installExitHook();
+    const existing = this.pendingMeta.get(sessionId);
+    if (existing?.timer) clearTimeout(existing.timer);
+    const pending: PendingMetaWrite = { meta, timer: null };
+    pending.timer = setTimeout(
+      () => {
+        pending.timer = null;
+        this.flushMeta(sessionId);
+      },
+      META_WRITE_THROTTLE_MS - (now - last),
+    );
+    pending.timer.unref?.();
+    this.pendingMeta.set(sessionId, pending);
+  }
+
+  private flushMeta(sessionId: string): void {
+    const pending = this.pendingMeta.get(sessionId);
+    if (!pending) return;
+    if (!fs.existsSync(getTranscriptPath(sessionId))) {
+      this.discardPending(sessionId);
+      return;
+    }
+    try {
+      this.writeMeta(sessionId, pending.meta);
+    } catch (error) {
+      logger.warn("Could not flush session metadata", {
+        sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   list(options: SessionStoreListOptions = {}): SessionMeta[] {
+    // The listing answers from meta caches; this process's deferred state
+    // and throttled metas land first so it never lists its own stale view.
+    this.flushPending();
     this.importLegacySessions();
     const sessions = new Map<string, SessionMeta>();
     const root = getSessionDir();
@@ -997,6 +1552,7 @@ export class SessionStore {
   }
 
   getMeta(sessionId: string): SessionMeta | null {
+    this.flushPending(sessionId);
     const metaPath = getSessionMetaPath(sessionId);
     if (fs.existsSync(metaPath)) {
       try {
@@ -1039,6 +1595,10 @@ export class SessionStore {
       );
     }
 
+    // Deferred state belongs to the session being deleted; flushing it
+    // first would only write into the trash, and a timer firing after the
+    // move must not resurrect the directory.
+    this.discardPending(sessionId);
     this.releaseLease(sessionId);
     this.moveToTrash(sessionId);
 
@@ -1128,6 +1688,13 @@ export class SessionStore {
   }
 
   clearAll(): void {
+    for (const sessionId of [
+      ...this.pendingSyncs.keys(),
+      ...this.pendingMeta.keys(),
+    ]) {
+      this.discardPending(sessionId);
+    }
+    this.lastMetaWriteAt.clear();
     this.releaseAll();
     this.bound.clear();
     fs.rmSync(getSessionDir(), { recursive: true, force: true });
@@ -1289,6 +1856,8 @@ export class SessionStore {
 
   private createFromSession(session: Session, source: SessionSource): void {
     const sessionId = session.sessionId;
+    // A fresh transcript supersedes anything deferred for this id.
+    this.discardPending(sessionId);
     ensureSessionRoot(sessionId);
     const timestamp = nowIso();
     const header: SessionHeaderRecord = {
@@ -1309,14 +1878,17 @@ export class SessionStore {
     let parentId: string | null = null;
     const compactionIds = new Set<string>();
     for (const item of session.history) {
+      ensureMessageId(item);
+      setMessageTimestamp(item, messageTimestampOf(item) ?? timestamp);
+    }
+    const persistedHistory = normalizeHistoryForPersist(session.history);
+    for (const item of persistedHistory) {
       const messageId = ensureMessageId(item);
-      const itemTimestamp = messageTimestampOf(item) ?? timestamp;
-      setMessageTimestamp(item, itemTimestamp);
       records.push({
         type: "message",
         messageId,
         parentId,
-        timestamp: itemTimestamp,
+        timestamp: messageTimestampOf(item) ?? timestamp,
         item,
       });
       parentId = messageId;
@@ -1345,7 +1917,7 @@ export class SessionStore {
     const meta = this.buildMeta(session, source);
     this.writeMeta(sessionId, meta);
     this.bound.set(sessionId, {
-      history: session.history,
+      history: persistedHistory,
       scalars,
       meta,
       origin: "v2",
@@ -1422,6 +1994,12 @@ export class SessionStore {
     const metaPath = getSessionMetaPath(sessionId);
     writeFileAtomically(metaPath, JSON.stringify(meta, null, 2));
     chmodFile(metaPath);
+    this.lastMetaWriteAt.set(sessionId, Date.now());
+    const pending = this.pendingMeta.get(sessionId);
+    if (pending) {
+      if (pending.timer) clearTimeout(pending.timer);
+      this.pendingMeta.delete(sessionId);
+    }
   }
 
   private buildMeta(
@@ -1505,7 +2083,22 @@ export class SessionStore {
   private installExitHook(): void {
     if (this.exitHookInstalled) return;
     this.exitHookInstalled = true;
+    // Synchronous appends only: deferred state and throttled metas flush,
+    // then leases release, before the process goes away. Installed when a
+    // lease is taken or the first write is deferred, whichever comes first.
     process.once("exit", () => this.releaseAll());
+    // `exit` does not fire when a signal kills the process, and the CLI's
+    // own SIGTERM handler is only registered after argument parsing (and
+    // not at all in some embedding paths), so a SIGTERM inside the
+    // debounce window used to drop deferred state. Flush on the signal
+    // without swallowing it: see signalFlush.ts for why "another handler
+    // exists, let it decide" left SIGTERM swallowed by cleanup-only
+    // handlers, and why SIGINT must not release leases on the TUI's
+    // first Ctrl+C.
+    installSignalFlush({
+      flush: () => this.flushPending(),
+      release: () => this.releaseAll(),
+    });
   }
 }
 

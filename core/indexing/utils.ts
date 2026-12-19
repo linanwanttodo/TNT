@@ -52,3 +52,12 @@ export function tagToString(tag: IndexTag): string {
 
   return `${dirHash}_${truncatedDir}::${tag.branch}::${tag.artifactId}`;
 }
+
+/**
+ * On-disk LanceDB table name for a tag. Shared by the index that writes the
+ * table and the maintenance pass that must recognize (and spare) the tables
+ * belonging to the current workspace/branch/model.
+ */
+export function lanceTableNameForTag(tag: IndexTag): string {
+  return tagToString(tag).replace(/[^\w-_.]/g, "");
+}

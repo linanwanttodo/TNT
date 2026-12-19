@@ -384,6 +384,13 @@ addCommonOptions(program)
     // Map --print to headless mode
     options.headless = options.print;
     options.print = undefined;
+    // Housekeeping rides along at most once a day (throttled inside, off
+    // with TNT_RETENTION=off): expired sessions move to the trash and the
+    // trash is pruned, scheduled after the first tick so the prompt is
+    // never delayed. ACP workers returned above and never reach this.
+    const { scheduleAutoRetention } = await import("./commands/doctor.js");
+    scheduleAutoRetention();
+
     const { chat } = await import("./commands/chat.js");
     await chat(prompt, options);
   });
@@ -534,6 +541,35 @@ program
     const { review } = await import("./commands/review.js");
     await review({ ...options, format: requestedFormat });
   });
+
+// Doctor subcommand
+program
+  .command("doctor")
+  .description(
+    "Report state directory (~/.tnt) disk usage and retention status",
+  )
+  .option(
+    "--clean",
+    "Apply the retention policy: move expired sessions to the trash and prune the trash",
+  )
+  .option("--yes", "Skip the --clean confirmation prompt")
+  .option("--json", "Output in JSON format")
+  .action(
+    async (
+      options: { clean?: boolean; yes?: boolean; json?: boolean },
+      command: { parent?: { opts(): { format?: string } } },
+    ) => {
+      // Same trap as `ls`: `--format` is a root option, so honour
+      // `tnt doctor --format json` instead of silently printing text.
+      const rootFormat = command.parent?.opts().format;
+      const { doctorCommand } = await import("./commands/doctor.js");
+      await doctorCommand({
+        clean: options.clean,
+        yes: options.yes,
+        json: options.json || rootFormat === "json",
+      });
+    },
+  );
 
 // Handle unknown commands
 program.on("command:*", () => {

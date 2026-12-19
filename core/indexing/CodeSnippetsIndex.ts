@@ -7,7 +7,7 @@ import {
   getQueryForFile,
 } from "../util/treeSitter";
 
-import { DatabaseConnection, SqliteDb } from "./refreshIndex";
+import { DatabaseConnection, runInTransaction, SqliteDb } from "./refreshIndex";
 import {
   IndexResultType,
   MarkCompleteCallback,
@@ -231,55 +231,66 @@ export class CodeSnippetsCodebaseIndex implements CodebaseIndex {
         // If can't parse, assume malformatted code
       }
 
-      // Add snippets to sqlite
-      for (const snippet of snippets) {
-        const { lastID } = await db.run(
-          "REPLACE INTO code_snippets (path, cacheKey, content, title, signature, startLine, endLine) VALUES (?, ?, ?, ?, ?, ?, ?)",
-          [
-            compute.path,
-            compute.cacheKey,
-            snippet.content,
-            snippet.title,
-            snippet.signature,
-            snippet.startLine,
-            snippet.endLine,
-          ],
-        );
+      // Add snippets to sqlite: one commit per file instead of an
+      // autocommit per snippet/tag pair.
+      await runInTransaction(db, async () => {
+        for (const snippet of snippets) {
+          const { lastID } = await db.run(
+            "REPLACE INTO code_snippets (path, cacheKey, content, title, signature, startLine, endLine) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+              compute.path,
+              compute.cacheKey,
+              snippet.content,
+              snippet.title,
+              snippet.signature,
+              snippet.startLine,
+              snippet.endLine,
+            ],
+          );
 
-        await db.run(
-          "REPLACE INTO code_snippets_tags (snippetId, tag) VALUES (?, ?)",
-          [lastID, tagString],
-        );
-      }
+          await db.run(
+            "REPLACE INTO code_snippets_tags (snippetId, tag) VALUES (?, ?)",
+            [lastID, tagString],
+          );
+        }
+        await markComplete([compute], IndexResultType.Compute);
+      });
 
       yield {
         desc: `Indexing ${getUriPathBasename(compute.path)}`,
         progress: i / results.compute.length,
         status: "indexing",
       };
-      await markComplete([compute], IndexResultType.Compute);
     }
 
     // Delete
     for (let i = 0; i < results.del.length; i++) {
       const del = results.del[i];
 
-      const snippets = await db.all(
-        "SELECT id FROM code_snippets WHERE path = ? AND cacheKey = ?",
-        [del.path, del.cacheKey],
-      );
-
-      if (snippets) {
-        const snippetIds = snippets.map((row) => row.id).join(",");
-
-        await db.run(`DELETE FROM code_snippets WHERE id IN (${snippetIds})`);
-
-        await db.run(
-          `DELETE FROM code_snippets_tags WHERE snippetId IN (${snippetIds})`,
+      await runInTransaction(db, async () => {
+        const snippets = await db.all(
+          "SELECT id FROM code_snippets WHERE path = ? AND cacheKey = ?",
+          [del.path, del.cacheKey],
         );
-      }
 
-      await markComplete([del], IndexResultType.Delete);
+        // Guard the empty case: `IN ()` is a syntax error, and a file with
+        // no snippets still needs its bookkeeping row cleared.
+        if (snippets.length > 0) {
+          const ids = snippets.map((row) => row.id);
+          const placeholders = ids.map(() => "?").join(",");
+
+          await db.run(
+            `DELETE FROM code_snippets_tags WHERE snippetId IN (${placeholders})`,
+            ids,
+          );
+          await db.run(
+            `DELETE FROM code_snippets WHERE id IN (${placeholders})`,
+            ids,
+          );
+        }
+
+        await markComplete([del], IndexResultType.Delete);
+      });
     }
 
     // Add tag
@@ -295,56 +306,59 @@ export class CodeSnippetsCodebaseIndex implements CodebaseIndex {
         // If can't parse, assume malformatted code
       }
 
-      for (const snippet of snippets) {
-        const { lastID } = await db.run(
-          "REPLACE INTO code_snippets (path, cacheKey, content, title, signature, startLine, endLine) VALUES (?, ?, ?, ?, ?, ?, ?)",
-          [
-            addTag.path,
-            addTag.cacheKey,
-            snippet.content,
-            snippet.title,
-            snippet.signature,
-            snippet.startLine,
-            snippet.endLine,
-          ],
-        );
-        await db.run(
-          "REPLACE INTO code_snippets_tags (snippetId, tag) VALUES (?, ?)",
-          [lastID, tagString],
-        );
-      }
+      await runInTransaction(db, async () => {
+        for (const snippet of snippets) {
+          const { lastID } = await db.run(
+            "REPLACE INTO code_snippets (path, cacheKey, content, title, signature, startLine, endLine) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+              addTag.path,
+              addTag.cacheKey,
+              snippet.content,
+              snippet.title,
+              snippet.signature,
+              snippet.startLine,
+              snippet.endLine,
+            ],
+          );
+          await db.run(
+            "REPLACE INTO code_snippets_tags (snippetId, tag) VALUES (?, ?)",
+            [lastID, tagString],
+          );
+        }
 
-      await markComplete([results.addTag[i]], IndexResultType.AddTag);
+        await markComplete([results.addTag[i]], IndexResultType.AddTag);
+      });
     }
 
     // Remove tag
     for (let i = 0; i < results.removeTag.length; i++) {
       const removeTag = results.removeTag[i];
 
-      let snippets = await db.get(
-        `SELECT id FROM code_snippets
-            WHERE cacheKey = ? AND path = ?`,
-        [removeTag.cacheKey, removeTag.path],
-      );
+      await runInTransaction(db, async () => {
+        // db.all, not db.get: a file has many snippets, and removing the
+        // tag from only the first left the rest pointing at this branch.
+        const snippets = await db.all(
+          `SELECT id FROM code_snippets
+              WHERE cacheKey = ? AND path = ?`,
+          [removeTag.cacheKey, removeTag.path],
+        );
 
-      if (snippets) {
-        if (!Array.isArray(snippets)) {
-          snippets = [snippets];
+        if (snippets.length > 0) {
+          const ids = snippets.map((row: any) => row.id);
+          const placeholders = ids.map(() => "?").join(",");
+
+          await db.run(
+            `
+            DELETE FROM code_snippets_tags
+            WHERE tag = ?
+              AND snippetId IN (${placeholders})
+          `,
+            [tagString, ...ids],
+          );
         }
 
-        const snippetIds = snippets.map((row: any) => row.id).join(",");
-
-        await db.run(
-          `
-          DELETE FROM code_snippets_tags
-          WHERE tag = ?
-            AND snippetId IN (${snippetIds})
-        `,
-          [tagString],
-        );
-      }
-
-      await markComplete([results.removeTag[i]], IndexResultType.RemoveTag);
+        await markComplete([results.removeTag[i]], IndexResultType.RemoveTag);
+      });
     }
   }
 

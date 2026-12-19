@@ -1,9 +1,11 @@
 import * as path from "path";
 
-import { RunResult } from "sqlite3";
-
 import { Chunk, IndexTag, IndexingProgressUpdate } from "../../index.js";
-import { DatabaseConnection, SqliteDb } from "../refreshIndex.js";
+import {
+  DatabaseConnection,
+  runInTransaction,
+  SqliteDb,
+} from "../refreshIndex.js";
 import {
   IndexResultType,
   MarkCompleteCallback,
@@ -48,30 +50,34 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
         progress: accumulatedProgress,
       };
       const chunks = await this.computeChunks(results.compute);
-      await this.insertChunks(db, tagString, chunks);
-      await markComplete(results.compute, IndexResultType.Compute);
+      await runInTransaction(db, async () => {
+        await this.insertChunks(db, tagString, chunks);
+        await markComplete(results.compute, IndexResultType.Compute);
+      });
     }
 
     // Add tag
     for (const item of results.addTag) {
-      try {
-        await db.run(
-          `
-          INSERT INTO chunk_tags (chunkId, tag)
-          SELECT id, ? FROM chunks
-          WHERE cacheKey = ?
-        `,
-          [tagString, item.cacheKey],
-        );
-      } catch (e: any) {
-        if (!e.message.includes("UNIQUE constraint")) {
-          // Throw any errors other than duplicate tag
-          // Possible the changes were already added by another instance of the extension
-          // For example vscode running side by side with intellij
-          throw e;
+      await runInTransaction(db, async () => {
+        try {
+          await db.run(
+            `
+            INSERT INTO chunk_tags (chunkId, tag)
+            SELECT id, ? FROM chunks
+            WHERE cacheKey = ?
+          `,
+            [tagString, item.cacheKey],
+          );
+        } catch (e: any) {
+          if (!e.message.includes("UNIQUE constraint")) {
+            // Throw any errors other than duplicate tag
+            // Possible the changes were already added by another instance of the extension
+            // For example vscode running side by side with intellij
+            throw e;
+          }
         }
-      }
-      await markComplete([item], IndexResultType.AddTag);
+        await markComplete([item], IndexResultType.AddTag);
+      });
       accumulatedProgress += 1 / results.addTag.length / 4;
       yield {
         progress: accumulatedProgress,
@@ -82,18 +88,20 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
 
     // Remove tag
     for (const item of results.removeTag) {
-      await db.run(
-        `
-        DELETE FROM chunk_tags
-        WHERE tag = ?
-          AND chunkId IN (
-            SELECT id FROM chunks
-            WHERE cacheKey = ? AND path = ?
-          )
-      `,
-        [tagString, item.cacheKey, item.path],
-      );
-      await markComplete([item], IndexResultType.RemoveTag);
+      await runInTransaction(db, async () => {
+        await db.run(
+          `
+          DELETE FROM chunk_tags
+          WHERE tag = ?
+            AND chunkId IN (
+              SELECT id FROM chunks
+              WHERE cacheKey = ? AND path = ?
+            )
+        `,
+          [tagString, item.cacheKey, item.path],
+        );
+        await markComplete([item], IndexResultType.RemoveTag);
+      });
       accumulatedProgress += 1 / results.removeTag.length / 4;
       yield {
         progress: accumulatedProgress,
@@ -102,25 +110,55 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
       };
     }
 
-    // Delete
+    // Delete: every chunk row for this file version, not just the first.
+    // The old code fetched one row by cacheKey and deleted only it, so the
+    // remaining chunks of a multi-chunk file (and their tags/FTS rows)
+    // became orphans that accumulated forever. Scoped by path as well as
+    // cacheKey, matching the FTS/snippet/Lance deletes, so identical
+    // content at another path keeps its chunks.
     for (const item of results.del) {
-      const chunkToDelete = await db.get(
-        "SELECT id FROM chunks WHERE cacheKey = ?",
-        [item.cacheKey],
-      );
+      await runInTransaction(db, async () => {
+        const chunksToDelete = await db.all(
+          "SELECT id FROM chunks WHERE cacheKey = ? AND path = ?",
+          [item.cacheKey, item.path],
+        );
 
-      if (chunkToDelete) {
-        await db.run("DELETE FROM chunks WHERE id = ?", [chunkToDelete.id]);
+        if (chunksToDelete.length > 0) {
+          const ids = chunksToDelete.map((row) => row.id);
+          const placeholders = ids.map(() => "?").join(",");
+          await db.run(
+            `DELETE FROM chunk_tags WHERE chunkId IN (${placeholders})`,
+            ids,
+          );
+          // FTS rows for these chunks, when the FTS tables exist. The FTS
+          // index's own delete pass then finds nothing and no-ops; cleaning
+          // here also covers an FTS table left behind by a config that no
+          // longer builds that index.
+          if (await this.tableExists(db, "fts_metadata")) {
+            if (await this.tableExists(db, "fts")) {
+              await db.run(
+                `DELETE FROM fts WHERE rowid IN (
+                   SELECT id FROM fts_metadata
+                   WHERE chunkId IN (${placeholders})
+                 )`,
+                ids,
+              );
+            }
+            await db.run(
+              `DELETE FROM fts_metadata WHERE chunkId IN (${placeholders})`,
+              ids,
+            );
+          }
+          await db.run(`DELETE FROM chunks WHERE id IN (${placeholders})`, ids);
+        } else {
+          console.debug(
+            "Chunks to delete weren't found in the table: ",
+            item.path,
+          );
+        }
 
-        // Delete from chunk_tags
-        await db.run("DELETE FROM chunk_tags WHERE chunkId = ?", [
-          chunkToDelete.id,
-        ]);
-      } else {
-        console.debug("Chunk to delete wasn't found in the table: ", item.path);
-      }
-
-      await markComplete([item], IndexResultType.Delete);
+        await markComplete([item], IndexResultType.Delete);
+      });
       accumulatedProgress += 1 / results.del.length / 4;
       yield {
         progress: accumulatedProgress,
@@ -175,62 +213,33 @@ export class ChunkCodebaseIndex implements CodebaseIndex {
     return chunkLists.flat();
   }
 
+  private async tableExists(
+    db: DatabaseConnection,
+    table: string,
+  ): Promise<boolean> {
+    const row = await db.get(
+      "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?",
+      [table],
+    );
+    return !!row;
+  }
+
   private async insertChunks(
     db: DatabaseConnection,
     tagString: string,
     chunks: Chunk[],
   ) {
-    await new Promise<void>((resolve, reject) => {
-      db.db.serialize(() => {
-        db.db.exec("BEGIN", (err: Error | null) => {
-          if (err) {
-            reject(new Error("error creating transaction", { cause: err }));
-          }
-        });
-        const chunksSQL =
-          "INSERT INTO chunks (cacheKey, path, idx, startLine, endLine, content) VALUES (?, ?, ?, ?, ?, ?)";
-        chunks.map((c) => {
-          db.db.run(
-            chunksSQL,
-            [c.digest, c.filepath, c.index, c.startLine, c.endLine, c.content],
-            (result: RunResult, err: Error) => {
-              if (err) {
-                reject(
-                  new Error("error inserting into chunks table", {
-                    cause: err,
-                  }),
-                );
-              }
-            },
-          );
-          const chunkTagsSQL =
-            "INSERT INTO chunk_tags (chunkId, tag) VALUES (last_insert_rowid(), ?)";
-          db.db.run(
-            chunkTagsSQL,
-            [tagString],
-            (result: RunResult, err: Error) => {
-              if (err) {
-                reject(
-                  new Error("error inserting into chunk_tags table", {
-                    cause: err,
-                  }),
-                );
-              }
-            },
-          );
-        });
-        db.db.exec("COMMIT", (err: Error | null) => {
-          if (err) {
-            reject(
-              new Error("error while committing insert chunks transaction", {
-                cause: err,
-              }),
-            );
-          } else {
-            resolve();
-          }
-        });
-      });
+    await runInTransaction(db, async () => {
+      for (const c of chunks) {
+        const { lastID } = await db.run(
+          "INSERT INTO chunks (cacheKey, path, idx, startLine, endLine, content) VALUES (?, ?, ?, ?, ?, ?)",
+          [c.digest, c.filepath, c.index, c.startLine, c.endLine, c.content],
+        );
+        await db.run("INSERT INTO chunk_tags (chunkId, tag) VALUES (?, ?)", [
+          lastID,
+          tagString,
+        ]);
+      }
     });
   }
 }

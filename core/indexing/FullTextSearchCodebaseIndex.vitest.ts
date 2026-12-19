@@ -67,3 +67,63 @@ describe.skip("FullTextSearchCodebaseIndex", () => {
     );
   });
 });
+
+describe("FullTextSearchCodebaseIndex compute/delete", () => {
+  it("inserts FTS rows for all chunks of a file and deletes them all", async () => {
+    const db = await SqliteDb.get();
+    const index = new FullTextSearchCodebaseIndex();
+    const tag = {
+      directory: "/ws-fts-test",
+      branch: "main",
+      artifactId: FullTextSearchCodebaseIndex.artifactId,
+    };
+    const item = { path: "file:///ws-fts-test/a.ts", cacheKey: "fts-test-key" };
+    const empty = { compute: [], del: [], addTag: [], removeTag: [] };
+    // Creates fts/fts_metadata; chunks table may already exist from other
+    // suites, create it the same way ChunkCodebaseIndex does if not.
+    for await (const _ of index.update(tag, empty, async () => {}, undefined)) {
+    }
+    await db.exec(`CREATE TABLE IF NOT EXISTS chunks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, cacheKey TEXT NOT NULL,
+      path TEXT NOT NULL, idx INTEGER NOT NULL, startLine INTEGER NOT NULL,
+      endLine INTEGER NOT NULL, content TEXT NOT NULL)`);
+    for (let i = 0; i < 3; i++) {
+      await db.run(
+        "INSERT INTO chunks (cacheKey, path, idx, startLine, endLine, content) VALUES (?, ?, ?, 0, 1, ?)",
+        [item.cacheKey, item.path, i, `fts chunk content ${i}`],
+      );
+    }
+
+    const markComplete = vi.fn(async () => {});
+    for await (const _ of index.update(
+      tag,
+      { ...empty, compute: [item] },
+      markComplete as any,
+      undefined,
+    )) {
+    }
+    const meta = await db.all("SELECT * FROM fts_metadata WHERE cacheKey = ?", [
+      item.cacheKey,
+    ]);
+    expect(meta).toHaveLength(3);
+    expect(markComplete).toHaveBeenCalledWith([item], IndexResultType.Compute);
+
+    for await (const _ of index.update(
+      tag,
+      { ...empty, del: [item] },
+      markComplete as any,
+      undefined,
+    )) {
+    }
+    expect(
+      await db.all("SELECT * FROM fts_metadata WHERE cacheKey = ?", [
+        item.cacheKey,
+      ]),
+    ).toHaveLength(0);
+    expect(
+      await db.all("SELECT * FROM fts WHERE path = ?", [item.path]),
+    ).toHaveLength(0);
+
+    await db.run("DELETE FROM chunks WHERE cacheKey = ?", [item.cacheKey]);
+  });
+});
