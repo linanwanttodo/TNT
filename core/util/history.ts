@@ -1,12 +1,11 @@
-import { randomUUID } from "crypto";
 import * as fs from "fs";
-import * as path from "path";
 
 import { BaseSessionMetadata, Session } from "../index.js";
 import { ListHistoryOptions } from "../protocol/core.js";
 
 import { NEW_SESSION_TITLE } from "./constants.js";
 import { writeFileAtomically } from "./atomicWrite.js";
+import { withSessionsListLock } from "./sessionsListLock.js";
 import {
   getSessionFilePath,
   getSessionsFolderPath,
@@ -77,7 +76,7 @@ export class HistoryManager {
     const updates = this.pendingIndexUpdates;
     this.pendingIndexUpdates = new Map();
     try {
-      withSessionsListLock(() => {
+      withSessionsListLock(getSessionsListPath(), () => {
         const sessionsList = readSessionsListFromDisk();
         for (const update of updates.values()) {
           const existing = sessionsList.find(
@@ -169,7 +168,7 @@ export class HistoryManager {
     // Unlink + index row removal under the same cross-process lock the
     // flush merge uses, re-reading the index inside the lock, so a
     // concurrent writer's rows are preserved.
-    withSessionsListLock(() => {
+    withSessionsListLock(getSessionsListPath(), () => {
       fs.unlinkSync(sessionFile);
       const sessionsList = readSessionsListFromDisk().filter(
         (session) => session.sessionId !== sessionId,
@@ -289,70 +288,6 @@ function readSessionsListFromDisk(): BaseSessionMetadata[] {
     return [];
   }
   return JSON.parse(raw) as BaseSessionMetadata[];
-}
-
-/**
- * Cross-process lock around sessions.json read-modify-write, via an
- * O_EXCL lock file beside the index. Several windows and CLI processes
- * share one ~/.tnt; without this, two flushes interleaving their
- * re-read/merge/write could still drop each other's rows even though
- * each merge is correct in isolation. The critical section is a small
- * synchronous read+atomic rename, so spinning briefly is fine. A lock
- * older than the stale threshold is treated as abandoned by a crashed
- * holder and broken.
- */
-const SESSIONS_LOCK_TIMEOUT_MS = 5_000;
-const SESSIONS_LOCK_STALE_MS = 30_000;
-
-function withSessionsListLock<T>(fn: () => T): T {
-  const lockPath = `${getSessionsListPath()}.lock`;
-  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-  const token = `${process.pid}:${randomUUID()}`;
-  const deadline = Date.now() + SESSIONS_LOCK_TIMEOUT_MS;
-  for (;;) {
-    try {
-      const fd = fs.openSync(lockPath, "wx");
-      try {
-        fs.writeSync(fd, token);
-      } finally {
-        fs.closeSync(fd);
-      }
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
-        throw error;
-      }
-      try {
-        const stat = fs.statSync(lockPath);
-        if (Date.now() - stat.mtimeMs > SESSIONS_LOCK_STALE_MS) {
-          fs.unlinkSync(lockPath);
-          continue;
-        }
-      } catch {
-        continue; // Holder released it; retry the create.
-      }
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `Timed out waiting for the sessions.json lock (${lockPath})`,
-        );
-      }
-      // Synchronous sleep: the whole flush path is synchronous.
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
-  }
-  try {
-    return fn();
-  } finally {
-    try {
-      // Only remove the lock if it is still ours (it may have been
-      // broken as stale and re-acquired by someone else).
-      if (fs.readFileSync(lockPath, "utf-8") === token) {
-        fs.unlinkSync(lockPath);
-      }
-    } catch {
-      // Already gone; nothing to release.
-    }
-  }
 }
 
 function writeJsonAtomically(filePath: string, data: unknown): void {
