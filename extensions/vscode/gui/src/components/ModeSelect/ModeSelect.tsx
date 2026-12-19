@@ -95,6 +95,7 @@ export function ModeSelect() {
     <Listbox value={mode} onChange={selectMode}>
       <div className="relative">
         <ListboxButton
+          variant="agent"
           data-testid="mode-select-button"
           className="agent-pill"
         >
@@ -108,12 +109,14 @@ export function ModeSelect() {
           />
         </ListboxButton>
         <ListboxOptions
+          variant="agent"
           className="agent-popover agent-mode-popover"
         >
           {MODE_OPTIONS.map((option) => (
             <ListboxOption
               key={option.value}
               value={option.value}
+              variant="agent"
               className="agent-menu-item agent-mode-option"
               data-active={mode === option.value}
             >

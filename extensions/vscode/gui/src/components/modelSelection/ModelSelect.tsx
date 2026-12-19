@@ -234,6 +234,7 @@ function ModelSelect() {
     >
       <div className="relative flex">
         <ListboxButton
+          variant="agent"
           data-testid="model-select-button"
           ref={buttonRef}
           className="agent-pill agent-model-pill"
@@ -250,6 +251,7 @@ function ModelSelect() {
           />
         </ListboxButton>
         <ListboxOptions
+          variant="agent"
           className="agent-popover agent-model-popover"
           style={{
             flexDirection: "row",
@@ -319,6 +321,7 @@ function ModelSelect() {
                       key={option.value}
                       value={option.value}
                       disabled={option.apiKey === ""}
+                      variant="agent"
                       className="agent-menu-item"
                       data-active={panelModel?.value === option.value}
                       onMouseEnter={() => setPanelModel(option)}
