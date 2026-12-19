@@ -1,3 +1,7 @@
+import {
+  aggregateToolCalls,
+  formatToolAggregateParts,
+} from "core/util/toolAggregation.js";
 import { Box, Text, type DOMElement } from "ink";
 import React, {
   memo,
@@ -8,7 +12,7 @@ import React, {
 } from "react";
 
 import type { ToolCallState } from "../../../../../core/index.js";
-import { t } from "../../i18n/index.js";
+import { getLocale, t } from "../../i18n/index.js";
 import { formatToolArgument } from "../../tools/formatters.js";
 import { getToolDisplayName } from "../../tools/registry.js";
 import { markLayoutDirty } from "../hooks/layoutDirty.js";
@@ -19,11 +23,6 @@ import { useTheme, type Theme } from "../theme/tokens.js";
 import { useToolOutputExpanded } from "../toolOutputFold.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";
 
-import {
-  clusterSummary,
-  clusterToolStates,
-  type ToolDisplayCluster,
-} from "./toolClusters.js";
 import {
   getDiffSummary,
   isDiffContent,
@@ -466,77 +465,148 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
 
 ToolItemDisplay.displayName = "ToolItemDisplay";
 
-export interface ToolGroupDisplayProps {
-  toolStates: ToolCallState[];
+/** Thinking that leads a tool run, merged into its aggregate line. */
+export interface ToolGroupThinking {
+  /** Reasoning text, shown when the group is expanded. */
+  text?: string;
+  hasThinking?: boolean;
+  thinkingMs?: number | null;
+  /** Start of a still-streaming thought; the line ticks its duration. */
+  thinkingStartAt?: number | null;
+  thinkingActive?: boolean;
 }
 
-const ClusterRow = memo<{
-  cluster: ToolDisplayCluster;
-  onToggle: () => void;
-}>(({ cluster, onToggle }) => {
-  const activeTheme = useTheme();
-  const [expanded, setExpanded] = useState(false);
-  const panelRef = useRef<DOMElement>(null);
-  useClickRegion(panelRef, () => {
-    setExpanded((value) => !value);
-    onToggle();
-  });
-  const summary = clusterSummary(cluster);
-  const showSummary = cluster.collapsed && !expanded;
-  const failed = cluster.states.some((state) => state.status === "errored");
+export interface ToolGroupDisplayProps {
+  toolStates: ToolCallState[];
+  thinking?: ToolGroupThinking;
+}
 
-  return (
-    <Box ref={panelRef} flexDirection="column" width="100%">
-      {showSummary ? (
-        <Text
-          color={failed ? activeTheme.status.error : activeTheme.text.secondary}
-        >
-          {summary.label} · click to expand
-        </Text>
-      ) : (
-        cluster.states.map((state, index) => (
-          <ToolItemDisplay
-            key={state.toolCallId || `${cluster.key}-${index}`}
-            toolState={state}
-            defaultExpanded
-          />
-        ))
-      )}
-    </Box>
-  );
-});
-ClusterRow.displayName = "ClusterRow";
+const ACTIVE_STATUSES = new Set(["generating", "generated", "calling"]);
 
 /**
- * The tool calls of one assistant step. Consecutive completed calls of the
- * same tool fold into one line so a long run stays readable; running, failed
- * and short runs keep their individual rows and full state.
+ * A run of tool calls as one aggregate line, the reference shape:
+ * `Thought for 3m 36s, read 1 file, listed 1 directory, ran 20 shell
+ * commands · 1 failed`, with the failure count in red. Counting and
+ * phrasing live in core so the GUI line reads identically.
+ *
+ * While calls run, the line stays present-tense with live counts and the
+ * active (and failed) calls keep their own rows underneath, so what is
+ * executing — and what just broke — is never hidden by the fold. Finished
+ * calls wait behind a click (or ctrl+o), which reveals every row with its
+ * path/command and result summary, plus the thinking text.
+ *
+ * A single call with no thinking keeps its plain row; there is nothing to
+ * aggregate and the command itself is the information.
  */
 export const ToolGroupDisplay = memo<ToolGroupDisplayProps>(
-  ({ toolStates }) => {
+  ({ toolStates, thinking }) => {
+    const activeTheme = useTheme();
+    const globalExpanded = useToolOutputExpanded();
+    const [override, setOverride] = useState<boolean | null>(null);
+    const expanded = override ?? globalExpanded;
+    const panelRef = useRef<DOMElement>(null);
+    const [now, setNow] = useState(() => Date.now());
+    const ticking =
+      !!thinking?.thinkingActive && thinking.thinkingStartAt != null;
+
+    useEffect(() => {
+      if (!ticking) {
+        return;
+      }
+      const timer = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(timer);
+    }, [ticking]);
+
+    useClickRegion(panelRef, () => {
+      setOverride(!expanded);
+      markLayoutDirty();
+    });
+
+    useLayoutEffect(() => {
+      markLayoutDirty();
+    }, [expanded]);
+
     if (!toolStates || toolStates.length === 0) {
       return null;
     }
-    const clusters = clusterToolStates(toolStates);
+
+    const hasThinking =
+      !!thinking?.hasThinking || !!thinking?.text?.trim() || ticking;
+    if (toolStates.length === 1 && !hasThinking) {
+      return <ToolItemDisplay toolState={toolStates[0]} />;
+    }
+
+    const zh = getLocale() === "zh-CN";
+    const parts = formatToolAggregateParts(aggregateToolCalls(toolStates), {
+      locale: zh ? "zh" : "en",
+      hasThinking,
+      thinkingActive: !!thinking?.thinkingActive,
+      thinkingMs:
+        ticking && thinking?.thinkingStartAt != null
+          ? Math.max(0, now - thinking.thinkingStartAt)
+          : (thinking?.thinkingMs ?? null),
+    });
+    const main = parts.filter(
+      (part) => part.kind === "thinking" || part.kind === "category",
+    );
+    const tail = parts.filter(
+      (part) => part.kind === "failed" || part.kind === "canceled",
+    );
+    const joiner = zh ? "，" : ", ";
+
+    const visibleStates = expanded
+      ? toolStates
+      : toolStates.filter(
+          (state) =>
+            ACTIVE_STATUSES.has(state.status) || state.status === "errored",
+        );
 
     return (
-      <Box flexDirection="column">
-        {clusters.map((cluster) =>
-          cluster.collapsed ? (
-            <ClusterRow
-              key={cluster.key}
-              cluster={cluster}
-              onToggle={() => markLayoutDirty()}
-            />
-          ) : (
-            cluster.states.map((state, index) => (
-              <ToolItemDisplay
-                key={state.toolCallId || `${cluster.key}-${index}`}
-                toolState={state}
-              />
-            ))
-          ),
-        )}
+      <Box ref={panelRef} flexDirection="column" width="100%">
+        <Box paddingLeft={2}>
+          <Text color={activeTheme.text.secondary} italic>
+            {main.map((part) => part.text).join(joiner)}
+            {tail.map((part) => (
+              <Text
+                key={part.kind}
+                color={
+                  part.kind === "failed"
+                    ? activeTheme.status.error
+                    : activeTheme.text.secondary
+                }
+              >
+                {` · ${part.text}`}
+              </Text>
+            ))}
+            {!expanded ? (
+              <Text color={activeTheme.tool.hint}>
+                {zh ? " · 点击展开" : " · click to expand"}
+              </Text>
+            ) : null}
+          </Text>
+        </Box>
+        {expanded && thinking?.text?.trim() ? (
+          <Box paddingLeft={2} flexDirection="column">
+            {sanitizeTerminalText(thinking.text)
+              .split("\n")
+              .map((line, index) => (
+                <Text
+                  key={`thought-${index}`}
+                  color={activeTheme.text.secondary}
+                  italic
+                >
+                  {line === "" ? " " : line}
+                </Text>
+              ))}
+          </Box>
+        ) : null}
+        {visibleStates.map((state, index) => (
+          <ToolItemDisplay
+            key={state.toolCallId || `tool-${index}`}
+            toolState={state}
+            defaultExpanded={expanded}
+          />
+        ))}
       </Box>
     );
   },

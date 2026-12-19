@@ -181,6 +181,25 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
       : "";
     const hasContent = formattedContent.length > 0;
     const hasTools = !!(toolCallStates && toolCallStates.length > 0);
+    // With tools on the step, the thought merges into the aggregate line
+    // (`Thought for …, ran N shell commands`) instead of standing alone.
+    const reasoning = item.reasoning;
+    const toolThinking =
+      hasTools && reasoningText
+        ? {
+            text: reasoningText,
+            hasThinking: true,
+            thinkingActive: reasoning?.active === true && !reasoning?.endAt,
+            thinkingStartAt:
+              reasoning?.active === true && !reasoning?.endAt
+                ? reasoning.startAt
+                : null,
+            thinkingMs:
+              reasoning?.endAt && reasoning.endAt > reasoning.startAt
+                ? reasoning.endAt - reasoning.startAt
+                : null,
+          }
+        : undefined;
     const isStreaming =
       isAssistant && !hasContent && !hasTools && !reasoningText;
 
@@ -194,7 +213,7 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
           hasReasoning: reasoningText !== "",
         })}
       >
-        {reasoningText ? (
+        {reasoningText && !toolThinking ? (
           <Box marginBottom={hasContent || hasTools ? 1 : 0}>
             <ThinkingMessage
               thought={reasoningText}
@@ -236,7 +255,12 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
             </Box>
           ))}
 
-        {hasTools && <ToolGroupDisplay toolStates={toolCallStates} />}
+        {hasTools && (
+          <ToolGroupDisplay
+            toolStates={toolCallStates}
+            thinking={toolThinking}
+          />
+        )}
       </Box>
     );
   },
@@ -260,6 +284,7 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
       ("isStreaming" in prevMessage && prevMessage.isStreaming) ===
         ("isStreaming" in nextMessage && nextMessage.isStreaming) &&
       prevProps.item.reasoning?.active === nextProps.item.reasoning?.active &&
+      prevProps.item.reasoning?.endAt === nextProps.item.reasoning?.endAt &&
       prevReasoning === nextReasoning &&
       toolStateSignature(prevToolStates) ===
         toolStateSignature(nextToolStates) &&
