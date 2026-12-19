@@ -238,4 +238,29 @@ describe("tnt doctor", () => {
     expect(formatBytes(50 * 1024 * 1024)).toBe("50 MiB");
     expect(formatBytes(2 * 1024 ** 3)).toBe("2 GiB");
   });
+
+  it("--clean does not promise expired attachments it cannot delete", async () => {
+    const dir = path.join(root, "attachments");
+    fs.mkdirSync(dir, { recursive: true });
+    const expired = path.join(dir, "expired.png");
+    fs.writeFileSync(expired, "x".repeat(10));
+    const when = new Date(NOW - 100 * DAY);
+    fs.utimesSync(expired, when, when);
+
+    const lines: string[] = [];
+    const outcome = await doctorCommand({
+      root,
+      now: NOW,
+      clean: true,
+      yes: true,
+      write: (text) => lines.push(text),
+    });
+    // No reference provider is registered, so nothing here is cleanable:
+    // the plan must say so instead of listing the attachment and then
+    // deleting nothing.
+    expect(outcome.cleaned).toBe(false);
+    expect(lines.join("\n")).toContain("Nothing to clean");
+    expect(lines.join("\n")).not.toContain("expired file(s)");
+    expect(fs.existsSync(expired)).toBe(true);
+  });
 });
