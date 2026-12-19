@@ -157,6 +157,31 @@ function messageHasAttachment(message: ChatMessage): boolean {
  * degrade to placeholder text. Returns the input array untouched (same
  * reference) when nothing needs materializing.
  */
+/**
+ * Whether images must inline as base64 for this request: only when the
+ * model can see images and no Read tool is offered for it to open the
+ * path reference with. Every conversion path that materializes
+ * attachments takes this decision from the caller instead of assuming
+ * a Read tool exists.
+ */
+export function shouldInlineImages(
+  tools: readonly unknown[] | undefined,
+  supportsImages: boolean,
+): boolean {
+  if (!supportsImages) {
+    return false;
+  }
+  const hasReadTool = (tools ?? []).some((tool) => {
+    const record = tool as {
+      name?: unknown;
+      function?: { name?: unknown };
+    };
+    const name = record.function?.name ?? record.name;
+    return name === "Read" || name === "read" || name === "read_file";
+  });
+  return !hasReadTool;
+}
+
 export function materializeMessages(
   messages: ChatMessage[],
   opts?: { inlineImages?: boolean },
@@ -233,7 +258,10 @@ export function externalizeHistoryAttachments(
     const content = item.message?.content;
     if (Array.isArray(content)) {
       item.message.content = content.map((part): MessagePart => {
-        if (part.type !== "imageUrl" || !part.imageUrl.url.startsWith("data:")) {
+        if (
+          part.type !== "imageUrl" ||
+          !part.imageUrl.url.startsWith("data:")
+        ) {
           return part;
         }
         try {

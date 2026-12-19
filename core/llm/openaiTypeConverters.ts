@@ -116,11 +116,15 @@ export function toChatMessage(
     includeReasoningField?: boolean;
     includeReasoningDetailsField?: boolean;
     includeReasoningContentField?: boolean;
+    /** Inline attachment images instead of path references (no Read tool). */
+    inlineImages?: boolean;
   },
 ): ChatCompletionMessageParam | null {
   // Attachment refs must not reach the wire; materialize (no-op when the
   // caller already did, e.g. BaseLLM.streamChat).
-  message = materializeMessages([message])[0];
+  message = materializeMessages([message], {
+    inlineImages: providerFlags?.inlineImages,
+  })[0];
   if (message.role === "tool") {
     return {
       role: "tool",
@@ -269,6 +273,7 @@ export function toChatBody(
     includeReasoningDetailsField?: boolean;
     includeReasoningContentField?: boolean;
     includeReasoningEffortField?: boolean;
+    inlineImages?: boolean;
   },
 ): ChatCompletionCreateParams {
   const params: ChatCompletionCreateParams = {
@@ -876,11 +881,13 @@ function getTextFromMessageContent(content: MessageContent): string {
 
 function toResponseInputContentList(
   parts: MessagePart[],
+  opts?: { inlineImages?: boolean },
 ): ResponseInputMessageContentList {
   const list: ResponseInputMessageContentList = [];
-  const materialized = materializeMessages([
-    { role: "user", content: parts },
-  ])[0].content as MessagePart[];
+  const materialized = materializeMessages(
+    [{ role: "user", content: parts }],
+    opts,
+  )[0].content as MessagePart[];
   for (const part of materialized) {
     if (part.type === "text") {
       list.push({ type: "input_text", text: part.text });
@@ -1075,7 +1082,10 @@ function sanitizeResponsesInput(input: ResponseInput): ResponseInput {
   });
 }
 
-export function toResponsesInput(messages: ChatMessage[]): ResponseInput {
+export function toResponsesInput(
+  messages: ChatMessage[],
+  opts?: { inlineImages?: boolean },
+): ResponseInput {
   const input: ResponseInput = [];
 
   const pushMessage = (
@@ -1106,6 +1116,7 @@ export function toResponsesInput(messages: ChatMessage[]): ResponseInput {
         } else if (Array.isArray(msg.content)) {
           const parts = toResponseInputContentList(
             msg.content as MessagePart[],
+            opts,
           );
           pushMessage("user", parts.length ? parts : "");
         }

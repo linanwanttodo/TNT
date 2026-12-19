@@ -15,6 +15,7 @@ import {
 import {
   externalizeHistoryAttachments,
   materializeMessages,
+  shouldInlineImages,
   rehydrateEditorStateAttachments,
   setAttachmentStoreBackend,
 } from "./materialize.js";
@@ -68,6 +69,21 @@ function historyWithImage(): ChatHistoryItem[] {
     },
   ];
 }
+
+describe("shouldInlineImages", () => {
+  it("inlines only when the model sees images and no Read tool is offered", () => {
+    expect(shouldInlineImages(undefined, true)).toBe(true);
+    expect(shouldInlineImages([], true)).toBe(true);
+    expect(shouldInlineImages([{ function: { name: "Write" } }], true)).toBe(
+      true,
+    );
+    expect(shouldInlineImages([{ function: { name: "Read" } }], true)).toBe(
+      false,
+    );
+    expect(shouldInlineImages([{ name: "read_file" }], true)).toBe(false);
+    expect(shouldInlineImages(undefined, false)).toBe(false);
+  });
+});
 
 describe("materializeMessages", () => {
   it("returns the same array when there are no attachments", () => {
@@ -206,8 +222,7 @@ describe("externalize / rehydrate", () => {
     expect(content[1].attachment.ref).toMatch(/^[a-f0-9]{64}$/);
     expect(JSON.stringify(externalized)).not.toContain("base64");
 
-    const src =
-      externalized[0].editorState.content[0].content[1].attrs.src;
+    const src = externalized[0].editorState.content[0].content[1].attrs.src;
     expect(src).toBe(attachmentUri(content[1].attachment.ref));
   });
 
@@ -221,9 +236,9 @@ describe("externalize / rehydrate", () => {
     const content = rehydrated[0].message.content as any[];
     expect(content[1].type).toBe("attachment");
     // Input not mutated.
-    expect(
-      externalized[0].editorState.content[0].content[1].attrs.src,
-    ).toMatch(/^tnt-attachment:\/\//);
+    expect(externalized[0].editorState.content[0].content[1].attrs.src).toMatch(
+      /^tnt-attachment:\/\//,
+    );
   });
 
   it("keeps the URI when the stored file is missing", () => {
