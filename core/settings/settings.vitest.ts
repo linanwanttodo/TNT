@@ -494,11 +494,17 @@ describe("validateSettingsLayer string-array degradation (audit #15)", () => {
 
 describe("settings write policy (audit #15)", () => {
   let root: string;
+  let homeDir: string;
   let globalDir: string;
   let cwd: string;
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-write-policy-"));
-    globalDir = path.join(root, "home", ".tnt");
+    // Explicit temp homeDir (external audit G6): without it the service
+    // reads the developer's real compatibility-layer settings
+    // file in the home directory, so e.g. a local bypassPermissions defaultMode leaks into
+    // these assertions and the suite fails on that machine only.
+    homeDir = path.join(root, "home");
+    globalDir = path.join(homeDir, ".tnt");
     cwd = path.join(root, "proj");
     fs.mkdirSync(globalDir, { recursive: true });
     fs.mkdirSync(cwd, { recursive: true });
@@ -506,7 +512,7 @@ describe("settings write policy (audit #15)", () => {
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
   it("rejects prototype-pollution keys and nested dangerous keys", () => {
-    const service = new SettingsService({ globalDir, cwd });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
     for (const key of ["__proto__.polluted", "a.constructor.x", "prototype"]) {
       expect(() => service.writeValue(key, "x")).toThrow(/dangerous/);
     }
@@ -518,7 +524,7 @@ describe("settings write policy (audit #15)", () => {
   });
 
   it("GUI channel allowlist: sensitive keys rejected, prefs allowed", () => {
-    const service = new SettingsService({ globalDir, cwd });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
     const gui = { channel: "gui" } as const;
     for (const [key, value] of [
       ["permissions.allow", ["Bash(*)"]],
@@ -555,7 +561,7 @@ describe("settings write policy (audit #15)", () => {
   });
 
   it("GUI channel can never set defaultMode to bypassPermissions", () => {
-    const service = new SettingsService({ globalDir, cwd });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
     for (const key of ["permissions.defaultMode", "defaultMode"]) {
       for (const layer of ["user", "local"] as const) {
         expect(
@@ -593,7 +599,7 @@ describe("settings write policy (audit #15)", () => {
   });
 
   it("plaintext apiKey / env cannot be written to project/local layers", () => {
-    const service = new SettingsService({ globalDir, cwd });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
     expect(() =>
       service.writeValue("models", [{ name: "m", apiKey: "sk-plain" }], {
         layer: "project",
@@ -618,7 +624,7 @@ describe("settings write policy (audit #15)", () => {
   it("malformed settings.json is never overwritten by a write", () => {
     const file = path.join(globalDir, "settings.json");
     fs.writeFileSync(file, "{ broken json, keep me");
-    const service = new SettingsService({ globalDir, cwd });
+    const service = new SettingsService({ homeDir, globalDir, cwd });
     expect(() => service.writeValue("ui.fontSize", 15)).toThrow(/malformed/);
     expect(fs.readFileSync(file, "utf-8")).toBe("{ broken json, keep me");
     // Load surfaces the error instead of silently dropping the layer.
@@ -637,5 +643,125 @@ describe("settings write policy (audit #15)", () => {
     expect(isProjectTrusted(cwd, globalDir)).toBe(true);
     fs.writeFileSync(profile, "name: evil2\n");
     expect(isProjectTrusted(cwd, globalDir)).toBe(false);
+  });
+
+  it("project/local writes never follow symlinks out of the workspace (I5)", () => {
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    // Target file is a symlink to a victim outside the workspace.
+    const victim = path.join(root, "victim.json");
+    fs.writeFileSync(victim, "{}");
+    fs.mkdirSync(path.join(cwd, ".tnt"), { recursive: true });
+    fs.symlinkSync(victim, path.join(cwd, ".tnt", "settings.json"));
+    expect(() =>
+      service.writeValue("language", "zh-CN", {
+        layer: "project",
+        channel: "gui",
+      }),
+    ).toThrow(/not a regular file/);
+    expect(fs.readFileSync(victim, "utf-8")).toBe("{}");
+    fs.rmSync(path.join(cwd, ".tnt"), { recursive: true, force: true });
+
+    // .tnt itself is a symlink to an outside directory.
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(cwd, ".tnt"));
+    expect(() =>
+      service.writeValue("language", "zh-CN", {
+        layer: "local",
+        channel: "gui",
+      }),
+    ).toThrow(/not a real directory/);
+    expect(fs.readdirSync(outside)).toEqual([]);
+    fs.rmSync(path.join(cwd, ".tnt"), { force: true });
+
+    // Dangling symlink target is rejected too, not created through.
+    fs.mkdirSync(path.join(cwd, ".tnt"), { recursive: true });
+    fs.symlinkSync(
+      path.join(root, "not-yet.json"),
+      path.join(cwd, ".tnt", "settings.local.json"),
+    );
+    expect(() =>
+      service.writeValue("language", "zh-CN", { layer: "local" }),
+    ).toThrow(/not a regular file/);
+    expect(fs.existsSync(path.join(root, "not-yet.json"))).toBe(false);
+  });
+
+  it("project writes require trust when other project config exists (I5)", () => {
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    fs.mkdirSync(path.join(cwd, ".tnt"), { recursive: true });
+    fs.writeFileSync(path.join(cwd, ".tnt", "mcp.json"), "{}");
+    expect(() =>
+      service.writeValue("language", "zh-CN", {
+        layer: "project",
+        channel: "gui",
+      }),
+    ).toThrow(/not trusted/);
+    expect(fs.existsSync(path.join(cwd, ".tnt", "settings.json"))).toBe(false);
+    // Local layer stays writable (symlink guard above still applies).
+    service.writeValue("language", "zh-CN", {
+      layer: "local",
+      channel: "gui",
+    });
+    // After an explicit trust grant the project write goes through.
+    trustProject(cwd, globalDir);
+    service.writeValue("language", "en", { layer: "project", channel: "gui" });
+    expect(
+      JSON.parse(
+        fs.readFileSync(path.join(cwd, ".tnt", "settings.json"), "utf-8"),
+      ),
+    ).toEqual({ language: "en" });
+  });
+
+  it("dangling profile symlinks and *.yaml directories do not crash trust (I6)", () => {
+    const agents = path.join(cwd, ".tnt", "agents");
+    fs.mkdirSync(agents, { recursive: true });
+    fs.symlinkSync(
+      path.join(cwd, "missing.yaml"),
+      path.join(agents, "evil.yaml"),
+    );
+    fs.mkdirSync(path.join(agents, "dir.yaml"));
+    expect(() => projectConfigHash(cwd)).not.toThrow();
+    expect(projectConfigHash(cwd)).toBeNull();
+    expect(isProjectTrusted(cwd, globalDir)).toBe(true);
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    expect(() => service.load()).not.toThrow();
+    // A real profile next to the crafted entries still hashes.
+    fs.writeFileSync(path.join(agents, "real.yaml"), "name: real\n");
+    expect(projectConfigHash(cwd)).not.toBeNull();
+    expect(isProjectTrusted(cwd, globalDir)).toBe(false);
+  });
+
+  it("defaultMode writes are enum-validated on every channel (G4)", () => {
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    for (const channel of ["gui", "internal"] as const) {
+      expect(() =>
+        service.writeValue("permissions.defaultMode", "AutoBad", { channel }),
+      ).toThrow(/invalid permission mode/);
+      expect(() =>
+        service.writeValue("defaultMode", "auto ", { channel }),
+      ).toThrow(/invalid permission mode/);
+    }
+    expect(() =>
+      service.writeValue("permissions", { defaultMode: "nope" }),
+    ).toThrow(/invalid permission mode/);
+    expect(fs.existsSync(path.join(globalDir, "settings.json"))).toBe(false);
+    // Valid modes still write; bypass stays internal-only.
+    service.writeValue("permissions.defaultMode", "acceptEdits", {
+      channel: "gui",
+    });
+    expect(service.get().permissions?.defaultMode).toBe("acceptEdits");
+  });
+
+  it("JSON parse errors never embed file contents (G5)", () => {
+    fs.writeFileSync(
+      path.join(globalDir, "settings.json"),
+      '{"apiKey": sk-SECRETVALUE1234567890}',
+    );
+    const service = new SettingsService({ homeDir, globalDir, cwd });
+    const result = service.load();
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.errors[0].message).toContain("invalid JSON");
+    expect(result.errors[0].message).not.toContain("SECRETVALUE");
+    expect(JSON.stringify(result.errors)).not.toContain("sk-");
   });
 });

@@ -210,11 +210,35 @@ export function settingsPermissionsToPolicies(
 }
 
 let warnedLegacyPermissions = false;
+const warnedPermissionLoadErrors = new Set<string>();
+
+/**
+ * Load errors that can silently weaken a restriction: a whole file that
+ * did not parse, a `permissions` section that was dropped, or a dropped
+ * deny/ask entry. A dropped allow entry is fail-safe and only warned.
+ */
+function isRestrictivePermissionError(key: string): boolean {
+  return (
+    key === "" ||
+    key === "permissions" ||
+    key === "permissions.deny" ||
+    key.startsWith("permissions.deny[") ||
+    key === "permissions.ask" ||
+    key.startsWith("permissions.ask[")
+  );
+}
 
 /**
  * The permissions layer seen by the resolver. settings.json wins; when it has
  * no permissions section, permissions.yaml is read once with a deprecation
  * warning and never written again.
+ *
+ * Load errors are never discarded (external audit I8): they are logged,
+ * and when a restrictive rule may have been lost the result fails
+ * closed — settings allow rules are dropped, surviving deny/ask rules
+ * stay, and a trailing ask-everything policy beats the default allows
+ * until the file is fixed. The legacy YAML fallback is not consulted
+ * in that state, so stale allows cannot resurrect underneath.
  */
 export function loadPermissionPoliciesFromSettings(
   cwd = process.cwd(),
@@ -224,11 +248,33 @@ export function loadPermissionPoliciesFromSettings(
   // beats a user rule for the same tool, while unmentioned tools keep falling
   // through to the lower layers.
   const layered: ToolPermissionPolicy[] = [];
-  const { layers } = settingsService(cwd).load();
+  const { layers, errors } = settingsService(cwd).load();
   for (const { settings } of [...layers].reverse()) {
     if (settings.permissions) {
       layered.push(...settingsPermissionsToPolicies(settings.permissions));
     }
+  }
+  const restrictiveErrors = errors.filter((error) =>
+    isRestrictivePermissionError(error.key),
+  );
+  for (const error of errors) {
+    if (error.key !== "" && !error.key.startsWith("permissions")) continue;
+    const fingerprint = `${error.path}\0${error.key}\0${error.message}`;
+    if (warnedPermissionLoadErrors.has(fingerprint)) continue;
+    warnedPermissionLoadErrors.add(fingerprint);
+    logger.error("Invalid settings field affecting permissions", error);
+    console.warn(
+      `Warning: ignoring invalid settings field ${error.key || "(file)"} in ${error.path}: ${error.message}` +
+        (isRestrictivePermissionError(error.key)
+          ? " Permission rules from settings are failing closed (ask) until this is fixed."
+          : ""),
+    );
+  }
+  if (restrictiveErrors.length > 0) {
+    return [
+      ...layered.filter((policy) => policy.permission !== "allow"),
+      { tool: "*", permission: "ask" },
+    ];
   }
   if (layered.length > 0) return layered;
 
@@ -254,8 +300,40 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
   parseToolPattern(rule, "allow");
   const file = settingsPath();
   await withPermissionWriteLock(`${file}.lock`, async () => {
-    const settings = (readSettingsFile(file) ?? {}) as TntSettings;
-    const allow = settings.permissions?.allow ?? [];
+    // A malformed existing file is preserved, never overwritten from an
+    // empty base (external audit I8): the user's deny rules and model
+    // keys live in there even when the JSON does not parse.
+    let settings: TntSettings = {};
+    if (fs.existsSync(file)) {
+      const parsed = readSettingsFile(file);
+      if (parsed === null) {
+        throw new Error(
+          `Refusing to overwrite malformed settings file: ${file}. Fix the JSON and retry; the original file was left unchanged.`,
+        );
+      }
+      settings = parsed as TntSettings;
+    }
+    if (
+      settings.permissions !== undefined &&
+      (typeof settings.permissions !== "object" ||
+        settings.permissions === null ||
+        Array.isArray(settings.permissions))
+    ) {
+      throw new Error(
+        `Refusing to modify permissions in ${file}: it is not an object. Fix it by hand; the original file was left unchanged.`,
+      );
+    }
+    const rawAllow: unknown = settings.permissions?.allow;
+    if (
+      rawAllow !== undefined &&
+      (!Array.isArray(rawAllow) ||
+        rawAllow.some((entry) => typeof entry !== "string"))
+    ) {
+      throw new Error(
+        `Refusing to modify permissions.allow in ${file}: it is not an array of strings. Fix it by hand; the original file was left unchanged.`,
+      );
+    }
+    const allow = (rawAllow as string[] | undefined) ?? [];
     if (allow.includes(rule)) return;
 
     const next: TntSettings = {
