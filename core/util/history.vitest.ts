@@ -177,4 +177,30 @@ describe("the session writer", () => {
       "history",
     ]);
   });
+
+  it("debounces sessions.json index writes but flushes before listing", () => {
+    const session = sessionWith(4);
+    historyManager.flushSessionsList();
+    const indexBefore = fs.readFileSync(
+      path.join(sessionDir, "sessions.json"),
+      "utf-8",
+    );
+
+    historyManager.save(session as never);
+    historyManager.save({ ...session, title: "Renamed" } as never);
+
+    // Session file is written synchronously; the index is not yet.
+    expect(fs.existsSync(writePathFor(session))).toBe(true);
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toBe(indexBefore);
+
+    const listed = historyManager.list({});
+    expect(
+      listed.find((entry) => entry.sessionId === session.sessionId)?.title,
+    ).toBe("Renamed");
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toContain("Renamed");
+  });
 });

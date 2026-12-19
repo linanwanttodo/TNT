@@ -93,6 +93,10 @@ const persistConfig = {
   version: 1,
   key: "root",
   storage,
+  // Without a throttle, every streaming chunk dispatch queues a
+  // localStorage write of the persisted subset. Once a second is
+  // plenty for id/title/mode/tabs.
+  throttle: 1000,
   transforms: [...saveSubsetFilters],
   stateReconciler: autoMergeLevel2,
   migrate: createMigrate(migrations, { debug: false }),

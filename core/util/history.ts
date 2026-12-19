@@ -22,8 +22,65 @@ function safeParseArray<T>(
   }
 }
 
+/** Coalesce sessions.json index writes within this window. */
+export const SESSIONS_LIST_DEBOUNCE_MS = 500;
+
 export class HistoryManager {
+  /**
+   * Pending sessions.json contents. The session file itself is always
+   * written synchronously in `save` (that is the copy that must survive
+   * a crash); the index is metadata and was previously re-read,
+   * re-serialized and rewritten in full on every save. Index updates
+   * are now merged in memory and flushed at most once per debounce
+   * window. `list`/`delete`/`clearAll` flush first so callers never
+   * observe a stale index, and a crash inside the window can at worst
+   * leave the index one save behind the session files.
+   */
+  private pendingSessionsList: BaseSessionMetadata[] | null = null;
+  private sessionsListTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Write any pending sessions.json update immediately. */
+  flushSessionsList(): void {
+    if (this.sessionsListTimer) {
+      clearTimeout(this.sessionsListTimer);
+      this.sessionsListTimer = null;
+    }
+    if (this.pendingSessionsList) {
+      const pending = this.pendingSessionsList;
+      this.pendingSessionsList = null;
+      writeJsonAtomically(getSessionsListPath(), pending);
+    }
+  }
+
+  private scheduleSessionsListWrite(list: BaseSessionMetadata[]): void {
+    this.pendingSessionsList = list;
+    if (this.sessionsListTimer) {
+      return;
+    }
+    this.sessionsListTimer = setTimeout(() => {
+      this.sessionsListTimer = null;
+      this.flushSessionsList();
+    }, SESSIONS_LIST_DEBOUNCE_MS);
+    this.sessionsListTimer.unref?.();
+  }
+
+  private readSessionsList(): BaseSessionMetadata[] {
+    if (this.pendingSessionsList) {
+      return this.pendingSessionsList;
+    }
+    const filepath = getSessionsListPath();
+    if (!fs.existsSync(filepath)) {
+      return [];
+    }
+    const raw = fs.readFileSync(filepath, "utf-8");
+    if (raw.trim() === "") {
+      return [];
+    }
+    return JSON.parse(raw) as BaseSessionMetadata[];
+  }
+
   list(options: ListHistoryOptions): BaseSessionMetadata[] {
+    this.flushSessionsList();
     const filepath = getSessionsListPath();
     if (!fs.existsSync(filepath)) {
       return [];
@@ -59,6 +116,9 @@ export class HistoryManager {
   }
 
   delete(sessionId: string) {
+    // Land any debounced index update first so it cannot resurrect the
+    // row this delete is about to remove.
+    this.flushSessionsList();
     // Delete a session
     const sessionFile = getSessionFilePath(sessionId);
     if (!fs.existsSync(sessionFile)) {
@@ -66,7 +126,8 @@ export class HistoryManager {
     }
     fs.unlinkSync(sessionFile);
 
-    // Read and update the sessions list
+    // Read and update the sessions list (synchronously: a delete the
+    // user just asked for should not linger in the index).
     const sessionsListFile = getSessionsListPath();
     const sessionsListRaw = fs.readFileSync(sessionsListFile, "utf-8");
     let sessionsList =
@@ -83,6 +144,11 @@ export class HistoryManager {
   }
 
   clearAll() {
+    if (this.sessionsListTimer) {
+      clearTimeout(this.sessionsListTimer);
+      this.sessionsListTimer = null;
+    }
+    this.pendingSessionsList = null;
     fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
   }
 
@@ -140,22 +206,10 @@ export class HistoryManager {
 
     writeJsonAtomically(getSessionFilePath(session.sessionId), orderedSession);
 
-    // Read and update the sessions list
+    // Update the sessions list index (debounced; see pendingSessionsList)
     const sessionsListFilePath = getSessionsListPath();
     try {
-      const rawSessionsList = fs.readFileSync(sessionsListFilePath, "utf-8");
-
-      let sessionsList: BaseSessionMetadata[];
-      try {
-        sessionsList = JSON.parse(rawSessionsList);
-      } catch (e) {
-        if (rawSessionsList.trim() === "") {
-          writeJsonAtomically(sessionsListFilePath, []);
-          sessionsList = [];
-        } else {
-          throw e;
-        }
-      }
+      const sessionsList = this.readSessionsList();
 
       let found = false;
       const messageCount = session.history.filter(
@@ -182,7 +236,7 @@ export class HistoryManager {
         sessionsList.push(sessionMetadata);
       }
 
-      writeJsonAtomically(sessionsListFilePath, sessionsList);
+      this.scheduleSessionsListWrite(sessionsList);
     } catch (error) {
       if (error instanceof SyntaxError) {
         throw new Error(

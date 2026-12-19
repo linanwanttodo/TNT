@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 
+import { BatchedRotatingAppendWriter } from "./devDataWriter.js";
+
 import {
   allDevEventNames,
   DataLogLevel,
@@ -29,7 +31,53 @@ export class DataLogger {
   ideSettingsPromise?: Promise<IdeSettings>;
   ideInfoPromise?: Promise<IdeInfo>;
 
+  /**
+   * Local event files go through a batched, rotating writer: the old
+   * synchronous append per event blocked the event loop (autocomplete
+   * fires many times a minute) and the directory grew without bound.
+   */
+  private localWriter = new BatchedRotatingAppendWriter();
+  private telemetryAllowedCache: { value: boolean; at: number } | null = null;
+
   private constructor() {}
+
+  /** Flush queued local dev-data lines (tests, shutdown). */
+  async flushLocalWrites(): Promise<void> {
+    await this.localWriter.flush();
+  }
+
+  /**
+   * Local dev data honors the same opt-out as anonymous telemetry, plus
+   * an explicit `TNT_DEV_DATA=off` kill switch. The config read is
+   * cached briefly so high-frequency events do not reload config each
+   * time. When no config is available yet, logging stays on (the
+   * historical default) unless the env switch says otherwise.
+   */
+  private async isLocalLoggingAllowed(): Promise<boolean> {
+    const envSwitch = (process.env.TNT_DEV_DATA ?? "").toLowerCase();
+    if (["off", "0", "false", "no"].includes(envSwitch)) {
+      return false;
+    }
+    if (!this.core) {
+      return true;
+    }
+    const now = Date.now();
+    if (
+      this.telemetryAllowedCache &&
+      now - this.telemetryAllowedCache.at < 5000
+    ) {
+      return this.telemetryAllowedCache.value;
+    }
+    let allowed = true;
+    try {
+      const config = (await this.core.configHandler.loadConfig())?.config;
+      allowed = config?.allowAnonymousTelemetry !== false;
+    } catch {
+      allowed = true;
+    }
+    this.telemetryAllowedCache = { value: allowed, at: now };
+    return allowed;
+  }
 
   public static getInstance(): DataLogger {
     if (DataLogger.instance === null) {
@@ -75,16 +123,24 @@ export class DataLogger {
 
   async logLocalData(event: DevDataLogEvent) {
     try {
+      if (!(await this.isLocalLoggingAllowed())) {
+        return;
+      }
       const filepath: string = getDevDataFilePath(
         event.name,
         LOCAL_DEV_DATA_VERSION,
       );
+      // Local files use the noCode schema: full prompt/completion/code
+      // text stays out of the local log. Remote destinations
+      // keep whatever level their own config asks for.
+      const versionSchemas = devDataVersionedSchemas[LOCAL_DEV_DATA_VERSION];
       const localSchema =
-        devDataVersionedSchemas[LOCAL_DEV_DATA_VERSION]["all"][event.name];
+        versionSchemas["noCode"]?.[event.name] ??
+        versionSchemas["all"][event.name];
 
       if (!localSchema) {
         throw new Error(
-          `Schema ${LOCAL_DEV_DATA_VERSION} doesn't exist at level "all"`,
+          `Schema ${LOCAL_DEV_DATA_VERSION} doesn't exist at level "noCode" or "all"`,
         );
       }
 
@@ -97,9 +153,7 @@ export class DataLogger {
 
       const parsed = localSchema?.safeParse(eventDataWithBaseValues);
       if (parsed?.success) {
-        fs.writeFileSync(filepath, `${JSON.stringify(parsed.data)}\n`, {
-          flag: "a",
-        });
+        this.localWriter.append(filepath, JSON.stringify(parsed.data));
       }
     } catch (error) {
       console.error("Error logging local dev data:", error);
