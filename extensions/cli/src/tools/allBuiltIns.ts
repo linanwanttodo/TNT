@@ -31,6 +31,7 @@ import { importGraphTool } from "./importGraph.js";
 import { listFilesTool } from "./listFiles.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
+import { PEER_TOOL_META } from "./peerMeta.js";
 import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
 import { readFileTool } from "./readFile.js";
 import { referencesTool } from "./references.js";
@@ -92,6 +93,7 @@ export const ALL_BUILT_IN_TOOLS = [
   LIST_SUBAGENTS_TOOL_META,
   ASSIGN_TEAM_MODEL_TOOL_META,
   SUMMON_TEAM_TOOL_META,
+  PEER_TOOL_META,
   TASK_OUTPUT_TOOL_META,
   TASK_STOP_TOOL_META,
   TASK_CREATE_TOOL_META,

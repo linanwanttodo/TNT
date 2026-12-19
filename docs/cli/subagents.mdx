@@ -17,17 +17,17 @@ role uses a model tagged `roles: ["search"]` when one is configured, so a cheap
 model can carry the exploration window. `ListSubagents` shows the same list to
 the model.
 
-| Role              | What it does                                                                                   | Cannot                                   |
-| ----------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `verification`    | Runs the build, tests and linters, then tries to break the change; answers PASS/FAIL/PARTIAL    | Edit files                               |
-| `explore`         | Maps how a question is answered by the code, with `file:line` evidence, using local tools only   | Edit files, run commands                 |
-| `debug`           | Reproduces a failure, narrows it to a root cause, returns the smallest fix and how to check it  | Edit files                               |
-| `security-review` | Reviews a change for injection, authorization, secrets, unsafe file operations and SSRF         | Edit files                               |
-| `shell`           | Runs the commands a task needs and reports each with its exit code and output                   | Edit files                               |
-| `ci-investigator` | Reads a failing run, names the job, step and first error, and maps it to the code or the runner | Edit files, reach a forge it cannot see  |
+| Role              | What it does                                                                                    | Cannot                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `verification`    | Runs the build, tests and linters, then tries to break the change; answers PASS/FAIL/PARTIAL    | Edit files                                   |
+| `explore`         | Maps how a question is answered by the code, with `file:line` evidence, using local tools only  | Edit files, run commands                     |
+| `debug`           | Reproduces a failure, narrows it to a root cause, returns the smallest fix and how to check it  | Edit files                                   |
+| `security-review` | Reviews a change for injection, authorization, secrets, unsafe file operations and SSRF         | Edit files                                   |
+| `shell`           | Runs the commands a task needs and reports each with its exit code and output                   | Edit files                                   |
+| `ci-investigator` | Reads a failing run, names the job, step and first error, and maps it to the code or the runner | Edit files, reach a forge it cannot see      |
 | `browser`         | Inspects a page in the open browser: layout, visibility, interaction                            | Edit files; read the DOM, console or network |
-| `best-of-n`       | Writes two or three candidate solutions as diff sketches and ranks them                         | Edit files, run commands                 |
-| `research`        | Gathers web and workspace information and reports findings with cited sources                   | Edit files                               |
+| `best-of-n`       | Writes two or three candidate solutions as diff sketches and ranks them                         | Edit files, run commands                     |
+| `research`        | Gathers web and workspace information and reports findings with cited sources                   | Edit files                                   |
 
 Every role is declared without `AskQuestion` and `Exit`: a delegated run has
 nobody watching it to answer a prompt, and `Exit` would end the process the
@@ -92,6 +92,27 @@ settles the member ledger only once.
 Run `/team tasks` for an interactive task list. Use Up/Down and Enter to inspect
 a task, Left/Right to choose a member, Space to claim it, `c` to complete it,
 `r` to refresh, and Esc to return.
+
+## Peer exploration
+
+`Peer` runs several replicas of the session model on one question in
+parallel, each from a different angle. The main agent calls it on its own
+judgment when independent angles beat a single line of investigation;
+`/peer [--replicas N] [--rounds N] [--budget N] <question>` is the manual
+trigger. Replicas explore read-only and cannot delegate further. Only
+conclusions cross between them, through a shared board capped at 8 KiB per
+message: tool output stays in each replica's child session, and a later
+round reads only the latest conclusion from each other replica. A lead
+replica then synthesizes agreement, disagreement and a recommendation, and
+the main conversation receives that compact digest plus per-replica status
+and the board accounting - never the replica transcripts.
+
+The budget is explicit: 2-5 replicas, 1-3 rounds, a per-replica step cap,
+and `max_total_calls` as a ceiling on dispatched model calls (replicas x
+rounds + 1 lead), checked before anything runs. Stopping the turn stops
+every replica in flight, a ten-minute deadline bounds the whole run, and a
+replica that fails is reported as failed - the synthesis names the missing
+angle instead of papering over it.
 
 ## Cache behaviour
 
