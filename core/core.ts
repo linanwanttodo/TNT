@@ -28,7 +28,12 @@ import { ChatDescriber } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
 import historyManager from "./util/history";
-import { editConfigFile, migrateV1DevDataFiles } from "./util/paths";
+import { SettingsService } from "./settings/service";
+import {
+  editConfigFile,
+  getTntGlobalPath,
+  migrateV1DevDataFiles,
+} from "./util/paths";
 
 import {
   isProcessBackgrounded,
@@ -464,6 +469,24 @@ export class Core {
         msg.data.role,
         msg.data.title,
       );
+      if (msg.data.role === "chat" && msg.data.title) {
+        // settings.model is the cross-surface default: a picker choice
+        // here is the CLI's next default too, and vice versa. Best
+        // effort — a malformed settings file must not break selection,
+        // which the legacy record above already persisted.
+        try {
+          new SettingsService({ globalDir: getTntGlobalPath() }).writeValue(
+            "model",
+            msg.data.title,
+            { layer: "user" },
+          );
+        } catch (error) {
+          console.warn(
+            "Could not record the selected model in settings:",
+            error instanceof Error ? error.message : error,
+          );
+        }
+      }
       await this.configHandler.reloadConfig(
         "Selected model update (config/updateSelectedModel message)",
       );

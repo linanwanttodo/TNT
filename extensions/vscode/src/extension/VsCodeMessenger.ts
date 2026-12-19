@@ -47,6 +47,8 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  */
 export class VsCodeMessenger {
   private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+  private settingsModelsReloadPending = false;
+  private settingsModelsReloadQueued = false;
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -122,6 +124,33 @@ export class VsCodeMessenger {
       onWebview: (messageType, handler) => this.onWebview(messageType, handler),
       send: (messageType, data) =>
         this.webviewProtocol.broadcast(messageType, data),
+      // A model added/changed in settings must reach the picker and the
+      // next turn without a window reload.
+      onModelsChanged: () => {
+        // The handler broadcast and the file watcher both report one
+        // edit; coalesce them, but queue one more reload if another
+        // edit lands mid-reload so the picker never goes stale.
+        if (this.settingsModelsReloadPending) {
+          this.settingsModelsReloadQueued = true;
+          return;
+        }
+        this.settingsModelsReloadPending = true;
+        const run = (): void => {
+          void this.configHandlerPromise
+            .then((configHandler) =>
+              configHandler.reloadConfig("Settings models changed"),
+            )
+            .finally(() => {
+              if (this.settingsModelsReloadQueued) {
+                this.settingsModelsReloadQueued = false;
+                run();
+              } else {
+                this.settingsModelsReloadPending = false;
+              }
+            });
+        };
+        run();
+      },
     });
 
     this.onWebview("settings/openEditor", async (msg) => {

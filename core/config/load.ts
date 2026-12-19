@@ -681,13 +681,18 @@ async function intermediateToFinalConfig({
   return { config: continueConfig, errors };
 }
 
-function llmToSerializedModelDescription(llm: ILLM): ModelDescription {
+export function llmToSerializedModelDescription(llm: ILLM): ModelDescription {
   return {
     provider: llm.providerName,
     underlyingProviderName: llm.underlyingProviderName,
     model: llm.model,
     title: llm.title ?? llm.model,
-    apiKey: llm.apiKey,
+    // A settings-sourced model's resolved key ($secret, $env, or
+    // plaintext) never enters the webview; hasApiKey carries the
+    // only fact the picker needs. Config-file models keep the
+    // historical serialization.
+    apiKey: llm.sourceFile === "settings.json" ? "" : llm.apiKey,
+    hasApiKey: !!llm.apiKey,
     apiBase: llm.apiBase,
     contextLength: llm.contextLength,
     template: llm.template,
