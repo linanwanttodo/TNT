@@ -1,0 +1,90 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../util/test/render";
+import { ComposerActions } from "./ComposerActions";
+
+function fakeEditor(initial: string) {
+  let text = initial;
+  return {
+    getText: () => text,
+    commands: {
+      setContent: (next: string) => {
+        text = next;
+      },
+      insertContent: (next: string) => {
+        text += next;
+      },
+      focus: () => true,
+    },
+    state: { selection: { from: text.length } },
+    chain: () => ({
+      focus: () => ({ insertContentAt: () => ({ run: () => true }) }),
+    }),
+    __getText: () => text,
+  };
+}
+
+const baseProps = {
+  isMainInput: true,
+  isInEdit: false,
+  mode: "agent",
+  onSend: vi.fn(),
+  sendDisabled: false,
+  sendTooltip: "Send (Enter)",
+};
+
+describe("ComposerActions", () => {
+  it("empty composer shows the voice button, content shows send", async () => {
+    const { rerender } = await renderWithProviders(
+      <ComposerActions
+        {...baseProps}
+        editor={fakeEditor("") as never}
+        editorEmpty
+      />,
+    );
+    expect(screen.getByTestId("voice-input-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("submit-input-button")).toBeNull();
+
+    rerender(
+      <ComposerActions
+        {...baseProps}
+        editor={fakeEditor("hello") as never}
+        editorEmpty={false}
+      />,
+    );
+    expect(screen.getByTestId("submit-input-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("voice-input-button")).toBeNull();
+    expect(screen.getByTestId("optimize-prompt-button")).toBeInTheDocument();
+  });
+
+  it("optimize streams a replacement and undo restores the original", async () => {
+    const editor = fakeEditor("fix bug");
+    await renderWithProviders(
+      <ComposerActions
+        {...baseProps}
+        editor={editor as never}
+        editorEmpty={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("optimize-prompt-button"));
+    await waitFor(() => expect(editor.__getText()).toContain("fix bug"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Restore original")).toBeInTheDocument(),
+    );
+    expect(editor.__getText()).not.toBe("fix bug");
+    fireEvent.click(screen.getByLabelText("Restore original"));
+    expect(editor.__getText()).toBe("fix bug");
+  });
+
+  it("voice click degrades with a hint when capture is unavailable", async () => {
+    await renderWithProviders(
+      <ComposerActions
+        {...baseProps}
+        editor={fakeEditor("") as never}
+        editorEmpty
+      />,
+    );
+    fireEvent.click(screen.getByTestId("voice-input-button"));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+  });
+});

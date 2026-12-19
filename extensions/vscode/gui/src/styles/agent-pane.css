@@ -303,10 +303,6 @@
   background: var(--tnt-bg-elevated);
 }
 
-.agent-context-panel[data-collapsed="true"] {
-  padding-bottom: 5px;
-}
-
 .agent-context-panel-head {
   display: flex;
   align-items: center;
@@ -1312,6 +1308,7 @@
 }
 
 .agent-composer-editor {
+  position: relative;
   padding: 2px 6px 0;
   flex: 0 0 auto;
   min-height: 0;
@@ -1434,6 +1431,142 @@
   background: var(--tnt-bg-tertiary);
   color: var(--tnt-text-quaternary);
   cursor: default;
+}
+
+/* Voice button: the white circle shown when the composer is empty. */
+.agent-send.agent-send-voice {
+  background: var(--tnt-text-primary);
+  color: var(--tnt-pane);
+}
+
+.agent-send-voice:disabled {
+  background: var(--tnt-bg-tertiary);
+  color: var(--tnt-text-quaternary);
+}
+
+/* Recording: red stop button with a live level meter beside it. */
+.agent-send.agent-send-recording {
+  background: #e5484d;
+  color: #fff;
+  animation: agent-voice-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes agent-voice-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(229, 72, 77, 0);
+  }
+}
+
+.agent-voice-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tnt-text-tertiary);
+}
+
+.agent-voice-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+  height: 16px;
+}
+
+.agent-voice-bar {
+  width: 2px;
+  border-radius: 1px;
+  background: #e5484d;
+  transition: height 0.12s ease;
+}
+
+.agent-voice-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.agent-voice-status {
+  color: var(--tnt-text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.agent-composer-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tnt-text-tertiary);
+  cursor: pointer;
+}
+
+.agent-composer-icon-btn:hover {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-composer-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+  color: #e5484d;
+  font-size: 11px;
+}
+
+.agent-composer-error-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-composer-error button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Ghost next-step suggestion overlaid on the empty editor. */
+.agent-ghost-suggestion {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.agent-ghost-text {
+  color: var(--tnt-text-quaternary);
+  font-size: var(--tnt-font-size-base);
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-ghost-hint {
+  flex: none;
+  color: var(--tnt-text-quaternary);
+  font-size: 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 4px;
+  padding: 0 4px;
+  line-height: 14px;
 }
 
 .agent-popover {
@@ -2591,4 +2724,11 @@
   background: transparent;
   color: inherit;
   border-radius: 0;
+}
+
+/* Ghost text replaces the placeholder while it is showing. */
+.agent-composer-editor[data-ghost="true"]
+  .tiptap
+  p.is-editor-empty:first-child::before {
+  content: none;
 }

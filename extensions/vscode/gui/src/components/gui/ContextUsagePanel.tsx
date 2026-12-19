@@ -1,9 +1,8 @@
-import { ChevronDownIcon, MinusSmallIcon } from "@heroicons/react/24/outline";
-import { useState } from "react";
+import { MinusSmallIcon } from "@heroicons/react/24/outline";
 import { useTranslation } from "../../i18n";
 import { useAppSelector } from "../../redux/hooks";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
-import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
+import { getLocalStorage } from "../../util/localStorage";
 
 function trimDecimal(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
@@ -113,9 +112,6 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
   );
   const breakdown = useAppSelector((state) => state.session.tokenBreakdown);
   const selectedModel = useAppSelector(selectSelectedChatModel);
-  const [collapsed, setCollapsed] = useState(
-    () => getLocalStorage("contextUsageCollapsed") ?? false,
-  );
 
   if (getLocalStorage("agentSettingsPrefs")?.usageSummary === "never") {
     return null;
@@ -135,45 +131,23 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
     0;
   const used = breakdown?.used ?? (contextLength * percent) / 100;
 
-  const toggle = () => {
-    const next = !collapsed;
-    setCollapsed(next);
-    setLocalStorage("contextUsageCollapsed", next);
-  };
-
   const segments = SEGMENTS.map((segment) => ({
     ...segment,
     tokens: breakdown?.[segment.key] ?? 0,
   })).filter((segment) => segment.tokens > 0);
 
   return (
-    <div className="agent-context-panel" data-collapsed={collapsed}>
+    <div className="agent-context-panel">
       <div className="agent-context-panel-head">
         <span className="agent-context-panel-title">{t("context.title")}</span>
         <button
           type="button"
           className="agent-context-panel-toggle"
-          title={
-            onClose
-              ? t("context.close")
-              : collapsed
-                ? t("context.expand")
-                : t("context.collapse")
-          }
-          aria-label={
-            onClose
-              ? t("context.close")
-              : collapsed
-                ? t("context.expand")
-                : t("context.collapse")
-          }
-          onClick={onClose ?? toggle}
+          title={t("context.close")}
+          aria-label={t("context.close")}
+          onClick={onClose}
         >
-          {collapsed ? (
-            <ChevronDownIcon className="h-3 w-3" />
-          ) : (
-            <MinusSmallIcon className="h-3 w-3" />
-          )}
+          <MinusSmallIcon className="h-3 w-3" />
         </button>
       </div>
 
@@ -191,38 +165,36 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
         )}
       </div>
 
-      {!collapsed && (
-        <>
-          <div className="agent-context-bar-track">
+      <>
+        <div className="agent-context-bar-track">
+          {segments.map((segment) => (
+            <span
+              key={segment.key}
+              className={`agent-context-seg ${segment.className}`}
+              style={{
+                width: `${contextLength > 0 ? (segment.tokens / contextLength) * 100 : 0}%`,
+              }}
+            />
+          ))}
+        </div>
+        {segments.length > 0 && (
+          <div className="agent-context-legend">
             {segments.map((segment) => (
-              <span
-                key={segment.key}
-                className={`agent-context-seg ${segment.className}`}
-                style={{
-                  width: `${contextLength > 0 ? (segment.tokens / contextLength) * 100 : 0}%`,
-                }}
-              />
+              <div className="agent-context-legend-row" key={segment.key}>
+                <span
+                  className={`agent-context-legend-dot ${segment.className}`}
+                />
+                <span className="agent-context-legend-label">
+                  {t(segment.labelKey)}
+                </span>
+                <span className="agent-context-legend-value">
+                  {formatTokens(segment.tokens, false)}
+                </span>
+              </div>
             ))}
           </div>
-          {segments.length > 0 && (
-            <div className="agent-context-legend">
-              {segments.map((segment) => (
-                <div className="agent-context-legend-row" key={segment.key}>
-                  <span
-                    className={`agent-context-legend-dot ${segment.className}`}
-                  />
-                  <span className="agent-context-legend-label">
-                    {t(segment.labelKey)}
-                  </span>
-                  <span className="agent-context-legend-value">
-                    {formatTokens(segment.tokens, false)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      )}
+        )}
+      </>
     </div>
   );
 }
