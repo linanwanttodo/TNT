@@ -1521,6 +1521,130 @@
   font-size: 12px;
 }
 
+/* Three-level selector: kernel -> model -> separate Edit card. The Edit
+   panel is its own floating card (own border/shadow), offset like the reference design,
+   not a merged side column. */
+.agent-selector-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.agent-selector-card {
+  background: var(--tnt-bg-elevated);
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 10px;
+  box-shadow: 0 12px 35px #00000090;
+  padding: 6px;
+  color: var(--tnt-text-primary);
+  width: 264px;
+  max-width: calc(100vw - 24px);
+}
+
+.agent-selector-edit-card {
+  align-self: flex-end;
+  width: 196px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.agent-selector-edit-card .agent-menu-item {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.agent-selector-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 6px;
+  font-size: var(--tnt-font-size-sm);
+  color: var(--tnt-text-tertiary);
+}
+
+.agent-selector-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--tnt-radius-base);
+  font-size: var(--tnt-font-size-sm);
+}
+
+.agent-selector-back:hover {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-kernel-row[disabled],
+.agent-model-row[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.agent-kernel-hint {
+  display: block;
+  color: var(--tnt-text-tertiary);
+  font-size: 11px;
+  white-space: normal;
+}
+
+.agent-model-row .agent-model-edit-btn {
+  opacity: 0;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--tnt-radius-base);
+  font-size: 12px;
+}
+
+.agent-model-row:hover .agent-model-edit-btn,
+.agent-model-row:focus-within .agent-model-edit-btn,
+.agent-model-row[data-active="true"] .agent-model-edit-btn {
+  opacity: 1;
+}
+
+.agent-model-edit-btn:hover {
+  background: var(--tnt-bg-quinary);
+  color: var(--tnt-text-primary);
+}
+
+.agent-prefs-tag {
+  flex: none;
+  color: var(--tnt-text-quaternary);
+  border: 1px solid var(--tnt-stroke-tertiary);
+  border-radius: var(--tnt-radius-full);
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.agent-selector-note {
+  color: var(--tnt-text-tertiary);
+  font-size: 11px;
+  line-height: 15px;
+  padding: 6px 8px 4px;
+}
+
+.agent-selector-error {
+  color: var(--tnt-status-error);
+  font-size: 12px;
+  line-height: 16px;
+  padding: 6px 8px;
+  white-space: normal;
+}
+
 .agent-model-effort {
   flex: none;
   color: var(--tnt-text-tertiary);

@@ -77,6 +77,11 @@ describe("sessionSlice streamUpdate", () => {
     isSessionMetadataLoading: false,
     compactionLoading: {},
     engineTurnActive: false,
+    kernelId: "tnt",
+    kernelLocked: false,
+    acpConfigOptions: [],
+    acpModes: null,
+    kernels: [],
   });
 
   describe("Basic Chat Message", () => {

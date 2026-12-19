@@ -2,6 +2,11 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { ToolCallState } from "core";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { useState } from "react";
+import {
+  AgentAvatar,
+  WorkflowIcon,
+  isSubagentToolName,
+} from "../../../components/icons/AgentAvatar";
 import { useAppSelector } from "../../../redux/hooks";
 import { RootState } from "../../../redux/store";
 import { collectEditedFilesFromStates } from "../../../util/collectEditedFiles";
@@ -59,6 +64,34 @@ export function ToolCallDiv({
       functionName && tool?.toolCallIcon
         ? getIconByName(tool.toolCallIcon)
         : undefined;
+
+    // Subagent-spawning tools carry the agent's avatar (role hashed from
+    // its type/name); the workflow tool carries the fork icon. The future
+    // workflow panel reuses the same components for its chips/rows.
+    if (isSubagentToolName(functionName)) {
+      const args = (toolCallState.parsedArgs ?? {}) as Record<string, unknown>;
+      const agentName =
+        [args.subagent_type, args.agent, args.name, args.description].find(
+          (value): value is string =>
+            typeof value === "string" && value.length > 0,
+        ) ?? functionName;
+      return (
+        <ToolCallDisplay
+          avatar={
+            functionName?.toLowerCase() === "workflow" ? (
+              <WorkflowIcon size={20} />
+            ) : (
+              <AgentAvatar name={agentName} size={22} />
+            )
+          }
+          tool={tool}
+          toolCallState={toolCallState}
+          historyIndex={historyIndex}
+        >
+          {genericOutput(toolCallState)}
+        </ToolCallDisplay>
+      );
+    }
 
     if (toolCallState.mcpUiState) {
       return (

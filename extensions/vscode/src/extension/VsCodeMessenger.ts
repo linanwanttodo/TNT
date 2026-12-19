@@ -19,6 +19,8 @@ import {
 import { stripImages } from "core/util/messageContent";
 import * as vscode from "vscode";
 
+import { AcpHost } from "../acp/host";
+import { KernelRegistry, type UserKernelConfig } from "../acp/kernels";
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
@@ -46,6 +48,8 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  */
 export class VsCodeMessenger {
   private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+  private readonly acpKernels: KernelRegistry;
+  private readonly acpHost: AcpHost;
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -92,6 +96,39 @@ export class VsCodeMessenger {
     private readonly context: vscode.ExtensionContext,
     private readonly vsCodeExtension: VsCodeExtension,
   ) {
+    const acpConfig = () => vscode.workspace.getConfiguration("tnt.acp");
+    this.acpKernels = new KernelRegistry({
+      getUserKernels: () =>
+        acpConfig().get<UserKernelConfig[]>("kernels") ?? [],
+      getDisabledKernelIds: () =>
+        acpConfig().get<string[]>("disabledKernels") ?? [],
+      saveUserKernels: async (kernels) => {
+        await acpConfig().update(
+          "kernels",
+          kernels,
+          vscode.ConfigurationTarget.Global,
+        );
+      },
+      saveDisabledKernelIds: async (ids) => {
+        await acpConfig().update(
+          "disabledKernels",
+          ids,
+          vscode.ConfigurationTarget.Global,
+        );
+      },
+    });
+    this.acpHost = new AcpHost({
+      kernels: this.acpKernels,
+      workspaceRoot: () =>
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      sendKernelStateChanged: (payload) => {
+        this.webviewProtocol.send("acp/kernelStateChanged", payload);
+      },
+    });
+    context.subscriptions.push({
+      dispose: () => this.acpHost.disposeAll(),
+    });
+
     /** WEBVIEW ONLY LISTENERS **/
     this.onWebview("showFile", (msg) => {
       this.ide.openFile(msg.data.filepath);
@@ -114,7 +151,63 @@ export class VsCodeMessenger {
 
     this.onWebview("plugins/list", () => listInstalledPlugins());
 
+    this.onWebview("acp/listKernels", () => ({
+      kernels: this.acpKernels.list(),
+    }));
+
+    this.onWebview("acp/openSession", (msg) =>
+      this.acpHost.openSession(msg.data.sessionId, msg.data.kernelId),
+    );
+
+    this.onWebview("acp/setConfigOption", (msg) =>
+      this.acpHost.setConfigOption(
+        msg.data.sessionId,
+        msg.data.configId,
+        msg.data.value,
+      ),
+    );
+
+    this.onWebview("acp/setMode", (msg) =>
+      this.acpHost.setMode(msg.data.sessionId, msg.data.modeId),
+    );
+
+    this.onWebview("acp/closeSession", (msg) =>
+      this.acpHost.closeSession(msg.data.sessionId),
+    );
+
+    this.onWebview("acp/manageKernel", async (msg) => ({
+      kernels: await this.acpKernels.manage(msg.data),
+    }));
+
     this.onWebview("agent/runTurn", async (msg) => {
+      if (this.acpHost.hasExternalBinding(msg.data.sessionId)) {
+        let externalSession: Session;
+        try {
+          externalSession = historyManager.load(msg.data.sessionId);
+        } catch {
+          externalSession = {
+            sessionId: msg.data.sessionId,
+            title: "TNT",
+            workspaceDirectory:
+              vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "",
+            history: [],
+          };
+        }
+        const result = await this.acpHost.runExternalTurn(
+          msg.data.sessionId,
+          msg.data.history,
+          (event) => {
+            this.webviewProtocol.send("agent/event", event);
+          },
+        );
+        externalSession.history = result.history;
+        externalSession.chatModelTitle =
+          this.acpHost.bindingDisplayName(msg.data.sessionId) ??
+          externalSession.chatModelTitle;
+        externalSession.mode = msg.data.agentMode as Session["mode"];
+        historyManager.save(externalSession);
+        return { turnId: result.turnId, history: result.history };
+      }
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();
       const llm = config?.selectedModelByRole.chat;
@@ -184,10 +277,23 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
+      if (this.acpHost.interrupt(msg.data.sessionId)) {
+        return;
+      }
       this.engineTurns.get(msg.data.sessionId)?.controller.interrupt();
     });
 
     this.onWebview("agent/permissionResponse", (msg) => {
+      if (
+        this.acpHost.resolvePermission(
+          msg.data.sessionId,
+          msg.data.requestId,
+          msg.data.approved,
+          msg.data.remember,
+        )
+      ) {
+        return;
+      }
       const turn = this.engineTurns.get(msg.data.sessionId);
       if (!turn) return;
       if (msg.data.approved) {
