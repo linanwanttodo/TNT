@@ -286,7 +286,7 @@ export function readWorkflowHistory(
       .find((event) => event.type === "run_finished");
     let costUsd = 0;
     for (const event of events) {
-      if (event.type === "agent_finished") {
+      if (event.type === "agent_finished" || event.type === "agent_failed") {
         costUsd += event.usage?.costUsd ?? 0;
       }
     }

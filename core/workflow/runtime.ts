@@ -5,6 +5,7 @@ import {
   parseWorkflowMeta,
   scanWorkflowScript,
   stripWorkflowMeta,
+  WorkflowScriptTimeoutError,
 } from "./sandbox";
 import { extractJsonFromText, validateAgainstSchema } from "./schema";
 import type {
@@ -23,6 +24,11 @@ export const WORKFLOW_DEFAULT_CONCURRENCY = 8;
 export const WORKFLOW_DEFAULT_MAX_AGENTS = 200;
 const MAX_RETRIES = 3;
 const SCRIPT_PREVIEW_LIMIT = 2000;
+/** Retained log lines per run (the sandbox caps forwarding at the same
+ * bound; this is the host-side belt for the result/ledger). */
+const MAX_LOGS = 1000;
+const MAX_LOG_CHARS = 4000;
+const MAX_PHASES = 100;
 
 /** Thrown into the script when the USD/token budget cap is reached. */
 export class WorkflowBudgetError extends Error {
@@ -60,6 +66,39 @@ function sanitizeUsageNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? value
     : 0;
+}
+
+interface UsageTotals {
+  promptTokens: number;
+  completionTokens: number;
+  costUsd: number;
+}
+
+/**
+ * Usage a dispatch reported, on success or attached to its rejection
+ * (`error.usage`). Failed agents still spent money; booking only
+ * successes let a run of failures sail past the budget cap uncounted.
+ */
+function usageOf(source: unknown): UsageTotals {
+  const usage =
+    typeof source === "object" && source !== null
+      ? (source as { usage?: unknown }).usage
+      : undefined;
+  const record =
+    typeof usage === "object" && usage !== null
+      ? (usage as Record<string, unknown>)
+      : {};
+  return {
+    promptTokens: sanitizeUsageNumber(record.promptTokens),
+    completionTokens: sanitizeUsageNumber(record.completionTokens),
+    costUsd: sanitizeUsageNumber(record.costUsd),
+  };
+}
+
+function hasUsage(totals: UsageTotals): boolean {
+  return (
+    totals.promptTokens > 0 || totals.completionTokens > 0 || totals.costUsd > 0
+  );
 }
 
 interface NormalizedLimits {
@@ -102,6 +141,17 @@ class Semaphore {
 
   constructor(permits: number) {
     this.available = permits;
+  }
+
+  /** Synchronous fast path so concurrently launched agent() calls all
+   * reach dispatch in the same tick (a fast sibling must not budget-
+   * block a sibling the script already launched concurrently). */
+  tryAcquire(): boolean {
+    if (this.available > 0 && this.queue.length === 0) {
+      this.available--;
+      return true;
+    }
+    return false;
   }
 
   acquire(signal: AbortSignal): Promise<void> {
@@ -291,9 +341,20 @@ export async function runWorkflow(
       // Ledger failures must not break the run.
     }
   };
+  let logsTruncated = false;
   const emitLog = (message: string) => {
-    logs.push(message);
-    emit({ type: "log", message, timestamp: Date.now() });
+    if (logs.length >= MAX_LOGS) {
+      if (!logsTruncated) {
+        logsTruncated = true;
+        const marker = `[workflow logs truncated at ${MAX_LOGS} entries]`;
+        logs.push(marker);
+        emit({ type: "log", message: marker, timestamp: Date.now() });
+      }
+      return;
+    }
+    const text = message.slice(0, MAX_LOG_CHARS);
+    logs.push(text);
+    emit({ type: "log", message: text, timestamp: Date.now() });
   };
 
   const finalize = (
@@ -435,8 +496,7 @@ export async function runWorkflow(
 
   const parseAgentOptions = (
     raw: unknown,
-  ): Required<Pick<WorkflowAgentOptions, "retries">> &
-    WorkflowAgentOptions => {
+  ): Required<Pick<WorkflowAgentOptions, "retries">> & WorkflowAgentOptions => {
     if (raw === undefined || raw === null) {
       return { retries: 0 };
     }
@@ -485,10 +545,7 @@ export async function runWorkflow(
     };
   };
 
-  const agent = async (
-    prompt: unknown,
-    rawOpts: unknown,
-  ): Promise<unknown> => {
+  const agent = async (prompt: unknown, rawOpts: unknown): Promise<unknown> => {
     if (typeof prompt !== "string") {
       throw new TypeError("agent(prompt, opts): prompt must be a string");
     }
@@ -503,16 +560,43 @@ export async function runWorkflow(
     const id = `agent-${++agentSequence}`;
     const phase = agentOpts.phase ?? currentPhase;
 
-    try {
-      await semaphore.acquire(runAbort.signal);
-    } catch {
-      // Woken by cancellation or budget abort while queued: never starts.
-      assertCanDispatch();
-      throw new WorkflowCancelledError();
+    if (!semaphore.tryAcquire()) {
+      try {
+        await semaphore.acquire(runAbort.signal);
+      } catch {
+        // Woken by cancellation or budget abort while queued: never starts.
+        assertCanDispatch();
+        throw new WorkflowCancelledError();
+      }
     }
 
     let started = false;
     let settled = false;
+    // Usage across all attempts of this agent() call, for the timeline
+    // event; the run totals are booked per attempt as usage is reported.
+    const agentUsage: UsageTotals = {
+      promptTokens: 0,
+      completionTokens: 0,
+      costUsd: 0,
+    };
+    const bookUsage = (source: unknown): void => {
+      const reported = usageOf(source);
+      usage.promptTokens += reported.promptTokens;
+      usage.completionTokens += reported.completionTokens;
+      usage.costUsd += reported.costUsd;
+      agentUsage.promptTokens += reported.promptTokens;
+      agentUsage.completionTokens += reported.completionTokens;
+      agentUsage.costUsd += reported.costUsd;
+      // Crossing the cap aborts in-flight dispatches immediately and
+      // assertCanDispatch blocks every later agent() before dispatch.
+      // There is no reliable pre-dispatch cost estimate in core (model
+      // pricing is host knowledge), so enforcement is necessarily
+      // post-report; failure usage is booked too so failures cannot
+      // spend past the cap uncounted.
+      checkBudget();
+    };
+    const agentUsageField = () =>
+      hasUsage(agentUsage) ? { usage: { ...agentUsage } } : {};
     try {
       for (let attempt = 1; ; attempt++) {
         assertCanDispatch();
@@ -541,12 +625,8 @@ export async function runWorkflow(
           ...(agentOpts.agentType !== undefined
             ? { agentType: agentOpts.agentType }
             : {}),
-          ...(agentOpts.model !== undefined
-            ? { model: agentOpts.model }
-            : {}),
-          ...(agentOpts.label !== undefined
-            ? { label: agentOpts.label }
-            : {}),
+          ...(agentOpts.model !== undefined ? { model: agentOpts.model } : {}),
+          ...(agentOpts.label !== undefined ? { label: agentOpts.label } : {}),
           ...(phase !== undefined ? { phase } : {}),
           ...(agentOpts.schema !== undefined
             ? { schema: agentOpts.schema }
@@ -555,11 +635,18 @@ export async function runWorkflow(
             ? { isolation: agentOpts.isolation }
             : {}),
         };
+        // assertCanDispatch above guarantees no budget error yet; one
+        // appearing while this dispatch is in flight was crossed by a
+        // sibling, which aborted this dispatch's signal.
+        let budgetCrossedBySibling = false;
         try {
           const outcome: WorkflowAgentOutcome = await opts.dispatch(
             request,
             runAbort.signal,
           );
+          budgetCrossedBySibling = budgetError !== undefined;
+          // Book usage even for a malformed outcome: the spend happened.
+          bookUsage(outcome);
           if (
             typeof outcome !== "object" ||
             outcome === null ||
@@ -569,16 +656,21 @@ export async function runWorkflow(
               "workflow dispatch returned an invalid outcome (expected { text: string })",
             );
           }
-          usage.promptTokens += sanitizeUsageNumber(
-            outcome.usage?.promptTokens,
-          );
-          usage.completionTokens += sanitizeUsageNumber(
-            outcome.usage?.completionTokens,
-          );
-          usage.costUsd += sanitizeUsageNumber(outcome.usage?.costUsd);
-          // Crossing the budget aborts in-flight agents but does not
-          // invalidate this completed result.
-          checkBudget();
+          if (budgetCrossedBySibling && budgetError) {
+            // This dispatch ignored the budget abort and finished anyway.
+            // Its usage is booked above, but the result is not handed to
+            // the script: the run is already over budget.
+            settled = true;
+            emit({
+              type: "agent_finished",
+              id,
+              ...agentUsageField(),
+              timestamp: Date.now(),
+            });
+            throw budgetError;
+          }
+          // Crossing the budget with this agent's own usage aborts
+          // in-flight agents but does not invalidate this result.
 
           let value: unknown;
           if (agentOpts.schema !== undefined) {
@@ -594,10 +686,7 @@ export async function runWorkflow(
               }
               structured = extracted.value;
             }
-            const errors = validateAgainstSchema(
-              structured,
-              agentOpts.schema,
-            );
+            const errors = validateAgainstSchema(structured, agentOpts.schema);
             if (errors.length > 0) {
               throw new Error(
                 `agent outcome failed schema validation: ${errors.join("; ")}`,
@@ -611,32 +700,49 @@ export async function runWorkflow(
           emit({
             type: "agent_finished",
             id,
-            ...(outcome.usage ? { usage: outcome.usage } : {}),
+            ...agentUsageField(),
             timestamp: Date.now(),
           });
           return value;
         } catch (error) {
+          if (settled) {
+            // Already reported (budget-crossed sibling case above).
+            throw error;
+          }
+          // Book usage attached to the rejection. Schema/invalid-outcome
+          // errors carry none (their usage was booked on the success
+          // path), so this never double-counts.
+          const budgetBeforeBooking = budgetError;
+          bookUsage(error);
           if (cancelledByUser) {
             settled = true;
             emit({
               type: "agent_failed",
               id,
               error: "workflow run cancelled",
+              ...agentUsageField(),
               timestamp: Date.now(),
             });
             throw new WorkflowCancelledError();
           }
-          if (budgetError) {
+          if (budgetBeforeBooking) {
+            // A sibling crossed the cap while this dispatch was in
+            // flight (its signal was aborted); surface the budget error
+            // rather than whatever the abort produced.
             settled = true;
             emit({
               type: "agent_failed",
               id,
-              error: budgetError.message,
+              error: budgetBeforeBooking.message,
+              ...agentUsageField(),
               timestamp: Date.now(),
             });
-            throw budgetError;
+            throw budgetBeforeBooking;
           }
           if (attempt <= agentOpts.retries) {
+            // If this attempt's own failure usage crossed the cap, the
+            // assertCanDispatch at the top of the next attempt throws
+            // the budget error before dispatching the retry.
             continue;
           }
           settled = true;
@@ -644,6 +750,7 @@ export async function runWorkflow(
             type: "agent_failed",
             id,
             error: errorMessage(error),
+            ...agentUsageField(),
             timestamp: Date.now(),
           });
           throw error instanceof Error ? error : new Error(String(error));
@@ -657,6 +764,7 @@ export async function runWorkflow(
           type: "agent_failed",
           id,
           error: errorMessage(error),
+          ...agentUsageField(),
           timestamp: Date.now(),
         });
       }
@@ -666,123 +774,53 @@ export async function runWorkflow(
     }
   };
 
-  const parallel = async (thunks: unknown): Promise<unknown[]> => {
-    if (!Array.isArray(thunks)) {
-      throw new TypeError("parallel(thunks): thunks must be an array");
-    }
-    for (const thunk of thunks) {
-      if (typeof thunk !== "function") {
-        throw new TypeError(
-          "parallel(thunks): every item must be a function",
-        );
-      }
-    }
-    return Promise.all(
-      thunks.map(async (thunk, index) => {
-        try {
-          return await (thunk as () => unknown)();
-        } catch (error) {
-          if (cancelledByUser) {
-            throw new WorkflowCancelledError();
-          }
-          emitLog(`parallel item ${index} failed: ${errorMessage(error)}`);
-          return null;
-        }
-      }),
-    );
-  };
-
-  const pipeline = async (
-    items: unknown,
-    stages: unknown[],
-  ): Promise<unknown[]> => {
-    if (!Array.isArray(items)) {
-      throw new TypeError("pipeline(items, ...stages): items must be an array");
-    }
-    for (const stage of stages) {
-      if (typeof stage !== "function") {
-        throw new TypeError(
-          "pipeline(items, ...stages): every stage must be a function",
-        );
-      }
-    }
-    // No barrier: each item flows through the stages independently;
-    // the agent semaphore is the only concurrency bound.
-    return Promise.all(
-      items.map(async (item, index) => {
-        let prev: unknown = item;
-        for (const stage of stages) {
-          try {
-            prev = await (
-              stage as (
-                prev: unknown,
-                item: unknown,
-                index: number,
-              ) => unknown
-            )(prev, item, index);
-          } catch (error) {
-            if (cancelledByUser) {
-              throw new WorkflowCancelledError();
-            }
-            emitLog(
-              `pipeline item ${index} failed: ${errorMessage(error)}`,
-            );
-            return null;
-          }
-        }
-        return prev;
-      }),
-    );
-  };
-
-  const phase = (title: unknown) => {
-    if (typeof title !== "string") {
-      throw new TypeError("phase(title): title must be a string");
-    }
+  // parallel/pipeline are implemented in the sandbox bootstrap (their
+  // thunks cannot cross threads); phase/log arrive as validated strings.
+  const phase = (title: string) => {
     currentPhase = title;
-    if (!phases.includes(title)) {
+    if (!phases.includes(title) && phases.length < MAX_PHASES) {
       phases.push(title);
     }
     emit({ type: "phase", title, timestamp: Date.now() });
   };
 
-  const log = (message: unknown) => {
-    let text: string;
-    if (typeof message === "string") {
-      text = message;
-    } else {
-      try {
-        text = JSON.stringify(message) ?? String(message);
-      } catch {
-        text = String(message);
-      }
-    }
-    emitLog(text);
+  const log = (message: string) => {
+    emitLog(message);
   };
 
   /* ------------------------------ execute ----------------------------- */
 
-  const scriptPromise = executeWorkflowScript(scriptBody, {
-    agent,
-    parallel,
-    pipeline,
-    phase,
-    log,
-    argsJson,
-    budget: {
-      totalUsd: limits.budgetUsd,
-      totalTokens: limits.budgetTokens,
-      spentUsd: () => usage.costUsd,
-      spentTokens,
-      remainingUsd: () =>
-        limits.budgetUsd === undefined
-          ? undefined
-          : limits.budgetUsd - usage.costUsd,
+  const scriptPromise = executeWorkflowScript(
+    scriptBody,
+    {
+      agent,
+      phase,
+      log,
+      argsJson,
+      budget: {
+        totalUsd: limits.budgetUsd,
+        totalTokens: limits.budgetTokens,
+        spentUsd: () => usage.costUsd,
+        spentTokens,
+      },
     },
-  });
+    {
+      // User cancellation hard-terminates the script worker, including
+      // a synchronous infinite loop after an await.
+      signal: opts.signal,
+      syncTimeoutMs: opts.syncTimeoutMs,
+      wallTimeoutMs: opts.wallTimeoutMs,
+    },
+  );
   // If cancellation wins the race the script may still settle later;
-  // its events/usage are dropped by the finished guard.
-  scriptPromise.catch(() => {});
+  // its events/usage are dropped by the finished guard. A script
+  // timeout/worker death also aborts in-flight dispatches so subagents
+  // do not keep spending for a run that is already over.
+  scriptPromise.catch((error: unknown) => {
+    if (error instanceof WorkflowScriptTimeoutError) {
+      runAbort.abort(error);
+    }
+  });
 
   const outcome = await Promise.race([
     scriptPromise.then(

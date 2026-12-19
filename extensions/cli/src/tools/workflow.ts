@@ -21,8 +21,10 @@ import type { Tool, ToolRunContext } from "./types.js";
  *
  * Confirmation is the tool permission ask: Workflow's default policy is
  * "ask" (unlike Subagent's "allow"), and `preprocess` puts the plan —
- * name, phases, concurrency, budget — in the permission preview, so the
- * user approves the run's shape before any agent starts. A user who sets
+ * the actual script (truncation marked), effective concurrency and
+ * budget, with meta labelled script-declared/unverified — in the
+ * permission preview, so the user approves what will really run before
+ * any agent starts. A user who sets
  * Workflow to "allow" in their policies opts out of the card deliberately.
  *
  * Only the script's final return value comes back into this context;
@@ -48,7 +50,7 @@ The script is an async function body (top-level await and return work). It has n
 
 Limits: concurrency defaults to 8, at most 200 agents per run, and budgetUsd/budgetTokens caps abort in-flight agents and fail later agent() calls once reached. Set a budget for any large fan-out. Workflows cannot nest: dispatched agents do not have the Workflow tool; express depth with parallel/pipeline structure.
 
-Only the script's return value comes back to you, plus a usage summary. Return a compact synthesis, not raw agent reports. The user confirms the plan (name, phases, concurrency, budget) before the run starts. Saved workflows live in .tnt/workflows/<name>.ts (project) or ~/.tnt/workflows/<name>.ts (global) and can be run by passing name without a script.`,
+Only the script's return value comes back to you, plus a usage summary. Return a compact synthesis, not raw agent reports. The user confirms the plan (the actual script, effective concurrency and budget; meta is shown as script-declared) before the run starts. Saved workflows live in .tnt/workflows/<name>.ts (project) or ~/.tnt/workflows/<name>.ts (global) and can be run by passing name without a script.`,
   readonly: false,
   isBuiltIn: true,
   parameters: {
@@ -188,6 +190,7 @@ export const workflowTool = async (): Promise<Tool> => ({
             name: input.name,
             meta: parseWorkflowMeta(input.script),
             limits: input.limits,
+            script: input.script,
           }),
         },
       ],
