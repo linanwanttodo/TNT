@@ -10,7 +10,14 @@ import {
   getLanguageFromFilePath,
 } from "../telemetry/utils.js";
 
-import { editTool, validateAndResolveFilePath } from "./edit.js";
+import {
+  capDiffForResult,
+  describeEditFailure,
+  editTool,
+  validateAndResolveFilePath,
+} from "./edit.js";
+import { changedSinceSeen } from "./fileState.js";
+import { formatToolError } from "./toolOutput.js";
 import { rebaseMultiEdit, type RebaseEditOperation } from "./editRebase.js";
 import { markFileAsSeen } from "./fileState.js";
 import { readFileTool } from "./readFile.js";
@@ -112,10 +119,39 @@ WARNINGS:
   preprocess: async (args) => {
     const { resolvedPath } = validateAndResolveFilePath(args);
 
-    const { edits } = validateMultiEdit(args);
-
     const currentContent = (await readWorkspaceTextFile(resolvedPath)).content;
-    const newContent = executeMultiFindAndReplace(currentContent, edits);
+    let edits: ReturnType<typeof validateMultiEdit>["edits"] = [];
+    let newContent: string;
+    try {
+      edits = validateMultiEdit(args).edits;
+      newContent = executeMultiFindAndReplace(currentContent, edits);
+    } catch (error) {
+      // The core names the failing edit by index; that edit's old_string is
+      // the one whose occurrences are worth locating. Positions are against
+      // the file as read, since earlier edits in the call shift later lines.
+      const message = error instanceof Error ? error.message : "";
+      const indexMatch = message.match(/index (\d+)/i);
+      const failing =
+        (indexMatch ? edits?.[Number(indexMatch[1])] : undefined) ??
+        args.edits?.[0];
+      const described = describeEditFailure({
+        error,
+        filePath: resolvedPath,
+        content: currentContent,
+        oldString:
+          typeof failing?.old_string === "string" ? failing.old_string : "",
+        fileChangedSinceRead: changedSinceSeen(resolvedPath),
+      });
+      throw new TntError(
+        described.reason,
+        indexMatch
+          ? described.message.replace(
+              /^Error: /,
+              `Error: edit at index ${indexMatch[1]} failed - `,
+            )
+          : described.message,
+      );
+    }
 
     // Generate diff for preview
     const diff = generateDiff(currentContent, newContent, resolvedPath);
@@ -183,7 +219,7 @@ WARNINGS:
       return [
         `${MARKER_FILE_EDITED} ${args.file_path} with ${args.editCount} edit${args.editCount === 1 ? "" : "s"}`,
         ...(rebased ? [t("tools.editReapplied")] : []),
-        `Diff:\n${diff}`,
+        `Diff:\n${capDiffForResult(diff, multiEditTool.name)}`,
       ].join("\n");
     } catch (error) {
       if (error instanceof TntError) {
@@ -191,9 +227,12 @@ WARNINGS:
       }
       throw new TntError(
         TntErrorReason.FileWriteError,
-        `Error: failed to edit ${args.file_path}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        formatToolError({
+          what: `failed to edit ${args.file_path}`,
+          why: error instanceof Error ? error.message : String(error),
+          nextStep:
+            "read the file to see its current state before retrying; the edits are atomic, so none of them was written",
+        }),
       );
     }
   },

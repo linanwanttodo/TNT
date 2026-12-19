@@ -10,6 +10,7 @@ import {
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 
 import { markFileAsSeen } from "./fileState.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool } from "./types.js";
 import {
   readWorkspaceTextFileIfExists,
@@ -200,10 +201,12 @@ export function applyHunks(
         continue;
       }
 
-      const at = result.findIndex((line) =>
-        line.includes(hunk.context as string),
-      );
-      if (at === -1) {
+      const contextMatches = result
+        .map((line, index) =>
+          line.includes(hunk.context as string) ? index : -1,
+        )
+        .filter((index) => index !== -1);
+      if (contextMatches.length === 0) {
         hunkFailure(
           filePath,
           result,
@@ -211,12 +214,29 @@ export function applyHunks(
           `${filePath}: no line matches the context '${hunk.context}' - nothing was changed in this file`,
         );
       }
-      result.splice(at + 1, 0, ...hunk.add);
+      // Inserting after the first of several context matches would put the
+      // new lines in a place the patch never named. Ambiguity is a failure
+      // the writer can fix with a longer context, so it is reported with the
+      // candidate lines instead of guessed at.
+      if (contextMatches.length > 1) {
+        hunkFailure(
+          filePath,
+          result,
+          hunk.context,
+          `${filePath}: the context '${hunk.context}' matches ${contextMatches.length} lines (${contextMatches
+            .slice(0, 10)
+            .map((index) => index + 1)
+            .join(
+              ", ",
+            )}), so where to insert is ambiguous - nothing was changed in this file. Quote a longer, unique context line.`,
+        );
+      }
+      result.splice(contextMatches[0] + 1, 0, ...hunk.add);
       continue;
     }
 
-    const at = findSequence(result, hunk.remove);
-    if (at === -1) {
+    const matches = findSequences(result, hunk.remove);
+    if (matches.length === 0) {
       hunkFailure(
         filePath,
         result,
@@ -224,19 +244,33 @@ export function applyHunks(
         `${filePath}: the lines to remove were not found, starting at '${hunk.remove[0]}' - nothing was changed in this file`,
       );
     }
-    result.splice(at, hunk.remove.length, ...hunk.add);
+    if (matches.length > 1) {
+      hunkFailure(
+        filePath,
+        result,
+        hunk.remove[0],
+        `${filePath}: the lines to remove match ${matches.length} places (starting at lines ${matches
+          .slice(0, 10)
+          .map((index) => index + 1)
+          .join(
+            ", ",
+          )}), so which one to replace is ambiguous - nothing was changed in this file. Include more surrounding lines in the hunk to make it unique.`,
+      );
+    }
+    result.splice(matches[0], hunk.remove.length, ...hunk.add);
   }
 
   return result;
 }
 
-function findSequence(haystack: string[], needle: string[]): number {
+function findSequences(haystack: string[], needle: string[]): number[] {
+  const matches: number[] = [];
   for (let start = 0; start + needle.length <= haystack.length; start++) {
     if (needle.every((line, offset) => haystack[start + offset] === line)) {
-      return start;
+      matches.push(start);
     }
   }
-  return -1;
+  return matches;
 }
 
 function describe(files: PatchedFile[]): string {
@@ -261,14 +295,16 @@ function checkedTargets(files: PatchedFile[]): string[] {
 }
 
 /** Compute the whole patch first, so a failure halfway leaves no file written. */
-async function planWrites(
-  files: PatchedFile[],
-): Promise<{ kind: PatchedFile["kind"]; path: string; content?: string }[]> {
-  const planned: {
-    kind: PatchedFile["kind"];
-    path: string;
-    content?: string;
-  }[] = [];
+interface PlannedWrite {
+  kind: PatchedFile["kind"];
+  path: string;
+  content?: string;
+  addedLines: number;
+  removedLines: number;
+}
+
+async function planWrites(files: PatchedFile[]): Promise<PlannedWrite[]> {
+  const planned: PlannedWrite[] = [];
 
   for (const file of files) {
     const resolved = resolveWithinWorkspace(file.path);
@@ -280,7 +316,13 @@ async function planWrites(
       if (!fs.existsSync(resolved)) {
         fail(`${file.path}: there is no file to delete`);
       }
-      planned.push({ kind: "delete", path: resolved });
+      const existing = await readWorkspaceTextFileIfExists(resolved);
+      planned.push({
+        kind: "delete",
+        path: resolved,
+        addedLines: 0,
+        removedLines: existing ? existing.content.split("\n").length : 0,
+      });
       continue;
     }
 
@@ -297,6 +339,8 @@ async function planWrites(
         path: resolved,
         content:
           (file.added ?? []).map((line) => line.slice(1)).join("\n") + "\n",
+        addedLines: (file.added ?? []).length,
+        removedLines: 0,
       });
       continue;
     }
@@ -313,6 +357,14 @@ async function planWrites(
       kind: "update",
       path: resolved,
       content: applyHunks(file.path, current, file.hunks ?? []).join("\n"),
+      addedLines: (file.hunks ?? []).reduce(
+        (total, hunk) => total + hunk.add.length,
+        0,
+      ),
+      removedLines: (file.hunks ?? []).reduce(
+        (total, hunk) => total + hunk.remove.length,
+        0,
+      ),
     });
   }
 
@@ -334,7 +386,7 @@ export const applyPatchTool: Tool = {
 *** Delete File: src/gone.ts
 *** End Patch
 
-A '@@' line names surrounding context. Lines starting with '-' must be found in the file and are replaced by the '+' lines that follow them; '+' lines with no '-' lines are inserted after the context, or appended when there is none. When a hunk cannot be located the result names it, includes the current context and no file is touched. Paths stay inside the workspace, an Add never overwrites, and approved hunks are replayed against the current file contents.`,
+A '@@' line names surrounding context. Lines starting with '-' must be found in the file and are replaced by the '+' lines that follow them; '+' lines with no '-' lines are inserted after the context, or appended when there is none. A hunk must match exactly once: lines to remove (or an insertion context) that match several places fail with the candidate line numbers rather than applying to the first. When a hunk cannot be located the result names it, includes the current context and no file is touched. Paths stay inside the workspace, an Add never overwrites, and approved hunks are replayed against the current file contents.`,
   parameters: {
     type: "object",
     required: ["patch"],
@@ -356,8 +408,13 @@ A '@@' line names surrounding context. Lines starting with '-' must be found in 
       checkedTargets(files);
     } catch (error) {
       throw new Error(
-        t("tools.couldNotReadPatch", {
-          message: error instanceof Error ? error.message : String(error),
+        formatToolError({
+          what: t("tools.couldNotReadPatch", {
+            message: error instanceof Error ? error.message : String(error),
+          }),
+          why: "the patch is checked whole before approval, so a malformed or out-of-workspace section refuses the call rather than half of it",
+          nextStep:
+            "fix the section named above - paths inside the workspace, one '*** Add/Update/Delete File:' section per file - and resend the whole patch",
         }),
       );
     }
@@ -373,12 +430,24 @@ A '@@' line names surrounding context. Lines starting with '-' must be found in 
     };
   },
   run: async (args: { patch: string }): Promise<string> => {
-    const files = parseApplyPatch(args.patch);
-    checkedTargets(files);
+    let planned: PlannedWrite[];
+    try {
+      const files = parseApplyPatch(args.patch);
+      checkedTargets(files);
 
-    // Planned before written: a patch that fails on its third file leaves the
-    // first two alone, which is the promise the description makes.
-    const planned = await planWrites(files);
+      // Planned before written: a patch that fails on its third file leaves the
+      // first two alone, which is the promise the description makes.
+      planned = await planWrites(files);
+    } catch (error) {
+      throw new Error(
+        formatToolError({
+          what: "the patch was not applied; no file was changed",
+          why: error instanceof Error ? error.message : String(error),
+          nextStep:
+            "read the file(s) named above as they are now, then send a fresh patch against that content",
+        }),
+      );
+    }
 
     const done: string[] = [];
     for (const entry of planned) {
@@ -388,7 +457,7 @@ A '@@' line names surrounding context. Lines starting with '-' must be found in 
         fs.rmSync(entry.path);
         markFileAsSeen(entry.path);
         scheduleFileRefresh(entry.path);
-        done.push(`deleted ${entry.path}`);
+        done.push(`deleted ${entry.path} (-${entry.removedLines} lines)`);
         continue;
       }
 
@@ -398,7 +467,7 @@ A '@@' line names surrounding context. Lines starting with '-' must be found in 
       markFileAsSeen(entry.path);
       scheduleFileRefresh(entry.path);
       done.push(
-        `${entry.kind === "add" ? "created" : "updated"} ${entry.path}`,
+        `${entry.kind === "add" ? "created" : "updated"} ${entry.path} (+${entry.addedLines} -${entry.removedLines} lines)`,
       );
     }
 

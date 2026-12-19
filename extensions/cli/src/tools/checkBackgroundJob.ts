@@ -3,6 +3,9 @@ import { resolveCachePolicy } from "@tnt/openai-adapters";
 import type { BackgroundJob } from "../services/BackgroundJobService.js";
 import { services } from "../services/index.js";
 
+import { truncateOutputFromStart } from "../utils/truncateOutput.js";
+
+import { inlineToolResultMaxChars, spillToolOutput } from "./toolOutput.js";
 import { Tool } from "./types.js";
 
 const POLL_INTERVAL_MS = 250;
@@ -78,7 +81,10 @@ Leave job_id out to list the jobs this session started, with their status.`,
 
     if (!job) {
       return JSON.stringify({
-        error: `Job ${job_id} not found`,
+        error: `Error: job ${job_id} not found`,
+        why: "no background job with that ID exists in this session; it may belong to an earlier session or have been mistyped",
+        next_step:
+          "use one of the available_jobs IDs below, or omit job_id to list this session's jobs",
         available_jobs: services.backgroundJobs
           .getAllJobs()
           .map((j: BackgroundJob) => ({
@@ -110,13 +116,31 @@ Leave job_id out to list the jobs this session started, with their status.`,
       waited = Date.now() - waitStarted;
     }
 
+    // The job service caps output by lines, not characters, so one long
+    // line (a minified bundle, a progress bar) could still return far past
+    // the session's inline budget and be head-previewed by the stream
+    // layer. Keep the tail inline - the end is where a job's outcome is -
+    // and spill the whole output, naming the path in the result.
+    const inlineBudget = Math.max(500, inlineToolResultMaxChars() - 1000);
+    const truncation = truncateOutputFromStart(job.output, {
+      maxChars: inlineBudget,
+      maxLines: Number.MAX_SAFE_INTEGER,
+    });
     const result: Record<string, unknown> = {
       job_id: job.id,
       status: job.status,
       command: job.command,
-      output: job.output,
+      output: truncation.output,
       started_at: job.startTime.toISOString(),
     };
+    if (truncation.wasTruncated) {
+      result.output_truncated = true;
+      result.output_characters = job.output.length;
+      const spillPath = spillToolOutput("CheckBackgroundJob", job.output);
+      if (spillPath) {
+        result.full_output_path = spillPath;
+      }
+    }
 
     if (job.endTime) {
       result.ended_at = job.endTime.toISOString();

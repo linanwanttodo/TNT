@@ -9,6 +9,24 @@ import type { Usage } from "../index";
 export type ToolStatusName =
   "generated" | "generating" | "calling" | "done" | "errored" | "canceled";
 
+/** One AskQuestion question, as a surface renders it. */
+export interface AgentQuizQuestion {
+  question: string;
+  options?: string[];
+  defaultAnswer?: string;
+  multiSelect?: boolean;
+  freeText?: boolean;
+  header?: string;
+}
+
+/** One question's answer, in request order. */
+export interface AgentQuizItemAnswer {
+  question: string;
+  answer: string;
+  isCustomAnswer: boolean;
+  selected?: string[];
+}
+
 export interface AgentEventBase {
   sessionId: string;
   turnId: string;
@@ -59,9 +77,14 @@ export type AgentEvent = AgentEventBase &
     | {
         type: "question.requested";
         requestId: string;
+        /** The AskQuestion tool call this ask belongs to, when known. */
+        toolCallId?: string;
+        /** The first question, for surfaces on the single-question shape. */
         question: string;
         options?: readonly string[];
         defaultAnswer?: string;
+        /** The full set being asked; a single ask is a one-element set. */
+        questions?: readonly AgentQuizQuestion[];
       }
     | { type: "question.answered"; requestId: string }
     | { type: "notice"; message: string }

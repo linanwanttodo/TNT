@@ -129,18 +129,19 @@ describe("Read with a line range", () => {
 });
 
 /**
- * The cap the tool promises in its own description, `DEFAULT_READ_FILE_MAX_CHARS`
- * at `readFile.ts:13`. The cases below are sized against it on purpose: what is
- * being tested is that the limit applies to the text that is actually sent, which
- * is the numbered text, not to the bytes that were on disk.
+ * The cap the tool promises in its own description,
+ * `DEFAULT_READ_FILE_MAX_CHARS` in readFile.ts, aligned with the session's
+ * 25k inline tool-result budget. The cases below are sized against it on
+ * purpose: what is being tested is that the limit applies to the text that
+ * is actually sent, which is the numbered text, not to the bytes on disk.
  */
-const READ_CHAR_CAP = 50_000;
+const READ_CHAR_CAP = 25_000;
 
 describe("Read measured against the cap on what it sends", () => {
   let dir: string;
   let target: string;
 
-  // 1,000 lines of 46 characters: 46,999 raw, under the cap, and 51,893 once
+  // 520 lines of 46 characters: 24,439 raw, under the cap, and over it once
   // every line carries its number - over the cap by the line numbers alone.
   beforeEach(() => {
     forgetSeenFiles();
@@ -148,7 +149,7 @@ describe("Read measured against the cap on what it sends", () => {
     target = path.join(dir, "saturated.txt");
     fs.writeFileSync(
       target,
-      Array.from({ length: 1000 }, () => "x".repeat(46)).join("\n"),
+      Array.from({ length: 520 }, () => "x".repeat(46)).join("\n"),
     );
   });
 
@@ -170,29 +171,32 @@ describe("Read measured against the cap on what it sends", () => {
     const stated = result.match(/^\S.*\(lines 1-(\d+) of (\d+)\):/m);
     expect(stated).not.toBeNull();
     const lastShown = stated![1];
-    expect(stated![2]).toBe("1000");
-    expect(Number(lastShown)).toBeLessThan(1000);
+    expect(stated![2]).toBe("520");
+    expect(Number(lastShown)).toBeLessThan(520);
     expect(result).toContain(`\n${lastShown}\t`);
-    expect(result.split("\n").slice(1).at(-1)).toMatch(
-      new RegExp(`^${lastShown}\t`),
+    // The answer ends by naming the cut and the exact call that continues,
+    // and that note is counted inside the cap, not appended past it.
+    expect(result).toContain("[Truncated:");
+    expect(result).toContain(
+      `Continue with start_line=${Number(lastShown) + 1}, end_line=520.`,
     );
+    expect(result.split("\n").at(-3)).toMatch(new RegExp(`^${lastShown}\t`));
   });
 
   it("fits a requested section to the same cap without inventing a refusal", async () => {
     const result = await runText({
       filepath: target,
       start_line: 1,
-      end_line: 1000,
+      end_line: 520,
     } as any);
 
     expect(result.length).toBeLessThanOrEqual(READ_CHAR_CAP);
 
     const stated = result.match(/\(lines 1-(\d+) of (\d+)\)/);
     expect(stated).not.toBeNull();
-    expect(Number(stated![1])).toBeLessThan(1000);
-    expect(result.split("\n").slice(1).at(-1)).toMatch(
-      new RegExp(`^${stated![1]}\t`),
-    );
+    expect(Number(stated![1])).toBeLessThan(520);
+    expect(result).toContain("[Truncated:");
+    expect(result.split("\n").at(-3)).toMatch(new RegExp(`^${stated![1]}\t`));
   });
 
   it("leaves a numbered answer that already fits the header it has always used", async () => {
@@ -221,6 +225,69 @@ describe("Read measured against the cap on what it sends", () => {
     );
     await expect(runText({ filepath: oversized } as any)).rejects.toThrow(
       /start_line and end_line/,
+    );
+  });
+});
+
+describe("Read offset/limit and structured failures", () => {
+  let dir: string;
+  let target: string;
+
+  beforeEach(() => {
+    forgetSeenFiles();
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-read-offset-"));
+    target = path.join(dir, "ten.txt");
+    fs.writeFileSync(
+      target,
+      Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n"),
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    forgetSeenFiles();
+  });
+
+  it("honours offset and limit, the spelling other agent tools use", async () => {
+    const result = await runText({
+      filepath: target,
+      offset: 3,
+      limit: 2,
+    } as any);
+    expect(result).toContain("lines 3-4 of 10");
+    expect(result).toContain("3\tline 3");
+    expect(result).not.toContain("line 5");
+  });
+
+  it("reads from offset to the cap when no limit is given", async () => {
+    const result = await runText({ filepath: target, offset: 8 } as any);
+    expect(result).toContain("lines 8-10 of 10");
+    expect(result).toContain("10\tline 10");
+  });
+
+  it("refuses both spellings at once instead of ignoring one", async () => {
+    await expect(
+      runText({
+        filepath: target,
+        start_line: 1,
+        end_line: 2,
+        offset: 3,
+      } as any),
+    ).rejects.toThrow(/Next step: send only one/);
+  });
+
+  it("names what failed, why, and the next step for a missing file", async () => {
+    const missing = path.join(dir, "nope.txt");
+    await expect(runText({ filepath: missing } as any)).rejects.toThrow(
+      /Error: file does not exist:[\s\S]*Why:[\s\S]*Next step:.*Glob/,
+    );
+  });
+
+  it("refuses a binary file by name instead of returning decoded noise", async () => {
+    const binary = path.join(dir, "blob.bin");
+    fs.writeFileSync(binary, Buffer.from([0x00, 0x01, 0x02, 0x00, 0xff]));
+    await expect(runText({ filepath: binary } as any)).rejects.toThrow(
+      /binary file, not text[\s\S]*Next step:/,
     );
   });
 });

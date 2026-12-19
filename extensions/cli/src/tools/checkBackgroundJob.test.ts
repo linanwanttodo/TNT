@@ -1,3 +1,7 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
@@ -138,6 +142,43 @@ describe("CheckBackgroundJob", () => {
     const result = JSON.parse(await runText({}));
 
     expect(result).toEqual({ jobs: [] });
+  });
+
+  it("caps a huge job output inline and spills the whole of it", async () => {
+    const globalDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-bg-spill-"));
+    const previous = process.env.TNT_GLOBAL_DIR;
+    process.env.TNT_GLOBAL_DIR = globalDir;
+    try {
+      const huge = `${"x".repeat(60_000)}\nthe end\n`;
+      const job = backgroundJobService.registerPolledJob(
+        "cat bundle.js",
+        {
+          poll: async () => ({ done: true, output: huge, exitCode: 0 }),
+        },
+        "session-huge",
+      );
+
+      const result = JSON.parse(await runText({ job_id: job!.id }));
+
+      expect(result.output.length).toBeLessThan(25_000);
+      expect(result.output).toContain("the end");
+      expect(result.output_truncated).toBe(true);
+      expect(result.output_characters).toBe(huge.length);
+      expect(fs.readFileSync(result.full_output_path, "utf-8")).toBe(huge);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.TNT_GLOBAL_DIR;
+      } else {
+        process.env.TNT_GLOBAL_DIR = previous;
+      }
+      fs.rmSync(globalDir, { recursive: true, force: true });
+    }
+  });
+
+  it("structures an unknown job id with the way back", async () => {
+    const result = JSON.parse(await runText({ job_id: "bg-nope" }));
+    expect(result.error).toContain("Error: job bg-nope not found");
+    expect(result.next_step).toContain("omit job_id");
   });
 
   it("returns immediately when a finished job is checked", async () => {

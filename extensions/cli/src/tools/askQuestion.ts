@@ -1,3 +1,4 @@
+import { engineServices } from "../engine/context.js";
 import { quizService } from "../services/QuizService.js";
 import type { QuizItemAnswer, QuizQuestion } from "../services/QuizService.js";
 
@@ -217,9 +218,17 @@ Guidelines:
   },
   readonly: true,
   isBuiltIn: true,
-  run: async (args: AskQuestionArgs): Promise<string> => {
+  run: async (
+    args: AskQuestionArgs,
+    context?: { toolCallId: string },
+  ): Promise<string> => {
     const questions = questionSet(args);
-    const result = await quizService.askQuestions(questions);
+    // A host that injected a quiz port answers on its own surface; without
+    // one this is the CLI registry's quizService, as before.
+    const quiz = engineServices().quiz ?? quizService;
+    const result = await quiz.askQuestions(questions, {
+      toolCallId: context?.toolCallId,
+    });
 
     if (questions.length === 1) {
       const answer = result.answers[0];
