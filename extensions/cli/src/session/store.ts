@@ -34,6 +34,7 @@ import {
   getSessionsTrashDir,
   getTranscriptPath,
 } from "./paths.js";
+import { installSignalFlush } from "./signalFlush.js";
 
 /**
  * How many deleted sessions the trash keeps. A conversation the user asked to
@@ -2089,24 +2090,15 @@ export class SessionStore {
     // `exit` does not fire when a signal kills the process, and the CLI's
     // own SIGTERM handler is only registered after argument parsing (and
     // not at all in some embedding paths), so a SIGTERM inside the
-    // debounce window used to drop deferred state. Flush on the signal,
-    // then hand control back: if another handler exists it decides how
-    // to exit; otherwise re-raise so the process still dies by the
-    // signal exactly as it would have without us.
-    for (const signal of ["SIGTERM", "SIGINT"] as const) {
-      const handler = () => {
-        process.removeListener(signal, handler);
-        try {
-          this.releaseAll();
-        } catch {
-          // Best effort while dying.
-        }
-        if (process.listenerCount(signal) === 0) {
-          process.kill(process.pid, signal);
-        }
-      };
-      process.on(signal, handler);
-    }
+    // debounce window used to drop deferred state. Flush on the signal
+    // without swallowing it: see signalFlush.ts for why "another handler
+    // exists, let it decide" left SIGTERM swallowed by cleanup-only
+    // handlers, and why SIGINT must not release leases on the TUI's
+    // first Ctrl+C.
+    installSignalFlush({
+      flush: () => this.flushPending(),
+      release: () => this.releaseAll(),
+    });
   }
 }
 
