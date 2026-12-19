@@ -1,7 +1,8 @@
+import type { PermissionMode } from "../permissions/types";
 import { BuiltInToolNames } from "./builtIn";
 
-export type ExecutionPermissionMode =
-  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
+/** The mode union lives in core/permissions/types; this is an alias. */
+export type ExecutionPermissionMode = PermissionMode;
 
 export interface PermissionCheckedTool {
   readonly: boolean;
@@ -27,6 +28,10 @@ export function deniedByPermissionMode(
 
   if (mode === "plan" && (isEdit || isCreate || !tool.readonly)) {
     return `Plan mode does not allow ${name}; switch to Accept edits or Auto to modify files.`;
+  }
+
+  if (mode === "dontAsk" && (isEdit || isCreate || !tool.readonly)) {
+    return `dontAsk mode does not allow ${name} without a prompt, and no prompt can be shown.`;
   }
 
   return undefined;

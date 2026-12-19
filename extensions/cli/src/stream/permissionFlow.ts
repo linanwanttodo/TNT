@@ -4,12 +4,11 @@ import { ChatCompletionToolMessageParam } from "openai/resources/chat/completion
 import { engineServices } from "../engine/context.js";
 import { fireNotification, firePermissionRequest } from "../hooks/fireHook.js";
 import { t } from "../i18n/index.js";
+import type { PermissionEngine } from "core/permissions/engine.js";
+
 import {
   AUTO_SAFE_TOOLS,
-  autoModeShouldPrompt,
   classifyAutoAction,
-  noteAutoDenial,
-  noteAutoSuccess,
 } from "../permissions/autoMode.js";
 import { ACCEPT_EDITS_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import { isDestructiveCall } from "../permissions/destructiveCommands.js";
@@ -20,11 +19,6 @@ import {
   toolPermissionManager,
   ToolPermissionManager,
 } from "../permissions/permissionManager.js";
-import {
-  hasSessionApproval,
-  hasSessionFullAccess,
-  rememberSessionApproval,
-} from "../permissions/sessionApprovals.js";
 import { ToolCallRequest, ToolPermissions } from "../permissions/types.js";
 import { MARKER_PERMISSION_DENIED } from "../tools/resultMarkers.js";
 import { PreprocessedToolCall } from "../tools/types.js";
@@ -34,6 +28,20 @@ import { StreamCallbacks } from "./streamChatResponse.types.js";
 
 export interface ToolResultWithStatus extends ChatCompletionToolMessageParam {
   status: ToolStatus;
+}
+
+/**
+ * The permission engine for this run: the host's per-session instance
+ * when supplied, else the CLI service's engine. Approvals, the denial
+ * tracker and the prompt manager all come from it, so surfaces never
+ * share buckets through module state.
+ */
+export function permissionEngine(): PermissionEngine | undefined {
+  const services = engineServices() as {
+    permissionEngine?: PermissionEngine;
+    toolPermissions?: { engine?: PermissionEngine };
+  };
+  return services.permissionEngine ?? services.toolPermissions?.engine;
 }
 
 export function handlePermissionDenied(
@@ -74,11 +82,36 @@ export async function requestUserPermission(
   callbacks?: StreamCallbacks,
   note?: string,
   permissionManager: ToolPermissionManager = engineServices()
-    .permissionManager ?? toolPermissionManager,
+    .permissionManager ??
+    permissionEngine()?.manager ??
+    toolPermissionManager,
   timeoutMs = DEFAULT_PERMISSION_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<boolean> {
+  const result = await requestUserPermissionResult(
+    toolCall,
+    callbacks,
+    note,
+    permissionManager,
+    timeoutMs,
+    signal,
+  );
+  return result.approved;
+}
+
+export async function requestUserPermissionResult(
+  toolCall: PreprocessedToolCall,
+  callbacks?: StreamCallbacks,
+  note?: string,
+  permissionManager: ToolPermissionManager = engineServices()
+    .permissionManager ??
+    permissionEngine()?.manager ??
+    toolPermissionManager,
+  timeoutMs = DEFAULT_PERMISSION_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<PermissionRequestResult> {
   if (!callbacks?.onToolPermissionRequest) {
-    return false;
+    return { approved: false };
   }
 
   const basePreview = toolCall.preprocessResult?.preview;
@@ -89,6 +122,7 @@ export async function requestUserPermission(
     preview: note
       ? [{ type: "text" as const, content: note }, ...(basePreview ?? [])]
       : basePreview,
+    escalationReason: note,
     toolCallId: toolCall.id,
   };
 
@@ -112,6 +146,7 @@ export async function requestUserPermission(
       event.requestId,
       event.toolCall.preview,
       event.toolCall.toolCallId ?? toolCall.id,
+      event.toolCall.escalationReason,
     );
   };
 
@@ -122,26 +157,45 @@ export async function requestUserPermission(
     permissionResult = await permissionManager.requestPermission(
       toolCallRequest,
       timeoutMs,
+      { signal },
     );
   } finally {
     permissionManager.off("permissionRequested", handlePermissionRequested);
   }
 
-  if (permissionResult.timedOut) {
-    logger.warn("Permission request timed out unanswered", {
+  if (permissionResult.timedOut || permissionResult.aborted) {
+    logger.warn("Permission request settled unanswered", {
       name: toolCall.name,
       requestId,
+      timedOut: permissionResult.timedOut,
+      aborted: permissionResult.aborted,
     });
   }
-
-  // "Don't ask again this session" is decided at the prompt and held in the
-  // engine's approval cache, so every surface (TUI, serve, webui, ACP) gets
-  // the same scope without each one reimplementing the store.
-  if (permissionResult.approved && permissionResult.remember) {
-    rememberSessionApproval(toolCall.name, toolCall.arguments);
+  if (requestId) {
+    callbacks.onToolPermissionResolved?.(requestId, permissionResult);
   }
 
-  return permissionResult.approved;
+  // Session/always scope is decided at the prompt and held by the
+  // engine: session approvals in its store, always additionally as a
+  // persisted settings rule both surfaces honor.
+  const engine = permissionEngine();
+  const decision =
+    permissionResult.decision ??
+    (permissionResult.remember ? "session" : "once");
+  if (permissionResult.approved && engine) {
+    if (decision === "session" || decision === "always") {
+      engine.approvals.remember(toolCall.name, toolCall.arguments);
+    }
+    if (decision === "always") {
+      try {
+        await engine.persistAllowRule(toolCall.name, toolCall.arguments);
+      } catch (error) {
+        logger.warn("Failed to persist permission rule", { error });
+      }
+    }
+  }
+
+  return { ...permissionResult, decision };
 }
 
 /**
@@ -152,6 +206,7 @@ export async function requestUserPermission(
 async function resolveAutoModeDecision(
   toolCall: PreprocessedToolCall,
   autoContext?: { llmApi?: any; model?: any; history?: any[] },
+  engine?: PermissionEngine,
 ): Promise<
   | { kind: "allow" }
   | { kind: "deny"; reason: string }
@@ -170,7 +225,7 @@ async function resolveAutoModeDecision(
     return { kind: "allow" };
   }
 
-  if (autoModeShouldPrompt()) {
+  if (engine?.denialTracker.shouldPrompt()) {
     return { kind: "prompt", reason: t("auto.fallback") };
   }
 
@@ -248,6 +303,7 @@ export async function checkToolPermissionApproval(
     hookAllowSkipPrompt?: boolean;
     hookAskReason?: string;
     autoContext?: { llmApi?: any; model?: any; history?: any[] };
+    signal?: AbortSignal;
   },
 ): Promise<{
   approved: boolean;
@@ -255,6 +311,8 @@ export async function checkToolPermissionApproval(
   message?: string;
   /** A hook's rewritten input, already judged by the rules layer. */
   updatedArguments?: unknown;
+  /** The surface refused and asked to stop the turn. */
+  stopStream?: boolean;
 }> {
   const hookAskReason = options?.hookAskReason;
   const hookAllowSkipPrompt = options?.hookAllowSkipPrompt === true;
@@ -264,7 +322,15 @@ export async function checkToolPermissionApproval(
   // "no hook escalation" - exactly what an unset hookAskReason means - which
   // is why a policy "ask" still goes to the human (or fails closed in
   // headless) even when the hook said allow.
-  const permissionCheck = checkToolPermission(toolCall, permissions);
+  const engine = permissionEngine();
+  // A caller-supplied table (delegated/narrowed run) is the table that
+  // judges; the engine answers only for its own current table.
+  const callerTable =
+    !engine || permissions.policies !== engine.state.permissions.policies;
+  const permissionCheck =
+    engine && !callerTable
+      ? engine.check(toolCall)
+      : checkToolPermission(toolCall, permissions);
 
   if (
     permissionCheck.permission === "allow" &&
@@ -281,7 +347,7 @@ export async function checkToolPermissionApproval(
     // memory-only and session-keyed, so a genuine headless run cannot have
     // one, and a destructive call never qualifies.
     const fullAccessApplies =
-      hasSessionFullAccess() &&
+      (engine?.approvals.hasFullAccess() ?? false) &&
       !isDestructiveCall(toolCall.name, toolCall.arguments);
 
     const autoActive =
@@ -339,7 +405,7 @@ export async function checkToolPermissionApproval(
 
     // Answered once in this session is enough for this exact call; a hook still
     // gets its veto above, and nothing here reaches permissions.yaml.
-    if (hasSessionApproval(toolCall.name, toolCall.arguments)) {
+    if (engine?.approvals.has(toolCall.name, toolCall.arguments)) {
       return { approved: true };
     }
 
@@ -348,13 +414,17 @@ export async function checkToolPermissionApproval(
     }
 
     if (autoActive) {
-      const autoDecision = await resolveAutoModeDecision(toolCall, autoContext);
+      const autoDecision = await resolveAutoModeDecision(
+        toolCall,
+        autoContext,
+        engine,
+      );
       if (autoDecision.kind === "allow") {
-        noteAutoSuccess();
+        engine?.denialTracker.noteSuccess();
         return { approved: true };
       }
       if (autoDecision.kind === "deny") {
-        noteAutoDenial();
+        engine?.denialTracker.noteDenial();
         return {
           approved: false,
           denialReason: "policy",
@@ -364,7 +434,7 @@ export async function checkToolPermissionApproval(
       // "prompt": the circuit breaker tripped or the classifier was
       // unavailable. Headless has nobody to ask, so it fails closed.
       if (isHeadless) {
-        noteAutoDenial();
+        engine?.denialTracker.noteDenial();
         return {
           approved: false,
           denialReason: "policy",
@@ -381,16 +451,28 @@ export async function checkToolPermissionApproval(
       toolCall.name,
     ).catch(() => {});
 
-    const userApproved = await requestUserPermission(
+    const promptResult = await requestUserPermissionResult(
       toolCall,
       callbacks,
       // The prompt says why it opened: a hook's reason first, else the policy
       // that escalated this particular call rather than the tool in general.
       hookAskReason ?? permissionCheck.reason,
+      undefined,
+      undefined,
+      options?.signal,
     );
-    return userApproved
+    return promptResult.approved
       ? { approved: true }
-      : { approved: false, denialReason: "user" };
+      : {
+          approved: false,
+          denialReason: "user",
+          message: promptResult.timedOut
+            ? "Permission request timed out unanswered."
+            : promptResult.aborted
+              ? "Permission request cancelled."
+              : undefined,
+          stopStream: promptResult.stopStream,
+        };
   } else if (permissionCheck.permission === "exclude") {
     // Tool blocked by security policy, or by a mode that only reads. The
     // policy reason is passed through when it explains the refusal.

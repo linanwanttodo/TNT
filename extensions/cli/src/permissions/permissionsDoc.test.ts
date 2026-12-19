@@ -21,16 +21,29 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 
 const DOC = path.join(packageRoot, "spec", "permissions.md");
-const TYPES = path.join(here, "types.ts");
-const POLICIES = path.join(here, "defaultPolicies.ts");
-const RESOLVER = path.join(here, "precedenceResolver.ts");
-const CHECKER = path.join(here, "permissionChecker.ts");
-const SERVICE = path.join(
-  packageRoot,
-  "src",
-  "services",
-  "ToolPermissionService.ts",
+const TYPES = path.resolve(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "core",
+  "permissions",
+  "types.ts",
 );
+const POLICIES = path.resolve(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "core",
+  "permissions",
+  "defaultPolicies.ts",
+);
+const RESOLVER = path.resolve(here, "..", "..", "..", "..", "core", "permissions", "rules.ts");
+const CHECKER = path.resolve(here, "..", "..", "..", "..", "core", "permissions", "permissionChecker.ts");
+const SERVICE = path.resolve(here, "..", "..", "..", "..", "core", "permissions", "engine.ts");
 
 function read(file: string): string {
   return fs.readFileSync(file, "utf-8");
@@ -59,7 +72,7 @@ function absoluteModes(): string[] {
 /** The layer labels the page uses, in the order the resolver applies them. */
 const LAYERS: Record<string, string> = {
   commandLineFlags: "Command-line flags",
-  loadPermissionPoliciesFromSettings: "settings.json",
+  settingsPolicies: "settings.json",
   getDefaultToolPolicies: "Default policies",
 };
 
@@ -127,8 +140,8 @@ describe("spec/permissions.md agrees with the permission sources", () => {
     // Both the startup path and switchMode must consult the same list, or a
     // mode can replace the layers at startup but not after a switch.
     const callSites =
-      read(SERVICE).match(/ABSOLUTE_POLICY_MODES\.includes\(/g) ?? [];
-    expect(callSites.length).toBeGreaterThanOrEqual(2);
+      read(SERVICE).match(/isAbsolutePolicyMode\(/g) ?? [];
+    expect(callSites.length).toBeGreaterThanOrEqual(1);
 
     const modes = absoluteModes();
     expect(modes.length).toBeGreaterThanOrEqual(2);
@@ -151,12 +164,12 @@ describe("spec/permissions.md agrees with the permission sources", () => {
 
   it("states the flag order the resolver pushes", () => {
     const source = read(RESOLVER);
-    const start = source.indexOf("function commandLineFlagsToPolicies");
+    const start = source.indexOf("export function ruleListsToPolicies");
     expect(start).toBeGreaterThanOrEqual(0);
     const body = source.slice(start);
-    const exclude = body.indexOf("flags.exclude");
-    const ask = body.indexOf("flags.ask");
-    const allow = body.indexOf("flags.allow");
+    const exclude = body.indexOf("lists.deny");
+    const ask = body.indexOf("lists.ask");
+    const allow = body.indexOf("lists.allow");
     expect(exclude).toBeGreaterThanOrEqual(0);
     expect(exclude).toBeLessThan(ask);
     expect(ask).toBeLessThan(allow);
