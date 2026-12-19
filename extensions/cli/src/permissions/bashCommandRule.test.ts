@@ -100,10 +100,28 @@ describe("Bash command rules", () => {
   it("names the risky commands by their leading words", () => {
     expect(isCommandRiskyAlone("rm -rf /")).toBe(true);
     expect(isCommandRiskyAlone("git push origin main")).toBe(true);
-    expect(isCommandRiskyAlone("git push-config")).toBe(false);
+    // Not the table's `git push`, but an unknown subcommand all the same:
+    // config decides what it runs, so a shape rule cannot cover it either.
+    expect(isCommandRiskyAlone("git push-config")).toBe(true);
     expect(isCommandRiskyAlone("git commit -m x")).toBe(false);
     expect(isCommandRiskyAlone("docker run alpine")).toBe(true);
     expect(isCommandRiskyAlone("docker-compose up")).toBe(false);
+  });
+
+  it("will not let a shape rule cover a config-defined git call", () => {
+    // The alias behind `wipe` lives in config the rule never read, and can
+    // be redefined after the rule is written.
+    expect(bashCommandMatches("git wipe", "git*")).toBe(false);
+    expect(bashCommandMatches("git wipe --all", "git wipe*")).toBe(false);
+    expect(bashCommandMatches("git status && git wipe", "git*")).toBe(false);
+    expect(bashCommandMatches("env git wipe", "env*")).toBe(false);
+    expect(bashCommandMatches("git -c alias.wipe=clean wipe", "git*")).toBe(
+      false,
+    );
+    // Built-ins keep their shape coverage.
+    expect(bashCommandMatches("git status", "git*")).toBe(true);
+    expect(isCommandRiskyAlone("git wipe")).toBe(true);
+    expect(isCommandRiskyAlone("git status")).toBe(false);
   });
 
   it("matches nothing when either side is empty", () => {

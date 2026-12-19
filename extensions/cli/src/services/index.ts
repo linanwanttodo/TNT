@@ -391,8 +391,11 @@ function bindAutomationTurnEvents(): void {
   automationListenerBound = true;
   void (async () => {
     const { subscribeAgentEvents } = await import("../protocol/eventBus.js");
-    const { markAutomationFailed, markAutomationSucceeded } =
-      await import("./automationStore.js");
+    const {
+      automationOutcomeForTurnEvent,
+      markAutomationFailed,
+      markAutomationSucceeded,
+    } = await import("./automationStore.js");
     subscribeAgentEvents((event) => {
       if (lastFiredAutomation === null) return;
       const { id, firedAt } = lastFiredAutomation;
@@ -400,14 +403,16 @@ function bindAutomationTurnEvents(): void {
         lastFiredAutomation = null;
         return;
       }
-      if (event.type === "turn.completed") {
+      const outcome = automationOutcomeForTurnEvent(event.type);
+      if (outcome === "succeeded") {
         markAutomationSucceeded(id);
         lastFiredAutomation = null;
-      } else if (
-        event.type === "turn.failed" ||
-        event.type === "turn.interrupted"
-      ) {
+      } else if (outcome === "failed") {
         markAutomationFailed(id, Date.now());
+        lastFiredAutomation = null;
+      } else if (outcome === "interrupted") {
+        // Stopping the turn is not the schedule failing: the streak and the
+        // next occurrence stay exactly as they were.
         lastFiredAutomation = null;
       }
     });
@@ -429,7 +434,12 @@ export function startAutomationScheduler(): void {
         for (const automation of due) {
           logger.info(`Automation fired: ${automation.title}`);
           lastFiredAutomation = { id: automation.id, firedAt: Date.now() };
-          await messageQueue.enqueueMessage(automation.prompt);
+          await messageQueue.enqueueMessage(
+            automation.prompt,
+            undefined,
+            undefined,
+            { origin: "scheduled", automationId: automation.id },
+          );
         }
         turnRunnerService.startDraining();
       })().catch((error) =>

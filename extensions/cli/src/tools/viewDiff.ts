@@ -3,20 +3,21 @@ import * as fs from "fs";
 import * as util from "util";
 
 import {
-  parseEnvNumber,
+  envOrScaledOutputChars,
   truncateOutputFromEnd,
 } from "../utils/truncateOutput.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
 
 // Output truncation defaults
 const DEFAULT_DIFF_MAX_CHARS = 50000;
 
-function getDiffMaxChars(): number {
-  return parseEnvNumber(
+function getDiffMaxChars(contextWindow?: number): number {
+  return envOrScaledOutputChars(
     process.env.TNT_DIFF_MAX_OUTPUT_LENGTH,
     DEFAULT_DIFF_MAX_CHARS,
+    contextWindow,
   );
 }
 
@@ -51,7 +52,10 @@ export const viewDiffTool: Tool = {
       ],
     };
   },
-  run: async (args: { path?: string }): Promise<string> => {
+  run: async (
+    args: { path?: string },
+    context?: ToolRunContext,
+  ): Promise<string> => {
     try {
       const repoPath = args.path || currentWorkspaceRoot();
       if (!fs.existsSync(repoPath)) {
@@ -78,7 +82,7 @@ export const viewDiffTool: Tool = {
         return "No changes detected in the git repository.";
       }
 
-      const maxChars = getDiffMaxChars();
+      const maxChars = getDiffMaxChars(context?.contextWindow);
       const { output: truncatedOutput } = truncateOutputFromEnd(
         stdout,
         maxChars,

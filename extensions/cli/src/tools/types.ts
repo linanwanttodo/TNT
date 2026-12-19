@@ -43,6 +43,12 @@ export interface ToolRunContext {
    */
   parallelToolCallCount: number;
   /**
+   * The model's context window in tokens, when the caller knows it. Tools
+   * scale their output character caps against it; unset keeps the defaults
+   * tuned for a 200k window.
+   */
+  contextWindow?: number;
+  /**
    * Aborts when the run's deadline fires. Cooperative tools stop what they are
    * doing and return; a tool that ignores it finishes under its own timeout,
    * which is why the run reads this at the next round boundary instead of

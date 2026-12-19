@@ -10,6 +10,15 @@ export interface QueuedMessage {
   imageMap?: Map<string, Buffer>;
   timestamp: number;
   history?: InputHistory;
+  /**
+   * Who queued this entry. Stopping the current turn drops what the reader
+   * typed while it ran, but a scheduled run that fired into the queue is not
+   * the reader's to cancel by interrupting an unrelated turn: it survives
+   * the interrupt and runs next. Only `/loop off` stops a schedule.
+   */
+  origin?: "user" | "scheduled";
+  /** The schedule that fired this entry, when origin is "scheduled". */
+  automationId?: string;
 }
 
 export interface MessageProcessor {
@@ -35,6 +44,7 @@ class MessageQueue extends EventEmitter {
     message: string,
     imageMap?: Map<string, Buffer>,
     history?: InputHistory,
+    options: { origin?: QueuedMessage["origin"]; automationId?: string } = {},
   ): Promise<boolean> {
     const queuedMessage: QueuedMessage = {
       id: `queued-${this.nextId++}`,
@@ -42,6 +52,8 @@ class MessageQueue extends EventEmitter {
       imageMap,
       timestamp: Date.now(),
       history,
+      origin: options.origin ?? "user",
+      automationId: options.automationId,
     };
 
     this.queue.push(queuedMessage);
@@ -100,13 +112,21 @@ class MessageQueue extends EventEmitter {
     return true;
   }
 
-  /** Drops every waiting entry, for a reset or an interrupted compaction. */
-  public clearMessages(): void {
+  /**
+   * Drops waiting entries. A reset drops all of them; an interrupt passes
+   * `preserveScheduled` so stopping the current turn does not silently
+   * cancel a scheduled run that fired into the queue behind it. Returns how
+   * many entries remain.
+   */
+  public clearMessages(options: { preserveScheduled?: boolean } = {}): number {
     if (this.queue.length === 0) {
-      return;
+      return 0;
     }
-    this.queue = [];
+    this.queue = options.preserveScheduled
+      ? this.queue.filter((entry) => entry.origin === "scheduled")
+      : [];
     this.emit("messageCleared");
+    return this.queue.length;
   }
 
   /** A snapshot for a view that just mounted or needs to resync. */

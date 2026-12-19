@@ -70,6 +70,18 @@ describe("policyWriter", () => {
       );
     });
 
+    it("writes the exact line for a config-defined git call", () => {
+      // Bash(git wipe*) would grant whatever the alias expands to next.
+      expect(generatePolicyRule("Bash", { command: "git wipe --all" })).toBe(
+        "Bash(git wipe --all)",
+      );
+      expect(
+        generatePolicyRule("Bash", {
+          command: "git -c alias.wipe=clean wipe",
+        }),
+      ).toBe("Bash(git -c alias.wipe=clean wipe)");
+    });
+
     it("should fallback to display name for bash tools without command", () => {
       expect(generatePolicyRule("Bash", {})).toBe("Bash");
       expect(generatePolicyRule("Bash", { command: "" })).toBe("Bash");

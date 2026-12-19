@@ -2,21 +2,22 @@ import type { ContextItem } from "core/index.js";
 import { fetchUrlContentImpl } from "core/tools/implementations/fetchUrlContent.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
-import { parseEnvNumber } from "../utils/truncateOutput.js";
+import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
 
 import { cachedFetch, rememberFetch } from "./fetchCache.js";
 import { createGuardedFetch, urlRefusal } from "./fetchUrlGuard.js";
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
 
 const guardedFetch = createGuardedFetch();
 
 // Output truncation defaults
 const DEFAULT_FETCH_MAX_CHARS = 20000;
 
-function getFetchMaxChars(): number {
-  return parseEnvNumber(
+function getFetchMaxChars(contextWindow?: number): number {
+  return envOrScaledOutputChars(
     process.env.TNT_FETCH_MAX_OUTPUT_LENGTH,
     DEFAULT_FETCH_MAX_CHARS,
+    contextWindow,
   );
 }
 
@@ -73,9 +74,12 @@ export const fetchTool: Tool = {
       args,
     };
   },
-  run: async (args: { url: string; offset?: number }): Promise<string> => {
+  run: async (
+    args: { url: string; offset?: number },
+    context?: ToolRunContext,
+  ): Promise<string> => {
     const { url } = args;
-    const pageSize = getFetchMaxChars();
+    const pageSize = getFetchMaxChars(context?.contextWindow);
     const requested = Number.isInteger(args.offset)
       ? (args.offset as number)
       : 0;

@@ -193,6 +193,8 @@ async function approveAndDispatchCall(options: {
     autoContext?: { llmApi?: any; model?: any; history?: any[] };
     /** The run's abort signal, forwarded so a tool can stop when the deadline fires. */
     signal?: AbortSignal;
+    /** The model's context window, for scaling tool output caps. */
+    contextWindow?: number;
   };
   callbacks?: StreamCallbacks;
   isHeadless?: boolean;
@@ -355,6 +357,7 @@ async function approveAndDispatchCall(options: {
       callbacks,
       onToolOutcome,
       signal: execution?.signal,
+      contextWindow: execution?.contextWindow,
     });
     return false;
   } catch (error) {
@@ -420,6 +423,8 @@ export async function executeStreamedToolCalls(
     autoContext?: { llmApi?: any; model?: any; history?: any[] };
     /** The run's abort signal, forwarded so a tool can stop when the deadline fires. */
     signal?: AbortSignal;
+    /** The model's context window, for scaling tool output caps. */
+    contextWindow?: number;
   },
 ): Promise<{
   hasRejection: boolean;

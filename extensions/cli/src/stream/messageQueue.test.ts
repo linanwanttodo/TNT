@@ -88,6 +88,30 @@ describe("messageQueue", () => {
     expect(messageQueue.updateMessage(target.id, "edited")).toBe(false);
   });
 
+  it("keeps a scheduled entry when an interrupt clears the queue", async () => {
+    await messageQueue.enqueueMessage("typed while it ran");
+    await messageQueue.enqueueMessage(
+      "scheduled prompt",
+      undefined,
+      undefined,
+      {
+        origin: "scheduled",
+        automationId: "auto-1",
+      },
+    );
+    await messageQueue.enqueueMessage("also typed");
+
+    const remaining = messageQueue.clearMessages({
+      preserveScheduled: true,
+    });
+
+    expect(remaining).toBe(1);
+    expect(messageQueue.getAllMessages().map((entry) => entry.message)).toEqual(
+      ["scheduled prompt"],
+    );
+    expect(messageQueue.getAllMessages()[0].automationId).toBe("auto-1");
+  });
+
   it("clears every waiting entry on reset", async () => {
     await messageQueue.enqueueMessage("first");
     await messageQueue.enqueueMessage("second");
