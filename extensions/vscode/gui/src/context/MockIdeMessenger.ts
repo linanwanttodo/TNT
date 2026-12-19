@@ -58,6 +58,7 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           embed: [],
           subagent: [],
           search: [],
+          commitMessage: [],
         },
         selectedModelByRole: {
           chat: null,
@@ -69,6 +70,7 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           embed: null,
           subagent: null,
           search: null,
+          commitMessage: null,
         },
         rules: [],
       },

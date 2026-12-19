@@ -219,6 +219,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.apply": "Apply",
     "models.embed": "Embed",
     "models.rerank": "Rerank",
+    "models.commitMessage": "Commit message",
+    "models.commitMessageUseChat": "Use chat model",
     "models.additionalRoles": "Additional model roles",
     "models.learnMore": "Learn more",
     "models.desc.chat": "Used in Chat, Plan, Agent mode",
@@ -229,6 +231,8 @@ const DICT: Record<Language, Record<string, string>> = {
       "Used to generate and query embeddings for the @codebase and @docs context providers",
     "models.desc.rerank":
       "Used for reranking results from the @codebase and @docs context providers",
+    "models.desc.commitMessage":
+      "Used to generate commit messages in the Source Control input box. When none is picked, the chat model is used. The tnt.models.commitMessage setting can also name a model directly",
     "addModel.searchProviders": "Search providers...",
     "addModel.noProvider": "Don't see your provider?",
     "addModel.clickHere": "Click here",
@@ -664,6 +668,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.apply": "应用",
     "models.embed": "嵌入",
     "models.rerank": "重排",
+    "models.commitMessage": "提交信息",
+    "models.commitMessageUseChat": "使用对话模型",
     "models.additionalRoles": "其他模型角色",
     "models.learnMore": "了解更多",
     "models.desc.chat": "用于对话、规划和智能体模式",
@@ -673,6 +679,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.desc.embed": "用于为 @codebase 和 @docs 上下文提供者生成和查询嵌入",
     "models.desc.rerank":
       "用于对 @codebase 和 @docs 上下文提供者的结果重新排序",
+    "models.desc.commitMessage":
+      "用于在源代码管理输入框中生成提交信息。未选择时使用对话模型；也可通过 tnt.models.commitMessage 设置直接指定模型",
     "addModel.searchProviders": "搜索服务商...",
     "addModel.noProvider": "找不到你的服务商？",
     "addModel.clickHere": "点击这里",
