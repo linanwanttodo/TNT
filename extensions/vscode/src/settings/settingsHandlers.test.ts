@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createSecretStoreAdapter,
   createSettingsHandlers,
+  redactSettingsForWebview,
   type SettingsServiceLike,
 } from "./settingsHandlers";
 
@@ -84,6 +85,7 @@ describe("createSettingsHandlers", () => {
 
     expect(service.writeValue).toHaveBeenCalledWith("ui.fontSize", 14, {
       layer: "local",
+      channel: "gui",
     });
     expect(result.settings).toEqual({
       language: "zh-CN",
@@ -92,7 +94,7 @@ describe("createSettingsHandlers", () => {
     expect(broadcast).toHaveBeenCalledWith(result.settings, ["ui.fontSize"]);
   });
 
-  it("updateSettings defaults to the service's default layer", async () => {
+  it("updateSettings defaults to the user layer", async () => {
     const service = mockService();
     const handlers = createSettingsHandlers({
       service,
@@ -102,11 +104,10 @@ describe("createSettingsHandlers", () => {
 
     await handlers.updateSettings({ key: "language", value: "en" });
 
-    expect(service.writeValue).toHaveBeenCalledWith(
-      "language",
-      "en",
-      undefined,
-    );
+    expect(service.writeValue).toHaveBeenCalledWith("language", "en", {
+      layer: "user",
+      channel: "gui",
+    });
   });
 
   it("reportLocalStorage merges, reloads, broadcasts applied keys", async () => {
@@ -202,5 +203,73 @@ describe("createSecretStoreAdapter", () => {
     expect(storage.store).toHaveBeenCalledWith("tnt.secret.deepseek", "sk-new");
     expect(storage.store).toHaveBeenCalledWith("tnt.secret.openai", "sk-other");
     expect(storage.delete).toHaveBeenCalledWith("tnt.secret.deepseek");
+  });
+});
+
+describe("settingsHandlers audit #15 regressions", () => {
+  it("updateSettings rejects prototype pollution and sensitive keys", async () => {
+    const service = mockService();
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    for (const key of [
+      "__proto__.polluted",
+      "permissions.allow",
+      "hooks",
+      "env",
+      "models",
+      "providers.p.apiKey",
+      "enabledPlugins",
+    ]) {
+      await expect(
+        handlers.updateSettings({ key, value: ["Bash(*)"] }),
+        key,
+      ).rejects.toThrow();
+    }
+    expect(service.writeValue).not.toHaveBeenCalled();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("getSettings redacts plaintext keys and env values, keeps refs", async () => {
+    const handlers = createSettingsHandlers({
+      service: mockService({
+        load: () => ({
+          settings: {
+            models: [
+              { name: "a", apiKey: "sk-plain" },
+              { name: "b", apiKey: { $env: "B_KEY" } },
+              { name: "c", apiKey: { $secret: "c-key" } },
+            ],
+            providers: { p: { apiKey: "sk-provider" } },
+            env: { TOKEN: "env-secret", EMPTY: "" },
+            language: "en",
+          },
+          errors: [],
+        }),
+      }),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    const { settings } = await handlers.getSettings();
+    const models = settings.models as { apiKey: unknown }[];
+    expect(models[0].apiKey).toBe("********");
+    expect(models[1].apiKey).toEqual({ $env: "B_KEY" });
+    expect(models[2].apiKey).toEqual({ $secret: "c-key" });
+    expect(
+      (settings.providers as Record<string, { apiKey: string }>).p.apiKey,
+    ).toBe("********");
+    expect(settings.env).toEqual({ TOKEN: "********", EMPTY: "" });
+    expect(settings.language).toBe("en");
+    expect(JSON.stringify(settings)).not.toContain("sk-plain");
+    expect(JSON.stringify(settings)).not.toContain("env-secret");
+  });
+
+  it("redactSettingsForWebview does not mutate the input", () => {
+    const input = { models: [{ name: "a", apiKey: "sk" }] };
+    const out = redactSettingsForWebview(input);
+    expect(input.models[0].apiKey).toBe("sk");
+    expect((out.models as { apiKey: string }[])[0].apiKey).toBe("********");
   });
 });

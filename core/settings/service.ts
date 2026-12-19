@@ -22,6 +22,12 @@ import {
   type SecretStorePort,
 } from "./secrets";
 import { isProjectTrusted as coreIsProjectTrusted } from "./trust";
+import {
+  assertSafeSettingsKey,
+  assertSafeSettingsValue,
+  assertSettingsWriteAllowed,
+  type SettingsWriteChannel,
+} from "./writePolicy";
 
 /**
  * The single settings service (design §4): layered discovery with the trust
@@ -75,8 +81,8 @@ function setDotPath(
   key: string,
   value: unknown,
 ): void {
-  const parts = key.split(".").filter((part) => part.length > 0);
-  if (parts.length === 0) return;
+  // Throws on __proto__/constructor/prototype segments (audit #15).
+  const parts = assertSafeSettingsKey(key);
   let cursor: Record<string, unknown> = target;
   for (const part of parts.slice(0, -1)) {
     const next = cursor[part];
@@ -109,6 +115,10 @@ export function writeSettingsFileValues(
   patch: Record<string, unknown>,
   opts?: { mode?: number },
 ): void {
+  for (const [key, value] of Object.entries(patch)) {
+    assertSafeSettingsKey(key);
+    assertSafeSettingsValue(key, value);
+  }
   let current: Record<string, unknown> = {};
   if (fs.existsSync(filePath)) {
     const parsed = readSettingsFileSafe(filePath);
@@ -227,16 +237,27 @@ export class SettingsService {
   writeValue(
     key: string,
     value: unknown,
-    opts?: { layer?: SettingsWriteLayer },
+    opts?: { layer?: SettingsWriteLayer; channel?: SettingsWriteChannel },
   ): void {
     this.update({ [key]: value }, opts);
   }
 
   update(
     patch: Record<string, unknown>,
-    opts?: { layer?: SettingsWriteLayer },
+    opts?: { layer?: SettingsWriteLayer; channel?: SettingsWriteChannel },
   ): void {
     const layer = opts?.layer ?? "user";
+    // Policy first (audit #15): GUI-channel allowlist, prototype-pollution
+    // rejection, no plaintext apiKey / env in committable layers. A throw
+    // here means nothing was written.
+    for (const [key, value] of Object.entries(patch)) {
+      assertSettingsWriteAllowed({
+        key,
+        value,
+        layer,
+        channel: opts?.channel ?? "internal",
+      });
+    }
     writeSettingsFileValues(this.writeTarget(layer), patch, {
       mode: layer === "user" ? 0o600 : undefined,
     });
@@ -261,7 +282,18 @@ export class SettingsService {
       timer = setTimeout(() => {
         timer = null;
         if (closed) return;
-        const next = this.load().settings;
+        const loaded = this.load();
+        if (loaded.errors.length > 0) {
+          // Validation errors (e.g. a malformed permissions.deny entry)
+          // must be visible, never silently dropped (audit #15).
+          console.error(
+            "[tnt settings] load errors:",
+            loaded.errors
+              .map((e) => `${e.path} ${e.key}: ${e.message}`)
+              .join("; "),
+          );
+        }
+        const next = loaded.settings;
         const changedKeys = diffSettingsKeys(previous, next);
         if (changedKeys.length === 0) return;
         previous = next;
