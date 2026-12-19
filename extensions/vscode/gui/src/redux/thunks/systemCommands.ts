@@ -11,8 +11,16 @@ import {
   setSessionGoal,
   updateSessionTitle,
 } from "../slices/sessionSlice";
+import {
+  requestHistoryPopoverOpen,
+  requestModelPickerOpen,
+  setPendingRoute,
+} from "../slices/uiSlice";
+import { selectSelectedProfile } from "../slices/profilesSlice";
+import { buildConfigRoute, type ConfigTab } from "../../util/navigation";
 import { ThunkApiType } from "../store";
 import { loadSession } from "./session";
+import { updateSelectedModelByRole } from "./updateSelectedModelByRole";
 
 /**
  * Fetch the host's system command descriptors once and cache them in
@@ -47,9 +55,12 @@ export const fetchSystemCommands = createAsyncThunk<void, void, ThunkApiType>(
 /**
  * Execute one system command in the host and apply its result locally:
  * `message`/`error` render as a local transcript entry that never enters
- * model history, `sessionOp clear` starts a new session, and `prompt` /
- * `none` are handed back to the caller (the send path turns `prompt` into
- * a normal turn and `none` into ordinary model text).
+ * model history, `sessionOp` clears/loads a session, `hostAction` opens
+ * the picker/panel the host asked for, `stateChange` re-syncs redux
+ * (model switch, compaction), and `prompt` / `none` are handed back to
+ * the caller (the send path turns `prompt` into a normal turn and `none`
+ * into ordinary model text). Unknown actions/changes degrade to an error
+ * entry instead of crashing or silently dropping the intent.
  */
 export const executeSystemCommand = createAsyncThunk<
   CommandResult,
@@ -58,6 +69,18 @@ export const executeSystemCommand = createAsyncThunk<
 >(
   "commands/executeSystemCommand",
   async ({ name, args }, { dispatch, extra, getState }) => {
+    // Compaction rewrites the stored history, so it must not run under a
+    // live turn. Refuse instantly from the GUI's streaming state; the
+    // host re-checks authoritatively before compacting.
+    if (name === "compact" && getState().session.isStreaming) {
+      const message =
+        "Cannot compact while a turn is running. Wait for it to finish (or stop it), then run /compact again.";
+      dispatch(addLocalCommandMessage({ text: message, error: true }));
+      return { type: "error", message } as CommandResult;
+    }
+    if (name === "compact") {
+      dispatch(addLocalCommandMessage({ text: "Compacting conversation…" }));
+    }
     let result: CommandResult;
     try {
       const response = await extra.ideMessenger.request("commands/execute", {
@@ -130,17 +153,74 @@ export const executeSystemCommand = createAsyncThunk<
           );
         }
         break;
-      case "hostAction":
-      case "stateChange":
-        // Phase 1 hosts do not return these; if one does, say so instead
-        // of silently dropping the intent.
-        dispatch(
-          addLocalCommandMessage({
-            text: `/${name} is not supported in this pane yet.`,
-            error: true,
-          }),
-        );
+      case "hostAction": {
+        const action = result.action;
+        if (action.kind === "openPicker" && action.picker === "model") {
+          dispatch(requestModelPickerOpen());
+        } else if (
+          action.kind === "openPicker" &&
+          action.picker === "session"
+        ) {
+          dispatch(requestHistoryPopoverOpen());
+        } else if (
+          action.kind === "openConfig" &&
+          typeof action.tab === "string"
+        ) {
+          dispatch(setPendingRoute(buildConfigRoute(action.tab as ConfigTab)));
+        } else {
+          dispatch(
+            addLocalCommandMessage({
+              text: `/${name} asked for an action this pane does not know (${String(action.kind)}).`,
+              error: true,
+            }),
+          );
+        }
         break;
+      }
+      case "stateChange": {
+        const change = result.change;
+        if (change.kind === "model" && typeof change.modelTitle === "string") {
+          await dispatch(
+            updateSelectedModelByRole({
+              role: "chat",
+              modelTitle: change.modelTitle,
+              selectedProfile: selectSelectedProfile(getState()),
+            }),
+          );
+          dispatch(
+            addLocalCommandMessage({
+              text: `Model switched to **${change.modelTitle}**.`,
+            }),
+          );
+        } else if (change.kind === "compacted") {
+          // The host persisted the compacted history; reload it so the
+          // pane and the next turn see the summary, not the old tail.
+          if (typeof change.sessionId === "string") {
+            await dispatch(
+              loadSession({
+                sessionId: change.sessionId,
+                saveCurrentSession: false,
+              }),
+            );
+          }
+          dispatch(
+            addLocalCommandMessage({
+              text:
+                typeof change.message === "string"
+                  ? change.message
+                  : "Conversation compacted.",
+            }),
+          );
+        } else {
+          dispatch(
+            addLocalCommandMessage({
+              text: `/${name} reported a state change this pane does not know (${String(change.kind)}).`,
+              error: true,
+            }),
+          );
+        }
+        break;
+      }
       case "prompt":
       case "none":
         break;

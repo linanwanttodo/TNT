@@ -90,6 +90,20 @@ function ModelSelect() {
   const config = useAppSelector((state) => state.config.config);
   const isConfigLoading = useAppSelector((state) => state.config.loading);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const modelPickerOpenRequests = useAppSelector(
+    (state) => state.ui.modelPickerOpenRequests,
+  );
+  const seenPickerRequests = useRef(modelPickerOpenRequests);
+
+  // `/model` with no argument: open this picker programmatically. The
+  // headlessui Listbox opens on button click, so a synthetic click is
+  // the supported path; the counter makes repeat requests re-open it.
+  useEffect(() => {
+    if (modelPickerOpenRequests > seenPickerRequests.current) {
+      seenPickerRequests.current = modelPickerOpenRequests;
+      buttonRef.current?.click();
+    }
+  }, [modelPickerOpenRequests]);
   const [options, setOptions] = useState<Option[]>([]);
   const [sortedOptions, setSortedOptions] = useState<Option[]>([]);
   const [modelQuery, setModelQuery] = useState("");

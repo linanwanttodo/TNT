@@ -23,9 +23,12 @@ import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
 import {
+  llmApiFor,
+  modelConfigFor,
   startVsCodeEngineTurn,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
+import { compactHistoryOnce } from "../../../cli/src/compaction/manual";
 import {
   executeHostCommand,
   listHostCommands,
@@ -142,11 +145,120 @@ export class VsCodeMessenger {
             slashCommandNames: (config.slashCommands ?? []).map(
               (cmd) => cmd.name,
             ),
+            models: (config.modelsByRole.chat ?? []).map((model) => ({
+              title: model.title ?? model.model,
+              model: model.model,
+              provider: model.providerName,
+            })),
+            mcpServers: (config.mcpServerStatuses ?? []).map((server) => ({
+              name: server.name,
+              status: server.status,
+            })),
           };
         },
         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         uiLanguage: vscode.env.language,
         hostVersion: vscode.version,
+        listSessions: () =>
+          historyManager
+            .list({})
+            .slice(0, 200)
+            .map((meta) => {
+              // Delegation fields live on the session, not the index, so
+              // read them back for /subagents and to keep children out of
+              // /resume. A session that fails to load still lists by title.
+              let parentSessionId: string | undefined;
+              let subagentType: string | undefined;
+              try {
+                const stored = historyManager.load(meta.sessionId);
+                parentSessionId = stored.parentSessionId;
+                subagentType = stored.subagentType;
+              } catch {
+                // Keep the metadata-only entry.
+              }
+              return {
+                sessionId: meta.sessionId,
+                title: meta.title,
+                dateCreated: meta.dateCreated,
+                parentSessionId,
+                subagentType,
+              };
+            }),
+        listPlugins: () => listInstalledPlugins(),
+        listJobs: () =>
+          [...this.engineTurns.keys()].map((sessionId) => ({
+            id: sessionId,
+            label: "Agent turn",
+            status: "running",
+          })),
+        isTurnRunning: (sessionId) => this.engineTurns.has(sessionId),
+        compactSession: async (session) => {
+          const configHandler = await this.configHandlerPromise;
+          const { config } = await configHandler.loadConfig();
+          const llm = config?.selectedModelByRole.chat;
+          if (!llm) {
+            throw new Error(
+              "No chat model is selected, so there is nothing to compact with.",
+            );
+          }
+          const model: ModelDescription = {
+            title: llm.title ?? llm.model,
+            provider: llm.providerName,
+            underlyingProviderName: llm.underlyingProviderName,
+            model: llm.model,
+            apiKey: llm.apiKey,
+            apiBase: llm.apiBase,
+            contextLength: llm.contextLength,
+            completionOptions: llm.completionOptions,
+            requestOptions: llm.requestOptions,
+          };
+          return compactHistoryOnce(
+            session.history,
+            modelConfigFor(model),
+            llmApiFor(model),
+            (compacted) => {
+              session.history = compacted;
+              historyManager.save(session);
+            },
+          );
+        },
+        exportSession: async (session, format) => {
+          const safeTitle =
+            (session.title || "tnt-session")
+              .replace(/[^\w\- ]+/g, "")
+              .trim()
+              .replace(/\s+/g, "-")
+              .slice(0, 60) || "tnt-session";
+          const uri = await vscode.window.showSaveDialog({
+            defaultUri: vscode.Uri.file(
+              `${safeTitle}.${format === "json" ? "json" : "md"}`,
+            ),
+            filters:
+              format === "json"
+                ? { "Session JSON": ["json"] }
+                : { Markdown: ["md"] },
+          });
+          if (!uri) {
+            return { cancelled: true as const };
+          }
+          const content =
+            format === "json"
+              ? JSON.stringify(
+                  {
+                    version: 1,
+                    exportedAt: new Date().toISOString(),
+                    session,
+                  },
+                  undefined,
+                  2,
+                )
+              : sessionToMarkdown(session);
+          await vscode.workspace.fs.writeFile(
+            uri,
+            Buffer.from(content, "utf8"),
+          );
+          return { path: uri.fsPath };
+        },
       };
       return executeHostCommand(msg.data, deps);
     });
@@ -558,4 +670,31 @@ export class VsCodeMessenger {
       await handleLLMError(msg.data);
     });
   }
+}
+
+/** Render a session transcript as markdown for `/export markdown`. */
+function sessionToMarkdown(session: Session): string {
+  const lines = [`# ${session.title || "TNT session"}`, ""];
+  for (const item of session.history) {
+    const role = item.message.role;
+    if (role !== "user" && role !== "assistant") {
+      continue;
+    }
+    const content = item.message.content;
+    const text =
+      typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content
+              .map((part: any) =>
+                part?.type === "text" ? (part.text ?? "") : "",
+              )
+              .join("")
+          : "";
+    if (!text.trim()) {
+      continue;
+    }
+    lines.push(`## ${role === "user" ? "User" : "Assistant"}`, "", text, "");
+  }
+  return lines.join("\n");
 }
