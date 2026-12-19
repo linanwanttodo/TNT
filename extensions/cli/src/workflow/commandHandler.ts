@@ -346,6 +346,7 @@ export function handleWorkflowCommand(
       meta: saved.meta,
       limits: deps.limits,
       script: saved.script,
+      args: parsedArgs,
     }),
     `Source: ${saved.filePath} (${saved.scope})`,
     "",

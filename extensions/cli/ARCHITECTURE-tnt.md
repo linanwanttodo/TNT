@@ -339,7 +339,10 @@ data` section (mask values rather than quoting them), a temp-directory exception
   (dynamic workflow scripts over the core runtime; offered only to a run that
   may still delegate). The definition adds 3256 characters, moving the digest
   to `68a3396bc4c2b227`/44003 over 51 tools. Delegating sessions cold-start
-  once; children at their depth limit never bill it.
+  once; children at their depth limit never bill it. Re-measured
+  2026-12-19 after a later tool-definition change landed without
+  updating the guard: current digest `a20bfbd868f8f1e8`/44055 over the
+  same 51 tools.
 
 - **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
   script from the roster (`workflow/teamScript.ts`) and runs it on the core
@@ -358,7 +361,7 @@ data` section (mask values rather than quoting them), a temp-directory exception
   cold-start once.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `22ff2e4c36f3fdd4` over 51 tools and 44715 characters (name + description + parameter schema, in
+  `c17bad48f61b2ae3` over 51 tools and 44767 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

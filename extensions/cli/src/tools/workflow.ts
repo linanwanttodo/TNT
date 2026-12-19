@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import {
   parseWorkflowMeta,
   type WorkflowLimits,
@@ -96,6 +98,10 @@ export interface WorkflowToolArgs {
   script?: unknown;
   name?: unknown;
   args?: unknown;
+  /** Set by preprocess: hash of the exact script the user approved.
+   * run() re-resolves a saved workflow and refuses if the file changed
+   * between approval and execution. */
+  confirmedScriptHash?: unknown;
   concurrency?: unknown;
   maxAgents?: unknown;
   budgetUsd?: unknown;
@@ -182,7 +188,15 @@ export const workflowTool = async (): Promise<Tool> => ({
   preprocess: async (args: WorkflowToolArgs) => {
     const input = resolveWorkflowToolInput(args);
     return {
-      args: args as Record<string, unknown>,
+      // Pin the approved script by hash: a saved workflow file edited
+      // between the confirmation card and execution must not run
+      // unreviewed (run() verifies and refuses on mismatch).
+      args: {
+        ...(args as Record<string, unknown>),
+        confirmedScriptHash: createHash("sha256")
+          .update(input.script)
+          .digest("hex"),
+      },
       preview: [
         {
           type: "text" as const,
@@ -191,6 +205,7 @@ export const workflowTool = async (): Promise<Tool> => ({
             meta: parseWorkflowMeta(input.script),
             limits: input.limits,
             script: input.script,
+            args: input.args,
           }),
         },
       ],
@@ -198,6 +213,15 @@ export const workflowTool = async (): Promise<Tool> => ({
   },
   run: async (args: WorkflowToolArgs, context?: ToolRunContext) => {
     const input = resolveWorkflowToolInput(args);
+    if (
+      typeof args.confirmedScriptHash === "string" &&
+      createHash("sha256").update(input.script).digest("hex") !==
+        args.confirmedScriptHash
+    ) {
+      throw new Error(
+        "The saved workflow changed after it was approved; review the updated script and confirm again before running it.",
+      );
+    }
     const record = startWorkflowRun({
       script: input.script,
       args: input.args,

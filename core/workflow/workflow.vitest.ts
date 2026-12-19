@@ -4,6 +4,7 @@ import * as path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { validateAgainstSchema } from "./schema";
 import {
   createJsonlLedger,
   parseWorkflowMeta,
@@ -321,8 +322,10 @@ describe("limits and budget", () => {
       later: "blocked:WorkflowBudgetError",
       spent: 1.2,
     });
-    expect(slowSignal?.aborted).toBe(true);
-    expect(requests.map((r) => r.prompt)).toEqual(["pricey", "slow"]);
+    // The reservation gate holds "slow" back until "pricey" reports;
+    // once the cap is crossed it is never dispatched at all.
+    expect(slowSignal).toBeUndefined();
+    expect(requests.map((r) => r.prompt)).toEqual(["pricey"]);
   });
 
   it("token budget caps later agents", async () => {
@@ -376,6 +379,11 @@ describe("cancellation and confirmation", () => {
     const controller = new AbortController();
     const { dispatch } = echoDispatch(async (_req, signal) => {
       controller.abort();
+      if (signal.aborted) {
+        throw Object.assign(new Error("aborted"), {
+          usage: { costUsd: 0.75 },
+        });
+      }
       await new Promise<void>((_resolve, reject) => {
         signal.addEventListener("abort", () => reject(new Error("aborted")), {
           once: true,
@@ -906,8 +914,157 @@ describe("budget accounting for failed agents", () => {
     });
     expect(result.status).toBe("completed");
     expect(result.result).toEqual(["pricey", null]);
-    // Both spends are booked even though the stubborn result is dropped.
-    expect(result.usage.costUsd).toBeCloseTo(1.7);
+    // The reservation gate never dispatched "stubborn" alongside
+    // "pricey", so only the pricey spend exists to book.
+    expect(result.usage.costUsd).toBeCloseTo(1.2);
+  });
+});
+
+describe("budget reservation and script settle", () => {
+  it("concurrent agents cannot multiply overspend past the cap", async () => {
+    const { dispatch, requests } = echoDispatch(async (req) => {
+      await delay(10);
+      return { text: req.prompt, usage: { costUsd: 1 } };
+    });
+    const result = await runWorkflow({
+      script: `return await parallel(${JSON.stringify(
+        Array.from({ length: 8 }, (_, i) => i),
+      )}.map((i) => () => agent("a" + i)));`,
+      limits: { budgetUsd: 0.1, concurrency: 8 },
+      dispatch,
+    });
+    expect(result.status).toBe("completed");
+    // Only the first agent is dispatched; the rest wait on the
+    // reservation gate and are blocked once the cap is crossed.
+    expect(requests).toHaveLength(1);
+    expect(result.usage.costUsd).toBeCloseTo(1);
+    expect(result.result).toEqual([
+      "a0",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("aborts and books usage of a dispatch the script never awaited", async () => {
+    let seenSignal: AbortSignal | undefined;
+    const { dispatch } = echoDispatch(async (_req, signal) => {
+      seenSignal = signal;
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () =>
+            reject(
+              Object.assign(new Error("aborted"), {
+                usage: { promptTokens: 10, completionTokens: 5, costUsd: 0.5 },
+              }),
+            ),
+          { once: true },
+        );
+      });
+      return { text: "never" };
+    });
+    const result = await runWorkflow({
+      script: `agent("background"); return "done";`,
+      dispatch,
+    });
+    expect(result.status).toBe("completed");
+    expect(result.result).toBe("done");
+    expect(seenSignal?.aborted).toBe(true);
+    expect(result.usage.costUsd).toBeCloseTo(0.5);
+    expect(result.usage.promptTokens).toBe(10);
+  });
+
+  it("aborts unawaited dispatches when the script throws", async () => {
+    let seenSignal: AbortSignal | undefined;
+    const { dispatch } = echoDispatch(async (_req, signal) => {
+      seenSignal = signal;
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () =>
+            reject(
+              Object.assign(new Error("aborted"), {
+                usage: { costUsd: 0.25 },
+              }),
+            ),
+          { once: true },
+        );
+      });
+      return { text: "never" };
+    });
+    const result = await runWorkflow({
+      script: `agent("background"); throw new Error("script boom");`,
+      dispatch,
+    });
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("script boom");
+    expect(seenSignal?.aborted).toBe(true);
+    expect(result.usage.costUsd).toBeCloseTo(0.25);
+  });
+
+  it("books in-flight usage before finalizing a cancellation", async () => {
+    const controller = new AbortController();
+    const { dispatch } = echoDispatch(async (_req, signal) => {
+      controller.abort();
+      if (signal.aborted) {
+        throw Object.assign(new Error("aborted"), {
+          usage: { costUsd: 0.75 },
+        });
+      }
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () =>
+            reject(
+              Object.assign(new Error("aborted"), {
+                usage: { costUsd: 0.75 },
+              }),
+            ),
+          { once: true },
+        );
+      });
+      return { text: "never" };
+    });
+    const result = await runWorkflow({
+      script: `return await agent("a");`,
+      dispatch,
+      signal: controller.signal,
+    });
+    expect(result.status).toBe("cancelled");
+    expect(result.usage.costUsd).toBeCloseTo(0.75);
+  });
+});
+
+describe("schema validation prototype safety", () => {
+  it("does not treat inherited properties as present", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        constructor: { type: "string" },
+        toString: { type: "string" },
+      },
+      required: ["constructor", "toString"],
+      additionalProperties: false,
+    };
+    const errors = validateAgainstSchema({}, schema);
+    expect(errors).toContain('$: missing required property "constructor"');
+    expect(errors).toContain('$: missing required property "toString"');
+    // An own additional property named like a prototype member is
+    // still reported, and a declared one validates normally.
+    expect(
+      validateAgainstSchema(
+        { constructor: "x", toString: "y", hasOwnProperty: 1 },
+        schema,
+      ),
+    ).toContain('$: additional property "hasOwnProperty" not allowed');
+    expect(
+      validateAgainstSchema({ constructor: "x", toString: "y" }, schema),
+    ).toEqual([]);
   });
 });
 

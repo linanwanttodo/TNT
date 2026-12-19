@@ -38,6 +38,9 @@ const MAX_OUTPUT_DELTA_CHARS = 4000;
 /** Output deltas flush at most this often per agent (structural
  * progress — tool calls, model, session — is never delayed). */
 const OUTPUT_FLUSH_MS = 250;
+/** How long finalize waits for aborted in-flight dispatches to settle
+ * (and book their usage) before giving up on them. */
+const SETTLE_GRACE_MS = 2_000;
 
 /** Thrown into the script when the USD/token budget cap is reached. */
 export class WorkflowBudgetError extends Error {
@@ -370,7 +373,13 @@ function findUnserializable(
  *   and the result is discarded even if the script returns a value.
  * - The agent whose completion crosses the budget still returns its
  *   result; in-flight agents are aborted and later `agent()` calls throw
- *   {@link WorkflowBudgetError} without dispatching.
+ *   {@link WorkflowBudgetError} without dispatching. Dispatches reserve
+ *   budget up front (see the reservation gate below) so concurrency
+ *   cannot multiply overspend: at most one agent beyond the reserved
+ *   estimate can cross the cap.
+ * - When the script settles (returns, throws, times out or is
+ *   cancelled) any dispatch it did not await is aborted and awaited
+ *   briefly so its usage is booked instead of silently dropped.
  * - `parallel` item failures and `pipeline` stage failures yield `null`
  *   for that item (and a log event), except cancellation, which throws.
  * - Never rejects for script/host-runtime failures — those are reported
@@ -608,6 +617,92 @@ export async function runWorkflow(
     }
   };
 
+  /* Budget reservation gate (I22): checking the cap only before/after
+   * dispatch let N concurrent agents each spend past it. There is no
+   * pre-dispatch cost estimate in core, so each dispatch reserves an
+   * estimate up front: before any agent has reported usage the first
+   * dispatch reserves the whole remaining budget (serializing the
+   * first wave); afterwards the unit estimate is the largest observed
+   * single-agent spend, and a new dispatch starts only while
+   * spent + (inFlight + 1) * unit fits the cap. One agent is always
+   * allowed when nothing is in flight and the cap is not yet reached,
+   * so overspend is bounded by roughly one agent, never by the
+   * concurrency width. */
+  let budgetInFlight = 0;
+  let maxObservedCostUsd = 0;
+  let maxObservedTokens = 0;
+  const budgetWaiters: {
+    resolve: () => void;
+    reject: (error: unknown) => void;
+    onAbort: () => void;
+  }[] = [];
+  const canReserveBudget = (): boolean => {
+    if (budgetInFlight === 0) {
+      return true;
+    }
+    if (limits.budgetUsd !== undefined) {
+      const unit = maxObservedCostUsd || limits.budgetUsd;
+      if (usage.costUsd + (budgetInFlight + 1) * unit > limits.budgetUsd) {
+        return false;
+      }
+    }
+    if (limits.budgetTokens !== undefined) {
+      const unit = maxObservedTokens || limits.budgetTokens;
+      if (spentTokens() + (budgetInFlight + 1) * unit > limits.budgetTokens) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const hasBudgetCap =
+    limits.budgetUsd !== undefined || limits.budgetTokens !== undefined;
+  const acquireBudgetReservation = async (): Promise<void> => {
+    if (!hasBudgetCap) {
+      return;
+    }
+    assertCanDispatch();
+    if (budgetWaiters.length === 0 && canReserveBudget()) {
+      budgetInFlight++;
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const waiter = {
+        resolve,
+        reject,
+        onAbort: () => {
+          const index = budgetWaiters.indexOf(waiter);
+          if (index !== -1) {
+            budgetWaiters.splice(index, 1);
+          }
+          reject(runAbort.signal.reason ?? new Error("aborted"));
+        },
+      };
+      runAbort.signal.addEventListener("abort", waiter.onAbort, {
+        once: true,
+      });
+      budgetWaiters.push(waiter);
+    });
+    // Woken by releaseBudgetReservation with a slot already counted.
+    try {
+      assertCanDispatch();
+    } catch (error) {
+      releaseBudgetReservation();
+      throw error;
+    }
+  };
+  const releaseBudgetReservation = (): void => {
+    if (!hasBudgetCap) {
+      return;
+    }
+    budgetInFlight--;
+    while (budgetWaiters.length > 0 && canReserveBudget()) {
+      const waiter = budgetWaiters.shift()!;
+      runAbort.signal.removeEventListener("abort", waiter.onAbort);
+      budgetInFlight++;
+      waiter.resolve();
+    }
+  };
+
   const parseAgentOptions = (
     raw: unknown,
   ): Required<Pick<WorkflowAgentOptions, "retries">> & WorkflowAgentOptions => {
@@ -684,6 +779,15 @@ export async function runWorkflow(
       }
     }
 
+    try {
+      await acquireBudgetReservation();
+    } catch (error) {
+      semaphore.release();
+      // Woken by cancellation or budget abort while queued for budget:
+      // never dispatched.
+      assertCanDispatch();
+      throw error instanceof Error ? error : new WorkflowCancelledError();
+    }
     let started = false;
     let settled = false;
     // Usage across all attempts of this agent() call, for the timeline
@@ -701,12 +805,16 @@ export async function runWorkflow(
       agentUsage.promptTokens += reported.promptTokens;
       agentUsage.completionTokens += reported.completionTokens;
       agentUsage.costUsd += reported.costUsd;
+      maxObservedCostUsd = Math.max(maxObservedCostUsd, agentUsage.costUsd);
+      maxObservedTokens = Math.max(
+        maxObservedTokens,
+        agentUsage.promptTokens + agentUsage.completionTokens,
+      );
       // Crossing the cap aborts in-flight dispatches immediately and
       // assertCanDispatch blocks every later agent() before dispatch.
-      // There is no reliable pre-dispatch cost estimate in core (model
-      // pricing is host knowledge), so enforcement is necessarily
-      // post-report; failure usage is booked too so failures cannot
-      // spend past the cap uncounted.
+      // Failure usage is booked too so failures cannot spend past the
+      // cap uncounted. The reservation gate bounds how many agents can
+      // be in flight against the remaining budget in the first place.
       checkBudget();
     };
     const agentUsageField = () =>
@@ -972,8 +1080,20 @@ export async function runWorkflow(
       if (outputFlushTimer !== undefined) {
         clearTimeout(outputFlushTimer);
       }
+      releaseBudgetReservation();
       semaphore.release();
     }
+  };
+
+  // Track every agent() promise so script settle can abort and await
+  // dispatches the script launched but never awaited (I21).
+  const inFlightAgents = new Set<Promise<unknown>>();
+  const trackedAgent = (prompt: unknown, rawOpts: unknown) => {
+    const promise = agent(prompt, rawOpts);
+    inFlightAgents.add(promise);
+    const forget = () => inFlightAgents.delete(promise);
+    promise.then(forget, forget);
+    return promise;
   };
 
   // parallel/pipeline are implemented in the sandbox bootstrap (their
@@ -995,7 +1115,7 @@ export async function runWorkflow(
   const scriptPromise = executeWorkflowScript(
     scriptBody,
     {
-      agent,
+      agent: trackedAgent,
       phase,
       log,
       argsJson,
@@ -1014,10 +1134,9 @@ export async function runWorkflow(
       wallTimeoutMs: opts.wallTimeoutMs,
     },
   );
-  // If cancellation wins the race the script may still settle later;
-  // its events/usage are dropped by the finished guard. A script
-  // timeout/worker death also aborts in-flight dispatches so subagents
-  // do not keep spending for a run that is already over.
+  // A script timeout/worker death aborts in-flight dispatches so
+  // subagents do not keep spending for a run that is already over; the
+  // settle handling below does the same for every other outcome.
   scriptPromise.catch((error: unknown) => {
     if (error instanceof WorkflowScriptTimeoutError) {
       runAbort.abort(error);
@@ -1031,6 +1150,33 @@ export async function runWorkflow(
     ),
     cancelPromise.then(() => ({ kind: "cancelled" as const })),
   ]);
+
+  // The script has settled (returned, threw, timed out) or the user
+  // cancelled: abort any dispatch still in flight — including ones the
+  // script launched without awaiting — and give them a bounded grace
+  // period to settle so their usage/events are booked before finalize
+  // instead of being dropped by the finished guard (I21/I22).
+  if (!runAbort.signal.aborted) {
+    runAbort.abort(
+      new WorkflowCancelledError(
+        "workflow script settled; aborting unawaited agent dispatch",
+      ),
+    );
+  }
+  if (inFlightAgents.size > 0) {
+    const settledAll = Promise.allSettled([...inFlightAgents]).then(() => true);
+    const inGrace = await Promise.race([
+      settledAll,
+      new Promise<false>((resolve) =>
+        setTimeout(() => resolve(false), SETTLE_GRACE_MS),
+      ),
+    ]);
+    if (!inGrace) {
+      emitLog(
+        `workflow finalize gave up waiting for ${inFlightAgents.size} in-flight agent dispatch(es) after ${SETTLE_GRACE_MS}ms; any later usage from them is not booked`,
+      );
+    }
+  }
 
   if (outcome.kind === "cancelled" || cancelledByUser) {
     return finalize("cancelled", { error: "workflow run cancelled" });

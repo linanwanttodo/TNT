@@ -107,9 +107,7 @@ export function validateAgainstSchema(
   }
   if (typeof value === "string" && typeof schema.minLength === "number") {
     if (value.length < schema.minLength) {
-      errors.push(
-        `${path}: string shorter than minLength ${schema.minLength}`,
-      );
+      errors.push(`${path}: string shorter than minLength ${schema.minLength}`);
     }
   }
 
@@ -135,13 +133,16 @@ export function validateAgainstSchema(
       : {};
     if (Array.isArray(schema.required)) {
       for (const key of schema.required) {
-        if (typeof key === "string" && !(key in value)) {
+        if (
+          typeof key === "string" &&
+          !Object.prototype.hasOwnProperty.call(value, key)
+        ) {
           errors.push(`${path}: missing required property "${key}"`);
         }
       }
     }
     for (const [key, propSchema] of Object.entries(properties)) {
-      if (key in value) {
+      if (Object.prototype.hasOwnProperty.call(value, key)) {
         errors.push(
           ...validateAgainstSchema(value[key], propSchema, `${path}.${key}`),
         );
@@ -149,13 +150,13 @@ export function validateAgainstSchema(
     }
     if (schema.additionalProperties === false) {
       for (const key of Object.keys(value)) {
-        if (!(key in properties)) {
+        if (!Object.prototype.hasOwnProperty.call(properties, key)) {
           errors.push(`${path}: additional property "${key}" not allowed`);
         }
       }
     } else if (isPlainObject(schema.additionalProperties)) {
       for (const key of Object.keys(value)) {
-        if (!(key in properties)) {
+        if (!Object.prototype.hasOwnProperty.call(properties, key)) {
           errors.push(
             ...validateAgainstSchema(
               value[key],

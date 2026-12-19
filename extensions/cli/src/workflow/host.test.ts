@@ -127,6 +127,9 @@ describe("workflow host dispatch", () => {
     // cannot see this member.
     expect(options.allowedTools).toBeDefined();
     expect(options.allowedTools).not.toContain("Edit");
+    expect(options.allowedTools).not.toContain("Delete");
+    expect(options.allowedTools).not.toContain("NotebookEdit");
+    expect(options.allowedTools).not.toContain("Exit");
     expect(options.allowedTools).not.toContain("Bash");
     expect(options.allowedTools).not.toContain("Browser");
     expect(options.allowedTools).toContain("Read");
@@ -306,5 +309,28 @@ describe("workflow host progress reporting", () => {
       model: "gpt-main",
       toolCalls: [{ id: "call-1", name: "Read", status: "completed" }],
     });
+  });
+});
+
+describe("workflow host schema passthrough", () => {
+  it("tells the subagent the output schema it will be validated against", async () => {
+    const { dispatch, execute } = harness();
+    await dispatch(
+      {
+        prompt: "count the files",
+        attempt: 1,
+        schema: {
+          type: "object",
+          properties: { count: { type: "number" } },
+          required: ["count"],
+        },
+      },
+      new AbortController().signal,
+    );
+    const options = execute.mock.calls[0][0] as never as { prompt: string };
+    expect(options.prompt).toContain("count the files");
+    expect(options.prompt).toContain("JSON Schema");
+    expect(options.prompt).toContain('"count"');
+    expect(options.prompt).toContain("single JSON value");
   });
 });
