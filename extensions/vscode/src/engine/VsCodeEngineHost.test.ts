@@ -94,15 +94,19 @@ describe("VsCodeEngineHost", () => {
     ).toBe(true);
   });
 
-  it("offers Todo and AskQuestion, allowed in every mode", () => {
+  it("offers Todo, AskQuestion and CheckBackgroundJob, allowed in every mode", () => {
     const names = VSCODE_ENGINE_TOOLS.map((tool) => tool.name);
     expect(names).toContain("Todo");
     expect(names).toContain("AskQuestion");
-    expect(names).toHaveLength(13);
+    // Bash can start background jobs in the IDE; checking them must work
+    // there too, not only in the CLI.
+    expect(names).toContain("CheckBackgroundJob");
+    expect(names).toContain("Bash");
+    expect(names).toHaveLength(14);
 
     for (const mode of ["default", "plan", "acceptEdits", "dontAsk"] as const) {
       const policies = policiesForMode(mode);
-      for (const tool of ["Todo", "AskQuestion"]) {
+      for (const tool of ["Todo", "AskQuestion", "CheckBackgroundJob"]) {
         expect(
           policies.find((policy) => policy.tool === tool)?.permission,
           `${tool} in ${mode}`,

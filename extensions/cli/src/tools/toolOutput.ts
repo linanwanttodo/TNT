@@ -48,17 +48,30 @@ export function inlineToolResultMaxChars(): number {
 /** Keep the newest spills only; nothing else prunes this directory. */
 const MAX_SPILLED_FILES = 50;
 
-function pruneOldest(dir: string): void {
+/**
+ * A spill the model was just told about must survive long enough to be
+ * read back. Pruning purely by count could delete a file referenced
+ * minutes ago when a burst of later spills pushed it past the cap, so
+ * nothing younger than this is pruned (the cap is soft during bursts).
+ */
+const SPILL_PRUNE_MIN_AGE_MS = 60 * 60 * 1000;
+
+function pruneOldest(dir: string, protectPath: string): void {
+  const now = Date.now();
   const files = fs
     .readdirSync(dir)
     .map((file) => ({
       file,
+      full: path.join(dir, file),
       mtimeMs: fs.statSync(path.join(dir, file)).mtimeMs,
     }))
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
-  for (const { file } of files.slice(MAX_SPILLED_FILES)) {
+  for (const { full, mtimeMs } of files.slice(MAX_SPILLED_FILES)) {
+    if (full === protectPath || now - mtimeMs < SPILL_PRUNE_MIN_AGE_MS) {
+      continue;
+    }
     try {
-      fs.rmSync(path.join(dir, file), { force: true });
+      fs.rmSync(full, { force: true });
     } catch {}
   }
 }
@@ -77,13 +90,22 @@ export function spillToolOutput(
 ): string | undefined {
   try {
     const dir = path.join(globalDir(), "tool-output");
-    fs.mkdirSync(dir, { recursive: true });
+    // Tool output can contain anything a command printed, including
+    // secrets from the environment: keep the directory and files
+    // owner-only instead of the default umask modes.
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+      fs.chmodSync(dir, 0o700);
+    } catch {
+      // Filesystems without POSIX modes; the file mode below still applies
+      // where supported.
+    }
     const safeTool = toolName.replace(/[^A-Za-z0-9._-]/g, "_") || "tool";
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const suffix = Math.random().toString(36).slice(2, 8);
     const candidate = path.join(dir, `${safeTool}-${stamp}-${suffix}.txt`);
-    fs.writeFileSync(candidate, content, "utf-8");
-    pruneOldest(dir);
+    fs.writeFileSync(candidate, content, { encoding: "utf-8", mode: 0o600 });
+    pruneOldest(dir, candidate);
     return candidate;
   } catch {
     return undefined;

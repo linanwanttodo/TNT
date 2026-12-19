@@ -41,6 +41,7 @@ import {
 } from "../../../cli/src/services/QuizService";
 import { applyPatchTool } from "../../../cli/src/tools/applyPatch";
 import { askQuestionTool } from "../../../cli/src/tools/askQuestion";
+import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
 import { editTool } from "../../../cli/src/tools/edit";
 import { fetchTool } from "../../../cli/src/tools/fetch";
@@ -77,6 +78,11 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   deleteFileTool,
   fetchTool,
   runTerminalCommandTool,
+  // Bash can start background jobs in this host (run_in_background), so
+  // the model must be able to check them here too; without this the job
+  // id Bash returned was a dead end in the IDE. The tool reads the same
+  // background-job service instance Bash writes to.
+  checkBackgroundJobTool,
   todoTool,
   askQuestionTool,
 ];

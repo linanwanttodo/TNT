@@ -6,12 +6,14 @@ import path from "path";
 
 import { afterEach, beforeEach } from "vitest";
 
+import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import {
   isRunningInWsl,
   presentBashOutput,
   resolveBashTimeoutMs,
   runTerminalCommandTool,
 } from "./runTerminalCommand.js";
+import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 const runText = textRun(runTerminalCommandTool);
 
@@ -368,6 +370,28 @@ describe("Bash timeout, spill and background start", () => {
       } as any);
       expect(result).toContain("Command started in background. Job ID:");
       expect(result).toContain("CheckBackgroundJob");
+    },
+  );
+  it.skipIf(process.platform === "win32")(
+    "runs background jobs in the workspace directory and CheckBackgroundJob can read them",
+    async () => {
+      const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-bg-cwd-"));
+      try {
+        const result = await runInWorkspaceScope(workspace, () =>
+          runText({ command: "pwd", run_in_background: true } as any),
+        );
+        const jobId = result.match(/Job ID: (\S+)/)?.[1];
+        expect(jobId).toBeDefined();
+        const checked = await (checkBackgroundJobTool.run as any)({
+          job_id: jobId,
+          block_until_ms: 10_000,
+        });
+        const parsed = JSON.parse(checked);
+        expect(parsed.status).toBe("completed");
+        expect(parsed.output.trim()).toBe(fs.realpathSync(workspace));
+      } finally {
+        fs.rmSync(workspace, { recursive: true, force: true });
+      }
     },
   );
 });
