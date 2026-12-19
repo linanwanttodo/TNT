@@ -99,11 +99,10 @@ let legacyCache: { path: string; mtimeMs: number; value: LegacyModels } | null =
  * Dual-read fallback for the compatibility window: model definitions that
  * still live only in config.yaml join the merged view underneath settings,
  * so `loadSettings().models`/`model` is the one exit both surfaces read
- * for names/selection. That is not the CLI runtime model table, which
- * is still generated from config.yaml: a settings-only model appears in
- * this merged view but cannot actually be selected/run in the CLI yet
- * (re-audit #20). Settings entries win by name; the legacy file is
- * never written here.
+ * for names/selection. The CLI runtime model table additionally merges
+ * settings models in the config loader (settingsModels.ts), so a
+ * settings-only model can be selected and run in the CLI. Settings
+ * entries win by name; the legacy file is never written here.
  */
 function legacyModels(): LegacyModels {
   const file = path.join(env.continueHome, "config.yaml");

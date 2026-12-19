@@ -140,3 +140,91 @@ test("env values are masked and not editable in the settings page", async () => 
   expect(screen.getByText(/TOKEN=\*\*\*\*\*\*\*\*/)).toBeTruthy();
   expect(screen.queryByLabelText("Environment")).toBeNull();
 });
+
+test("permission rules are read-only, not fake editable controls (I14)", async () => {
+  setLanguage("en");
+  setSettingsMirror(
+    {
+      language: "en",
+      permissions: {
+        defaultMode: "bypassPermissions",
+        allow: ["Bash(git status*)"],
+        deny: ["Bash(rm*)"],
+      },
+      tools: { alwaysAllow: ["Read"] },
+      disableAllHooks: true,
+    },
+    [],
+    {},
+    [],
+  );
+  const { ideMessenger } = await renderWithProviders(
+    <UnifiedSettingsSection section="permissions" />,
+  );
+  const request = vi.spyOn(ideMessenger, "request");
+  // Rules are visible with where-to-edit guidance, but there is no
+  // editable control whose save the host would always reject.
+  expect(screen.getAllByText(/Bash\(git status\*\)/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/Bash\(rm\*\)/)).toBeTruthy();
+  expect(screen.queryByLabelText("Allow rules")).toBeNull();
+  expect(screen.queryByLabelText("Deny rules")).toBeNull();
+  expect(
+    screen.getAllByText(/Read-only: edit settings\.json/).length,
+  ).toBeGreaterThan(0);
+  // Current bypass value shows as a disabled option; it is not
+  // selectable, and choosing another mode still writes.
+  const modeSelect = screen.getByLabelText(
+    "Default permission mode",
+  ) as HTMLSelectElement;
+  const bypassOption = [...modeSelect.options].find(
+    (option) => option.value === "bypassPermissions",
+  );
+  expect(bypassOption?.disabled).toBe(true);
+  fireEvent.change(modeSelect, { target: { value: "plan" } });
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("settings/update", {
+      key: "permissions.defaultMode",
+      value: "plan",
+      layer: "user",
+    }),
+  );
+});
+
+test("defaultMode is read-only in the project layer (I14)", async () => {
+  setLanguage("en");
+  setSettingsMirror(
+    { language: "en", permissions: { defaultMode: "auto" } },
+    [],
+    {},
+    [],
+  );
+  await renderWithProviders(<UnifiedSettingsSection section="permissions" />);
+  fireEvent.change(screen.getByLabelText("Write layer"), {
+    target: { value: "project" },
+  });
+  expect(screen.queryByLabelText("Default permission mode")).toBeNull();
+  expect(
+    screen.getByText(/Read-only in this layer; switch the write layer/),
+  ).toBeTruthy();
+});
+
+test("every rendered field is GUI-writable somewhere or read-only by policy (I14)", async () => {
+  const { SETTINGS_FIELDS } = await import("./UnifiedSettingsSection");
+  const { isGuiWritableSettingsKey } =
+    await import("core/settings/writePolicy");
+  for (const field of SETTINGS_FIELDS) {
+    const writableLayers = (["user", "project", "local"] as const).filter(
+      (layer) => isGuiWritableSettingsKey(field.key, layer),
+    );
+    if (field.type === "env") {
+      expect(writableLayers).toEqual([]);
+    }
+    // No field may offer a select option the policy rejects: the
+    // defaultMode options are exactly the GUI-writable modes.
+    if (field.key === "permissions.defaultMode") {
+      expect(field.options?.map((option) => option.value)).not.toContain(
+        "bypassPermissions",
+      );
+    }
+  }
+});

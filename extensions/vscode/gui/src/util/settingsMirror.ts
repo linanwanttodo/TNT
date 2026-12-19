@@ -155,18 +155,52 @@ export function reportLocalStoragePrefs(
       if (!ack) {
         return false;
       }
-      // S3: readers use the mirror now, so legacy preference keys can go.
-      // State keys (history/markers/tabs) are untouched.
-      for (const key of [
-        "language",
-        "fontSize",
-        "agentSettingsPrefs",
-      ] as const) {
+      // Only legacy keys the host actually settled may be deleted
+      // (external audit I16): a malformed settings.json ack is
+      // {applied: [], ignored: [...everything]}, and deleting on any
+      // truthy ack destroyed the user's only copy of those prefs.
+      // A reported key absent from `ignored` is settled — applied now,
+      // or already present in settings (fill-only merge) and therefore
+      // superseded. Ignored keys stay for a later retry once the
+      // settings file is fixed, and the marker is not set.
+      const ignored = new Set(ack.ignored ?? []);
+      const remove = (key: string) => {
         try {
           localStorage.removeItem(key);
         } catch {
           // Storage may be unavailable in some webview contexts.
         }
+      };
+      if (report.language !== undefined && !ignored.has("language")) {
+        remove("language");
+      }
+      if (report.fontSize !== undefined && !ignored.has("ui.fontSize")) {
+        remove("fontSize");
+      }
+      if (report.agentSettingsPrefs) {
+        const ignoredFields = Object.keys(report.agentSettingsPrefs).filter(
+          (field) => ignored.has(`agentSettingsPrefs.${field}`),
+        );
+        if (ignoredFields.length === 0) {
+          remove("agentSettingsPrefs");
+        } else {
+          // Keep only the ignored fields (plus any unreported keys in
+          // the blob) so settled fields are not re-reported and the
+          // ignored ones survive for the retry.
+          const blob = getLocalStorage("agentSettingsPrefs");
+          if (blob && typeof blob === "object") {
+            const kept: Record<string, unknown> = { ...blob };
+            for (const field of Object.keys(report.agentSettingsPrefs)) {
+              if (!ignoredFields.includes(field)) delete kept[field];
+            }
+            // The blob may carry unreported legacy keys beyond the
+            // typed prefs shape; preserve them verbatim.
+            setLocalStorage("agentSettingsPrefs", kept as never);
+          }
+        }
+      }
+      if (ignored.size > 0) {
+        return false;
       }
       setLocalStorage("settingsLocalStorageReportedV1", true);
       return true;

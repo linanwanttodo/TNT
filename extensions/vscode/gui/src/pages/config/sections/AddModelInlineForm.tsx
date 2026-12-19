@@ -23,9 +23,10 @@ const ROLE_OPTIONS = [
  * the API key goes to secret storage as a model-level `$secret`
  * reference — it is never echoed back or written to settings.json.
  *
- * Honest scope (re-audit #20): a settings-only model is not yet
- * selectable in the CLI, whose runtime model table still comes from
- * config.yaml; the form says so instead of implying otherwise.
+ * Scope: the CLI merges settings models into its runtime model
+ * table, so a saved model is selectable there; a $secret key stays
+ * in this editor's secret storage, which the CLI cannot read, and
+ * the IDE model picker still comes from config. The form says so.
  */
 export function AddModelInlineForm({
   existingNames,
@@ -154,8 +155,8 @@ export function AddModelInlineForm({
       </h2>
       <p className="agent-settings-subtitle">
         {zh
-          ? "模型保存在 settings.json。注意：CLI 运行时模型表仍由 config.yaml 生成，仅保存在 settings 的模型暂不能在 CLI 中选用。"
-          : "The model is saved to settings.json. Note: the CLI runtime model table still comes from config.yaml, so a settings-only model cannot be selected in the CLI yet."}
+          ? "模型保存在 settings.json，CLI 可直接选用；但密钥存入编辑器 secret 存储，CLI 无法读取（CLI 使用请改用 $env 引用），IDE 模型选择器仍来自 config。"
+          : "The model is saved to settings.json and is selectable in the CLI. Note: the API key goes to this editor's secret storage, which the CLI cannot read (use a $env reference for CLI use), and the IDE model picker still comes from config."}
       </p>
       <div className="agent-settings-group">
         <SettingsRow

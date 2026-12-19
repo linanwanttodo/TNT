@@ -210,3 +210,58 @@ describe("settings mirror load errors (re-audit #20)", () => {
     expect(getSettingsMirror().errors).toEqual([]);
   });
 });
+
+describe("reportLocalStoragePrefs ignored ack (I16)", () => {
+  it("keeps every legacy key when the host ignores the whole report", async () => {
+    setLocalStorage("language", "zh");
+    setLocalStorage("fontSize", 13);
+    setLocalStorage("agentSettingsPrefs", { usageSummary: "never" });
+    // Malformed settings.json on the host: nothing applied.
+    const request = vi.fn(async () => ({
+      applied: [],
+      ignored: ["language", "ui.fontSize", "agentSettingsPrefs.usageSummary"],
+    }));
+
+    await expect(reportLocalStoragePrefs(request)).resolves.toBe(false);
+
+    expect(localStorage.getItem("language")).not.toBeNull();
+    expect(localStorage.getItem("fontSize")).not.toBeNull();
+    expect(localStorage.getItem("agentSettingsPrefs")).not.toBeNull();
+    expect(localStorage.getItem("settingsLocalStorageReportedV1")).toBeNull();
+  });
+
+  it("deletes only settled keys and keeps ignored prefs for retry", async () => {
+    setLocalStorage("language", "zh");
+    setLocalStorage("fontSize", 13);
+    setLocalStorage("agentSettingsPrefs", {
+      usageSummary: "never",
+      newMessages: "queue",
+    });
+    const request = vi.fn(async () => ({
+      applied: ["language", "ui.usageSummary"],
+      ignored: ["ui.fontSize", "agentSettingsPrefs.newMessages"],
+    }));
+
+    await expect(reportLocalStoragePrefs(request)).resolves.toBe(false);
+
+    expect(localStorage.getItem("language")).toBeNull();
+    expect(localStorage.getItem("fontSize")).not.toBeNull();
+    // Settled field dropped from the blob, ignored field retained.
+    expect(JSON.parse(localStorage.getItem("agentSettingsPrefs")!)).toEqual({
+      newMessages: "queue",
+    });
+    expect(localStorage.getItem("settingsLocalStorageReportedV1")).toBeNull();
+
+    // Retry after the host is fixed settles the rest.
+    const retry = vi.fn(async () => ({
+      applied: ["ui.fontSize", "ui.newMessages"],
+      ignored: [],
+    }));
+    await expect(reportLocalStoragePrefs(retry)).resolves.toBe(true);
+    expect(localStorage.getItem("fontSize")).toBeNull();
+    expect(localStorage.getItem("agentSettingsPrefs")).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem("settingsLocalStorageReportedV1")!),
+    ).toBe(true);
+  });
+});

@@ -6,6 +6,10 @@ import * as vscode from "vscode";
 import { IMessenger } from "../../../core/protocol/messenger";
 
 import { handleLLMError } from "./util/errorHandling";
+import {
+  summarizeWebviewMessageForLog,
+  webviewErrorLogLine,
+} from "./util/redactForLog";
 
 export class VsCodeWebviewProtocol implements IMessenger<
   FromWebviewProtocol,
@@ -71,7 +75,11 @@ export class VsCodeWebviewProtocol implements IMessenger<
 
     const handleMessage = async (msg: Message): Promise<void> => {
       if (!("messageType" in msg) || !("messageId" in msg)) {
-        throw new Error(`Invalid webview protocol msg: ${JSON.stringify(msg)}`);
+        // Never embed the message itself: it may carry a plaintext
+        // secret (external audit I15).
+        throw new Error(
+          `Invalid webview protocol msg: ${summarizeWebviewMessageForLog(msg)}`,
+        );
       }
 
       const respond = (message: any) =>
@@ -112,14 +120,14 @@ export class VsCodeWebviewProtocol implements IMessenger<
           let message = e.message;
           respond({ done: true, error: message, status: "error" });
 
-          const stringified = JSON.stringify({ msg }, null, 2);
-          console.error(
-            `Error handling webview message: ${stringified}\n\n${e}`,
-          );
+          // Log type + request id only, with the error text scrubbed:
+          // the full message can carry a plaintext secret value
+          // (settings/saveModelSecret and friends, external audit I15).
+          console.error(webviewErrorLogLine(msg, e));
 
           if (
-            stringified.includes("llm/streamChat") ||
-            stringified.includes("chatDescriber/describe")
+            msg.messageType === "llm/streamChat" ||
+            msg.messageType === "chatDescriber/describe"
           ) {
             return;
           }

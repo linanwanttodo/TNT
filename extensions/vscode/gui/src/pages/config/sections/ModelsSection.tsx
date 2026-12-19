@@ -108,10 +108,10 @@ export function ModelsSection() {
   // Models saved through the inline form live in unified settings
   // (settings.models); show them in the same list so a just-added model
   // is visible immediately, de-duplicated against config models. They
-  // are NOT yet selectable everywhere: the CLI runtime model table is
-  // still generated from config.yaml (settings.models only feeds the
-  // CLI's name validation), so the row carries that note instead of a
-  // select switch it cannot honour (re-audit #20).
+  // are selectable in the CLI (its loader merges settings models
+  // into the runtime table), but the IDE picker still comes from
+  // config, so the row carries that note instead of a select switch
+  // it cannot honour here.
   const settingsModels = (
     Array.isArray(settingsMirror.settings.models)
       ? (settingsMirror.settings.models as {
