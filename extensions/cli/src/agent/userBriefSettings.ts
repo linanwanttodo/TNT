@@ -1,5 +1,5 @@
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   readSettingsBoolean,
   writeSettingsValue,
 } from "../config/settingsFiles.js";
@@ -26,7 +26,7 @@ export function setUserBriefEnabled(enabled: boolean): void {
 /** Persists the choice so it survives a restart. Throws on an unwritable file. */
 export function saveUserBriefEnabled(enabled: boolean): void {
   sessionOverride = enabled;
-  writeSettingsValue(getProjectSettingsPath(), SETTINGS_KEY, enabled);
+  writeSettingsValue(getUserSettingsPath(), SETTINGS_KEY, enabled);
 }
 
 /** Drops the process-local choice; tests use it to isolate themselves. */

@@ -19,6 +19,8 @@ type LocalStorageTypes = {
   contextUsageCollapsed: boolean;
   language: "zh" | "en";
   agentSettingsPrefs: AgentSettingsPrefs;
+  /** Set once legacy prefs were reported to unified settings (S2). */
+  settingsLocalStorageReportedV1: boolean;
   agentModelConfigs: Record<string, AgentModelPrefs>;
 };
 

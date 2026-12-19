@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { setLocalStorage } from "./localStorage";
+import {
+  collectLocalStoragePrefs,
+  getSettingsMirror,
+  reportLocalStoragePrefs,
+  setSettingsMirror,
+  subscribeSettingsMirror,
+} from "./settingsMirror";
+
+beforeEach(() => {
+  localStorage.clear();
+  setSettingsMirror({}, []);
+});
+
+describe("collectLocalStoragePrefs", () => {
+  it("collects language/fontSize and only live agentSettingsPrefs fields", () => {
+    setLocalStorage("language", "zh");
+    setLocalStorage("fontSize", 14);
+    setLocalStorage("agentSettingsPrefs", {
+      submitWithCtrlEnter: true,
+      newMessages: "queue",
+      queuedMessages: "steer",
+      usageSummary: "always",
+      // Dead switches must never be reported.
+      agentAutocomplete: true,
+      webSearchTool: true,
+      waitForMcpAuth: false,
+    });
+
+    expect(collectLocalStoragePrefs()).toEqual({
+      language: "zh",
+      fontSize: 14,
+      agentSettingsPrefs: {
+        submitWithCtrlEnter: true,
+        newMessages: "queue",
+        queuedMessages: "steer",
+        usageSummary: "always",
+      },
+    });
+  });
+
+  it("returns undefined when nothing legacy exists", () => {
+    expect(collectLocalStoragePrefs()).toBeUndefined();
+  });
+
+  it("omits agentSettingsPrefs when only dead switches are set", () => {
+    setLocalStorage("agentSettingsPrefs", { webFetchTool: true });
+    expect(collectLocalStoragePrefs()).toBeUndefined();
+  });
+
+  it("still collects after the marker: re-reporting is idempotent", () => {
+    setLocalStorage("language", "en");
+    setLocalStorage("settingsLocalStorageReportedV1", true);
+    expect(collectLocalStoragePrefs()).toEqual({ language: "en" });
+  });
+});
+
+describe("reportLocalStoragePrefs", () => {
+  it("reports, keeps legacy keys until S3, and sets the marker on ack", async () => {
+    setLocalStorage("language", "zh");
+    setLocalStorage("fontSize", 13);
+    setLocalStorage("agentSettingsPrefs", { usageSummary: "never" });
+    const request = vi.fn(async () => ({
+      applied: ["language", "ui.fontSize", "ui.usageSummary"],
+      ignored: [],
+    }));
+
+    await expect(reportLocalStoragePrefs(request)).resolves.toBe(true);
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith({
+      language: "zh",
+      fontSize: 13,
+      agentSettingsPrefs: { usageSummary: "never" },
+    });
+    expect(localStorage.getItem("language")).not.toBeNull();
+    expect(localStorage.getItem("fontSize")).not.toBeNull();
+    expect(localStorage.getItem("agentSettingsPrefs")).not.toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem("settingsLocalStorageReportedV1")!),
+    ).toBe(true);
+
+    // A later launch re-reports; the host merge is fill-only/idempotent.
+    await expect(reportLocalStoragePrefs(request)).resolves.toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps legacy keys and marker unset when the host errors", async () => {
+    setLocalStorage("language", "zh");
+    const request = vi.fn(async () => undefined);
+
+    await expect(reportLocalStoragePrefs(request)).resolves.toBe(false);
+
+    expect(localStorage.getItem("language")).not.toBeNull();
+    expect(localStorage.getItem("settingsLocalStorageReportedV1")).toBeNull();
+  });
+
+  it("keeps legacy keys when the request throws", async () => {
+    setLocalStorage("fontSize", 15);
+    const request = vi.fn(async () => {
+      throw new Error("host gone");
+    });
+
+    await expect(reportLocalStoragePrefs(request)).resolves.toBe(false);
+    expect(localStorage.getItem("fontSize")).not.toBeNull();
+    expect(localStorage.getItem("settingsLocalStorageReportedV1")).toBeNull();
+  });
+
+  it("does not set the marker when there is nothing to report", async () => {
+    const request = vi.fn(async () => ({ applied: [], ignored: [] }));
+
+    await expect(reportLocalStoragePrefs(request)).resolves.toBe(true);
+
+    expect(request).not.toHaveBeenCalled();
+    expect(localStorage.getItem("settingsLocalStorageReportedV1")).toBeNull();
+  });
+
+  it("dedupes concurrent calls", async () => {
+    setLocalStorage("language", "en");
+    let resolveRequest: (value: {
+      applied: string[];
+      ignored: string[];
+    }) => void = () => undefined;
+    const request = vi.fn(
+      () =>
+        new Promise<{ applied: string[]; ignored: string[] }>((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+
+    const first = reportLocalStoragePrefs(request);
+    const second = reportLocalStoragePrefs(request);
+    resolveRequest({ applied: ["language"], ignored: [] });
+
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("settings mirror", () => {
+  it("stores the latest settings and notifies subscribers", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeSettingsMirror(listener);
+
+    setSettingsMirror({ language: "zh-CN" }, ["language"]);
+
+    expect(getSettingsMirror()).toEqual({
+      settings: { language: "zh-CN" },
+      changedKeys: ["language"],
+    });
+    expect(listener).toHaveBeenCalledWith({
+      settings: { language: "zh-CN" },
+      changedKeys: ["language"],
+    });
+
+    unsubscribe();
+    setSettingsMirror({}, []);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});

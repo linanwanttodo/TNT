@@ -1,7 +1,7 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   writeSettingsValue,
 } from "../../../config/settingsFiles.js";
 import { t } from "../../../i18n/index.js";
@@ -53,7 +53,7 @@ export function handleThink(args: string[]): SlashCommandResult {
   setReasoningOverride(depth);
   // Persisted so the depth survives a restart; the session store only keeps the
   // live value. "default" is a real choice and is written as such.
-  writeSettingsValue(getProjectSettingsPath(), "reasoningEffort", depth);
+  writeSettingsValue(getUserSettingsPath(), "reasoningEffort", depth);
 
   return { output: t("think.set", { depth: reasoningDepthLabel(depth) }) };
 }

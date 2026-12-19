@@ -37,6 +37,10 @@ import {
 import { isJetBrains } from "../util";
 import { setLocalStorage } from "../util/localStorage";
 import { migrateLocalStorage } from "../util/migrateLocalStorage";
+import {
+  reportLocalStoragePrefs,
+  setSettingsMirror,
+} from "../util/settingsMirror";
 import { useWebviewListener } from "./useWebviewListener";
 
 function ParallelListeners() {
@@ -271,6 +275,28 @@ function ParallelListeners() {
   useEffect(() => {
     migrateLocalStorage(dispatch);
   }, []);
+
+  // Unified settings (S2): report legacy localStorage prefs once, then
+  // seed the settings mirror; host pushes keep it current afterwards.
+  useEffect(() => {
+    void (async () => {
+      await reportLocalStoragePrefs(async (report) => {
+        const result = await ideMessenger.request(
+          "settings/reportLocalStorage",
+          report,
+        );
+        return result.status === "success" ? result.content : undefined;
+      });
+      const result = await ideMessenger.request("settings/get", undefined);
+      if (result.status === "success") {
+        setSettingsMirror(result.content.settings, []);
+      }
+    })();
+  }, [ideMessenger]);
+
+  useWebviewListener("settings/changed", async (data) => {
+    setSettingsMirror(data.settings, data.changedKeys);
+  });
 
   return <></>;
 }

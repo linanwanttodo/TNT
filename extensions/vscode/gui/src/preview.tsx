@@ -208,6 +208,10 @@ mock.responseHandlers = {
   "config/openProfile": async () => undefined as any,
   "config/refreshProfiles": async () => undefined as any,
   "plugins/list": async () => ({ plugins: [] }) as any,
+  "settings/get": async () => ({ settings: {} }) as any,
+  "settings/update": async () => ({ settings: {} }) as any,
+  "settings/reportLocalStorage": async () =>
+    ({ applied: [], ignored: [] }) as any,
   "history/list": async () => [] as any,
   "docs/getIndexedPages": async () => [] as any,
   "stats/getTokensPerDay": async () =>

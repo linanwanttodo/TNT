@@ -2,6 +2,16 @@ import fs from "fs";
 import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import type {
+  SettingsModel,
+  SettingsPermissions,
+  TntSettings,
+} from "core/settings/schema.js";
+import { validateSettingsLayer } from "core/settings/schema.js";
+import { applySettingsEnv } from "core/settings/secrets.js";
+import { SettingsService } from "core/settings/service.js";
+import { migrateUnifiedSettings } from "core/settings/migration.js";
+import YAML from "yaml";
 
 import { t } from "../i18n/index.js";
 import {
@@ -17,164 +27,154 @@ import type {
 import { logger } from "../utils/logger.js";
 
 import { env } from "./env.js";
-import {
-  getEffectiveSettingsFilePaths,
-  readSettingsFile,
-} from "./settingsFiles.js";
+import { readSettingsFile } from "./settingsFiles.js";
+import { isProjectTrusted } from "./trust.js";
 
-export interface SettingsPermissions {
-  allow?: string[];
-  ask?: string[];
-  deny?: string[];
-}
-
-/**
- * The user-owned settings file. Model definitions and the current model live in
- * config.yaml; this file deliberately has no model fields.
- */
-export interface TntSettings {
-  permissions?: SettingsPermissions;
-  hooks?: Record<string, unknown>;
-  env?: Record<string, string>;
-  locale?: string;
-  outputStyle?: string;
-  defaultMode?: string;
-}
-
-const PERMISSION_LISTS = ["allow", "ask", "deny"] as const;
+export type { SettingsModel, SettingsPermissions, TntSettings };
 
 export function settingsPath(continueHome = env.continueHome): string {
   return path.resolve(path.join(continueHome, "settings.json"));
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((item) => typeof item === "string")
-  );
-}
-
 export function isValidSettings(value: unknown): value is TntSettings {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const settings = value as Record<string, unknown>;
-
-  if (settings.permissions !== undefined) {
-    if (
-      !settings.permissions ||
-      typeof settings.permissions !== "object" ||
-      Array.isArray(settings.permissions)
-    ) {
-      return false;
-    }
-    const permissions = settings.permissions as Record<string, unknown>;
-    if (
-      Object.keys(permissions).some(
-        (key) => !PERMISSION_LISTS.includes(key as never),
-      )
-    ) {
-      return false;
-    }
-    if (
-      PERMISSION_LISTS.some(
-        (key) =>
-          permissions[key] !== undefined && !isStringArray(permissions[key]),
-      )
-    ) {
-      return false;
-    }
-  }
-
-  if (settings.hooks !== undefined && typeof settings.hooks !== "object") {
-    return false;
-  }
-  if (settings.env !== undefined) {
-    if (
-      !settings.env ||
-      typeof settings.env !== "object" ||
-      Array.isArray(settings.env)
-    ) {
-      return false;
-    }
-    if (
-      Object.values(settings.env as Record<string, unknown>).some(
-        (value) => typeof value !== "string",
-      )
-    ) {
-      return false;
-    }
-  }
-  for (const key of ["locale", "outputStyle", "defaultMode"] as const) {
-    if (settings[key] !== undefined && typeof settings[key] !== "string") {
-      return false;
-    }
-  }
-
-  return true;
+  return validateSettingsLayer(value, "user").errors.length === 0;
 }
 
+function settingsService(cwd: string): SettingsService {
+  return new SettingsService({
+    globalDir: env.continueHome,
+    cwd,
+    isProjectTrusted,
+  });
+}
+
+let migrationAttempted = false;
+
 /**
- * Model definitions and the current model live in config.yaml. A settings file
- * that carries them has those two keys dropped; the rest of the file still
- * applies. This is the normal shape of a Claude-compatible settings file, so
- * the drop is a debug note rather than a warning that reads as a failure.
- *
- * The same applies to permission keys TNT does not own (Claude writes
- * `defaultMode` and `additionalDirectories` under `permissions`). They are
- * dropped from the projection, not treated as a malformed file: rejecting the
- * file would discard the allow/ask/deny lists it does understand.
+ * One-time unified-settings migration, run before the first settings load
+ * of the process. The migration itself is marker-guarded and idempotent;
+ * a failure leaves the legacy files in charge and is only a warning here,
+ * because a settings migration must never stop the CLI from starting.
+ * `TNT_DISABLE_SETTINGS_MIGRATION=1` opts out.
  */
-function sanitizeSettings(parsed: unknown, file: string): TntSettings | null {
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-  const copy = { ...(parsed as Record<string, unknown>) };
-  if ("model" in copy || "models" in copy) {
-    delete copy.model;
-    delete copy.models;
-    logger.debug("Ignoring model fields in settings.json", { path: file });
-  }
-  const permissions = copy.permissions;
-  if (
-    permissions &&
-    typeof permissions === "object" &&
-    !Array.isArray(permissions)
-  ) {
-    const record = permissions as Record<string, unknown>;
-    const foreign = Object.keys(record).filter(
-      (key) => !PERMISSION_LISTS.includes(key as never),
-    );
-    if (foreign.length > 0) {
-      const kept: Record<string, unknown> = {};
-      for (const key of PERMISSION_LISTS) {
-        if (record[key] !== undefined) kept[key] = record[key];
-      }
-      copy.permissions = kept;
-      logger.debug("Ignoring foreign permission keys in settings.json", {
-        path: file,
-        keys: foreign,
+function migrateOnce(cwd: string): void {
+  if (migrationAttempted) return;
+  migrationAttempted = true;
+  if (process.env.TNT_DISABLE_SETTINGS_MIGRATION === "1") return;
+  try {
+    const report = migrateUnifiedSettings({
+      globalDir: env.continueHome,
+      cwd,
+    });
+    if (report.status === "migrated") {
+      logger.info("Migrated legacy configuration into settings.json", {
+        migratedKeys: report.migratedKeys,
+        dropped: report.dropped,
+        backupDir: report.backupDir,
+      });
+      for (const warning of report.warnings) console.warn(warning);
+    } else if (report.status === "failed") {
+      logger.warn("Unified settings migration failed; legacy files kept", {
+        error: report.error,
       });
     }
+  } catch (error) {
+    logger.warn("Unified settings migration failed; legacy files kept", {
+      error,
+    });
   }
-  if (!isValidSettings(copy)) {
-    logger.warn("Invalid settings.json structure", { path: file });
-    return null;
+}
+
+interface LegacyModels {
+  models?: SettingsModel[];
+  model?: string;
+  providers?: Record<string, unknown>;
+}
+
+let legacyCache: { path: string; mtimeMs: number; value: LegacyModels } | null =
+  null;
+
+/**
+ * Dual-read fallback for the compatibility window: model definitions that
+ * still live only in config.yaml join the merged view underneath settings,
+ * so `loadSettings().models`/`model` is the one exit both surfaces read.
+ * Settings entries win by name; the legacy file is never written here.
+ */
+function legacyModels(): LegacyModels {
+  const file = path.join(env.continueHome, "config.yaml");
+  try {
+    const stat = fs.statSync(file);
+    if (
+      legacyCache &&
+      legacyCache.path === file &&
+      legacyCache.mtimeMs === stat.mtimeMs
+    ) {
+      return legacyCache.value;
+    }
+    const parsed: unknown = YAML.parse(fs.readFileSync(file, "utf-8"));
+    const record =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    const value: LegacyModels = {
+      models: Array.isArray(record.models)
+        ? (record.models.filter(
+            (model): model is SettingsModel =>
+              !!model &&
+              typeof model === "object" &&
+              typeof (model as SettingsModel).name === "string",
+          ) as SettingsModel[])
+        : undefined,
+      model:
+        typeof record.model === "string" && record.model.trim()
+          ? record.model.trim()
+          : undefined,
+      providers:
+        record.providers &&
+        typeof record.providers === "object" &&
+        !Array.isArray(record.providers)
+          ? (record.providers as Record<string, unknown>)
+          : undefined,
+    };
+    legacyCache = { path: file, mtimeMs: stat.mtimeMs, value };
+    return value;
+  } catch {
+    return {};
   }
-  return copy as TntSettings;
 }
 
 /**
- * Reads every settings file in precedence order (user, project, project-local,
- * including the read-only .claude variants) and merges top-level keys, later
- * files winning. Permissions keep their per-tool layering through
- * loadPermissionPoliciesFromSettings.
+ * The merged settings across every effective layer (user, project,
+ * project-local, including the read-only .claude variants), read through
+ * core's settings service: one schema, one merge, trust-gated project
+ * layers, per-field degradation instead of whole-file rejection.
+ *
+ * `env` is applied to this process (without overriding values the shell
+ * already exported) so tool subprocesses and provider requests inherit it
+ * — the consumer the field always lacked.
  */
 export function loadSettings(cwd = process.cwd()): TntSettings {
-  let merged: TntSettings = {};
-  for (const file of getEffectiveSettingsFilePaths(cwd)) {
-    const parsed = readSettingsFile(file);
-    if (!parsed) continue;
-    const settings = sanitizeSettings(parsed, file);
-    if (settings) merged = { ...merged, ...settings };
+  migrateOnce(cwd);
+  const { settings, errors } = settingsService(cwd).load();
+  for (const error of errors) {
+    logger.warn("Ignoring invalid settings field", error);
   }
+
+  const legacy = legacyModels();
+  const merged: TntSettings = { ...settings };
+  if (legacy.models?.length) {
+    const byName = new Map<string, SettingsModel>();
+    for (const model of legacy.models) byName.set(model.name, model);
+    for (const model of merged.models ?? []) byName.set(model.name, model);
+    merged.models = [...byName.values()];
+  }
+  if (!merged.model && legacy.model) merged.model = legacy.model;
+  if (!merged.providers && legacy.providers) {
+    merged.providers = legacy.providers as TntSettings["providers"];
+  }
+
+  applySettingsEnv(merged.env, process.env);
   return merged;
 }
 
@@ -210,26 +210,71 @@ export function settingsPermissionsToPolicies(
 }
 
 let warnedLegacyPermissions = false;
+const warnedPermissionLoadErrors = new Set<string>();
+
+/**
+ * Load errors that can silently weaken a restriction: a whole file that
+ * did not parse, a `permissions` section that was dropped, or a dropped
+ * deny/ask entry. A dropped allow entry is fail-safe and only warned.
+ */
+function isRestrictivePermissionError(key: string): boolean {
+  return (
+    key === "" ||
+    key === "permissions" ||
+    key === "permissions.deny" ||
+    key.startsWith("permissions.deny[") ||
+    key === "permissions.ask" ||
+    key.startsWith("permissions.ask[")
+  );
+}
 
 /**
  * The permissions layer seen by the resolver. settings.json wins; when it has
  * no permissions section, permissions.yaml is read once with a deprecation
  * warning and never written again.
+ *
+ * Load errors are never discarded (external audit I8): they are logged,
+ * and when a restrictive rule may have been lost the result fails
+ * closed — settings allow rules are dropped, surviving deny/ask rules
+ * stay, and a trailing ask-everything policy beats the default allows
+ * until the file is fixed. The legacy YAML fallback is not consulted
+ * in that state, so stale allows cannot resurrect underneath.
  */
 export function loadPermissionPoliciesFromSettings(
   cwd = process.cwd(),
 ): ToolPermissionPolicy[] | null {
+  migrateOnce(cwd);
   // Highest precedence first: a project-local rule beats a project rule, which
   // beats a user rule for the same tool, while unmentioned tools keep falling
   // through to the lower layers.
   const layered: ToolPermissionPolicy[] = [];
-  for (const file of getEffectiveSettingsFilePaths(cwd).reverse()) {
-    const parsed = readSettingsFile(file);
-    if (!parsed) continue;
-    const settings = sanitizeSettings(parsed, file);
-    if (settings?.permissions) {
+  const { layers, errors } = settingsService(cwd).load();
+  for (const { settings } of [...layers].reverse()) {
+    if (settings.permissions) {
       layered.push(...settingsPermissionsToPolicies(settings.permissions));
     }
+  }
+  const restrictiveErrors = errors.filter((error) =>
+    isRestrictivePermissionError(error.key),
+  );
+  for (const error of errors) {
+    if (error.key !== "" && !error.key.startsWith("permissions")) continue;
+    const fingerprint = `${error.path}\0${error.key}\0${error.message}`;
+    if (warnedPermissionLoadErrors.has(fingerprint)) continue;
+    warnedPermissionLoadErrors.add(fingerprint);
+    logger.error("Invalid settings field affecting permissions", error);
+    console.warn(
+      `Warning: ignoring invalid settings field ${error.key || "(file)"} in ${error.path}: ${error.message}` +
+        (isRestrictivePermissionError(error.key)
+          ? " Permission rules from settings are failing closed (ask) until this is fixed."
+          : ""),
+    );
+  }
+  if (restrictiveErrors.length > 0) {
+    return [
+      ...layered.filter((policy) => policy.permission !== "allow"),
+      { tool: "*", permission: "ask" },
+    ];
   }
   if (layered.length > 0) return layered;
 
@@ -255,10 +300,40 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
   parseToolPattern(rule, "allow");
   const file = settingsPath();
   await withPermissionWriteLock(`${file}.lock`, async () => {
-    const settings = readSettingsFile(file)
-      ? (JSON.parse(fs.readFileSync(file, "utf-8")) as TntSettings)
-      : {};
-    const allow = settings.permissions?.allow ?? [];
+    // A malformed existing file is preserved, never overwritten from an
+    // empty base (external audit I8): the user's deny rules and model
+    // keys live in there even when the JSON does not parse.
+    let settings: TntSettings = {};
+    if (fs.existsSync(file)) {
+      const parsed = readSettingsFile(file);
+      if (parsed === null) {
+        throw new Error(
+          `Refusing to overwrite malformed settings file: ${file}. Fix the JSON and retry; the original file was left unchanged.`,
+        );
+      }
+      settings = parsed as TntSettings;
+    }
+    if (
+      settings.permissions !== undefined &&
+      (typeof settings.permissions !== "object" ||
+        settings.permissions === null ||
+        Array.isArray(settings.permissions))
+    ) {
+      throw new Error(
+        `Refusing to modify permissions in ${file}: it is not an object. Fix it by hand; the original file was left unchanged.`,
+      );
+    }
+    const rawAllow: unknown = settings.permissions?.allow;
+    if (
+      rawAllow !== undefined &&
+      (!Array.isArray(rawAllow) ||
+        rawAllow.some((entry) => typeof entry !== "string"))
+    ) {
+      throw new Error(
+        `Refusing to modify permissions.allow in ${file}: it is not an array of strings. Fix it by hand; the original file was left unchanged.`,
+      );
+    }
+    const allow = (rawAllow as string[] | undefined) ?? [];
     if (allow.includes(rule)) return;
 
     const next: TntSettings = {
@@ -268,6 +343,7 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
         allow: [...allow, rule],
       },
     };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     writeFileAtomically(file, `${JSON.stringify(next, null, 2)}\n`);
     logger.info(`Added policy rule to settings.json: ${rule}`);
   });

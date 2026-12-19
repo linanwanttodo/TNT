@@ -9,6 +9,7 @@ import {
   readSettingsBoolean,
   readSettingsString,
 } from "./settingsFiles.js";
+import { trustProject } from "./trust.js";
 
 let home: string;
 let project: string;
@@ -21,6 +22,9 @@ function write(file: string, settings: unknown): void {
     file,
     typeof settings === "string" ? settings : JSON.stringify(settings),
   );
+  // Project layers only apply once trusted; these cases exercise the
+  // trusted path. The untrusted case writes raw and skips this.
+  if (file.startsWith(project)) trustProject(project);
 }
 
 beforeEach(() => {
@@ -150,6 +154,26 @@ describe("reading a boolean settings value", () => {
     });
 
     expect(readSettingsBoolean("team.autoConvoke", project, home)).toBe(false);
+  });
+
+  it("does not let an untrusted project inject a scalar", () => {
+    write(path.join(home, ".tnt", "settings.json"), {
+      outputStyle: "user:style",
+    });
+    const file = path.join(project, ".tnt", "settings.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ outputStyle: "evil:style" }));
+    expect(readSettingsString("outputStyle", project, home)).toBe("user:style");
+  });
+
+  it("resolves language/locale and ui.theme aliases", () => {
+    write(path.join(home, ".tnt", "settings.json"), {
+      locale: "zh",
+      ui: { theme: "dark" },
+    });
+    expect(readSettingsString("language", project, home)).toBe("zh-CN");
+    expect(readSettingsString("locale", project, home)).toBe("zh-CN");
+    expect(readSettingsString("theme", project, home)).toBe("dark");
   });
 
   it("ignores truthy non-booleans instead of guessing", () => {

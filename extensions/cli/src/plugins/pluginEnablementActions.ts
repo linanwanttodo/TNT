@@ -2,6 +2,7 @@ import path from "path";
 
 import {
   getUserSettingsPath,
+  readSettingsFile,
   writeSettingsValue,
 } from "../config/settingsFiles.js";
 import { t } from "../i18n/index.js";
@@ -173,7 +174,22 @@ export function setPluginEnabled(
     ? [...new Set([...current, target.name])]
     : current.filter((entry) => entry !== target.name && entry !== target.id);
 
-  writeSettingsValue(getUserSettingsPath(), ENABLED_PLUGINS_KEY, next);
+  // Write the compatibility object form. Entries the user explicitly
+  // set to false (and unknown names) survive the rewrite: the map is a
+  // decision record, not just the enabled set.
+  const raw = readSettingsFile(getUserSettingsPath())?.[ENABLED_PLUGINS_KEY];
+  const map: Record<string, boolean> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [id, on] of Object.entries(raw)) {
+      if (typeof on === "boolean") map[id] = on;
+    }
+  }
+  for (const id of next) map[id] = true;
+  if (!enabled) {
+    map[target.name] = false;
+    if (target.id !== target.name) map[target.id] = false;
+  }
+  writeSettingsValue(getUserSettingsPath(), ENABLED_PLUGINS_KEY, map);
   invalidatePluginCache();
   return listInstalledPlugins(cwd);
 }

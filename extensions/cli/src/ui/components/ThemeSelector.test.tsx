@@ -16,7 +16,7 @@ import {
 } from "./ThemeSelector.js";
 
 vi.mock("../../config/settingsFiles.js", () => ({
-  getProjectSettingsPath: () => "/tmp/tnt-theme-test/settings.json",
+  getUserSettingsPath: () => "/tmp/tnt-theme-test/settings.json",
   readSettingsString: vi.fn(() => undefined),
   writeSettingsValue: vi.fn(),
 }));
@@ -99,11 +99,11 @@ describe("ThemeSelector", () => {
 });
 
 describe("persistThemeChoice / readPersistedTheme", () => {
-  it("writes the choice to the project settings file", () => {
+  it("writes the choice to the user settings file under ui.theme", () => {
     persistThemeChoice("dark-colorblind");
     expect(mockedWrite).toHaveBeenCalledWith(
       "/tmp/tnt-theme-test/settings.json",
-      "theme",
+      "ui.theme",
       "dark-colorblind",
     );
   });

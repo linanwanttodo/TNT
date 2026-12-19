@@ -33,6 +33,34 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
   ];
+  /**
+   * Unified settings (single source of truth, core/settings). Handled
+   * directly by the IDE host like `plugins/list` — deliberately NOT in the
+   * webview→core pass-through list, because the host owns the
+   * SettingsService (secret store + file watching) and pushes
+   * `settings/changed` itself.
+   */
+  "settings/get": [
+    undefined,
+    { settings: Record<string, unknown>; errors?: string[] },
+  ];
+  "settings/update": [
+    { key: string; value: unknown; layer?: "user" | "project" | "local" },
+    { settings: Record<string, unknown>; errors?: string[] },
+  ];
+  /**
+   * One-time migration report of GUI localStorage preferences. The host
+   * merges them into settings (existing settings values win); on ack the
+   * GUI clears the legacy keys and never reports again.
+   */
+  "settings/reportLocalStorage": [
+    {
+      language?: string;
+      fontSize?: number;
+      agentSettingsPrefs?: Record<string, unknown>;
+    },
+    { applied: string[]; ignored: string[] },
+  ];
   /** Runs one engine turn; events stream back as `agent/event`. */
   "agent/runTurn": [
     AgentTurnRequest,
@@ -51,4 +79,12 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];
+  /**
+   * Pushed by the IDE host when the settings files change on disk (or via
+   * `settings/update`), carrying the full merged settings mirror.
+   */
+  "settings/changed": [
+    { settings: Record<string, unknown>; changedKeys: string[] },
+    void,
+  ];
 };
