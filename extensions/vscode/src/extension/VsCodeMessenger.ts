@@ -120,8 +120,13 @@ export class VsCodeMessenger {
 
     this.onWebview("agent/runTurn", async (msg) => {
       // Single-writer gate: refuse a turn for a session the other
-      // surface is currently displaying.
-      sessionOwnership.assertCanWrite(msg.data.sessionId, getActiveSurface());
+      // surface is currently displaying, or one this surface only
+      // holds a stale copy of. A turn runs on the displayed session,
+      // so record it as current (this is what protects a fresh
+      // session that was never history/load-ed).
+      const surface = getActiveSurface();
+      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
+      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();
       const llm = config?.selectedModelByRole.chat;
@@ -405,27 +410,43 @@ export class VsCodeMessenger {
     WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
         // Session ownership gate (sidebar vs Agent window share one
-        // session store): loads claim/transfer unless the other surface
-        // is displaying the session; saves/deletes/clears are refused
-        // for a session the other surface currently has open. Without
-        // this the ownership registry was advisory only.
+        // session store): display loads claim/transfer unless the
+        // other surface is displaying the session; saves, compacts,
+        // deletes and clears are refused for a session the other
+        // surface currently has open (or this surface only holds a
+        // stale copy of). Without this the ownership registry was
+        // advisory only.
         const surface = getActiveSurface();
+        let rollbackLoad: (() => void) | undefined;
         if (messageType === "history/load") {
-          const sessionId = (msg.data as { id?: string })?.id;
-          if (sessionId) {
-            const result = sessionOwnership.noteLoaded(sessionId, surface);
-            if (!result.ok) {
+          const data = msg.data as { id?: string; purpose?: string };
+          // Fetch-purpose loads (rename/export read a session without
+          // opening it) must not claim "current" — renaming another
+          // session from the history list used to hijack it. Reads
+          // are always safe; the following save is gated instead.
+          if (data?.id && data.purpose !== "fetch") {
+            const claim = sessionOwnership.beginLoad(data.id, surface);
+            if (!claim.ok) {
               throw new Error(
-                `Session ${sessionId} is already open in ` +
-                  `${result.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
+                `Session ${data.id} is already open in ` +
+                  `${claim.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
                   `close it there before opening it here.`,
               );
             }
+            rollbackLoad = claim.rollback;
           }
         } else if (messageType === "history/save") {
           const sessionId = (msg.data as { sessionId?: string })?.sessionId;
           if (sessionId) {
             sessionOwnership.assertCanWrite(sessionId, surface);
+          }
+        } else if (messageType === "conversation/compact") {
+          // Compact rewrites the session file in core; it must pass
+          // the same gate as save/runTurn instead of bypassing it.
+          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
+          if (sessionId) {
+            sessionOwnership.assertCanWrite(sessionId, surface);
+            sessionOwnership.noteDisplayed(sessionId, surface);
           }
         } else if (messageType === "history/delete") {
           const sessionId = (msg.data as { id?: string })?.id;
@@ -435,11 +456,22 @@ export class VsCodeMessenger {
         } else if (messageType === "history/clear") {
           sessionOwnership.assertCanClear(surface);
         }
-        const result = await this.inProcessMessenger.externalRequest(
-          messageType,
-          msg.data,
-          msg.messageId,
-        );
+        let result;
+        try {
+          result = await this.inProcessMessenger.externalRequest(
+            messageType,
+            msg.data,
+            msg.messageId,
+          );
+        } catch (error) {
+          // A failed display load must not leave a ghost current
+          // session behind.
+          rollbackLoad?.();
+          throw error;
+        }
+        if (messageType === "history/load" && result == null) {
+          rollbackLoad?.();
+        }
         if (messageType === "history/delete") {
           const sessionId = (msg.data as { id?: string })?.id;
           if (sessionId) {

@@ -89,7 +89,10 @@ describe("SessionOwnership write gate", () => {
     expect(() => ownership.assertCanWrite("s1", "agentWindow")).not.toThrow();
     // A different session is fine for the sidebar.
     expect(() => ownership.assertCanWrite("s2", "sidebar")).not.toThrow();
-    expect(ownership.currentSessionOf("sidebar")).toBe("s2");
+    // Writing a session the sidebar is not displaying (e.g. renaming
+    // s2 from the history list) must not hijack its current session.
+    expect(ownership.currentSessionOf("sidebar")).toBeUndefined();
+    expect(ownership.ownerOf("s2")).toBeUndefined();
   });
 
   it("refuses loading a session the other surface displays, transfers otherwise", () => {
@@ -137,6 +140,115 @@ describe("SessionOwnership write gate", () => {
     expect(ownership.ownerOf("s1")).toBeUndefined();
     expect(ownership.currentSessionOf("sidebar")).toBeUndefined();
     expect(ownership.noteLoaded("s1", "agentWindow")).toEqual({ ok: true });
+  });
+});
+
+describe("SessionOwnership current/stale semantics", () => {
+  it("renaming another session does not hijack current or block the other surface", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    // Sidebar renames s2 from the history list: fetch (no claim) + save
+    // (write gate only). Neither may move sidebar's current off s1.
+    expect(() => ownership.assertCanWrite("s2", "sidebar")).not.toThrow();
+    expect(ownership.currentSessionOf("sidebar")).toBe("s1");
+    // The Agent window can still open s2, and s1 stays protected.
+    expect(ownership.noteLoaded("s2", "agentWindow").ok).toBe(true);
+    expect(() => ownership.assertCanWrite("s1", "agentWindow")).toThrow();
+  });
+
+  it("a failed display load rolls back instead of leaving a ghost current", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    const claim = ownership.beginLoad("missing", "sidebar");
+    expect(claim.ok).toBe(true);
+    if (claim.ok) {
+      claim.rollback();
+    }
+    // Previous current restored, no ghost ownership of "missing".
+    expect(ownership.currentSessionOf("sidebar")).toBe("s1");
+    expect(ownership.ownerOf("missing")).toBeUndefined();
+    // The ghost does not block the other surface or clear-all checks
+    // beyond the real current session.
+    expect(ownership.noteLoaded("missing", "agentWindow").ok).toBe(true);
+    ownership.releaseAll("agentWindow");
+    ownership.clearCurrent("sidebar");
+    expect(() => ownership.assertCanClear("agentWindow")).not.toThrow();
+  });
+
+  it("rollback does not undo a newer claim that superseded the failed load", () => {
+    const ownership = new SessionOwnership();
+    const claim = ownership.beginLoad("s1", "sidebar");
+    ownership.noteLoaded("s2", "sidebar");
+    if (claim.ok) {
+      claim.rollback();
+    }
+    expect(ownership.currentSessionOf("sidebar")).toBe("s2");
+  });
+
+  it("compact/runTurn gate: stale copy cannot write after transfer + panel close", () => {
+    const ownership = new SessionOwnership();
+    // Sidebar displays s1; Agent window opens and takes it over.
+    ownership.noteLoaded("s1", "sidebar");
+    ownership.acquire("s1", "agentWindow", { transfer: true });
+    ownership.clearCurrent("sidebar");
+    // While the panel is open the sidebar is refused outright.
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).toThrow(
+      /Agent window/,
+    );
+    // Panel closes: ownership released, but the sidebar's stale copy
+    // still may not overwrite what the panel wrote (save/compact/
+    // runTurn all pass this gate).
+    ownership.releaseAll("agentWindow");
+    expect(ownership.isStale("s1", "sidebar")).toBe(true);
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).toThrow(/stale/);
+    // Reopening the session reloads the latest version and unblocks.
+    expect(ownership.noteLoaded("s1", "sidebar").ok).toBe(true);
+    expect(ownership.isStale("s1", "sidebar")).toBe(false);
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).not.toThrow();
+  });
+
+  it("moving a surface to a fresh session marks its old session stale for it", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    // Agent window opened without a session id to transfer; the
+    // sidebar is moved to a fresh session, then the panel loads s1.
+    ownership.clearCurrent("sidebar");
+    expect(ownership.noteLoaded("s1", "agentWindow").ok).toBe(true);
+    ownership.releaseAll("agentWindow");
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).toThrow(/stale/);
+  });
+
+  it("no stale mark when the other surface was not displaying the session", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    ownership.noteLoaded("s2", "sidebar");
+    // Agent window takes s1, which the sidebar is not displaying;
+    // renaming s1 from the sidebar afterwards stays allowed.
+    expect(ownership.noteLoaded("s1", "agentWindow").ok).toBe(true);
+    ownership.releaseAll("agentWindow");
+    expect(ownership.isStale("s1", "sidebar")).toBe(false);
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).not.toThrow();
+  });
+
+  it("noteDisplayed establishes current for a fresh session's first turn", () => {
+    const ownership = new SessionOwnership();
+    ownership.assertCanWrite("fresh", "sidebar");
+    ownership.noteDisplayed("fresh", "sidebar");
+    expect(ownership.currentSessionOf("sidebar")).toBe("fresh");
+    expect(ownership.noteLoaded("fresh", "agentWindow")).toEqual({
+      ok: false,
+      owner: "sidebar",
+    });
+  });
+
+  it("forget clears stale marks so a recreated session is writable", () => {
+    const ownership = new SessionOwnership();
+    ownership.noteLoaded("s1", "sidebar");
+    ownership.acquire("s1", "agentWindow", { transfer: true });
+    ownership.releaseAll("agentWindow");
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).toThrow(/stale/);
+    ownership.forget("s1");
+    expect(() => ownership.assertCanWrite("s1", "sidebar")).not.toThrow();
   });
 });
 
