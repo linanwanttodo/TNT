@@ -409,6 +409,35 @@ program
     },
   );
 
+// Local scheduled tasks subcommand
+program
+  .command("schedule <action> [args...]")
+  .description(
+    "Local scheduled tasks (list|add|remove|enable|disable|run|history|daemon). " +
+      "Tasks only fire while a host runs: the editor extension or `tnt schedule daemon`.",
+  )
+  .option("--name <name>", "Task name (add)")
+  .option("--task-prompt <prompt>", "Prompt to run (add)")
+  .option("--workspace <dir>", "Workspace directory (add, default: cwd)")
+  .option("--model <slug>", "Model slug (add)")
+  .option(
+    "--mode <mode>",
+    "Permission mode: manual|auto|acceptEdits|plan|bypass (add, default: auto)",
+  )
+  .option("--cron <expr>", 'Cron expression, e.g. "0 9 * * mon-fri" (add)')
+  .option("--every <minutes>", "Run every N minutes instead of cron (add)")
+  .option("--tz <zone>", "IANA time zone for cron (add, default: local)")
+  .option(
+    "--missed <policy>",
+    "Missed-run policy: skip|run-once (add, default: skip)",
+  )
+  .option("--disabled", "Create the task disabled (add)")
+  .option("--json", "Output JSON (list/history)")
+  .action(async (action: string, args: string[], options) => {
+    const { scheduleCommand } = await import("./commands/schedule.js");
+    await scheduleCommand(action, args ?? [], options);
+  });
+
 // Serve subcommand
 program
   .command("serve [prompt]", { hidden: true })
