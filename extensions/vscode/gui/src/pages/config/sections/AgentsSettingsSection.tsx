@@ -19,6 +19,7 @@ import {
 } from "../../../util/localStorage";
 import { CONFIG_ROUTES } from "../../../util/navigation";
 import { SettingsRow } from "../components/SettingsRow";
+import { AcpKernelsSection } from "./AcpKernelsSection";
 
 interface AgentSelectProps {
   label: string;
@@ -360,6 +361,8 @@ export function AgentsSettingsSection() {
           />
         </SettingsRow>
       </div>
+
+      <AcpKernelsSection />
     </div>
   );
 }

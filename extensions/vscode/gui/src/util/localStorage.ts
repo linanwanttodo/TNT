@@ -25,6 +25,13 @@ type LocalStorageTypes = {
 export interface AgentModelPrefs {
   context?: string;
   effort?: string;
+  /**
+   * Stored preferences only: no engine code consumes agentModelConfigs yet,
+   * so Fast/MAX Mode (like Context/Effort) do not change native requests.
+   * The selector labels them as preference-only.
+   */
+  fast?: boolean;
+  maxMode?: boolean;
 }
 
 export interface AgentSettingsPrefs {

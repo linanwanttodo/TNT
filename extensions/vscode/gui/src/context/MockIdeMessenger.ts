@@ -11,6 +11,10 @@ import {
   GeneratorYieldType,
   WebviewSingleProtocolMessage,
 } from "core/protocol/util";
+import type {
+  AcpConfigOption,
+  AcpKernelInfo,
+} from "../components/modelSelection/acpTypes";
 import { IIdeMessenger } from "./IdeMessenger";
 
 type MockResponses = Partial<{
@@ -131,6 +135,103 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   },
 };
 
+// ACP shell mock: native TNT plus one external example kernel, so the
+// three-level selector and kernel management work in preview/tests.
+export const MOCK_ACP_KERNELS: AcpKernelInfo[] = [
+  {
+    id: "tnt",
+    name: "TNT",
+    kind: "native",
+    enabled: true,
+    installed: true,
+    builtin: true,
+  },
+  {
+    id: "claude-code",
+    name: "Claude Code",
+    kind: "external",
+    command: "claude-agent-acp",
+    enabled: true,
+    installed: true,
+    builtin: true,
+  },
+  {
+    id: "codex",
+    name: "Codex",
+    kind: "external",
+    command: "codex-acp",
+    enabled: true,
+    installed: false,
+    installHint: "Install the Codex ACP adapter to enable this kernel.",
+    builtin: true,
+  },
+];
+
+export function mockAcpConfigOptions(): AcpConfigOption[] {
+  return [
+    {
+      type: "select",
+      id: "model",
+      name: "Model",
+      category: "model",
+      currentValue: "sonnet",
+      options: [
+        {
+          group: "claude",
+          name: "Claude",
+          options: [
+            { value: "opus", name: "Opus", description: "Most capable" },
+            { value: "sonnet", name: "Sonnet" },
+          ],
+        },
+        { value: "haiku", name: "Haiku", description: "Fastest" },
+      ],
+    },
+    {
+      type: "select",
+      id: "mode",
+      name: "Mode",
+      category: "mode",
+      currentValue: "default",
+      options: [
+        { value: "default", name: "Default" },
+        { value: "plan", name: "Plan" },
+        { value: "acceptEdits", name: "Accept edits" },
+      ],
+    },
+    {
+      type: "select",
+      id: "context",
+      name: "Context",
+      category: "model_config",
+      currentValue: "200K",
+      options: [
+        { value: "200K", name: "200K" },
+        { value: "1M", name: "1M" },
+      ],
+    },
+    {
+      type: "select",
+      id: "effort",
+      name: "Effort",
+      category: "thought_level",
+      currentValue: "high",
+      options: [
+        { value: "low", name: "Low" },
+        { value: "high", name: "High" },
+        { value: "max", name: "Max" },
+      ],
+    },
+    {
+      type: "boolean",
+      id: "fast",
+      name: "Fast",
+      category: "speed",
+      currentValue: false,
+    },
+  ];
+}
+
 const DEFAULT_CHAT_RESPONSE: ChatMessage[] = [
   {
     role: "assistant",
@@ -142,6 +243,15 @@ export class MockIdeMessenger implements IIdeMessenger {
 
   private sessions = new Map<string, Session>();
   private messageSeq = 0;
+  private acpKernels: AcpKernelInfo[] = structuredClone(MOCK_ACP_KERNELS);
+  private acpConfigOptions: AcpConfigOption[] = mockAcpConfigOptions();
+  private acpModes = {
+    currentModeId: "default",
+    availableModes: [
+      { id: "default", name: "Default" },
+      { id: "plan", name: "Plan" },
+    ],
+  };
 
   constructor() {
     this.ide = new MessageIde(
@@ -235,6 +345,84 @@ export class MockIdeMessenger implements IIdeMessenger {
       "agent/runTurn": async ({ sessionId, history }) =>
         this.completeMockTurn(sessionId, history),
       "history/load": async ({ id }) => this.loadMockSession(id),
+      // ACP shell handlers.
+      "acp/listKernels": async () => ({
+        kernels: structuredClone(this.acpKernels),
+      }),
+      "acp/openSession": async ({ kernelId }: { kernelId: string }) => {
+        const kernel = this.acpKernels.find((k) => k.id === kernelId);
+        if (!kernel) {
+          throw new Error(`Unknown kernel: ${kernelId}`);
+        }
+        if (!kernel.installed) {
+          throw new Error(
+            kernel.installHint ?? `${kernel.name} is not installed`,
+          );
+        }
+        if (!kernel.enabled) {
+          throw new Error(`${kernel.name} is disabled`);
+        }
+        this.acpConfigOptions = mockAcpConfigOptions();
+        return {
+          kernelId,
+          configOptions: structuredClone(this.acpConfigOptions),
+          modes: structuredClone(this.acpModes),
+          agentName: kernel.name,
+        };
+      },
+      "acp/setConfigOption": async ({
+        configId,
+        value,
+      }: {
+        configId: string;
+        value: string | boolean;
+      }) => {
+        this.acpConfigOptions = this.acpConfigOptions.map((option) =>
+          option.id === configId
+            ? ({ ...option, currentValue: value } as AcpConfigOption)
+            : option,
+        );
+        return { configOptions: structuredClone(this.acpConfigOptions) };
+      },
+      "acp/setMode": async ({ modeId }: { modeId: string }) => {
+        this.acpModes = { ...this.acpModes, currentModeId: modeId };
+        return { modes: structuredClone(this.acpModes) };
+      },
+      "acp/closeSession": async () => undefined,
+      "acp/manageKernel": async (input: {
+        action: "add" | "remove" | "setEnabled";
+        kernel?: { id: string; name: string; command: string; args?: string[] };
+        kernelId?: string;
+        enabled?: boolean;
+      }) => {
+        if (input.action === "add" && input.kernel) {
+          const id =
+            input.kernel.id ??
+            input.kernel.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+          this.acpKernels = [
+            ...this.acpKernels.filter((k) => k.id !== id),
+            {
+              id,
+              name: input.kernel.name,
+              kind: "external",
+              command: input.kernel.command,
+              args: input.kernel.args,
+              enabled: true,
+              installed: true,
+              builtin: false,
+            },
+          ];
+        } else if (input.action === "remove") {
+          this.acpKernels = this.acpKernels.filter(
+            (k) => k.id !== input.kernelId || k.builtin,
+          );
+        } else if (input.action === "setEnabled") {
+          this.acpKernels = this.acpKernels.map((k) =>
+            k.id === input.kernelId ? { ...k, enabled: !!input.enabled } : k,
+          );
+        }
+        return { kernels: structuredClone(this.acpKernels) };
+      },
     };
   }
 
