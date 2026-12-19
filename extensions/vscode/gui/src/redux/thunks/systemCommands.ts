@@ -12,7 +12,7 @@ import {
   updateSessionTitle,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
-import { loadSession } from "./session";
+import { loadSession, saveCurrentSession } from "./session";
 
 /**
  * Fetch the host's system command descriptors once and cache them in
@@ -113,7 +113,21 @@ export const executeSystemCommand = createAsyncThunk<
         break;
       case "sessionOp":
         if (result.op === "clear") {
-          dispatch(newSession());
+          // Save the outgoing session before starting the new one, the
+          // same as the New Session button; a bare newSession() would
+          // drop unsaved history (e.g. local title/goal edits and any
+          // turn the engine has not persisted yet). An empty session
+          // has nothing to save, so just start fresh.
+          if (getState().session.history.length > 0) {
+            await dispatch(
+              saveCurrentSession({
+                openNewSession: true,
+                generateTitle: true,
+              }),
+            );
+          } else {
+            dispatch(newSession());
+          }
         } else if (result.op === "load" && result.sessionId) {
           await dispatch(
             loadSession({

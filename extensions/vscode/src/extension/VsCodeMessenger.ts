@@ -127,6 +127,7 @@ export class VsCodeMessenger {
       const deps: HostCommandDeps = {
         loadSession: (sessionId) => historyManager.load(sessionId),
         saveSession: (session) => historyManager.save(session),
+        sessionExists: (sessionId) => historyManager.exists(sessionId),
         getConfigSummary: async () => {
           const configHandler = await this.configHandlerPromise;
           const { config } = await configHandler.loadConfig();

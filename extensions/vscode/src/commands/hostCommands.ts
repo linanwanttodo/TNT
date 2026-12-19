@@ -12,10 +12,10 @@ import { createRelativeRuleFilePath } from "core/config/markdown/utils";
  * The descriptors come from the core command registry (the same table the
  * CLI declares from); this module is the VS Code host's executor for the
  * read-only subset that Phase 1 ships in the GUI. Everything else the
- * registry knows about is reported as not-yet-available here rather than
- * silently treated as model text, and names the registry does not know at
- * all return `none` so the GUI sends them as ordinary input (`/usr/bin`
- * must never be intercepted).
+ * registry knows about — unshipped here or CLI-only — is reported as a
+ * local error rather than silently treated as model text, and names the
+ * registry does not know at all return `none` so the GUI sends them as
+ * ordinary input (`/usr/bin` must never be intercepted).
  */
 export const PHASE1_COMMAND_NAMES = [
   "help",
@@ -74,6 +74,13 @@ export interface HostConfigSummary {
 export interface HostCommandDeps {
   loadSession: (sessionId: string) => Session;
   saveSession: (session: Session) => void;
+  /**
+   * Whether the session is actually persisted. `loadSession` fabricates
+   * an empty session for a missing id, so without this check /title or
+   * /goal on a brand-new, never-saved session would persist that empty
+   * shell as a real session.
+   */
+  sessionExists: (sessionId: string) => boolean;
   getConfigSummary: () => Promise<HostConfigSummary | undefined>;
   workspaceRoot?: string;
   /** VS Code's UI language, e.g. "en" or "zh-cn". */
@@ -102,6 +109,13 @@ export function listHostCommands(): CommandDescriptor[] {
       !descriptor.hidden,
   ).map((descriptor) => ({
     ...descriptor,
+    // /rename is the alias users type for /title; advertising it lets
+    // the GUI recognise hand-typed /rename instead of sending it to
+    // the model. The executor maps it back via COMMAND_ALIASES.
+    aliases:
+      descriptor.name === "title"
+        ? [...(descriptor.aliases ?? []), "rename"]
+        : descriptor.aliases,
     argsHint: descriptor.argsHint ?? ARGS_HINTS[descriptor.name],
   }));
 }
@@ -495,13 +509,18 @@ export async function executeHostCommand(
           (alias) => alias.toLowerCase() === name,
         ),
     );
-    if (known && isOfferedInVsCode(known)) {
+    if (known) {
+      // A known builtin is never ordinary model text, even when this
+      // surface cannot run it: say so locally instead of silently
+      // sending e.g. /theme or an unshipped /compact to the model.
       return {
         type: "error",
-        message: `/${known.name} is not available in the VS Code pane yet. Run /help for the commands that are.`,
+        message: isOfferedInVsCode(known)
+          ? `/${known.name} is not available in the VS Code pane yet. Run /help for the commands that are.`
+          : `/${known.name} is only available in the CLI, not in the VS Code pane. Run /help for the commands that are.`,
       };
     }
-    // Unknown or CLI-only name: not a command here, ordinary model text.
+    // Unknown name: not a command at all, ordinary model text.
     return { type: "none" };
   }
 
@@ -526,6 +545,17 @@ export async function executeHostCommand(
       type: "error",
       message: `/${name} needs an active session.`,
     };
+  }
+  if (!deps.sessionExists(input.sessionId)) {
+    // Never materialise an empty session just to hold a title/goal.
+    // Mutations are a local error; read-only commands explain locally.
+    // Either way nothing is saved and nothing reaches the model.
+    const mutating =
+      (name === "title" || name === "goal") && args.join(" ").trim() !== "";
+    const text = `This session has not been saved yet, so /${name} has nothing to ${mutating ? "change" : "show"}. Send a message first, then run /${name} again.`;
+    return mutating
+      ? { type: "error", message: text }
+      : message(text);
   }
   const session = deps.loadSession(input.sessionId);
 
