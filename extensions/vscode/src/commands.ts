@@ -51,17 +51,23 @@ import { openEditorAndRevealRange } from "./util/vscode";
 import { VsCodeIde } from "./VsCodeIde";
 import {
   decideOpenAgentWindow,
-  SessionOwnership,
+  SerialQueue,
+  sessionOwnership,
+  setActiveSurface,
 } from "./agentWindow/agentWindowState";
 
 let fullScreenPanel: vscode.WebviewPanel | undefined;
 
 /**
- * Single-writer registry shared by the IDE sidebar and the Agent window.
- * Both surfaces share one Core/session store in this extension host; the
- * surface that opens a session owns it until it closes or transfers it.
+ * Single-writer registry shared by the IDE sidebar and the Agent window
+ * (singleton lives in agentWindowState so VsCodeMessenger can enforce it
+ * on session writes). Re-exported for existing importers.
  */
-export const sessionOwnership = new SessionOwnership();
+export { sessionOwnership };
+
+/** Serializes Agent-window open/toggle so concurrent commands cannot
+ * both pass the panel-open check and create two panels. */
+const agentWindowQueue = new SerialQueue();
 
 function getFullScreenTab() {
   const tabs = vscode.window.tabGroups.all.flatMap((tabGroup) => tabGroup.tabs);
@@ -762,18 +768,14 @@ const getCommandsMap: (
       );
     },
     "tnt.openAgentWindow": async () => {
-      await openAgentWindow(sidebar, extensionContext);
+      await requestAgentWindow(sidebar, extensionContext, "open");
     },
     "tnt.toggleAgentWindow": async () => {
-      if (fullScreenPanel) {
-        fullScreenPanel.dispose();
-        return;
-      }
-      await openAgentWindow(sidebar, extensionContext);
+      await requestAgentWindow(sidebar, extensionContext, "toggle");
     },
     // Backwards-compatible alias for the pre-Agent-window command id.
     "tnt.openInNewWindow": async () => {
-      await openAgentWindow(sidebar, extensionContext);
+      await requestAgentWindow(sidebar, extensionContext, "open");
     },
     "tnt.forceNextEdit": async () => {
       // This is basically the same logic as forceAutocomplete.
@@ -787,7 +789,6 @@ const getCommandsMap: (
     },
   };
 };
-
 
 /**
  * Open (or reveal) the Agent window.
@@ -805,7 +806,25 @@ const getCommandsMap: (
  * open the shared webview protocol points at it; closing it restores the
  * sidebar protocol and releases ownership.
  */
-async function openAgentWindow(
+function requestAgentWindow(
+  sidebar: TntAgentWebviewViewProvider,
+  extensionContext: vscode.ExtensionContext,
+  mode: "open" | "toggle",
+): Promise<void> {
+  // Queue every open/toggle: a second command issued while the first is
+  // still awaiting the current session id (up to 3s) must observe the
+  // panel the first creates and reveal it, not create a second panel
+  // that hijacks the shared webview protocol.
+  return agentWindowQueue.run(async () => {
+    if (mode === "toggle" && fullScreenPanel) {
+      fullScreenPanel.dispose();
+      return;
+    }
+    await openAgentWindowOnce(sidebar, extensionContext);
+  });
+}
+
+async function openAgentWindowOnce(
   sidebar: TntAgentWebviewViewProvider,
   extensionContext: vscode.ExtensionContext,
 ): Promise<void> {
@@ -840,6 +859,7 @@ async function openAgentWindow(
   }
   // Move the sidebar to a fresh session so it cannot overwrite the
   // session now owned by the Agent window.
+  sessionOwnership.clearCurrent("sidebar");
   await vscode.commands.executeCommand("tnt.newSession");
 
   const panel = vscode.window.createWebviewPanel(
@@ -852,6 +872,7 @@ async function openAgentWindow(
     },
   );
   fullScreenPanel = panel;
+  setActiveSurface("agentWindow");
   panel.iconPath = vscode.Uri.joinPath(
     extensionContext.extensionUri,
     "media",
@@ -879,9 +900,14 @@ async function openAgentWindow(
 
   panel.onDidDispose(
     () => {
-      if (fullScreenPanel === panel) {
-        fullScreenPanel = undefined;
+      if (fullScreenPanel !== panel) {
+        // A stale panel (superseded before the open queue existed, or
+        // disposed twice) must not release ownership or steal the
+        // protocol back from the panel that is actually current.
+        return;
       }
+      fullScreenPanel = undefined;
+      setActiveSurface("sidebar");
       sessionOwnership.releaseAll("agentWindow");
       sidebar.resetWebviewProtocolWebview();
       void vscode.commands.executeCommand("tnt.focusContinueInput");
