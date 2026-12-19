@@ -135,6 +135,40 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   },
   "settings/reportLocalStorage": async () => ({ applied: [], ignored: [] }),
   "settings/setSecret": async () => ({ stored: true as const }),
+  "settings/saveModelSecret": async ({ modelName }) => {
+    const mirror = getSettingsMirror();
+    const models = (
+      Array.isArray(mirror.settings.models) ? mirror.settings.models : []
+    ).map((entry: any) =>
+      entry?.name === modelName
+        ? {
+            ...entry,
+            apiKey: { $secret: `model:${encodeURIComponent(modelName)}` },
+          }
+        : entry,
+    );
+    return {
+      settings: { ...mirror.settings, models },
+      sources: mirror.sources,
+      layers: mirror.layers,
+      secretName: `model:${encodeURIComponent(modelName)}`,
+    };
+  },
+  "settings/addModel": async ({ model, apiKey }) => {
+    const mirror = getSettingsMirror();
+    const secretName = `model:${encodeURIComponent(model.name)}`;
+    const models = [
+      ...(Array.isArray(mirror.settings.models) ? mirror.settings.models : []),
+      { ...model, ...(apiKey ? { apiKey: { $secret: secretName } } : {}) },
+    ];
+    return {
+      settings: { ...mirror.settings, models },
+      sources: mirror.sources,
+      layers: mirror.layers,
+      modelName: model.name,
+      ...(apiKey ? { secretName } : {}),
+    };
+  },
   "settings/openEditor": async () => undefined,
   "permissions/setMode": async () => undefined,
   "agent/runTurn": async ({ history }) => ({

@@ -69,7 +69,9 @@ export const COMMON_SETTING_FIELDS: CommonSettingField[] = [
     label: "Submit with Ctrl+Enter",
     labelZh: "Ctrl+Enter 发送",
     type: "boolean",
-    defaultValue: false,
+    // Unified default (audit #20): GUI editor, settings page and /config
+    // all default to Ctrl/Cmd+Enter to send.
+    defaultValue: true,
   },
   {
     key: "ui.usageSummary",
@@ -133,6 +135,48 @@ export function formatSettingValue(value: unknown): string {
   if (value === undefined) return "(unset)";
   if (typeof value === "string") return value;
   return JSON.stringify(value);
+}
+
+const SECRET_KEY_PATTERN =
+  /^(apiKey|api_key|secret|token|password|passwd|authorization)$/i;
+
+/**
+ * Redact a settings value for display (audit #20): `/config get models`
+ * or `/config get env` must never print plaintext keys into the session
+ * transcript. $env/$secret references pass through (they name a secret,
+ * they are not one); `env` values are masked wholesale.
+ */
+export function redactSettingValueForDisplay(
+  key: string,
+  value: unknown,
+): unknown {
+  const visit = (node: unknown, nodeKey: string): unknown => {
+    if (typeof node === "string") {
+      return SECRET_KEY_PATTERN.test(nodeKey) && node.length > 0
+        ? "********"
+        : node;
+    }
+    if (Array.isArray(node)) return node.map((entry) => visit(entry, nodeKey));
+    if (node && typeof node === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [childKey, childValue] of Object.entries(
+        node as Record<string, unknown>,
+      )) {
+        if (nodeKey === "env" && typeof childValue === "string") {
+          out[childKey] = childValue.length > 0 ? "********" : childValue;
+        } else {
+          out[childKey] = visit(childValue, childKey);
+        }
+      }
+      return out;
+    }
+    return node;
+  };
+  const lastSegment = key.split(".").pop() ?? key;
+  if (lastSegment === "env" && value && typeof value === "object") {
+    return visit(value, "env");
+  }
+  return visit(value, lastSegment);
 }
 
 /** Next value when cycling a field in the panel; undefined = not cyclable. */
@@ -202,7 +246,11 @@ export function executeConfigCommand(
     const field = COMMON_SETTING_FIELDS.find((entry) => entry.key === key);
     const value = settingsValueAt(settings, key) ?? field?.defaultValue;
     const source = sources?.[key]?.scope ?? "default";
-    return { output: `${key} = ${formatSettingValue(value)}  [${source}]` };
+    return {
+      output: `${key} = ${formatSettingValue(
+        redactSettingValueForDisplay(key, value),
+      )}  [${source}]`,
+    };
   }
   if (sub === "set") {
     const field = COMMON_SETTING_FIELDS.find((entry) => entry.key === key);

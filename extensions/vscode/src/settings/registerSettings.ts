@@ -124,6 +124,12 @@ export function registerSettingsHost(
           sources as Record<string, unknown> | undefined,
         ),
       ),
+    prepareModelSecret: (modelName) => service.prepareModelSecret(modelName),
+    commitModelSecret: (modelName, secretName) =>
+      service.commitModelSecret(modelName, secretName),
+    prepareAddModel: (model) => service.prepareAddModel(model),
+    commitAddModel: (model, secretName) =>
+      service.commitAddModel(model, secretName),
   };
 
   const handlers = createSettingsHandlers({
@@ -134,6 +140,7 @@ export function registerSettingsHost(
     broadcast,
     log,
     setSecret: (name, value) => secretAdapter.store(name, value),
+    deleteSecret: (name) => secretAdapter.delete(name),
   });
 
   opts.onWebview("settings/get", () => handlers.getSettings());
@@ -142,12 +149,15 @@ export function registerSettingsHost(
     handlers.reportLocalStorage(msg.data),
   );
   opts.onWebview("settings/setSecret", (msg) => handlers.setSecret(msg.data));
+  opts.onWebview("settings/saveModelSecret", (msg) =>
+    handlers.saveModelSecret(msg.data),
+  );
+  opts.onWebview("settings/addModel", (msg) => handlers.addModel(msg.data));
 
   const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
     // Watch broadcasts carry the full merged settings: broadcast()
     // redacts secrets exactly like settings/get (audit #15/#20).
     broadcast(settings, changedKeys, sources);
-
   });
 
   const disposable = new vscode.Disposable(() => unsubscribe());

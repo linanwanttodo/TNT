@@ -80,12 +80,26 @@ test("secret entry stores host-side and clears the input", async () => {
   ) as HTMLInputElement;
   fireEvent.change(input, { target: { value: "sk-secret-value" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  // Single dedicated host operation; secret name is model-level, and
+  // the generic settings/update channel is never used for models.
   await waitFor(() =>
-    expect(request).toHaveBeenCalledWith("settings/setSecret", {
-      name: "deepseek",
+    expect(request).toHaveBeenCalledWith("settings/saveModelSecret", {
+      modelName: "deepseek-flash",
       value: "sk-secret-value",
     }),
   );
+  expect(request).not.toHaveBeenCalledWith(
+    "settings/update",
+    expect.anything(),
+  );
   await waitFor(() => expect(input.value).toBe(""));
   expect(document.body.textContent).not.toContain("sk-secret-value");
+});
+
+test("env values are masked and not editable in the settings page", async () => {
+  setLanguage("en");
+  setSettingsMirror({ language: "en", env: { TOKEN: "********" } }, [], {}, []);
+  await renderWithProviders(<UnifiedSettingsSection section="advanced" />);
+  expect(screen.getByText(/TOKEN=\*\*\*\*\*\*\*\*/)).toBeTruthy();
+  expect(screen.queryByLabelText("Environment")).toBeNull();
 });
