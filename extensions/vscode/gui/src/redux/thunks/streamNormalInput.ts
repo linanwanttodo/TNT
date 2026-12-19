@@ -7,7 +7,7 @@ import {
   setInlineErrorMessage,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
-import { loadSession } from "./session";
+import { loadSession, refreshSessionMetadata } from "./session";
 
 /**
  * Runs one turn on the shared engine. The engine owns the completion, its tool
@@ -54,20 +54,32 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         toolGroups: state.ui.toolGroupSettings,
       });
     } catch (error) {
-      dispatch(setEngineTurnActive(false));
+      if (getState().session.id === sessionId) {
+        dispatch(setEngineTurnActive(false));
+      }
       throw error;
     }
 
     if (result.status === "error") {
-      dispatch(setEngineTurnActive(false));
+      if (getState().session.id === sessionId) {
+        dispatch(setEngineTurnActive(false));
+      }
       throw new Error(result.error);
     }
 
-    dispatch(setEngineTurnActive(false));
-    try {
-      await dispatch(loadSession({ sessionId, saveCurrentSession: false }));
-    } finally {
-      dispatch(setInactive());
+    // The user may have switched sessions while this turn ran (parallel
+    // turns are real in the host). Only pull the finished session back
+    // into view if it is still the visible one; otherwise just refresh
+    // the rail metadata and leave the visible session alone.
+    if (getState().session.id === sessionId) {
+      dispatch(setEngineTurnActive(false));
+      try {
+        await dispatch(loadSession({ sessionId, saveCurrentSession: false }));
+      } finally {
+        dispatch(setInactive());
+      }
+    } else {
+      void dispatch(refreshSessionMetadata({}));
     }
   },
 );

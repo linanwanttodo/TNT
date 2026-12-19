@@ -27,7 +27,15 @@ import {
 import { ChatDescriber } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
+import {
+  getGitChanges,
+  gitCheckoutBranch,
+  gitRevert,
+  gitStage,
+  gitUnstage,
+} from "./git/changes";
 import historyManager from "./util/history";
+import { listWorkspaceFiles } from "./workspace/listFiles";
 import { editConfigFile, migrateV1DevDataFiles } from "./util/paths";
 
 import {
@@ -334,6 +342,65 @@ export class Core {
 
     on("history/clear", (msg) => {
       historyManager.clearAll();
+    });
+
+    on("history/setFlags", (msg) => {
+      const { id, ...flags } = msg.data;
+      return historyManager.setFlags(id, flags);
+    });
+
+    on("history/fork", (msg) => {
+      return historyManager.fork(msg.data.id);
+    });
+
+    // Agent window Changes / Files panels: real git + fs state.
+    const resolveWorkspaceDir = async (given?: string) => {
+      if (given) {
+        return given.replace(/^file:\/\//, "");
+      }
+      const dirs = await this.ide.getWorkspaceDirs();
+      return (dirs[0] ?? "").replace(/^file:\/\//, "");
+    };
+
+    on("git/changes", async (msg) => {
+      return getGitChanges(
+        await resolveWorkspaceDir(msg.data?.workspaceDirectory),
+      );
+    });
+
+    on("git/stage", async (msg) => {
+      await gitStage(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.path,
+      );
+    });
+
+    on("git/unstage", async (msg) => {
+      await gitUnstage(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.path,
+      );
+    });
+
+    on("git/revert", async (msg) => {
+      await gitRevert(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.path,
+      );
+    });
+
+    on("git/checkoutBranch", async (msg) => {
+      await gitCheckoutBranch(
+        await resolveWorkspaceDir(msg.data.workspaceDirectory),
+        msg.data.branch,
+      );
+    });
+
+    on("workspace/listFiles", async (msg) => {
+      return listWorkspaceFiles(
+        await resolveWorkspaceDir(msg.data?.workspaceDirectory),
+        msg.data?.dir ?? "",
+      );
     });
 
     on("devdata/log", async (msg) => {

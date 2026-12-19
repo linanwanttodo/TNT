@@ -764,6 +764,14 @@ const getCommandsMap: (
     "tnt.openAgentWindow": async () => {
       await openAgentWindow(sidebar, extensionContext);
     },
+    "tnt.openEditorWindow": async () => {
+      // Back to the IDE: close the Agent window panel (its onDidDispose
+      // restores the sidebar protocol) and focus the sidebar chat.
+      if (fullScreenPanel) {
+        fullScreenPanel.dispose();
+      }
+      await vscode.commands.executeCommand("tnt.tntAgentView.focus");
+    },
     "tnt.toggleAgentWindow": async () => {
       if (fullScreenPanel) {
         fullScreenPanel.dispose();

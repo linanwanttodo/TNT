@@ -383,6 +383,13 @@
         "group": "TNT"
       },
       {
+        "command": "tnt.openEditorWindow",
+        "category": "TNT",
+        "title": "Open Editor Window",
+        "icon": "$(window)",
+        "group": "TNT"
+      },
+      {
         "command": "tnt.toggleAgentWindow",
         "category": "TNT",
         "title": "Toggle Agent Window",

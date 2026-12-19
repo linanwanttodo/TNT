@@ -210,6 +210,44 @@ export class VsCodeMessenger {
       vscode.commands.executeCommand("tnt.openInNewWindow");
     });
 
+    this.onWebview("vscode/openEditorWindow", async () => {
+      await vscode.commands.executeCommand("tnt.openEditorWindow");
+    });
+
+    this.onWebview("vscode/openTerminal", () => {
+      const terminal =
+        vscode.window.activeTerminal ??
+        vscode.window.createTerminal({ name: "TNT" });
+      terminal.show();
+    });
+
+    this.onWebview("vscode/openGitDiff", async (msg) => {
+      const { root, path: relPath, staged, untracked } = msg.data;
+      const fileUri = vscode.Uri.file(`${root}/${relPath}`);
+      if (untracked) {
+        await vscode.window.showTextDocument(fileUri, { preview: true });
+        return;
+      }
+      // The built-in git extension serves the `git:` scheme; ref "" is the
+      // index, "HEAD" is the last commit. Staged view: HEAD vs index;
+      // unstaged view: index vs working tree.
+      const gitUri = (ref: string) =>
+        vscode.Uri.from({
+          scheme: "git",
+          path: fileUri.path,
+          query: JSON.stringify({ path: fileUri.fsPath, ref }),
+        });
+      const left = staged ? gitUri("HEAD") : gitUri("");
+      const right = staged ? gitUri("") : fileUri;
+      await vscode.commands.executeCommand(
+        "vscode.diff",
+        left,
+        right,
+        `${relPath} (${staged ? "staged" : "working tree"})`,
+        { preview: true },
+      );
+    });
+
     this.onWebview("acceptDiff", async ({ data: { filepath, streamId } }) => {
       await vscode.commands.executeCommand(
         "tnt.acceptDiff",
