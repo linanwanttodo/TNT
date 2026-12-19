@@ -4,10 +4,7 @@ import path from "path";
 import YAML from "yaml";
 
 import type { SettingsPermissions } from "../settings/schema";
-import {
-  readSettingsFileSafe,
-  SettingsService,
-} from "../settings/service";
+import { readSettingsFileSafe, SettingsService } from "../settings/service";
 import { writeFileAtomically } from "../util/atomicWrite";
 
 import { withPermissionWriteLock } from "./permissionWriteLock";
@@ -118,13 +115,41 @@ export class SettingsRuleRepository implements RuleRepository {
     parseToolPattern(rule, "allow");
     const file = path.join(this.options.globalDir, "settings.json");
     await withPermissionWriteLock(`${file}.lock`, async () => {
-      const settings = (readSettingsFileSafe(file) ?? {}) as Record<
-        string,
-        any
-      >;
-      const allow: string[] = Array.isArray(settings.permissions?.allow)
-        ? settings.permissions.allow
-        : [];
+      const parsed = readSettingsFileSafe(file);
+      if (parsed === null && fs.existsSync(file)) {
+        // Malformed settings.json (audit #16): an "always" append must
+        // never reset the file to just the new rule, discarding every
+        // other setting. Refuse and preserve the original bytes.
+        throw new Error(
+          `Refusing to overwrite malformed settings file: ${file}. Fix it manually; the rule was not saved.`,
+        );
+      }
+      const settings = (parsed ?? {}) as Record<string, any>;
+      if (
+        settings.permissions !== undefined &&
+        (typeof settings.permissions !== "object" ||
+          settings.permissions === null ||
+          Array.isArray(settings.permissions))
+      ) {
+        throw new Error(
+          `Refusing to overwrite malformed permissions section in ${file}; the rule was not saved.`,
+        );
+      }
+      const rawAllow = settings.permissions?.allow;
+      // Preserve existing entries as written (including a bare-string
+      // allow, which the schema coerces on read); only an unreadable
+      // shape refuses instead of being silently reset to [].
+      const allow: unknown[] = Array.isArray(rawAllow)
+        ? [...rawAllow]
+        : typeof rawAllow === "string"
+          ? [rawAllow]
+          : rawAllow === undefined
+            ? []
+            : (() => {
+                throw new Error(
+                  `Refusing to overwrite malformed permissions.allow in ${file}; the rule was not saved.`,
+                );
+              })();
       if (allow.includes(rule)) return;
       const next = {
         ...settings,

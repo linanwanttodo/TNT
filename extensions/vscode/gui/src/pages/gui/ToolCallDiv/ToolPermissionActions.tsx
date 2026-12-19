@@ -5,13 +5,14 @@ import {
   ClockIcon,
   StopCircleIcon,
 } from "@heroicons/react/24/outline";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import {
   approveToolCall,
   denyToolCall,
 } from "../../../redux/thunks/resolveToolPermission";
 import { findToolCallById } from "../../../redux/util";
+import { permissionActionIndexForKey } from "./permissionKeyGuard";
 
 interface ToolPermissionActionsProps {
   toolCallId: string;
@@ -22,7 +23,9 @@ interface ToolPermissionActionsProps {
  * allow for this session, always (writes a rule to settings), deny and
  * let the model continue, or deny and stop the turn. Preview fragments
  * (diff / hook reason) and the escalation reason render above the
- * buttons; number keys 1-5 answer while the prompt is mounted.
+ * buttons; number keys 1-5 answer while the prompt is mounted and the
+ * user is not typing in an editable element (audit #16: the card must
+ * not steal focus or turn composer digits into approvals).
  */
 export function ToolPermissionActions({
   toolCallId,
@@ -31,7 +34,6 @@ export function ToolPermissionActions({
   const toolCallState = useAppSelector((store) =>
     findToolCallById(store.session.history, toolCallId),
   );
-  const firstButtonRef = useRef<HTMLButtonElement>(null);
 
   const actions = [
     () => void dispatch(approveToolCall({ toolCallId, decision: "once" })),
@@ -45,10 +47,12 @@ export function ToolPermissionActions({
   ];
 
   useEffect(() => {
-    firstButtonRef.current?.focus();
+    // No autofocus: mounting a prompt must not yank the caret out of
+    // the composer. Number keys are guarded so digits typed into any
+    // input/contenteditable are text, never an approval.
     const handleKeyDown = (e: KeyboardEvent) => {
-      const index = ["1", "2", "3", "4", "5"].indexOf(e.key);
-      if (index >= 0 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const index = permissionActionIndexForKey(e, document.activeElement);
+      if (index >= 0) {
         e.preventDefault();
         actions[index]();
       }
@@ -73,7 +77,6 @@ export function ToolPermissionActions({
       )}
       <div className="agent-permission-bar">
         <button
-          ref={firstButtonRef}
           type="button"
           className="agent-permission-action"
           data-kind="allow"

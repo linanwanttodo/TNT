@@ -1,4 +1,8 @@
-import { commandSegments, isCommandRiskyAlone } from "./bashCommandRule";
+import {
+  commandSegments,
+  hasRedirection,
+  isCommandRiskyAlone,
+} from "./bashCommandRule";
 import { getDefaultToolPolicies } from "./defaultPolicies";
 import type { PermissionPolicy, ToolPermissionPolicy } from "./types";
 
@@ -122,10 +126,83 @@ export function ruleListsToPolicies(
 }
 
 /**
+ * Programs whose first word alone says nothing about what runs: an
+ * "always" for `git -C repo status` must not become `Bash(git*)`, which
+ * would also approve `git push --force` (audit #16). When the shape
+ * would be a single such word, the exact line is written instead.
+ */
+const MULTI_COMMAND_PROGRAMS = new Set([
+  "git",
+  "npm",
+  "npx",
+  "yarn",
+  "pnpm",
+  "bun",
+  "docker",
+  "podman",
+  "kubectl",
+  "helm",
+  "cargo",
+  "go",
+  "make",
+  "systemctl",
+  "service",
+  "brew",
+  "apt",
+  "apt-get",
+  "dnf",
+  "yum",
+  "pip",
+  "pip3",
+  "uv",
+  "terraform",
+  "aws",
+  "gcloud",
+  "az",
+  "gh",
+  "env",
+  "xargs",
+  "bash",
+  "sh",
+  "zsh",
+  "python",
+  "python3",
+  "node",
+  "ruby",
+  "perl",
+]);
+
+/** Tools an unscoped "always" may cover: reads and inert UI actions. */
+const BARE_ALWAYS_TOOLS = new Set([
+  "AskQuestion",
+  "CheckBackgroundJob",
+  "Checklist",
+  "CodebaseSearch",
+  "Completion",
+  "Diagnostics",
+  "EnterPlanMode",
+  "Exit",
+  "Glob",
+  "ListSubagents",
+  "Skills",
+  "Status",
+  "TaskGet",
+  "TaskList",
+  "TaskOutput",
+  "Todo",
+  "ToolSearch",
+  "WebSearch",
+]);
+
+/**
  * The permanent rule an "always" answer writes for a tool call. For Bash
- * it is a command shape (`Bash(git status*)`); a chain or a command that
- * can do more than its name says is written as the exact line the user
- * read, so the grant cannot widen to commands never shown.
+ * it is a command shape (`Bash(git status*)`); a chain, a redirection, a
+ * risky command, or a shape that would collapse to a bare multi-command
+ * program (`Bash(git*)`) is written as the exact line the user read, so
+ * the grant cannot widen to commands never shown. For other tools the
+ * rule is scoped to the argument the user approved (`Write(src/a.ts)`,
+ * `Fetch(https://...)`) instead of the bare tool name, which would
+ * approve every future call; only inert read/UI tools stay bare.
  */
 export function generatePolicyRule(toolName: string, toolArgs: any): string {
   if (toolName === "Bash" && toolArgs?.command) {
@@ -134,10 +211,12 @@ export function generatePolicyRule(toolName: string, toolArgs: any): string {
     if (segments.length === 0) {
       return toolName;
     }
-    if (segments.length > 1) {
-      return `Bash(${command})`;
-    }
-    if (isCommandRiskyAlone(segments[0])) {
+    if (
+      segments.length > 1 ||
+      isCommandRiskyAlone(segments[0]) ||
+      hasRedirection(segments[0]) ||
+      /^[A-Za-z_][A-Za-z0-9_]*=/.test(segments[0])
+    ) {
       return `Bash(${command})`;
     }
     const shapeWords: string[] = [];
@@ -145,9 +224,35 @@ export function generatePolicyRule(toolName: string, toolArgs: any): string {
       if (word.startsWith("-") || shapeWords.length === 2) break;
       shapeWords.push(word);
     }
+    if (shapeWords.length === 0) {
+      return `Bash(${command})`;
+    }
+    const program = shapeWords[0].split("/").pop() ?? shapeWords[0];
+    if (shapeWords.length === 1 && MULTI_COMMAND_PROGRAMS.has(program)) {
+      return `Bash(${command})`;
+    }
     return `Bash(${shapeWords.join(" ")}*)`;
   }
 
+  if (BARE_ALWAYS_TOOLS.has(toolName)) {
+    return toolName;
+  }
+  const argKey = TOOL_RULE_ARGUMENT_KEYS[toolName];
+  const scopedValue =
+    (argKey ? toolArgs?.[argKey] : undefined) ??
+    toolArgs?.filepath ??
+    toolArgs?.file_path ??
+    toolArgs?.path ??
+    toolArgs?.dirpath ??
+    toolArgs?.url ??
+    toolArgs?.pattern ??
+    toolArgs?.query;
+  if (typeof scopedValue === "string" && scopedValue.trim() !== "") {
+    return `${toolName}(${scopedValue.trim()})`;
+  }
+  // No scopeable argument: the bare name is the only rule form left.
+  // The prompt showed this exact call; a future call with different
+  // arguments still matches, which is why scoped tools above matter.
   return toolName;
 }
 

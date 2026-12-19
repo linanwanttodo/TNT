@@ -174,15 +174,18 @@ export class PermissionEngine {
   /** Re-resolve the policy table from current inputs + rule repository. */
   resolve(): ToolPermissionPolicy[] {
     if (this.options.agentPoliciesExclusive && this.agentPolicies.length > 0) {
-      this.policies = [...this.agentPolicies];
+      // Even an exclusive agent table does not override the user's deny
+      // rules (audit #16).
+      this.policies = [...this.denyPolicies(), ...this.agentPolicies];
     } else if (isAbsolutePolicyMode(this.mode)) {
-      // Absolute modes answer from their own table alone; flag excludes
-      // still apply (a caller ban is not a widening), overlays do not.
-      const bans = resolvePermissionPrecedence({
-        commandLineFlags: { exclude: this.flagOverrides.exclude },
-        useDefaults: false,
-      });
-      this.policies = [...bans, ...modePolicies(this.mode)];
+      // Absolute modes answer from their own table for allow/ask, but
+      // deny rules survive every mode (audit #16): a settings deny, a
+      // flag exclude, or a GUI-disabled tool must not silently stop
+      // applying in acceptEdits/plan/dontAsk — or bypassPermissions,
+      // where the deny is the user's explicit standing instruction and
+      // bypass only waives prompting. Settings allow/ask rules and
+      // overlay widenings are still dropped in absolute modes.
+      this.policies = [...this.denyPolicies(), ...modePolicies(this.mode)];
     } else {
       this.policies = resolvePermissionPrecedence({
         commandLineFlags: this.flagOverrides,
@@ -198,6 +201,24 @@ export class PermissionEngine {
       }
     }
     return this.policies;
+  }
+
+  /**
+   * Every deny/exclude that must survive mode tables and overlays:
+   * flag excludes, settings deny rules, and GUI overlay disables.
+   */
+  private denyPolicies(): ToolPermissionPolicy[] {
+    const bans = resolvePermissionPrecedence({
+      commandLineFlags: { exclude: this.flagOverrides.exclude },
+      useDefaults: false,
+    });
+    const settingsDeny = (
+      this.options.ruleRepository?.loadPolicies() ?? []
+    ).filter((policy) => policy.permission === "exclude");
+    const overlayDeny = this.overlayPolicies.filter(
+      (policy) => policy.permission === "exclude",
+    );
+    return [...bans, ...settingsDeny, ...overlayDeny];
   }
 
   /**
@@ -223,10 +244,7 @@ export class PermissionEngine {
     this.resolve();
   }
 
-  setAgentPolicies(
-    policies: ToolPermissionPolicy[],
-    exclusive = false,
-  ): void {
+  setAgentPolicies(policies: ToolPermissionPolicy[], exclusive = false): void {
     this.agentPolicies = policies;
     this.options.agentPoliciesExclusive = exclusive;
     this.resolve();
@@ -318,11 +336,9 @@ export class PermissionEngine {
 
     const result = this.options.prompter
       ? await this.options.prompter(toolCall, options)
-      : await this.manager.requestPermission(
-          toolCall,
-          options.timeoutMs,
-          { signal: options.signal },
-        );
+      : await this.manager.requestPermission(toolCall, options.timeoutMs, {
+          signal: options.signal,
+        });
 
     if (result.approved) {
       const decision =
@@ -334,10 +350,7 @@ export class PermissionEngine {
         try {
           await this.persistAllowRule(toolCall.name, toolCall.arguments);
         } catch (error) {
-          this.options.logger?.warn(
-            "Failed to persist permission rule",
-            error,
-          );
+          this.options.logger?.warn("Failed to persist permission rule", error);
         }
       }
       return { ...result, decision, check };
@@ -371,7 +384,7 @@ export class PermissionEngine {
         toolName: toolCall.name,
         toolArgs: toolCall.arguments,
         history: options.history ?? [],
-        actionIndex: options.actionIndex ?? (options.history?.length ?? 0),
+        actionIndex: options.actionIndex ?? options.history?.length ?? 0,
         signal,
       });
     } catch {
@@ -381,20 +394,57 @@ export class PermissionEngine {
 }
 
 /**
- * Splice host overlay policies over the resolved table: an overlay entry
- * replaces the base entry for the same tool (keeping its narrowing
- * flags unless the overlay restates them), new tools append before the
- * catch-all. Only called in non-absolute modes.
+ * Splice host overlay policies over the resolved table (audit #16):
+ *
+ * - An overlay *disable* (exclude) is inserted before the first
+ *   non-exclude entry for that tool, so it beats settings allows and
+ *   the default read-only-allow Bash entry. Disabling a tool in the GUI
+ *   must actually disable it, including for `ls`.
+ * - An overlay allow/ask replaces the bare base entry for the tool
+ *   (keeping its narrowing flags unless restated) but never replaces
+ *   or jumps ahead of an exclude entry: a settings bare deny for the
+ *   tool stays in front and wins, and shape denies (`Bash(rm*)`)
+ *   earlier in the table keep firing.
+ * - New tools append before the catch-all.
  */
 export function applyOverlayPolicies(
   base: ToolPermissionPolicy[],
   overlay: ToolPermissionPolicy[],
 ): ToolPermissionPolicy[] {
   const result = [...base];
+  const matchesTool = (policy: ToolPermissionPolicy, tool: string) =>
+    policy.tool === tool || policy.tool.startsWith(`${tool}(`);
   for (const entry of overlay) {
-    const index = result.findIndex((policy) => policy.tool === entry.tool);
+    if (entry.permission === "exclude") {
+      const { readOnlyAllow, readOnlyOnly, ...rest } = entry;
+      void readOnlyAllow;
+      void readOnlyOnly;
+      const index = result.findIndex(
+        (policy) =>
+          matchesTool(policy, entry.tool) && policy.permission !== "exclude",
+      );
+      if (index >= 0) result.splice(index, 0, rest);
+      else result.push(rest);
+      continue;
+    }
+    const index = result.findIndex(
+      (policy) => policy.tool === entry.tool && policy.permission !== "exclude",
+    );
     if (index >= 0) {
       result[index] = { ...result[index], ...entry };
+    } else if (
+      result.some(
+        (policy) =>
+          policy.tool === entry.tool && policy.permission === "exclude",
+      )
+    ) {
+      // A bare deny for this tool exists; the overlay widening goes
+      // after it and therefore never answers first.
+      const denyIndex = result.findIndex(
+        (policy) =>
+          policy.tool === entry.tool && policy.permission === "exclude",
+      );
+      result.splice(denyIndex + 1, 0, entry);
     } else {
       const catchAll = result.findIndex((policy) => policy.tool === "*");
       if (catchAll >= 0) result.splice(catchAll, 0, entry);
@@ -402,6 +452,28 @@ export function applyOverlayPolicies(
     }
   }
   return result;
+}
+
+/**
+ * Bound a host's per-session engine map (audit #16: it only grew).
+ * Evicts oldest-first (Map insertion order) down to `max`, skipping
+ * sessions the host marks active, and disposes evicted engines so
+ * their watchers/prompts do not leak. Returns the evicted session ids.
+ */
+export function evictStalePermissionEngines(
+  engines: Map<string, PermissionEngine>,
+  max: number,
+  isActive: (sessionId: string) => boolean = () => false,
+): string[] {
+  const evicted: string[] = [];
+  for (const sessionId of [...engines.keys()]) {
+    if (engines.size <= max) break;
+    if (isActive(sessionId)) continue;
+    engines.get(sessionId)?.dispose();
+    engines.delete(sessionId);
+    evicted.push(sessionId);
+  }
+  return evicted;
 }
 
 export { classifyAutoAction };
