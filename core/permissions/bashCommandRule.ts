@@ -14,49 +14,427 @@
  * command differently. Allow matching never normalizes: it approves only
  * the shape as written, with a word boundary after the prefix and no
  * redirection (`git status > ~/.bashrc` is not `git status`).
+ *
+ * Every judgment below runs on a quote/escape-aware scan of the line,
+ * not on raw characters (external audit #16): `git status \" > /tmp/x`
+ * hides its redirection behind an escaped quote that a naive quote
+ * toggle reads as opening a string, and `cat <(rm x)` runs `rm`
+ * inside a process substitution a `$(...)`-only extractor never sees.
+ * Single quotes and ANSI-C `$'...'` are literal, double quotes still
+ * execute `$(...)`/backticks, backslash escapes the next character
+ * (including a newline continuation), and `#` at a word boundary
+ * comments out the rest of the line.
  */
 
-/** The operators that end one command and start another. */
-const COMMAND_SEPARATOR = /&&|\|\||[;&|\n]/;
+import {
+  hasWriteOrExecFlag,
+  isDangerousEnvAssignment,
+  isReadOnlyGitArguments,
+  isReadOnlyHostnameArguments,
+  isReadOnlySedArguments,
+  isReadOnlyUniqArguments,
+} from "./readOnlyCommand";
+
+interface ShellScan {
+  /** An unquoted `>`/`<` that is not a process substitution. */
+  redirection: boolean;
+  /** Inner command lines of `$(...)`, backticks and `<(...)`/`>(...)`. */
+  embedded: string[];
+  /** A quote or substitution never closed: the line is not provably safe. */
+  unterminated: boolean;
+}
 
 /**
- * Code that runs inside a single segment: a substitution, an eval-shaped
- * backtick, or a process substitution. A rule about a command name cannot speak
- * for what these run.
+ * Scan `text` from `start`. With `stopAtParen`, stop at the `)` that
+ * closes the substitution the caller opened (nested plain parens from
+ * subshells/case patterns are depth-counted, nested substitutions
+ * recurse). Returns the index scanning stopped at.
  */
-const EMBEDDED_CODE = /\$\(|`|<\(|>\(/;
+function scanRegion(
+  text: string,
+  start: number,
+  stopAtParen: boolean,
+  scan: ShellScan,
+): number {
+  let i = start;
+  let parenDepth = 0;
+  let wordStart = true;
+  while (i < text.length) {
+    const character = text[i];
+    const next = text[i + 1];
 
+    if (character === ")" && stopAtParen) {
+      if (parenDepth === 0) return i;
+      parenDepth -= 1;
+      i += 1;
+      wordStart = true;
+      continue;
+    }
+    if (character === "(") {
+      parenDepth += 1;
+      i += 1;
+      wordStart = true;
+      continue;
+    }
+    if (character === "\\") {
+      // An escaped character is literal, quote and operator alike;
+      // backslash-newline is a line continuation, not a boundary.
+      if (next === undefined) scan.unterminated = true;
+      i += 2;
+      wordStart = false;
+      continue;
+    }
+    if (character === "'") {
+      const end = text.indexOf("'", i + 1);
+      if (end < 0) {
+        scan.unterminated = true;
+        return text.length;
+      }
+      i = end + 1;
+      wordStart = false;
+      continue;
+    }
+    if (character === "$" && next === "'") {
+      // ANSI-C quoting: backslash escapes inside, so $'\'' is one word
+      // and $'\x3e' is a literal `>` character, not a redirection.
+      i += 2;
+      let closed = false;
+      while (i < text.length) {
+        if (text[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (text[i] === "'") {
+          closed = true;
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      if (!closed) scan.unterminated = true;
+      wordStart = false;
+      continue;
+    }
+    if (character === '"' || (character === "$" && next === '"')) {
+      i += character === "$" ? 2 : 1;
+      let closed = false;
+      while (i < text.length) {
+        const inner = text[i];
+        if (inner === '"') {
+          closed = true;
+          i += 1;
+          break;
+        }
+        if (
+          inner === "\\" &&
+          i + 1 < text.length &&
+          '$`"\\\n'.includes(text[i + 1])
+        ) {
+          i += 2;
+          continue;
+        }
+        if (inner === "$" && text[i + 1] === "(") {
+          i = scanSubstitution(text, i + 2, scan);
+          continue;
+        }
+        if (inner === "`") {
+          i = scanBacktick(text, i, scan);
+          continue;
+        }
+        i += 1;
+      }
+      if (!closed) scan.unterminated = true;
+      wordStart = false;
+      continue;
+    }
+    if (character === "`") {
+      i = scanBacktick(text, i, scan);
+      wordStart = false;
+      continue;
+    }
+    if (character === "$" && next === "(") {
+      i = scanSubstitution(text, i + 2, scan);
+      wordStart = false;
+      continue;
+    }
+    if ((character === "<" || character === ">") && next === "(") {
+      // Process substitution runs its contents as a command; it is
+      // embedded code, not a plain redirection.
+      i = scanSubstitution(text, i + 2, scan);
+      wordStart = false;
+      continue;
+    }
+    if (character === ">" || character === "<") {
+      scan.redirection = true;
+      i += 1;
+      wordStart = true;
+      continue;
+    }
+    if (character === "#" && wordStart) {
+      const newline = text.indexOf("\n", i);
+      i = newline < 0 ? text.length : newline;
+      continue;
+    }
+    if (/\s/.test(character) || ";&|".includes(character)) {
+      wordStart = true;
+      i += 1;
+      continue;
+    }
+    wordStart = false;
+    i += 1;
+  }
+  if (stopAtParen) scan.unterminated = true;
+  return i;
+}
+
+/** Scan a `$(...)`/`<(...)` body starting just after the opening paren. */
+function scanSubstitution(
+  text: string,
+  bodyStart: number,
+  scan: ShellScan,
+): number {
+  const end = scanRegion(text, bodyStart, true, scan);
+  scan.embedded.push(text.slice(bodyStart, end));
+  // Consume the closing paren when there is one.
+  return text[end] === ")" ? end + 1 : end;
+}
+
+/** Scan a backtick substitution starting at the opening backtick. */
+function scanBacktick(text: string, start: number, scan: ShellScan): number {
+  let i = start + 1;
+  while (i < text.length) {
+    if (
+      text[i] === "\\" &&
+      i + 1 < text.length &&
+      "$`\\".includes(text[i + 1])
+    ) {
+      i += 2;
+      continue;
+    }
+    if (text[i] === "`") {
+      scan.embedded.push(text.slice(start + 1, i));
+      return i + 1;
+    }
+    i += 1;
+  }
+  scan.unterminated = true;
+  scan.embedded.push(text.slice(start + 1));
+  return text.length;
+}
+
+function scanShell(text: string): ShellScan {
+  const scan: ShellScan = {
+    redirection: false,
+    embedded: [],
+    unterminated: false,
+  };
+  scanRegion(text, 0, false, scan);
+  return scan;
+}
+
+/**
+ * Split a command line at the operators that start another command
+ * (`&&`, `||`, `;`, `&`, `|`, newline), honoring quotes, escapes,
+ * comments and substitution nesting: `echo "a; b"` is one segment,
+ * `cat <(rm x; ls)` is one segment whose embedded command is judged
+ * separately, and `2>&1` is a redirection, not a background operator.
+ */
 export function commandSegments(command: string): string[] {
-  return command
-    .split(COMMAND_SEPARATOR)
-    .map((segment) => segment.trim())
-    .filter((segment) => segment !== "");
+  const segments: string[] = [];
+  let current = "";
+  let substitutionDepth = 0;
+  let wordStart = true;
+  const flush = () => {
+    const segment = current.trim();
+    if (segment !== "") segments.push(segment);
+    current = "";
+    wordStart = true;
+  };
+
+  let i = 0;
+  while (i < command.length) {
+    const character = command[i];
+    const next = command[i + 1];
+
+    // Quoted and escaped text rides along verbatim; it cannot split.
+    if (character === "\\") {
+      current += command.slice(i, i + 2);
+      i += 2;
+      wordStart = false;
+      continue;
+    }
+    if (character === "'") {
+      const end = command.indexOf("'", i + 1);
+      const stop = end < 0 ? command.length : end + 1;
+      current += command.slice(i, stop);
+      i = stop;
+      wordStart = false;
+      continue;
+    }
+    if (character === "$" && next === "'") {
+      let j = i + 2;
+      while (j < command.length) {
+        if (command[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (command[j] === "'") {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      current += command.slice(i, j);
+      i = j;
+      wordStart = false;
+      continue;
+    }
+    if (character === '"' || (character === "$" && next === '"')) {
+      let j = i + (character === "$" ? 2 : 1);
+      while (j < command.length) {
+        if (
+          command[j] === "\\" &&
+          j + 1 < command.length &&
+          '$`"\\\n'.includes(command[j + 1])
+        ) {
+          j += 2;
+          continue;
+        }
+        if (command[j] === "$" && command[j + 1] === "(") {
+          // A substitution inside double quotes still runs, and its
+          // separators belong to the inner command, not this line.
+          const scan: ShellScan = {
+            redirection: false,
+            embedded: [],
+            unterminated: false,
+          };
+          const end = scanRegion(command, j + 2, true, scan);
+          j = command[end] === ")" ? end + 1 : end;
+          continue;
+        }
+        if (command[j] === "`") {
+          const scan: ShellScan = {
+            redirection: false,
+            embedded: [],
+            unterminated: false,
+          };
+          j = scanBacktick(command, j, scan);
+          continue;
+        }
+        if (command[j] === '"') {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      current += command.slice(i, j);
+      i = j;
+      wordStart = false;
+      continue;
+    }
+    if (character === "`") {
+      const scan: ShellScan = {
+        redirection: false,
+        embedded: [],
+        unterminated: false,
+      };
+      const stop = scanBacktick(command, i, scan);
+      current += command.slice(i, stop);
+      i = stop;
+      wordStart = false;
+      continue;
+    }
+    if (
+      (character === "$" && next === "(") ||
+      ((character === "<" || character === ">") && next === "(")
+    ) {
+      substitutionDepth += 1;
+      current += command.slice(i, i + 2);
+      i += 2;
+      wordStart = true;
+      continue;
+    }
+    if (character === "(" && substitutionDepth > 0) {
+      substitutionDepth += 1;
+      current += character;
+      i += 1;
+      wordStart = true;
+      continue;
+    }
+    if (character === ")" && substitutionDepth > 0) {
+      substitutionDepth -= 1;
+      current += character;
+      i += 1;
+      wordStart = false;
+      continue;
+    }
+    if (character === "#" && wordStart && substitutionDepth === 0) {
+      const newline = command.indexOf("\n", i);
+      i = newline < 0 ? command.length : newline;
+      continue;
+    }
+
+    if (substitutionDepth === 0) {
+      if (character === "&" && next === "&") {
+        flush();
+        i += 2;
+        continue;
+      }
+      if (character === "|" && (next === "|" || next === "&")) {
+        flush();
+        i += 2;
+        continue;
+      }
+      if (character === ";") {
+        flush();
+        i += 1;
+        // Case terminators (;;, ;&, ;;&) are one boundary.
+        while (command[i] === ";" || command[i] === "&") i += 1;
+        continue;
+      }
+      if (character === "|") {
+        flush();
+        i += 1;
+        continue;
+      }
+      if (character === "&") {
+        // `&>` and `>&`/`<&` are redirections, not backgrounding.
+        const previous = current.trimEnd().slice(-1);
+        if (next !== ">" && previous !== ">" && previous !== "<") {
+          flush();
+          i += 1;
+          continue;
+        }
+      }
+      if (character === "\n") {
+        flush();
+        i += 1;
+        continue;
+      }
+    }
+
+    current += character;
+    wordStart = /\s/.test(character) || ";&|()<>".includes(character);
+    i += 1;
+  }
+  flush();
+  return segments;
 }
 
 function hasEmbeddedCode(segment: string): boolean {
-  return EMBEDDED_CODE.test(segment);
+  return scanShell(segment).embedded.length > 0;
 }
 
 /**
  * Unquoted redirection (`>`, `>>`, `<`, `2>`, `&>`, `>|`). An allow shape
  * never covers it: the rule approved reading a command's output, not
- * choosing where that output lands. Quoted `>` is just text.
+ * choosing where that output lands. Quoted or escaped `>` is just text;
+ * an unterminated quote fails closed, because the shell would keep
+ * reading and the shape cannot prove what the line does.
  */
 export function hasRedirection(segment: string): boolean {
-  let quote: string | null = null;
-  for (let i = 0; i < segment.length; i += 1) {
-    const character = segment[i];
-    if (quote) {
-      if (character === quote) quote = null;
-      continue;
-    }
-    if (character === '"' || character === "'") {
-      quote = character;
-      continue;
-    }
-    if (character === ">" || character === "<") return true;
-  }
-  return false;
+  const scan = scanShell(segment);
+  return scan.redirection || scan.unterminated;
 }
 
 /**
@@ -98,6 +476,13 @@ const NEVER_BY_SHAPE: string[][] = [
   ["git", "clean"],
   ["git", "rebase"],
   ["git", "filter-branch"],
+  // A script argument decides everything: `awk 'BEGIN{system(...)}'`
+  // and `awk '{print > "file"}'` hide execution/write in the program
+  // text, so no shape over the program name can answer for it.
+  ["awk"],
+  ["gawk"],
+  ["mawk"],
+  ["nawk"],
 ];
 
 /**
@@ -611,7 +996,19 @@ function parseWrapperOptions(
 }
 
 /** Words that may precede the real program inside a segment. */
-const LEADING_KEYWORDS = new Set(["!", "{", "(", "then", "do", "else"]);
+const LEADING_KEYWORDS = new Set([
+  "!",
+  "{",
+  "(",
+  "then",
+  "do",
+  "else",
+  "if",
+  "elif",
+  "while",
+  "until",
+  "coproc",
+]);
 
 /**
  * Every suffix of `words` from `from`, normalized. Used when a wrapper
@@ -629,8 +1026,25 @@ function suffixCandidates(words: readonly string[], from: number): string[] {
   return candidates;
 }
 
+interface NormalizedWords {
+  candidates: string[];
+  /**
+   * Command lines unwrapped from quoted payloads (`bash -c '...'`,
+   * `eval ...`, `env -S '...'`). These are command lines by
+   * construction, so substitutions inside them are real; a plain
+   * normalized candidate is not, because word splitting already
+   * dropped the quotes that made `echo '<(rm x)'` inert text.
+   */
+  innerTexts: string[];
+}
+
 function normalizeWords(words: readonly string[]): string[] {
+  return normalizeWordsDetailed(words).candidates;
+}
+
+function normalizeWordsDetailed(words: readonly string[]): NormalizedWords {
   const extra: string[] = [];
+  const innerTexts: string[] = [];
   let index = 0;
   // Strip assignments, keywords and wrappers until a real program remains.
   for (;;) {
@@ -640,15 +1054,33 @@ function normalizeWords(words: readonly string[]): string[] {
     ) {
       index += 1;
     }
-    if (index >= words.length) return extra;
+    // A function definition body runs its commands when called, and
+    // the definition itself is where a deny must see them:
+    // `f() { rm x; }` and `function f { rm x; }`.
+    if (
+      index < words.length &&
+      /^[A-Za-z_][A-Za-z0-9_]*\(\)$/.test(words[index])
+    ) {
+      index += 1;
+      continue;
+    }
+    if (words[index] === "function" && index + 1 < words.length) {
+      index += 2;
+      continue;
+    }
+    if (index >= words.length) return { candidates: extra, innerTexts };
     const program = basename(words[index].replace(/^[( {!]+/, ""));
     const spec = WRAPPER_SPECS[program];
     if (!spec) break;
     const parsed = parseWrapperOptions(words, index + 1, spec);
     if (parsed.unknown) {
-      return [...extra, ...suffixCandidates(words, index + 1)];
+      return {
+        candidates: [...extra, ...suffixCandidates(words, index + 1)],
+        innerTexts,
+      };
     }
     for (const payload of parsed.payloads) {
+      innerTexts.push(payload);
       extra.push(...commandSegments(payload).flatMap(normalizeSegmentForDeny));
     }
     index = parsed.index;
@@ -662,7 +1094,7 @@ function normalizeWords(words: readonly string[]): string[] {
     }
     index += skip;
   }
-  if (index >= words.length) return extra;
+  if (index >= words.length) return { candidates: extra, innerTexts };
   const program = basename(words[index].replace(/^[( {!]+/, ""));
   const rest = words.slice(index + 1);
   // A closing paren/brace from `(rm x)` / `{ rm x; }` rides on the
@@ -679,18 +1111,29 @@ function normalizeWords(words: readonly string[]): string[] {
     );
     if (cIndex >= 0 && rest[cIndex + 1] !== undefined) {
       // The -c payload is a command line of its own; judge its segments.
-      return [
-        ...extra,
-        ...commandSegments(rest[cIndex + 1]).flatMap(normalizeSegmentForDeny),
-      ];
+      innerTexts.push(rest[cIndex + 1]);
+      return {
+        candidates: [
+          ...extra,
+          ...commandSegments(rest[cIndex + 1]).flatMap(normalizeSegmentForDeny),
+        ],
+        innerTexts,
+      };
     }
-    return [...extra, [program, ...rest].join(" ")];
+    return {
+      candidates: [...extra, [program, ...rest].join(" ")],
+      innerTexts,
+    };
   }
   if (program === "eval") {
-    return [
-      ...extra,
-      ...commandSegments(rest.join(" ")).flatMap(normalizeSegmentForDeny),
-    ];
+    innerTexts.push(rest.join(" "));
+    return {
+      candidates: [
+        ...extra,
+        ...commandSegments(rest.join(" ")).flatMap(normalizeSegmentForDeny),
+      ],
+      innerTexts,
+    };
   }
   const candidates = [...extra, [program, ...rest].join(" ")];
   if (program === "busybox" || program === "toybox") {
@@ -723,7 +1166,12 @@ function normalizeWords(words: readonly string[]): string[] {
       candidates.push([stripped, ...rest].join(" "));
     }
   }
-  return candidates;
+  return { candidates, innerTexts };
+}
+
+function normalizeSegmentDetailed(segment: string): NormalizedWords {
+  const cleaned = expandUnquotedIfs(segment.replace(/\\\n/g, ""));
+  return normalizeWordsDetailed(shellWords(cleaned.trim()));
 }
 
 /**
@@ -740,48 +1188,48 @@ export function normalizeSegmentForDeny(segment: string): string[] {
   return normalizeWords(shellWords(cleaned.trim()));
 }
 
-/** Inner commands of `$(...)` and backtick substitutions in a segment. */
+/**
+ * Inner commands of every substitution in a segment: `$(...)`,
+ * backticks, and process substitutions `<(...)`/`>(...)`, which the
+ * previous extractor missed — `cat <(rm x)` and `tee >(rm x)` ran
+ * `rm` where no deny rule could see it (external audit #16). Quoted
+ * text is not a substitution: `echo '<(rm x)'` runs nothing.
+ */
 function embeddedCommands(segment: string): string[] {
-  const found: string[] = [];
-  for (let i = 0; i < segment.length; i += 1) {
-    if (segment[i] === "$" && segment[i + 1] === "(") {
-      let depth = 1;
-      let j = i + 2;
-      for (; j < segment.length && depth > 0; j += 1) {
-        if (segment[j] === "(") depth += 1;
-        else if (segment[j] === ")") depth -= 1;
-      }
-      found.push(segment.slice(i + 2, j - 1));
-      i = j - 1;
-    } else if (segment[i] === "`") {
-      const end = segment.indexOf("`", i + 1);
-      if (end > i) {
-        found.push(segment.slice(i + 1, end));
-        i = end;
-      }
-    }
-  }
-  return found;
+  return scanShell(segment).embedded;
 }
 
 /**
  * Every spelling of a command a restrictive rule must consider: each
- * segment normalized, plus embedded substitution commands normalized.
+ * segment normalized, plus embedded substitution commands normalized,
+ * recursively — `cat <(cat <(rm x))` and `bash -c 'cat <(rm x)'`
+ * (whose inner line only appears after normalization) both reach the
+ * innermost command.
  */
 function denyCandidates(command: string): string[] {
   const candidates: string[] = [];
-  // A backslash-newline is a line continuation, not a command boundary:
-  // `r\<newline>m x` is one word.
-  for (const segment of commandSegments(command.replace(/\\\n/g, ""))) {
-    candidates.push(segment);
-    candidates.push(...normalizeSegmentForDeny(segment));
-    for (const inner of embeddedCommands(segment)) {
-      for (const innerSegment of commandSegments(inner)) {
-        candidates.push(innerSegment);
-        candidates.push(...normalizeSegmentForDeny(innerSegment));
+  const seen = new Set<string>();
+  const collect = (text: string, depth: number): void => {
+    if (depth > 10 || seen.has(text)) return;
+    seen.add(text);
+    // A backslash-newline is a line continuation, not a command
+    // boundary: `r\<newline>m x` is one word.
+    for (const segment of commandSegments(text.replace(/\\\n/g, ""))) {
+      const normalized = normalizeSegmentDetailed(segment);
+      candidates.push(segment, ...normalized.candidates);
+      // Substitutions are extracted from the segment as written
+      // (quotes intact) and from unwrapped payload command lines,
+      // never from a plain normalized candidate: word splitting has
+      // already dropped the quotes that made `echo '<(rm x)'` inert.
+      for (const inner of embeddedCommands(segment)) {
+        collect(inner, depth + 1);
+      }
+      for (const innerText of normalized.innerTexts) {
+        collect(innerText, depth + 1);
       }
     }
-  }
+  };
+  collect(command, 0);
   return candidates;
 }
 
@@ -828,6 +1276,314 @@ function shapeMatches(segment: string, pattern: string): boolean {
 }
 
 /**
+ * Programs a shape rule can never answer for, because their arguments
+ * are a program of their own: interpreters, shells, wrappers that run
+ * what follows, and pagers with shell escapes. The checker also
+ * narrows several of these to an ask; screening them here keeps the
+ * matcher itself honest for every caller (external audit #16).
+ */
+const NEVER_BY_SHAPE_PROGRAMS = new Set([
+  "awk",
+  "gawk",
+  "mawk",
+  "nawk",
+  "perl",
+  "python",
+  "python2",
+  "python3",
+  "node",
+  "nodejs",
+  "deno",
+  "bun",
+  "tsx",
+  "ts-node",
+  "ruby",
+  "php",
+  "lua",
+  "Rscript",
+  "osascript",
+  "bash",
+  "sh",
+  "zsh",
+  "dash",
+  "ksh",
+  "fish",
+  "csh",
+  "tcsh",
+  "powershell",
+  "pwsh",
+  "cmd",
+  "eval",
+  "exec",
+  "xargs",
+  "env",
+  "timeout",
+  "watch",
+  "script",
+  "busybox",
+  "toybox",
+  "less",
+  "more",
+  "most",
+  "man",
+]);
+
+/** find predicates that execute a command or write a file. */
+const FIND_WRITE_OR_EXEC_PREDICATES = [
+  "-delete",
+  "-exec",
+  "-execdir",
+  "-fls",
+  "-fprint",
+  "-fprint0",
+  "-fprintf",
+  "-ok",
+  "-okdir",
+];
+
+/** tar options that run a helper program. */
+const TAR_EXEC_FLAGS = [
+  "checkpoint-action",
+  "info-script",
+  "new-volume-script",
+  "rsh-command",
+  "to-command",
+  "use-compress-program",
+];
+
+/**
+ * Git subcommands that mix read and write forms under one name. A
+ * shape written for the read form (`git stash*` from approving
+ * `git stash list`) must not cover the write form, so these pass a
+ * shape only in their read form (see isReadOnlyGitArguments).
+ */
+const GIT_MIXED_SUBCOMMANDS = new Set([
+  "bisect",
+  "branch",
+  "bundle",
+  "config",
+  "notes",
+  "reflog",
+  "remote",
+  "replace",
+  "sparse-checkout",
+  "stash",
+  "submodule",
+  "symbolic-ref",
+  "tag",
+  "worktree",
+]);
+
+/** Git subcommands whose whole purpose is running another program. */
+const GIT_EXEC_SUBCOMMANDS = new Set([
+  "credential",
+  "daemon",
+  "hook",
+  "instaweb",
+  "maintenance",
+  "send-email",
+]);
+
+/** Long-flag match including GNU abbreviation (`--out` for `--output`). */
+function matchesLongFlag(arg: string, flagNames: readonly string[]): boolean {
+  if (!arg.startsWith("--") || arg.length <= 2) return false;
+  const name = arg.slice(2).split("=")[0];
+  return flagNames.some((flag) => name === flag || flag.startsWith(name));
+}
+
+/** A short-flag cluster containing any of `letters` (`sort -ro out`). */
+function shortClusterHas(arg: string, letters: string): boolean {
+  return (
+    /^-[A-Za-z]/.test(arg) &&
+    [...arg.slice(1)].some((letter) => letters.includes(letter))
+  );
+}
+
+/**
+ * Screen one git invocation's arguments. Global `-c`/`--config-env`
+ * inject config that can point pagers, fsmonitors and aliases at
+ * arbitrary code; transport flags (`--upload-pack` and friends) name
+ * a command git runs; `--output` turns a read into a file write.
+ * Unknown global options fail closed rather than guess.
+ */
+function gitArgumentsUnsafe(args: readonly string[]): boolean {
+  let index = 0;
+  while (index < args.length) {
+    const arg = args[index];
+    if (arg === "--") {
+      index += 1;
+      break;
+    }
+    if (!arg.startsWith("-") || arg === "-") break;
+    if (
+      arg === "-c" ||
+      arg.startsWith("-c") ||
+      matchesLongFlag(arg, ["config-env", "exec-path"])
+    ) {
+      return true;
+    }
+    if (
+      [
+        "-C",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--super-prefix",
+        "--attr-source",
+      ].includes(arg)
+    ) {
+      index += 2;
+      continue;
+    }
+    if (
+      /^--(git-dir|work-tree|namespace|super-prefix|attr-source)=/.test(arg) ||
+      [
+        "-p",
+        "--paginate",
+        "--no-pager",
+        "--bare",
+        "--literal-pathspecs",
+        "--glob-pathspecs",
+        "--noglob-pathspecs",
+        "--icase-pathspecs",
+        "--no-optional-locks",
+        "--no-replace-objects",
+        "--version",
+        "--help",
+        "-h",
+      ].includes(arg)
+    ) {
+      index += 1;
+      continue;
+    }
+    return true; // unknown global option: not provably inert
+  }
+  const subcommand = args[index];
+  if (subcommand === undefined) return false;
+  const rest = args.slice(index + 1);
+  if (GIT_EXEC_SUBCOMMANDS.has(subcommand)) return true;
+  if (hasWriteOrExecFlag("git", rest)) return true;
+  if (
+    rest.some(
+      (arg) =>
+        matchesLongFlag(arg, [
+          "upload-pack",
+          "receive-pack",
+          "exec",
+          "output",
+          "open-files-in-pager",
+          "ext-diff",
+          "textconv",
+          "config-env",
+          "lost-found",
+        ]) || arg.startsWith("ext::"),
+    )
+  ) {
+    return true;
+  }
+  // `git grep -O<cmd>` opens matches in a pager command.
+  if (subcommand === "grep" && rest.some((arg) => shortClusterHas(arg, "O"))) {
+    return true;
+  }
+  if (
+    subcommand === "archive" &&
+    rest.some((arg) => matchesLongFlag(arg, ["remote"]))
+  ) {
+    return true;
+  }
+  if (GIT_MIXED_SUBCOMMANDS.has(subcommand)) {
+    return !isReadOnlyGitArguments(subcommand, rest);
+  }
+  return false;
+}
+
+/** Screen one parsed command (program + arguments) for shape safety. */
+function commandArgumentsUnsafe(words: readonly string[]): boolean {
+  let index = 0;
+  while (index < words.length && ASSIGNMENT.test(words[index])) {
+    if (isDangerousEnvAssignment(words[index])) return true;
+    index += 1;
+  }
+  while (index < words.length && LEADING_KEYWORDS.has(words[index])) {
+    index += 1;
+  }
+  if (index >= words.length) return false;
+  const program = basename(words[index].replace(/^[( {!]+/, ""));
+  const args = words.slice(index + 1);
+
+  if (NEVER_BY_SHAPE_PROGRAMS.has(program)) return true;
+  if (hasWriteOrExecFlag(program, args)) return true;
+
+  switch (program) {
+    case "find":
+      return args.some((arg) =>
+        FIND_WRITE_OR_EXEC_PREDICATES.some(
+          (predicate) => arg === predicate || arg.startsWith(predicate),
+        ),
+      );
+    case "fd":
+      return args.some(
+        (arg) =>
+          matchesLongFlag(arg, ["exec", "exec-batch"]) ||
+          shortClusterHas(arg, "xX"),
+      );
+    case "sort":
+      return args.some(
+        (arg) =>
+          matchesLongFlag(arg, ["output", "compress-program"]) ||
+          shortClusterHas(arg, "o"),
+      );
+    case "sed":
+      // Only a provably read-only script passes a shape: `1w file`
+      // and `1e cmd` write/execute from inside the script text.
+      return !isReadOnlySedArguments(args);
+    case "uniq":
+      return !isReadOnlyUniqArguments(args);
+    case "hostname":
+      return !isReadOnlyHostnameArguments(args);
+    case "date":
+      // An operand sets the system date; a +FORMAT operand prints.
+      return args.some((arg) => !arg.startsWith("-") && !arg.startsWith("+"));
+    case "rg":
+      return args.some(
+        (arg) =>
+          matchesLongFlag(arg, [
+            "pre",
+            "pre-glob",
+            "hostname-bin",
+            "search-zip",
+          ]) || shortClusterHas(arg, "z"),
+      );
+    case "tar":
+      return args.some(
+        (arg) =>
+          matchesLongFlag(arg, TAR_EXEC_FLAGS) || shortClusterHas(arg, "IF"),
+      );
+    case "git":
+      return gitArgumentsUnsafe(args);
+    default:
+      return false;
+  }
+}
+
+/**
+ * True when a segment's arguments carry an execution or write side
+ * effect a shape rule cannot answer for, however the pattern is
+ * written: `find . -exec ...`, `sed -n '1w /tmp/x'`, `sort --out=/tmp/x`,
+ * `fd -x ...`, `git stash push`, `git log --upload-pack=...`. The
+ * segment is screened as written and in its normalized spellings, so
+ * `env find . -exec ...` and `/usr/bin/find . -exec ...` count too.
+ * Only an exact-line rule (the line the user read) covers these.
+ */
+export function hasUnsafeShapeArguments(segment: string): boolean {
+  const cleaned = expandUnquotedIfs(segment.replace(/\\\n/g, ""));
+  if (commandArgumentsUnsafe(shellWords(cleaned.trim()))) return true;
+  return normalizeSegmentForDeny(segment).some((candidate) =>
+    commandArgumentsUnsafe(shellWords(candidate)),
+  );
+}
+
+/**
  * True when the whole command is covered by the rule. A rule without a wildcard
  * names one exact command line, so it is compared as written; a rule with one has
  * to fit every command the call actually runs, with no redirection and no
@@ -847,6 +1603,10 @@ export function bashCommandMatches(command: string, pattern: string): boolean {
   if (segments.some(hasRedirection)) return false;
   // A shape rule stops here: see NEVER_BY_SHAPE for why these need the exact line.
   if (segments.some(isCommandRiskyAlone)) return false;
+  // Arguments can turn a reading program into an executor/writer
+  // (`find -exec`, `sed '1w file'`, `git stash push`); a shape over
+  // the program name cannot answer for those either.
+  if (segments.some(hasUnsafeShapeArguments)) return false;
 
   return segments.every((segment) => shapeMatches(segment, pattern));
 }

@@ -981,14 +981,16 @@ describe("dangerous allow prefixes", () => {
   });
 
   it("narrows a shape rule written for the interpreter's first word", () => {
-    // The rule matches the command, but what runs inside python3 is unknown.
+    // What runs inside python3 is unknown, so the shape rule no
+    // longer matches the command at all (external audit #16): the
+    // call falls back to asking, with no allow policy matched.
     const result = checkToolPermission(
       { name: "Bash", arguments: { command: "python3 tool.py" } },
       { policies: [{ tool: "Bash(python3*)", permission: "allow" }] },
     );
 
     expect(result.permission).toBe("ask");
-    expect(result.matchedPolicy?.tool).toBe("Bash(python3*)");
+    expect(result.matchedPolicy).toBeUndefined();
   });
 
   it("keeps a plain command behind the same allow", () => {

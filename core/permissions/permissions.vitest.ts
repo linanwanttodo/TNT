@@ -3,9 +3,15 @@ import * as os from "os";
 import * as path from "path";
 import { describe, expect, it } from "vitest";
 
+import {
+  bashCommandMatches,
+  bashCommandMatchesAnySegment,
+  commandSegments,
+  hasRedirection,
+} from "./bashCommandRule";
 import { evictStalePermissionEngines, PermissionEngine } from "./engine";
 import { isReadOnlyCommand } from "./readOnlyCommand";
-import { checkToolPermission } from "./permissionChecker";
+import { checkToolPermission, matchesArguments } from "./permissionChecker";
 import { ToolPermissionManager } from "./permissionManager";
 import {
   generatePolicyRule,
@@ -734,5 +740,351 @@ describe("audit #16: engine map eviction", () => {
     const evicted = evictStalePermissionEngines(engines, 2, (id) => id === "a");
     expect(evicted).toEqual(["b", "c"]);
     expect([...engines.keys()]).toEqual(["a", "d"]);
+  });
+});
+
+describe("external audit #16 F1: allow shapes cannot approve indirect execution/write", () => {
+  const blocked: [string, string][] = [
+    ["find . -exec touch /tmp/PWNED {} +", "find .*"],
+    ["find . -exec touch /tmp/PWNED {} +", "find*"],
+    ["find . -delete", "find*"],
+    ["find . -fprint /tmp/x", "find*"],
+    ["/usr/bin/find . -exec rm {} +", "find*"],
+    ["env find . -exec rm {} +", "env*"],
+    ["sed -n '1w /tmp/PWNED' file", "sed*"],
+    ["sed -n '1e rm x' file", "sed*"],
+    ["sed -n 's/a/b/e' file", "sed*"],
+    ["sed -i 's/a/b/' file", "sed*"],
+    ["sort --out=/tmp/x f", "sort*"],
+    ["sort --o=/tmp/x f", "sort*"],
+    ["sort -o /tmp/x f", "sort*"],
+    ["sort --compress-program=evil f", "sort*"],
+    ["fd . -x touch /tmp/PWNED", "fd*"],
+    ["fd --exec rm", "fd*"],
+    ["git stash push -m list", "git stash*"],
+    ["git stash", "git stash*"],
+    ["git stash pop", "git stash*"],
+    ["git worktree add list", "git worktree*"],
+    ["git worktree remove list", "git worktree*"],
+    ["git log --upload-pack=evil", "git log*"],
+    ["git log --output=/tmp/x", "git log*"],
+    ["git branch -D feature", "git branch*"],
+    ["git config user.name evil", "git config*"],
+    ["git remote add origin url", "git remote*"],
+    ["git -c core.pager=evil log", "git*"],
+    ["git fetch --upload-pack=evil origin", "git fetch*"],
+    ["git clone ext::sh -c id", "git clone*"],
+    ["awk 'BEGIN{system(\"id\")}' f", "awk*"],
+    ["gawk '{print > \"/tmp/x\"}' f", "gawk*"],
+    ["perl -e 'unlink q(x)'", "perl*"],
+    ["xargs rm", "xargs*"],
+    ["rg --pre evil pattern", "rg*"],
+    ["uniq in /tmp/out", "uniq*"],
+    ["hostname evilname", "hostname*"],
+    ["tar --checkpoint-action=exec=evil -cf x.tar .", "tar*"],
+    ["LD_PRELOAD=evil ls", "LD_PRELOAD=evil ls*"],
+  ];
+  it.each(blocked)("shape %s does not cover: %s", (command, pattern) => {
+    expect(bashCommandMatches(command, pattern)).toBe(false);
+  });
+
+  const covered: [string, string][] = [
+    ["find . -name '*.ts' -type f", "find*"],
+    ["fd pattern src", "fd*"],
+    ["sed -n '1,5p' file", "sed*"],
+    ["sort -r f", "sort*"],
+    ["git stash list", "git stash*"],
+    ["git stash show -p", "git stash*"],
+    ["git worktree list --porcelain", "git worktree*"],
+    ["git branch -a", "git branch*"],
+    ["git config --get user.name", "git config*"],
+    ["git config --global --get user.name", "git config*"],
+    ["git remote -v", "git remote*"],
+    ["git log --oneline -5", "git log*"],
+    ["git status --short", "git status*"],
+    ["git commit -m x", "git commit*"],
+    ["rg -n pattern src", "rg*"],
+    ["ls -la", "ls*"],
+  ];
+  it.each(covered)("shape %s still covers: %s", (command, pattern) => {
+    expect(bashCommandMatches(command, pattern)).toBe(true);
+  });
+
+  it("exact-line rules still cover screened commands", () => {
+    expect(
+      bashCommandMatches(
+        "find . -exec touch /tmp/x {} +",
+        "find . -exec touch /tmp/x {} +",
+      ),
+    ).toBe(true);
+    expect(
+      bashCommandMatches("git stash push -m list", "git stash push -m list"),
+    ).toBe(true);
+  });
+
+  it("read-only judgment agrees on the mixed git forms", () => {
+    expect(isReadOnlyCommand("git stash push -m list")).toBe(false);
+    expect(isReadOnlyCommand("git worktree add list")).toBe(false);
+    expect(isReadOnlyCommand("git log --upload-pack=evil")).toBe(false);
+    expect(isReadOnlyCommand("sort --out=/tmp/x f")).toBe(false);
+    expect(isReadOnlyCommand("git stash list")).toBe(true);
+    expect(isReadOnlyCommand("git worktree list")).toBe(true);
+  });
+
+  it("Always generation writes the exact line for screened commands", () => {
+    expect(
+      generatePolicyRule("Bash", { command: "find . -exec rm {} +" }),
+    ).toBe("Bash(find . -exec rm {} +)");
+    expect(
+      generatePolicyRule("Bash", { command: "sed -n '1w /tmp/x' f" }),
+    ).toBe("Bash(sed -n '1w /tmp/x' f)");
+    expect(generatePolicyRule("Bash", { command: "git stash push" })).toBe(
+      "Bash(git stash push)",
+    );
+  });
+});
+
+describe("external audit #16 F2: escaped quotes cannot hide redirection", () => {
+  it("sees redirection after an escaped quote", () => {
+    expect(hasRedirection('git status \\" > /tmp/PWNED')).toBe(true);
+    expect(
+      bashCommandMatches('git status \\" > /tmp/PWNED', "git status*"),
+    ).toBe(false);
+    expect(
+      checkToolPermission(bash('git status \\" > /tmp/PWNED'), {
+        policies: ruleListsToPolicies({ allow: ["Bash(git status*)"] }),
+      }).permission,
+    ).not.toBe("allow");
+  });
+
+  it("quoted or escaped redirection characters are text", () => {
+    expect(hasRedirection('echo "a > b"')).toBe(false);
+    expect(hasRedirection("echo 'a > b'")).toBe(false);
+    expect(hasRedirection("echo $'a>b'")).toBe(false);
+    expect(hasRedirection("echo \\> not-a-redirection")).toBe(false);
+    expect(hasRedirection("git status # > /tmp/x")).toBe(false);
+  });
+
+  it("ANSI-C quoting ends where the shell ends it", () => {
+    expect(hasRedirection("echo $'\\x3e' > /tmp/x")).toBe(true);
+    expect(hasRedirection("echo $'a\\'b' > /tmp/x")).toBe(true);
+  });
+
+  it("unterminated quotes fail closed and segments honor quotes", () => {
+    expect(hasRedirection('echo "abc > /tmp/x')).toBe(true);
+    expect(commandSegments('echo "a; rm x"')).toEqual(['echo "a; rm x"']);
+    expect(commandSegments("cat <(rm x; ls)")).toEqual(["cat <(rm x; ls)"]);
+    expect(commandSegments("ls 2>&1")).toEqual(["ls 2>&1"]);
+    expect(commandSegments("ls # rm x\npwd")).toEqual(["ls", "pwd"]);
+  });
+});
+
+describe("external audit #16 F3: deny sees process substitution", () => {
+  const denied = [
+    "cat <(rm x)",
+    "tee >(rm x)",
+    "diff <(ls) <(rm x)",
+    "cat <(cat <(rm x))",
+    "source <(rm x)",
+    "bash -c 'cat <(rm x)'",
+    "cat <(ls; rm x)",
+    'echo "$(cat <(rm x))"',
+    "if rm x; then echo hi; fi",
+    "f() { rm x; }",
+  ];
+  it.each(denied)("Bash(rm*) denies: %s", (command) => {
+    expect(bashCommandMatchesAnySegment(command, "rm*")).toBe(true);
+    expect(
+      checkToolPermission(bash(command), {
+        policies: ruleListsToPolicies({ deny: ["Bash(rm*)"] }),
+      }).permission,
+    ).toBe("exclude");
+  });
+
+  const inert = [
+    "echo '<(rm x)'",
+    "echo '$(rm x)'",
+    'echo "<(rm x)"',
+    "cat <(ls)",
+    "diff <(ls) <(pwd)",
+  ];
+  it.each(inert)("Bash(rm*) does not deny inert text: %s", (command) => {
+    expect(bashCommandMatchesAnySegment(command, "rm*")).toBe(false);
+  });
+});
+
+describe("external audit #16 I9: path rules match resolved locations", () => {
+  function fixture() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-ws-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-outside-"));
+    fs.mkdirSync(path.join(root, "src"));
+    fs.mkdirSync(path.join(root, "outside"));
+    fs.symlinkSync(outside, path.join(root, "src", "link"));
+    fs.symlinkSync(
+      path.join(outside, "not-yet.txt"),
+      path.join(root, "src", "dangling.txt"),
+    );
+    return { root, outside, boundary: new WorkspaceBoundary(root) };
+  }
+
+  it("traversal and symlink escapes do not wear an inside pattern", () => {
+    const { root, boundary } = fixture();
+    const match = (candidate: string, pattern: string) =>
+      matchesArguments(
+        { filepath: candidate },
+        { filepath: pattern },
+        "allow",
+        {
+          boundary,
+        },
+      );
+    expect(match("src/../outside/x.ts", "src/**")).toBe(false);
+    expect(match("src/link/evil.ts", "src/**")).toBe(false);
+    expect(match("src/dangling.txt", "src/**")).toBe(false);
+    expect(match("src/a.ts", "src/**")).toBe(true);
+    expect(match("src/sub/../a.ts", "src/**")).toBe(true);
+    expect(match(path.join(root, "src/a.ts"), "src/**")).toBe(true);
+    expect(match("src/./a.ts", "src/a.ts")).toBe(true);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("explicit outside patterns still match what they name", () => {
+    const { root, outside, boundary } = fixture();
+    expect(
+      matchesArguments(
+        { filepath: path.join(outside, "x.ts") },
+        { filepath: `${outside}/**` },
+        "allow",
+        { boundary },
+      ),
+    ).toBe(true);
+    expect(
+      matchesArguments(
+        { filepath: "../shared/x.ts" },
+        { filepath: "../shared/**" },
+        "allow",
+        { boundary },
+      ),
+    ).toBe(true);
+    expect(
+      matchesArguments(
+        { filepath: "src/../outside/x.ts" },
+        { filepath: "outside/**" },
+        "exclude",
+        { boundary },
+      ),
+    ).toBe(true);
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  });
+
+  it("ApplyPatch rules match every/any named file without a host extractor", () => {
+    const { root, boundary } = fixture();
+    const patch = (files: string[]) =>
+      [
+        "*** Begin Patch",
+        ...files.flatMap((file) => [
+          `*** Update File: ${file}`,
+          "@@",
+          "-x",
+          "+y",
+        ]),
+        "*** End Patch",
+      ].join("\n");
+    const check = (
+      files: string[],
+      rules: ReturnType<typeof ruleListsToPolicies>,
+    ) =>
+      checkToolPermission(
+        { name: "ApplyPatch", arguments: { patch: patch(files) } },
+        { policies: rules },
+        { boundary },
+      ).permission;
+
+    expect(parseToolPattern("ApplyPatch(src/**)", "allow")).toEqual({
+      tool: "ApplyPatch",
+      permission: "allow",
+      argumentMatches: { patch: "src/**" },
+    });
+    expect(
+      check(
+        ["src/a.ts", "src/b.ts"],
+        ruleListsToPolicies({ allow: ["ApplyPatch(src/**)"] }),
+      ),
+    ).toBe("allow");
+    expect(
+      check(
+        ["src/a.ts", "outside/b.ts"],
+        ruleListsToPolicies({ allow: ["ApplyPatch(src/**)"] }),
+      ),
+    ).toBe("ask");
+    expect(
+      check(
+        ["src/../outside/b.ts"],
+        ruleListsToPolicies({ allow: ["ApplyPatch(src/**)"] }),
+      ),
+    ).toBe("ask");
+    expect(
+      check(
+        ["src/a.ts", "outside/b.ts"],
+        ruleListsToPolicies({ deny: ["ApplyPatch(outside/**)"] }),
+      ),
+    ).toBe("exclude");
+    expect(
+      checkToolPermission(
+        { name: "ApplyPatch", arguments: { patch: "not a patch" } },
+        { policies: ruleListsToPolicies({ deny: ["ApplyPatch(src/**)"] }) },
+        { boundary },
+      ).permission,
+    ).toBe("exclude");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("Always generation scopes ApplyPatch to its named files", () => {
+    const patch = (files: string[]) =>
+      [
+        "*** Begin Patch",
+        ...files.flatMap((file) => [
+          `*** Update File: ${file}`,
+          "@@",
+          "-x",
+          "+y",
+        ]),
+        "*** End Patch",
+      ].join("\n");
+    expect(
+      generatePolicyRule("ApplyPatch", { patch: patch(["src/a.ts"]) }),
+    ).toBe("ApplyPatch(src/a.ts)");
+    expect(
+      generatePolicyRule("ApplyPatch", {
+        patch: patch(["src/a.ts", "src/deep/b.ts"]),
+      }),
+    ).toBe("ApplyPatch(src/**)");
+    expect(generatePolicyRule("ApplyPatch", { patch: "not a patch" })).toBe(
+      "ApplyPatch",
+    );
+  });
+});
+
+describe("external audit #16 I11: engine owns its issued policy tables", () => {
+  it("a stale snapshot is still the engine's table after a grant", async () => {
+    const rules: string[] = [];
+    const engine = new PermissionEngine({
+      mode: "default",
+      ruleRepository: {
+        loadPolicies: () => ruleListsToPolicies({ allow: rules }),
+        appendAllowRule: async (rule: string) => {
+          rules.push(rule);
+        },
+      },
+    });
+    const stale = engine.state.permissions.policies;
+    expect(engine.ownsPolicyTable(stale)).toBe(true);
+    await engine.persistAllowRule("Bash", { command: "npm test" });
+    expect(engine.state.permissions.policies).not.toBe(stale);
+    expect(engine.ownsPolicyTable(stale)).toBe(true);
+    expect(engine.ownsPolicyTable([...stale])).toBe(false);
+    expect(engine.check(bash("npm test --watch")).permission).toBe("allow");
+    engine.dispose();
   });
 });

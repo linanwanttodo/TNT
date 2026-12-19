@@ -23,21 +23,46 @@ export function resolveWithin(root: string, candidate: string): string {
  * Resolves a path that may not exist yet, following symlinks as far as the
  * filesystem allows: a link inside the project that points outside it is
  * outside, and a not-yet-created file is measured at its real directory.
+ * A dangling symlink counts as a link, not as a missing file:
+ * `existsSync` reports it absent and would measure the write at the
+ * link's parent, inside the workspace, while the write itself follows
+ * the link out. `lstat` sees the link either way.
  */
-function resolveExistingPrefix(target: string): string {
+function resolveExistingPrefix(target: string, depth = 0): string {
   const missing: string[] = [];
   let cursor = target;
   for (;;) {
-    if (fs.existsSync(cursor)) break;
+    let stat: fs.Stats | undefined;
+    try {
+      stat = fs.lstatSync(cursor);
+    } catch {
+      stat = undefined;
+    }
+    if (stat) {
+      if (stat.isSymbolicLink() && depth < 40) {
+        try {
+          const linkTarget = fs.readlinkSync(cursor);
+          return resolveExistingPrefix(
+            path.join(
+              path.resolve(path.dirname(cursor), linkTarget),
+              ...missing,
+            ),
+            depth + 1,
+          );
+        } catch {
+          return cursor;
+        }
+      }
+      try {
+        return path.join(fs.realpathSync(cursor), ...missing);
+      } catch {
+        return path.join(cursor, ...missing);
+      }
+    }
     const parent = path.dirname(cursor);
-    if (parent === cursor) break;
+    if (parent === cursor) return path.join(cursor, ...missing);
     missing.unshift(path.basename(cursor));
     cursor = parent;
-  }
-  try {
-    return path.join(fs.realpathSync(cursor), ...missing);
-  } catch {
-    return cursor;
   }
 }
 
@@ -105,6 +130,31 @@ export class WorkspaceBoundary {
       (candidate) =>
         resolved === candidate || resolved.startsWith(candidate + path.sep),
     );
+  }
+
+  /**
+   * The real location a path names: relative paths resolve against
+   * the primary root, `..` segments collapse, and symlinks are
+   * followed as far as the filesystem allows (a not-yet-created file
+   * is measured at its real directory). Rule matching judges this
+   * location, never the raw argument string, so `src/../outside`
+   * and a symlinked `src/link/evil` cannot wear an inside path.
+   */
+  resolvePath(filePath: string): string {
+    return resolveExistingPrefix(path.resolve(this.root(), filePath));
+  }
+
+  /**
+   * POSIX relative forms of the resolved path, one per root. A form
+   * starting with `../` names a location outside that root; the
+   * shortest form (fewest `..`) is the one a relative rule would
+   * have been written against.
+   */
+  relativePaths(filePath: string): string[] {
+    const resolved = this.resolvePath(filePath);
+    return this.roots()
+      .map((root) => path.relative(root, resolved).split(path.sep).join("/"))
+      .sort((a, b) => a.length - b.length);
   }
 
   /**

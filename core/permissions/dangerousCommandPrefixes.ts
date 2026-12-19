@@ -28,6 +28,12 @@ export const DANGEROUS_ALLOW_PREFIXES: readonly (readonly string[])[] = [
   ["php"],
   ["lua"],
   ["Rscript"],
+  // The script argument is the program: system() and print-to-file
+  // hide inside it where a prefix rule cannot see.
+  ["awk"],
+  ["gawk"],
+  ["mawk"],
+  ["nawk"],
 
   // Package runners: the script name, not the package manager, decides what runs
   ["npx"],
@@ -40,6 +46,10 @@ export const DANGEROUS_ALLOW_PREFIXES: readonly (readonly string[])[] = [
   ["pnpm", "run"],
   ["yarn", "run"],
   ["bun", "run"],
+  ["npm", "exec"],
+  ["pnpm", "exec"],
+  ["yarn", "exec"],
+  ["bun", "x"],
 
   // Shells and wrappers that execute their arguments
   ["bash"],
