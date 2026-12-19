@@ -37,8 +37,10 @@ export const streamResponseThunk = createAsyncThunk<
         // System slash commands are intercepted before any turn starts:
         // hand-typed `/name args` and dropdown selections alike execute
         // in the host, and only a `prompt` result (e.g. /init) continues
-        // into a normal turn with the expanded text. Unknown slash names
-        // return `none` from the host and fall through as ordinary text.
+        // into a normal turn with the expanded text. Known builtins the
+        // host does not offer here also go to the host, which answers
+        // with a local error; only truly unknown slash names fall
+        // through as ordinary text.
         // This runs before the model check so /help, /clear and friends
         // work with no model selected.
         let effectiveEditorState = editorState;
@@ -51,7 +53,16 @@ export const streamResponseThunk = createAsyncThunk<
             plainText.trim(),
             getState().commands.descriptors,
           );
-          if (parsed) {
+          // A known-but-unavailable builtin is intercepted so the host
+          // can error locally instead of the text reaching the model —
+          // unless the user defined a config prompt command with that
+          // name, which is theirs to run.
+          const shadowedByConfigPrompt =
+            parsed?.unavailable &&
+            (getState().config.config.slashCommands ?? []).some(
+              (cmd) => cmd.name.toLowerCase() === parsed.name.toLowerCase(),
+            );
+          if (parsed && !shadowedByConfigPrompt) {
             const result = unwrapResult(
               await dispatch(
                 executeSystemCommand({

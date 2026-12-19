@@ -1,5 +1,6 @@
 import { JSONContent } from "@tiptap/core";
 import { SlashCommandDescWithSource } from "core";
+import { BUILTIN_COMMAND_DESCRIPTORS } from "core/commands/registry/builtins";
 import { parseSlashInput } from "core/commands/registry/registry";
 import type { CommandDescriptor } from "core/commands/registry/types";
 import { ComboBoxItem } from "../components/mainInput/types";
@@ -176,12 +177,38 @@ export interface ParsedSystemCommand {
   /** Canonical command name (aliases resolved). */
   name: string;
   args: string[];
+  /**
+   * The name is a known builtin the host does not offer on this surface
+   * (not implemented yet, or CLI-only). It must still go to the host so
+   * the user gets a local error; it must never fall through to the model
+   * as ordinary text. The one exception is a config prompt command of
+   * the same name, which the send path checks for before intercepting.
+   */
+  unavailable?: boolean;
+}
+
+function findDescriptor(
+  descriptors: CommandDescriptor[],
+  normalizedName: string,
+): CommandDescriptor | undefined {
+  return descriptors.find(
+    (cmd) =>
+      cmd.name.toLowerCase() === normalizedName ||
+      (cmd.aliases ?? []).some(
+        (alias) => alias.toLowerCase() === normalizedName,
+      ),
+  );
 }
 
 /**
  * Recognise hand-typed input as a system command. Returns undefined for
- * anything else — including unknown slash names like `/usr/bin` — so the
- * caller sends it to the model as ordinary text.
+ * anything else — including unknown slash names like `/usr/bin` and
+ * path-shaped input like `/title/foo` (the name is terminated by `/`,
+ * not whitespace) — so the caller sends it to the model as ordinary
+ * text. A known builtin the host does not offer here (e.g. `/compact`
+ * before it shipped, `/rename` when the host list lacks the alias, or
+ * CLI-only `/theme`) is returned with `unavailable: true` so the host
+ * can answer with a local error instead of the text reaching the model.
  */
 export function parseSystemCommandInput(
   text: string,
@@ -191,17 +218,28 @@ export function parseSystemCommandInput(
   if (!parsed) {
     return undefined;
   }
-  const descriptor = descriptors.find(
-    (cmd) =>
-      cmd.name.toLowerCase() === parsed.normalizedName ||
-      (cmd.aliases ?? []).some(
-        (alias) => alias.toLowerCase() === parsed.normalizedName,
-      ),
-  );
-  if (!descriptor) {
+  // `/title/foo` is a path, not `/title` with argument `/foo`. Mirrors
+  // the CLI dispatch guard; `/title /foo` (whitespace) still parses.
+  if (text[1 + parsed.name.length] === "/") {
     return undefined;
   }
-  return { descriptor, name: descriptor.name, args: parsed.args };
+  const descriptor = findDescriptor(descriptors, parsed.normalizedName);
+  if (descriptor) {
+    return { descriptor, name: descriptor.name, args: parsed.args };
+  }
+  const builtin = findDescriptor(
+    BUILTIN_COMMAND_DESCRIPTORS,
+    parsed.normalizedName,
+  );
+  if (!builtin) {
+    return undefined;
+  }
+  return {
+    descriptor: builtin,
+    name: builtin.name,
+    args: parsed.args,
+    unavailable: true,
+  };
 }
 
 /**
