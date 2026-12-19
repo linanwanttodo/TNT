@@ -33,6 +33,7 @@ import {
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
 import { applyPatchTool } from "../../../cli/src/tools/applyPatch";
+import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
 import { editTool } from "../../../cli/src/tools/edit";
 import { fetchTool } from "../../../cli/src/tools/fetch";
@@ -61,6 +62,19 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   runTerminalCommandTool,
 ];
 
+/**
+ * Code Mode (read-only pilot) joins the IDE tool table only on opt-in: the
+ * IDE settings toggle, or the same switch the CLI honours
+ * (`codeMode: true` in settings.json / TNT_CODE_MODE=1). Off by default;
+ * when off the tool is not advertised at all. The script's inner read-only
+ * set is the CLI's, unchanged.
+ */
+export function toolsForHost(codeModeOptIn?: boolean): readonly CliTool[] {
+  return codeModeOptIn || isCodeModeEnabled()
+    ? [...VSCODE_ENGINE_TOOLS, codeTool]
+    : VSCODE_ENGINE_TOOLS;
+}
+
 export type EngineAgentMode = "agent" | "plan" | "chat";
 
 export interface VsCodeEngineHostOptions {
@@ -71,6 +85,8 @@ export interface VsCodeEngineHostOptions {
   emit: (event: AgentEvent) => void;
   persist?: (session: Session) => void;
   tools?: readonly CliTool[];
+  /** Code Mode opt-in from IDE settings (default off). */
+  codeMode?: boolean;
   toolPolicies?: Record<string, string>;
   toolGroups?: Record<string, string>;
   llmApi?: BaseLlmApi;
@@ -238,6 +254,77 @@ export class HostChatHistory {
     }
   }
 
+  /**
+   * Records a composite tool's inner call on its parent state so the
+   * persisted session keeps the expandable detail after the turn settles.
+   * Display-only: child states never reach the model.
+   */
+  recordChildToolEvent(event: AgentEvent): void {
+    if (
+      event.type !== "tool.started" &&
+      event.type !== "tool.finished" &&
+      event.type !== "permission.requested"
+    ) {
+      return;
+    }
+    const parentId = event.parentToolCallId;
+    if (!parentId || !event.toolCallId) {
+      return;
+    }
+    const item = this.findToolCallItem(parentId);
+    const parent = item?.toolCallStates?.find(
+      (candidate) => candidate.toolCallId === parentId,
+    );
+    if (!parent) {
+      return;
+    }
+    const children = parent.childToolCallStates ?? [];
+    let child = children.find(
+      (candidate) => candidate.toolCallId === event.toolCallId,
+    );
+    if (!child) {
+      const args =
+        event.type === "permission.requested" ? event.toolArgs : event.args;
+      child = {
+        toolCallId: event.toolCallId,
+        toolCall: {
+          id: event.toolCallId,
+          type: "function" as const,
+          function: {
+            name: event.toolName,
+            arguments: JSON.stringify(args ?? {}),
+          },
+        },
+        status: "generated" as ToolStatus,
+        parsedArgs: args ?? {},
+      } satisfies ToolCallState;
+      children.push(child);
+    }
+    if (event.type === "tool.started") {
+      child.status = "calling";
+    } else if (event.type === "permission.requested") {
+      child.status = "generated";
+      child.policy = "allowedWithPermission";
+      child.permissionRequestId = event.requestId;
+      if (event.toolArgs && typeof event.toolArgs === "object") {
+        child.parsedArgs = event.toolArgs;
+      }
+    } else {
+      child.status = event.status;
+      child.permissionRequestId = undefined;
+      if (event.result !== undefined) {
+        child.output = [
+          {
+            name: "Tool Result",
+            description: "Tool execution result",
+            content: event.result,
+          },
+        ];
+      }
+    }
+    parent.childToolCallStates = children;
+  }
+
   private findToolCallItem(toolCallId: string): ChatHistoryItem | undefined {
     for (let i = this.history.length - 1; i >= 0; i--) {
       const item = this.history[i];
@@ -290,7 +377,7 @@ export function policiesForMode(
     );
   }
   if (builtInOff) {
-    for (const tool of VSCODE_ENGINE_TOOLS) {
+    for (const tool of [...VSCODE_ENGINE_TOOLS, codeTool]) {
       overrides.set(tool.name, "exclude");
     }
   }
@@ -446,9 +533,15 @@ export function startVsCodeEngineTurn(
     model: {
       getState: () => ({ llmApi, model: modelConfig, assistant: null }),
     },
-    emit: options.emit,
+    emit: (event) => {
+      chatHistory.recordChildToolEvent(event);
+      options.emit(event);
+    },
     permissionManager,
-    tools: (options.tools ?? VSCODE_ENGINE_TOOLS) as unknown as {
+    // The webview renders mid-run permission prompts (including a Code
+    // script's inner calls) and answers through permissionManager.
+    interactivePermissions: true,
+    tools: (options.tools ?? toolsForHost(options.codeMode)) as unknown as {
       name: string;
     }[],
     session: {
@@ -472,7 +565,10 @@ export function startVsCodeEngineTurn(
         model: modelConfig,
         llmApi,
         runOverrides: { isHeadless: false, mode: options.mode },
-        onEvent: options.emit,
+        // No onEvent: services.emit above is already the controller's
+        // publish sink, so passing it again would deliver every event
+        // twice (the webview's seq gate hid that; child-row recording
+        // and permission prompts should not have to).
       }),
     ),
   );

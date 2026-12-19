@@ -416,6 +416,96 @@ if (screen !== "empty") {
     } as any),
   );
 }
+// ?screen=codemode — a Code script call with its inner calls aggregated as
+// sub-rows, for screenshots.
+if (screen === "codemode") {
+  const child = (
+    id: string,
+    name: string,
+    status: string,
+    parsedArgs: object,
+    content: string,
+  ) => ({
+    toolCallId: id,
+    toolCall: {
+      id,
+      type: "function",
+      function: { name, arguments: JSON.stringify(parsedArgs) },
+    },
+    status,
+    parsedArgs,
+    output: [{ name: "Tool Result", description: "result", content }],
+  });
+  store.dispatch(
+    sessionSlice.actions.newSession({
+      sessionId: "preview-codemode",
+      title: "Code Mode",
+      history: [
+        historyItem("user", "哪些文件引用了 runCodeScript？", "c1"),
+        {
+          ...historyItem(
+            "assistant",
+            "core/codemode/runner.ts 定义它，extensions/cli/src/tools/codeMode.ts 是唯一调用方。",
+            "c2",
+          ),
+          toolCallStates: [
+            {
+              toolCallId: "code-1",
+              toolCall: {
+                id: "code-1",
+                type: "function",
+                function: {
+                  name: "Code",
+                  arguments: JSON.stringify({
+                    script:
+                      "const hits = await tools.Search({ pattern: 'runCodeScript' }); …",
+                  }),
+                },
+              },
+              status: "done",
+              parsedArgs: {
+                script:
+                  "const hits = await tools.Search({ pattern: 'runCodeScript' }); …",
+              },
+              output: [
+                {
+                  name: "Tool Result",
+                  description: "result",
+                  content:
+                    "2 files\n[Code: 3 calls, intermediate 4210 chars, returned 96 chars, filter ratio 43.85x, 812ms]",
+                },
+              ],
+              childToolCallStates: [
+                child(
+                  "code-1-0",
+                  "Search",
+                  "done",
+                  { pattern: "runCodeScript" },
+                  "core/codemode/runner.ts:96\nextensions/cli/src/tools/codeMode.ts:118",
+                ),
+                child(
+                  "code-1-1",
+                  "Read",
+                  "done",
+                  { filepath: "core/codemode/runner.ts" },
+                  "1\timport { executeWorkflowScript } …",
+                ),
+                child(
+                  "code-1-2",
+                  "Fetch",
+                  "canceled",
+                  { url: "https://example.com/docs" },
+                  "permission denied for Fetch (user)",
+                ),
+              ],
+            },
+          ],
+        } as any,
+      ],
+      mode: "agent",
+    } as any),
+  );
+}
 store.dispatch(
   sessionSlice.actions.setMessageTimestamp({
     id: "m2",
