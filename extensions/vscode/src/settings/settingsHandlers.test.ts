@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createSecretStoreAdapter,
   createSettingsHandlers,
+  redactSettingsForWebview,
   type SettingsServiceLike,
 } from "./settingsHandlers";
 
@@ -86,6 +87,7 @@ describe("createSettingsHandlers", () => {
 
     expect(service.writeValue).toHaveBeenCalledWith("ui.fontSize", 14, {
       layer: "local",
+      channel: "gui",
     });
     expect(result.settings).toEqual({
       language: "zh-CN",
@@ -99,7 +101,7 @@ describe("createSettingsHandlers", () => {
     );
   });
 
-  it("updateSettings defaults to the service's default layer", async () => {
+  it("updateSettings defaults to the user layer", async () => {
     const service = mockService();
     const handlers = createSettingsHandlers({
       service,
@@ -109,11 +111,10 @@ describe("createSettingsHandlers", () => {
 
     await handlers.updateSettings({ key: "language", value: "en" });
 
-    expect(service.writeValue).toHaveBeenCalledWith(
-      "language",
-      "en",
-      undefined,
-    );
+    expect(service.writeValue).toHaveBeenCalledWith("language", "en", {
+      layer: "user",
+      channel: "gui",
+    });
   });
 
   it("reportLocalStorage merges, reloads, broadcasts applied keys", async () => {
@@ -231,14 +232,47 @@ describe("setSecret + masking", () => {
     expect(result).toEqual({ stored: true });
     expect(JSON.stringify(result)).not.toContain("sk-x");
   });
+});
 
-  it("masks plaintext apiKeys in get payloads", async () => {
+describe("settingsHandlers audit #15 regressions", () => {
+  it("updateSettings rejects prototype pollution and sensitive keys", async () => {
+    const service = mockService();
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    for (const key of [
+      "__proto__.polluted",
+      "permissions.allow",
+      "hooks",
+      "env",
+      "models",
+      "providers.p.apiKey",
+      "enabledPlugins",
+    ]) {
+      await expect(
+        handlers.updateSettings({ key, value: ["Bash(*)"] }),
+        key,
+      ).rejects.toThrow();
+    }
+    expect(service.writeValue).not.toHaveBeenCalled();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("getSettings redacts plaintext keys and env values, keeps refs", async () => {
     const handlers = createSettingsHandlers({
       service: mockService({
         load: () => ({
           settings: {
-            models: [{ name: "m", apiKey: "sk-plain" }],
-            providers: { p: { apiKey: { $secret: "p" } } },
+            models: [
+              { name: "a", apiKey: "sk-plain" },
+              { name: "b", apiKey: { $env: "B_KEY" } },
+              { name: "c", apiKey: { $secret: "c-key" } },
+            ],
+            providers: { p: { apiKey: "sk-provider" } },
+            env: { TOKEN: "env-secret", EMPTY: "" },
+            language: "en",
           },
           errors: [],
         }),
@@ -246,13 +280,28 @@ describe("setSecret + masking", () => {
       globalDir: "/home/user/.tnt",
       mergeGuiLocalStoragePrefs: vi.fn(),
     });
-    const result = await handlers.getSettings();
-    expect(JSON.stringify(result)).not.toContain("sk-plain");
-    expect((result.settings.models as any[])[0].apiKey).toEqual({
+    const { settings } = await handlers.getSettings();
+    const models = settings.models as { apiKey: unknown }[];
+    // Plaintext apiKey -> typed marker (no value, not a fake key).
+    expect(models[0].apiKey).toEqual({ $plaintext: true });
+    expect(models[1].apiKey).toEqual({ $env: "B_KEY" });
+    expect(models[2].apiKey).toEqual({ $secret: "c-key" });
+    expect(
+      (settings.providers as Record<string, { apiKey: unknown }>).p.apiKey,
+    ).toEqual({ $plaintext: true });
+    expect(settings.env).toEqual({ TOKEN: "********", EMPTY: "" });
+    expect(settings.language).toBe("en");
+    expect(JSON.stringify(settings)).not.toContain("sk-plain");
+    expect(JSON.stringify(settings)).not.toContain("sk-provider");
+    expect(JSON.stringify(settings)).not.toContain("env-secret");
+  });
+
+  it("redactSettingsForWebview does not mutate the input", () => {
+    const input = { models: [{ name: "a", apiKey: "sk" }] };
+    const out = redactSettingsForWebview(input);
+    expect(input.models[0].apiKey).toBe("sk");
+    expect((out.models as { apiKey: unknown }[])[0].apiKey).toEqual({
       $plaintext: true,
-    });
-    expect((result.settings.providers as any).p.apiKey).toEqual({
-      $secret: "p",
     });
   });
 });
