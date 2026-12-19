@@ -355,6 +355,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "composer.optimizeUndo": "Restore original",
     "composer.optimizeDraftChanged":
       "Draft changed while optimizing; kept your edits and discarded the rewrite.",
+    "composer.optimizeUndoDraftChanged":
+      "Draft changed since optimizing; kept your edits instead of restoring the original.",
     "composer.ghostHint": "Tab to complete",
     "settings.back": "Back to chat",
     "settings.search": "Search settings",
@@ -813,6 +815,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "composer.optimizeUndo": "恢复原文",
     "composer.optimizeDraftChanged":
       "优化期间草稿已修改，已保留你的编辑并丢弃改写结果。",
+    "composer.optimizeUndoDraftChanged":
+      "优化后草稿已修改，已保留你的编辑，未恢复原文。",
     "composer.ghostHint": "Tab 补全",
     "settings.back": "返回对话",
     "settings.search": "搜索设置",

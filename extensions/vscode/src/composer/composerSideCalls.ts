@@ -321,11 +321,16 @@ export function optimizePromptText(
     "Rewrite the user's draft into a clear, high-quality prompt for a coding agent.",
     "Keep the original intent and language. Make the goal, scope, constraints and expected output explicit where the draft implies them; do not invent requirements the draft does not imply.",
     mode ? `The agent is in "${mode}" mode.` : "",
-    // ⟦n⟧ tokens stand for @mentions/images the GUI re-inserts after the
-    // rewrite; dropping one moves that attachment to the end.
-    text.includes("⟦")
-      ? "Tokens like ⟦0⟧ stand for attached files, mentions or images: keep each such token exactly once, in a sensible position, and never invent new ones."
-      : "",
+    // ⟦<nonce>:n⟧ tokens stand for @mentions/images the GUI re-inserts
+    // after the rewrite; dropping one moves that attachment to the end.
+    // Cite an actual token from the draft so the model copies the exact
+    // shape (nonce included) instead of normalizing it to ⟦0⟧.
+    (() => {
+      const token = text.match(/⟦[0-9a-z]+:\d+⟧/)?.[0];
+      return token
+        ? `Tokens like ${token} stand for attached files, mentions or images: keep each such token exactly once, character for character, in a sensible position, and never invent new ones.`
+        : "";
+    })(),
     "Output only the rewritten prompt, no preamble or explanation.",
   ]
     .filter(Boolean)

@@ -142,38 +142,59 @@ export class VsCodeMessenger {
     // streams; composer side calls run here in the extension host, so
     // they need their own registry or Cancel never reached the model
     // call (it ran to the 60s timeout while billing tokens).
+    // Capture the registry in a local: the streaming handlers below must
+    // be `async function*` (there is no arrow-generator syntax), and the
+    // webview protocol invokes handlers as bare functions, so `this`
+    // inside them is undefined — `this.composerAborts` in their finally
+    // threw a TypeError on every polish/optimize, discarding the result
+    // and leaking the registry entry. Closures over this local are
+    // immune to how the handler is invoked.
+    const composerAborts = this.composerAborts;
+
     this.onWebview("abort", (msg) => {
-      this.composerAborts.get(msg.messageId)?.abort();
+      composerAborts.get(msg.messageId)?.abort();
     });
 
-    const composerSignal = (messageId: string): AbortSignal => {
+    const composerSignal = (
+      messageId: string,
+    ): { signal: AbortSignal; release: () => void } => {
       const controller = new AbortController();
-      this.composerAborts.set(messageId, controller);
-      return AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]);
+      composerAborts.set(messageId, controller);
+      return {
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(60_000),
+        ]),
+        // Only remove our own entry: if the id was somehow reused, the
+        // newer call's controller must stay abortable.
+        release: () => {
+          if (composerAborts.get(messageId) === controller) {
+            composerAborts.delete(messageId);
+          }
+        },
+      };
     };
 
     this.onWebview("composer/polishVoice", async function* (msg) {
+      const { signal, release } = composerSignal(msg.messageId);
       try {
-        yield* polishVoiceText(
-          await composerDeps(),
-          msg.data.text,
-          composerSignal(msg.messageId),
-        );
+        yield* polishVoiceText(await composerDeps(), msg.data.text, signal);
       } finally {
-        this.composerAborts.delete(msg.messageId);
+        release();
       }
     });
 
     this.onWebview("composer/optimizePrompt", async function* (msg) {
+      const { signal, release } = composerSignal(msg.messageId);
       try {
         yield* optimizePromptText(
           await composerDeps(),
           msg.data.text,
           msg.data.mode,
-          composerSignal(msg.messageId),
+          signal,
         );
       } finally {
-        this.composerAborts.delete(msg.messageId);
+        release();
       }
     });
 
