@@ -313,7 +313,7 @@ describe("system command send-path interception", () => {
 
   it("a normal turn is refused while compaction is in flight", async () => {
     const initial = stateWithModel();
-    initial.commands.compactingSessionId = initial.session.id;
+    initial.commands.compactingSessionIds = [initial.session.id];
     const store = createMockStore(initial);
     const runTurn = vi.fn(async ({ history }: any) => ({
       turnId: "t",

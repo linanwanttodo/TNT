@@ -779,7 +779,8 @@ async function compactCommand(
       message:
         `Conversation compacted: ${before} history items → ` +
         `${result.historyLength}. The summary replaces the earlier ` +
-        `context for the model; the full transcript stays on disk.`,
+        `history in the stored session, so the original items are no ` +
+        `longer in this session's file.`,
     },
   };
 }
@@ -991,9 +992,7 @@ export function sessionToMarkdown(session: Session): string {
       text = content;
     } else if (Array.isArray(content)) {
       text = content
-        .map((part: any) =>
-          part?.type === "text" ? (part.text ?? "") : "",
-        )
+        .map((part: any) => (part?.type === "text" ? (part.text ?? "") : ""))
         .join("");
       if (content.some((part: any) => part?.type !== "text")) {
         omitted += 1;
