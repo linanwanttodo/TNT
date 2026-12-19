@@ -76,6 +76,23 @@ describe("spillOversizedToolResult", () => {
     expect(fs.readFileSync(stored, "utf-8")).toBe(content);
   });
 
+  it("keeps key error lines from the middle in the inline excerpt", async () => {
+    process.env.TNT_MAX_TOOL_RESULT_CHARS = "1000";
+    const filler = "ok case with padding text\n".repeat(300);
+    const content = `$ run tests\n${filler}Error: expected 401 but received 500\n${filler}Tests: 1 failed`;
+
+    const result = await spillOversizedToolResult({
+      toolName: "Bash",
+      callId: "call_error",
+      content,
+    });
+
+    expect(result).toContain("Error: expected 401 but received 500");
+    expect(result).toContain("Tests: 1 failed");
+    expect(result).toMatch(/omitted \d+ chars/);
+    expect(result).toContain("call_error.txt");
+  });
+
   it("keeps a path-shaped call id inside the session directory", async () => {
     const content = "y".repeat(500);
 

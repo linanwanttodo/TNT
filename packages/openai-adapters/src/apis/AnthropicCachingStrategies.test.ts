@@ -44,7 +44,7 @@ describe("AnthropicCachingStrategies", () => {
   });
 
   describe("systemOnlyStrategy", () => {
-    it("should add cache_control to system messages array", () => {
+    it("marks only the last system block, whose prefix covers the rest", () => {
       const body: MessageCreateParams = {
         system: [
           { type: "text", text: "system message 1" },
@@ -57,11 +57,7 @@ describe("AnthropicCachingStrategies", () => {
       const result = CACHING_STRATEGIES.systemOnly(body);
 
       expect(result.system).toEqual([
-        {
-          type: "text",
-          text: "system message 1",
-          cache_control: { type: "ephemeral" },
-        },
+        { type: "text", text: "system message 1" },
         {
           type: "text",
           text: "system message 2",
@@ -92,14 +88,18 @@ describe("AnthropicCachingStrategies", () => {
       expect(result).toEqual(body);
     });
 
-    it("should not add more than 5 cached messages", () => {
+    it("spends one breakpoint however many system blocks there are", () => {
       const body: MessageCreateParams = {
         system: [
           { type: "text", text: "system message 1" },
           { type: "text", text: "system message 2" },
           { type: "text", text: "system message 3" },
           { type: "text", text: "system message 4" },
-          { type: "text", text: "system message 5" },
+          {
+          type: "text",
+          text: "system message 5",
+          cache_control: { type: "ephemeral" },
+        },
         ],
         messages: [{ role: "user", content: "user message" }],
         ...body_params,
@@ -108,27 +108,15 @@ describe("AnthropicCachingStrategies", () => {
       const result = CACHING_STRATEGIES.systemOnly(body);
 
       expect(result.system).toEqual([
+        { type: "text", text: "system message 1" },
+        { type: "text", text: "system message 2" },
+        { type: "text", text: "system message 3" },
+        { type: "text", text: "system message 4" },
         {
           type: "text",
-          text: "system message 1",
+          text: "system message 5",
           cache_control: { type: "ephemeral" },
         },
-        {
-          type: "text",
-          text: "system message 2",
-          cache_control: { type: "ephemeral" },
-        },
-        {
-          type: "text",
-          text: "system message 3",
-          cache_control: { type: "ephemeral" },
-        },
-        {
-          type: "text",
-          text: "system message 4",
-          cache_control: { type: "ephemeral" },
-        },
-        { type: "text", text: "system message 5" },
       ]);
       expect(result.messages).toEqual(body.messages);
     });
@@ -350,7 +338,7 @@ describe("AnthropicCachingStrategies", () => {
       expect(originalContentBlock.cache_control).toBeUndefined();
     });
 
-    it("should add only 4 cache controls in total to both system and tools", () => {
+    it("marks last system block and last tool, freeing breakpoints", () => {
       const body: MessageCreateParams = {
         system: [
           { type: "text", text: "system message 1" },
@@ -366,28 +354,19 @@ describe("AnthropicCachingStrategies", () => {
       const result = CACHING_STRATEGIES.systemAndTools(body);
 
       expect(result.system).toEqual([
-        {
-          type: "text",
-          text: "system message 1",
-          cache_control: { type: "ephemeral" },
-        },
-        {
-          type: "text",
-          text: "system message 2",
-          cache_control: { type: "ephemeral" },
-        },
-        {
-          type: "text",
-          text: "system message 3",
-          cache_control: { type: "ephemeral" },
-        },
+        { type: "text", text: "system message 1" },
+        { type: "text", text: "system message 2" },
+        { type: "text", text: "system message 3" },
         {
           type: "text",
           text: "system message 4",
           cache_control: { type: "ephemeral" },
         },
       ]);
-      expect(result.tools).toEqual(body.tools);
+      expect(result.tools).toEqual([
+        makeTool("tool1"),
+        { ...makeTool("tool2"), cache_control: { type: "ephemeral" } },
+      ]);
       expect(result.messages).toEqual(body.messages);
     });
   });
@@ -486,17 +465,17 @@ describe("AnthropicCachingStrategies", () => {
 
       const result = CACHING_STRATEGIES.optimized(body);
 
-      // Only the first large text item should get cache_control
+      // Only the last large text item gets cache_control; its prefix covers earlier blocks
       expect(result.messages).toEqual([
         {
           role: "user",
           content: [
+            { type: "text", text: largeText },
             {
               type: "text",
-              text: largeText,
+              text: anotherLargeText,
               cache_control: { type: "ephemeral" },
             },
-            { type: "text", text: anotherLargeText },
             { type: "text", text: smallText },
             {
               type: "image",
@@ -543,11 +522,7 @@ describe("AnthropicCachingStrategies", () => {
       const result = CACHING_STRATEGIES.optimized(body);
 
       expect(result.system).toEqual([
-        {
-          type: "text",
-          text: "system message 1",
-          cache_control: { type: "ephemeral" },
-        },
+        { type: "text", text: "system message 1" },
         {
           type: "text",
           text: "system message 2",
@@ -568,18 +543,18 @@ describe("AnthropicCachingStrategies", () => {
         content: "small content",
       });
 
-      expect(result.messages[1]).toEqual({
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "a".repeat(2100),
-            cache_control: { type: "ephemeral" },
-          },
-        ],
+      // Newest large messages win the remaining breakpoints.
+      expect(result.messages[1].content).toEqual(body.messages[1].content);
+      expect(result.messages[2].content).toEqual([
+        {
+          type: "text",
+          text: "b".repeat(2100),
+          cache_control: { type: "ephemeral" },
+        },
+      ]);
+      expect((result.messages[3].content as any[])[0].cache_control).toEqual({
+        type: "ephemeral",
       });
-      expect(result.messages[2].content).toEqual(body.messages[2].content);
-      expect(result.messages[3].content).toEqual(body.messages[3].content);
     });
 
     it("should handle complex message structure", () => {
