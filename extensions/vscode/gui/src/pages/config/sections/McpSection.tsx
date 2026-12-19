@@ -6,13 +6,22 @@ import {
   CommandLineIcon,
   EllipsisVerticalIcon,
   GlobeAltIcon,
+  MagnifyingGlassIcon,
   PencilIcon,
   PlayCircleIcon,
   StopCircleIcon,
+  TrashIcon,
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
 import { MCPConnectionStatus, MCPServerStatus } from "core";
-import { useContext, useMemo, useState } from "react";
+import type {
+  McpCatalogEntryView,
+  McpInstallPreview,
+  McpManageRequest,
+  McpManageResult,
+  McpServerView,
+} from "core/protocol/coreWebview";
+import { useContext, useEffect, useMemo, useState } from "react";
 import Alert from "../../../components/gui/Alert";
 import { ToolTip } from "../../../components/gui/Tooltip";
 import {
@@ -30,6 +39,7 @@ import { useTranslation } from "../../../i18n";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { updateConfig } from "../../../redux/slices/configSlice";
 import { ConfigHeader } from "../components/ConfigHeader";
+import { ManageConfirm, ManageSwitch } from "./ManageControls";
 import { ToolPoliciesGroup } from "../components/ToolPoliciesGroup";
 
 interface MCPServerStatusProps {
@@ -406,6 +416,382 @@ function MCPServerPreview({
   );
 }
 
+/**
+ * MCP management against the shared mcp.json: catalogue search (curated +
+ * public registry), two-step install confirmation showing the launch
+ * command, and per-server enable/disable + remove. The config-status list
+ * below stays the connection view; this panel is the file view both the
+ * pane and the CLI edit.
+ */
+function McpManagePanel({
+  onServersChange,
+}: {
+  onServersChange?: (count: number) => void;
+}) {
+  const { t } = useTranslation();
+  const ideMessenger = useContext(IdeMessengerContext);
+  const [servers, setServers] = useState<McpServerView[]>([]);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<McpCatalogEntryView[] | undefined>();
+  const [searching, setSearching] = useState(false);
+  const [preview, setPreview] = useState<McpInstallPreview | undefined>();
+  const [removeTarget, setRemoveTarget] = useState<McpServerView | undefined>();
+  const [busyName, setBusyName] = useState<string | undefined>();
+  const [status, setStatus] = useState<
+    { text: string; error?: boolean } | undefined
+  >();
+
+  async function manage(request: McpManageRequest): Promise<McpManageResult> {
+    const response = await ideMessenger.request("mcp/manage", request);
+    if (response.status === "error") {
+      throw new Error(response.error);
+    }
+    return response.content;
+  }
+
+  function applyResult(result: McpManageResult) {
+    if (result.servers) {
+      setServers(result.servers);
+      onServersChange?.(result.servers.length);
+    }
+    if (result.status === "error") {
+      setStatus({ text: result.error ?? t("mcp.actionFailed"), error: true });
+    } else if (result.message) {
+      setStatus({ text: result.message });
+    }
+  }
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const result = await manage({ action: "list" });
+        if (result.servers) {
+          setServers(result.servers);
+          onServersChange?.(result.servers.length);
+        }
+      } catch {
+        // Older host without mcp/manage: the status list below still works.
+      }
+    })();
+  }, []);
+
+  async function runSearch() {
+    setSearching(true);
+    setStatus(undefined);
+    try {
+      const result = await manage({ action: "search", query });
+      if (result.status === "error") {
+        applyResult(result);
+        setResults([]);
+      } else {
+        setResults(result.results ?? []);
+        if (result.servers) {
+          setServers(result.servers);
+          onServersChange?.(result.servers.length);
+        }
+        if (result.warning) setStatus({ text: result.warning });
+      }
+    } catch (e) {
+      setStatus({
+        text: e instanceof Error ? e.message : String(e),
+        error: true,
+      });
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function requestInstall(entry: McpCatalogEntryView) {
+    setBusyName(entry.name);
+    setStatus(undefined);
+    try {
+      const result = await manage({
+        action: "previewInstall",
+        name: entry.name,
+      });
+      if (result.status === "error" || !result.preview) {
+        applyResult(result);
+      } else {
+        setPreview(result.preview);
+      }
+    } catch (e) {
+      setStatus({
+        text: e instanceof Error ? e.message : String(e),
+        error: true,
+      });
+    } finally {
+      setBusyName(undefined);
+    }
+  }
+
+  async function confirmInstall() {
+    if (!preview) return;
+    setBusyName(preview.name);
+    setStatus({ text: t("mcp.installing", { name: preview.title }) });
+    try {
+      const result = await manage({
+        action: "install",
+        name: preview.name,
+        confirmed: true,
+      });
+      applyResult(result);
+      if (result.status === "ok") {
+        setPreview(undefined);
+        setResults((current) =>
+          current?.map((entry) =>
+            entry.name === preview.name ? { ...entry, installed: true } : entry,
+          ),
+        );
+      }
+    } catch (e) {
+      setStatus({
+        text: e instanceof Error ? e.message : String(e),
+        error: true,
+      });
+    } finally {
+      setBusyName(undefined);
+    }
+  }
+
+  async function toggleEnabled(server: McpServerView, enabled: boolean) {
+    setBusyName(server.name);
+    try {
+      applyResult(
+        await manage({ action: "setEnabled", name: server.name, enabled }),
+      );
+    } catch (e) {
+      setStatus({
+        text: e instanceof Error ? e.message : String(e),
+        error: true,
+      });
+    } finally {
+      setBusyName(undefined);
+    }
+  }
+
+  async function confirmRemove() {
+    if (!removeTarget) return;
+    setBusyName(removeTarget.name);
+    try {
+      const result = await manage({
+        action: "remove",
+        name: removeTarget.name,
+      });
+      applyResult(result);
+      if (result.status === "ok") {
+        setRemoveTarget(undefined);
+      }
+    } catch (e) {
+      setStatus({
+        text: e instanceof Error ? e.message : String(e),
+        error: true,
+      });
+    } finally {
+      setBusyName(undefined);
+    }
+  }
+
+  return (
+    <div className="mb-4">
+      <div className="mb-2 flex items-center gap-2">
+        <label className="agent-settings-search flex-1">
+          <MagnifyingGlassIcon className="h-3.5 w-3.5" />
+          <input
+            placeholder={t("mcp.searchPlaceholder")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void runSearch();
+              }
+            }}
+          />
+        </label>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={searching}
+          onClick={() => void runSearch()}
+        >
+          {searching ? t("mcp.searching") : t("mcp.search")}
+        </Button>
+      </div>
+
+      {status && (
+        <div className="agent-manage-status" data-error={!!status.error}>
+          {status.text}
+        </div>
+      )}
+
+      {preview && (
+        <ManageConfirm
+          title={t("mcp.installTitle", { name: preview.title })}
+          confirmLabel={t("mcp.install")}
+          busy={busyName === preview.name}
+          rows={[
+            { label: t("mcp.fieldName"), value: preview.name },
+            { label: t("mcp.fieldOrigin"), value: preview.origin },
+            ...(preview.target
+              ? [{ label: t("mcp.fieldLaunches"), value: preview.target }]
+              : []),
+            ...(preview.description
+              ? [
+                  {
+                    label: t("mcp.fieldDescription"),
+                    value: preview.description,
+                  },
+                ]
+              : []),
+            ...(preview.envKeys?.length
+              ? [
+                  {
+                    label: t("mcp.fieldEnv"),
+                    value: preview.envKeys.join(", "),
+                  },
+                ]
+              : []),
+            ...(preview.alreadyInstalled
+              ? [
+                  {
+                    label: t("mcp.fieldState"),
+                    value: t("mcp.alreadyInstalled"),
+                  },
+                ]
+              : []),
+            ...(preview.preservedEnvKeys?.length
+              ? [
+                  {
+                    label: t("mcp.fieldEnv"),
+                    value: t("mcp.preservedEnv", {
+                      keys: preview.preservedEnvKeys.join(", "),
+                    }),
+                  },
+                ]
+              : []),
+          ]}
+          onConfirm={() => void confirmInstall()}
+          onCancel={() => setPreview(undefined)}
+        />
+      )}
+
+      {results !== undefined && (
+        <div className="agent-settings-group mb-3">
+          {results.length === 0 ? (
+            <EmptyState message={t("mcp.noResults")} />
+          ) : (
+            results.map((entry) => (
+              <div
+                className="agent-settings-row"
+                key={`${entry.origin}:${entry.name}`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-baseline gap-2">
+                    <span className="truncate text-sm">{entry.title}</span>
+                    <span className="text-description-muted text-xs">
+                      {entry.name} · {entry.origin}
+                    </span>
+                  </div>
+                  <div className="text-description-muted truncate text-xs">
+                    {entry.description || entry.target}
+                  </div>
+                </div>
+                {entry.installed ? (
+                  <span className="agent-plugin-state" data-enabled={true}>
+                    {t("mcp.installedBadge")}
+                  </span>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busyName === entry.name}
+                    onClick={() => void requestInstall(entry)}
+                  >
+                    {busyName === entry.name
+                      ? t("manage.working")
+                      : t("mcp.install")}
+                  </Button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {removeTarget && (
+        <ManageConfirm
+          title={t("mcp.removeTitle", { name: removeTarget.name })}
+          confirmLabel={t("mcp.remove")}
+          danger
+          busy={busyName === removeTarget.name}
+          rows={[
+            { label: t("mcp.fieldName"), value: removeTarget.name },
+            ...(removeTarget.target
+              ? [{ label: t("mcp.fieldLaunches"), value: removeTarget.target }]
+              : []),
+          ]}
+          onConfirm={() => void confirmRemove()}
+          onCancel={() => setRemoveTarget(undefined)}
+        />
+      )}
+
+      {servers.length > 0 && (
+        <>
+          <div className="agent-settings-hint mb-1">
+            {t("mcp.configured", { count: servers.length })}
+          </div>
+          <div className="agent-settings-group">
+            {servers.map((server) => (
+              <div
+                className="agent-settings-row"
+                key={server.name}
+                data-disabled={!server.enabled}
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm">{server.name}</div>
+                  {server.target && (
+                    <div className="text-description-muted truncate text-xs">
+                      {server.target}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-shrink-0 items-center gap-2">
+                  <span
+                    className="agent-plugin-state"
+                    data-enabled={server.enabled}
+                  >
+                    {server.enabled ? t("mcp.enabled") : t("mcp.disabled")}
+                  </span>
+                  <ManageSwitch
+                    enabled={server.enabled}
+                    disabled={busyName === server.name}
+                    label={t(
+                      server.enabled ? "mcp.disableLabel" : "mcp.enableLabel",
+                      { name: server.name },
+                    )}
+                    onChange={(enabled) => void toggleEnabled(server, enabled)}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-description-muted hover:enabled:text-foreground h-6 w-6 p-0"
+                    disabled={busyName === server.name}
+                    title={t("mcp.removeLabel", { name: server.name })}
+                    aria-label={t("mcp.removeLabel", { name: server.name })}
+                    onClick={() => setRemoveTarget(server)}
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function McpSection() {
   const { t } = useTranslation();
   const availableTools = useAppSelector((state) => state.config.config.tools);
@@ -415,6 +801,7 @@ export function McpSection() {
   );
   const { selectedProfile } = useAuth();
   const ideMessenger = useContext(IdeMessengerContext);
+  const [managedCount, setManagedCount] = useState(0);
 
   const duplicateDetection = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -467,6 +854,7 @@ export function McpSection() {
         onAddClick={handleAddMcpServer}
         addButtonTooltip={t("mcp.addServer")}
       />
+      <McpManagePanel onServersChange={setManagedCount} />
       <div className="mb-4 space-y-6">
         {mode === "chat" && (
           <Alert type="info" size="sm">
@@ -485,7 +873,7 @@ export function McpSection() {
               />
             ))}
           </div>
-        ) : (
+        ) : managedCount > 0 ? null : (
           <div className="agent-settings-group">
             <EmptyState message={t("mcp.empty")} />
           </div>

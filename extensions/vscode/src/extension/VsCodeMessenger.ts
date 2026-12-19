@@ -36,6 +36,9 @@ import {
   sessionToMarkdown,
   type HostCommandDeps,
 } from "../commands/hostCommands";
+import { listMarkdownSkills } from "core/config/markdown/loadMarkdownSkills";
+import { createManagementService } from "../commands/managementData";
+import { McpManager, PluginManager } from "../plugins/pluginManager";
 import { SessionWorkGate } from "../commands/sessionWorkGate";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
@@ -131,7 +134,45 @@ export class VsCodeMessenger {
       vscode.commands.executeCommand("tnt.viewLogs");
     });
 
-    this.onWebview("plugins/list", () => listInstalledPlugins());
+    this.onWebview("plugins/list", () =>
+      listInstalledPlugins(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath),
+    );
+
+    // Plugin/MCP management against the shared CLI files. After a
+    // mutating action the config reloads so contributions (commands,
+    // skills, MCP servers) refresh in the pane without a window reload.
+    const reloadAfterManage = async (mutated: boolean) => {
+      if (!mutated) {
+        return;
+      }
+      const configHandler = await this.configHandlerPromise;
+      await configHandler.reloadConfig("Plugin/MCP management change");
+    };
+    this.onWebview("plugins/manage", async (msg) => {
+      const manager = PluginManager.create(
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      );
+      const result = await manager.manage(msg.data);
+      await reloadAfterManage(
+        result.status === "ok" &&
+          msg.data.action !== "search" &&
+          msg.data.action !== "previewInstall",
+      );
+      return result;
+    });
+    this.onWebview("mcp/manage", async (msg) => {
+      const manager = McpManager.create(
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      );
+      const result = await manager.manage(msg.data);
+      await reloadAfterManage(
+        result.status === "ok" &&
+          msg.data.action !== "list" &&
+          msg.data.action !== "search" &&
+          msg.data.action !== "previewInstall",
+      );
+      return result;
+    });
 
     this.onWebview("commands/list", () => ({
       commands: listHostCommands(),
@@ -184,7 +225,25 @@ export class VsCodeMessenger {
             parentSessionId: meta.parentSessionId,
             subagentType: meta.subagentType,
           })),
-        listPlugins: () => listInstalledPlugins(),
+        listPlugins: () =>
+          listInstalledPlugins(
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+          ),
+        management: createManagementService({
+          cwd:
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+          listSkills: async () => {
+            const view = await listMarkdownSkills(this.ide);
+            return view.skills.map((skill) => ({
+              name: skill.name,
+              description: skill.description,
+              scope: skill.scope,
+              path: skill.uri.startsWith("file:")
+                ? vscode.Uri.parse(skill.uri).fsPath
+                : skill.uri,
+            }));
+          },
+        }),
         listJobs: () =>
           [...this.engineTurns.keys()].map((sessionId) => ({
             id: sessionId,

@@ -9,6 +9,7 @@ import { loadInstalledPlugins } from "./marketplaceRegistry.js";
 import { MarketplaceDeps } from "./marketplaceSources.js";
 import {
   PluginInstallError,
+  describePluginInstallSource,
   installPluginWithDependencies,
 } from "./pluginInstall.js";
 
@@ -228,5 +229,116 @@ describe("installing with dependencies", () => {
     await expect(
       installPluginWithDependencies("ghost", "reviewer", deps()),
     ).rejects.toThrow(PluginInstallError);
+  });
+
+  it("rolls back newly installed dependencies when the main install fails", async () => {
+    writePlugin(marketDir, "formatter");
+    // "reviewer" is declared but its source directory does not exist, so
+    // the dependency installs and the main plugin then fails.
+    writeManifest(marketDir, "team", [
+      { name: "formatter" },
+      { name: "reviewer", dependencies: ["formatter"] },
+    ]);
+    await addMarketplace(
+      "team",
+      { source: "directory", path: marketDir },
+      deps(),
+    );
+
+    await expect(
+      installPluginWithDependencies("team", "reviewer", deps()),
+    ).rejects.toThrow();
+
+    // Neither the dependency's record nor its files survive: discovery
+    // scans the cache tree, so a leftover directory would still load.
+    expect(loadInstalledPlugins().plugins).toEqual({});
+    const cache = path.join(pluginsDir, "cache", "team", "formatter", "0.0.0");
+    expect(fs.existsSync(cache)).toBe(false);
+  });
+
+  it("rollback restores a dependency's prior version record and files", async () => {
+    writePlugin(marketDir, "formatter");
+    writeManifest(marketDir, "team", [
+      { name: "formatter" },
+      { name: "reviewer", dependencies: ["formatter"] },
+    ]);
+    await addMarketplace(
+      "team",
+      { source: "directory", path: marketDir },
+      deps(),
+    );
+    // formatter 0.9.0 was already installed before this attempt; the
+    // attempt installs 0.0.0 (no version declared) and then fails on
+    // reviewer, whose source directory does not exist.
+    const oldPath = path.join(
+      pluginsDir,
+      "cache",
+      "team",
+      "formatter",
+      "0.9.0",
+    );
+    fs.mkdirSync(oldPath, { recursive: true });
+    fs.writeFileSync(path.join(oldPath, "marker.txt"), "old version");
+    fs.writeFileSync(
+      path.join(pluginsDir, "installed_plugins.json"),
+      JSON.stringify({
+        version: 2,
+        plugins: {
+          "formatter@team": [
+            {
+              scope: "user",
+              installPath: oldPath,
+              version: "0.9.0",
+              installedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        },
+      }),
+    );
+
+    await expect(
+      installPluginWithDependencies("team", "reviewer", deps()),
+    ).rejects.toThrow();
+
+    const records = loadInstalledPlugins().plugins["formatter@team"];
+    expect(records).toHaveLength(1);
+    expect(records[0].version).toBe("0.9.0");
+    expect(fs.readFileSync(path.join(oldPath, "marker.txt"), "utf-8")).toBe(
+      "old version",
+    );
+    expect(
+      fs.existsSync(
+        path.join(pluginsDir, "cache", "team", "formatter", "0.0.0"),
+      ),
+    ).toBe(false);
+  });
+
+  it("describe discloses transitive cross-marketplace dependency sources", async () => {
+    writePlugin(marketDir, "reviewer");
+    writePlugin(secondMarketDir, "helper");
+    writeManifest(secondMarketDir, "other", [{ name: "helper" }]);
+    writeManifest(
+      marketDir,
+      "team",
+      [{ name: "reviewer", dependencies: ["helper@other"] }],
+      { allowCrossMarketplaceDependenciesOn: ["other"] },
+    );
+    await addMarketplace(
+      "team",
+      { source: "directory", path: marketDir },
+      deps(),
+    );
+    await addMarketplace(
+      "other",
+      { source: "directory", path: secondMarketDir },
+      deps(),
+    );
+
+    const source = describePluginInstallSource("team", "reviewer");
+    expect(source.dependencySources).toHaveLength(1);
+    expect(source.dependencySources[0].id).toBe("helper@other");
+    expect(source.dependencySources[0].marketplace).toBe("other");
+    expect(source.dependencySources[0].crossMarketplace).toBe(true);
+    expect(source.dependencySources[0].pluginSource).toContain("helper");
   });
 });

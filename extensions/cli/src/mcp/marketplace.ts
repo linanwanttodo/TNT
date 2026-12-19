@@ -125,16 +125,36 @@ export function installMarketplaceServer(
 ): string {
   const file = marketplaceConfigPath(home);
   let document: Record<string, unknown> = {};
-  try {
-    if (fs.existsSync(file)) {
-      const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf-8"));
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        document = parsed as Record<string, unknown>;
-      }
+  if (fs.existsSync(file)) {
+    // A malformed existing file is never replaced wholesale: it may hold
+    // other servers (and their env secrets) that a parse failure would
+    // silently destroy. Refuse and let the user fix the file.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+    } catch (error) {
+      throw new Error(
+        `Refusing to overwrite malformed ${file}: ${
+          error instanceof Error ? error.message : String(error)
+        }. Fix the JSON and retry; the file was left untouched.`,
+      );
     }
-  } catch {
-    // A malformed file is replaced, not silently merged into.
-    document = {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(
+        `Refusing to overwrite ${file}: expected a JSON object. The file was left untouched.`,
+      );
+    }
+    document = parsed as Record<string, unknown>;
+    if (
+      document.mcpServers !== undefined &&
+      (typeof document.mcpServers !== "object" ||
+        document.mcpServers === null ||
+        Array.isArray(document.mcpServers))
+    ) {
+      throw new Error(
+        `Refusing to overwrite ${file}: "mcpServers" is not an object. The file was left untouched.`,
+      );
+    }
   }
 
   const servers =
@@ -144,24 +164,44 @@ export function installMarketplaceServer(
       ? (document.mcpServers as Record<string, unknown>)
       : {};
 
+  // Reinstalling must not silently wipe the env the user already filled
+  // in (API tokens live there): keep every existing value, and only add
+  // empty placeholders for declared keys that are not set yet. The trust
+  // preview shows the launch target, so a changed command is visible
+  // before the preserved env would be handed to it.
+  const existing = servers[server.name];
+  const existingEnv =
+    existing &&
+    typeof existing === "object" &&
+    !Array.isArray(existing) &&
+    (existing as Record<string, unknown>).env &&
+    typeof (existing as Record<string, unknown>).env === "object" &&
+    !Array.isArray((existing as Record<string, unknown>).env)
+      ? {
+          ...((existing as Record<string, unknown>).env as Record<
+            string,
+            unknown
+          >),
+        }
+      : {};
+  for (const key of server.envKeys ?? []) {
+    if (!(key in existingEnv)) {
+      existingEnv[key] = "";
+    }
+  }
+  const envField =
+    Object.keys(existingEnv).length > 0 ? { env: existingEnv } : {};
+
   servers[server.name] = remote
     ? {
         url: remote.url,
         type: remote.type,
-        ...(server.envKeys?.length
-          ? {
-              env: Object.fromEntries(server.envKeys.map((key) => [key, ""])),
-            }
-          : {}),
+        ...envField,
       }
     : {
         command: server.command,
         args: server.args.map((arg) => (arg === "<cwd>" ? process.cwd() : arg)),
-        ...(server.envKeys?.length
-          ? {
-              env: Object.fromEntries(server.envKeys.map((key) => [key, ""])),
-            }
-          : {}),
+        ...envField,
       };
 
   document.mcpServers = servers;
@@ -178,8 +218,19 @@ export function installResolvedServer(
   server: ResolvedMarketplaceServer,
   home: string = env.continueHome,
 ): string {
+  // Validate before touching the file: a rejected install must not leave a
+  // half-written entry behind (the write itself is atomic).
+  if (!server.name.trim()) {
+    throw new Error("Server has no name to install under");
+  }
   if (!server.command && !server.url) {
     throw new Error(`Server ${server.name} has no installable transport`);
+  }
+  if (server.url) {
+    const parsed = new URL(server.url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error(`Server ${server.name} has a non-http remote URL`);
+    }
   }
   return installMarketplaceServer(
     {
@@ -195,4 +246,98 @@ export function installResolvedServer(
       ? { url: server.url, type: server.transport ?? "streamable-http" }
       : undefined,
   );
+}
+
+/** One entry from the public MCP registry, as both surfaces consume it. */
+export interface RegistryServerEntry {
+  name?: string;
+  title?: string;
+  description?: string;
+  version?: string;
+  packages?: Array<{
+    registry_type?: string;
+    identifier?: string;
+    version?: string;
+    transport?: string;
+  }>;
+  remotes?: Array<{ type?: string; url?: string }>;
+}
+
+const REGISTRY_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
+const NPM_IDENTIFIER_PATTERN =
+  /^(?:@[A-Za-z0-9][A-Za-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
+
+/**
+ * A registry name becomes an mcp.json key and a lookup argument. Anything
+ * with whitespace, control characters, a leading dash (flag-shaped) or a
+ * `..` segment is not a name this client will store or act on.
+ */
+export function isValidRegistryServerName(name: string): boolean {
+  return (
+    REGISTRY_NAME_PATTERN.test(name) &&
+    !name.includes("..") &&
+    !name.endsWith("/") &&
+    !name.includes("//")
+  );
+}
+
+/**
+ * Resolve one registry entry into an installable shape, validating the
+ * fields that end up in a launch command:
+ *
+ * - the server name must be a plain registry name (see above);
+ * - an npm identifier must be a plain package name — a leading `-` would
+ *   be parsed by npx as a flag, and whitespace/control characters have no
+ *   business in argv;
+ * - when the registry pins a package version, the npx argument pins it
+ *   too (`pkg@1.2.3`), so a later publish cannot change what a confirmed
+ *   install runs.
+ *
+ * Throws on an invalid name/identifier; callers listing search results
+ * should skip entries that throw rather than fail the whole list.
+ */
+export function resolveRegistryServer(
+  entry: RegistryServerEntry,
+): ResolvedMarketplaceServer {
+  const name = (entry.name ?? "").replace(/^npm\//, "");
+  if (!isValidRegistryServerName(name)) {
+    throw new Error(
+      `Registry entry has an invalid server name: ${JSON.stringify(entry.name ?? "")}`,
+    );
+  }
+  const pkg = (entry.packages ?? []).find(
+    (candidate) => candidate.registry_type === "npm" && candidate.identifier,
+  );
+  const remote = (entry.remotes ?? []).find((candidate) => candidate.url);
+  let args: string[] | undefined;
+  if (pkg?.identifier) {
+    // An identifier may already carry a version suffix (pkg@1.2.3,
+    // @scope/pkg@1.2.3); split it off so the pin below is the only one.
+    const at = pkg.identifier.lastIndexOf("@");
+    const bare = at > 0 ? pkg.identifier.slice(0, at) : pkg.identifier;
+    const identifierVersion = at > 0 ? pkg.identifier.slice(at + 1) : undefined;
+    if (
+      !NPM_IDENTIFIER_PATTERN.test(bare) ||
+      (identifierVersion !== undefined &&
+        !VERSION_PATTERN.test(identifierVersion))
+    ) {
+      throw new Error(
+        `Registry entry ${name} has an invalid npm identifier: ${JSON.stringify(pkg.identifier)}`,
+      );
+    }
+    const version = pkg.version ?? identifierVersion ?? entry.version;
+    const pinned =
+      version && VERSION_PATTERN.test(version) ? `${bare}@${version}` : bare;
+    args = ["-y", pinned];
+  }
+  return {
+    name,
+    title: entry.title ?? name,
+    description: entry.description ?? "",
+    command: pkg ? "npx" : undefined,
+    args,
+    url: pkg ? undefined : remote?.url,
+    transport: remote?.type === "sse" ? "sse" : "streamable-http",
+  };
 }

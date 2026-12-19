@@ -51,6 +51,9 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
       { name: "market", descriptionKey: "mcp.sub.market" },
       { name: "search", descriptionKey: "mcp.sub.search" },
       { name: "install", descriptionKey: "mcp.sub.install" },
+      { name: "remove", descriptionKey: "mcp.sub.remove" },
+      { name: "enable", descriptionKey: "mcp.sub.enable" },
+      { name: "disable", descriptionKey: "mcp.sub.disable" },
     ],
   }),
   builtin("init", "cmd.init", { kind: "prompt" }),
@@ -59,7 +62,17 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("fork", "cmd.fork"),
   builtin("title", "cmd.title"),
   builtin("goal", "cmd.goal"),
-  builtin("plugins", "cmd.plugins"),
+  builtin("plugins", "cmd.plugins", {
+    subcommands: [
+      { name: "list", descriptionKey: "plugin.sub.list" },
+      { name: "install", descriptionKey: "plugin.sub.install" },
+      { name: "uninstall", descriptionKey: "plugin.sub.uninstall" },
+      { name: "search", descriptionKey: "plugin.sub.search" },
+      { name: "enable", descriptionKey: "plugin.sub.enable" },
+      { name: "disable", descriptionKey: "plugin.sub.disable" },
+      { name: "marketplace", descriptionKey: "plugin.sub.marketplace" },
+    ],
+  }),
   builtin("worktree", "cmd.worktree"),
   builtin("output-style", "cmd.outputStyle"),
   builtin("team", "cmd.team", {
@@ -86,6 +99,50 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("import-skill", "cmd.importSkill", { kind: "prompt" }),
   builtin("export", "cmd.export"),
   builtin("import", "cmd.import"),
+  builtin("context", "cmd.context"),
+  builtin("permissions", "cmd.permissions", {
+    subcommands: [
+      { name: "list", descriptionKey: "permissions.sub.list" },
+      { name: "add", descriptionKey: "permissions.sub.add" },
+      { name: "remove", descriptionKey: "permissions.sub.remove" },
+      { name: "mode", descriptionKey: "permissions.sub.mode" },
+    ],
+  }),
+  builtin("config", "cmd.config", {
+    subcommands: [
+      { name: "list", descriptionKey: "config.sub.list" },
+      { name: "get", descriptionKey: "config.sub.get" },
+      { name: "set", descriptionKey: "config.sub.set" },
+      { name: "unset", descriptionKey: "config.sub.unset" },
+    ],
+  }),
+  builtin("memory", "cmd.memory", {
+    subcommands: [
+      { name: "list", descriptionKey: "memory.sub.list" },
+      { name: "show", descriptionKey: "memory.sub.show" },
+      { name: "enable", descriptionKey: "memory.sub.enable" },
+      { name: "disable", descriptionKey: "memory.sub.disable" },
+    ],
+  }),
+  builtin("hooks", "cmd.hooks", {
+    subcommands: [
+      { name: "list", descriptionKey: "hooks.sub.list" },
+      { name: "enable", descriptionKey: "hooks.sub.enable" },
+      { name: "disable", descriptionKey: "hooks.sub.disable" },
+    ],
+  }),
+  builtin("skills", "cmd.skills", {
+    // The host appends the installed skill names after these management
+    // verbs, so `/skills <name>` still runs a skill from completion.
+    subcommands: [
+      { name: "list", descriptionKey: "skills.sub.list" },
+      { name: "enable", descriptionKey: "skills.sub.enable" },
+      { name: "disable", descriptionKey: "skills.sub.disable" },
+    ],
+  }),
+  builtin("agents", "cmd.agents", {
+    subcommands: [{ name: "list", descriptionKey: "agents.sub.list" }],
+  }),
   builtin("language", "language.title", {
     // Locale names only; the host fills in each locale's label (the CLI's
     // LOCALES/LOCALE_LABELS today: en, zh-CN).

@@ -173,7 +173,7 @@ describe("PluginsBrowser", () => {
     const tree = render(<PluginsBrowser onCancel={onCancel} />);
     try {
       await tick();
-      tree.stdin.write("\x1b[D");
+      tree.stdin.write("\x1b[C");
       await tick();
       tree.stdin.write("\r");
       await tick();
@@ -268,7 +268,7 @@ describe("PluginsBrowser", () => {
     const tree = render(<PluginsBrowser onCancel={onCancel} />);
     try {
       await tick();
-      tree.stdin.write("\x1b[D");
+      tree.stdin.write("\x1b[C");
       await tick();
       const frame = tree.lastFrame() ?? "";
       expect(frame).toContain("update available");
@@ -323,7 +323,7 @@ describe("PluginsBrowser", () => {
       expect(tree.lastFrame() ?? "").toContain("world");
       expect(tree.lastFrame() ?? "").not.toContain("hello");
 
-      tree.stdin.write("\x1b[D");
+      tree.stdin.write("\x1b[C");
       await tick();
       expect(tree.lastFrame() ?? "").toContain("Installed");
       expect(tree.lastFrame() ?? "").toContain("world");
@@ -356,6 +356,183 @@ describe("PluginsBrowser", () => {
       tree.stdin.write("\x1b");
       await tick();
       expect(onCancel).toHaveBeenCalled();
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("shows marketplace stats, source and the add row", async () => {
+    const manifestPath = writeMarketplace("alpha-market", [
+      { name: "hello", source: "./hello", version: "1.0.0" },
+      { name: "world", source: "./world", version: "1.0.0" },
+    ]);
+    writeKnownMarketplaces({ "alpha-market": manifestPath });
+    installOnDisk("alpha-market", "hello", "1.0.0");
+
+    const tree = render(<PluginsBrowser onCancel={onCancel} />);
+    try {
+      await tick();
+      tree.stdin.write("\x1b[C");
+      await tick(30);
+      tree.stdin.write("\x1b[C");
+      await tick(30);
+      await tick();
+      const frame = tree.lastFrame() ?? "";
+      expect(frame).toContain("Marketplaces");
+      expect(frame).toContain("+ Add marketplace");
+      expect(frame).toContain("alpha-market");
+      expect(frame).toContain("2 available · 1 installed");
+      expect(frame).toContain("updated");
+      // Source line: the directory the catalogue was registered from.
+      expect(frame).toContain(
+        path.join(pluginsDir, "marketplaces", "alpha-market"),
+      );
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("adds a marketplace from the add row and removes it with d", async () => {
+    const manifestPath = writeMarketplace("alpha-market", [
+      { name: "hello", source: "./hello", version: "1.0.0" },
+    ]);
+    writeKnownMarketplaces({ "alpha-market": manifestPath });
+    const betaManifest = writeMarketplace("beta-market", [
+      { name: "beta-plugin", source: "./beta-plugin", version: "1.0.0" },
+    ]);
+    const betaDir = path.dirname(path.dirname(betaManifest));
+
+    const tree = render(<PluginsBrowser onCancel={onCancel} />);
+    try {
+      await tick();
+      tree.stdin.write("\x1b[C");
+      await tick(30);
+      tree.stdin.write("\x1b[C");
+      await tick(30);
+      await tick();
+      tree.stdin.write("\r");
+      await tick();
+      expect(tree.lastFrame() ?? "").toContain("Marketplace source:");
+      tree.stdin.write(`directory:${betaDir}`);
+      await tick();
+      tree.stdin.write("\r");
+      await tick(300);
+      let frame = tree.lastFrame() ?? "";
+      expect(frame).toContain("Added marketplace beta-market (1 plugins)");
+      expect(frame).toContain("beta-market");
+      const known = JSON.parse(
+        fs.readFileSync(
+          path.join(pluginsDir, "known_marketplaces.json"),
+          "utf-8",
+        ),
+      ) as Record<string, unknown>;
+      expect(Object.keys(known).sort()).toEqual([
+        "alpha-market",
+        "beta-market",
+      ]);
+
+      // Select beta-market (add row, alpha-market, beta-market) and remove.
+      tree.stdin.write("\x1b[B");
+      await tick(30);
+      tree.stdin.write("\x1b[B");
+      await tick(30);
+      await tick();
+      tree.stdin.write("d");
+      await tick();
+      frame = tree.lastFrame() ?? "";
+      expect(frame).toContain("Removed marketplace beta-market");
+      const after = JSON.parse(
+        fs.readFileSync(
+          path.join(pluginsDir, "known_marketplaces.json"),
+          "utf-8",
+        ),
+      ) as Record<string, unknown>;
+      expect(Object.keys(after)).toEqual(["alpha-market"]);
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("counts errors in the tab label and lists them", async () => {
+    const manifestPath = writeMarketplace("alpha-market", [
+      { name: "hello", source: "./hello", version: "1.0.0" },
+    ]);
+    writeKnownMarketplaces({
+      "alpha-market": manifestPath,
+      "broken-market": path.join(
+        pluginsDir,
+        "marketplaces",
+        "broken-market",
+        ".claude-plugin",
+        "marketplace.json",
+      ),
+    });
+
+    const tree = render(<PluginsBrowser onCancel={onCancel} />);
+    try {
+      await tick();
+      expect(tree.lastFrame() ?? "").toContain("Errors (1)");
+      tree.stdin.write("\x1b[C");
+      await tick(30);
+      tree.stdin.write("\x1b[C");
+      await tick(30);
+      tree.stdin.write("\x1b[C");
+      await tick(30);
+      await tick();
+      const frame = tree.lastFrame() ?? "";
+      expect(frame).toContain("broken-market");
+      expect(frame).toContain("could not be read");
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("details list hooks, dependencies and a real token estimate", async () => {
+    const manifestPath = writeMarketplace("alpha-market", [
+      {
+        name: "hello",
+        source: "./plugins/hello",
+        version: "1.0.0",
+        description: "Hello plugin",
+        componentTypes: ["skills", "hooks"],
+        dependencies: ["base@alpha-market"],
+      },
+    ]);
+    writeKnownMarketplaces({ "alpha-market": manifestPath });
+    const installedDir = installOnDisk("alpha-market", "hello", "1.0.0", {
+      description: "Hello plugin",
+      skills: ["./skills"],
+    });
+    fs.mkdirSync(path.join(installedDir, "skills", "triage"), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(installedDir, "skills", "triage", "SKILL.md"),
+      `---\nname: triage\n---\n${"x".repeat(400)}`,
+    );
+    fs.mkdirSync(path.join(installedDir, "hooks"), { recursive: true });
+    fs.writeFileSync(
+      path.join(installedDir, "hooks", "hooks.json"),
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [{ hooks: [{ type: "command", command: "true" }] }],
+        },
+      }),
+    );
+
+    const tree = render(<PluginsBrowser onCancel={onCancel} />);
+    try {
+      await tick();
+      // Discover row carries the declared capability badges.
+      expect(tree.lastFrame() ?? "").toContain("[skills, hooks]");
+      tree.stdin.write("\r");
+      await tick();
+      const frame = tree.lastFrame() ?? "";
+      expect(frame).toContain("Hooks: PreToolUse");
+      expect(frame).toContain("Dependencies: base@alpha-market");
+      expect(frame).toContain("Declares: skills, hooks");
+      expect(frame).toContain("Context cost estimate: ~");
+      expect(frame).toContain("chars / 4");
     } finally {
       tree.unmount();
     }

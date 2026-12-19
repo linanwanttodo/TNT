@@ -2,9 +2,15 @@ import { useState } from "react";
 
 import { t } from "../i18n/index.js";
 import {
+  parseMarketplaceSource,
+  suggestedMarketplaceName,
+} from "../plugins/marketplaceCommand.js";
+import {
+  addMarketplace,
   createDefaultDeps,
   refreshMarketplace,
 } from "../plugins/marketplaceManager.js";
+import { forgetMarketplace } from "../plugins/marketplaceRegistry.js";
 import { setPluginEnabled } from "../plugins/pluginEnablementActions.js";
 import {
   installPluginWithDependencies,
@@ -27,6 +33,8 @@ export interface PluginActions {
   toggleAt: (id: string, enabled: boolean) => void;
   uninstallAt: (id: string) => void;
   refreshMarketplaceRow: (row: ListRow) => Promise<void>;
+  addMarketplaceSource: (source: string) => Promise<boolean>;
+  removeMarketplaceRow: (row: ListRow) => void;
 }
 
 interface PluginActionsOptions {
@@ -190,6 +198,67 @@ export function usePluginActions({
     }
   };
 
+  const addMarketplaceSource = async (source: string): Promise<boolean> => {
+    const trimmed = source.trim();
+    if (!trimmed) return false;
+    setBusy("marketplace:add");
+    try {
+      const parsed = parseMarketplaceSource(trimmed);
+      const name = suggestedMarketplaceName(trimmed);
+      const result = await addMarketplace(
+        name,
+        parsed.source,
+        createDefaultDeps(),
+      );
+      reloadCatalogs();
+      bumpInstalled();
+      setStatus({
+        message: t("plugins.browser.marketplaceAdded", {
+          name,
+          count: result.manifest.plugins.length,
+        }),
+      });
+      return true;
+    } catch (error) {
+      const message = (error as Error).message;
+      fail(
+        "marketplace:add",
+        message,
+        t("plugins.browser.marketplaceAddFailed", { message }),
+      );
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const removeMarketplaceRow = (row: ListRow) => {
+    try {
+      if (!forgetMarketplace(row.name)) {
+        const message = t("plugins.browser.marketplaceNotRegistered", {
+          name: row.name,
+        });
+        fail(row.key, message, message);
+        return;
+      }
+      reloadCatalogs();
+      bumpInstalled();
+      setStatus({
+        message: t("plugins.browser.marketplaceRemoved", { name: row.name }),
+      });
+    } catch (error) {
+      const message = (error as Error).message;
+      fail(
+        row.key,
+        message,
+        t("plugins.browser.marketplaceRemoveFailed", {
+          name: row.name,
+          message,
+        }),
+      );
+    }
+  };
+
   return {
     busy,
     status,
@@ -199,5 +268,7 @@ export function usePluginActions({
     toggleAt,
     uninstallAt,
     refreshMarketplaceRow,
+    addMarketplaceSource,
+    removeMarketplaceRow,
   };
 }

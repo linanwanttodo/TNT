@@ -3,6 +3,7 @@ import React from "react";
 
 import { t } from "../i18n/index.js";
 import type { MarketplacePluginEntry } from "../plugins/marketplaceTypes.js";
+import { estimatePluginTokens } from "../plugins/pluginComponents.js";
 
 import {
   componentsFor,
@@ -73,6 +74,14 @@ const PluginComponentsList: React.FC<{
           })}
         </Text>
       )}
+      {components.hooks.length > 0 && (
+        <Text>
+          {"  "}
+          {t("plugins.browser.componentHooks", {
+            list: components.hooks.join(", "),
+          })}
+        </Text>
+      )}
       {components.mcpServers.length > 0 && (
         <Text>
           {"  "}
@@ -135,6 +144,20 @@ const PluginIdentity: React.FC<{
           source: source || t("plugins.browser.unknown"),
         })}
       </Text>
+      {entry?.componentTypes && entry.componentTypes.length > 0 && (
+        <Text>
+          {t("plugins.browser.declaredComponents", {
+            list: entry.componentTypes.join(", "),
+          })}
+        </Text>
+      )}
+      {entry?.dependencies && entry.dependencies.length > 0 && (
+        <Text>
+          {t("plugins.browser.dependencies", {
+            list: entry.dependencies.join(", "),
+          })}
+        </Text>
+      )}
     </>
   );
 };
@@ -191,6 +214,19 @@ export const PluginDetailsView: React.FC<PluginDetailsViewProps> = ({
       <Box height={1} />
       <Text dimColor>{t("plugins.browser.willInstall")}</Text>
       <PluginComponentsList components={components} />
+      {installed &&
+        (() => {
+          const estimate = estimatePluginTokens(installed.plugin);
+          return estimate ? (
+            <Text dimColor>
+              {"  "}
+              {t("plugins.browser.tokenEstimate", {
+                tokens: estimate.tokens,
+                chars: estimate.chars,
+              })}
+            </Text>
+          ) : null;
+        })()}
       <Box height={1} />
       <Text color="gray" dimColor>
         {actionHints(installed, updateTo).join(" · ")}

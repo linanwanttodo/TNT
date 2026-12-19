@@ -2,9 +2,30 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadMcpJsonServers, mcpJsonPaths } from "./mcpConfig.js";
+const writeControl = vi.hoisted(() => ({ failFor: null as string | null }));
+
+vi.mock("core/util/atomicWrite.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("core/util/atomicWrite.js")>();
+  return {
+    ...actual,
+    writeFileAtomically: (target: string, data: string) => {
+      if (writeControl.failFor && target.includes(writeControl.failFor)) {
+        throw new Error("injected write failure");
+      }
+      return actual.writeFileAtomically(target, data);
+    },
+  };
+});
+
+import {
+  loadMcpJsonServers,
+  mcpJsonPaths,
+  removeMcpServer,
+  setMcpServerDisabled,
+} from "./mcpConfig.js";
 import { trustProject } from "./trust.js";
 
 describe("mcp.json", () => {
@@ -12,6 +33,7 @@ describe("mcp.json", () => {
   let project: string;
 
   beforeEach(() => {
+    writeControl.failFor = null;
     process.env.TNT_GLOBAL_DIR = fs.mkdtempSync(
       path.join(os.tmpdir(), "tnt-mcp-home-"),
     );
@@ -96,6 +118,91 @@ describe("mcp.json", () => {
 
     expect(loadMcpJsonServers(project)).toEqual([
       { name: "good", command: "ok" },
+    ]);
+  });
+
+  it("does not load disabled servers, but can list them", () => {
+    write(path.join(process.env.TNT_GLOBAL_DIR!, "mcp.json"), {
+      on: { command: "on-server" },
+      off: { command: "off-server", disabled: true },
+    });
+
+    expect(loadMcpJsonServers(project).map((server) => server.name)).toEqual([
+      "on",
+    ]);
+    expect(
+      loadMcpJsonServers(project, { includeDisabled: true }).map(
+        (server) => server.name,
+      ),
+    ).toEqual(["on", "off"]);
+  });
+
+  it("disables and re-enables a server in place", () => {
+    const file = path.join(process.env.TNT_GLOBAL_DIR!, "mcp.json");
+    write(file, { github: { command: "npx", args: ["gh"] } });
+
+    expect(setMcpServerDisabled("github", true, project).status).toBe("done");
+    expect(loadMcpJsonServers(project)).toEqual([]);
+    expect(
+      JSON.parse(fs.readFileSync(file, "utf-8")).mcpServers.github,
+    ).toEqual({ command: "npx", args: ["gh"], disabled: true });
+
+    expect(setMcpServerDisabled("github", false, project).status).toBe("done");
+    expect(loadMcpJsonServers(project)).toHaveLength(1);
+    // Enabling removes the key rather than writing disabled: false.
+    expect(
+      JSON.parse(fs.readFileSync(file, "utf-8")).mcpServers.github,
+    ).not.toHaveProperty("disabled");
+  });
+
+  it("removes a server from every writable layer that declares it", () => {
+    write(path.join(process.env.TNT_GLOBAL_DIR!, "mcp.json"), {
+      shared: { command: "user" },
+      keep: { command: "keep" },
+    });
+    write(path.join(project, ".tnt", "mcp.json"), {
+      shared: { command: "project" },
+    });
+    trustProject(project);
+
+    expect(removeMcpServer("shared", project).status).toBe("done");
+    expect(loadMcpJsonServers(project).map((server) => server.name)).toEqual([
+      "keep",
+    ]);
+    expect(removeMcpServer("shared", project).status).toBe("missing");
+  });
+
+  it("refuses to edit a server only declared in the read-only layer", () => {
+    write(path.join(project, ".mcp.json"), {
+      compat: { command: "compat-server" },
+    });
+    trustProject(project);
+
+    expect(removeMcpServer("compat", project).status).toBe("read-only");
+    expect(setMcpServerDisabled("compat", true, project).status).toBe(
+      "read-only",
+    );
+    expect(loadMcpJsonServers(project)).toHaveLength(1);
+  });
+
+  it("restores earlier layers when a later file write fails", () => {
+    const userFile = path.join(process.env.TNT_GLOBAL_DIR!, "mcp.json");
+    const projectFile = path.join(project, ".tnt", "mcp.json");
+    write(userFile, { shared: { command: "user" } });
+    write(projectFile, { shared: { command: "project" } });
+    trustProject(project);
+    const userBefore = fs.readFileSync(userFile, "utf-8");
+
+    writeControl.failFor = projectFile;
+    expect(() => removeMcpServer("shared", project)).toThrow(
+      /injected write failure/,
+    );
+    writeControl.failFor = null;
+
+    // The user layer was written first, then restored: no half-edit.
+    expect(fs.readFileSync(userFile, "utf-8")).toBe(userBefore);
+    expect(loadMcpJsonServers(project).map((server) => server.name)).toEqual([
+      "shared",
     ]);
   });
 });

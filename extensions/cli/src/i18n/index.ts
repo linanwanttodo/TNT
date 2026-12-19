@@ -557,6 +557,79 @@ const en = {
   "mcp.install.failed": "Could not install {name}: {message}",
   "mcp.sub.search": "Search the public MCP registry",
   "mcp.sub.install": "Install a server from the MCP registry by name",
+  "mcp.sub.remove": "Remove a configured MCP server from mcp.json",
+  "mcp.sub.enable": "Enable a configured MCP server",
+  "mcp.sub.disable": "Disable a configured MCP server without removing it",
+  "plugin.sub.list": "List installed plugins and their enabled state",
+  "plugin.sub.install": "Install a plugin from a marketplace",
+  "plugin.sub.uninstall": "Uninstall a plugin",
+  "plugin.sub.search": "Search registered marketplaces",
+  "plugin.sub.enable": "Enable an installed plugin",
+  "plugin.sub.disable": "Disable an installed plugin without uninstalling it",
+  "plugin.sub.marketplace": "Manage plugin marketplaces",
+  "cmd.context": "Show this session's context usage breakdown",
+  "cmd.permissions": "List and edit permission rules and the permission mode",
+  "cmd.config": "Get and set settings values",
+  "cmd.memory": "List and inspect memory and instruction files",
+  "cmd.hooks": "List hooks and enable or disable them",
+  "cmd.hooks.list": "Configured hooks",
+  "cmd.agents": "List built-in, markdown and plugin agents",
+  "permissions.sub.list": "List permission rules by settings layer",
+  "permissions.sub.add": "Add a rule to your user settings",
+  "permissions.sub.remove": "Remove a rule from your user settings",
+  "permissions.sub.mode": "Show or switch the permission mode",
+  "config.sub.list": "List known settings keys and their values",
+  "config.sub.get": "Show one settings value and where it comes from",
+  "config.sub.set": "Set a settings value (user or project layer)",
+  "config.sub.unset": "Remove a settings value from a layer",
+  "memory.sub.list": "List memory and instruction files",
+  "memory.sub.show": "Show a memory file's contents",
+  "memory.sub.enable": "Inject memory files into the system prompt",
+  "memory.sub.disable": "Stop injecting memory files (files stay on disk)",
+  "hooks.sub.list": "List hooks from settings and plugins",
+  "hooks.sub.enable": "Enable a hook by its list number",
+  "hooks.sub.disable": "Disable a hook by its list number",
+  "skills.sub.list": "List skills and their enabled state",
+  "skills.sub.enable": "Enable a skill by name",
+  "skills.sub.disable": "Disable a skill by name",
+  "agents.sub.list": "List agents from every source",
+  "plugin.enableUsage": "Usage: /plugins enable <name>",
+  "plugin.disableUsage": "Usage: /plugins disable <name>",
+  "plugin.enabledDone":
+    "Enabled {name}. It loads from the next session (or reload).",
+  "plugin.disabledDone":
+    "Disabled {name}. It stays installed but will not load.",
+  "plugin.enableFailed": "Could not change plugin {name}: {message}",
+  "plugin.stateEnabled": "enabled",
+  "plugin.stateDisabled": "disabled",
+  "plugin.installSource":
+    "Install {id} from marketplace {marketplace}.\n  Marketplace source: {marketplaceSource}\n  Plugin source: {pluginSource}",
+  "plugin.installConfirmHint":
+    "Nothing was installed. Re-run with --yes to confirm: /plugins install {reference} --yes",
+  "plugin.installDeclined": "Install cancelled; nothing was installed.",
+  "mcp.removeUsage": "Usage: /mcp remove <name>",
+  "mcp.enableUsage": "Usage: /mcp enable <name>",
+  "mcp.disableUsage": "Usage: /mcp disable <name>",
+  "mcp.removeDone": "Removed MCP server {name} from {path}.",
+  "mcp.removeMissing": "No MCP server named {name} in mcp.json.",
+  "mcp.removeReadOnly":
+    "MCP server {name} is only declared in {path}, which TNT treats as read-only; edit that file to remove it.",
+  "mcp.enableDone":
+    "Enabled MCP server {name} in {path}. Restart TNT to connect it.",
+  "mcp.disableDone":
+    "Disabled MCP server {name} in {path}. It stays configured but will not connect.",
+  "mcp.stateDisabled": "disabled",
+  "mcp.installSource":
+    "Install MCP server {name} from the registry at {registry}.\n  {target}",
+  "mcp.installConfirmHint":
+    "Nothing was installed. Re-run with --yes to confirm: /mcp install {name} --yes",
+  "skills.enableUsage": "Usage: /skills enable <name>",
+  "skills.disableUsage": "Usage: /skills disable <name>",
+  "skills.enabledDone": "Enabled skill {name}.",
+  "skills.disabledDone":
+    "Disabled skill {name}. It stays on disk but will not load.",
+  "skills.notFound":
+    "No skill named {name}. Run /skills list to see installed skills.",
   "plugin.searchHeader": "{count} plugin(s) found:",
   "plugin.searchNoMatches":
     "No plugins matched. /plugins search <keyword> searches every registered marketplace.",
@@ -584,7 +657,6 @@ const en = {
   "plugins.browser.loadingCatalog": "Loading the marketplace catalog...",
   "plugins.browser.installing": "Installing {id}...",
   "plugins.browser.refreshed": "Refreshed marketplace {name}.",
-  "plugins.browser.marketplaceCount": "{count} plugins",
   "plugins.browser.marketplaceUnknownCount":
     "manifest unreadable - try Enter to refresh",
   "plugins.browser.hints":
@@ -627,6 +699,37 @@ const en = {
   "plugins.browser.disableDone": "Disabled {id}.",
   "plugins.browser.enableFailed": "Could not enable {id}: {message}",
   "plugins.browser.disableFailed": "Could not disable {id}: {message}",
+  "plugins.browser.marketplaceStats":
+    "{available} available · {installed} installed · updated {updated}",
+  "plugins.browser.marketplaceStatsNoUpdate":
+    "{available} available · {installed} installed",
+  "plugins.browser.marketplaceStatsUnknown":
+    "catalog unreadable · {installed} installed · updated {updated}",
+  "plugins.browser.addMarketplace": "+ Add marketplace",
+  "plugins.browser.addMarketplaceHint":
+    "owner/repo, a git/url/file/directory source, then Enter",
+  "plugins.browser.addMarketplaceLabel": "Marketplace source: ",
+  "plugins.browser.marketplaceAdded":
+    "Added marketplace {name} ({count} plugins).",
+  "plugins.browser.marketplaceAddFailed":
+    "Could not add marketplace: {message}",
+  "plugins.browser.marketplaceRemoved":
+    "Removed marketplace {name}. Installed plugins stay on disk.",
+  "plugins.browser.marketplaceRemoveFailed":
+    "Could not remove marketplace {name}: {message}",
+  "plugins.browser.marketplaceNotRegistered":
+    "Marketplace {name} is not registered here.",
+  "plugins.browser.marketplaceHints":
+    "Enter refresh · d remove · ←/→ switch tab · Esc close",
+  "plugins.browser.componentHooks": "Hooks: {list}",
+  "plugins.browser.declaredComponents": "Declares: {list}",
+  "plugins.browser.dependencies": "Dependencies: {list}",
+  "plugins.browser.tokenEstimate":
+    "Context cost estimate: ~{tokens} tokens (contribution files, {chars} chars / 4; bodies load on demand)",
+  "plugins.browser.updatedJustNow": "just now",
+  "plugins.browser.updatedMinutes": "{count}m ago",
+  "plugins.browser.updatedHours": "{count}h ago",
+  "plugins.browser.updatedDays": "{count}d ago",
   "review.noPatches": "No patches to apply.",
   "review.applyingFixes": "\\nApplying fixes...",
   "review.appliedPatch": "  ✓ Applied patch from {name}",
@@ -863,6 +966,9 @@ const en = {
   "plugin.marketplace.unknownAction":
     "Unknown marketplace action: {action}. Use add, list, refresh or remove.",
   "plugin.dependenciesInstalled": "  dependencies: {list}",
+  "plugin.dependencySource":
+    "  dependency {id} from marketplace {marketplace} ({marketplaceSource}); plugin source: {pluginSource}{cross}",
+  "plugin.dependencyCrossMarketplace": " [cross-marketplace]",
   "tool.cancelled": "Cancelled by user",
   "tool.errorSummary": "Error: {message}",
   "tool.pathSummary": "{name} {path} ({count} lines)",
@@ -1527,6 +1633,74 @@ const zhCN: Record<TranslationKey, string> = {
   "mcp.install.failed": "安装 {name} 失败：{message}",
   "mcp.sub.search": "搜索公共 MCP 注册表",
   "mcp.sub.install": "按名称从 MCP 注册表安装服务",
+  "mcp.sub.remove": "从 mcp.json 移除已配置的 MCP 服务",
+  "mcp.sub.enable": "启用已配置的 MCP 服务",
+  "mcp.sub.disable": "禁用已配置的 MCP 服务（不删除）",
+  "plugin.sub.list": "列出已安装插件及其启用状态",
+  "plugin.sub.install": "从插件市场安装插件",
+  "plugin.sub.uninstall": "卸载插件",
+  "plugin.sub.search": "搜索已注册的插件市场",
+  "plugin.sub.enable": "启用已安装插件",
+  "plugin.sub.disable": "禁用已安装插件（不卸载）",
+  "plugin.sub.marketplace": "管理插件市场",
+  "cmd.context": "查看当前会话的上下文占用明细",
+  "cmd.permissions": "查看与编辑权限规则和权限模式",
+  "cmd.config": "读取与设置 settings 值",
+  "cmd.memory": "列出并查看 memory 与指令文件",
+  "cmd.hooks": "列出 hooks 并启用或禁用",
+  "cmd.hooks.list": "已配置的 hooks",
+  "cmd.agents": "列出内置、markdown 与插件 agents",
+  "permissions.sub.list": "按 settings 层列出权限规则",
+  "permissions.sub.add": "向用户 settings 添加规则",
+  "permissions.sub.remove": "从用户 settings 移除规则",
+  "permissions.sub.mode": "查看或切换权限模式",
+  "config.sub.list": "列出已知 settings 键及其值",
+  "config.sub.get": "查看单个 settings 值及其来源",
+  "config.sub.set": "设置 settings 值（user 或 project 层）",
+  "config.sub.unset": "从某层移除 settings 值",
+  "memory.sub.list": "列出 memory 与指令文件",
+  "memory.sub.show": "查看 memory 文件内容",
+  "memory.sub.enable": "将 memory 文件注入系统提示",
+  "memory.sub.disable": "停止注入 memory 文件（文件保留）",
+  "hooks.sub.list": "列出来自 settings 与插件的 hooks",
+  "hooks.sub.enable": "按列表编号启用 hook",
+  "hooks.sub.disable": "按列表编号禁用 hook",
+  "skills.sub.list": "列出技能及其启用状态",
+  "skills.sub.enable": "按名称启用技能",
+  "skills.sub.disable": "按名称禁用技能",
+  "agents.sub.list": "列出所有来源的 agents",
+  "plugin.enableUsage": "用法：/plugins enable <name>",
+  "plugin.disableUsage": "用法：/plugins disable <name>",
+  "plugin.enabledDone": "已启用 {name}。将在下个会话（或重载后）加载。",
+  "plugin.disabledDone": "已禁用 {name}。仍保持安装，但不会加载。",
+  "plugin.enableFailed": "无法更改插件 {name}：{message}",
+  "plugin.stateEnabled": "已启用",
+  "plugin.stateDisabled": "已禁用",
+  "plugin.installSource":
+    "将从市场 {marketplace} 安装 {id}。\n  市场来源：{marketplaceSource}\n  插件来源：{pluginSource}",
+  "plugin.installConfirmHint":
+    "尚未安装任何内容。加 --yes 重新运行以确认：/plugins install {reference} --yes",
+  "plugin.installDeclined": "已取消安装，未安装任何内容。",
+  "mcp.removeUsage": "用法：/mcp remove <name>",
+  "mcp.enableUsage": "用法：/mcp enable <name>",
+  "mcp.disableUsage": "用法：/mcp disable <name>",
+  "mcp.removeDone": "已从 {path} 移除 MCP 服务 {name}。",
+  "mcp.removeMissing": "mcp.json 中没有名为 {name} 的 MCP 服务。",
+  "mcp.removeReadOnly":
+    "MCP 服务 {name} 只声明在 {path}，TNT 将其视为只读；请编辑该文件移除。",
+  "mcp.enableDone": "已在 {path} 启用 MCP 服务 {name}。重启 TNT 后连接。",
+  "mcp.disableDone": "已在 {path} 禁用 MCP 服务 {name}。配置保留，但不会连接。",
+  "mcp.stateDisabled": "已禁用",
+  "mcp.installSource":
+    "将从注册表 {registry} 安装 MCP 服务 {name}。\n  {target}",
+  "mcp.installConfirmHint":
+    "尚未安装任何内容。加 --yes 重新运行以确认：/mcp install {name} --yes",
+  "skills.enableUsage": "用法：/skills enable <name>",
+  "skills.disableUsage": "用法：/skills disable <name>",
+  "skills.enabledDone": "已启用技能 {name}。",
+  "skills.disabledDone": "已禁用技能 {name}。文件保留，但不会加载。",
+  "skills.notFound":
+    "没有名为 {name} 的技能。运行 /skills list 查看已安装技能。",
   "plugin.searchHeader": "找到 {count} 个插件：",
   "plugin.searchNoMatches":
     "没有匹配的插件。/plugins search <关键词> 会搜索所有已注册市场。",
@@ -1553,7 +1727,6 @@ const zhCN: Record<TranslationKey, string> = {
   "plugins.browser.loadingCatalog": "正在加载插件市场目录...",
   "plugins.browser.installing": "正在安装 {id}...",
   "plugins.browser.refreshed": "已刷新市场 {name}。",
-  "plugins.browser.marketplaceCount": "{count} 个插件",
   "plugins.browser.marketplaceUnknownCount": "清单不可读——按 Enter 刷新",
   "plugins.browser.hints":
     "Tab 切换标签 · 输入即搜索 · Enter 查看详情/刷新 · Esc 返回",
@@ -1594,6 +1767,33 @@ const zhCN: Record<TranslationKey, string> = {
   "plugins.browser.disableDone": "已禁用 {id}。",
   "plugins.browser.enableFailed": "无法启用 {id}：{message}",
   "plugins.browser.disableFailed": "无法禁用 {id}：{message}",
+  "plugins.browser.marketplaceStats":
+    "{available} 个可用 · 已安装 {installed} 个 · 更新于 {updated}",
+  "plugins.browser.marketplaceStatsNoUpdate":
+    "{available} 个可用 · 已安装 {installed} 个",
+  "plugins.browser.marketplaceStatsUnknown":
+    "目录不可读 · 已安装 {installed} 个 · 更新于 {updated}",
+  "plugins.browser.addMarketplace": "+ 添加市场",
+  "plugins.browser.addMarketplaceHint":
+    "owner/repo，或 git/url/file/directory 来源，然后按 Enter",
+  "plugins.browser.addMarketplaceLabel": "市场来源：",
+  "plugins.browser.marketplaceAdded": "已添加市场 {name}（{count} 个插件）。",
+  "plugins.browser.marketplaceAddFailed": "无法添加市场：{message}",
+  "plugins.browser.marketplaceRemoved":
+    "已移除市场 {name}。已安装插件保留在磁盘上。",
+  "plugins.browser.marketplaceRemoveFailed": "无法移除市场 {name}：{message}",
+  "plugins.browser.marketplaceNotRegistered": "市场 {name} 未在此注册。",
+  "plugins.browser.marketplaceHints":
+    "Enter 刷新 · d 移除 · ←/→ 切换标签 · Esc 关闭",
+  "plugins.browser.componentHooks": "Hooks：{list}",
+  "plugins.browser.declaredComponents": "声明组件：{list}",
+  "plugins.browser.dependencies": "依赖：{list}",
+  "plugins.browser.tokenEstimate":
+    "上下文成本估算：约 {tokens} tokens（贡献文件 {chars} 字符 / 4；正文按需加载）",
+  "plugins.browser.updatedJustNow": "刚刚",
+  "plugins.browser.updatedMinutes": "{count} 分钟前",
+  "plugins.browser.updatedHours": "{count} 小时前",
+  "plugins.browser.updatedDays": "{count} 天前",
   "review.noPatches": "没有可用的补丁。",
   "review.applyingFixes": "\\n正在应用修复...",
   "review.appliedPatch": "  ✓ 已应用补丁 {name}",
@@ -1814,6 +2014,9 @@ const zhCN: Record<TranslationKey, string> = {
   "plugin.marketplace.unknownAction":
     "未知的市场操作：{action}。可用 add、list、refresh、remove。",
   "plugin.dependenciesInstalled": "  依赖：{list}",
+  "plugin.dependencySource":
+    "  依赖 {id} 来自市场 {marketplace}（{marketplaceSource}）；插件来源：{pluginSource}{cross}",
+  "plugin.dependencyCrossMarketplace": "［跨市场］",
   "tool.cancelled": "已被用户取消",
   "tool.errorSummary": "错误：{message}",
   "tool.pathSummary": "{name} {path}（{count} 行）",

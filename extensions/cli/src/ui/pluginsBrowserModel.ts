@@ -1,5 +1,4 @@
 import fs from "fs";
-import path from "path";
 
 import { t } from "../i18n/index.js";
 import { getPluginSearchRoots } from "../plugins/directories.js";
@@ -7,7 +6,7 @@ import {
   searchCatalogPlugins,
   type CatalogEntry,
 } from "../plugins/discover.js";
-import { expandListField, loadAllPlugins } from "../plugins/loader.js";
+import { loadAllPlugins } from "../plugins/loader.js";
 import {
   discoverInstalledPlugins,
   type LoadedPlugin,
@@ -19,8 +18,16 @@ import {
 } from "../plugins/marketplaceRegistry.js";
 import type {
   MarketplacePluginEntry,
+  MarketplaceSource,
   PluginSource,
 } from "../plugins/marketplaceTypes.js";
+import {
+  componentsFor,
+  hasComponents,
+  type PluginComponents,
+} from "../plugins/pluginComponents.js";
+
+export { componentsFor, hasComponents, type PluginComponents };
 
 import type { Theme } from "./theme/tokens.js";
 
@@ -44,18 +51,17 @@ export interface ListRow {
   enabled?: boolean;
   /** Install count from the official marketplace statistics, when known. */
   installs?: number;
+  /** Declared capability kinds from the catalogue entry, when stated. */
+  componentTypes?: string[];
+  /** Second line for marketplace rows: where the catalogue comes from. */
+  sourceLine?: string;
+  /** The synthetic "+ Add marketplace" row at the top of that tab. */
+  kind?: "add-marketplace";
 }
 
 export interface DetailTarget {
   name: string;
   marketplace: string;
-}
-
-export interface PluginComponents {
-  commands: string[];
-  agents: string[];
-  skills: string[];
-  mcpServers: string[];
 }
 
 export interface BrowserSnapshot {
@@ -143,123 +149,6 @@ export function loadBrowserSnapshot(): BrowserSnapshot {
   return { all, unknownEnabled: loaded.unknownEnabledPlugins };
 }
 
-function readMarkdownNames(dir: string): string[] {
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((file) => file.endsWith(".md"))
-      .sort()
-      .map((file) => path.basename(file, ".md"));
-  } catch {
-    return [];
-  }
-}
-
-function safeSubdirectories(dir: string): string[] {
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((entry) => {
-        try {
-          return fs.statSync(path.join(dir, entry)).isDirectory();
-        } catch {
-          return false;
-        }
-      })
-      .sort();
-  } catch {
-    return [];
-  }
-}
-
-function readSkillName(file: string, fallback: string): string {
-  try {
-    const match = /^name:\s*(.+)$/m.exec(fs.readFileSync(file, "utf-8"));
-    return match?.[1]?.trim() || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function readSkillNames(dir: string): string[] {
-  const names: string[] = [];
-  const direct = path.join(dir, "SKILL.md");
-  if (fs.existsSync(direct)) {
-    names.push(readSkillName(direct, path.basename(dir)));
-  }
-  for (const entry of safeSubdirectories(dir)) {
-    const nested = path.join(dir, entry, "SKILL.md");
-    if (fs.existsSync(nested)) {
-      names.push(readSkillName(nested, entry));
-    }
-  }
-  return names;
-}
-
-function contributionDirectories(
-  plugin: LoadedPlugin,
-  field: unknown,
-  fallback: string,
-): string[] {
-  const declared = expandListField(field);
-  const entries = declared.length > 0 ? declared : [fallback];
-  return entries.map((entry) =>
-    path.isAbsolute(entry) ? entry : path.resolve(plugin.path, entry),
-  );
-}
-
-function readMcpServerNames(plugin: LoadedPlugin): string[] {
-  const value = plugin.manifest.mcpServers;
-  if (!value) return [];
-  if (typeof value === "string") {
-    try {
-      const parsed: unknown = JSON.parse(
-        fs.readFileSync(path.resolve(plugin.path, value), "utf-8"),
-      );
-      if (!parsed || typeof parsed !== "object") return [];
-      const wrapped = (parsed as Record<string, unknown>).mcpServers;
-      const servers =
-        wrapped && typeof wrapped === "object" && !Array.isArray(wrapped)
-          ? (wrapped as Record<string, unknown>)
-          : (parsed as Record<string, unknown>);
-      return Object.keys(servers);
-    } catch {
-      return [];
-    }
-  }
-  return Object.keys(value);
-}
-
-export function componentsFor(plugin: LoadedPlugin): PluginComponents {
-  return {
-    commands: contributionDirectories(
-      plugin,
-      plugin.manifest.commands,
-      "commands",
-    ).flatMap(readMarkdownNames),
-    agents: contributionDirectories(
-      plugin,
-      plugin.manifest.agents,
-      "agents",
-    ).flatMap(readMarkdownNames),
-    skills: contributionDirectories(
-      plugin,
-      plugin.manifest.skills,
-      "skills",
-    ).flatMap(readSkillNames),
-    mcpServers: readMcpServerNames(plugin),
-  };
-}
-
-export function hasComponents(components: PluginComponents): boolean {
-  return (
-    components.commands.length > 0 ||
-    components.agents.length > 0 ||
-    components.skills.length > 0 ||
-    components.mcpServers.length > 0
-  );
-}
-
 export function installedRowsFor(
   snapshot: BrowserSnapshot,
   catalogs: CatalogEntry[] | null,
@@ -304,6 +193,7 @@ export function discoverRowsFor(
       enabled: installed?.enabled,
       updateVersion: updateVersionFor(installed, match.plugin),
       installs: installCounts?.get(key),
+      componentTypes: match.plugin.componentTypes,
     };
   });
   return rows.sort((a, b) => {
@@ -369,6 +259,7 @@ export function serviceRowsFor(snapshot: BrowserSnapshot): ListRow[] {
       ["skills", "plugins.browser.servicesSkills"],
       ["commands", "plugins.browser.servicesCommands"],
       ["agents", "plugins.browser.servicesAgents"],
+      ["hooks", "plugins.browser.componentHooks"],
     ] as const) {
       const values = components[field];
       if (values.length === 0) continue;
@@ -384,24 +275,93 @@ export function serviceRowsFor(snapshot: BrowserSnapshot): ListRow[] {
   return rows;
 }
 
-export function marketplaceRowsFor(catalogs: CatalogEntry[] | null): ListRow[] {
+/** Human-readable provenance for a registered marketplace's source. */
+export function describeMarketplaceSource(source: MarketplaceSource): string {
+  switch (source.source) {
+    case "github":
+      return source.repo;
+    case "git":
+    case "url":
+      return source.url;
+    case "npm":
+      return `npm:${source.package}`;
+    case "file":
+    case "directory":
+      return source.path;
+  }
+}
+
+/** "2h ago" for a real recorded timestamp; undefined when there is none. */
+export function relativeUpdated(
+  lastUpdated: string | undefined,
+  now: number = Date.now(),
+): string | undefined {
+  if (!lastUpdated) return undefined;
+  const then = new Date(lastUpdated).getTime();
+  if (!Number.isFinite(then)) return undefined;
+  const minutes = Math.floor((now - then) / 60000);
+  if (minutes < 1) return t("plugins.browser.updatedJustNow");
+  if (minutes < 60)
+    return t("plugins.browser.updatedMinutes", { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t("plugins.browser.updatedHours", { count: hours });
+  return t("plugins.browser.updatedDays", { count: Math.floor(hours / 24) });
+}
+
+/**
+ * Rows for the Marketplaces tab: the add row first, then one row per
+ * registered source with its real available/installed counts and the
+ * recorded update time. A catalogue that failed to load says so instead of
+ * showing a made-up zero.
+ */
+export function marketplaceRowsFor(
+  catalogs: CatalogEntry[] | null,
+  installedIds: string[] = [],
+): ListRow[] {
   const known = loadKnownMarketplaces();
-  return Object.keys(known)
-    .sort()
-    .map((name) => {
-      const count = catalogs?.find((c) => c.marketplace === name)?.plugins
-        .length;
-      return {
-        key: name,
-        name,
-        marketplace: "",
-        detail:
-          count === undefined
-            ? t("plugins.browser.marketplaceUnknownCount")
-            : t("plugins.browser.marketplaceCount", { count }),
-        installed: false,
-      };
+  const rows: ListRow[] = [
+    {
+      key: "marketplace:add",
+      name: t("plugins.browser.addMarketplace"),
+      marketplace: "",
+      detail: t("plugins.browser.addMarketplaceHint"),
+      installed: false,
+      kind: "add-marketplace",
+    },
+  ];
+  for (const name of Object.keys(known).sort()) {
+    const record = known[name];
+    const available = catalogs?.find((c) => c.marketplace === name)?.plugins
+      .length;
+    const installed = installedIds.filter((id) =>
+      id.endsWith(`@${name}`),
+    ).length;
+    const updated = relativeUpdated(record.lastUpdated);
+    const detail =
+      available === undefined
+        ? updated
+          ? t("plugins.browser.marketplaceStatsUnknown", { installed, updated })
+          : t("plugins.browser.marketplaceUnknownCount")
+        : updated
+          ? t("plugins.browser.marketplaceStats", {
+              available,
+              installed,
+              updated,
+            })
+          : t("plugins.browser.marketplaceStatsNoUpdate", {
+              available,
+              installed,
+            });
+    rows.push({
+      key: name,
+      name,
+      marketplace: "",
+      detail,
+      installed: installed > 0,
+      sourceLine: describeMarketplaceSource(record.source),
     });
+  }
+  return rows;
 }
 
 export function detailStatusKind(

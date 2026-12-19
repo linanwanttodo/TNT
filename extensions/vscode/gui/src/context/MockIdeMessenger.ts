@@ -4,6 +4,12 @@ import type {
   CommandDescriptor,
   CommandResult,
 } from "core/commands/registry/types";
+import type {
+  InstalledPluginView,
+  MarketplaceView,
+  PluginCatalogEntryView,
+  PluginErrorView,
+} from "core/protocol/coreWebview";
 import {
   FromWebviewProtocol,
   ToCoreProtocol,
@@ -236,14 +242,16 @@ export const MOCK_SYSTEM_COMMANDS: CommandDescriptor[] = [
     descriptionKey: "cmd.plugins",
     kind: "system",
     source: "builtin",
-    argsHint: "[list]",
+    argsHint:
+      "[list | search <query> | install <id> [confirm] | uninstall <id> | enable <id> | disable <id>]",
   },
   {
     name: "mcp",
     descriptionKey: "cmd.mcp",
     kind: "system",
     source: "builtin",
-    argsHint: "[list]",
+    argsHint:
+      "[list | search <query> | install <name> [confirm] | remove <name> | enable <name> | disable <name>]",
   },
   {
     name: "subagents",
@@ -265,6 +273,38 @@ export const MOCK_SYSTEM_COMMANDS: CommandDescriptor[] = [
     source: "builtin",
     argsHint: "[json | markdown]",
   },
+  // Phase 4 management commands.
+  ...[
+    ["context", "Show context window usage", undefined],
+    [
+      "permissions",
+      "Show or change permission rules and mode",
+      "[allow|ask|deny <rule> | remove <list> <rule> | mode <mode>]",
+    ],
+    [
+      "config",
+      "Show or change settings values",
+      "[get <key> | set <key> <value>]",
+    ],
+    [
+      "memory",
+      "Show or open memory files",
+      "[open [global|project] | on | off]",
+    ],
+    ["hooks", "List configured hooks", "[list | on | off]"],
+    ["skills", "List available skills", "[list]"],
+    [
+      "agents",
+      "List agents and enable/disable them",
+      "[list | enable <name> | disable <name>]",
+    ],
+  ].map(([name, description, argsHint]) => ({
+    name: name as string,
+    description: description as string,
+    kind: "system" as const,
+    source: "builtin" as const,
+    argsHint: argsHint as string | undefined,
+  })),
 ];
 
 export interface MockCommandState {
@@ -401,22 +441,66 @@ export function executeMockSystemCommand(
         },
       };
     case "plugins":
-      return args[0] === "list"
-        ? message("No plugins installed.")
-        : {
-            type: "hostAction",
-            action: { kind: "openConfig", tab: "plugins" },
-          };
+      if (!args[0]) {
+        return {
+          type: "hostAction",
+          action: { kind: "openConfig", tab: "plugins" },
+        };
+      }
+      if (args[0] === "list") return message("No plugins installed (mock).");
+      if (args[0] === "install" && args[2] !== "confirm") {
+        return message(
+          `Nothing downloaded yet. Run \`/plugins install ${args[1] ?? "<id>"} confirm\` to install (mock).`,
+        );
+      }
+      return message(`Plugins ${args[0]} done (mock).`);
     case "mcp":
-      return args[0] === "list"
-        ? message("No MCP servers configured.")
-        : { type: "hostAction", action: { kind: "openConfig", tab: "mcp" } };
+      if (!args[0]) {
+        return {
+          type: "hostAction",
+          action: { kind: "openConfig", tab: "mcp" },
+        };
+      }
+      if (args[0] === "list")
+        return message("No MCP servers configured (mock).");
+      if (args[0] === "install" && args[2] !== "confirm") {
+        return message(
+          `Nothing written yet. Run \`/mcp install ${args[1] ?? "<name>"} confirm\` to install (mock).`,
+        );
+      }
+      return message(`MCP ${args[0]} done (mock).`);
     case "subagents":
       return message("This session has no subagent sessions yet.");
     case "jobs":
       return message("No background work is running in this pane.");
     case "export":
       return message("Session exported to `/tmp/mock-session.json` (json).");
+    case "context":
+      return { type: "hostAction", action: { kind: "openContextPanel" } };
+    case "permissions":
+      if (args[0] === "mode" && args[1]) {
+        return {
+          type: "stateChange",
+          change: { kind: "permissionMode", mode: args[1] },
+        };
+      }
+      return message("**Permission rules** (mock)\n\n- Allow: (none)");
+    case "config":
+      return message("**Settings** (mock)\n\n- `locale` = (unset)");
+    case "memory":
+      if (args[0] === "open") {
+        return {
+          type: "hostAction",
+          action: { kind: "openFile", path: "/mock/.tnt/TNT.md" },
+        };
+      }
+      return message("**Memory** (mock, enabled)");
+    case "hooks":
+      return message("No hooks configured (mock).");
+    case "skills":
+      return message("**Skills** (mock)\n\n- **mock-skill**");
+    case "agents":
+      return message("**Agents** (mock)\n\n- **Explore** (builtin) — enabled");
     default: {
       // Known builtins the pane does not offer error locally, exactly
       // like the real host; only unknown names are ordinary text.
@@ -538,6 +622,448 @@ export class MockIdeMessenger implements IIdeMessenger {
     );
   }
 
+  /** Stateful plugin/MCP fixtures so management UI flows work in preview. */
+  mockPlugins: InstalledPluginView[] = [
+    {
+      id: "feature-dev@claude-plugins-official",
+      name: "feature-dev",
+      version: "1.0.0",
+      description: "Feature development workflow",
+      marketplace: "claude-plugins-official",
+      author: "Anthropic",
+      enabled: true,
+      contributions: {
+        skills: 2,
+        commands: 1,
+        agents: 1,
+        mcpServers: 0,
+        hooks: 1,
+      },
+      componentNames: {
+        skills: ["feature-plan", "feature-ship"],
+        commands: ["feature"],
+        agents: ["code-architect"],
+        mcpServers: [],
+        hooks: ["PreToolUse"],
+      },
+      tokenEstimate: { tokens: 1234, chars: 4936 },
+    },
+    {
+      id: "legacy-lint@community",
+      name: "legacy-lint",
+      version: "0.3.1",
+      description: "Lint helpers",
+      marketplace: "community",
+      enabled: false,
+      contributions: {
+        skills: 0,
+        commands: 2,
+        agents: 0,
+        mcpServers: 1,
+        hooks: 0,
+      },
+      componentNames: {
+        skills: [],
+        commands: ["lint", "lint-fix"],
+        agents: [],
+        mcpServers: ["lint-server"],
+        hooks: [],
+      },
+    },
+  ];
+  mockPluginCatalog: Omit<
+    PluginCatalogEntryView,
+    "installed" | "enabled" | "installs"
+  >[] = [
+    {
+      id: "feature-dev@claude-plugins-official",
+      name: "feature-dev",
+      marketplace: "claude-plugins-official",
+      version: "1.0.0",
+      description: "Feature development workflow",
+      author: "Anthropic",
+      source: "github: anthropics/claude-plugins-official",
+      category: "development",
+      tags: ["workflow"],
+      componentTypes: ["skills", "commands", "agents"],
+      dependencies: [] as string[],
+    },
+    {
+      id: "pr-review@claude-plugins-official",
+      name: "pr-review",
+      marketplace: "claude-plugins-official",
+      version: "2.1.0",
+      description: "Pull request review agents and hooks",
+      author: "Anthropic",
+      source: "github: anthropics/claude-plugins-official",
+      category: "development",
+      tags: ["review"],
+      componentTypes: ["agents", "hooks"],
+      dependencies: ["feature-dev@claude-plugins-official"],
+    },
+  ];
+  mockMarketplaces: MarketplaceView[] = [
+    {
+      name: "claude-plugins-official",
+      source: "github anthropics/claude-plugins-official",
+      available: 2,
+      installed: 1,
+      lastUpdated: new Date(Date.now() - 20 * 60000).toISOString(),
+    },
+    {
+      name: "community",
+      source: "github example/community-plugins",
+      available: 1,
+      installed: 1,
+      lastUpdated: new Date(Date.now() - 2 * 3600000).toISOString(),
+    },
+    {
+      name: "broken-market",
+      source: "directory /mock/broken",
+      installed: 0,
+      error: "manifest is not valid JSON (mock)",
+    },
+  ];
+  mockPluginErrors: PluginErrorView[] = [
+    {
+      id: "catalog:broken-market",
+      title: "broken-market",
+      detail:
+        "Marketplace catalogue could not be read: manifest is not valid JSON (mock)",
+      marketplace: "broken-market",
+    },
+  ];
+  mockMcpServers = [
+    {
+      name: "filesystem",
+      target: "npx -y @modelcontextprotocol/server-filesystem /mock",
+      enabled: true,
+    },
+    {
+      name: "memory",
+      target: "npx -y @modelcontextprotocol/server-memory",
+      enabled: false,
+    },
+  ];
+  mockMcpCatalog = [
+    {
+      name: "filesystem",
+      title: "Filesystem",
+      description: "Read and write files inside allowed directories",
+      origin: "curated" as const,
+      target: "npx -y @modelcontextprotocol/server-filesystem <cwd>",
+    },
+    {
+      name: "github",
+      title: "GitHub",
+      description: "Repositories, issues and pull requests",
+      origin: "curated" as const,
+      target: "npx -y @modelcontextprotocol/server-github",
+      envKeys: ["GITHUB_PERSONAL_ACCESS_TOKEN"],
+    },
+  ];
+
+  private mockPluginsManage(
+    request: FromWebviewProtocol["plugins/manage"][0],
+  ): FromWebviewProtocol["plugins/manage"][1] {
+    const installedIds = new Set(this.mockPlugins.map((p) => p.id));
+    switch (request.action) {
+      case "search": {
+        const query = request.query.trim().toLowerCase();
+        return {
+          status: "ok",
+          results: this.mockPluginCatalog
+            .filter(
+              (entry) =>
+                !query ||
+                `${entry.name} ${entry.description}`
+                  .toLowerCase()
+                  .includes(query),
+            )
+            .map((entry) => ({
+              ...entry,
+              installed: installedIds.has(entry.id),
+              enabled: this.mockPlugins.find((p) => p.id === entry.id)?.enabled,
+            })),
+        };
+      }
+      case "previewInstall": {
+        const entry = this.mockPluginCatalog.find((e) => e.id === request.id);
+        if (!entry) {
+          return {
+            status: "error",
+            error: `No plugin named "${request.id}" (mock).`,
+          };
+        }
+        return {
+          status: "ok",
+          preview: {
+            ...entry,
+            dependencies: entry.dependencies ?? [],
+            dependencySources: (entry.dependencies ?? []).map(
+              (dep) =>
+                `${dep} from marketplace claude-plugins-official; source: github: anthropics/claude-plugins-official`,
+            ),
+            alreadyInstalled: installedIds.has(entry.id),
+          },
+        };
+      }
+      case "install": {
+        if (!request.confirmed) {
+          return { status: "error", error: "Install not confirmed (mock)." };
+        }
+        const entry = this.mockPluginCatalog.find((e) => e.id === request.id);
+        if (entry && !installedIds.has(entry.id)) {
+          this.mockPlugins.push({
+            id: entry.id,
+            name: entry.name,
+            version: entry.version,
+            description: entry.description,
+            marketplace: entry.marketplace,
+            author: entry.author,
+            enabled: true,
+            componentNames: {
+              skills: [],
+              commands: [],
+              agents: [],
+              mcpServers: [],
+              hooks: [],
+            },
+            contributions: {
+              skills: 0,
+              commands: 0,
+              agents: 0,
+              mcpServers: 0,
+              hooks: 0,
+            },
+          });
+        }
+        return {
+          status: "ok",
+          message: `Installed ${request.id} (mock).`,
+          plugins: this.mockPlugins.map((p) => ({ ...p })),
+        };
+      }
+      case "uninstall": {
+        const before = this.mockPlugins.length;
+        this.mockPlugins = this.mockPlugins.filter((p) => p.id !== request.id);
+        return this.mockPlugins.length === before
+          ? {
+              status: "error",
+              error: `Plugin "${request.id}" is not installed (mock).`,
+              plugins: [...this.mockPlugins],
+            }
+          : {
+              status: "ok",
+              message: `Uninstalled ${request.id} (mock).`,
+              plugins: [...this.mockPlugins],
+            };
+      }
+      case "setEnabled": {
+        const plugin = this.mockPlugins.find((p) => p.id === request.id);
+        if (!plugin) {
+          return {
+            status: "error",
+            error: `Plugin "${request.id}" is not installed (mock).`,
+          };
+        }
+        plugin.enabled = request.enabled;
+        return {
+          status: "ok",
+          message: `${request.enabled ? "Enabled" : "Disabled"} ${request.id} (mock).`,
+          plugins: this.mockPlugins.map((p) => ({ ...p })),
+        };
+      }
+      case "detail": {
+        const entry = this.mockPluginCatalog.find((e) => e.id === request.id);
+        const installed = this.mockPlugins.find((p) => p.id === request.id);
+        if (!entry && !installed) {
+          return {
+            status: "error",
+            error: `No plugin named "${request.id}" (mock).`,
+          };
+        }
+        return {
+          status: "ok",
+          detail: {
+            id: request.id,
+            name: entry?.name ?? installed?.name ?? request.id,
+            marketplace: entry?.marketplace ?? installed?.marketplace,
+            version: installed?.version ?? entry?.version,
+            description: installed?.description ?? entry?.description,
+            author: entry?.author ?? installed?.author,
+            category: entry?.category,
+            tags: entry?.tags,
+            source: entry?.source,
+            componentTypes: entry?.componentTypes,
+            dependencies: entry?.dependencies ?? [],
+            dependencySources: (entry?.dependencies ?? []).map(
+              (dep) =>
+                `${dep} from marketplace claude-plugins-official; source: github: anthropics/claude-plugins-official`,
+            ),
+            installed: !!installed,
+            enabled: installed?.enabled,
+            componentNames: installed?.componentNames,
+            tokenEstimate: installed?.tokenEstimate,
+          },
+        };
+      }
+      case "overview":
+        return {
+          status: "ok",
+          marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+          errors: this.mockPluginErrors.map((e) => ({ ...e })),
+        };
+      case "addMarketplace": {
+        const name =
+          request.name?.trim() ||
+          request.source.trim().split("/").pop() ||
+          "marketplace";
+        this.mockMarketplaces.push({
+          name,
+          source: request.source.trim(),
+          available: 0,
+          installed: 0,
+          lastUpdated: new Date().toISOString(),
+        });
+        return {
+          status: "ok",
+          message: `Added marketplace ${name} (0 plugins) (mock).`,
+          marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+          errors: this.mockPluginErrors.map((e) => ({ ...e })),
+        };
+      }
+      case "removeMarketplace": {
+        const before = this.mockMarketplaces.length;
+        this.mockMarketplaces = this.mockMarketplaces.filter(
+          (m) => m.name !== request.name,
+        );
+        return this.mockMarketplaces.length === before
+          ? {
+              status: "error",
+              error: `Marketplace "${request.name}" is not registered here (mock).`,
+              marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+              errors: this.mockPluginErrors.map((e) => ({ ...e })),
+            }
+          : {
+              status: "ok",
+              message: `Removed marketplace ${request.name} (mock).`,
+              marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+              errors: this.mockPluginErrors.map((e) => ({ ...e })),
+            };
+      }
+      case "refreshMarketplace": {
+        const market = this.mockMarketplaces.find(
+          (m) => m.name === request.name,
+        );
+        if (market) {
+          market.lastUpdated = new Date().toISOString();
+        }
+        return {
+          status: "ok",
+          message: `Refreshed marketplace ${request.name} (mock).`,
+          marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+          errors: this.mockPluginErrors.map((e) => ({ ...e })),
+        };
+      }
+    }
+  }
+
+  private mockMcpManage(
+    request: FromWebviewProtocol["mcp/manage"][0],
+  ): FromWebviewProtocol["mcp/manage"][1] {
+    const installed = new Set(this.mockMcpServers.map((s) => s.name));
+    switch (request.action) {
+      case "list":
+        return {
+          status: "ok",
+          servers: this.mockMcpServers.map((s) => ({ ...s })),
+        };
+      case "search": {
+        const query = request.query.trim().toLowerCase();
+        return {
+          status: "ok",
+          servers: this.mockMcpServers.map((s) => ({ ...s })),
+          results: this.mockMcpCatalog
+            .filter(
+              (entry) =>
+                !query ||
+                `${entry.name} ${entry.description}`
+                  .toLowerCase()
+                  .includes(query),
+            )
+            .map((entry) => ({
+              ...entry,
+              installed: installed.has(entry.name),
+            })),
+        };
+      }
+      case "previewInstall": {
+        const entry = this.mockMcpCatalog.find((e) => e.name === request.name);
+        if (!entry) {
+          return {
+            status: "error",
+            error: `No MCP server named "${request.name}" (mock).`,
+          };
+        }
+        return {
+          status: "ok",
+          preview: { ...entry, alreadyInstalled: installed.has(entry.name) },
+        };
+      }
+      case "install": {
+        if (!request.confirmed) {
+          return { status: "error", error: "Install not confirmed (mock)." };
+        }
+        const entry = this.mockMcpCatalog.find((e) => e.name === request.name);
+        if (entry && !installed.has(entry.name)) {
+          this.mockMcpServers.push({
+            name: entry.name,
+            target: entry.target,
+            enabled: true,
+          });
+        }
+        return {
+          status: "ok",
+          message: `Installed MCP server ${request.name} (mock).`,
+          servers: this.mockMcpServers.map((s) => ({ ...s })),
+        };
+      }
+      case "remove": {
+        const before = this.mockMcpServers.length;
+        this.mockMcpServers = this.mockMcpServers.filter(
+          (s) => s.name !== request.name,
+        );
+        return this.mockMcpServers.length === before
+          ? {
+              status: "error",
+              error: `MCP server "${request.name}" is not configured (mock).`,
+              servers: [...this.mockMcpServers],
+            }
+          : {
+              status: "ok",
+              message: `Removed MCP server ${request.name} (mock).`,
+              servers: [...this.mockMcpServers],
+            };
+      }
+      case "setEnabled": {
+        const server = this.mockMcpServers.find((s) => s.name === request.name);
+        if (!server) {
+          return {
+            status: "error",
+            error: `MCP server "${request.name}" is not configured (mock).`,
+          };
+        }
+        server.enabled = request.enabled;
+        return {
+          status: "ok",
+          message: `${request.enabled ? "Enabled" : "Disabled"} MCP server ${request.name} (mock).`,
+          servers: this.mockMcpServers.map((s) => ({ ...s })),
+        };
+      }
+    }
+  }
+
   private engineHandlers(): MockResponseHandlers {
     return {
       ...DEFAULT_MOCK_CORE_RESPONSE_HANDLERS,
@@ -545,6 +1071,11 @@ export class MockIdeMessenger implements IIdeMessenger {
         this.completeMockTurn(sessionId, history),
       "history/load": async ({ id }) => this.loadMockSession(id),
       "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }),
+      "plugins/list": async () => ({
+        plugins: this.mockPlugins.map((plugin) => ({ ...plugin })),
+      }),
+      "plugins/manage": async (request) => this.mockPluginsManage(request),
+      "mcp/manage": async (request) => this.mockMcpManage(request),
       "commands/execute": async (input) =>
         executeMockSystemCommand(input, this.mockCommandState, {
           sessionSaved: input.sessionId

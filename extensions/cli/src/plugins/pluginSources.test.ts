@@ -12,7 +12,16 @@ import { MarketplaceDeps } from "./marketplaceSources.js";
 import { PluginInstallError, installPlugin } from "./pluginInstall.js";
 
 vi.mock("core/util/safeTarball.js", () => ({
-  safeExtractTarball: vi.fn(async () => undefined),
+  // A real extraction leaves package/ under the destination; the install
+  // now verifies the staged tree exists before swapping it in.
+  safeExtractTarball: vi.fn(async (_archive: string, dest: string) => {
+    const manifestDir = path.join(dest, "package", ".claude-plugin");
+    fs.mkdirSync(manifestDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(manifestDir, "plugin.json"),
+      JSON.stringify({ name: "tool" }),
+    );
+  }),
 }));
 
 let pluginsDir: string;

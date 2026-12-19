@@ -261,6 +261,67 @@ describe("installing a plugin from a marketplace", () => {
       installPlugin("local-market", "weird", deps()),
     ).rejects.toThrow(/Unsupported plugin source/);
   });
+
+  it("a failed install over an existing target leaves it and old records intact", async () => {
+    // An older version is recorded, and a directory already sits at the
+    // new version's target. The fetch fails; neither may be destroyed.
+    const target = path.join(
+      cacheDir,
+      "cache",
+      "local-market",
+      "formatter",
+      "2.0.0",
+    );
+    fs.mkdirSync(target, { recursive: true });
+    fs.writeFileSync(path.join(target, "marker.txt"), "previous tree");
+    const oldPath = path.join(
+      cacheDir,
+      "cache",
+      "local-market",
+      "formatter",
+      "1.0.0",
+    );
+    fs.mkdirSync(oldPath, { recursive: true });
+    fs.writeFileSync(
+      path.join(cacheDir, "installed_plugins.json"),
+      JSON.stringify({
+        version: 2,
+        plugins: {
+          "formatter@local-market": [
+            {
+              scope: "user",
+              installPath: oldPath,
+              version: "1.0.0",
+              installedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        },
+      }),
+    );
+    writeMarketplace([
+      { name: "formatter", source: "github:acme/formatter", version: "2.0.0" },
+    ]);
+    registerMarketplace();
+
+    await expect(
+      installPlugin(
+        "local-market",
+        "formatter",
+        deps({
+          gitAvailable: () => true,
+          run: async () => ({ code: 1, stdout: "", stderr: "clone failed" }),
+        }),
+      ),
+    ).rejects.toThrow();
+
+    expect(fs.readFileSync(path.join(target, "marker.txt"), "utf-8")).toBe(
+      "previous tree",
+    );
+    const records = loadInstalledPlugins().plugins["formatter@local-market"];
+    expect(records).toHaveLength(1);
+    expect(records[0].version).toBe("1.0.0");
+    expect(records[0].installPath).toBe(oldPath);
+  });
 });
 
 describe("uninstalling a plugin", () => {

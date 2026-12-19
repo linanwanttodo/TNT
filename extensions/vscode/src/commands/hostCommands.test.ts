@@ -63,6 +63,229 @@ function makeDeps(session: Session): HostCommandDeps & { saved: Session[] } {
     workspaceRoot: "/workspace",
     uiLanguage: "en",
     hostVersion: "1.95.0",
+    management: makeManagement(),
+  };
+}
+
+function makeManagement() {
+  const rules = { allow: ["Read"], ask: [] as string[], deny: [] as string[] };
+  const configValues = new Map<string, unknown>([["locale", "en"]]);
+  let memoryEnabled = true;
+  const hooks = [
+    {
+      event: "PreToolUse",
+      matcher: "Bash",
+      target: "check.sh",
+      source: "/home/user/.tnt/settings.json",
+      enabled: true,
+    },
+  ];
+  const skills = [
+    {
+      name: "review",
+      description: "Review code",
+      scope: "workspace",
+      path: "/w/.tnt/skills/review/SKILL.md",
+      enabled: true,
+    },
+  ];
+  const agents = [
+    {
+      name: "Explore",
+      description: "Explore code",
+      source: "builtin",
+      enabled: true,
+    },
+  ];
+  return {
+    plugins: {
+      manage: async (request: any) => {
+        switch (request.action) {
+          case "search":
+            return {
+              status: "ok" as const,
+              results: [
+                {
+                  id: "beta@official",
+                  name: "beta",
+                  marketplace: "official",
+                  source: "github: acme/beta",
+                  installed: false,
+                },
+              ],
+            };
+          case "previewInstall":
+            return request.id.startsWith("beta")
+              ? {
+                  status: "ok" as const,
+                  preview: {
+                    id: "beta@official",
+                    name: "beta",
+                    marketplace: "official",
+                    version: "2.0.0",
+                    source: "github: acme/beta",
+                    componentTypes: ["hooks"],
+                    dependencies: [],
+                    alreadyInstalled: false,
+                  },
+                }
+              : {
+                  status: "error" as const,
+                  error: `No plugin named "${request.id}"`,
+                };
+          case "install":
+            return request.confirmed
+              ? { status: "ok" as const, message: `Installed ${request.id}.` }
+              : { status: "error" as const, error: "not confirmed" };
+          case "uninstall":
+            return {
+              status: "ok" as const,
+              message: `Uninstalled ${request.id}.`,
+            };
+          case "setEnabled":
+            return {
+              status: "ok" as const,
+              message: `${request.enabled ? "Enabled" : "Disabled"} ${request.id}.`,
+            };
+          default:
+            return { status: "error" as const, error: "unknown" };
+        }
+      },
+    },
+    mcp: {
+      manage: async (request: any) => {
+        switch (request.action) {
+          case "list":
+            return {
+              status: "ok" as const,
+              servers: [
+                { name: "filesystem", target: "npx server-fs", enabled: true },
+              ],
+            };
+          case "search":
+            return {
+              status: "ok" as const,
+              results: [
+                {
+                  name: "github",
+                  title: "GitHub",
+                  description: "Repos",
+                  origin: "curated" as const,
+                  installed: false,
+                },
+              ],
+            };
+          case "previewInstall":
+            return {
+              status: "ok" as const,
+              preview: {
+                name: request.name,
+                title: "GitHub",
+                description: "Repos",
+                origin: "curated" as const,
+                target: "npx -y server-github",
+                envKeys: ["GITHUB_TOKEN"],
+                alreadyInstalled: false,
+              },
+            };
+          case "install":
+            return request.confirmed
+              ? {
+                  status: "ok" as const,
+                  message: `Installed MCP server ${request.name}.`,
+                }
+              : { status: "error" as const, error: "not confirmed" };
+          case "remove":
+            return {
+              status: "ok" as const,
+              message: `Removed MCP server ${request.name}.`,
+            };
+          case "setEnabled":
+            return {
+              status: "ok" as const,
+              message: `${request.enabled ? "Enabled" : "Disabled"} MCP server ${request.name}.`,
+            };
+          default:
+            return { status: "error" as const, error: "unknown" };
+        }
+      },
+    },
+    permissions: {
+      list: () => ({ ...rules, settingsPath: "/home/user/.tnt/settings.json" }),
+      addRule: (list: "allow" | "ask" | "deny", rule: string) => {
+        rules[list].push(rule);
+      },
+      removeRule: (list: "allow" | "ask" | "deny", rule: string) => {
+        const index = rules[list].indexOf(rule);
+        if (index < 0) return false;
+        rules[list].splice(index, 1);
+        return true;
+      },
+    },
+    config: {
+      entries: () =>
+        ["locale", "defaultMode"].map((key) => ({
+          key,
+          value: configValues.get(key),
+          description: `${key} description`,
+        })),
+      get: (key: string) =>
+        ["locale", "defaultMode"].includes(key)
+          ? {
+              key,
+              value: configValues.get(key),
+              description: `${key} description`,
+            }
+          : undefined,
+      set: (key: string, rawValue: string) => {
+        configValues.set(key, rawValue);
+        return { key, value: rawValue };
+      },
+      unset: (key: string) => configValues.delete(key),
+    },
+    memory: {
+      list: () => [
+        {
+          label: "global",
+          path: "/home/user/.tnt/TNT.md",
+          exists: true,
+          bytes: 12,
+        },
+        { label: "project", path: "/workspace/.tnt/TNT.md", exists: false },
+      ],
+      enabled: () => memoryEnabled,
+      setEnabled: (enabled: boolean) => {
+        memoryEnabled = enabled;
+      },
+    },
+    hooks: {
+      list: () => ({ disabledAll: false, entries: hooks }),
+      setDisabledAll: () => {},
+      setHookEnabled: (index: number, enabled: boolean) => {
+        const hook = hooks[index - 1];
+        if (!hook) return undefined;
+        hook.enabled = enabled;
+        return { event: hook.event, target: hook.target };
+      },
+    },
+    skills: {
+      list: async () => skills,
+      setEnabled: async (name: string, enabled: boolean) => {
+        const skill = skills.find((entry) => entry.name === name);
+        if (!skill) return false;
+        skill.enabled = enabled;
+        return true;
+      },
+    },
+    agents: {
+      list: () => agents,
+      setEnabled: (name: string, enabled: boolean) => {
+        const agent = agents.find((entry) => entry.name === name);
+        if (!agent) return false;
+        agent.enabled = enabled;
+        return true;
+      },
+    },
   };
 }
 
@@ -81,21 +304,28 @@ describe("listHostCommands", () => {
     const names = listHostCommands().map((cmd) => cmd.name);
     expect(names.sort()).toEqual(
       [
+        "agents",
         "clear",
         "compact",
+        "config",
+        "context",
         "cost",
         "export",
         "goal",
         "help",
+        "hooks",
         "info",
         "init",
         "jobs",
         "language",
         "mcp",
+        "memory",
         "model",
+        "permissions",
         "plugins",
         "resume",
         "sessions",
+        "skills",
         "subagents",
         "title",
         "todos",
@@ -487,6 +717,202 @@ describe("executeHostCommand", () => {
       deps,
     );
     expect(badFormat.type).toBe("error");
+  });
+
+  it("plugins install is trust-gated behind a confirm argument", async () => {
+    const deps = makeDeps(makeSession());
+    const preview = await executeHostCommand(
+      { name: "plugins", args: ["install", "beta@official"] },
+      deps,
+    );
+    expect(preview.type === "message" && preview.text).toContain(
+      "github: acme/beta",
+    );
+    expect(preview.type === "message" && preview.text).toContain(
+      "/plugins install beta@official confirm",
+    );
+    const installed = await executeHostCommand(
+      { name: "plugins", args: ["install", "beta@official", "confirm"] },
+      deps,
+    );
+    expect(installed.type === "message" && installed.text).toContain(
+      "Installed beta@official",
+    );
+    const search = await executeHostCommand(
+      { name: "plugins", args: ["search", "beta"] },
+      deps,
+    );
+    expect(search.type === "message" && search.text).toContain("beta@official");
+    const badSub = await executeHostCommand(
+      { name: "plugins", args: ["frobnicate"] },
+      deps,
+    );
+    expect(badSub.type).toBe("error");
+  });
+
+  it("mcp subcommands run the same executor with the trust gate", async () => {
+    const deps = makeDeps(makeSession());
+    const preview = await executeHostCommand(
+      { name: "mcp", args: ["install", "github"] },
+      deps,
+    );
+    expect(preview.type === "message" && preview.text).toContain(
+      "npx -y server-github",
+    );
+    expect(preview.type === "message" && preview.text).toContain(
+      "/mcp install github confirm",
+    );
+    const disabled = await executeHostCommand(
+      { name: "mcp", args: ["disable", "filesystem"] },
+      deps,
+    );
+    expect(disabled.type === "message" && disabled.text).toContain(
+      "Disabled MCP server filesystem",
+    );
+    const badSub = await executeHostCommand(
+      { name: "mcp", args: ["frobnicate"] },
+      deps,
+    );
+    expect(badSub.type).toBe("error");
+  });
+
+  it("context asks the pane to open the usage panel", async () => {
+    await expect(
+      executeHostCommand(
+        { name: "context", args: [] },
+        makeDeps(makeSession()),
+      ),
+    ).resolves.toEqual({
+      type: "hostAction",
+      action: { kind: "openContextPanel" },
+    });
+  });
+
+  it("permissions lists, edits rules and switches mode", async () => {
+    const deps = makeDeps(makeSession());
+    const listed = await executeHostCommand(
+      { name: "permissions", args: [] },
+      deps,
+    );
+    expect(listed.type === "message" && listed.text).toContain("Read");
+    await executeHostCommand(
+      { name: "permissions", args: ["add", "deny", "Bash(rm:*)"] },
+      deps,
+    );
+    const after = await executeHostCommand(
+      { name: "permissions", args: ["list"] },
+      deps,
+    );
+    expect(after.type === "message" && after.text).toContain("Bash(rm:*)");
+    const removed = await executeHostCommand(
+      { name: "permissions", args: ["remove", "deny", "Bash(rm:*)"] },
+      deps,
+    );
+    expect(removed.type).toBe("message");
+    await expect(
+      executeHostCommand({ name: "permissions", args: ["mode", "plan"] }, deps),
+    ).resolves.toEqual({
+      type: "stateChange",
+      change: { kind: "permissionMode", mode: "plan" },
+    });
+    const badMode = await executeHostCommand(
+      { name: "permissions", args: ["mode", "yolo"] },
+      deps,
+    );
+    expect(badMode.type).toBe("error");
+  });
+
+  it("config gets, sets and unsets known keys only", async () => {
+    const deps = makeDeps(makeSession());
+    const got = await executeHostCommand(
+      { name: "config", args: ["get", "locale"] },
+      deps,
+    );
+    expect(got.type === "message" && got.text).toContain("en");
+    await executeHostCommand(
+      { name: "config", args: ["set", "defaultMode", "auto"] },
+      deps,
+    );
+    const after = await executeHostCommand(
+      { name: "config", args: ["defaultMode"] },
+      deps,
+    );
+    expect(after.type === "message" && after.text).toContain("auto");
+    const unset = await executeHostCommand(
+      { name: "config", args: ["unset", "defaultMode"] },
+      deps,
+    );
+    expect(unset.type).toBe("message");
+    const unknown = await executeHostCommand(
+      { name: "config", args: ["get", "nope"] },
+      deps,
+    );
+    expect(unknown.type).toBe("error");
+  });
+
+  it("memory lists, opens existing files and toggles", async () => {
+    const deps = makeDeps(makeSession());
+    const listed = await executeHostCommand({ name: "memory", args: [] }, deps);
+    expect(listed.type === "message" && listed.text).toContain("TNT.md");
+    await expect(
+      executeHostCommand({ name: "memory", args: ["open", "global"] }, deps),
+    ).resolves.toEqual({
+      type: "hostAction",
+      action: { kind: "openFile", path: "/home/user/.tnt/TNT.md" },
+    });
+    const missing = await executeHostCommand(
+      { name: "memory", args: ["open", "project"] },
+      deps,
+    );
+    expect(missing.type).toBe("error");
+    const off = await executeHostCommand(
+      { name: "memory", args: ["disable"] },
+      deps,
+    );
+    expect(off.type === "message" && off.text).toContain("disabled");
+  });
+
+  it("hooks, skills and agents list and toggle", async () => {
+    const deps = makeDeps(makeSession());
+    const hooks = await executeHostCommand({ name: "hooks", args: [] }, deps);
+    expect(hooks.type === "message" && hooks.text).toContain("PreToolUse");
+    const hookOff = await executeHostCommand(
+      { name: "hooks", args: ["disable", "1"] },
+      deps,
+    );
+    expect(hookOff.type === "message" && hookOff.text).toContain(
+      "Disabled hook 1",
+    );
+    const hookBad = await executeHostCommand(
+      { name: "hooks", args: ["disable", "9"] },
+      deps,
+    );
+    expect(hookBad.type).toBe("error");
+
+    const skills = await executeHostCommand({ name: "skills", args: [] }, deps);
+    expect(skills.type === "message" && skills.text).toContain("review");
+    const skillOff = await executeHostCommand(
+      { name: "skills", args: ["disable", "review"] },
+      deps,
+    );
+    expect(skillOff.type === "message" && skillOff.text).toContain(
+      "Disabled skill review",
+    );
+
+    const agents = await executeHostCommand({ name: "agents", args: [] }, deps);
+    expect(agents.type === "message" && agents.text).toContain("Explore");
+    const agentOff = await executeHostCommand(
+      { name: "agents", args: ["disable", "Explore"] },
+      deps,
+    );
+    expect(agentOff.type === "message" && agentOff.text).toContain(
+      "Disabled agent Explore",
+    );
+    const badSub = await executeHostCommand(
+      { name: "agents", args: ["frobnicate"] },
+      deps,
+    );
+    expect(badSub.type).toBe("error");
   });
 
   it("title/goal on a never-saved session error without creating it", async () => {

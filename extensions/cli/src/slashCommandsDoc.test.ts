@@ -17,8 +17,7 @@ import {
  * gate looked at it.
  *
  * Both directions are checked with no exceptions, so a command cannot be added
- * undocumented and a row cannot survive its command. The one name that is not a
- * built-in is `skills`, which arrives from the skills loader.
+ * undocumented and a row cannot survive its command.
  */
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -34,7 +33,7 @@ const PAGES = [
 const DOCUMENTED_ROW = /^\|\s*`\/([a-z0-9-]+)`/gm;
 
 /** Provided by a loader rather than by the built-in list. */
-const LOADER_COMMANDS = ["skills"];
+const LOADER_COMMANDS: string[] = [];
 
 function builtInNames(): string[] {
   // The remote-mode trio is a separate array but the same composer surface:

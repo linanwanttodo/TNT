@@ -11,9 +11,228 @@ import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
 export interface InstalledPluginView {
   id: string;
   name: string;
+  /** Marketplace part of the id, when the id carries one. */
+  marketplace?: string;
   version?: string;
   description?: string;
+  author?: string;
   enabled: boolean;
+  /** Contribution counts from the shared plugin loader, when known. */
+  contributions?: {
+    skills: number;
+    commands: number;
+    agents: number;
+    mcpServers: number;
+    hooks: number;
+  };
+  /**
+   * Contribution names read from the plugin's own tree (also for a
+   * disabled plugin: what it would contribute when re-enabled).
+   */
+  componentNames?: {
+    skills: string[];
+    commands: string[];
+    agents: string[];
+    mcpServers: string[];
+    hooks: string[];
+  };
+  /**
+   * Context-cost estimate computed from the real contribution files
+   * (characters / 4). Absent when nothing measurable is on disk; never
+   * fabricated for a catalogue entry that has not been downloaded.
+   */
+  tokenEstimate?: { tokens: number; chars: number };
+}
+
+/** One marketplace catalogue entry, as the management UI renders it. */
+export interface PluginCatalogEntryView {
+  /** "name@marketplace". */
+  id: string;
+  name: string;
+  marketplace: string;
+  version?: string;
+  description?: string;
+  author?: string;
+  category?: string;
+  tags?: string[];
+  /** Human-readable provenance, e.g. "github: owner/repo" or a URL. */
+  source: string;
+  /** Declared component kinds (hooks/mcp/skills/…) when the catalogue says. */
+  componentTypes?: string[];
+  dependencies?: string[];
+  installed: boolean;
+  enabled?: boolean;
+  /**
+   * Install count from the official marketplace statistics, only when
+   * that published data names this plugin. Absent otherwise.
+   */
+  installs?: number;
+}
+
+/** One registered marketplace source, as the management UI renders it. */
+export interface MarketplaceView {
+  name: string;
+  /** Human-readable provenance, e.g. "owner/marketplace-name". */
+  source: string;
+  /**
+   * Plugins the catalogue currently lists. Absent when the cached
+   * manifest could not be read (see `error`), never a fabricated zero.
+   */
+  available?: number;
+  /** Installed plugins whose id belongs to this marketplace. */
+  installed: number;
+  /** Recorded last refresh/add time (ISO), when the registry has one. */
+  lastUpdated?: string;
+  /** Why the catalogue could not be read, when it could not. */
+  error?: string;
+  /**
+   * Read-only external cache (another tool's marketplace directory):
+   * browsable, but not removable or refreshable from here.
+   */
+  readOnly?: boolean;
+}
+
+/** One real plugin-system problem for the Errors tab. */
+export interface PluginErrorView {
+  id: string;
+  title: string;
+  detail: string;
+  marketplace?: string;
+}
+
+/** Everything the detail page shows for one plugin, installed or not. */
+export interface PluginDetailView {
+  id: string;
+  name: string;
+  marketplace?: string;
+  version?: string;
+  description?: string;
+  author?: string;
+  category?: string;
+  tags?: string[];
+  /** Catalogue provenance; absent for an installed plugin with no entry. */
+  source?: string;
+  /** Declared component kinds from the catalogue, when stated. */
+  componentTypes?: string[];
+  dependencies: string[];
+  /** Transitive dependencies with their own source, for trust disclosure. */
+  dependencySources: string[];
+  installed: boolean;
+  enabled?: boolean;
+  componentNames?: InstalledPluginView["componentNames"];
+  tokenEstimate?: { tokens: number; chars: number };
+  installs?: number;
+}
+
+/**
+ * The trust-gate preview for one install: everything the user is asked to
+ * approve before any code is fetched. `install` only runs when the request
+ * carries `confirmed: true`, which the GUI sends after showing this.
+ */
+export interface PluginInstallPreview {
+  id: string;
+  name: string;
+  marketplace: string;
+  version?: string;
+  description?: string;
+  author?: string;
+  source: string;
+  componentTypes?: string[];
+  dependencies: string[];
+  /**
+   * Transitive dependencies with their own marketplace/source, for the
+   * trust gate: confirming the top plugin must disclose code fetched
+   * from other marketplaces too.
+   */
+  dependencySources?: string[];
+  alreadyInstalled: boolean;
+}
+
+export type PluginManageRequest =
+  | { action: "search"; query: string }
+  | { action: "detail"; id: string }
+  | { action: "previewInstall"; id: string }
+  | { action: "install"; id: string; confirmed: boolean }
+  | { action: "uninstall"; id: string }
+  | { action: "setEnabled"; id: string; enabled: boolean }
+  /** Marketplace list + current errors, for the Marketplaces/Errors tabs. */
+  | { action: "overview" }
+  | { action: "addMarketplace"; source: string; name?: string }
+  | { action: "removeMarketplace"; name: string }
+  | { action: "refreshMarketplace"; name: string };
+
+export interface PluginManageResult {
+  status: "ok" | "error";
+  /** Human-readable outcome for a toast / inline status line. */
+  message?: string;
+  error?: string;
+  /** Refreshed installed list after a mutating action. */
+  plugins?: InstalledPluginView[];
+  results?: PluginCatalogEntryView[];
+  preview?: PluginInstallPreview;
+  detail?: PluginDetailView;
+  /** Refreshed marketplace list after overview / a marketplace action. */
+  marketplaces?: MarketplaceView[];
+  /** Current real errors (unreadable catalogues, unknown enabled ids). */
+  errors?: PluginErrorView[];
+  /** Non-fatal note, e.g. the default marketplace could not be seeded. */
+  warning?: string;
+}
+
+/** One MCP server from the shared mcp.json, as the management UI sees it. */
+export interface McpServerView {
+  name: string;
+  /** Command line or URL the server launches/connects to. */
+  target?: string;
+  enabled: boolean;
+  /** Env keys the entry declares (names only, never values). */
+  envKeys?: string[];
+}
+
+export interface McpCatalogEntryView {
+  name: string;
+  title: string;
+  description: string;
+  /** "curated" = the bundled list; "registry" = the public MCP registry. */
+  origin: "curated" | "registry";
+  /** Launch command or remote URL, for the trust-gate preview. */
+  target?: string;
+  envKeys?: string[];
+  installed: boolean;
+}
+
+export interface McpInstallPreview {
+  name: string;
+  title: string;
+  description: string;
+  origin: "curated" | "registry";
+  target?: string;
+  envKeys?: string[];
+  alreadyInstalled: boolean;
+  /**
+   * Env keys already set on the existing entry (names only). A reinstall
+   * preserves their values; the preview says so explicitly instead of
+   * silently overwriting secrets with empty placeholders.
+   */
+  preservedEnvKeys?: string[];
+}
+
+export type McpManageRequest =
+  | { action: "list" }
+  | { action: "search"; query: string }
+  | { action: "previewInstall"; name: string }
+  | { action: "install"; name: string; confirmed: boolean }
+  | { action: "remove"; name: string }
+  | { action: "setEnabled"; name: string; enabled: boolean };
+
+export interface McpManageResult {
+  status: "ok" | "error";
+  message?: string;
+  error?: string;
+  servers?: McpServerView[];
+  results?: McpCatalogEntryView[];
+  preview?: McpInstallPreview;
+  warning?: string;
 }
 
 export interface AgentTurnRequest {
@@ -37,6 +256,18 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
   ];
+  /**
+   * Plugin management (search / install / uninstall / enable / disable)
+   * against the same marketplace + installed tree the CLI uses. Install is
+   * two-step: `previewInstall` returns the provenance for a confirmation
+   * dialog, and `install` refuses unless `confirmed` is true.
+   */
+  "plugins/manage": [PluginManageRequest, PluginManageResult];
+  /**
+   * MCP server management against the shared mcp.json (enable/disable
+   * is the entry's `disabled` mark, as in the CLI). Same two-step trust gate as plugins for installs.
+   */
+  "mcp/manage": [McpManageRequest, McpManageResult];
   /**
    * System slash commands the host can execute on this surface, as plain
    * descriptors from the core command registry. The GUI merges these into

@@ -110,6 +110,16 @@ export function writeSettingsValue(
   );
 }
 
+/** Removes one key from a settings file. Returns whether it was present. */
+export function deleteSettingsValue(filePath: string, key: string): boolean {
+  const existing = readSettingsFile(filePath);
+  if (!existing || !(key in existing)) return false;
+  const next = { ...existing };
+  delete next[key];
+  writeFileAtomically(filePath, `${JSON.stringify(next, null, 2)}\n`);
+  return true;
+}
+
 /**
  * Highest-precedence non-empty string value for a key across the settings
  * files. Returns undefined when no file defines it.

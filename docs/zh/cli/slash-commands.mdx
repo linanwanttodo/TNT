@@ -41,11 +41,12 @@ description: "输入框中以斜杠开头的所有功能。"
 
 | 命令            | 作用                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------- |
-| `/mcp`          | 管理 MCP 服务器连接                                                                                   |
+| `/mcp`          | 管理 MCP 服务器（`list`、`market`、`search`、`install <name> --yes`、`remove`、`enable`、`disable`）        |
 | `/ide`          | 通过 MCP 桥接 IDE：`/ide`、`/ide connect jetbrains`、`/ide tools <server>`、`/ide diagnostics <文件>` |
-| `/plugins`      | 打开已安装、发现和市场面板                                                                            |
+| `/plugins`      | 插件面板与操作（`list`、`install <name> --yes`、`uninstall`、`search`、`enable`、`disable`、`marketplace`）  |
 | `/worktree`     | 列出、创建和移除受管 worktree（`create [分支名]`、`remove <路径> [--force]`）                        |
-| `/skills`       | 列出可用技能                                                                                          |
+| `/skills`       | 列出技能（`list`、`enable <name>`、`disable <name>`，或技能名直接运行）                                      |
+| `/agents`       | 列出内置、markdown 与插件 agents                                                                       |
 | `/import-skill` | 把技能导入 `~/.tnt/skills`                                                                            |
 | `/subagents`    | 显示从当前会话委派的会话                                                                              |
 | `/back`         | 从委派会话返回父会话                                                                                  |
@@ -53,6 +54,11 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/jobs`         | 列出后台任务                                                                                          |
 | `/loop`         | 定时重复执行提示词（`every 20 minutes <提示词>`、cron 表达式，或 `off`）                              |
 | `/cost`         | 显示本会话的上下文、缓存、输出与费用                                                                  |
+| `/context`      | 显示本会话上下文占用明细                                                                              |
+| `/permissions`  | 查看与编辑权限规则和模式（`list`、`add`、`remove`、`mode`）                                          |
+| `/config`       | 读取与设置 settings 值（`list`、`get`、`set`、`unset`）                                              |
+| `/memory`       | 列出并查看 memory 文件（`list`、`show`、`enable`、`disable`）                                        |
+| `/hooks`        | 列出 hooks 并开关（`list`、`enable <n>`、`disable <n>`）                                             |
 
 ## 上下文和工作区
 
