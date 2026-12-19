@@ -166,10 +166,19 @@ Query with the capability you need, such as "search the web" or "create an issue
   run: async (args: { query?: unknown; limit?: unknown }): Promise<string> => {
     const query = typeof args?.query === "string" ? args.query.trim() : "";
 
+    // A host that supplied its own tool table is searched within that
+    // table: the CLI registry would list tools this host never offered
+    // (and needs the CLI's model service to build).
+    const { engineServices, hasEngineServices } =
+      await import("../../engine/context.js");
+    const hosted = hasEngineServices()
+      ? (engineServices().tools as unknown as Tool[] | undefined)
+      : undefined;
     // Loaded here rather than imported at the top: this module is part of the
     // registry `index.tsx` assembles, so a static import would close a cycle.
-    const { getAllAvailableTools } = await import("../index.js");
-    const available = await getAllAvailableTools(false, true);
+    const available =
+      hosted ??
+      (await (await import("../index.js")).getAllAvailableTools(false, true));
     const deferred = available.filter(isDeferredTool);
 
     const matches = matchDeferredTools(

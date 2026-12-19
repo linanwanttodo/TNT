@@ -1,12 +1,20 @@
 /* eslint-disable max-lines, max-statements -- the dispatch lifecycle keeps start, failure and cancellation in one ordered flow */
-import type { ChatHistoryItem } from "core";
+import type { ChatHistoryItem, ToolStatus } from "core";
+import { createHistoryItem } from "core/util/messageConversion.js";
 
+import {
+  engineServices,
+  hasEngineServices,
+  runWithEngineServices,
+  type EngineServices,
+} from "../engine/context.js";
 import {
   fireSubagentStart,
   fireSubagentStop,
   fireTeammateIdle,
 } from "../hooks/fireHook.js";
 import { t } from "../i18n/index.js";
+import { PLAN_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import type { PermissionMode } from "../permissions/types.js";
 import { publishAgentEvent } from "../protocol/eventBus.js";
 import { type AgentEvent, type AgentEventInput } from "../protocol/events.js";
@@ -57,6 +65,223 @@ import { cleanupSubagentWorktree, createSubagentWorktree } from "./worktree.js";
  * enough that a stuck provider surfaces in the same conversation.
  */
 export const DEFAULT_TEAM_MEMBER_TIMEOUT_MS = 15 * 60 * 1000;
+
+/**
+ * The chat-history port for a hosted child run: the same array the executor
+ * persists as the child transcript, so engine appends land in the child
+ * history and never in the parent host's. Mirrors the observable behaviour
+ * of the CLI service (tool-call states ride on the assistant item) without
+ * its transcript staging.
+ */
+class ChildChatHistory {
+  constructor(private history: ChatHistoryItem[]) {}
+
+  isReady(): boolean {
+    return true;
+  }
+
+  getHistory(): ChatHistoryItem[] {
+    return [...this.history];
+  }
+
+  getHistoryForLLM(): ChatHistoryItem[] {
+    return this.getHistory();
+  }
+
+  addUserMessage(
+    content: ChatHistoryItem["message"]["content"],
+    contextItems: ChatHistoryItem["contextItems"] = [],
+  ): ChatHistoryItem {
+    const item = createHistoryItem({ role: "user", content }, contextItems);
+    this.history.push(item);
+    return item;
+  }
+
+  addAssistantMessage(
+    content: string,
+    toolCalls?: any[],
+    usage?: any,
+    reasoning?: string,
+  ): ChatHistoryItem {
+    const message: Record<string, unknown> = { role: "assistant", content };
+    if (toolCalls && toolCalls.length > 0) {
+      message.toolCalls = toolCalls;
+    }
+    if (usage) {
+      message.usage = usage;
+    }
+    const toolCallStates = toolCalls?.map((tc) => {
+      const rawArgStr =
+        typeof tc.arguments === "string"
+          ? tc.arguments
+          : typeof tc.function?.arguments === "string"
+            ? tc.function.arguments
+            : tc.arguments === undefined
+              ? tc.function?.arguments === undefined
+                ? "{}"
+                : String(tc.function.arguments)
+              : JSON.stringify(tc.arguments);
+      let parsedArgs: Record<string, unknown> = {};
+      if (tc.arguments && typeof tc.arguments === "object") {
+        parsedArgs = tc.arguments;
+      } else {
+        try {
+          parsedArgs = JSON.parse(rawArgStr);
+        } catch {
+          parsedArgs = {};
+        }
+      }
+      return {
+        toolCallId: tc.id,
+        toolCall: {
+          id: tc.id,
+          type: "function" as const,
+          function: {
+            name: tc.function?.name ?? tc.name ?? "",
+            arguments: rawArgStr,
+          },
+        },
+        status: "generated" as ToolStatus,
+        parsedArgs,
+      };
+    });
+    const item = createHistoryItem(
+      message as unknown as ChatHistoryItem["message"],
+      [],
+      toolCallStates,
+    );
+    if (reasoning?.trim()) {
+      item.reasoning = {
+        active: false,
+        text: reasoning,
+        startAt: Date.now(),
+        endAt: Date.now(),
+      };
+    }
+    this.history.push(item);
+    return item;
+  }
+
+  addHistoryItem(item: ChatHistoryItem): ChatHistoryItem {
+    this.history.push(item);
+    return item;
+  }
+
+  setHistory(history: ChatHistoryItem[]): void {
+    this.history.splice(0, this.history.length, ...history);
+  }
+
+  addToolResult(
+    toolCallId: string,
+    result: string,
+    status: ToolStatus = "done",
+  ): void {
+    const state = this.findToolCallState(toolCallId);
+    if (!state) return;
+    state.status = status;
+    state.output = [
+      {
+        name: "Tool Result",
+        description: "Tool execution result",
+        content: result,
+      },
+    ];
+  }
+
+  updateToolStatus(toolCallId: string, status: ToolStatus): void {
+    const state = this.findToolCallState(toolCallId);
+    if (state) {
+      state.status = status;
+    }
+  }
+
+  private findToolCallState(toolCallId: string) {
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      const state = this.history[i].toolCallStates?.find(
+        (candidate) => candidate.toolCallId === toolCallId,
+      );
+      if (state) return state;
+    }
+    return undefined;
+  }
+}
+
+/**
+ * The service set a hosted child run executes against. Everything the child
+ * shares with the parent (tools, hooks, MCP, the approval prompter) is the
+ * parent's; everything that names a conversation (history, model, system
+ * message, session, permission mode) is the child's own, so a dispatch
+ * cannot append to the parent's transcript or move its mode. Child turn
+ * events stay in the child except the ones the host must answer
+ * (permission and question requests); lifecycle reaches the host through
+ * the subagent.* events the executor publishes itself.
+ */
+function childEngineServices(options: {
+  parent: EngineServices;
+  agent: ModelServiceState;
+  chatHistory: ChatHistoryItem[];
+  systemMessage: string;
+  childSessionId: string;
+  permissions: AgentRunContext["permissions"];
+  mode: PermissionMode;
+}): EngineServices {
+  const { parent } = options;
+  let mode = options.mode;
+  let generation = 0;
+  const childHistory = new ChildChatHistory(options.chatHistory);
+  return {
+    ...parent,
+    chatHistory: childHistory,
+    toolPermissions: {
+      isHeadless: () => true,
+      getCurrentMode: () => mode,
+      getState: () =>
+        ({
+          permissions:
+            mode === "plan"
+              ? { policies: PLAN_MODE_POLICIES }
+              : options.permissions,
+          currentMode: mode,
+          isHeadless: true,
+          modePolicyCount: 0,
+        }) as ReturnType<EngineServices["toolPermissions"]["getState"]>,
+      switchMode: (next) => {
+        mode = next;
+      },
+    },
+    systemMessage: {
+      getSystemMessage: async () => options.systemMessage,
+      getSystemMessageSections: async () => [
+        { name: "system", text: options.systemMessage, volatile: false },
+      ],
+    },
+    model: { getState: () => options.agent },
+    emit: parent.emit
+      ? (event) => {
+          if (
+            event.type === "permission.requested" ||
+            event.type === "question.requested" ||
+            event.type === "question.answered"
+          ) {
+            parent.emit!(event);
+          }
+        }
+      : undefined,
+    session: {
+      sessionId: options.childSessionId,
+      promptCacheKey: () => options.childSessionId,
+      current: () => ({ history: childHistory.getHistory() }),
+      historyGeneration: () => generation,
+      replaceHistoryIfGeneration: (expected, next) => {
+        if (expected !== generation) return false;
+        generation += 1;
+        childHistory.setHistory(next);
+        return true;
+      },
+    },
+  };
+}
+
 const MAX_TEAMMATE_IDLE_BLOCKS = 3;
 let dispatchSequence = 0;
 
@@ -133,9 +358,11 @@ async function buildAgentSystemMessage(
   dispatchablePrompt?: string,
   skills?: readonly string[],
 ): Promise<string> {
-  const baseMessage = services.systemMessage
-    ? await services.systemMessage.getSystemMessage(mode as any)
-    : "";
+  const baseMessage = hasEngineServices()
+    ? await engineServices().systemMessage.getSystemMessage(mode as any)
+    : services.systemMessage
+      ? await services.systemMessage.getSystemMessage(mode as any)
+      : "";
 
   // A configured model agent carries its prompt on the entry itself; a team
   // member or a plugin agent has none there - the dispatch chain resolved
@@ -180,21 +407,28 @@ function resolveParentAndDepth(
     ambient?.maxDelegationDepth ??
     DEFAULT_MAX_SUBAGENT_DEPTH;
 
+  const hosted = hasEngineServices() ? engineServices() : undefined;
+  const parentPermissions = hosted
+    ? hosted.toolPermissions
+    : services.toolPermissions;
   const resolvedParent =
     options.parentContext ??
     ambient?.context ??
     ({
       id: options.parentSessionId,
       parentContext: undefined,
-      delegationDepth: delegationDepthOf(getCurrentSession()),
+      // A hosted parent is a top-level session unless a dispatch scope
+      // above already supplied its context; the CLI's current session
+      // would name a different conversation.
+      delegationDepth: hosted ? 0 : delegationDepthOf(getCurrentSession()),
       systemMessage: "",
-      permissions: services.toolPermissions.getState().permissions,
-      mode: services.toolPermissions.getState().currentMode,
+      permissions: parentPermissions.getState().permissions,
+      mode: parentPermissions.getState().currentMode,
       abortSignal: abortController.signal,
       advertise: {
-        permissions: services.toolPermissions.getState().permissions,
-        isHeadless: services.toolPermissions.isHeadless(),
-        mode: services.toolPermissions.getState().currentMode,
+        permissions: parentPermissions.getState().permissions,
+        isHeadless: parentPermissions.isHeadless(),
+        mode: parentPermissions.getState().currentMode,
       },
     } satisfies AgentRunContext);
 
@@ -520,15 +754,18 @@ export async function executeSubAgent(
   const eventTurnId =
     options.runtime?.runId ??
     `${options.parentSessionId}:${agentType}:${dispatchSequence}`;
+  const parentEngine = hasEngineServices() ? engineServices() : undefined;
   const emit = (event: AgentEventInput): void => {
     nextSeq += 1;
-    publishAgentEvent({
+    const full = {
       ...event,
       sessionId: options.parentSessionId,
       turnId: eventTurnId,
       seq: nextSeq,
       timestamp: Date.now(),
-    } as AgentEvent);
+    } as AgentEvent;
+    publishAgentEvent(full);
+    parentEngine?.emit?.(full);
   };
 
   // A nested dispatch inherits the run that produced it. The explicit
@@ -583,7 +820,7 @@ export async function executeSubAgent(
       maxDelegationDepth,
     });
 
-    const activeTeamName = getSessionActiveTeam();
+    const activeTeamName = parentEngine ? undefined : getSessionActiveTeam();
     const activeTeam = activeTeamName
       ? loadTeams(currentWorkspaceRoot()).find(
           (team) => team.name === activeTeamName,
@@ -683,54 +920,70 @@ export async function executeSubAgent(
     try {
       let accumulatedOutput = "";
 
-      const runTurn = () =>
-        runAgentTurn({
-          chatHistory,
-          model,
-          llmApi,
-          abortController: runAbort.controller,
-          turnBudgetLimits:
-            options.maxTurns &&
-            Number.isInteger(options.maxTurns) &&
-            options.maxTurns > 0
-              ? { maxSteps: options.maxTurns }
-              : undefined,
-          callbacks: {
-            onContent: (content: string) => {
-              accumulatedOutput += content;
-              if (onOutputUpdate) {
-                onOutputUpdate(accumulatedOutput);
-              }
-              onHistoryUpdate?.(chatHistory);
+      const runTurn = () => {
+        const turn = () =>
+          runAgentTurn({
+            chatHistory,
+            model,
+            llmApi,
+            abortController: runAbort.controller,
+            turnBudgetLimits:
+              options.maxTurns &&
+              Number.isInteger(options.maxTurns) &&
+              options.maxTurns > 0
+                ? { maxSteps: options.maxTurns }
+                : undefined,
+            callbacks: {
+              onContent: (content: string) => {
+                accumulatedOutput += content;
+                if (onOutputUpdate) {
+                  onOutputUpdate(accumulatedOutput);
+                }
+                onHistoryUpdate?.(chatHistory);
+              },
+              onToolResult: (result: string) => {
+                // todo: skip tool outputs - show tool names and params
+                accumulatedOutput += `\n\n${result}`;
+                if (onOutputUpdate) {
+                  onOutputUpdate(accumulatedOutput);
+                }
+                onHistoryUpdate?.(chatHistory);
+              },
             },
-            onToolResult: (result: string) => {
-              // todo: skip tool outputs - show tool names and params
-              accumulatedOutput += `\n\n${result}`;
-              if (onOutputUpdate) {
-                onOutputUpdate(accumulatedOutput);
-              }
-              onHistoryUpdate?.(chatHistory);
+            runOverrides: {
+              systemMessage: childContext.systemMessage,
+              isHeadless: true,
+              permissions: childContext.permissions,
+              // Advertise the family's tool list so the request bytes share the
+              // cached prefix with the run that spawned this one; the narrowed
+              // `permissions` above still decide what a call may do.
+              advertise: childContext.advertise,
+              prefixScope: childContext.id,
+              // The usage ledger rows are keyed by agent, so parallel dispatches
+              // account their tokens apart from the parent's and each other's.
+              agentType,
+              sessionId: childSessionId,
+              canDelegate: canDelegate({
+                delegationDepth: childDepth,
+                maxDelegationDepth,
+              }),
             },
-          },
-          runOverrides: {
-            systemMessage: childContext.systemMessage,
-            isHeadless: true,
-            permissions: childContext.permissions,
-            // Advertise the family's tool list so the request bytes share the
-            // cached prefix with the run that spawned this one; the narrowed
-            // `permissions` above still decide what a call may do.
-            advertise: childContext.advertise,
-            prefixScope: childContext.id,
-            // The usage ledger rows are keyed by agent, so parallel dispatches
-            // account their tokens apart from the parent's and each other's.
-            agentType,
-            sessionId: childSessionId,
-            canDelegate: canDelegate({
-              delegationDepth: childDepth,
-              maxDelegationDepth,
-            }),
-          },
-        });
+          });
+        return parentEngine && childSessionId
+          ? runWithEngineServices(
+              childEngineServices({
+                parent: parentEngine,
+                agent: subAgent,
+                chatHistory,
+                systemMessage: childContext.systemMessage,
+                childSessionId,
+                permissions: childContext.permissions,
+                mode: childContext.mode,
+              }),
+              turn,
+            )
+          : turn();
+      };
 
       await runInDispatchScope(
         { context: childContext, maxDelegationDepth, runtime },

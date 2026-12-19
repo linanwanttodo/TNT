@@ -2,18 +2,62 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ChatHistoryItem } from "core/index.js";
 
+import type { HookEventResult, HookInput } from "../hooks/types.js";
 import type { ToolPermissionManager } from "../permissions/permissionManager.js";
+import type { PermissionMode } from "../permissions/types.js";
 import type { AgentEvent } from "../protocol/events.js";
 import type { ChatHistoryService } from "../services/ChatHistoryService.js";
 import { services } from "../services/index.js";
 import type { ModelService } from "../services/ModelService.js";
 import type { SystemMessageService } from "../services/SystemMessageService.js";
 import type { ToolPermissionService } from "../services/ToolPermissionService.js";
+import { getCurrentSessionId } from "../session/index.js";
+
+/**
+ * Where hook events go. The CLI fallback is the process-wide HookService;
+ * another host supplies its own instance initialized with the host's
+ * workspace root, so project hook config (behind the same settings-trust
+ * gate the CLI uses) fires in that host too instead of silently no-oping.
+ */
+export interface HooksPort {
+  isReady(): boolean;
+  fireEvent(input: HookInput): Promise<HookEventResult>;
+  /**
+   * The session-level fields every hook input carries, as this host knows
+   * them. Unset, the CLI's current session supplies them.
+   */
+  commonFields?: () => {
+    session_id: string;
+    transcript_path: string;
+    cwd: string;
+    permission_mode?: string;
+  };
+}
+
+/**
+ * Where MCP tool calls go. The CLI fallback is the process-wide MCPService;
+ * another host supplies its own instance so the tools it advertised are the
+ * ones that answer.
+ */
+export interface McpPort {
+  runTool(
+    name: string,
+    args: Record<string, any>,
+    serverName?: string,
+  ): Promise<unknown>;
+}
 
 /**
  * The slice of the service registry the turn engine reads. A host other than
  * the CLI supplies its own object through `runWithEngineServices`, so the
  * engine never has to read process-wide singletons it did not receive.
+ *
+ * Boundary: this is the whole adapter surface. A capability with no port
+ * here is still a process-wide singleton when the engine reaches it, which
+ * is why a host offers only the tools whose dependencies are covered:
+ * history, permissions, system message, model, hooks and MCP are ports;
+ * the team run state behind SummonTeam and the Task* tools is not, so
+ * those stay CLI-only until the team mechanism itself is reworked.
  */
 export interface EngineServices {
   chatHistory: Pick<
@@ -31,7 +75,14 @@ export interface EngineServices {
   toolPermissions: Pick<
     ToolPermissionService,
     "isHeadless" | "getState" | "getCurrentMode"
-  >;
+  > & {
+    /**
+     * Move the host's permission mode (EnterPlanMode/ExitPlanMode). A host
+     * that leaves this unset keeps its mode fixed for the turn; the plan
+     * tools then report the switch they could not make.
+     */
+    switchMode?: (mode: PermissionMode) => void;
+  };
   systemMessage: Pick<
     SystemMessageService,
     "getSystemMessage" | "getSystemMessageSections"
@@ -41,10 +92,20 @@ export interface EngineServices {
   emit?: (event: AgentEvent) => void;
   /** A host prompter for approvals. Unset keeps the CLI's interactive one. */
   permissionManager?: ToolPermissionManager;
+  /** Where hook events fire. Unset keeps the CLI's HookService singleton. */
+  hooks?: HooksPort;
+  /** Where MCP tool calls run. Unset keeps the CLI's MCPService singleton. */
+  mcp?: McpPort;
   /** The tools this host offers. Unset keeps the CLI's registry. */
   tools?: { name: string }[];
   /** The conversation the turn belongs to. Unset keeps the CLI's session. */
   session?: {
+    /**
+     * The conversation's id, so ownership checks (delegated runs,
+     * artifacts) can tell sessions sharing one host process apart instead
+     * of falling back to the CLI's process-wide current session.
+     */
+    sessionId?: string;
     promptCacheKey(): string;
     current(): { history: ChatHistoryItem[] };
     historyGeneration(): number;
@@ -77,4 +138,23 @@ export function runWithEngineServices<T>(
 
 export function engineServices(): EngineServices {
   return storage.getStore() ?? (services as EngineServices);
+}
+
+/** Whether this run was given an explicit host service set. */
+export function hasEngineServices(): boolean {
+  return storage.getStore() !== undefined;
+}
+
+/**
+ * The session the current turn belongs to: the host's session port when one
+ * is supplied (a host may run many sessions in one process, so the
+ * process-wide current session would name the wrong conversation),
+ * otherwise the CLI's current session.
+ */
+export function currentEngineSessionId(): string {
+  const hosted = storage.getStore()?.session?.sessionId;
+  if (hosted) {
+    return hosted;
+  }
+  return services.chatHistory?.getSessionId?.() || getCurrentSessionId();
 }

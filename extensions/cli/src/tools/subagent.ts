@@ -1,6 +1,11 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 
 import { createLlmApi } from "../config/index.js";
+import {
+  currentEngineSessionId,
+  engineServices,
+  hasEngineServices,
+} from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import { loadAllPlugins } from "../plugins/loader.js";
 import { services } from "../services/index.js";
@@ -157,7 +162,13 @@ export function resolveAgentState(
     },
   };
   return {
-    llmApi: createLlmApi(model),
+    // Inheriting the session model inherits its adapter too: a host may
+    // have built that adapter from credentials the model config does not
+    // carry, and rebuilding it would silently change the endpoint.
+    llmApi:
+      !assigned && modelServiceState.llmApi
+        ? modelServiceState.llmApi
+        : createLlmApi(model),
     model,
     assistant: modelServiceState.assistant,
   };
@@ -190,10 +201,12 @@ function shouldDispatchInBackground(
   );
 }
 
-export const subagentTool = async (): Promise<Tool> => {
-  const modelServiceState = await serviceContainer.get<ModelServiceState>(
-    SERVICE_NAMES.MODEL,
-  );
+export const subagentTool = async (
+  hostedModelState?: ModelServiceState,
+): Promise<Tool> => {
+  const modelServiceState =
+    hostedModelState ??
+    (await serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL));
 
   return {
     ...SUBAGENT_TOOL_META,
@@ -248,7 +261,7 @@ export const subagentTool = async (): Promise<Tool> => {
       }
 
       const chatHistoryService = services.chatHistory;
-      const parentSessionId = chatHistoryService.getSessionId();
+      const parentSessionId = currentEngineSessionId();
       if (!parentSessionId) {
         throw new Error(t("tools.noActiveSession"));
       }
@@ -294,11 +307,10 @@ export const subagentTool = async (): Promise<Tool> => {
       const onOutputUpdate = context?.toolCallId
         ? (output: string) => {
             try {
-              chatHistoryService.addToolResult(
-                context.toolCallId,
-                output,
-                "calling",
-              );
+              const history = hasEngineServices()
+                ? engineServices().chatHistory
+                : chatHistoryService;
+              history.addToolResult(context.toolCallId, output, "calling");
             } catch {
               // Ignore errors during streaming updates
             }
@@ -382,10 +394,12 @@ export const subagentTool = async (): Promise<Tool> => {
  * Kept out of the delegation tool's description so the cached prompt prefix
  * does not change when the agent configuration does.
  */
-export const listSubagentsTool = async (): Promise<Tool> => {
-  const modelServiceState = await serviceContainer.get<ModelServiceState>(
-    SERVICE_NAMES.MODEL,
-  );
+export const listSubagentsTool = async (
+  hostedModelState?: ModelServiceState,
+): Promise<Tool> => {
+  const modelServiceState =
+    hostedModelState ??
+    (await serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL));
 
   return {
     ...LIST_SUBAGENTS_TOOL_META,

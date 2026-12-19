@@ -68,6 +68,35 @@ export interface DeferralOptions {
   contextWindow?: number;
 }
 
+/**
+ * The tools a run at its delegation-depth limit does not receive. The CLI
+ * registry withholds them by construction; a host with a static tool table
+ * needs the same withholding applied to its list, or the depth limit is
+ * only a suggestion the model can call past. SendMessage stays: a child
+ * still needs to ask its parent for input.
+ */
+export const DELEGATION_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "Subagent",
+  "ListSubagents",
+  "AssignTeamModel",
+  "SummonTeam",
+  "TaskCreate",
+  "TaskGet",
+  "TaskList",
+  "TaskUpdate",
+  "TaskOutput",
+  "TaskStop",
+]);
+
+export function withoutDelegationTools<T extends { name: string }>(
+  tools: readonly T[],
+  canDelegate: boolean,
+): T[] {
+  return canDelegate
+    ? [...tools]
+    : tools.filter((tool) => !DELEGATION_TOOL_NAMES.has(tool.name));
+}
+
 export function isMcpTool(name: string): boolean {
   return name.startsWith(MCP_NAME_PREFIX);
 }

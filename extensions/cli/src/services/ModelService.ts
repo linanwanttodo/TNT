@@ -409,7 +409,12 @@ export class ModelService
           },
         };
         entries.push({
-          llmApi: createLlmApi(model),
+          // Inheriting the session model inherits its adapter too: a host
+          // may have built it from credentials the config does not carry.
+          llmApi:
+            !preferred && base === modelState.model && modelState.llmApi
+              ? modelState.llmApi
+              : createLlmApi(model),
           model,
           assistant: modelState.assistant,
         });

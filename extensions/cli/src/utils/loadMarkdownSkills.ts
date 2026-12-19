@@ -9,6 +9,7 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 
 import { isSkillEnabled } from "./skillsState.js";
+import { workspaceRoot } from "./workspaceScope.js";
 
 // ignore-walk ships as CommonJS and Node cannot synthesize a named export for
 // it, so the walker has to come off the default import instead.
@@ -101,7 +102,7 @@ export async function loadMarkdownSkills(
   const errors: { fatal: boolean; message: string }[] = [];
   const skills: Skill[] = [];
 
-  const cwd = cwdOverride ?? process.cwd();
+  const cwd = cwdOverride ?? workspaceRoot();
 
   try {
     const skillsDirs = [

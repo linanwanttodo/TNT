@@ -1,5 +1,9 @@
+import {
+  currentEngineSessionId,
+  engineServices,
+  hasEngineServices,
+} from "../engine/context.js";
 import { t } from "../i18n/index.js";
-import { services } from "../services/index.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
 import { loadSessionById } from "../session/index.js";
@@ -24,7 +28,7 @@ import { resolveAgentState } from "./subagent.js";
 import type { Tool } from "./types.js";
 
 function parentSessionId(): string {
-  const id = services.chatHistory.getSessionId();
+  const id = currentEngineSessionId();
   if (!id) throw new Error(t("tools.noActiveParentSession"));
   return id;
 }
@@ -131,9 +135,9 @@ async function resumeChild(
   }
   let agent = known?.agent;
   if (!agent) {
-    const state = await serviceContainer.get<ModelServiceState>(
-      SERVICE_NAMES.MODEL,
-    );
+    const state = hasEngineServices()
+      ? (engineServices().model.getState() as ModelServiceState)
+      : await serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL);
     agent = resolveAgentState(child.subagentType, state) ?? undefined;
   }
   if (!agent) return `Could not resolve agent for child session ${sessionId}.`;

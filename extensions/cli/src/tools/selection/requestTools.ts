@@ -16,6 +16,7 @@ import {
   deferredForRequest,
   selectRequestTools,
   TOOL_SEARCH_NAME,
+  withoutDelegationTools,
 } from "./deferral.js";
 
 /**
@@ -53,9 +54,11 @@ export async function getRequestTools(
     mode: engine.toolPermissions.getCurrentMode(),
   };
 
-  const availableTools =
+  const availableTools = withoutDelegationTools(
     (engine.tools as unknown as Tool[]) ??
-    (await getAllAvailableTools(wireBasis.isHeadless, canDelegate));
+      (await getAllAvailableTools(wireBasis.isHeadless, canDelegate)),
+    canDelegate,
+  );
 
   const allowedTools: Tool[] = [];
   // In auto mode the classifier answers the asks, so a headless run must still

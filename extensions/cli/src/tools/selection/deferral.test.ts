@@ -9,6 +9,7 @@ import {
   selectRequestTools,
   shouldDeferMcpTools,
   TOOL_SEARCH_NAME,
+  withoutDelegationTools,
 } from "./deferral.js";
 import { toolSearchTool } from "./search.js";
 
@@ -246,5 +247,17 @@ describe("deferred built-ins", () => {
     expect(isDeferredTool(mcp("x"))).toBe(true);
     expect(isDeferredTool(builtin("WebSearch"))).toBe(true);
     expect(isDeferredTool(builtin("Read"))).toBe(false);
+  });
+  it("withholds delegation tools at the depth limit, keeping SendMessage", () => {
+    const tools = [
+      builtin("Read"),
+      builtin("Subagent"),
+      builtin("TaskOutput"),
+      builtin("SendMessage"),
+    ];
+    expect(
+      withoutDelegationTools(tools, false).map((entry) => entry.name),
+    ).toEqual(["Read", "SendMessage"]);
+    expect(withoutDelegationTools(tools, true)).toHaveLength(4);
   });
 });
