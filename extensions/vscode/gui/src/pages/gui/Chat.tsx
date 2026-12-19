@@ -2,6 +2,11 @@ import { Editor, JSONContent } from "@tiptap/react";
 import { ChatHistoryItem, InputModifiers } from "core";
 import { renderChatMessage } from "core/util/messageContent";
 import {
+  segmentToolEntries,
+  type ToolSegmentEntry,
+  type TranscriptBlock,
+} from "core/util/toolAggregation";
+import {
   useCallback,
   useContext,
   useEffect,
@@ -40,6 +45,7 @@ import { streamEditThunk } from "../../redux/thunks/edit";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
 import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
 import { ToolCallDiv } from "./ToolCallDiv";
+import type { ToolGroupThinking } from "./ToolCallDiv/utils";
 import ResponseActions from "../../components/StepContainer/ResponseActions";
 
 import { useStore } from "react-redux";
@@ -101,6 +107,46 @@ function isEndOfTurn(history: ChatHistoryItem[], index: number): boolean {
   return true;
 }
 
+/** The thinking riding on one history item, for the aggregate line. */
+function thinkingOf(item: ChatHistoryItem): ToolGroupThinking | undefined {
+  const reasoning = item.reasoning;
+  if (reasoning?.text?.trim()) {
+    const active = !!reasoning.active && !reasoning.endAt;
+    return {
+      text: reasoning.text,
+      hasThinking: true,
+      thinkingActive: active,
+      thinkingStartAt: active ? reasoning.startAt : null,
+      thinkingMs:
+        reasoning.endAt && reasoning.endAt > reasoning.startAt
+          ? reasoning.endAt - reasoning.startAt
+          : null,
+    };
+  }
+  if (item.message.role === "thinking") {
+    const text = renderChatMessage(item.message);
+    if (text.trim() || item.message.redactedThinking) {
+      return { text, hasThinking: true, thinkingMs: null };
+    }
+  }
+  return undefined;
+}
+
+function segmentEntryOf(item: ChatHistoryItem): ToolSegmentEntry {
+  const thinking = thinkingOf(item);
+  return {
+    role: item.message.role,
+    hasText:
+      item.message.role === "assistant" || item.message.role === "user"
+        ? renderChatMessage(item.message).trim() !== ""
+        : false,
+    hasThinking: !!thinking,
+    thinkingMs: thinking?.thinkingMs ?? null,
+    thinkingStartAt: thinking?.thinkingStartAt ?? null,
+    toolCount: item.toolCallStates?.length ?? 0,
+  };
+}
+
 function continueGeneration() {
   window.postMessage(
     {
@@ -152,6 +198,27 @@ export function Chat() {
     () => history.filter((item) => item.message.role !== "system"),
     [history],
   );
+  // Consecutive text-free tool steps (with an optional leading thought)
+  // collapse into one aggregate line rendered at the segment's first entry;
+  // the entries it absorbs render nothing of their own.
+  const toolSegments = useMemo(() => {
+    const heads = new Map<
+      number,
+      Extract<TranscriptBlock, { type: "segment" }>
+    >();
+    const absorbed = new Set<number>();
+    for (const block of segmentToolEntries(
+      visibleHistory.map(segmentEntryOf),
+    )) {
+      if (block.type === "segment") {
+        heads.set(block.indexes[0], block);
+        for (const index of block.indexes.slice(1)) {
+          absorbed.add(index);
+        }
+      }
+    }
+    return { heads, absorbed };
+  }, [visibleHistory]);
   const turnEditedFiles = useMemo(() => {
     const byTurnEnd = new Map<number, ReturnType<typeof collectEditedFiles>>();
     let turnStart = 0;
@@ -326,6 +393,42 @@ export function Chat() {
     (item: ChatHistoryItemWithMessageId, index: number) => {
       const { message, contextItems, appliedRules, toolCallStates } = item;
 
+      if (toolSegments.absorbed.has(index)) {
+        return null;
+      }
+
+      const segment = toolSegments.heads.get(index);
+      if (segment) {
+        const states = segment.indexes.flatMap(
+          (entryIndex) => visibleHistory[entryIndex]?.toolCallStates ?? [],
+        );
+        const historyIndexes = segment.indexes.flatMap((entryIndex) =>
+          (visibleHistory[entryIndex]?.toolCallStates ?? []).map(
+            () => entryIndex,
+          ),
+        );
+        const thinkingText = segment.indexes
+          .map((entryIndex) => thinkingOf(visibleHistory[entryIndex])?.text)
+          .filter((text) => text?.trim())
+          .join("\n\n");
+        return (
+          <div className="agent-message agent-message-assistant">
+            <ToolCallDiv
+              toolCallStates={states}
+              historyIndex={index}
+              historyIndexes={historyIndexes}
+              thinking={{
+                text: thinkingText || undefined,
+                hasThinking: segment.hasThinking,
+                thinkingMs: segment.thinkingMs,
+                thinkingStartAt: segment.thinkingStartAt,
+                thinkingActive: segment.thinkingStartAt != null,
+              }}
+            />
+          </div>
+        );
+      }
+
       if (message.role === "user") {
         const text = renderChatMessage(message);
         return (
@@ -361,6 +464,7 @@ export function Chat() {
               <ToolCallDiv
                 toolCallStates={toolCallStates}
                 historyIndex={index}
+                thinking={thinkingOf(item)}
               />
             )}
 
@@ -368,6 +472,7 @@ export function Chat() {
               index={index}
               isLast={index === history.length - 1}
               item={item}
+              hideReasoning={!!toolCallStates?.length}
             />
           </div>
         );
@@ -403,7 +508,14 @@ export function Chat() {
         </div>
       );
     },
-    [isLastUserInput, history, stepsOpen, isStreaming],
+    [
+      isLastUserInput,
+      history,
+      stepsOpen,
+      isStreaming,
+      visibleHistory,
+      toolSegments,
+    ],
   );
 
   const isEmpty = history.length === 0;

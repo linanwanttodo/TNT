@@ -786,6 +786,15 @@
   overflow-y: auto;
 }
 
+/* The failure count stays red in the collapsed aggregate line. */
+.agent-group-failed {
+  color: var(--tnt-status-error);
+}
+
+.agent-group-thinking {
+  margin: 4px 0 8px;
+}
+
 .agent-thinking {
   margin: 0;
 }

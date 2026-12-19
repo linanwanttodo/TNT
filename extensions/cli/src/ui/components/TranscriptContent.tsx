@@ -1,3 +1,7 @@
+import {
+  segmentToolEntries,
+  type ToolSegmentEntry,
+} from "core/util/toolAggregation.js";
 import { Box, Text } from "ink";
 import React from "react";
 
@@ -20,6 +24,7 @@ import { BackgroundTasksNotice } from "./BackgroundTasksIndicator.js";
 import { QueuedMessages } from "./QueuedMessages.js";
 import type { ScrollViewMetrics } from "./ScrollView.js";
 import { ThinkingMessage } from "./ThinkingMessage.js";
+import { ToolGroupDisplay } from "./ToolGroupDisplay.js";
 import { VirtualTranscript, type VirtualItem } from "./VirtualTranscript.js";
 
 /** Stable empty value: a fresh array here would rebuild every history row. */
@@ -64,6 +69,35 @@ function estimateRows(item: ChatHistoryItem, width: number): number {
   }
 
   return Math.max(1, Math.min(4000, rows));
+}
+
+/** One history item reduced to what tool segmentation needs to know. */
+function segmentEntryOf(item: ChatHistoryItem): ToolSegmentEntry {
+  const content = item.message.content;
+  const text =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content
+            .filter((part) => part.type === "text")
+            .map((part) => part.text)
+            .join("")
+        : "";
+  const reasoning = item.reasoning;
+  const thinkingActive = reasoning?.active === true && !reasoning?.endAt;
+  return {
+    role: item.message.role,
+    hasText:
+      (item.message.role === "assistant" || item.message.role === "user") &&
+      text.trim() !== "",
+    hasThinking: !!reasoning?.text?.trim(),
+    thinkingMs:
+      reasoning?.endAt && reasoning.endAt > reasoning.startAt
+        ? reasoning.endAt - reasoning.startAt
+        : null,
+    thinkingStartAt: thinkingActive ? reasoning.startAt : null,
+    toolCount: item.toolCallStates?.length ?? 0,
+  };
 }
 
 interface TranscriptContentProps {
@@ -289,16 +323,61 @@ export const TranscriptContent: React.FC<TranscriptContentProps> = ({
       }
     };
     appendNotices(0);
-    processedChatHistory.forEach((item, index) => {
-      const messageId = (item as ChatHistoryItem & { messageId?: string })
-        .messageId;
+    // Consecutive text-free tool steps (with an optional leading thought)
+    // collapse into one aggregate line; text or a fresh thought splits the
+    // run. A lone step still renders through renderMessage, which aggregates
+    // its own calls and thinking the same way.
+    const blocks = segmentToolEntries(processedChatHistory.map(segmentEntryOf));
+    for (const block of blocks) {
+      if (block.type === "entry") {
+        const item = processedChatHistory[block.index];
+        const messageId = (item as ChatHistoryItem & { messageId?: string })
+          .messageId;
+        list.push({
+          key: messageId ?? `history-${block.index}`,
+          node: renderMessage(item, block.index, processedChatHistory),
+          estimate: estimateRows(item, width),
+        });
+        appendNotices(block.index + 1);
+        continue;
+      }
+
+      const states = block.indexes.flatMap(
+        (index) => processedChatHistory[index]?.toolCallStates ?? [],
+      );
+      const thinkingText = block.indexes
+        .map((index) => processedChatHistory[index]?.reasoning?.text)
+        .filter((text) => text?.trim())
+        .join("\n\n");
+      const visibleRows = states.filter(
+        (state) =>
+          state.status === "generating" ||
+          state.status === "generated" ||
+          state.status === "calling" ||
+          state.status === "errored",
+      ).length;
       list.push({
-        key: messageId ?? `history-${index}`,
-        node: renderMessage(item, index, processedChatHistory),
-        estimate: estimateRows(item, width),
+        key: `tool-segment-${block.indexes[0]}`,
+        node: (
+          <Box marginBottom={1}>
+            <ToolGroupDisplay
+              toolStates={states}
+              thinking={{
+                text: thinkingText || undefined,
+                hasThinking: block.hasThinking,
+                thinkingMs: block.thinkingMs,
+                thinkingStartAt: block.thinkingStartAt,
+                thinkingActive: block.thinkingStartAt != null,
+              }}
+            />
+          </Box>
+        ),
+        estimate: 2 + visibleRows,
       });
-      appendNotices(index + 1);
-    });
+      for (const index of block.indexes) {
+        appendNotices(index + 1);
+      }
+    }
     return list;
   }, [columns, processedChatHistory, renderMessage, showIntro, notices, theme]);
 
