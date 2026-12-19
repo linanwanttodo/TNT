@@ -4,9 +4,11 @@ import path from "path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { invalidatePluginCache } from "../../../cli/src/plugins/loader";
 import {
   McpManager,
   PluginManager,
+  marketplaceOverview,
   describePluginSource,
   resolveRegistryServer,
   type McpManagerDeps,
@@ -56,7 +58,16 @@ function pluginDeps(
       installed.map((plugin) => ({
         id: plugin.id,
         name: plugin.id.split("@")[0],
+        marketplace: plugin.id.split("@")[1],
         enabled: plugin.enabled,
+        componentNames: {
+          skills: ["alpha-skill"],
+          commands: [],
+          agents: [],
+          mcpServers: [],
+          hooks: ["PreToolUse"],
+        },
+        tokenEstimate: { tokens: 100, chars: 400 },
       })),
     install: vi.fn(async (marketplace: string, name: string) => {
       installed.push({ id: `${name}@${marketplace}`, enabled: true });
@@ -77,6 +88,41 @@ function pluginDeps(
       plugin.enabled = enabled;
     }),
     invalidateCache: vi.fn(),
+    installCounts: vi.fn(async () => new Map([["alpha@official", 42]])),
+    marketplaceOverview: vi.fn(() => ({
+      marketplaces: [
+        {
+          name: "official",
+          source: "github acme/official",
+          available: 2,
+          installed: installed.filter((p) => p.id.endsWith("@official")).length,
+          lastUpdated: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          name: "broken",
+          source: "directory /mock/broken",
+          installed: 0,
+          error: "manifest is not valid JSON",
+        },
+      ],
+      errors: [
+        {
+          id: "catalog:broken",
+          title: "broken",
+          detail:
+            "Marketplace catalogue could not be read: manifest is not valid JSON",
+          marketplace: "broken",
+        },
+      ],
+    })),
+    addMarketplace: vi.fn(async (source: string, name?: string) => ({
+      name: name ?? source.split("/").pop() ?? "marketplace",
+      count: 3,
+    })),
+    removeMarketplace: vi.fn((name: string) => name === "official"),
+    refreshMarketplace: vi.fn(async (name: string) => {
+      if (name !== "official") throw new Error(`no marketplace ${name}`);
+    }),
     ...overrides,
   };
 }
@@ -190,6 +236,109 @@ describe("PluginManager", () => {
     expect(again.status).toBe("error");
   });
 
+  it("attaches published install counts only where known", async () => {
+    const manager = new PluginManager(pluginDeps());
+    const result = await manager.manage({ action: "search", query: "" });
+    expect(result.results?.[0].installs).toBe(42);
+    expect(result.results?.[1].installs).toBeUndefined();
+  });
+
+  it("detail merges catalogue provenance with installed contributions", async () => {
+    const manager = new PluginManager(pluginDeps());
+    const installed = await manager.manage({
+      action: "detail",
+      id: "alpha@official",
+    });
+    expect(installed.detail).toMatchObject({
+      id: "alpha@official",
+      installed: true,
+      enabled: true,
+      source: "github: acme/alpha",
+      componentTypes: ["skills", "hooks"],
+      installs: 42,
+      tokenEstimate: { tokens: 100, chars: 400 },
+    });
+    expect(installed.detail?.componentNames?.hooks).toEqual(["PreToolUse"]);
+
+    const catalogOnly = await manager.manage({
+      action: "detail",
+      id: "beta@official",
+    });
+    expect(catalogOnly.detail).toMatchObject({
+      installed: false,
+      dependencies: ["alpha@official"],
+    });
+    expect(catalogOnly.detail?.dependencySources?.join("\n")).toContain(
+      "github: acme/alpha",
+    );
+    // Not downloaded: no fabricated token estimate or component names.
+    expect(catalogOnly.detail?.tokenEstimate).toBeUndefined();
+    expect(catalogOnly.detail?.componentNames).toBeUndefined();
+
+    const missing = await manager.manage({
+      action: "detail",
+      id: "nope@official",
+    });
+    expect(missing.status).toBe("error");
+  });
+
+  it("overview reports marketplaces and real errors", async () => {
+    const manager = new PluginManager(pluginDeps());
+    const result = await manager.manage({ action: "overview" });
+    expect(result.status).toBe("ok");
+    expect(result.marketplaces?.[0]).toMatchObject({
+      name: "official",
+      available: 2,
+      installed: 1,
+      lastUpdated: "2026-01-01T00:00:00.000Z",
+    });
+    expect(result.marketplaces?.[1].available).toBeUndefined();
+    expect(result.errors?.[0].marketplace).toBe("broken");
+  });
+
+  it("adds, refreshes and removes marketplaces through the deps", async () => {
+    const deps = pluginDeps();
+    const manager = new PluginManager(deps);
+    const added = await manager.manage({
+      action: "addMarketplace",
+      source: "acme/team-plugins",
+    });
+    expect(added.status).toBe("ok");
+    expect(added.message).toContain("team-plugins");
+    expect(added.marketplaces?.length).toBeGreaterThan(0);
+    expect(deps.addMarketplace).toHaveBeenCalledWith(
+      "acme/team-plugins",
+      undefined,
+    );
+
+    const refreshed = await manager.manage({
+      action: "refreshMarketplace",
+      name: "official",
+    });
+    expect(refreshed.status).toBe("ok");
+
+    const refreshFailed = await manager.manage({
+      action: "refreshMarketplace",
+      name: "ghost",
+    });
+    expect(refreshFailed.status).toBe("error");
+    expect(refreshFailed.error).toContain("ghost");
+    // Failures still carry the overview so the Errors tab stays current.
+    expect(refreshFailed.marketplaces?.length).toBeGreaterThan(0);
+
+    const removed = await manager.manage({
+      action: "removeMarketplace",
+      name: "official",
+    });
+    expect(removed.status).toBe("ok");
+    const removeMissing = await manager.manage({
+      action: "removeMarketplace",
+      name: "external-cache",
+    });
+    expect(removeMissing.status).toBe("error");
+    expect(removeMissing.error).toContain("read-only");
+  });
+
   it("errors on an unknown plugin id", async () => {
     const manager = new PluginManager(pluginDeps());
     const result = await manager.manage({
@@ -198,6 +347,97 @@ describe("PluginManager", () => {
     });
     expect(result.status).toBe("error");
     expect(result.error).toContain("nope@official");
+  });
+});
+
+describe("marketplaceOverview (real registry files)", () => {
+  it("counts available/installed, surfaces broken catalogues and unknown enabled ids", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-overview-"));
+    const pluginsDir = path.join(root, "plugins");
+    const previousPluginsDir = process.env.TNT_PLUGINS_DIR;
+    const previousClaudeDir = process.env.TNT_CLAUDE_PLUGINS_DIR;
+    process.env.TNT_PLUGINS_DIR = pluginsDir;
+    process.env.TNT_CLAUDE_PLUGINS_DIR = path.join(root, "claude-empty");
+    fs.mkdirSync(process.env.TNT_CLAUDE_PLUGINS_DIR, { recursive: true });
+    try {
+      const manifestPath = path.join(
+        pluginsDir,
+        "marketplaces",
+        "alpha",
+        ".claude-plugin",
+        "marketplace.json",
+      );
+      fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+      fs.writeFileSync(
+        manifestPath,
+        JSON.stringify({
+          name: "alpha",
+          owner: { name: "Tester" },
+          plugins: [
+            { name: "hello", source: "./hello", version: "1.0.0" },
+            { name: "world", source: "./world", version: "1.0.0" },
+          ],
+        }),
+      );
+      fs.mkdirSync(pluginsDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(pluginsDir, "known_marketplaces.json"),
+        JSON.stringify({
+          alpha: {
+            source: { source: "github", repo: "acme/alpha" },
+            installLocation: manifestPath,
+            lastUpdated: "2026-01-01T00:00:00.000Z",
+          },
+          broken: {
+            source: { source: "directory", path: "/mock/broken" },
+            installLocation: path.join(root, "missing.json"),
+            lastUpdated: "2026-01-02T00:00:00.000Z",
+          },
+        }),
+      );
+      const installedDir = path.join(
+        pluginsDir,
+        "cache",
+        "alpha",
+        "hello",
+        "1.0.0",
+        ".claude-plugin",
+      );
+      fs.mkdirSync(installedDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(installedDir, "plugin.json"),
+        JSON.stringify({ name: "hello", version: "1.0.0" }),
+      );
+      invalidatePluginCache();
+
+      const overview = marketplaceOverview(root);
+      const alpha = overview.marketplaces.find((m) => m.name === "alpha");
+      expect(alpha).toMatchObject({
+        source: "github acme/alpha",
+        available: 2,
+        installed: 1,
+        lastUpdated: "2026-01-01T00:00:00.000Z",
+      });
+      const broken = overview.marketplaces.find((m) => m.name === "broken");
+      expect(broken?.available).toBeUndefined();
+      expect(broken?.error).toBeTruthy();
+      expect(
+        overview.errors.some((error) => error.marketplace === "broken"),
+      ).toBe(true);
+    } finally {
+      invalidatePluginCache();
+      if (previousPluginsDir === undefined) {
+        delete process.env.TNT_PLUGINS_DIR;
+      } else {
+        process.env.TNT_PLUGINS_DIR = previousPluginsDir;
+      }
+      if (previousClaudeDir === undefined) {
+        delete process.env.TNT_CLAUDE_PLUGINS_DIR;
+      } else {
+        process.env.TNT_CLAUDE_PLUGINS_DIR = previousClaudeDir;
+      }
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

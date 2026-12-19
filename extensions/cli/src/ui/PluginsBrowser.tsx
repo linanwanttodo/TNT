@@ -33,12 +33,15 @@ import {
 import { symbols } from "./symbols.js";
 import { useTheme } from "./theme/tokens.js";
 
+// Discover / Installed / Marketplaces / Errors first, matching the
+// reference panel. TNT has no built-in plugin concept, so no Built-in
+// tab; Services/Stats are TNT extras kept after the shared four.
 const TABS = [
-  "installed",
   "discover",
+  "installed",
   "marketplaces",
-  "services",
   "errors",
+  "services",
   "stats",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -50,7 +53,7 @@ interface PluginsBrowserProps {
   onCancel: () => void;
 }
 
-function tabLabel(id: Tab): string {
+function tabLabel(id: Tab, errorCount = 0): string {
   switch (id) {
     case "installed":
       return t("plugins.browser.tabInstalled");
@@ -61,7 +64,9 @@ function tabLabel(id: Tab): string {
     case "services":
       return t("plugins.browser.tabServices");
     case "errors":
-      return t("plugins.browser.tabErrors");
+      return errorCount > 0
+        ? `${t("plugins.browser.tabErrors")} (${errorCount})`
+        : t("plugins.browser.tabErrors");
     case "stats":
       return t("plugins.browser.tabStats");
   }
@@ -103,6 +108,8 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
     number
   > | null>(null);
   const [detail, setDetail] = useState<DetailTarget | null>(null);
+  const [addingMarketplace, setAddingMarketplace] = useState(false);
+  const [marketplaceSource, setMarketplaceSource] = useState("");
 
   const reloadCatalogs = () => {
     const loaded = loadCatalogs();
@@ -119,6 +126,8 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
     toggleAt,
     uninstallAt,
     refreshMarketplaceRow,
+    addMarketplaceSource,
+    removeMarketplaceRow,
   } = usePluginActions({
     reloadCatalogs,
     bumpInstalled: () => setInstalledVersion((value) => value + 1),
@@ -157,9 +166,18 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
     [catalogs, query, snapshot, installCounts],
   );
 
-  const errorRows = useMemo(
-    () => errorRowsFor(catalogFailures, snapshot.unknownEnabled),
-    [catalogFailures, snapshot.unknownEnabled],
+  const errorRows = useMemo<ListRow[]>(
+    () => [
+      ...errorRowsFor(catalogFailures, snapshot.unknownEnabled),
+      ...Object.entries(errors).map(([id, message]) => ({
+        key: `action:${id}`,
+        name: id,
+        marketplace: "",
+        detail: message,
+        installed: false,
+      })),
+    ],
+    [catalogFailures, snapshot.unknownEnabled, errors],
   );
 
   const serviceRows = useMemo(() => serviceRowsFor(snapshot), [snapshot]);
@@ -178,8 +196,12 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
   );
 
   const marketplaceRows = useMemo(
-    () => marketplaceRowsFor(catalogs),
-    [catalogs, installedVersion],
+    () =>
+      marketplaceRowsFor(
+        catalogs,
+        snapshot.all.map((entry) => entry.plugin.id),
+      ),
+    [catalogs, installedVersion, snapshot],
   );
 
   const rows = useMemo<ListRow[]>(() => {
@@ -199,8 +221,10 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
     if (needle === "" || tab === "discover") return source;
     return source.filter(
       (row) =>
+        row.kind === "add-marketplace" ||
         row.name.toLowerCase().includes(needle) ||
-        row.detail.toLowerCase().includes(needle),
+        row.detail.toLowerCase().includes(needle) ||
+        (row.sourceLine ?? "").toLowerCase().includes(needle),
     );
   }, [
     tab,
@@ -290,6 +314,30 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
   };
 
   const handleListKey = (input: string, key: Key) => {
+    if (addingMarketplace) {
+      if (key.escape) {
+        setAddingMarketplace(false);
+        setMarketplaceSource("");
+        return;
+      }
+      if (key.return) {
+        void addMarketplaceSource(marketplaceSource).then((added) => {
+          if (added) {
+            setAddingMarketplace(false);
+            setMarketplaceSource("");
+          }
+        });
+        return;
+      }
+      if (key.backspace || key.delete) {
+        setMarketplaceSource((prev) => Array.from(prev).slice(0, -1).join(""));
+        return;
+      }
+      if (!key.ctrl && !key.meta && input) {
+        setMarketplaceSource((prev) => prev + input);
+      }
+      return;
+    }
     if (key.escape || (key.ctrl && input === "c")) {
       onCancel();
       return;
@@ -319,6 +367,10 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
       const row = rows[selected];
       if (row === undefined) return;
       if (tab === "marketplaces") {
+        if (row.kind === "add-marketplace") {
+          setAddingMarketplace(true);
+          return;
+        }
         void refreshMarketplaceRow(row);
         return;
       }
@@ -326,6 +378,17 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
         return;
       }
       setDetail({ name: row.name, marketplace: row.marketplace });
+      return;
+    }
+    if (
+      tab === "marketplaces" &&
+      query === "" &&
+      (input === "d" || input === "x")
+    ) {
+      const row = rows[selected];
+      if (row && row.kind !== "add-marketplace") {
+        removeMarketplaceRow(row);
+      }
       return;
     }
     if (key.backspace || key.delete) {
@@ -371,16 +434,26 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
             bold={id === tab}
             color={id === tab ? "cyan" : undefined}
           >
-            {id === tab ? `[${tabLabel(id)}]` : tabLabel(id)}
+            {id === tab
+              ? `[${tabLabel(id, errorRows.length)}]`
+              : tabLabel(id, errorRows.length)}
           </Text>
         ))}
       </Box>
       <Box height={1} />
-      <Text dimColor>
-        {t("plugins.browser.searchLabel")}
-        {query}
-        {"_"}
-      </Text>
+      {addingMarketplace ? (
+        <Text>
+          {t("plugins.browser.addMarketplaceLabel")}
+          {marketplaceSource}
+          {"_"}
+        </Text>
+      ) : (
+        <Text dimColor>
+          {t("plugins.browser.searchLabel")}
+          {query}
+          {"_"}
+        </Text>
+      )}
       {catalogFailures.length > 0 && (
         <Text color={theme.status.warning}>
           {t("plugins.browser.catalogWarning", {
@@ -414,23 +487,34 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
         const mark = row.installed ? symbols().check : " ";
         const kind = tab === "installed" ? rowStatus(row, busy, errors) : null;
         return (
-          <Box key={row.key}>
-            <Text color={isSelected ? "cyan" : "white"} bold={isSelected}>
-              {isSelected ? "› " : "  "}
-              {mark} {row.name.padEnd(24)}
-            </Text>
-            <Text color={isSelected ? "cyan" : "gray"}>
-              {row.marketplace && `${row.marketplace} · `}
-              {row.installs !== undefined &&
-                `${t("plugins.browser.installs", {
-                  count: formatInstallCount(row.installs),
-                })} · `}
-              {row.detail}
-            </Text>
-            {kind !== null && (
-              <Text color={statusColor(kind, theme)}>
-                {" "}
-                [{statusLabel(kind)}]
+          <Box key={row.key} flexDirection="column">
+            <Box>
+              <Text color={isSelected ? "cyan" : "white"} bold={isSelected}>
+                {isSelected ? "› " : "  "}
+                {mark} {row.name.padEnd(24)}
+              </Text>
+              <Text color={isSelected ? "cyan" : "gray"}>
+                {row.marketplace && `${row.marketplace} · `}
+                {row.installs !== undefined &&
+                  `${t("plugins.browser.installs", {
+                    count: formatInstallCount(row.installs),
+                  })} · `}
+                {row.detail}
+                {row.componentTypes && row.componentTypes.length > 0
+                  ? ` [${row.componentTypes.join(", ")}]`
+                  : ""}
+              </Text>
+              {kind !== null && (
+                <Text color={statusColor(kind, theme)}>
+                  {" "}
+                  [{statusLabel(kind)}]
+                </Text>
+              )}
+            </Box>
+            {row.sourceLine && (
+              <Text color="gray" dimColor>
+                {"      "}
+                {row.sourceLine}
               </Text>
             )}
           </Box>
@@ -439,9 +523,11 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
 
       <Box height={1} />
       <Text color="gray" dimColor>
-        {rows.length > 0
-          ? `${t("plugins.browser.hints")} (${Math.min(selected + 1, rows.length)}/${rows.length})`
-          : t("plugins.browser.hints")}
+        {tab === "marketplaces"
+          ? t("plugins.browser.marketplaceHints")
+          : rows.length > 0
+            ? `${t("plugins.browser.hints")} (${Math.min(selected + 1, rows.length)}/${rows.length})`
+            : t("plugins.browser.hints")}
       </Text>
       {busy !== null && (
         <Text dimColor>{t("plugins.browser.busy", { id: busy })}</Text>

@@ -4,6 +4,12 @@ import type {
   CommandDescriptor,
   CommandResult,
 } from "core/commands/registry/types";
+import type {
+  InstalledPluginView,
+  MarketplaceView,
+  PluginCatalogEntryView,
+  PluginErrorView,
+} from "core/protocol/coreWebview";
 import {
   FromWebviewProtocol,
   ToCoreProtocol,
@@ -617,25 +623,58 @@ export class MockIdeMessenger implements IIdeMessenger {
   }
 
   /** Stateful plugin/MCP fixtures so management UI flows work in preview. */
-  mockPlugins = [
+  mockPlugins: InstalledPluginView[] = [
     {
       id: "feature-dev@claude-plugins-official",
       name: "feature-dev",
       version: "1.0.0",
       description: "Feature development workflow",
+      marketplace: "claude-plugins-official",
+      author: "Anthropic",
       enabled: true,
-      contributions: { skills: 2, commands: 1, agents: 1, mcpServers: 0 },
+      contributions: {
+        skills: 2,
+        commands: 1,
+        agents: 1,
+        mcpServers: 0,
+        hooks: 1,
+      },
+      componentNames: {
+        skills: ["feature-plan", "feature-ship"],
+        commands: ["feature"],
+        agents: ["code-architect"],
+        mcpServers: [],
+        hooks: ["PreToolUse"],
+      },
+      tokenEstimate: { tokens: 1234, chars: 4936 },
     },
     {
       id: "legacy-lint@community",
       name: "legacy-lint",
       version: "0.3.1",
       description: "Lint helpers",
+      marketplace: "community",
       enabled: false,
-      contributions: { skills: 0, commands: 2, agents: 0, mcpServers: 1 },
+      contributions: {
+        skills: 0,
+        commands: 2,
+        agents: 0,
+        mcpServers: 1,
+        hooks: 0,
+      },
+      componentNames: {
+        skills: [],
+        commands: ["lint", "lint-fix"],
+        agents: [],
+        mcpServers: ["lint-server"],
+        hooks: [],
+      },
     },
   ];
-  mockPluginCatalog = [
+  mockPluginCatalog: Omit<
+    PluginCatalogEntryView,
+    "installed" | "enabled" | "installs"
+  >[] = [
     {
       id: "feature-dev@claude-plugins-official",
       name: "feature-dev",
@@ -644,6 +683,8 @@ export class MockIdeMessenger implements IIdeMessenger {
       description: "Feature development workflow",
       author: "Anthropic",
       source: "github: anthropics/claude-plugins-official",
+      category: "development",
+      tags: ["workflow"],
       componentTypes: ["skills", "commands", "agents"],
       dependencies: [] as string[],
     },
@@ -655,8 +696,41 @@ export class MockIdeMessenger implements IIdeMessenger {
       description: "Pull request review agents and hooks",
       author: "Anthropic",
       source: "github: anthropics/claude-plugins-official",
+      category: "development",
+      tags: ["review"],
       componentTypes: ["agents", "hooks"],
-      dependencies: [] as string[],
+      dependencies: ["feature-dev@claude-plugins-official"],
+    },
+  ];
+  mockMarketplaces: MarketplaceView[] = [
+    {
+      name: "claude-plugins-official",
+      source: "github anthropics/claude-plugins-official",
+      available: 2,
+      installed: 1,
+      lastUpdated: new Date(Date.now() - 20 * 60000).toISOString(),
+    },
+    {
+      name: "community",
+      source: "github example/community-plugins",
+      available: 1,
+      installed: 1,
+      lastUpdated: new Date(Date.now() - 2 * 3600000).toISOString(),
+    },
+    {
+      name: "broken-market",
+      source: "directory /mock/broken",
+      installed: 0,
+      error: "manifest is not valid JSON (mock)",
+    },
+  ];
+  mockPluginErrors: PluginErrorView[] = [
+    {
+      id: "catalog:broken-market",
+      title: "broken-market",
+      detail:
+        "Marketplace catalogue could not be read: manifest is not valid JSON (mock)",
+      marketplace: "broken-market",
     },
   ];
   mockMcpServers = [
@@ -723,7 +797,15 @@ export class MockIdeMessenger implements IIdeMessenger {
         }
         return {
           status: "ok",
-          preview: { ...entry, alreadyInstalled: installedIds.has(entry.id) },
+          preview: {
+            ...entry,
+            dependencies: entry.dependencies ?? [],
+            dependencySources: (entry.dependencies ?? []).map(
+              (dep) =>
+                `${dep} from marketplace claude-plugins-official; source: github: anthropics/claude-plugins-official`,
+            ),
+            alreadyInstalled: installedIds.has(entry.id),
+          },
         };
       }
       case "install": {
@@ -737,8 +819,23 @@ export class MockIdeMessenger implements IIdeMessenger {
             name: entry.name,
             version: entry.version,
             description: entry.description,
+            marketplace: entry.marketplace,
+            author: entry.author,
             enabled: true,
-            contributions: { skills: 0, commands: 0, agents: 0, mcpServers: 0 },
+            componentNames: {
+              skills: [],
+              commands: [],
+              agents: [],
+              mcpServers: [],
+              hooks: [],
+            },
+            contributions: {
+              skills: 0,
+              commands: 0,
+              agents: 0,
+              mcpServers: 0,
+              hooks: 0,
+            },
           });
         }
         return {
@@ -775,6 +872,98 @@ export class MockIdeMessenger implements IIdeMessenger {
           status: "ok",
           message: `${request.enabled ? "Enabled" : "Disabled"} ${request.id} (mock).`,
           plugins: this.mockPlugins.map((p) => ({ ...p })),
+        };
+      }
+      case "detail": {
+        const entry = this.mockPluginCatalog.find((e) => e.id === request.id);
+        const installed = this.mockPlugins.find((p) => p.id === request.id);
+        if (!entry && !installed) {
+          return {
+            status: "error",
+            error: `No plugin named "${request.id}" (mock).`,
+          };
+        }
+        return {
+          status: "ok",
+          detail: {
+            id: request.id,
+            name: entry?.name ?? installed?.name ?? request.id,
+            marketplace: entry?.marketplace ?? installed?.marketplace,
+            version: installed?.version ?? entry?.version,
+            description: installed?.description ?? entry?.description,
+            author: entry?.author ?? installed?.author,
+            category: entry?.category,
+            tags: entry?.tags,
+            source: entry?.source,
+            componentTypes: entry?.componentTypes,
+            dependencies: entry?.dependencies ?? [],
+            dependencySources: (entry?.dependencies ?? []).map(
+              (dep) =>
+                `${dep} from marketplace claude-plugins-official; source: github: anthropics/claude-plugins-official`,
+            ),
+            installed: !!installed,
+            enabled: installed?.enabled,
+            componentNames: installed?.componentNames,
+            tokenEstimate: installed?.tokenEstimate,
+          },
+        };
+      }
+      case "overview":
+        return {
+          status: "ok",
+          marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+          errors: this.mockPluginErrors.map((e) => ({ ...e })),
+        };
+      case "addMarketplace": {
+        const name =
+          request.name?.trim() ||
+          request.source.trim().split("/").pop() ||
+          "marketplace";
+        this.mockMarketplaces.push({
+          name,
+          source: request.source.trim(),
+          available: 0,
+          installed: 0,
+          lastUpdated: new Date().toISOString(),
+        });
+        return {
+          status: "ok",
+          message: `Added marketplace ${name} (0 plugins) (mock).`,
+          marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+          errors: this.mockPluginErrors.map((e) => ({ ...e })),
+        };
+      }
+      case "removeMarketplace": {
+        const before = this.mockMarketplaces.length;
+        this.mockMarketplaces = this.mockMarketplaces.filter(
+          (m) => m.name !== request.name,
+        );
+        return this.mockMarketplaces.length === before
+          ? {
+              status: "error",
+              error: `Marketplace "${request.name}" is not registered here (mock).`,
+              marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+              errors: this.mockPluginErrors.map((e) => ({ ...e })),
+            }
+          : {
+              status: "ok",
+              message: `Removed marketplace ${request.name} (mock).`,
+              marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+              errors: this.mockPluginErrors.map((e) => ({ ...e })),
+            };
+      }
+      case "refreshMarketplace": {
+        const market = this.mockMarketplaces.find(
+          (m) => m.name === request.name,
+        );
+        if (market) {
+          market.lastUpdated = new Date().toISOString();
+        }
+        return {
+          status: "ok",
+          message: `Refreshed marketplace ${request.name} (mock).`,
+          marketplaces: this.mockMarketplaces.map((m) => ({ ...m })),
+          errors: this.mockPluginErrors.map((e) => ({ ...e })),
         };
       }
     }

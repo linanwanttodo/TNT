@@ -657,7 +657,6 @@ const en = {
   "plugins.browser.loadingCatalog": "Loading the marketplace catalog...",
   "plugins.browser.installing": "Installing {id}...",
   "plugins.browser.refreshed": "Refreshed marketplace {name}.",
-  "plugins.browser.marketplaceCount": "{count} plugins",
   "plugins.browser.marketplaceUnknownCount":
     "manifest unreadable - try Enter to refresh",
   "plugins.browser.hints":
@@ -700,6 +699,37 @@ const en = {
   "plugins.browser.disableDone": "Disabled {id}.",
   "plugins.browser.enableFailed": "Could not enable {id}: {message}",
   "plugins.browser.disableFailed": "Could not disable {id}: {message}",
+  "plugins.browser.marketplaceStats":
+    "{available} available · {installed} installed · updated {updated}",
+  "plugins.browser.marketplaceStatsNoUpdate":
+    "{available} available · {installed} installed",
+  "plugins.browser.marketplaceStatsUnknown":
+    "catalog unreadable · {installed} installed · updated {updated}",
+  "plugins.browser.addMarketplace": "+ Add marketplace",
+  "plugins.browser.addMarketplaceHint":
+    "owner/repo, a git/url/file/directory source, then Enter",
+  "plugins.browser.addMarketplaceLabel": "Marketplace source: ",
+  "plugins.browser.marketplaceAdded":
+    "Added marketplace {name} ({count} plugins).",
+  "plugins.browser.marketplaceAddFailed":
+    "Could not add marketplace: {message}",
+  "plugins.browser.marketplaceRemoved":
+    "Removed marketplace {name}. Installed plugins stay on disk.",
+  "plugins.browser.marketplaceRemoveFailed":
+    "Could not remove marketplace {name}: {message}",
+  "plugins.browser.marketplaceNotRegistered":
+    "Marketplace {name} is not registered here.",
+  "plugins.browser.marketplaceHints":
+    "Enter refresh · d remove · ←/→ switch tab · Esc close",
+  "plugins.browser.componentHooks": "Hooks: {list}",
+  "plugins.browser.declaredComponents": "Declares: {list}",
+  "plugins.browser.dependencies": "Dependencies: {list}",
+  "plugins.browser.tokenEstimate":
+    "Context cost estimate: ~{tokens} tokens (contribution files, {chars} chars / 4; bodies load on demand)",
+  "plugins.browser.updatedJustNow": "just now",
+  "plugins.browser.updatedMinutes": "{count}m ago",
+  "plugins.browser.updatedHours": "{count}h ago",
+  "plugins.browser.updatedDays": "{count}d ago",
   "review.noPatches": "No patches to apply.",
   "review.applyingFixes": "\\nApplying fixes...",
   "review.appliedPatch": "  ✓ Applied patch from {name}",
@@ -1697,7 +1727,6 @@ const zhCN: Record<TranslationKey, string> = {
   "plugins.browser.loadingCatalog": "正在加载插件市场目录...",
   "plugins.browser.installing": "正在安装 {id}...",
   "plugins.browser.refreshed": "已刷新市场 {name}。",
-  "plugins.browser.marketplaceCount": "{count} 个插件",
   "plugins.browser.marketplaceUnknownCount": "清单不可读——按 Enter 刷新",
   "plugins.browser.hints":
     "Tab 切换标签 · 输入即搜索 · Enter 查看详情/刷新 · Esc 返回",
@@ -1738,6 +1767,33 @@ const zhCN: Record<TranslationKey, string> = {
   "plugins.browser.disableDone": "已禁用 {id}。",
   "plugins.browser.enableFailed": "无法启用 {id}：{message}",
   "plugins.browser.disableFailed": "无法禁用 {id}：{message}",
+  "plugins.browser.marketplaceStats":
+    "{available} 个可用 · 已安装 {installed} 个 · 更新于 {updated}",
+  "plugins.browser.marketplaceStatsNoUpdate":
+    "{available} 个可用 · 已安装 {installed} 个",
+  "plugins.browser.marketplaceStatsUnknown":
+    "目录不可读 · 已安装 {installed} 个 · 更新于 {updated}",
+  "plugins.browser.addMarketplace": "+ 添加市场",
+  "plugins.browser.addMarketplaceHint":
+    "owner/repo，或 git/url/file/directory 来源，然后按 Enter",
+  "plugins.browser.addMarketplaceLabel": "市场来源：",
+  "plugins.browser.marketplaceAdded": "已添加市场 {name}（{count} 个插件）。",
+  "plugins.browser.marketplaceAddFailed": "无法添加市场：{message}",
+  "plugins.browser.marketplaceRemoved":
+    "已移除市场 {name}。已安装插件保留在磁盘上。",
+  "plugins.browser.marketplaceRemoveFailed": "无法移除市场 {name}：{message}",
+  "plugins.browser.marketplaceNotRegistered": "市场 {name} 未在此注册。",
+  "plugins.browser.marketplaceHints":
+    "Enter 刷新 · d 移除 · ←/→ 切换标签 · Esc 关闭",
+  "plugins.browser.componentHooks": "Hooks：{list}",
+  "plugins.browser.declaredComponents": "声明组件：{list}",
+  "plugins.browser.dependencies": "依赖：{list}",
+  "plugins.browser.tokenEstimate":
+    "上下文成本估算：约 {tokens} tokens（贡献文件 {chars} 字符 / 4；正文按需加载）",
+  "plugins.browser.updatedJustNow": "刚刚",
+  "plugins.browser.updatedMinutes": "{count} 分钟前",
+  "plugins.browser.updatedHours": "{count} 小时前",
+  "plugins.browser.updatedDays": "{count} 天前",
   "review.noPatches": "没有可用的补丁。",
   "review.applyingFixes": "\\n正在应用修复...",
   "review.appliedPatch": "  ✓ 已应用补丁 {name}",
