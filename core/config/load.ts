@@ -548,6 +548,7 @@ async function intermediateToFinalConfig({
       rerank: newReranker ? [newReranker] : [],
       subagent: [],
       search: [],
+      commitMessage: models,
     },
     selectedModelByRole: {
       chat: null, // Not implemented (uses GUI defaultModel)
@@ -559,6 +560,7 @@ async function intermediateToFinalConfig({
       summarize: null, // Not implemented
       subagent: null,
       search: null,
+      commitMessage: null,
     },
     rules: [],
   };

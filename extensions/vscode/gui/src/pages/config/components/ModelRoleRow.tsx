@@ -17,6 +17,7 @@ interface ModelRoleRowProps {
   onConfigure: (model: ModelDescription | null) => void;
   setupURL: string;
   shortcut?: ReactNode;
+  clearLabel?: string;
 }
 
 export function ModelRoleRow({
@@ -29,6 +30,7 @@ export function ModelRoleRow({
   onConfigure,
   setupURL,
   shortcut,
+  clearLabel,
 }: ModelRoleRowProps) {
   const { t } = useTranslation();
   return (
@@ -50,6 +52,7 @@ export function ModelRoleRow({
             onSelect={onSelect}
             setupURL={setupURL}
             hideTitle={true}
+            clearLabel={clearLabel}
           />
         </div>
         {selectedModel && (

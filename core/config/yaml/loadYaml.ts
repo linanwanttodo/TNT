@@ -196,6 +196,7 @@ export async function configYamlToTntConfig(options: {
       summarize: [],
       subagent: [],
       search: [],
+      commitMessage: [],
     },
     selectedModelByRole: {
       chat: null,
@@ -207,6 +208,7 @@ export async function configYamlToTntConfig(options: {
       summarize: null,
       subagent: null,
       search: null,
+      commitMessage: null,
     },
     rules: [],
     requestOptions: { ...unrolledAssistant.requestOptions },
@@ -318,7 +320,13 @@ export async function configYamlToTntConfig(options: {
   }
 
   // Models
-  const defaultModelRoles: ModelRole[] = ["chat", "summarize", "apply", "edit"];
+  const defaultModelRoles: ModelRole[] = [
+    "chat",
+    "summarize",
+    "apply",
+    "edit",
+    "commitMessage",
+  ];
   for (const model of config.models ?? []) {
     model.roles = model.roles ?? defaultModelRoles; // Default to all 4 chat-esque roles if not specified
 
@@ -370,6 +378,10 @@ export async function configYamlToTntConfig(options: {
 
       if (model.roles?.includes("subagent")) {
         continueConfig.modelsByRole.subagent.push(...llms);
+      }
+
+      if (model.roles?.includes("commitMessage")) {
+        continueConfig.modelsByRole.commitMessage.push(...llms);
       }
     } catch (e) {
       localErrors.push({

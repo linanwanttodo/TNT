@@ -150,7 +150,8 @@
                         "apply",
                         "summarize",
                         "subagent",
-                        "search"
+                        "search",
+                        "commitMessage"
                       ]
                     }
                   },
@@ -646,7 +647,8 @@
                             "apply",
                             "summarize",
                             "subagent",
-                            "search"
+                            "search",
+                            "commitMessage"
                           ]
                         }
                       },

@@ -42,7 +42,8 @@
   "activationEvents": [
     "onUri",
     "onStartupFinished",
-    "onView:tntAgentView"
+    "onView:tntAgentView",
+    "onCommand:tnt.generateCommitMessage"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -136,6 +137,27 @@
           "type": "number",
           "default": 60,
           "description": "The period of time in minutes between automatic syncs."
+        },
+        "tnt.models.commitMessage": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Title (or model id) of the model used to generate commit messages from the Source Control input box. Leave empty to use the model picked for the commit-message role in TNT settings, or the selected chat model when none is picked."
+        },
+        "tnt.commitMessage.conventionalCommits": {
+          "type": "boolean",
+          "default": true,
+          "description": "Generate commit messages in the Conventional Commits format (type(scope): description)."
+        },
+        "tnt.commitMessage.language": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Language for generated commit messages, for example `zh-cn` or `English`. Leave empty to follow the editor display language."
+        },
+        "tnt.commitMessage.maxDiffChars": {
+          "type": "number",
+          "default": 24000,
+          "minimum": 1000,
+          "description": "Maximum number of diff characters sent to the model when generating a commit message. Larger diffs are truncated and the truncation is reported."
         }
       }
     },
@@ -364,6 +386,13 @@
         "category": "TNT",
         "title": "Open in new window",
         "group": "TNT"
+      },
+      {
+        "command": "tnt.generateCommitMessage",
+        "category": "TNT",
+        "title": "Generate Commit Message",
+        "icon": "$(sparkle)",
+        "group": "TNT"
       }
     ],
     "keybindings": [
@@ -509,6 +538,9 @@
         },
         {
           "command": "tnt.openInNewWindow"
+        },
+        {
+          "command": "tnt.generateCommitMessage"
         }
       ],
       "editor/context": [
@@ -579,6 +611,13 @@
         {
           "command": "tnt.debugTerminal",
           "group": "navigation@top"
+        }
+      ],
+      "scm/inputBox": [
+        {
+          "command": "tnt.generateCommitMessage",
+          "group": "navigation",
+          "when": "scmProvider == git"
         }
       ]
     },

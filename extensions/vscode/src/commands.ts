@@ -36,6 +36,7 @@ import {
 import { TntConsoleWebviewViewProvider } from "./TntConsoleWebviewViewProvider";
 import { TntAgentWebviewViewProvider } from "./TntAgentWebviewViewProvider";
 import { processDiff } from "./diff/processDiff";
+import { generateCommitMessage } from "./scm/generateCommitMessage";
 import { VerticalDiffManager } from "./diff/vertical/manager";
 import EditDecorationManager from "./quickEdit/EditDecorationManager";
 import { addCurrentSelectionToEdit } from "./quickEdit/AddCurrentSelection";
@@ -815,6 +816,9 @@ const getCommandsMap: (
 
       vscode.commands.executeCommand("workbench.action.copyEditorToNewWindow");
       vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
+    },
+    "tnt.generateCommitMessage": async (arg?: unknown) => {
+      await generateCommitMessage(configHandler, arg);
     },
     "tnt.forceNextEdit": async () => {
       // This is basically the same logic as forceAutocomplete.
