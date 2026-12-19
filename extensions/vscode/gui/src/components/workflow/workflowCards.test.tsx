@@ -426,8 +426,63 @@ describe("WorkflowPanel", () => {
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith("workflow/start", {
         savedName: "repo-audit",
+        savedScope: "project",
         args: { depth: 2 },
       }),
     );
+  });
+});
+
+describe("WorkflowConfirmCard disclosures and save entry", () => {
+  it("declares the read-only tool subset including Fetch network access", () => {
+    const store = makeStore();
+    seedConfirm(store);
+    const request = vi.fn(async () => ({
+      status: "success",
+      content: undefined,
+    }));
+    renderWithStore(store, request, <WorkflowStream />);
+    expect(screen.getByText(/Fetch/)).toBeTruthy();
+    expect(screen.getByText(/read-only tools only|只有只读工具/i)).toBeTruthy();
+  });
+
+  it("saves the confirmed script via workflow/savedManage", async () => {
+    const store = makeStore();
+    seedConfirm(store);
+    const request = vi.fn(async () => ({
+      status: "success",
+      content: {
+        saved: [
+          {
+            name: "repo-audit",
+            scope: "project",
+            filePath: ".tnt/workflows/repo-audit.ts",
+          },
+        ],
+      },
+    }));
+    renderWithStore(store, request, <WorkflowStream />);
+
+    const nameInput = screen.getByLabelText(
+      /saved workflow name|保存的工作流名称/i,
+    ) as HTMLInputElement;
+    expect(nameInput.value).toBe("repo-audit");
+    fireEvent.click(
+      screen.getByRole("button", { name: /save workflow|保存工作流/i }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("workflow/savedManage", {
+        action: "save",
+        name: "repo-audit",
+        scope: "project",
+        script: SCRIPT,
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^saved$|^已保存$/i }),
+      ).toBeTruthy(),
+    );
+    expect(store.getState().workflow.saved).toHaveLength(1);
   });
 });

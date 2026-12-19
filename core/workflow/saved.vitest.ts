@@ -100,3 +100,43 @@ describe("saved workflow management", () => {
     }
   });
 });
+
+describe("saveWorkflow overwrite and symlink guards", () => {
+  it("refuses to overwrite without opt-in, replaces with it", () => {
+    saveWorkflow("audit", "return 1;", "project", dirs);
+    expect(() => saveWorkflow("audit", "return 2;", "project", dirs)).toThrow(
+      /already exists in project scope/,
+    );
+    expect(readSavedWorkflowInScope("audit", "project", dirs).script).toBe(
+      "return 1;",
+    );
+    saveWorkflow("audit", "return 2;", "project", dirs, { overwrite: true });
+    expect(readSavedWorkflowInScope("audit", "project", dirs).script).toBe(
+      "return 2;",
+    );
+  });
+
+  it("refuses to write through a symlinked target file", () => {
+    const outside = path.join(root, "outside.ts");
+    fs.writeFileSync(outside, "precious", "utf8");
+    fs.mkdirSync(dirs.projectDir, { recursive: true });
+    fs.symlinkSync(outside, path.join(dirs.projectDir, "audit.ts"));
+    expect(() =>
+      saveWorkflow("audit", "return 1;", "project", dirs, {
+        overwrite: true,
+      }),
+    ).toThrow(/symbolic link/);
+    expect(fs.readFileSync(outside, "utf8")).toBe("precious");
+  });
+
+  it("refuses a symlinked workflows directory", () => {
+    const elsewhere = path.join(root, "elsewhere");
+    fs.mkdirSync(elsewhere, { recursive: true });
+    fs.mkdirSync(path.dirname(dirs.projectDir), { recursive: true });
+    fs.symlinkSync(elsewhere, dirs.projectDir);
+    expect(() => saveWorkflow("audit", "return 1;", "project", dirs)).toThrow(
+      /symbolic link/,
+    );
+    expect(fs.existsSync(path.join(elsewhere, "audit.ts"))).toBe(false);
+  });
+});

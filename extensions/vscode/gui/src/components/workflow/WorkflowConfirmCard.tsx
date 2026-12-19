@@ -5,10 +5,14 @@ import { useTranslation } from "../../i18n";
 import { useAppDispatch } from "../../redux/hooks";
 import {
   confirmResponded,
+  savedWorkflowsReceived,
   WorkflowRunState,
 } from "../../redux/slices/workflowSlice";
 import { parseWorkflowScriptInfo } from "./scriptInfo";
-import { requestWorkflowConfirmResponse } from "./workflowClient";
+import {
+  requestWorkflowConfirmResponse,
+  requestWorkflowSavedManage,
+} from "./workflowClient";
 
 /**
  * Confirmation gate card: shows exactly what the host plan declares
@@ -23,6 +27,11 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
   const [scriptOpen, setScriptOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [saveName, setSaveName] = useState<string | undefined>();
+  const [saveScope, setSaveScope] = useState<"project" | "global">("project");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
+    "idle",
+  );
 
   const plan = run.plan;
   const script = plan?.script ?? plan?.scriptPreview ?? "";
@@ -57,6 +66,50 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const effectiveSaveName = saveName ?? plan.meta?.name ?? run.name ?? "";
+  const saveScript = async () => {
+    const name = effectiveSaveName.trim();
+    if (!name || !plan.script) {
+      return;
+    }
+    setSaveState("saving");
+    setError(undefined);
+    try {
+      let result;
+      try {
+        result = await requestWorkflowSavedManage(
+          ideMessenger,
+          "save",
+          name,
+          saveScope,
+          { script: plan.script },
+        );
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (
+          !/already exists/.test(message) ||
+          !window.confirm(t("workflow.saveOverwriteConfirm", { name }))
+        ) {
+          throw e;
+        }
+        result = await requestWorkflowSavedManage(
+          ideMessenger,
+          "save",
+          name,
+          saveScope,
+          { script: plan.script, overwrite: true },
+        );
+      }
+      if (result.saved) {
+        dispatch(savedWorkflowsReceived(result.saved));
+      }
+      setSaveState("saved");
+    } catch (e) {
+      setSaveState("idle");
+      setError(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -144,6 +197,43 @@ export function WorkflowConfirmCard({ run }: { run: WorkflowRunState }) {
           </dd>
         </div>
       </dl>
+
+      <p className="agent-workflow-desc">{t("workflow.readonlyTools")}</p>
+
+      {plan.script && (
+        <div className="agent-workflow-save">
+          <input
+            className="agent-workflow-args-input"
+            aria-label={t("workflow.saveName")}
+            placeholder={t("workflow.saveName")}
+            value={effectiveSaveName}
+            onChange={(e) => {
+              setSaveName(e.target.value);
+              setSaveState("idle");
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          />
+          <select
+            className="agent-workflow-args-input"
+            aria-label={t("workflow.saveScope")}
+            value={saveScope}
+            onChange={(e) =>
+              setSaveScope(e.target.value as "project" | "global")
+            }
+          >
+            <option value="project">{t("workflow.panel.scopeProject")}</option>
+            <option value="global">{t("workflow.panel.scopeGlobal")}</option>
+          </select>
+          <button
+            type="button"
+            className="agent-workflow-btn"
+            disabled={saveState === "saving" || !effectiveSaveName.trim()}
+            onClick={() => void saveScript()}
+          >
+            {saveState === "saved" ? t("workflow.saved") : t("workflow.save")}
+          </button>
+        </div>
+      )}
 
       <button
         type="button"

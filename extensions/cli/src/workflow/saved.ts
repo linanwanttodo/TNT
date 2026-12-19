@@ -84,6 +84,7 @@ export function saveWorkflow(
   script: string,
   scope: SavedWorkflow["scope"] = "project",
   dirs: SavedWorkflowDirs = defaultSavedWorkflowDirs(),
+  options: { overwrite?: boolean } = {},
 ): SavedWorkflow {
-  return localize(() => saveWorkflowCore(name, script, scope, dirs));
+  return localize(() => saveWorkflowCore(name, script, scope, dirs, options));
 }

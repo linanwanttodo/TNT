@@ -49,6 +49,12 @@ export interface WorkflowStartRequest {
   script?: string;
   /** Name of a saved workflow (project scope shadows global). */
   savedName?: string;
+  /**
+   * Exact scope to run `savedName` from, ignoring shadowing. The panel
+   * lists both scopes, so its Run button must send the scope of the row
+   * clicked; omitting it keeps the shadow-resolving lookup.
+   */
+  savedScope?: "project" | "global";
   /** JSON-serializable value exposed to the script as `args`. */
   args?: unknown;
   /**
@@ -59,13 +65,19 @@ export interface WorkflowStartRequest {
 }
 
 export type WorkflowSavedManageAction =
-  "delete" | "promote" | "moveToProject" | "read";
+  "delete" | "promote" | "moveToProject" | "read" | "save";
 
 export interface WorkflowSavedManageRequest {
   action: WorkflowSavedManageAction;
   name: string;
-  /** Scope the named file currently lives in. */
+  /** Scope the named file currently lives in (target scope for "save"). */
   scope: "project" | "global";
+  /** Script source; required for `action: "save"`. */
+  script?: string;
+  /** For "save": replace an existing file of the same name/scope. The
+   * host refuses to overwrite without it (and never writes through a
+   * symlinked target). */
+  overwrite?: boolean;
 }
 
 export interface WorkflowSavedManageResponse {

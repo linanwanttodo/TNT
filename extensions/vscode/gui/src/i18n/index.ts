@@ -478,6 +478,14 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.hideScript": "Hide script",
     "workflow.scriptPreviewOnly":
       "Preview only; the host did not provide the full script.",
+    "workflow.readonlyTools":
+      "Subagents get read-only tools only (Read, Glob, Search, List, Fetch) — they cannot edit files or run commands. Fetch can access the network: a subagent could send workspace data out in a URL, so only approve scripts you trust.",
+    "workflow.save": "Save workflow",
+    "workflow.saved": "Saved",
+    "workflow.saveName": "Saved workflow name",
+    "workflow.saveScope": "Save scope",
+    "workflow.saveOverwriteConfirm":
+      "A saved workflow named “{name}” already exists in this scope. Overwrite it?",
     "workflow.approve": "Run workflow",
     "workflow.reject": "Reject",
     "workflow.stop": "Stop",
@@ -997,6 +1005,14 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.viewScript": "查看完整脚本",
     "workflow.hideScript": "收起脚本",
     "workflow.scriptPreviewOnly": "仅预览；宿主未提供完整脚本。",
+    "workflow.readonlyTools":
+      "子智能体只有只读工具（Read、Glob、Search、List、Fetch），不能改文件或跑命令。Fetch 可以访问网络：子智能体可能把工作区数据拼进 URL 外发，只批准你信任的脚本。",
+    "workflow.save": "保存工作流",
+    "workflow.saved": "已保存",
+    "workflow.saveName": "保存的工作流名称",
+    "workflow.saveScope": "保存范围",
+    "workflow.saveOverwriteConfirm":
+      "该范围已存在名为「{name}」的已保存工作流，覆盖它吗？",
     "workflow.approve": "运行工作流",
     "workflow.reject": "拒绝",
     "workflow.stop": "停止",
