@@ -7,6 +7,7 @@ import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
 import { logger } from "../utils/logger.js";
 
 import {
+  addSettingsPolicyRule,
   loadPermissionPoliciesFromSettings,
   loadSettings,
   settingsPermissionsToPolicies,
@@ -179,5 +180,63 @@ describe("settings.json", () => {
     expect(loadPermissionPoliciesFromSettings()).toEqual([
       { tool: "Bash", permission: "exclude" },
     ]);
+  });
+
+  it("fails closed when a deny entry is dropped as invalid (I8)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      write({
+        permissions: { allow: ["Read"], deny: ["Bash", 42] },
+      });
+      const policies = loadPermissionPoliciesFromSettings();
+      // Surviving deny stays, the allow is dropped, and ask-everything
+      // beats the default allows until the file is fixed.
+      expect(policies).toContainEqual({ tool: "Bash", permission: "exclude" });
+      expect(policies).not.toContainEqual({
+        tool: "Read",
+        permission: "allow",
+      });
+      expect(policies?.[policies.length - 1]).toEqual({
+        tool: "*",
+        permission: "ask",
+      });
+      expect(warn.mock.calls.flat().join(" ")).toContain("failing closed");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("fails closed on malformed settings.json instead of losing deny (I8)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      fs.writeFileSync(settingsPath(), "{ not json", "utf-8");
+      // Legacy YAML must not resurrect stale allows underneath either.
+      fs.writeFileSync(
+        path.join(process.env.TNT_GLOBAL_DIR!, "permissions.yaml"),
+        "allow:\n  - Bash\n",
+        "utf-8",
+      );
+      expect(loadPermissionPoliciesFromSettings()).toEqual([
+        { tool: "*", permission: "ask" },
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("addSettingsPolicyRule refuses to overwrite malformed settings (I8)", async () => {
+    const malformed = '{ "permissions": { "deny": ["Bash"] }, ';
+    fs.writeFileSync(settingsPath(), malformed, "utf-8");
+    await expect(addSettingsPolicyRule("Read")).rejects.toThrow(/malformed/);
+    expect(fs.readFileSync(settingsPath(), "utf-8")).toBe(malformed);
+  });
+
+  it("addSettingsPolicyRule refuses a non-array allow list (I8)", async () => {
+    write({ permissions: { allow: "Read", deny: ["Bash"] } });
+    const before = fs.readFileSync(settingsPath(), "utf-8");
+    await expect(addSettingsPolicyRule("Write")).rejects.toThrow(
+      /not an array of strings/,
+    );
+    expect(fs.readFileSync(settingsPath(), "utf-8")).toBe(before);
   });
 });
