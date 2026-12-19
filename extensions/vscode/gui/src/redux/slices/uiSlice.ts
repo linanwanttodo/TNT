@@ -29,6 +29,16 @@ type UIState = {
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
   ttsActive: boolean;
+  /**
+   * Host-action requests from system slash commands. Counters (not
+   * booleans) so repeating `/model` re-opens the picker even if the last
+   * request was already consumed; the owning component watches its
+   * counter and acts on change.
+   */
+  modelPickerOpenRequests: number;
+  historyPopoverOpenRequests: number;
+  /** Route a system command asked to open; Layout navigates and clears. */
+  pendingRoute: string | undefined;
 };
 
 export const DEFAULT_TOOL_SETTING: ToolPolicy = "allowedWithPermission";
@@ -49,6 +59,9 @@ export const DEFAULT_UI_SLICE: UIState = {
   },
   ruleSettings: {},
   reasoningSettings: {},
+  modelPickerOpenRequests: 0,
+  historyPopoverOpenRequests: 0,
+  pendingRoute: undefined,
 };
 
 export const uiSlice = createSlice({
@@ -142,6 +155,15 @@ export const uiSlice = createSlice({
     setTTSActive: (state, { payload }: PayloadAction<boolean>) => {
       state.ttsActive = payload;
     },
+    requestModelPickerOpen: (state) => {
+      state.modelPickerOpenRequests += 1;
+    },
+    requestHistoryPopoverOpen: (state) => {
+      state.historyPopoverOpenRequests += 1;
+    },
+    setPendingRoute: (state, action: PayloadAction<string | undefined>) => {
+      state.pendingRoute = action.payload;
+    },
     setReasoningSetting: (
       state,
       action: PayloadAction<{ modelTitle: string; enabled: boolean }>,
@@ -166,6 +188,9 @@ export const {
   toggleRuleSetting,
   setTTSActive,
   setReasoningSetting,
+  requestModelPickerOpen,
+  requestHistoryPopoverOpen,
+  setPendingRoute,
 } = uiSlice.actions;
 
 export default uiSlice.reducer;
