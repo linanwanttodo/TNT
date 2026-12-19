@@ -8,10 +8,13 @@ import {
 import {
   addLocalCommandMessage,
   newSession,
+  setPermissionMode,
   setSessionGoal,
   updateSessionTitle,
+  type AgentPermissionMode,
 } from "../slices/sessionSlice";
 import {
+  requestContextPanelOpen,
   requestHistoryPopoverOpen,
   requestModelPickerOpen,
   setPendingRoute,
@@ -167,6 +170,25 @@ export const executeSystemCommand = createAsyncThunk<
           typeof action.tab === "string"
         ) {
           dispatch(setPendingRoute(buildConfigRoute(action.tab as ConfigTab)));
+        } else if (action.kind === "openContextPanel") {
+          const session = getState().session;
+          if (
+            session.contextPercentage === undefined &&
+            !session.tokenBreakdown
+          ) {
+            dispatch(
+              addLocalCommandMessage({
+                text: "No context usage yet — it appears after the first model turn.",
+              }),
+            );
+          } else {
+            dispatch(requestContextPanelOpen());
+          }
+        } else if (
+          action.kind === "openFile" &&
+          typeof action.path === "string"
+        ) {
+          extra.ideMessenger.post("showFile", { filepath: action.path });
         } else {
           dispatch(
             addLocalCommandMessage({
@@ -190,6 +212,21 @@ export const executeSystemCommand = createAsyncThunk<
           dispatch(
             addLocalCommandMessage({
               text: `Model switched to **${change.modelTitle}**.`,
+            }),
+          );
+        } else if (
+          change.kind === "permissionMode" &&
+          typeof change.mode === "string"
+        ) {
+          const mode = change.mode as AgentPermissionMode;
+          dispatch(setPermissionMode(mode));
+          // Same channel the mode picker uses; ModeSelect also re-sends
+          // on change, but send here too so the host hears it even when
+          // the picker is unmounted.
+          void extra.ideMessenger.request("permissions/setMode", { mode });
+          dispatch(
+            addLocalCommandMessage({
+              text: `Permission mode set to **${mode}**.`,
             }),
           );
         } else if (change.kind === "compacted") {

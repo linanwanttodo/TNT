@@ -1,6 +1,7 @@
 import { setPluginContributionsProvider } from "core/plugins/pluginContributions";
 
 import { loadAllPlugins } from "../../../cli/src/plugins/loader";
+import { PluginManager } from "./pluginManager";
 
 /**
  * Both surfaces read the same installed plugin tree through the CLI loader,
@@ -27,32 +28,6 @@ export function registerPluginContributions(): void {
   });
 }
 
-export function listInstalledPlugins(): {
-  plugins: {
-    id: string;
-    name: string;
-    version?: string;
-    description?: string;
-    enabled: boolean;
-  }[];
-  error?: string;
-} {
-  try {
-    const loaded = loadAllPlugins();
-    const disabled = new Set(loaded.disabledPlugins);
-    return {
-      plugins: loaded.plugins.map((plugin) => ({
-        id: plugin.id,
-        name: plugin.name,
-        version: plugin.version,
-        description: plugin.description,
-        enabled: !disabled.has(plugin.id),
-      })),
-    };
-  } catch (error) {
-    return {
-      plugins: [],
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
+export function listInstalledPlugins(cwd?: string) {
+  return PluginManager.create(cwd).list();
 }

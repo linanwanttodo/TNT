@@ -72,6 +72,74 @@ export interface InstalledPlugin {
   reused: boolean;
 }
 
+/** One-line rendering of a marketplace or plugin source, for trust prompts. */
+export function describeSource(source: unknown): string {
+  if (typeof source === "string") return source;
+  if (source && typeof source === "object") {
+    const detail = source as Record<string, unknown>;
+    const parts = [
+      detail.source,
+      detail.repo ?? detail.url ?? detail.package ?? detail.path,
+      detail.ref ? `ref ${String(detail.ref)}` : undefined,
+      detail.version ? `version ${String(detail.version)}` : undefined,
+      detail.registry ? `registry ${String(detail.registry)}` : undefined,
+    ].filter((part) => typeof part === "string" && part !== "");
+    if (parts.length > 0) return parts.join(" ");
+  }
+  return JSON.stringify(source) ?? String(source);
+}
+
+export interface PluginInstallSource {
+  id: string;
+  marketplace: string;
+  marketplaceSource: string;
+  pluginSource: string;
+  dependencies: string[];
+}
+
+/**
+ * Where an install would fetch code from, resolved without installing
+ * anything. The trust gate shows this before any bytes move; it throws the
+ * same errors the install itself would for an unknown marketplace/plugin.
+ */
+export function describePluginInstallSource(
+  marketplaceName: string,
+  pluginName: string,
+): PluginInstallSource {
+  const record = loadKnownMarketplaces()[marketplaceName];
+  if (!record) {
+    throw new PluginInstallError(
+      t("plugins.noMarketplace", { name: marketplaceName }),
+    );
+  }
+  if (!fs.existsSync(record.installLocation)) {
+    throw new PluginInstallError(
+      t("plugins.marketplaceNotFetched", { name: marketplaceName }),
+    );
+  }
+  const manifest = parseMarketplaceManifest(
+    JSON.parse(fs.readFileSync(record.installLocation, "utf-8")),
+  );
+  const entry = manifest.plugins.find(
+    (candidate) => candidate.name === pluginName,
+  );
+  if (!entry) {
+    throw new PluginInstallError(
+      t("plugins.marketplaceHasNoPlugin", {
+        marketplace: marketplaceName,
+        plugin: pluginName,
+      }),
+    );
+  }
+  return {
+    id: `${pluginName}@${marketplaceName}`,
+    marketplace: marketplaceName,
+    marketplaceSource: describeSource(record.source),
+    pluginSource: describeSource(entry.source),
+    dependencies: entry.dependencies ?? [],
+  };
+}
+
 /**
  * Where a plugin entry's `source` is read from. A relative path resolves inside
  * the marketplace that declared it; the remote forms reuse the fetch machinery
@@ -242,64 +310,86 @@ export async function installPlugin(
     entry.source,
   );
   let gitCommitSha: string | undefined;
-
-  if (zipSource) {
-    await installZipPlugin(zipSource, target, pluginName, deps);
-  } else if (kind === "relative") {
-    const source = resolveRelativeSource(
-      marketplaceRootOf(record.installLocation),
-      value,
-      marketplaceName,
-    );
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.cpSync(source, target, { recursive: true });
-  } else if (kind === "github" || kind === "git" || kind === "gitSubdir") {
-    if (!deps.gitAvailable()) {
-      throw new PluginInstallError(t("plugins.needsGit", { id }));
-    }
-    const urls =
-      kind === "github" ? await githubCloneUrls(deps, value) : [value];
-    // A subdirectory source is cloned somewhere temporary and then reduced to
-    // the directory the manifest named.
-    const cloneTarget = subPath
-      ? path.join(path.dirname(target), `${path.basename(target)}.tmp-clone`)
-      : target;
-    await ensureGitCheckout(deps, urls, cloneTarget, { ref });
-    if (subPath) {
-      const inner = takeSubdir(cloneTarget, subPath, id);
+  const targetExisted = fs.existsSync(target);
+  try {
+    if (zipSource) {
+      await installZipPlugin(zipSource, target, pluginName, deps);
+    } else if (kind === "relative") {
+      const source = resolveRelativeSource(
+        marketplaceRootOf(record.installLocation),
+        value,
+        marketplaceName,
+      );
+      fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.rmSync(target, { recursive: true, force: true });
-      fs.cpSync(inner, target, { recursive: true });
-      fs.rmSync(cloneTarget, { recursive: true, force: true });
-    } else if (reduceToDeclaredPluginSubdir(cloneTarget, target, pluginName)) {
-      // A directory-listing entry names a whole marketplace repository (the
-      // community directory lists repo roots). The clone above is that repo;
-      // reduce it to the subdirectory the repo's own marketplace.json names
-      // for this plugin, or the loader finds no plugin manifest at the root.
-    }
-    const head = await deps.run("git", ["rev-parse", "HEAD"], {
-      cwd: target,
-      env: {},
-    });
-    if (head.code === 0) gitCommitSha = head.stdout.trim();
-  } else {
-    const manifestPath = await unpackNpm(deps, value, target);
-    const packageDir = path.dirname(manifestPath);
-    if (path.basename(packageDir) === "package") {
-      for (const child of fs.readdirSync(packageDir)) {
-        fs.renameSync(path.join(packageDir, child), path.join(target, child));
+      fs.cpSync(source, target, { recursive: true });
+    } else if (kind === "github" || kind === "git" || kind === "gitSubdir") {
+      if (!deps.gitAvailable()) {
+        throw new PluginInstallError(t("plugins.needsGit", { id }));
       }
-      fs.rmSync(packageDir, { recursive: true, force: true });
+      const urls =
+        kind === "github" ? await githubCloneUrls(deps, value) : [value];
+      // A subdirectory source is cloned somewhere temporary and then reduced to
+      // the directory the manifest named.
+      const cloneTarget = subPath
+        ? path.join(path.dirname(target), `${path.basename(target)}.tmp-clone`)
+        : target;
+      await ensureGitCheckout(deps, urls, cloneTarget, { ref });
+      if (subPath) {
+        const inner = takeSubdir(cloneTarget, subPath, id);
+        fs.rmSync(target, { recursive: true, force: true });
+        fs.cpSync(inner, target, { recursive: true });
+        fs.rmSync(cloneTarget, { recursive: true, force: true });
+      } else if (
+        reduceToDeclaredPluginSubdir(cloneTarget, target, pluginName)
+      ) {
+        // A directory-listing entry names a whole marketplace repository (the
+        // community directory lists repo roots). The clone above is that repo;
+        // reduce it to the subdirectory the repo's own marketplace.json names
+        // for this plugin, or the loader finds no plugin manifest at the root.
+      }
+      const head = await deps.run("git", ["rev-parse", "HEAD"], {
+        cwd: target,
+        env: {},
+      });
+      if (head.code === 0) gitCommitSha = head.stdout.trim();
+    } else {
+      const manifestPath = await unpackNpm(deps, value, target);
+      const packageDir = path.dirname(manifestPath);
+      if (path.basename(packageDir) === "package") {
+        for (const child of fs.readdirSync(packageDir)) {
+          fs.renameSync(path.join(packageDir, child), path.join(target, child));
+        }
+        fs.rmSync(packageDir, { recursive: true, force: true });
+      }
     }
-  }
 
-  recordPluginInstallation(id, {
-    scope: "user",
-    installPath: target,
-    version,
-    installedAt: new Date().toISOString(),
-    gitCommitSha,
-  });
+    recordPluginInstallation(id, {
+      scope: "user",
+      installPath: target,
+      version,
+      installedAt: new Date().toISOString(),
+      gitCommitSha,
+    });
+  } catch (error) {
+    // A failed install leaves nothing behind: no partial tree for the
+    // loader to half-discover and no registry entry pointing at it. A
+    // target that already existed before this attempt is left alone.
+    if (!targetExisted) {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+    // Only the record this attempt may have written (pointing at the new
+    // target); an earlier version's record is not ours to delete.
+    if (
+      loadInstalledPlugins().plugins[id]?.some(
+        (candidate) => candidate.installPath === target,
+      )
+    ) {
+      removePluginInstallation(id);
+    }
+    invalidatePluginCache();
+    throw error;
+  }
 
   invalidatePluginCache();
   return { id, installPath: target, version, gitCommitSha, reused: false };
@@ -457,8 +547,24 @@ export async function installPluginWithDependencies(
   visit(marketplaceName, pluginName, []);
 
   const installed: InstalledPlugin[] = [];
-  for (const step of order) {
-    installed.push(await installPlugin(step.marketplace, step.name, deps));
+  try {
+    for (const step of order) {
+      installed.push(await installPlugin(step.marketplace, step.name, deps));
+    }
+  } catch (error) {
+    // Roll back what this attempt newly installed (dependencies first in
+    // `installed`, so reverse order unwinds dependents before their deps).
+    // Plugins that were already installed (`reused`) are not this attempt's
+    // to remove.
+    for (const entry of [...installed].reverse()) {
+      if (entry.reused) continue;
+      uninstallPlugin(entry.id);
+      // Discovery scans the cache tree, so the record alone is not the
+      // install: the files this attempt wrote have to go too.
+      fs.rmSync(entry.installPath, { recursive: true, force: true });
+    }
+    invalidatePluginCache();
+    throw error;
   }
   return { id: `${pluginName}@${marketplaceName}`, installed };
 }

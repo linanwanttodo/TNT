@@ -229,4 +229,29 @@ describe("installing with dependencies", () => {
       installPluginWithDependencies("ghost", "reviewer", deps()),
     ).rejects.toThrow(PluginInstallError);
   });
+
+  it("rolls back newly installed dependencies when the main install fails", async () => {
+    writePlugin(marketDir, "formatter");
+    // "reviewer" is declared but its source directory does not exist, so
+    // the dependency installs and the main plugin then fails.
+    writeManifest(marketDir, "team", [
+      { name: "formatter" },
+      { name: "reviewer", dependencies: ["formatter"] },
+    ]);
+    await addMarketplace(
+      "team",
+      { source: "directory", path: marketDir },
+      deps(),
+    );
+
+    await expect(
+      installPluginWithDependencies("team", "reviewer", deps()),
+    ).rejects.toThrow();
+
+    // Neither the dependency's record nor its files survive: discovery
+    // scans the cache tree, so a leftover directory would still load.
+    expect(loadInstalledPlugins().plugins).toEqual({});
+    const cache = path.join(pluginsDir, "cache", "team", "formatter", "0.0.0");
+    expect(fs.existsSync(cache)).toBe(false);
+  });
 });

@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 37 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(37);
+  it("covers the 44 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(44);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(37);
+    ).toBe(44);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
@@ -177,11 +177,56 @@ describe("builtin descriptors", () => {
       "market",
       "search",
       "install",
+      "remove",
+      "enable",
+      "disable",
     ]);
     expect(byName.get("team")?.subcommands?.map((sub) => sub.name)).toEqual([
       "tasks",
       "off",
       "create",
+    ]);
+    expect(byName.get("plugins")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "install",
+      "uninstall",
+      "search",
+      "enable",
+      "disable",
+      "marketplace",
+    ]);
+    // Management commands are offered on every surface; only ide/exit/theme
+    // are terminal-only (asserted above).
+    for (const name of [
+      "context",
+      "permissions",
+      "config",
+      "memory",
+      "hooks",
+      "skills",
+      "agents",
+    ]) {
+      expect(byName.get(name)?.surfaces).toBeUndefined();
+      expect(byName.get(name)?.descriptionKey).toBe(`cmd.${name}`);
+    }
+    expect(
+      byName.get("permissions")?.subcommands?.map((sub) => sub.name),
+    ).toEqual(["list", "add", "remove", "mode"]);
+    expect(byName.get("config")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "get",
+      "set",
+      "unset",
+    ]);
+    expect(byName.get("hooks")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "enable",
+      "disable",
+    ]);
+    expect(byName.get("skills")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "enable",
+      "disable",
     ]);
     // Locale labels are the host's to fill in.
     expect(byName.get("language")?.subcommands).toEqual([
@@ -298,16 +343,14 @@ describe("parseSlashInput", () => {
     expect(parseSlashInput("/import C:\\path\\file")?.args).toEqual([
       "C:\\path\\file",
     ]);
-    expect(
-      parseSlashInput("/import C:\\Users\\me\\my file.txt")?.args,
-    ).toEqual(["C:\\Users\\me\\my", "file.txt"]);
+    expect(parseSlashInput("/import C:\\Users\\me\\my file.txt")?.args).toEqual(
+      ["C:\\Users\\me\\my", "file.txt"],
+    );
     expect(parseSlashInput("/title my\\ session")?.args).toEqual([
       "my\\",
       "session",
     ]);
-    expect(parseSlashInput("/import trailing\\")?.args).toEqual([
-      "trailing\\",
-    ]);
+    expect(parseSlashInput("/import trailing\\")?.args).toEqual(["trailing\\"]);
   });
 
   it("only escapes quote and backslash inside double quotes", () => {

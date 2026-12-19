@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 
+import { writeFileAtomically } from "core/util/atomicWrite.js";
+
 import { logger } from "../utils/logger.js";
 
 import { env } from "./env.js";
@@ -48,6 +50,7 @@ export function readMcpJsonFile(file: string): Record<string, unknown> | null {
  */
 export function loadMcpJsonServers(
   cwd: string = process.cwd(),
+  options: { includeDisabled?: boolean } = {},
 ): Array<Record<string, unknown> & { name: string }> {
   const merged = new Map<string, Record<string, unknown> & { name: string }>();
 
@@ -63,5 +66,91 @@ export function loadMcpJsonServers(
     }
   }
 
-  return [...merged.values()];
+  const servers = [...merged.values()];
+  // A `disabled: true` entry stays in the file so `/mcp enable` can bring it
+  // back, but nothing connects to it: the loader is the one place every
+  // consumer (MCPService, the selector) reads through.
+  return options.includeDisabled
+    ? servers
+    : servers.filter((server) => server.disabled !== true);
+}
+
+/** The mcp.json files TNT writes to; `.mcp.json` stays read-only. */
+function writableMcpJsonPaths(cwd: string): string[] {
+  return mcpJsonPaths(cwd).filter(
+    (file) => path.basename(file) !== ".mcp.json",
+  );
+}
+
+export type McpServerEditResult =
+  | { status: "done"; path: string }
+  | { status: "missing" }
+  | { status: "read-only"; path: string };
+
+/**
+ * Rewrites one server entry in every writable file that declares it. The whole document is re-serialized atomically, so a failed
+ * write leaves the previous file (and every other server) untouched.
+ */
+function editMcpServer(
+  name: string,
+  cwd: string,
+  edit: (servers: Record<string, unknown>) => void,
+): McpServerEditResult {
+  const declaring = mcpJsonPaths(cwd).filter((file) => {
+    const servers = readMcpJsonFile(file);
+    return servers !== null && name in servers;
+  });
+  if (declaring.length === 0) return { status: "missing" };
+
+  const writable = writableMcpJsonPaths(cwd);
+  // `.mcp.json` outranks every writable file, so while it declares the
+  // server no writable edit changes what loads; say so instead of writing
+  // a change that would silently not take effect.
+  const readOnly = declaring.find((file) => !writable.includes(file));
+  if (readOnly) return { status: "read-only", path: readOnly };
+
+  // Every declaring layer is edited: removing only the top copy would let
+  // the next layer's entry resurface on the following load.
+  for (const target of declaring) {
+    const parsed: unknown = JSON.parse(fs.readFileSync(target, "utf-8"));
+    const document = parsed as Record<string, unknown>;
+    const servers = { ...(document.mcpServers as Record<string, unknown>) };
+    edit(servers);
+    document.mcpServers = servers;
+    writeFileAtomically(target, `${JSON.stringify(document, null, 2)}\n`);
+  }
+  return { status: "done", path: declaring[declaring.length - 1] };
+}
+
+/** Removes a server from the writable mcp.json that declares it. */
+export function removeMcpServer(
+  name: string,
+  cwd: string = process.cwd(),
+): McpServerEditResult {
+  return editMcpServer(name, cwd, (servers) => {
+    delete servers[name];
+  });
+}
+
+/**
+ * Marks a server disabled (or clears the mark). Enabling deletes the key
+ * rather than writing `disabled: false`, so the file returns to the shape
+ * other clients write.
+ */
+export function setMcpServerDisabled(
+  name: string,
+  disabled: boolean,
+  cwd: string = process.cwd(),
+): McpServerEditResult {
+  return editMcpServer(name, cwd, (servers) => {
+    const entry = servers[name];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return;
+    const next = { ...(entry as Record<string, unknown>) };
+    if (disabled) {
+      next.disabled = true;
+    } else {
+      delete next.disabled;
+    }
+    servers[name] = next;
+  });
 }

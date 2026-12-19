@@ -178,8 +178,19 @@ export function installResolvedServer(
   server: ResolvedMarketplaceServer,
   home: string = env.continueHome,
 ): string {
+  // Validate before touching the file: a rejected install must not leave a
+  // half-written entry behind (the write itself is atomic).
+  if (!server.name.trim()) {
+    throw new Error("Server has no name to install under");
+  }
   if (!server.command && !server.url) {
     throw new Error(`Server ${server.name} has no installable transport`);
+  }
+  if (server.url) {
+    const parsed = new URL(server.url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error(`Server ${server.name} has a non-http remote URL`);
+    }
   }
   return installMarketplaceServer(
     {
