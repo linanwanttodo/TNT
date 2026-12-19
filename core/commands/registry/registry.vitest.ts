@@ -298,16 +298,14 @@ describe("parseSlashInput", () => {
     expect(parseSlashInput("/import C:\\path\\file")?.args).toEqual([
       "C:\\path\\file",
     ]);
-    expect(
-      parseSlashInput("/import C:\\Users\\me\\my file.txt")?.args,
-    ).toEqual(["C:\\Users\\me\\my", "file.txt"]);
+    expect(parseSlashInput("/import C:\\Users\\me\\my file.txt")?.args).toEqual(
+      ["C:\\Users\\me\\my", "file.txt"],
+    );
     expect(parseSlashInput("/title my\\ session")?.args).toEqual([
       "my\\",
       "session",
     ]);
-    expect(parseSlashInput("/import trailing\\")?.args).toEqual([
-      "trailing\\",
-    ]);
+    expect(parseSlashInput("/import trailing\\")?.args).toEqual(["trailing\\"]);
   });
 
   it("only escapes quote and backslash inside double quotes", () => {

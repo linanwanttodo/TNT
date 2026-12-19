@@ -755,12 +755,12 @@ interface McpUiResourceContents extends TextResourceContents {
   };
 }
 
-interface McpUiState {
+export interface McpUiState {
   content: McpUiResourceContents;
 }
 
 // Will exist only on "assistant" messages with tool calls
-interface ToolCallState {
+export interface ToolCallState {
   toolCallId: string;
   toolCall: ToolCall;
   status: ToolStatus;
@@ -1025,7 +1025,7 @@ export interface DiffLine extends DiffObject {
   line: string;
 }
 
-interface DiffChar extends DiffObject {
+export interface DiffChar extends DiffObject {
   char: string;
   oldIndex?: number; // Character index assuming a flattened line string.
   newIndex?: number;
@@ -1830,7 +1830,7 @@ interface StreamDiffLinesOptionsApply extends StreamDiffLinesOptionsBase {
   newCode: string;
 }
 
-type StreamDiffLinesPayload =
+export type StreamDiffLinesPayload =
   StreamDiffLinesOptionsApply | StreamDiffLinesOptionsEdit;
 
 export interface HighlightedCodePayload {
