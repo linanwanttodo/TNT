@@ -190,3 +190,23 @@ describe("ui switch consumers read the mirror (audit #20)", () => {
     expect(uiUsageSummary()).toBe("never");
   });
 });
+
+describe("settings mirror load errors (re-audit #20)", () => {
+  it("stores host load errors and clears them on a clean push", () => {
+    setSettingsMirror(
+      { language: "en" },
+      [],
+      {},
+      [],
+      ["/home/user/.tnt/settings.json: invalid JSON"],
+    );
+    expect(getSettingsMirror().errors).toEqual([
+      "/home/user/.tnt/settings.json: invalid JSON",
+    ]);
+    setSettingsMirror({ language: "en" }, [], {}, [], []);
+    expect(getSettingsMirror().errors).toEqual([]);
+    // A push without errors means the file parses again.
+    setSettingsMirror({ language: "en" }, []);
+    expect(getSettingsMirror().errors).toEqual([]);
+  });
+});

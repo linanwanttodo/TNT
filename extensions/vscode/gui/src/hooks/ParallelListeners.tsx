@@ -295,6 +295,7 @@ function ParallelListeners() {
           [],
           result.content.sources,
           result.content.layers,
+          result.content.errors ?? [],
         );
         const lang = result.content.settings.language;
         if (typeof lang === "string")
@@ -309,6 +310,7 @@ function ParallelListeners() {
       data.changedKeys,
       data.sources,
       data.layers,
+      data.errors ?? [],
     );
     const lang = data.settings.language;
     if (typeof lang === "string")

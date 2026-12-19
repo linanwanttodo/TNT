@@ -123,6 +123,7 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
       settings: mirror.settings,
       sources: mirror.sources,
       layers: mirror.layers,
+      ...(mirror.errors.length > 0 ? { errors: mirror.errors } : {}),
     };
   },
   "settings/update": async () => {
@@ -131,6 +132,7 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
       settings: mirror.settings,
       sources: mirror.sources,
       layers: mirror.layers,
+      ...(mirror.errors.length > 0 ? { errors: mirror.errors } : {}),
     };
   },
   "settings/reportLocalStorage": async () => ({ applied: [], ignored: [] }),

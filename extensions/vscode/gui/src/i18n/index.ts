@@ -245,6 +245,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.addModel": "Add model",
     "models.noModels": "No models yet. Click + to add one.",
     "models.current": "Current chat model",
+    "models.settingsOnlyNote":
+      "Saved in settings.json only: the CLI runtime model table still comes from config.yaml, so this model cannot be selected in the CLI yet.",
     "models.roles": "Model roles",
     "models.configure": "Configure",
     "edited.file": "Edited 1 file",
@@ -692,6 +694,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.addModel": "添加模型",
     "models.noModels": "还没有模型，点击 + 添加。",
     "models.current": "当前对话模型",
+    "models.settingsOnlyNote":
+      "仅保存在 settings.json：CLI 运行时模型表仍由 config.yaml 生成，该模型暂不能在 CLI 中选用。",
     "models.roles": "模型角色",
     "models.configure": "配置",
     "edited.file": "已编辑 1 个文件",

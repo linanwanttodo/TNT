@@ -96,6 +96,43 @@ test("secret entry stores host-side and clears the input", async () => {
   expect(document.body.textContent).not.toContain("sk-secret-value");
 });
 
+test("malformed settings errors are visible and a refused write explains itself", async () => {
+  setLanguage("en");
+  setSettingsMirror(
+    { language: "en" },
+    [],
+    {},
+    [],
+    ["/home/user/.tnt/settings.json: invalid JSON: Unexpected token"],
+  );
+  const { ideMessenger } = await renderWithProviders(
+    <UnifiedSettingsSection section="appearance" />,
+  );
+  // The corrupt state itself is visible before any write attempt
+  // (re-audit #20: load errors used to be dropped on the way to the UI).
+  expect(screen.getByText(/Settings file problem/)).toBeTruthy();
+  expect(screen.getByText(/invalid JSON: Unexpected token/)).toBeTruthy();
+
+  const request = vi.spyOn(ideMessenger, "request").mockResolvedValue({
+    status: "error",
+    error:
+      "Refusing to overwrite malformed settings file: /home/user/.tnt/settings.json",
+  } as never);
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "zh-CN" },
+  });
+  await waitFor(() =>
+    expect(
+      screen.getByText(/Refusing to overwrite malformed settings file/),
+    ).toBeTruthy(),
+  );
+  expect(request).toHaveBeenCalledWith("settings/update", {
+    key: "language",
+    value: "zh-CN",
+    layer: "user",
+  });
+});
+
 test("env values are masked and not editable in the settings page", async () => {
   setLanguage("en");
   setSettingsMirror({ language: "en", env: { TOKEN: "********" } }, [], {}, []);

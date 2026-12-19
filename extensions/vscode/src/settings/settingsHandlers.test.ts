@@ -98,6 +98,7 @@ describe("createSettingsHandlers", () => {
       ["ui.fontSize"],
       undefined,
       undefined,
+      undefined,
     );
   });
 
@@ -150,6 +151,7 @@ describe("createSettingsHandlers", () => {
     expect(broadcast).toHaveBeenCalledWith(
       { language: "zh-CN" },
       ["language", "ui.fontSize"],
+      undefined,
       undefined,
       undefined,
     );
@@ -294,6 +296,72 @@ describe("settingsHandlers audit #15 regressions", () => {
     expect(JSON.stringify(settings)).not.toContain("sk-plain");
     expect(JSON.stringify(settings)).not.toContain("sk-provider");
     expect(JSON.stringify(settings)).not.toContain("env-secret");
+  });
+
+  it("redactSettingsForWebview masks env values at any depth", () => {
+    const out = redactSettingsForWebview({
+      env: { MY_CUSTOM: "custom-secret", NESTED: { leaf: "deep-secret" } },
+      mcpServers: { x: { env: { PLAIN_NAME: "nested-secret" } } },
+      environment: "not-a-secret-table",
+    });
+    const serialized = JSON.stringify(out);
+    expect(serialized).not.toContain("custom-secret");
+    expect(serialized).not.toContain("deep-secret");
+    expect(serialized).not.toContain("nested-secret");
+    expect(out.environment).toBe("not-a-secret-table");
+  });
+
+  it("broadcasts carry load errors so a malformed file is visible in the UI", async () => {
+    const broadcast = vi.fn();
+    const handlers = createSettingsHandlers({
+      service: mockService({
+        load: () => ({
+          settings: { language: "en" },
+          errors: [
+            {
+              path: "/home/user/.tnt/settings.json",
+              message: "invalid JSON: Unexpected token",
+            },
+          ],
+        }),
+      }),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      broadcast,
+    });
+    const result = await handlers.updateSettings({
+      key: "language",
+      value: "en",
+    });
+    expect(result.errors).toEqual([
+      "/home/user/.tnt/settings.json: invalid JSON: Unexpected token",
+    ]);
+    expect(broadcast).toHaveBeenCalledWith(
+      expect.anything(),
+      ["language"],
+      undefined,
+      undefined,
+      ["/home/user/.tnt/settings.json: invalid JSON: Unexpected token"],
+    );
+  });
+
+  it("a refused write to a malformed file propagates the reason", async () => {
+    const handlers = createSettingsHandlers({
+      service: mockService({
+        writeValue: vi.fn(() => {
+          throw new Error(
+            "Refusing to overwrite malformed settings file: /home/user/.tnt/settings.json",
+          );
+        }),
+      }),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    // The webview protocol turns this throw into result.error, which
+    // the settings page renders; it must not be swallowed host-side.
+    await expect(
+      handlers.updateSettings({ key: "language", value: "en" }),
+    ).rejects.toThrow("Refusing to overwrite malformed settings file");
   });
 
   it("redactSettingsForWebview does not mutate the input", () => {

@@ -77,6 +77,11 @@ export function writeSelectedModelName(
   }
 
   const settings = loadSettings();
+  // Name validation only: settings.models names are accepted here, but
+  // the CLI runtime model table is still generated from config.yaml, so
+  // a settings-only model passes this check yet cannot actually be
+  // selected/run in the CLI yet (re-audit #20). Do not read this as
+  // "settings models are usable in the CLI".
   const declared = new Set([
     ...(settings.models ?? []).map((model) => model.name),
     ...declaredYamlModels(file),
