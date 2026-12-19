@@ -140,3 +140,44 @@ describe("saveWorkflow overwrite and symlink guards", () => {
     expect(fs.existsSync(path.join(elsewhere, "audit.ts"))).toBe(false);
   });
 });
+
+describe("saved workflow symlink guards on read/delete/move", () => {
+  it("refuses delete/move/read through a symlinked workflows directory", () => {
+    const elsewhere = path.join(root, "elsewhere");
+    fs.mkdirSync(elsewhere, { recursive: true });
+    const victim = path.join(elsewhere, "audit.ts");
+    fs.writeFileSync(victim, "return 9;", "utf8");
+    fs.symlinkSync(elsewhere, dirs.projectDir);
+
+    expect(() => deleteSavedWorkflow("audit", "project", dirs)).toThrow(
+      /symbolic link/,
+    );
+    expect(() => moveSavedWorkflow("audit", "project", "global", dirs)).toThrow(
+      /symbolic link/,
+    );
+    expect(() => readSavedWorkflowInScope("audit", "project", dirs)).toThrow(
+      /symbolic link/,
+    );
+    expect(listAllSavedWorkflows(dirs)).toEqual([]);
+    expect(fs.readFileSync(victim, "utf8")).toBe("return 9;");
+  });
+
+  it("refuses delete/move/read of a symlinked workflow file", () => {
+    const outside = path.join(root, "outside.ts");
+    fs.writeFileSync(outside, "precious", "utf8");
+    fs.mkdirSync(dirs.projectDir, { recursive: true });
+    fs.symlinkSync(outside, path.join(dirs.projectDir, "audit.ts"));
+
+    expect(() => deleteSavedWorkflow("audit", "project", dirs)).toThrow(
+      /not a regular file/,
+    );
+    expect(() => moveSavedWorkflow("audit", "project", "global", dirs)).toThrow(
+      /not a regular file/,
+    );
+    expect(() => readSavedWorkflowInScope("audit", "project", dirs)).toThrow(
+      /not a regular file/,
+    );
+    expect(listAllSavedWorkflows(dirs)).toEqual([]);
+    expect(fs.readFileSync(outside, "utf8")).toBe("precious");
+  });
+});

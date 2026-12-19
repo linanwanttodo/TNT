@@ -110,6 +110,17 @@ function filePathFor(
 }
 
 function readDir(dir: string, scope: SavedWorkflowScope): SavedWorkflow[] {
+  // A symlinked workflows directory (e.g. planted in a cloned repo)
+  // must not surface scripts from outside the scope's directory.
+  for (const candidate of [dir, path.dirname(dir)]) {
+    try {
+      if (fs.lstatSync(candidate).isSymbolicLink()) {
+        return [];
+      }
+    } catch {
+      // Missing directory: readdir below returns the empty listing.
+    }
+  }
   let entries: string[];
   try {
     entries = fs.readdirSync(dir);
@@ -126,6 +137,14 @@ function readDir(dir: string, scope: SavedWorkflowScope): SavedWorkflow[] {
       continue;
     }
     const filePath = path.join(dir, entry);
+    try {
+      const stat = fs.lstatSync(filePath);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
     let meta: WorkflowMeta | undefined;
     try {
       meta = parseWorkflowMeta(fs.readFileSync(filePath, "utf8"));
@@ -192,16 +211,15 @@ export function readSavedWorkflowInScope(
 ): SavedWorkflow & { script: string } {
   const valid = assertWorkflowName(name);
   const filePath = filePathFor(dirs, scope, valid);
-  let script: string;
-  try {
-    script = fs.readFileSync(filePath, "utf8");
-  } catch {
+  assertNoSymlinkDir(path.dirname(filePath), valid);
+  if (!assertRegularFile(filePath, valid)) {
     throw new SavedWorkflowError(
       "notFound",
       `No saved workflow "${valid}" in ${scope} scope.`,
       valid,
     );
   }
+  const script = fs.readFileSync(filePath, "utf8");
   const meta = parseWorkflowMeta(script);
   return {
     name: valid,
@@ -229,7 +247,7 @@ function assertNoSymlinkDir(dir: string, validName: string): void {
     if (stat.isSymbolicLink()) {
       throw new SavedWorkflowError(
         "unsafePath",
-        `Refusing to save workflow "${validName}": ${candidate} is a symbolic link.`,
+        `Refusing to access workflow "${validName}": ${candidate} is a symbolic link.`,
         validName,
       );
     }
@@ -247,6 +265,29 @@ function assertNoSymlinkDir(dir: string, validName: string): void {
  * through it would clobber whatever it points at; the link itself must
  * be removed by hand first.
  */
+/** The target itself must be a regular file, never a symlink: reading,
+ * deleting or moving through a link would touch whatever it points at
+ * outside the workflows directory. */
+function assertRegularFile(
+  filePath: string,
+  validName: string,
+): fs.Stats | undefined {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(filePath);
+  } catch {
+    return undefined;
+  }
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    throw new SavedWorkflowError(
+      "unsafePath",
+      `Refusing to access workflow "${validName}": ${filePath} is not a regular file.`,
+      validName,
+    );
+  }
+  return stat;
+}
+
 export function saveWorkflow(
   name: string,
   script: string,
@@ -329,15 +370,15 @@ export function deleteSavedWorkflow(
 ): void {
   const valid = assertWorkflowName(name);
   const filePath = filePathFor(dirs, scope, valid);
-  try {
-    fs.unlinkSync(filePath);
-  } catch {
+  assertNoSymlinkDir(path.dirname(filePath), valid);
+  if (!assertRegularFile(filePath, valid)) {
     throw new SavedWorkflowError(
       "notFound",
       `No saved workflow "${valid}" in ${scope} scope.`,
       valid,
     );
   }
+  fs.unlinkSync(filePath);
 }
 
 /**
@@ -361,17 +402,26 @@ export function moveSavedWorkflow(
   }
   const sourcePath = filePathFor(dirs, fromScope, valid);
   const destPath = filePathFor(dirs, toScope, valid);
-  let script: string;
-  try {
-    script = fs.readFileSync(sourcePath, "utf8");
-  } catch {
+  // Source side gets the same guards as the destination: a symlinked
+  // source directory/file must not let move read or unlink outside the
+  // scope's workflows directory.
+  assertNoSymlinkDir(path.dirname(sourcePath), valid);
+  if (!assertRegularFile(sourcePath, valid)) {
     throw new SavedWorkflowError(
       "notFound",
       `No saved workflow "${valid}" in ${fromScope} scope.`,
       valid,
     );
   }
-  if (fs.existsSync(destPath)) {
+  const script = fs.readFileSync(sourcePath, "utf8");
+  let destExists = false;
+  try {
+    fs.lstatSync(destPath);
+    destExists = true;
+  } catch {
+    destExists = false;
+  }
+  if (destExists) {
     throw new SavedWorkflowError(
       "alreadyExists",
       `A saved workflow "${valid}" already exists in ${toScope} scope; delete or rename it first.`,

@@ -475,7 +475,7 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.budgetUsd": "${amount}",
     "workflow.budgetTokens": "{amount} tokens",
     "workflow.budgetOverspendNote":
-      "Budget is accounted after the fact as usage is reported (including failed agents); it is not reserved up front, so agents already in flight may push spend past the cap before the abort takes effect.",
+      "Dispatches reserve budget up front and usage is booked as reported (including failed agents); at most one agent beyond the reserved estimate can push spend past the cap.",
     "workflow.budgetUnsetNote":
       "No budget cap is set; the agent-count cap still applies.",
     "workflow.viewScript": "View full script",
@@ -490,6 +490,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.saveScope": "Save scope",
     "workflow.saveOverwriteConfirm":
       "A saved workflow named “{name}” already exists in this scope. Overwrite it?",
+    "workflow.cancel": "Cancel",
+    "workflow.overwrite": "Overwrite",
     "workflow.approve": "Run workflow",
     "workflow.reject": "Reject",
     "workflow.stop": "Stop",
@@ -1017,7 +1019,7 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.budgetUsd": "${amount}",
     "workflow.budgetTokens": "{amount} token",
     "workflow.budgetOverspendNote":
-      "预算是事后记账：按用量上报时累计（含失败的子智能体），不会预先预留；已在运行的子智能体可能在中止生效前把花费推过上限，即实际花费可能超支。",
+      "子智能体派发前会预占预算，用量上报时记账（含失败的子智能体）；最多一个超出预占估算的子智能体可能把花费推过上限。",
     "workflow.budgetUnsetNote": "未设置预算上限；子智能体数量上限仍然生效。",
     "workflow.viewScript": "查看完整脚本",
     "workflow.hideScript": "收起脚本",
@@ -1030,6 +1032,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "workflow.saveScope": "保存范围",
     "workflow.saveOverwriteConfirm":
       "该范围已存在名为「{name}」的已保存工作流，覆盖它吗？",
+    "workflow.cancel": "取消",
+    "workflow.overwrite": "覆盖",
     "workflow.approve": "运行工作流",
     "workflow.reject": "拒绝",
     "workflow.stop": "停止",

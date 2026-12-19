@@ -8,11 +8,13 @@
 const ARTIFACT_EXTENSIONS =
   "md|markdown|json|jsonl|txt|html|htm|csv|tsv|pdf|docx|xlsx|pptx|png|jpg|jpeg|gif|svg|log|yaml|yml";
 
-// A path with at least one directory segment, or a bare report-like file
-// name. Quoted/backticked paths in JSON or prose are matched by scanning
-// for the path itself and trimming surrounding punctuation afterwards.
+// A path with at least one directory segment. Bare file names are not
+// artifacts: any log line mentioning "data.json" would otherwise grow a
+// clickable button for a file that may not exist. Quoted/backticked
+// paths in JSON or prose are matched by scanning for the path itself
+// and trimming surrounding punctuation afterwards.
 const PATH_RE = new RegExp(
-  String.raw`(?:~\/|\.{1,2}\/|\/)?(?:[\w@+.-]+\/)+[\w@+.-]+\.(?:${ARTIFACT_EXTENSIONS})\b|[\w@+-][\w@+.-]*\.(?:${ARTIFACT_EXTENSIONS})\b`,
+  String.raw`(?:~\/|\.{1,2}\/|\/)?(?:[\w@+.-]+\/)+[\w@+.-]+\.(?:${ARTIFACT_EXTENSIONS})\b`,
   "g",
 );
 
