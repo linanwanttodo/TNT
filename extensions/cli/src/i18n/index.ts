@@ -936,6 +936,9 @@ const en = {
   "plugin.marketplace.unknownAction":
     "Unknown marketplace action: {action}. Use add, list, refresh or remove.",
   "plugin.dependenciesInstalled": "  dependencies: {list}",
+  "plugin.dependencySource":
+    "  dependency {id} from marketplace {marketplace} ({marketplaceSource}); plugin source: {pluginSource}{cross}",
+  "plugin.dependencyCrossMarketplace": " [cross-marketplace]",
   "tool.cancelled": "Cancelled by user",
   "tool.errorSummary": "Error: {message}",
   "tool.pathSummary": "{name} {path} ({count} lines)",
@@ -1955,6 +1958,9 @@ const zhCN: Record<TranslationKey, string> = {
   "plugin.marketplace.unknownAction":
     "未知的市场操作：{action}。可用 add、list、refresh、remove。",
   "plugin.dependenciesInstalled": "  依赖：{list}",
+  "plugin.dependencySource":
+    "  依赖 {id} 来自市场 {marketplace}（{marketplaceSource}）；插件来源：{pluginSource}{cross}",
+  "plugin.dependencyCrossMarketplace": "［跨市场］",
   "tool.cancelled": "已被用户取消",
   "tool.errorSummary": "错误：{message}",
   "tool.pathSummary": "{name} {path}（{count} 行）",

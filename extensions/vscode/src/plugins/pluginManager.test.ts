@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import fs from "fs";
+import os from "os";
+import path from "path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   McpManager,
@@ -108,6 +112,12 @@ describe("PluginManager", () => {
       dependencies: ["alpha@official"],
       alreadyInstalled: false,
     });
+    expect(result.preview?.dependencySources?.join("\n")).toContain(
+      "alpha@official from marketplace official",
+    );
+    expect(result.preview?.dependencySources?.join("\n")).toContain(
+      "github: acme/alpha",
+    );
     expect(deps.install).not.toHaveBeenCalled();
   });
 
@@ -404,5 +414,127 @@ describe("resolveRegistryServer", () => {
       command: "npx",
       args: ["-y", "weather-mcp"],
     });
+  });
+});
+
+describe("McpManager default wiring (real files, no mock deps)", () => {
+  const previousHome = process.env.TNT_GLOBAL_DIR;
+  let home: string;
+  let project: string;
+
+  afterEach(() => {
+    if (previousHome === undefined) {
+      delete process.env.TNT_GLOBAL_DIR;
+    } else {
+      process.env.TNT_GLOBAL_DIR = previousHome;
+    }
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
+  });
+
+  it("removes and toggles a server through the real mcp.json", async () => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-mcp-manager-home-"));
+    project = fs.mkdtempSync(
+      path.join(os.tmpdir(), "tnt-mcp-manager-project-"),
+    );
+    process.env.TNT_GLOBAL_DIR = home;
+    const file = path.join(home, "mcp.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        mcpServers: {
+          github: {
+            command: "npx",
+            args: ["-y", "server-github"],
+            env: { GITHUB_PERSONAL_ACCESS_TOKEN: "secret" },
+          },
+        },
+      }),
+    );
+
+    // McpManager.create wires the CLI's own remove/setDisabled; a missing
+    // import there used to make every GUI remove/toggle throw.
+    const manager = McpManager.create(project);
+    const disabled = await manager.manage({
+      action: "setEnabled",
+      name: "github",
+      enabled: false,
+    });
+    expect(disabled.status).toBe("ok");
+    expect(
+      JSON.parse(fs.readFileSync(file, "utf-8")).mcpServers.github.disabled,
+    ).toBe(true);
+
+    const enabled = await manager.manage({
+      action: "setEnabled",
+      name: "github",
+      enabled: true,
+    });
+    expect(enabled.status).toBe("ok");
+    expect(
+      JSON.parse(fs.readFileSync(file, "utf-8")).mcpServers.github,
+    ).not.toHaveProperty("disabled");
+
+    // Reinstall preview discloses the env that will be preserved.
+    const preview = await manager.manage({
+      action: "previewInstall",
+      name: "github",
+    });
+    expect(preview.preview?.alreadyInstalled).toBe(true);
+    expect(preview.preview?.preservedEnvKeys).toEqual([
+      "GITHUB_PERSONAL_ACCESS_TOKEN",
+    ]);
+
+    const removed = await manager.manage({ action: "remove", name: "github" });
+    expect(removed.status).toBe("ok");
+    expect(JSON.parse(fs.readFileSync(file, "utf-8")).mcpServers).toEqual({});
+  });
+});
+
+describe("PluginManager cross-marketplace disclosure", () => {
+  it("preview names dependency marketplaces and sources", async () => {
+    const deps = pluginDeps({
+      loadCatalogs: () =>
+        [
+          {
+            marketplace: "official",
+            plugins: [
+              {
+                name: "beta",
+                source: { source: "npm", package: "@acme/beta" },
+                dependencies: ["helper@other", "ghost@nowhere"],
+              },
+            ],
+          },
+          {
+            marketplace: "other",
+            plugins: [
+              {
+                name: "helper",
+                source: { source: "github", repo: "acme/helper" },
+                dependencies: ["deep@other"],
+              },
+              {
+                name: "deep",
+                source: { source: "github", repo: "acme/deep" },
+              },
+            ],
+          },
+        ] as any,
+    });
+    const manager = new PluginManager(deps);
+    const result = await manager.manage({
+      action: "previewInstall",
+      id: "beta@official",
+    });
+    const lines = result.preview?.dependencySources?.join("\n") ?? "";
+    expect(lines).toContain("helper@other from marketplace other");
+    expect(lines).toContain("github: acme/helper");
+    expect(lines).toContain("[cross-marketplace]");
+    // Transitive dependencies are disclosed too.
+    expect(lines).toContain("deep@other");
+    // Unresolvable dependencies are named, not dropped.
+    expect(lines).toContain("ghost@nowhere");
+    expect(lines).toContain("source unavailable");
   });
 });

@@ -2,7 +2,23 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const writeControl = vi.hoisted(() => ({ failFor: null as string | null }));
+
+vi.mock("core/util/atomicWrite.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("core/util/atomicWrite.js")>();
+  return {
+    ...actual,
+    writeFileAtomically: (target: string, data: string) => {
+      if (writeControl.failFor && target.includes(writeControl.failFor)) {
+        throw new Error("injected write failure");
+      }
+      return actual.writeFileAtomically(target, data);
+    },
+  };
+});
 
 import {
   loadMcpJsonServers,
@@ -17,6 +33,7 @@ describe("mcp.json", () => {
   let project: string;
 
   beforeEach(() => {
+    writeControl.failFor = null;
     process.env.TNT_GLOBAL_DIR = fs.mkdtempSync(
       path.join(os.tmpdir(), "tnt-mcp-home-"),
     );
@@ -166,5 +183,26 @@ describe("mcp.json", () => {
       "read-only",
     );
     expect(loadMcpJsonServers(project)).toHaveLength(1);
+  });
+
+  it("restores earlier layers when a later file write fails", () => {
+    const userFile = path.join(process.env.TNT_GLOBAL_DIR!, "mcp.json");
+    const projectFile = path.join(project, ".tnt", "mcp.json");
+    write(userFile, { shared: { command: "user" } });
+    write(projectFile, { shared: { command: "project" } });
+    trustProject(project);
+    const userBefore = fs.readFileSync(userFile, "utf-8");
+
+    writeControl.failFor = projectFile;
+    expect(() => removeMcpServer("shared", project)).toThrow(
+      /injected write failure/,
+    );
+    writeControl.failFor = null;
+
+    // The user layer was written first, then restored: no half-edit.
+    expect(fs.readFileSync(userFile, "utf-8")).toBe(userBefore);
+    expect(loadMcpJsonServers(project).map((server) => server.name)).toEqual([
+      "shared",
+    ]);
   });
 });

@@ -1013,9 +1013,13 @@ async function pluginsCommand(
           ...(preview.componentTypes?.length
             ? [`- Declares: ${preview.componentTypes.join(", ")}`]
             : []),
-          ...(preview.dependencies.length
-            ? [`- Dependencies: ${preview.dependencies.join(", ")}`]
-            : []),
+          ...(preview.dependencySources?.length
+            ? preview.dependencySources.map(
+                (line) => `- Dependency: ${esc(line)}`,
+              )
+            : preview.dependencies.length
+              ? [`- Dependencies: ${preview.dependencies.join(", ")}`]
+              : []),
           ...(preview.alreadyInstalled
             ? ["- Already installed; installing again refreshes it."]
             : []),
@@ -1182,7 +1186,14 @@ async function mcpCommand(
               ]
             : []),
           ...(preview.alreadyInstalled
-            ? ["- Already installed; installing again replaces its entry."]
+            ? [
+                "- Already installed; installing again replaces its entry (existing env values are preserved).",
+              ]
+            : []),
+          ...(preview.preservedEnvKeys?.length
+            ? [
+                `- Existing env preserved: ${preview.preservedEnvKeys.join(", ")}`,
+              ]
             : []),
           "",
           `Nothing has been written yet. Run \`/mcp install ${preview.name} confirm\` to install, or open \`/mcp\` to manage it in the settings pane.`,

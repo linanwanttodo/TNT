@@ -1,4 +1,8 @@
 import { t } from "../../../i18n/index.js";
+import {
+  resolveRegistryServer,
+  type RegistryServerEntry,
+} from "../../../mcp/marketplace.js";
 import { assertPublicHttpUrl } from "../../../utils/urlGuard.js";
 import type { SlashCommandResult } from "../types.js";
 
@@ -72,30 +76,7 @@ function serverTarget(server: Record<string, unknown>): string {
 const MCP_REGISTRY_URL = "https://registry.modelcontextprotocol.io/v0/servers";
 const MCP_SERVER_URL = "https://registry.modelcontextprotocol.io/v0/servers/";
 
-interface RegistryServer {
-  name?: string;
-  title?: string;
-  description?: string;
-  version?: string;
-  packages?: Array<{
-    registry_type?: string;
-    identifier?: string;
-    version?: string;
-    transport?: string;
-  }>;
-  remotes?: Array<{ type?: string; url?: string }>;
-}
-
-interface ResolvedServer {
-  name: string;
-  title: string;
-  description: string;
-  /** stdio launch or a remote URL, resolved from the registry entry. */
-  command?: string;
-  args?: string[];
-  url?: string;
-  transport?: "sse" | "streamable-http";
-}
+type RegistryServer = RegistryServerEntry;
 
 function registryHeaders(): Record<string, string> {
   return { Accept: "application/json" };
@@ -113,28 +94,6 @@ async function fetchRegistryJson(url: string): Promise<unknown> {
     throw new Error(`HTTP ${response.status} from ${url}`);
   }
   return response.json();
-}
-
-/**
- * Resolves one registry entry into an installable shape: the first stdio
- * package wins, else the first remote; npm packages launch through npx.
- */
-function resolveServer(entry: RegistryServer): ResolvedServer {
-  const name = (entry.name ?? "").replace(/^npm\//, "") || "unknown";
-  const pkg = (entry.packages ?? []).find(
-    (candidate) => candidate.registry_type === "npm" && candidate.identifier,
-  );
-  const remote = (entry.remotes ?? []).find((candidate) => candidate.url);
-  const identifier = pkg?.identifier;
-  return {
-    name,
-    title: entry.title ?? name,
-    description: entry.description ?? "",
-    command: pkg ? "npx" : undefined,
-    args: identifier ? ["-y", identifier] : undefined,
-    url: remote?.url,
-    transport: remote?.type === "sse" ? "sse" : "streamable-http",
-  };
 }
 
 /**
@@ -195,9 +154,14 @@ async function handleMcpSearch(
     if (servers.length === 0) {
       return { output: t("mcp.search.noMatches", { query }) };
     }
-    const lines = servers.map((entry) => {
-      const resolved = resolveServer(entry);
-      return `  ${resolved.name} - ${resolved.description}`;
+    const lines = servers.flatMap((entry) => {
+      try {
+        const resolved = resolveRegistryServer(entry);
+        return [`  ${resolved.name} - ${resolved.description}`];
+      } catch {
+        // Invalid name/identifier: not installable, skip the entry.
+        return [];
+      }
     });
     return {
       output: [
@@ -240,7 +204,7 @@ async function handleMcpInstall(
     if (!entry) {
       return { output: t("mcp.search.noMatches", { query: name }) };
     }
-    const resolved = resolveServer(entry);
+    const resolved = resolveRegistryServer(entry);
     const target = resolved.command
       ? `Runs: ${resolved.command} ${(resolved.args ?? []).join(" ")}`.trim()
       : `Remote: ${resolved.url ?? ""} (${resolved.transport ?? "streamable-http"})`;
