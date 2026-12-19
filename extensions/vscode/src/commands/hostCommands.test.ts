@@ -389,6 +389,39 @@ describe("executeHostCommand", () => {
     }
   });
 
+  it("compact forwards its instructions to the host compactor", async () => {
+    const session = makeSession({
+      history: [
+        { message: { role: "user", content: "hi" } },
+        { message: { role: "assistant", content: "hello" } },
+      ] as Session["history"],
+    });
+    const seen: (string | undefined)[] = [];
+    const deps = {
+      ...makeDeps(session),
+      compactSession: async (_session: Session, instructions?: string) => {
+        seen.push(instructions);
+        return { historyLength: 1 };
+      },
+    };
+
+    await executeHostCommand(
+      {
+        name: "compact",
+        args: ["focus", "on", "the", "tests"],
+        sessionId: "session-1",
+      },
+      deps,
+    );
+    await executeHostCommand(
+      { name: "compact", args: [], sessionId: "session-1" },
+      deps,
+    );
+    // Given instructions arrive joined; none arrive as undefined, not
+    // as an empty string the prompt would have to guess about.
+    expect(seen).toEqual(["focus on the tests", undefined]);
+  });
+
   it("plugins and mcp open real config sections; list prints real data", async () => {
     const deps = makeDeps(makeSession());
     await expect(
@@ -527,8 +560,28 @@ describe("executeHostCommand", () => {
     const md = sessionToMarkdown(session);
     expect(md).toContain("hi");
     expect(md).toContain("working");
-    expect(md).toContain("4 tool/system/non-text entries were omitted");
+    // The count is a lower bound, and the note must say so.
+    expect(md).toContain(
+      "at least 4 tool/system/non-text entries were omitted",
+    );
     expect(md).toContain("/export json");
+
+    // Attached context items are omitted too, so they are counted:
+    // an export whose only omission is context must still say so.
+    const withContext = sessionToMarkdown(
+      makeSession({
+        history: [
+          {
+            message: { role: "user", content: "see attached" },
+            contextItems: [{ name: "a.ts" }, { name: "b.ts" }],
+          },
+        ] as Session["history"],
+      }),
+    );
+    expect(withContext).toContain("see attached");
+    expect(withContext).toContain(
+      "at least 2 tool/system/non-text entries were omitted",
+    );
 
     const clean = sessionToMarkdown(
       makeSession({

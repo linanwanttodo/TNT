@@ -31,8 +31,13 @@ export async function compactHistoryOnce(
   model: ModelConfig,
   llmApi: BaseLlmApi,
   commit: (compacted: ChatHistoryItem[], compactionIndex: number) => void,
+  options?: {
+    /** `/compact <instructions>`, forwarded to the summarizer prompt. */
+    instructions?: string;
+  },
 ): Promise<ManualCompactionResult> {
   const result = await compactChatHistory(history, model, llmApi, {
+    instructions: options?.instructions,
     summarize: async (request) => {
       const { summarizeWithEngine } =
         await import("../stream/summarizeWithEngine.js");

@@ -36,6 +36,7 @@ import {
   sessionToMarkdown,
   type HostCommandDeps,
 } from "../commands/hostCommands";
+import { SessionWorkGate } from "../commands/sessionWorkGate";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
@@ -57,11 +58,13 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
 export class VsCodeMessenger {
   private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
   /**
-   * Sessions with a compaction in flight. A turn must not start for one
-   * of these (and a second compaction must not either): both rewrite
-   * the stored history, and whichever saved last would silently win.
+   * Turn/compaction mutual exclusion per session. Both rewrite the
+   * stored history, and whichever saved last would silently win. Each
+   * side acquires synchronously, before its first await: registering a
+   * turn only once it starts left a window (config/model loading) in
+   * which /compact saw no turn and ran concurrently with it.
    */
-  private readonly compactingSessions = new Set<string>();
+  private readonly sessionWork = new SessionWorkGate();
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -188,20 +191,22 @@ export class VsCodeMessenger {
             label: "Agent turn",
             status: "running",
           })),
-        isTurnRunning: (sessionId) => this.engineTurns.has(sessionId),
-        isCompacting: (sessionId) => this.compactingSessions.has(sessionId),
-        compactSession: async (session) => {
-          if (this.compactingSessions.has(session.sessionId)) {
+        isTurnRunning: (sessionId) => this.sessionWork.isTurnRunning(sessionId),
+        isCompacting: (sessionId) => this.sessionWork.isCompacting(sessionId),
+        compactSession: async (session, instructions) => {
+          // Acquire before the first await below, and refuse rather
+          // than queue: the gate also counts turns that are still
+          // loading their config, which engineTurns does not know yet.
+          const releaseCompaction = this.sessionWork.tryAcquireCompaction(
+            session.sessionId,
+          );
+          if (!releaseCompaction) {
             throw new Error(
-              "A compaction is already in progress for this session.",
+              this.sessionWork.isCompacting(session.sessionId)
+                ? "A compaction is already in progress for this session."
+                : "Cannot compact while a turn is running for this session.",
             );
           }
-          if (this.engineTurns.has(session.sessionId)) {
-            throw new Error(
-              "Cannot compact while a turn is running for this session.",
-            );
-          }
-          this.compactingSessions.add(session.sessionId);
           try {
             const configHandler = await this.configHandlerPromise;
             const { config } = await configHandler.loadConfig();
@@ -236,9 +241,12 @@ export class VsCodeMessenger {
                 session.history = compacted;
                 historyManager.save(session);
               },
+              // `/compact <instructions>` really reaches the summarizer
+              // prompt; it used to be accepted and silently dropped.
+              { instructions },
             );
           } finally {
-            this.compactingSessions.delete(session.sessionId);
+            releaseCompaction();
           }
         },
         exportSession: async (session, format) => {
@@ -283,77 +291,87 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/runTurn", async (msg) => {
-      if (this.compactingSessions.has(msg.data.sessionId)) {
+      // Register before the first await: /compact must see this turn
+      // while config/model are still loading, not only once the turn
+      // object exists (that gap let compaction and a turn rewrite the
+      // same history concurrently). Released in the finally below,
+      // after the turn history has been saved.
+      const releaseTurn = this.sessionWork.tryAcquireTurn(msg.data.sessionId);
+      if (!releaseTurn) {
         throw new Error(
           "Compaction is in progress for this session. Wait for it to finish, then send your message again.",
         );
       }
-      const configHandler = await this.configHandlerPromise;
-      const { config } = await configHandler.loadConfig();
-      const llm = config?.selectedModelByRole.chat;
-      if (!llm) {
-        throw new Error("No chat model is selected.");
-      }
-      const model: ModelDescription = {
-        title: llm.title ?? llm.model,
-        provider: llm.providerName,
-        underlyingProviderName: llm.underlyingProviderName,
-        model: llm.model,
-        apiKey: llm.apiKey,
-        apiBase: llm.apiBase,
-        contextLength: llm.contextLength,
-        completionOptions: llm.completionOptions,
-        requestOptions: llm.requestOptions,
-        baseAgentSystemMessage: llm.baseAgentSystemMessage,
-        basePlanSystemMessage: llm.basePlanSystemMessage,
-        baseChatSystemMessage: llm.baseChatSystemMessage,
-      };
-
-      let session: Session;
       try {
-        session = historyManager.load(msg.data.sessionId);
-      } catch {
-        session = {
-          sessionId: msg.data.sessionId,
-          title: "TNT",
-          workspaceDirectory: "",
-          history: [],
-        };
-      }
-      session.history = msg.data.history;
-      session.chatModelTitle = model.title;
-      session.mode = msg.data.agentMode as Session["mode"];
-
-      const turn = startVsCodeEngineTurn({
-        session,
-        model,
-        mode: msg.data.mode as PermissionMode,
-        agentMode: msg.data.agentMode,
-        toolPolicies: msg.data.toolPolicies,
-        toolGroups: msg.data.toolGroups,
-        workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
-        emit: (event) => {
-          this.webviewProtocol.send("agent/event", event);
-        },
-      });
-
-      this.engineTurns.set(session.sessionId, turn);
-      try {
-        await turn.controller.done;
-      } catch {
-        // The failure is already an event on the stream.
-      } finally {
-        session.history = turn.chatHistory.getHistory();
-        historyManager.save(session);
-        if (this.engineTurns.get(session.sessionId) === turn) {
-          this.engineTurns.delete(session.sessionId);
+        const configHandler = await this.configHandlerPromise;
+        const { config } = await configHandler.loadConfig();
+        const llm = config?.selectedModelByRole.chat;
+        if (!llm) {
+          throw new Error("No chat model is selected.");
         }
-      }
+        const model: ModelDescription = {
+          title: llm.title ?? llm.model,
+          provider: llm.providerName,
+          underlyingProviderName: llm.underlyingProviderName,
+          model: llm.model,
+          apiKey: llm.apiKey,
+          apiBase: llm.apiBase,
+          contextLength: llm.contextLength,
+          completionOptions: llm.completionOptions,
+          requestOptions: llm.requestOptions,
+          baseAgentSystemMessage: llm.baseAgentSystemMessage,
+          basePlanSystemMessage: llm.basePlanSystemMessage,
+          baseChatSystemMessage: llm.baseChatSystemMessage,
+        };
 
-      return {
-        turnId: turn.controller.turnId,
-        history: session.history,
-      };
+        let session: Session;
+        try {
+          session = historyManager.load(msg.data.sessionId);
+        } catch {
+          session = {
+            sessionId: msg.data.sessionId,
+            title: "TNT",
+            workspaceDirectory: "",
+            history: [],
+          };
+        }
+        session.history = msg.data.history;
+        session.chatModelTitle = model.title;
+        session.mode = msg.data.agentMode as Session["mode"];
+
+        const turn = startVsCodeEngineTurn({
+          session,
+          model,
+          mode: msg.data.mode as PermissionMode,
+          agentMode: msg.data.agentMode,
+          toolPolicies: msg.data.toolPolicies,
+          toolGroups: msg.data.toolGroups,
+          workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+          emit: (event) => {
+            this.webviewProtocol.send("agent/event", event);
+          },
+        });
+
+        this.engineTurns.set(session.sessionId, turn);
+        try {
+          await turn.controller.done;
+        } catch {
+          // The failure is already an event on the stream.
+        } finally {
+          session.history = turn.chatHistory.getHistory();
+          historyManager.save(session);
+          if (this.engineTurns.get(session.sessionId) === turn) {
+            this.engineTurns.delete(session.sessionId);
+          }
+        }
+
+        return {
+          turnId: turn.controller.turnId,
+          history: session.history,
+        };
+      } finally {
+        releaseTurn();
+      }
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
