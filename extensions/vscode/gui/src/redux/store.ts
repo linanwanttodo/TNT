@@ -22,6 +22,7 @@ import { profilesReducer } from "./slices/profilesSlice";
 import sessionReducer from "./slices/sessionSlice";
 import tabsReducer from "./slices/tabsSlice";
 import uiReducer from "./slices/uiSlice";
+import workflowReducer from "./slices/workflowSlice";
 
 const rootReducer = combineReducers({
   session: sessionReducer,
@@ -31,6 +32,7 @@ const rootReducer = combineReducers({
   indexing: indexingReducer,
   tabs: tabsReducer,
   profiles: profilesReducer,
+  workflow: workflowReducer,
 });
 
 const saveSubsetFilters = [
@@ -61,6 +63,8 @@ const saveSubsetFilters = [
   createFilter("indexing", []),
   createFilter("tabs", ["tabs"]),
   createFilter("profiles", ["preferencesByProfileId", "selectedProfileId"]),
+  // Workflow runs are host-owned live state; never persist them.
+  createFilter("workflow", []),
 ];
 
 const migrations: MigrationManifest = {

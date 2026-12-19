@@ -100,16 +100,20 @@ import { sortToolsByName } from "./stableOrder.js";
  * depth limit never bills it, which is also what makes nested workflows
  * impossible.
  *
- * 2026-12-19: re-measured after the workflow branch landed: the digest
- * on record (68a3396bc4c2b227/44003) no longer matched the tool table
- * actually billed (a tool definition changed after the Workflow entry
- * was recorded without updating this guard, leaving CI red). Updated to
- * the measured a20bfbd868f8f1e8/44055 over the same 51 tools; no tool
- * text changes in this commit, so no new cold start beyond what the
- * already-landed definitions caused.
+ * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
+ * roster instead of dispatching the lead to orchestrate turn by turn, and
+ * its description says so (mode semantics are structural, member intercom
+ * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
+ * the run first). Deliberate wording change: 712 more characters move the
+ * digest from 68a3396bc4c2b227/44003 to 22ff2e4c36f3fdd4/44715 over the
+ * same 51 tools. It sits in
+ * every delegating session's prefix, so the cold start is paid once on the
+ * next request. Re-measured 2026-12-19 when the workflow fixes merged
+ * in: the recorded 22ff2e4c36f3fdd4/44715 was already stale by the same
+ * 52 characters as the parent branch; measured c17bad48f61b2ae3/44767.
  */
-const PREFIX_FINGERPRINT = "a20bfbd868f8f1e8";
-const PREFIX_CHARACTERS = 44_055;
+const PREFIX_FINGERPRINT = "c17bad48f61b2ae3";
+const PREFIX_CHARACTERS = 44_767;
 const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(

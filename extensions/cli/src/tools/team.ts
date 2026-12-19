@@ -20,15 +20,23 @@ import {
   formatSubagentToolResult,
   noteVerificationOutcome,
 } from "../subagent/report.js";
+import { parseVerdict } from "../subagent/verdict.js";
 import {
   loadTeams,
   type TeamDefinition,
   type TeamMember,
 } from "../team/loader.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
+import { hostWorkflowDispatch } from "../workflow/host.js";
+import { startWorkflowRun } from "../workflow/runs.js";
+import {
+  buildTeamWorkflow,
+  isLegacyTeamDispatch,
+  teamWorkflowLimits,
+} from "../workflow/teamScript.js";
 
 import { resolveAgentState } from "./subagent.js";
-import type { Tool } from "./types.js";
+import type { Tool, ToolRunContext } from "./types.js";
 
 const RUN_MODES: readonly TeamRunMode[] = ["auto", "parallel", "serial"];
 
@@ -201,24 +209,361 @@ function selectMembers(
   return { members };
 }
 
+interface ResolvedSummon {
+  team: TeamDefinition;
+  lead: TeamMember;
+  members: TeamMember[];
+  mode: TeamRunMode;
+  goal: string;
+}
+
 /**
- * Team is the legacy orchestration surface, kept for compatibility: the
- * roster is now primarily a library of role templates that workflow
- * scripts address by name (`agent(prompt, { agentType: "<member>" })`,
- * restrictions and deniedTools included), and deterministic fan-out belongs
- * to the Workflow tool. Lead-driven dispatch and member intercom
- * (SendMessage briefs) are frozen — maintained, not extended.
+ * Resolve a SummonTeam call against the loaded rosters without dispatching
+ * anything. Shared by `preprocess` (the confirmation preview) and `run`, so
+ * the plan the user approves is the run that executes. Failures come back
+ * as the same error strings the tool has always returned; `preprocess`
+ * shows them in the preview instead of throwing, so the error shape the
+ * model receives does not change.
+ */
+function resolveSummon(
+  args: any,
+  modelServiceState: ModelServiceState,
+  legacy: boolean,
+): ResolvedSummon | { error: string } {
+  // The main agent decides whether a stated goal helps; with none the team
+  // still runs (each member does its role's standard pass) instead of
+  // refusing the dispatch.
+  const goal = typeof args?.goal === "string" ? args.goal.trim() : "";
+
+  const mode = parseRunMode(args?.mode);
+  if (!mode) {
+    return {
+      error: t("tools.summonTeamUnknownMode", { mode: String(args?.mode) }),
+    };
+  }
+
+  const requestedTeam = typeof args?.team === "string" ? args.team.trim() : "";
+  const { team, available } = resolveRoster(requestedTeam);
+  if (!team) {
+    return {
+      error: requestedTeam
+        ? t("tools.summonTeamUnknownTeam", {
+            name: requestedTeam,
+            available: available.join(", ") || "none",
+          })
+        : t("tools.summonTeamNoActiveTeam", {
+            available: available.join(", ") || "none",
+          }),
+    };
+  }
+
+  const lead = team.lead;
+  if (!lead) {
+    return { error: t("tools.summonTeamNoLead", { team: team.name }) };
+  }
+
+  const selection = selectMembers(team, args?.members);
+  if ("error" in selection) {
+    return { error: selection.error };
+  }
+
+  if (!resolveAgentState(lead.name, modelServiceState, team)) {
+    return {
+      error: t("tools.summonTeamUnresolvedLead", {
+        name: lead.name,
+        team: team.name,
+      }),
+    };
+  }
+
+  if (!legacy) {
+    // The workflow path dispatches every selected member by name; resolve
+    // them all up front so an unresolvable member fails the call before
+    // any dispatch, not halfway through the fan-out. The legacy path
+    // keeps its old behavior: the lead discovers member problems itself.
+    for (const member of selection.members) {
+      if (!resolveAgentState(member.name, modelServiceState, team)) {
+        return {
+          error: t("tools.summonTeamUnknownMember", {
+            name: member.name,
+            team: team.name,
+            members:
+              selection.members.map((candidate) => candidate.name).join(", ") ||
+              "none",
+          }),
+        };
+      }
+    }
+  }
+
+  return { team, lead, members: selection.members, mode, goal };
+}
+
+/**
+ * The confirmation preview, shown when the permission policy asks — the
+ * same gate the Workflow tool uses (SummonTeam's default policy is "ask",
+ * plan mode excludes it). Denial happens in the permission flow before
+ * `run` is ever called, so a refused summon dispatches zero agents.
+ */
+function summonPlanPreview(resolved: ResolvedSummon, legacy: boolean): string {
+  const limits = teamWorkflowLimits({
+    mode: resolved.mode,
+    memberCount: resolved.members.length,
+  });
+  const budgets: string[] = [];
+  if (limits.budgetUsd !== undefined) {
+    budgets.push(`$${limits.budgetUsd}`);
+  }
+  if (limits.budgetTokens !== undefined) {
+    budgets.push(`${limits.budgetTokens} tokens`);
+  }
+  const lines = [
+    t(
+      legacy ? "tools.summonTeamPlanLegacyTitle" : "tools.summonTeamPlanTitle",
+      { team: resolved.team.name, mode: resolved.mode },
+    ),
+    t("tools.summonTeamPlanMembers", {
+      members: resolved.members.map((member) => member.name).join(", "),
+    }),
+    t("tools.summonTeamPlanLead", { lead: resolved.lead.name }),
+  ];
+  if (!legacy) {
+    lines.push(
+      t("tools.summonTeamPlanLimits", {
+        concurrency: limits.concurrency ?? 8,
+        maxAgents: limits.maxAgents ?? resolved.members.length + 2,
+        budget: budgets.length
+          ? budgets.join(", ")
+          : t("tools.summonTeamPlanNoBudget"),
+      }),
+      t("tools.summonTeamPlanFrozen"),
+    );
+  }
+  return lines.join("\n");
+}
+
+function beginSummonLedger(resolved: ResolvedSummon) {
+  return beginTeamRun({
+    team: resolved.team.name,
+    goal: resolved.goal,
+    mode: resolved.mode,
+    members: resolved.members.map((member) => member.name),
+    // Built from the roster before dispatch, so the tool row can paint
+    // while the members are still running.
+    workflowGraph: buildTeamWorkflowGraph({
+      team: resolved.team.name,
+      goal: resolved.goal,
+      mode: resolved.mode,
+      members: resolved.members.map((member) => ({
+        name: member.name,
+        description: member.description,
+      })),
+    }),
+  });
+}
+
+/**
+ * The default path: generate an orchestration script from the roster
+ * (`workflow/teamScript.ts`) and run it on the core workflow runtime
+ * through the existing CLI dispatch. The team-run ledger and scope are
+ * kept, so member attribution, the member limiter and the tool-row graph
+ * behave as before; what changes is who holds the plan (the script, not
+ * the lead's context) and that member briefs/intercom no longer happen —
+ * dispatch bypasses the Subagent tool, where brief injection lives.
  *
- * Runs the active team's lead on a goal, so the main agent can hand the whole
- * team a task in one call instead of relaying between the user and the lead.
+ * The return shape is unchanged for the model: the lead's report (now the
+ * synthesis) in the usual subagent result envelope, verdict included.
+ */
+async function runWorkflowSummon(
+  resolved: ResolvedSummon,
+  context?: ToolRunContext,
+): Promise<string> {
+  const parentSessionId = services.chatHistory.getSessionId();
+  if (!parentSessionId) {
+    return failure(t("tools.noActiveSession"));
+  }
+
+  const plan = buildTeamWorkflow({
+    team: resolved.team,
+    goal: resolved.goal,
+    mode: resolved.mode,
+    members: resolved.members,
+  });
+  const run = beginSummonLedger(resolved);
+
+  let succeeded = false;
+  let record: ReturnType<typeof startWorkflowRun> | undefined;
+  // The legacy path streamed the lead's output against the tool call; the
+  // script path has no single stream, so report run progress instead.
+  const ticker = context?.toolCallId
+    ? setInterval(() => {
+        try {
+          services.chatHistory.addToolResult(
+            context.toolCallId,
+            `Team ${resolved.team.name} (${resolved.mode}): ` +
+              `${record?.phases.join(" → ") || "starting"}, ` +
+              `${record?.agentsStarted ?? 0} agents started`,
+            "calling",
+          );
+        } catch {
+          // Ignore errors during streaming updates
+        }
+      }, 2000)
+    : undefined;
+  ticker?.unref?.();
+
+  try {
+    const result = await runInTeamRunScope(run.runId, () => {
+      record = startWorkflowRun({
+        script: plan.script,
+        args: plan.args,
+        name: plan.name,
+        limits: plan.limits,
+        // Bind to the resolved roster: member names must not resolve
+        // against another team that happens to share a member name.
+        dispatch: hostWorkflowDispatch(resolveAgentState, resolved.team),
+        signal: context?.signal,
+      });
+      return record.promise;
+    });
+
+    const report =
+      result.status === "completed" &&
+      typeof (result.result as { report?: unknown })?.report === "string"
+        ? (result.result as { report: string }).report
+        : undefined;
+    if (report === undefined) {
+      return failure(
+        t("tools.summonTeamWorkflowFailed", {
+          team: resolved.team.name,
+          message: result.error ?? result.status,
+        }),
+      );
+    }
+    succeeded = true;
+    const verdict = parseVerdict(report);
+    return formatSubagentToolResult(
+      { success: true, response: report, verdict },
+      noteVerificationOutcome(verdict),
+    );
+  } catch (error: any) {
+    return failure(
+      t("tools.summonTeamWorkflowFailed", {
+        team: resolved.team.name,
+        message: error?.message ?? String(error),
+      }),
+    );
+  } finally {
+    if (ticker) {
+      clearInterval(ticker);
+    }
+    finishTeamRun(run.runId, succeeded ? "completed" : "failed");
+  }
+}
+
+/**
+ * The legacy path (TNT_TEAM_LEGACY=1): dispatch the lead as an ordinary
+ * subagent with a brief, and let the lead model plan and dispatch members
+ * itself, member briefs and all. Kept as a compatibility escape hatch
+ * while the workflow path beds in; maintained, not extended.
  *
- * The lead is dispatched through `executeSubAgent`, exactly like an individual
- * expert: depth, restrictions, permissions, session persistence and model
- * resolution are the dispatch chain's, not a second implementation of them.
- * The lead runs at depth 2's parent (depth 1) because a lead that cannot call
- * Subagent cannot run its team; the run's ledger and the member attribution
- * ride the session, so the workflow view can draw the run without replaying
- * the transcript.
+ * The lead runs at depth 2's parent (depth 1) because a lead that cannot
+ * call Subagent cannot run its team.
+ */
+async function runLegacySummon(
+  resolved: ResolvedSummon,
+  modelServiceState: ModelServiceState,
+  context?: ToolRunContext,
+): Promise<string> {
+  const agent = resolveAgentState(
+    resolved.lead.name,
+    modelServiceState,
+    resolved.team,
+  );
+  if (!agent) {
+    return failure(
+      t("tools.summonTeamUnresolvedLead", {
+        name: resolved.lead.name,
+        team: resolved.team.name,
+      }),
+    );
+  }
+
+  const parentSessionId = services.chatHistory.getSessionId();
+  if (!parentSessionId) {
+    return failure(t("tools.noActiveSession"));
+  }
+
+  const run = beginSummonLedger(resolved);
+
+  let result: Awaited<ReturnType<typeof executeSubAgent>>;
+  let succeeded = false;
+  try {
+    result = await runInTeamRunScope(run.runId, () =>
+      executeSubAgent({
+        agent,
+        prompt: composeLeadBrief(resolved.team, resolved.goal, {
+          mode: resolved.mode,
+          members: resolved.members,
+        }),
+        parentSessionId,
+        abortController: new AbortController(),
+        maxDelegationDepth: TEAM_RUN_MAX_SUBAGENT_DEPTH,
+        onOutputUpdate: context?.toolCallId
+          ? (output: string) => {
+              try {
+                services.chatHistory.addToolResult(
+                  context.toolCallId,
+                  output,
+                  "calling",
+                );
+              } catch {
+                // Ignore errors during streaming updates
+              }
+            }
+          : undefined,
+      }),
+    );
+    succeeded = result.success;
+  } catch (error: any) {
+    return failure(
+      t("tools.summonTeamFailed", {
+        team: resolved.team.name,
+        message: error?.message ?? String(error),
+      }),
+    );
+  } finally {
+    finishTeamRun(run.runId, succeeded ? "completed" : "failed");
+  }
+
+  if (!result.success) {
+    return failure(
+      result.error ||
+        result.response ||
+        t("tools.summonTeamFailed", {
+          team: resolved.team.name,
+          message: "no report",
+        }),
+    );
+  }
+
+  const unverifiedNudge = noteVerificationOutcome(result.verdict);
+  return formatSubagentToolResult(result, unverifiedNudge);
+}
+
+/**
+ * SummonTeam: the roster is a preset of role templates, and a summon is a
+ * workflow run generated from it (`workflow/teamScript.ts`) — lead plans in
+ * auto mode, members dispatch in parallel or serially, lead synthesizes.
+ * Deterministic fan-out beyond the roster belongs to the Workflow tool,
+ * where roster members are addressable as `agentType` role templates.
+ * Lead-driven dispatch and member intercom (SendMessage briefs) are frozen
+ * on the default path; TNT_TEAM_LEGACY=1 restores them.
+ *
+ * Tool name, parameters and return shape are unchanged for the model. The
+ * confirmation gate matches the Workflow tool: default policy "ask" with
+ * the plan in the permission preview (see `preprocess`), plan mode
+ * excludes the tool, and a denial dispatches nothing.
  */
 export const summonTeamTool = async (): Promise<Tool> => {
   const modelServiceState = await serviceContainer.get<ModelServiceState>(
@@ -227,134 +572,33 @@ export const summonTeamTool = async (): Promise<Tool> => {
 
   return {
     ...SUMMON_TEAM_TOOL_META,
-    description:
-      SUMMON_TEAM_TOOL_META.description +
-      " For deterministic multi-stage or large fan-out work, prefer the Workflow tool: roster members are available there as agentType role templates, and intermediate results stay out of your context.",
 
-    run: async (args: any, context?: { toolCallId: string }) => {
-      // The main agent decides whether a stated goal helps; with none the lead
-      // works from the conversation instead of refusing the dispatch.
-      const goal = typeof args?.goal === "string" ? args.goal.trim() : "";
+    preprocess: async (args: any) => {
+      const legacy = isLegacyTeamDispatch();
+      const resolved = resolveSummon(args, modelServiceState, legacy);
+      return {
+        args: args as Record<string, unknown>,
+        preview: [
+          {
+            type: "text" as const,
+            content:
+              "error" in resolved
+                ? resolved.error
+                : summonPlanPreview(resolved, legacy),
+          },
+        ],
+      };
+    },
 
-      const mode = parseRunMode(args?.mode);
-      if (!mode) {
-        return failure(
-          t("tools.summonTeamUnknownMode", { mode: String(args?.mode) }),
-        );
+    run: async (args: any, context?: ToolRunContext) => {
+      const legacy = isLegacyTeamDispatch();
+      const resolved = resolveSummon(args, modelServiceState, legacy);
+      if ("error" in resolved) {
+        return failure(resolved.error);
       }
-
-      const requestedTeam =
-        typeof args?.team === "string" ? args.team.trim() : "";
-      const { team: activeTeam, available } = resolveRoster(requestedTeam);
-      if (!activeTeam) {
-        return failure(
-          requestedTeam
-            ? t("tools.summonTeamUnknownTeam", {
-                name: requestedTeam,
-                available: available.join(", ") || "none",
-              })
-            : t("tools.summonTeamNoActiveTeam", {
-                available: available.join(", ") || "none",
-              }),
-        );
-      }
-
-      const lead = activeTeam.lead;
-      if (!lead) {
-        return failure(t("tools.summonTeamNoLead", { team: activeTeam.name }));
-      }
-
-      const selection = selectMembers(activeTeam, args?.members);
-      if ("error" in selection) {
-        return failure(selection.error);
-      }
-
-      const agent = resolveAgentState(lead.name, modelServiceState, activeTeam);
-      if (!agent) {
-        return failure(
-          t("tools.summonTeamUnresolvedLead", {
-            name: lead.name,
-            team: activeTeam.name,
-          }),
-        );
-      }
-
-      const parentSessionId = services.chatHistory.getSessionId();
-      if (!parentSessionId) {
-        return failure(t("tools.noActiveSession"));
-      }
-
-      const run = beginTeamRun({
-        team: activeTeam.name,
-        goal,
-        mode,
-        members: selection.members.map((member) => member.name),
-        // Built from the roster before dispatch, so the tool row can paint
-        // while the members are still running.
-        workflowGraph: buildTeamWorkflowGraph({
-          team: activeTeam.name,
-          goal,
-          mode,
-          members: selection.members.map((member) => ({
-            name: member.name,
-            description: member.description,
-          })),
-        }),
-      });
-
-      let result: Awaited<ReturnType<typeof executeSubAgent>>;
-      let succeeded = false;
-      try {
-        result = await runInTeamRunScope(run.runId, () =>
-          executeSubAgent({
-            agent,
-            prompt: composeLeadBrief(activeTeam, goal, {
-              mode,
-              members: selection.members,
-            }),
-            parentSessionId,
-            abortController: new AbortController(),
-            maxDelegationDepth: TEAM_RUN_MAX_SUBAGENT_DEPTH,
-            onOutputUpdate: context?.toolCallId
-              ? (output: string) => {
-                  try {
-                    services.chatHistory.addToolResult(
-                      context.toolCallId,
-                      output,
-                      "calling",
-                    );
-                  } catch {
-                    // Ignore errors during streaming updates
-                  }
-                }
-              : undefined,
-          }),
-        );
-        succeeded = result.success;
-      } catch (error: any) {
-        return failure(
-          t("tools.summonTeamFailed", {
-            team: activeTeam.name,
-            message: error?.message ?? String(error),
-          }),
-        );
-      } finally {
-        finishTeamRun(run.runId, succeeded ? "completed" : "failed");
-      }
-
-      if (!result.success) {
-        return failure(
-          result.error ||
-            result.response ||
-            t("tools.summonTeamFailed", {
-              team: activeTeam.name,
-              message: "no report",
-            }),
-        );
-      }
-
-      const unverifiedNudge = noteVerificationOutcome(result.verdict);
-      return formatSubagentToolResult(result, unverifiedNudge);
+      return legacy
+        ? runLegacySummon(resolved, modelServiceState, context)
+        : runWorkflowSummon(resolved, context);
     },
   };
 };

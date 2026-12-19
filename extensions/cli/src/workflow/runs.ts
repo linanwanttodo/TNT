@@ -26,6 +26,26 @@ import { workflowRunsDir } from "./saved.js";
  * most recent {@link MAX_REMEMBERED_RUNS}) until the process exits; the
  * JSONL ledger under `<globalDir>/workflows/runs/` is the durable record.
  */
+export interface WorkflowAgentRecord {
+  id: string;
+  label?: string;
+  phase?: string;
+  agentType?: string;
+  /** Resolved model once reported; the script's ask before that. */
+  model?: string;
+  status: "running" | "completed" | "failed";
+  startedAt: number;
+  finishedAt?: number;
+  /** Newest agent event time; idle is derived from this. */
+  lastActivityAt: number;
+  /** Tool calls reported by the host, by id (count = size). */
+  toolCalls: Map<string, { name: string; status: string }>;
+  /** Prompt + completion tokens, once usage settles. */
+  tokens?: number;
+  costUsd?: number;
+  error?: string;
+}
+
 export interface WorkflowRunRecord {
   runId: string;
   name: string;
@@ -33,8 +53,16 @@ export interface WorkflowRunRecord {
   startedAt: number;
   finishedAt?: number;
   phases: string[];
+  /** The phase the script is in now; `phases` keeps first-visit order. */
+  currentPhase?: string;
   agentsStarted: number;
+  /** Settled agents, finished and failed alike. */
   agentsFinished: number;
+  agentsFailed: number;
+  /** Prompt + completion tokens reported by settled agents so far. */
+  tokensUsed: number;
+  /** Per-agent detail in start order, from the event stream. */
+  agents: WorkflowAgentRecord[];
   lastEvent?: string;
   result?: WorkflowRunResult;
   abortController: AbortController;
@@ -61,6 +89,39 @@ const MAX_REMEMBERED_RUNS = 20;
 
 const records = new Map<string, WorkflowRunRecord>();
 
+/**
+ * Change notification for live surfaces (the composer's progress bar).
+ * Every run event bumps the version and wakes subscribers, so a view can
+ * `useSyncExternalStore(subscribeWorkflowRuns, getWorkflowRunsVersion)`
+ * and then read {@link listWorkflowRuns} — no polling, no ledger reads.
+ * Only workflow runs notify: an ordinary subagent dispatch never touches
+ * this registry, so it can never light the workflow progress bar.
+ */
+const listeners = new Set<() => void>();
+let runsVersion = 0;
+
+function notifyWorkflowRunsChanged(): void {
+  runsVersion += 1;
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // A broken subscriber must not break the run reporting to it.
+    }
+  }
+}
+
+export function subscribeWorkflowRuns(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getWorkflowRunsVersion(): number {
+  return runsVersion;
+}
+
 function describeEvent(event: WorkflowEvent): string {
   switch (event.type) {
     case "phase":
@@ -69,6 +130,10 @@ function describeEvent(event: WorkflowEvent): string {
       return `log: ${event.message}`;
     case "agent_started":
       return `agent started: ${event.label ?? event.agentType ?? event.id}`;
+    case "agent_progress":
+      return event.toolCall
+        ? `agent tool: ${event.toolCall.name} ${event.toolCall.status}`
+        : "agent progress";
     case "agent_finished":
       return `agent finished: ${event.id}`;
     case "agent_failed":
@@ -107,6 +172,9 @@ export function startWorkflowRun(
     phases: [],
     agentsStarted: 0,
     agentsFinished: 0,
+    agentsFailed: 0,
+    tokensUsed: 0,
+    agents: [],
     abortController,
     // Replaced below, once the record exists for onEvent to close over.
     promise: Promise.resolve(undefined as never),
@@ -126,19 +194,81 @@ export function startWorkflowRun(
     runId,
     onEvent: (event: WorkflowEvent) => {
       record.lastEvent = describeEvent(event);
-      if (event.type === "phase" && !record.phases.includes(event.title)) {
-        record.phases.push(event.title);
+      if (event.type === "phase") {
+        record.currentPhase = event.title;
+        if (!record.phases.includes(event.title)) {
+          record.phases.push(event.title);
+        }
       }
-      if (event.type === "agent_started") record.agentsStarted += 1;
+      if (event.type === "agent_started") {
+        record.agentsStarted += 1;
+        record.agents.push({
+          id: event.id,
+          label: event.label,
+          phase: event.phase ?? record.currentPhase,
+          agentType: event.agentType,
+          model: event.model,
+          status: "running",
+          startedAt: event.timestamp,
+          lastActivityAt: event.timestamp,
+          toolCalls: new Map(),
+        });
+      }
+      if (event.type === "agent_progress") {
+        const agent = record.agents.find((entry) => entry.id === event.id);
+        if (agent && agent.status === "running") {
+          agent.lastActivityAt = Math.max(
+            agent.lastActivityAt,
+            event.timestamp,
+          );
+          if (event.model) agent.model = event.model;
+          if (event.toolCall) {
+            agent.toolCalls.set(event.toolCall.id, {
+              name: event.toolCall.name,
+              status: event.toolCall.status,
+            });
+          }
+        }
+      }
       if (event.type === "agent_finished" || event.type === "agent_failed") {
         record.agentsFinished += 1;
+        if (event.type === "agent_failed") record.agentsFailed += 1;
+        // Failed agents spent tokens too; book both alike.
+        const tokens =
+          (event.usage?.promptTokens ?? 0) +
+          (event.usage?.completionTokens ?? 0);
+        record.tokensUsed += tokens;
+        const agent = record.agents.find((entry) => entry.id === event.id);
+        if (agent) {
+          agent.status =
+            event.type === "agent_finished" ? "completed" : "failed";
+          agent.finishedAt = event.timestamp;
+          agent.lastActivityAt = Math.max(
+            agent.lastActivityAt,
+            event.timestamp,
+          );
+          if (event.model) agent.model = event.model;
+          for (const call of event.toolCalls ?? []) {
+            agent.toolCalls.set(call.id, {
+              name: call.name,
+              status: call.status,
+            });
+          }
+          if (event.usage) {
+            agent.tokens = tokens;
+            agent.costUsd = event.usage.costUsd;
+          }
+          if (event.type === "agent_failed") agent.error = event.error;
+        }
       }
+      notifyWorkflowRunsChanged();
     },
   }).then(
     (result: WorkflowRunResult) => {
       record.status = result.status;
       record.finishedAt = Date.now();
       record.result = result;
+      notifyWorkflowRunsChanged();
       if (!options.skipPrune) {
         maybePruneSubagentSessions();
       }
@@ -149,6 +279,7 @@ export function startWorkflowRun(
       // is a host bug, still recorded so /workflows can show it.
       record.status = "failed";
       record.finishedAt = Date.now();
+      notifyWorkflowRunsChanged();
       throw error;
     },
   );
@@ -166,6 +297,9 @@ export function startWorkflowRun(
   )) {
     records.delete(stale.runId);
   }
+  // run_started may already have fired (and notified) before the record
+  // entered the registry; this wake is the one subscribers can act on.
+  notifyWorkflowRunsChanged();
   return record;
 }
 
@@ -190,6 +324,7 @@ export function stopWorkflowRun(runId: string): boolean {
 /** Test seam: forget every remembered run. */
 export function clearWorkflowRunsForTest(): void {
   records.clear();
+  notifyWorkflowRunsChanged();
 }
 
 export interface WorkflowHistoryEntry {
@@ -197,8 +332,13 @@ export interface WorkflowHistoryEntry {
   name?: string;
   status: string;
   agentsStarted: number;
+  /** Settled agents (finished + failed) from the ledger. */
+  agentsFinished: number;
+  /** Prompt + completion tokens booked in the ledger, failures included. */
+  tokens: number;
   costUsd: number;
   startedAt?: number;
+  finishedAt?: number;
 }
 
 /** Recent runs from the ledger directory, newest first. */
@@ -227,9 +367,15 @@ export function readWorkflowHistory(
       .reverse()
       .find((event) => event.type === "run_finished");
     let costUsd = 0;
+    let tokens = 0;
+    let agentsFinished = 0;
     for (const event of events) {
       if (event.type === "agent_finished" || event.type === "agent_failed") {
+        agentsFinished += 1;
         costUsd += event.usage?.costUsd ?? 0;
+        tokens +=
+          (event.usage?.promptTokens ?? 0) +
+          (event.usage?.completionTokens ?? 0);
       }
     }
     return {
@@ -240,8 +386,11 @@ export function readWorkflowHistory(
       agentsStarted: events.filter(
         (event: WorkflowEvent) => event.type === "agent_started",
       ).length,
+      agentsFinished,
+      tokens,
       costUsd,
       startedAt: started?.timestamp,
+      finishedAt: finished?.timestamp,
     };
   });
 }

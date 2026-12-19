@@ -44,12 +44,56 @@ export interface WorkflowAgentUsage {
   costUsd?: number;
 }
 
+/** One tool call a dispatched agent made, as reported by the host. */
+export interface WorkflowToolCallInfo {
+  /** Host tool-call id; hosts without one synthesize a stable local id. */
+  id: string;
+  name: string;
+  status: "running" | "completed" | "failed";
+}
+
+/**
+ * Live progress a host dispatch may report while an agent runs, through
+ * the `report` callback handed to {@link WorkflowDispatch}. Every field
+ * is optional and only present when the host actually knows it: the
+ * runtime never invents a model, tool call, output, or session. There
+ * is deliberately no live `usage` here — neither host learns token
+ * counts before the agent settles, so usage stays on the finished /
+ * failed event instead of being estimated mid-flight.
+ */
+export interface WorkflowAgentProgress {
+  /** Child session id, once the host has created one. */
+  sessionId?: string;
+  /**
+   * True only when `sessionId` names a persisted session a surface can
+   * reopen. An ephemeral in-memory session id is reported without this
+   * flag so surfaces do not offer an "open session" action that fails.
+   */
+  sessionOpenable?: boolean;
+  /** Resolved model the agent actually runs on (not the script's ask). */
+  model?: string;
+  /** A tool call that started or settled since the last report. */
+  toolCall?: WorkflowToolCallInfo;
+  /** New assistant output text since the last report (a delta). */
+  outputDelta?: string;
+}
+
+export type WorkflowProgressReporter = (
+  progress: WorkflowAgentProgress,
+) => void;
+
 /** What the host dispatch returns for one attempt. */
 export interface WorkflowAgentOutcome {
   text: string;
   /** Pre-parsed structured result; preferred over parsing `text` as JSON. */
   structured?: unknown;
   sessionId?: string;
+  /** See {@link WorkflowAgentProgress.sessionOpenable}. */
+  sessionOpenable?: boolean;
+  /** Resolved model the agent ran on, when the host knows it. */
+  model?: string;
+  /** Tool calls the agent made, when the host tracked them. */
+  toolCalls?: WorkflowToolCallInfo[];
   usage?: WorkflowAgentUsage;
 }
 
@@ -60,10 +104,15 @@ export interface WorkflowAgentOutcome {
  * when the script asked for `retries`). A rejection may carry a `usage`
  * property ({@link WorkflowAgentUsage}); the runtime books it against the
  * budget exactly like success usage, because a failed agent still spent.
+ * It may likewise carry `sessionId` / `sessionOpenable` / `model` /
+ * `toolCalls`, which land on the `agent_failed` event. `report` is the
+ * live-progress channel ({@link WorkflowAgentProgress}); calling it is
+ * optional, and reports after the attempt settles are dropped.
  */
 export type WorkflowDispatch = (
   req: WorkflowAgentRequest,
   signal: AbortSignal,
+  report: WorkflowProgressReporter,
 ) => Promise<WorkflowAgentOutcome>;
 
 export interface WorkflowLimits {
@@ -79,10 +128,7 @@ export interface WorkflowLimits {
 }
 
 export type WorkflowRunStatus =
-  | "completed"
-  | "cancelled"
-  | "failed"
-  | "rejected";
+  "completed" | "cancelled" | "failed" | "rejected";
 
 /**
  * Timeline events. Every event is delivered to `onEvent` and to the ledger
@@ -107,9 +153,32 @@ export type WorkflowEvent =
       timestamp: number;
     }
   | {
+      /**
+       * Live progress from the host dispatch. Structural fields (model,
+       * session, tool calls) are also written to the ledger; `outputDelta`
+       * is live-only and stripped before the ledger append — the child
+       * session transcript is the durable output record, and a token-by-
+       * token JSONL would dwarf every other event. Surfaces derive
+       * "idle" from the newest agent event timestamp; there is no
+       * separate heartbeat, so a silent agent honestly looks idle.
+       */
+      type: "agent_progress";
+      id: string;
+      sessionId?: string;
+      sessionOpenable?: boolean;
+      model?: string;
+      toolCall?: WorkflowToolCallInfo;
+      outputDelta?: string;
+      timestamp: number;
+    }
+  | {
       type: "agent_finished";
       id: string;
       usage?: WorkflowAgentUsage;
+      sessionId?: string;
+      sessionOpenable?: boolean;
+      model?: string;
+      toolCalls?: WorkflowToolCallInfo[];
       timestamp: number;
     }
   | {
@@ -118,6 +187,10 @@ export type WorkflowEvent =
       error: string;
       /** Usage booked for this agent across attempts, when reported. */
       usage?: WorkflowAgentUsage;
+      sessionId?: string;
+      sessionOpenable?: boolean;
+      model?: string;
+      toolCalls?: WorkflowToolCallInfo[];
       timestamp: number;
     }
   | { type: "run_finished"; status: WorkflowRunStatus; timestamp: number };

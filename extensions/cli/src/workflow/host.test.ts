@@ -236,6 +236,82 @@ describe("workflow host dispatch", () => {
   });
 });
 
+describe("workflow host progress reporting", () => {
+  it("reports resolved model, output deltas and tool calls, and returns detail", async () => {
+    const execute = vi.fn(async (options: never) => {
+      const opts = options as unknown as {
+        onOutputUpdate: (output: string) => void;
+        onHistoryUpdate: (history: unknown[]) => void;
+      };
+      opts.onHistoryUpdate([
+        {
+          message: { role: "assistant", content: "" },
+          contextItems: [],
+          toolCallStates: [
+            {
+              toolCallId: "call-1",
+              toolCall: { function: { name: "Read" } },
+              status: "calling",
+            },
+          ],
+        },
+      ]);
+      opts.onOutputUpdate("partial");
+      opts.onOutputUpdate("partial answer");
+      opts.onHistoryUpdate([
+        {
+          message: { role: "assistant", content: "" },
+          contextItems: [],
+          toolCallStates: [
+            {
+              toolCallId: "call-1",
+              toolCall: { function: { name: "Read" } },
+              status: "done",
+            },
+          ],
+        },
+      ]);
+      return {
+        success: true,
+        response: "partial answer",
+        usage: {
+          promptTokens: 10,
+          completionTokens: 5,
+          costUsd: 0.01,
+          sessionId: "child-9",
+        },
+      };
+    });
+    const dispatch = createWorkflowDispatch({
+      resolveAgentState,
+      modelServiceState: async () => state,
+      parentSessionId: () => "parent-1",
+      execute: execute as never,
+      teams: () => roster,
+      activeTeamName: () => undefined,
+    });
+    const reports: unknown[] = [];
+    const outcome = await dispatch(
+      { prompt: "look", attempt: 1 },
+      new AbortController().signal,
+      (progress: unknown) => reports.push(progress),
+    );
+    expect(reports).toEqual([
+      { model: "gpt-main" },
+      { toolCall: { id: "call-1", name: "Read", status: "running" } },
+      { outputDelta: "partial" },
+      { outputDelta: " answer" },
+      { toolCall: { id: "call-1", name: "Read", status: "completed" } },
+    ]);
+    expect(outcome).toMatchObject({
+      sessionId: "child-9",
+      sessionOpenable: true,
+      model: "gpt-main",
+      toolCalls: [{ id: "call-1", name: "Read", status: "completed" }],
+    });
+  });
+});
+
 describe("workflow host schema passthrough", () => {
   it("tells the subagent the output schema it will be validated against", async () => {
     const { dispatch, execute } = harness();
@@ -256,5 +332,64 @@ describe("workflow host schema passthrough", () => {
     expect(options.prompt).toContain("JSON Schema");
     expect(options.prompt).toContain('"count"');
     expect(options.prompt).toContain("single JSON value");
+  });
+});
+
+describe("workflow host bound team", () => {
+  it("resolves same-named members only inside the bound roster", async () => {
+    const other: TeamDefinition = {
+      name: "other",
+      lead: {
+        name: "lead",
+        description: "lead",
+        team: "other",
+        lead: true,
+        systemMessage: "other lead",
+        source: "default",
+      },
+      members: [
+        {
+          name: "reviewer",
+          description: "reviews",
+          team: "other",
+          lead: false,
+          systemMessage: "other reviewer persona",
+          source: "default",
+        },
+      ],
+    };
+    const execute = vi.fn(async (_options: never) => ({
+      success: true,
+      response: "done",
+      usage: { promptTokens: 1, completionTokens: 1, costUsd: 0.01 },
+    }));
+    const dispatch = createWorkflowDispatch({
+      resolveAgentState,
+      boundTeam: roster[0],
+      modelServiceState: async () => state,
+      parentSessionId: () => "parent-1",
+      execute: execute as never,
+      // Even with the other roster listed first and active, the bound
+      // team wins.
+      teams: () => [other, ...roster],
+      activeTeamName: () => "other",
+    });
+    await dispatch(
+      { prompt: "review", agentType: "reviewer", attempt: 1 },
+      new AbortController().signal,
+    );
+    const options = execute.mock.calls[0][0] as never as {
+      agent: { model: { chatOptions?: { baseSystemMessage?: string } } };
+      allowedTools?: string[];
+    };
+    expect(options.agent.model.chatOptions?.baseSystemMessage).toContain(
+      "reviewer persona",
+    );
+    expect(options.agent.model.chatOptions?.baseSystemMessage).not.toContain(
+      "other reviewer persona",
+    );
+    // Bound team counts as active, so the executor re-resolves the
+    // member itself (no host-side narrowed allowlist).
+    expect(options.allowedTools).toBeUndefined();
   });
 });

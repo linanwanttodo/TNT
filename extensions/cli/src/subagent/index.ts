@@ -84,7 +84,10 @@ export const ASSIGN_TEAM_MODEL_TOOL_META: Tool = {
 };
 
 /**
- * Summons the whole active team through its lead.
+ * Summons a team: the roster is a preset of role templates, and the run is
+ * a workflow script generated from it (`workflow/teamScript.ts`), not a
+ * lead model dispatching members turn by turn. The legacy lead-driven path
+ * remains behind TNT_TEAM_LEGACY=1.
  *
  * The description is static for the same reason the assignment tool's is: it
  * sits in the cached prompt prefix, so naming the active team or its roster
@@ -94,7 +97,7 @@ export const SUMMON_TEAM_TOOL_META: Tool = {
   name: "SummonTeam",
   displayName: "Summon Team",
   description:
-    "Run a team's lead with a task. A team is the same dispatch mechanism as a subagent at a larger scale: the lead plans the work and dispatches the roster's members, then reports back; this tool returns the lead's report. Use it for work that needs several experts; dispatch a single expert with Subagent instead. You decide whether to give the team a goal, how to run the members (mode), and which members to use. No prior /team activation is needed: name a roster with team, or let the active or only roster be used.",
+    "Run a team on a task. A team is a roster of role templates; SummonTeam generates a workflow script from the roster and runs it deterministically, and this tool returns the lead's synthesized report. In auto mode the lead first plans assignments and chooses which of the selected members are needed; parallel dispatches every selected member together; serial runs them one at a time in order, handing each the previous reports. Members cannot message each other during the run, and they do not see this conversation, so state a self-contained goal. Use it for work that needs several experts; dispatch a single expert with Subagent instead, and write your own orchestration with the Workflow tool (roster members are available there as agentType role templates). No prior /team activation is needed: name a roster with team, or let the active or only roster be used. The user confirms the run (team, mode, members, limits) before it starts. Set TNT_TEAM_LEGACY=1 to restore the legacy lead-driven dispatch, where the lead plans and dispatches members itself and member briefs apply.",
   readonly: false,
   isBuiltIn: true,
   parameters: {
@@ -103,7 +106,7 @@ export const SUMMON_TEAM_TOOL_META: Tool = {
       goal: {
         type: "string",
         description:
-          "Optional. What the whole team should accomplish: the objective, constraints, and anything already ruled out. Omit it when the task is clear from the conversation; you decide whether the team needs a stated goal.",
+          "What the whole team should accomplish: the objective, constraints, and anything already ruled out. Members do not see this conversation, so make it self-contained. Optional, but without it each member only does its role's standard pass.",
       },
       team: {
         type: "string",
@@ -114,13 +117,13 @@ export const SUMMON_TEAM_TOOL_META: Tool = {
         type: "string",
         enum: ["auto", "parallel", "serial"],
         description:
-          "How the lead should run the members. auto lets the lead decide; parallel runs non-overlapping members together; serial runs them one at a time in order. Defaults to auto.",
+          "How the members run. auto lets the lead plan assignments and pick the needed subset, then runs them in parallel; parallel dispatches every selected member together; serial runs them one at a time in order. Defaults to auto.",
       },
       members: {
         type: "array",
         items: { type: "string" },
         description:
-          "Member names to dispatch, in order. Defaults to every non-lead member of the active team.",
+          "Member names in scope for this run, in order. Defaults to every non-lead member of the team. In parallel and serial mode every selected member is dispatched.",
       },
     },
   },

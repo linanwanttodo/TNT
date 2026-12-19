@@ -1,5 +1,12 @@
 import { ToIdeFromWebviewOrCoreProtocol } from "./ide";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview";
+import type {
+  WorkflowEventPush,
+  WorkflowListResponse,
+  WorkflowSavedManageRequest,
+  WorkflowSavedManageResponse,
+  WorkflowStartRequest,
+} from "./workflow";
 
 import {
   AcceptOrRejectDiffPayload,
@@ -50,6 +57,14 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
   "edit/addCurrentSelection": [undefined, void];
   "edit/clearDecorations": [undefined, void];
   "session/share": [{ sessionId: string }, void];
+  "workflow/list": [undefined, WorkflowListResponse];
+  "workflow/start": [WorkflowStartRequest, { runId: string }];
+  "workflow/confirmResponse": [{ runId: string; approved: boolean }, void];
+  "workflow/stop": [{ runId: string }, void];
+  "workflow/savedManage": [
+    WorkflowSavedManageRequest,
+    WorkflowSavedManageResponse,
+  ];
 };
 
 export type ToWebviewFromIdeProtocol = ToWebviewFromIdeOrCoreProtocol & {
@@ -79,4 +94,6 @@ export type ToWebviewFromIdeProtocol = ToWebviewFromIdeOrCoreProtocol & {
   exitEditMode: [undefined, void];
   focusEdit: [undefined, void];
   addToChat: [AddToChatPayload, void];
+  /** Workflow timeline push; see core/protocol/workflow.ts. */
+  "workflow/event": [WorkflowEventPush, void];
 };

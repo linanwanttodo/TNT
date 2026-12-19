@@ -153,3 +153,69 @@ describe("/workflow", () => {
     );
   });
 });
+
+describe("/workflows agent detail", () => {
+  it("shows phase counts, per-agent model/tokens/idle/tools from real events", async () => {
+    let release: (() => void) | undefined;
+    const dispatch = vi.fn(
+      (
+        req: { prompt: string },
+        _signal: AbortSignal,
+        report: (progress: unknown) => void,
+      ) => {
+        if (req.prompt === "first") {
+          report({ model: "model-a" });
+          report({
+            toolCall: { id: "t1", name: "Read", status: "completed" },
+          });
+          return Promise.resolve({
+            text: "done",
+            model: "model-a",
+            toolCalls: [{ id: "t1", name: "Read", status: "completed" }],
+            usage: { promptTokens: 50_000, completionTokens: 6_900 },
+          });
+        }
+        report({ model: "model-b" });
+        return new Promise((resolve) => {
+          release = () => resolve({ text: "late" });
+        });
+      },
+    );
+    const { startWorkflowRun } = await import("./runs.js");
+    const record = startWorkflowRun({
+      script: [
+        'export const meta = { name: "audit", phases: ["Review", "Verify"] };',
+        'phase("Review");',
+        'await agent("first", { label: "review:pr10" });',
+        'await agent("second", { label: "review:pr11" });',
+        "return 1;",
+      ].join("\n"),
+      dispatch: dispatch as never,
+      runsDir,
+      skipPrune: true,
+    });
+    await vi.waitFor(() => expect(record.agentsFinished).toBe(1));
+    await vi.waitFor(() => expect(record.agents).toHaveLength(2));
+
+    // 90s later the second agent has been silent since it started.
+    const output = handleWorkflowsCommand({
+      ...deps(),
+      now: () => record.startedAt + 90_000,
+    });
+    expect(output).toContain("agents 1/2");
+    expect(output).toContain("56.9k tokens");
+    expect(output).toContain("Review 1/2");
+    expect(output).toContain("review:pr10 · model-a · 56.9k tokens · 1 tool");
+    expect(output).toContain("review:pr11 · model-b · idle");
+    // The running agent has no token segment: no live usage source.
+    const secondLine = output
+      .split("\n")
+      .find((line) => line.includes("review:pr11"));
+    expect(secondLine).not.toContain("tokens");
+
+    release?.();
+    await record.promise;
+    const history = handleWorkflowsCommand(deps());
+    expect(history).toContain("agents 2/2");
+  });
+});
