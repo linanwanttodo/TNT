@@ -52,6 +52,7 @@ export function UserSettingsSection() {
     config.experimental?.useCurrentFileAsContext ?? false;
   const enableExperimentalTools =
     config.experimental?.enableExperimentalTools ?? false;
+  const codeMode = config.experimental?.codeMode ?? false;
   const onlyUseSystemMessageTools =
     config.experimental?.onlyUseSystemMessageTools ?? false;
   const codebaseToolCallingOnly =
@@ -228,6 +229,13 @@ export function UserSettingsSection() {
                   onChange={(value) =>
                     handleUpdate({ enableExperimentalTools: value })
                   }
+                />
+                <UserSetting
+                  type="toggle"
+                  title={t("general.codeMode")}
+                  description={t("general.codeModeDesc")}
+                  value={codeMode}
+                  onChange={(value) => handleUpdate({ codeMode: value })}
                 />
                 <UserSetting
                   type="toggle"

@@ -278,6 +278,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "tools.desc.Delete": "Delete a file",
     "tools.desc.Fetch": "Fetch content from a URL",
     "tools.desc.Bash": "Run a terminal command",
+    "tools.desc.Code":
+      "Run a program composing read-only tools (Code Mode pilot)",
     "addModel.title": "Add model",
     "addModel.provider": "Provider",
     "addModel.model": "Model",
@@ -451,6 +453,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "general.experimentalTools": "Enable experimental tools",
     "general.experimentalToolsDesc":
       " enables access to experimental tools that are still in development.",
+    "general.codeMode": "Code Mode (read-only pilot)",
+    "general.codeModeDesc":
+      "Lets the model compose read-only tools in a short program; every inner call still goes through tool permissions. Off by default.",
     "general.systemToolsOnly": "Only use system message tools",
     "general.systemToolsOnlyDesc":
       " TNT will not attempt to use native tool calling and will only use system message tools.",
@@ -837,6 +842,7 @@ const DICT: Record<Language, Record<string, string>> = {
     "tools.desc.Delete": "删除文件",
     "tools.desc.Fetch": "抓取 URL 内容",
     "tools.desc.Bash": "运行终端命令",
+    "tools.desc.Code": "运行组合只读工具的程序（Code Mode 试点）",
     "addModel.title": "添加模型",
     "addModel.provider": "服务商",
     "addModel.model": "模型",
@@ -996,6 +1002,9 @@ const DICT: Record<Language, Record<string, string>> = {
       "每个新对话都自动将当前打开的文件加入上下文。",
     "general.experimentalTools": "启用实验工具",
     "general.experimentalToolsDesc": "允许使用仍在开发中的实验工具。",
+    "general.codeMode": "Code Mode（只读试点）",
+    "general.codeModeDesc":
+      "允许模型用短程序组合只读工具；每个内层调用仍走工具权限。默认关闭。",
     "general.systemToolsOnly": "仅使用系统消息工具",
     "general.systemToolsOnlyDesc":
       "TNT 不使用原生工具调用，只使用系统消息工具。",

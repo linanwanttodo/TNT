@@ -117,4 +117,56 @@ describe("projectEngineEvent", () => {
     expect(history[1].reasoning?.endAt).toBe(1000);
     expect(history[1].reasoning?.active).toBe(false);
   });
+
+  it("nests a composite tool's inner calls under the parent row", () => {
+    let history = projectEngineEvent(
+      emptyAssistant(),
+      base("tool.started", {
+        toolCallId: "code-1",
+        toolName: "Code",
+        args: { script: "…" },
+      }),
+    );
+    history = projectEngineEvent(
+      history,
+      base("tool.started", {
+        toolCallId: "code-1-0",
+        toolName: "Read",
+        args: { filepath: "a.ts" },
+        parentToolCallId: "code-1",
+      }),
+    );
+    history = projectEngineEvent(
+      history,
+      base("permission.requested", {
+        requestId: "req-9",
+        toolCallId: "code-1-0",
+        toolName: "Read",
+        toolArgs: { filepath: "a.ts" },
+        parentToolCallId: "code-1",
+      }),
+    );
+
+    // One top-level row; the inner call is its child, awaiting approval.
+    expect(history[1].toolCallStates).toHaveLength(1);
+    const child = history[1].toolCallStates?.[0].childToolCallStates?.[0];
+    expect(child?.toolCall.function.name).toBe("Read");
+    expect(child?.status).toBe("generated");
+    expect(child?.policy).toBe("allowedWithPermission");
+    expect(child?.permissionRequestId).toBe("req-9");
+
+    history = projectEngineEvent(
+      history,
+      base("tool.finished", {
+        toolCallId: "code-1-0",
+        toolName: "Read",
+        status: "done",
+        result: "body",
+        parentToolCallId: "code-1",
+      }),
+    );
+    const done = history[1].toolCallStates?.[0].childToolCallStates?.[0];
+    expect(done?.status).toBe("done");
+    expect(done?.output?.[0].content).toBe("body");
+  });
 });

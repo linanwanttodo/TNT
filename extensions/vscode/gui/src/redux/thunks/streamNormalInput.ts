@@ -52,6 +52,7 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         modelTitle: selectedChatModel.title,
         toolPolicies: state.ui.toolSettings,
         toolGroups: state.ui.toolGroupSettings,
+        codeMode: state.config.config.experimental?.codeMode ?? false,
       });
     } catch (error) {
       dispatch(setEngineTurnActive(false));

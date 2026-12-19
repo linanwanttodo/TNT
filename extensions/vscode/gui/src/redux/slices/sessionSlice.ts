@@ -1067,9 +1067,13 @@ export const sessionSlice = createSlice({
       const { toolCallId, approved } = action.payload;
       for (let i = state.history.length - 1; i >= 0; i--) {
         const item = state.history[i];
-        const toolCall = item.toolCallStates?.find(
-          (candidate) => candidate.toolCallId === toolCallId,
-        );
+        const toolCall =
+          item.toolCallStates?.find(
+            (candidate) => candidate.toolCallId === toolCallId,
+          ) ??
+          item.toolCallStates
+            ?.flatMap((candidate) => candidate.childToolCallStates ?? [])
+            .find((candidate) => candidate.toolCallId === toolCallId);
         if (!toolCall) continue;
         toolCall.permissionRequestId = undefined;
         toolCall.status = approved ? "calling" : "canceled";

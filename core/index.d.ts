@@ -773,6 +773,12 @@ interface ToolCallState {
   policy?: ToolPolicy;
   /** The engine's approval request this call is waiting on, if any. */
   permissionRequestId?: string;
+  /**
+   * Calls a composite tool made on this call's behalf (a Code script's
+   * tools.* invocations). Display-only: they never enter the model's
+   * history, the parent result is the synthesis.
+   */
+  childToolCallStates?: ToolCallState[];
 }
 
 interface Reasoning {
@@ -1960,6 +1966,8 @@ export interface ExperimentalConfig {
   defaultContext?: DefaultContextProvider[];
   promptPath?: string;
   enableExperimentalTools?: boolean;
+  /** Code Mode read-only pilot in the IDE (default off). */
+  codeMode?: boolean;
   onlyUseSystemMessageTools?: boolean;
 
   /**

@@ -12,6 +12,8 @@ import {
   policiesForMode,
   startVsCodeEngineTurn,
   systemMessageSectionsFor,
+  toolsForHost,
+  VSCODE_ENGINE_TOOLS,
 } from "./VsCodeEngineHost";
 
 const model: ModelDescription = {
@@ -216,5 +218,200 @@ describe("VsCodeEngineHost", () => {
     await turn.controller.done;
 
     expect(seen[0]).toContain("Prefer tabs over spaces here.");
+  });
+});
+
+describe("Code Mode in the IDE host", () => {
+  afterEach(() => {
+    delete process.env.TNT_CODE_MODE;
+  });
+
+  it("is off by default and joins the tool table only on opt-in", () => {
+    process.env.TNT_CODE_MODE = "0";
+    expect(toolsForHost().map((t) => t.name)).not.toContain("Code");
+    expect(toolsForHost(false)).toBe(VSCODE_ENGINE_TOOLS);
+    expect(toolsForHost(true).map((t) => t.name)).toContain("Code");
+    process.env.TNT_CODE_MODE = "1";
+    expect(toolsForHost().map((t) => t.name)).toContain("Code");
+  });
+
+  it("excluding the built-in group also excludes Code", () => {
+    const policies = policiesForMode("default", undefined, {
+      "Built-In": "exclude",
+    });
+    expect(policies.find((policy) => policy.tool === "Code")?.permission).toBe(
+      "exclude",
+    );
+  });
+
+  it("runs a Code script, asks per inner call, and persists child rows", async () => {
+    const workspaceRoot = tempWorkspace("");
+    fs.writeFileSync(path.join(workspaceRoot, "note.txt"), "from script\n");
+    const events: AgentEvent[] = [];
+    const offeredTools: string[][] = [];
+    let round = 0;
+    const llmApi = {
+      chatCompletionStream: async function* (request: any) {
+        offeredTools.push(
+          (request?.tools ?? []).map(
+            (tool: any) => tool.function?.name ?? tool.name,
+          ),
+        );
+        round += 1;
+        if (round === 1) {
+          yield {
+            id: "chunk-1",
+            object: "chat.completion.chunk",
+            created: 0,
+            model: model.model,
+            choices: [
+              {
+                index: 0,
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "code-call-1",
+                      type: "function",
+                      function: {
+                        name: "Code",
+                        arguments: JSON.stringify({
+                          script: `const text = await tools.Read({ filepath: ${JSON.stringify(
+                            path.join(workspaceRoot, "note.txt"),
+                          )} }); return text.trim();`,
+                        }),
+                      },
+                    },
+                  ],
+                },
+                finish_reason: "tool_calls",
+              },
+            ],
+          } as never;
+        } else {
+          yield {
+            id: "chunk-2",
+            object: "chat.completion.chunk",
+            created: 0,
+            model: model.model,
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: "script done" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: {
+              prompt_tokens: 10,
+              completion_tokens: 2,
+              total_tokens: 12,
+            },
+          } as never;
+        }
+      },
+    } as unknown as BaseLlmApi;
+
+    const session = sessionWith([
+      {
+        message: { role: "user", content: "read it via code" },
+        contextItems: [],
+      },
+    ]);
+    let turn: ReturnType<typeof startVsCodeEngineTurn>;
+    turn = startVsCodeEngineTurn({
+      session,
+      model,
+      mode: "default",
+      agentMode: "agent",
+      codeMode: true,
+      // The inner Read must ask, exactly as a direct Read would.
+      toolPolicies: { Read: "allowedWithPermission" },
+      workspaceRoot,
+      emit: (event) => {
+        events.push(event);
+        if (
+          event.type === "permission.requested" &&
+          event.parentToolCallId === "code-call-1"
+        ) {
+          turn.permissionManager.approveRequest(event.requestId);
+        }
+      },
+      llmApi,
+    });
+
+    const text = await turn.controller.done;
+    expect(text).toContain("script done");
+    expect(offeredTools[0]).toContain("Code");
+
+    const childEvents = events.filter(
+      (event) =>
+        "parentToolCallId" in event && event.parentToolCallId === "code-call-1",
+    );
+    expect(childEvents.map((event) => event.type)).toEqual([
+      "tool.started",
+      "permission.requested",
+      "tool.finished",
+    ]);
+
+    const assistant = turn.chatHistory
+      .getHistory()
+      .find((item) =>
+        item.toolCallStates?.some(
+          (state) => state.toolCall.function.name === "Code",
+        ),
+      );
+    const codeState = assistant?.toolCallStates?.find(
+      (state) => state.toolCall.function.name === "Code",
+    );
+    expect(codeState?.childToolCallStates).toHaveLength(1);
+    expect(codeState?.childToolCallStates?.[0]).toMatchObject({
+      status: "done",
+      toolCall: { function: { name: "Read" } },
+    });
+    expect(codeState?.output?.[0].content).toContain("from script");
+  });
+
+  it("does not offer Code when the setting is off", async () => {
+    process.env.TNT_CODE_MODE = "0";
+    const offeredTools: string[][] = [];
+    const session = sessionWith([
+      { message: { role: "user", content: "hello" }, contextItems: [] },
+    ]);
+    const turn = startVsCodeEngineTurn({
+      session,
+      model,
+      mode: "bypassPermissions",
+      agentMode: "agent",
+      emit: () => undefined,
+      llmApi: {
+        chatCompletionStream: async function* (request: any) {
+          offeredTools.push(
+            (request?.tools ?? []).map(
+              (tool: any) => tool.function?.name ?? tool.name,
+            ),
+          );
+          yield {
+            id: "chunk-1",
+            object: "chat.completion.chunk",
+            created: 0,
+            model: model.model,
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: "Hi" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: {
+              prompt_tokens: 10,
+              completion_tokens: 2,
+              total_tokens: 12,
+            },
+          } as never;
+        },
+      } as unknown as BaseLlmApi,
+    });
+    await turn.controller.done;
+    expect(offeredTools[0]).not.toContain("Code");
   });
 });

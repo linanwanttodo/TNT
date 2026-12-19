@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAppSelector } from "../../../redux/hooks";
 import { RootState } from "../../../redux/store";
 import { collectEditedFilesFromStates } from "../../../util/collectEditedFiles";
+import { ChildToolCalls } from "./ChildToolCalls";
 import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
 import { McpAppRenderer } from "./MCPAppRenderer";
@@ -141,6 +142,11 @@ export function ToolCallDiv({
           {toolCallStates.map((toolCallState) => (
             <div key={toolCallState.toolCallId}>
               {renderToolCall(toolCallState)}
+              {!!toolCallState.childToolCallStates?.length && (
+                <ChildToolCalls
+                  childToolCallStates={toolCallState.childToolCallStates}
+                />
+              )}
               {toolCallState.status === "generated" &&
                 toolCallState.policy === "allowedWithPermission" && (
                   <ToolPermissionActions
@@ -157,6 +163,11 @@ export function ToolCallDiv({
   return toolCallStates.map((toolCallState) => (
     <div key={toolCallState.toolCallId}>
       {renderToolCall(toolCallState)}
+      {!!toolCallState.childToolCallStates?.length && (
+        <ChildToolCalls
+          childToolCallStates={toolCallState.childToolCallStates}
+        />
+      )}
       {toolCallState.status === "generated" &&
         toolCallState.policy === "allowedWithPermission" && (
           <ToolPermissionActions toolCallId={toolCallState.toolCallId} />

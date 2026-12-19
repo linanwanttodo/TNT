@@ -208,6 +208,7 @@ export class VsCodeMessenger {
         agentMode: msg.data.agentMode,
         toolPolicies: msg.data.toolPolicies,
         toolGroups: msg.data.toolGroups,
+        codeMode: msg.data.codeMode,
         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         emit: (event) => {
           this.webviewProtocol.send("agent/event", event);

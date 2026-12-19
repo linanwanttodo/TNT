@@ -48,12 +48,9 @@ function upsertToolCall(
 ): void {
   const states = item.toolCallStates ? [...item.toolCallStates] : [];
   const args = "args" in event ? event.args : undefined;
-  let state = event.toolCallId
-    ? states.find((candidate) => candidate.toolCallId === event.toolCallId)
-    : undefined;
-  if (!state) {
+  const makeState = (): ToolCallState => {
     const id = event.toolCallId ?? uuidv4();
-    state = {
+    return {
       toolCallId: id,
       toolCall: {
         id,
@@ -66,6 +63,46 @@ function upsertToolCall(
       status: "generated",
       parsedArgs: args ?? {},
     } as ToolCallState;
+  };
+
+  // A composite tool's inner calls nest under their parent row instead of
+  // flattening into the transcript: the aggregation line stays one row and
+  // the script's call detail expands beneath it.
+  if (event.parentToolCallId) {
+    const parentIndex = states.findIndex(
+      (candidate) => candidate.toolCallId === event.parentToolCallId,
+    );
+    if (parentIndex >= 0) {
+      const parent = { ...states[parentIndex] };
+      const children = parent.childToolCallStates
+        ? [...parent.childToolCallStates]
+        : [];
+      const childIndex = event.toolCallId
+        ? children.findIndex(
+            (candidate) => candidate.toolCallId === event.toolCallId,
+          )
+        : -1;
+      const child = childIndex >= 0 ? { ...children[childIndex] } : makeState();
+      if (childIndex >= 0) {
+        children[childIndex] = child;
+      } else {
+        children.push(child);
+      }
+      update(child);
+      parent.childToolCallStates = children;
+      states[parentIndex] = parent;
+      item.toolCallStates = states;
+      return;
+    }
+    // Parent not projected yet (event order): fall through to a top-level
+    // row rather than dropping the call.
+  }
+
+  let state = event.toolCallId
+    ? states.find((candidate) => candidate.toolCallId === event.toolCallId)
+    : undefined;
+  if (!state) {
+    state = makeState();
     states.push(state);
   }
   update(state);

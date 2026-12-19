@@ -20,6 +20,7 @@ export const sharedConfigSchema = z
     promptPath: z.string(),
     useCurrentFileAsContext: z.boolean(),
     enableExperimentalTools: z.boolean(),
+    codeMode: z.boolean(),
     onlyUseSystemMessageTools: z.boolean(),
     codebaseToolCallingOnly: z.boolean(),
     enableStaticContextualization: z.boolean(),
@@ -163,6 +164,10 @@ export function modifyAnyConfigWithSharedConfig<
   if (sharedConfig.enableExperimentalTools !== undefined) {
     configCopy.experimental.enableExperimentalTools =
       sharedConfig.enableExperimentalTools;
+  }
+
+  if (sharedConfig.codeMode !== undefined) {
+    configCopy.experimental.codeMode = sharedConfig.codeMode;
   }
 
   if (sharedConfig.promptPath !== undefined) {

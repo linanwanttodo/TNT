@@ -24,6 +24,8 @@ export interface AgentTurnRequest {
   toolPolicies?: Record<string, string>;
   /** Tool group toggles, keyed by group name. */
   toolGroups?: Record<string, string>;
+  /** Code Mode read-only pilot opt-in from settings (default off). */
+  codeMode?: boolean;
 }
 
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {

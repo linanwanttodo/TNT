@@ -4,7 +4,7 @@ import type { ChatHistoryItem } from "core/index.js";
 
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import { captureRunSnapshot } from "../config/snapshot.js";
-import { engineServices } from "../engine/context.js";
+import { engineServices, runWithEngineServices } from "../engine/context.js";
 import {
   isNormalTermination,
   type TerminationReason,
@@ -127,15 +127,21 @@ export function startAgentTurn(options: AgentTurnOptions): AgentTurnController {
 
   const done = (async () => {
     try {
-      const response = await streamChatResponse(
-        options.chatHistory,
-        options.model,
-        options.llmApi,
-        abortController,
-        callbacks,
-        options.isCompacting ?? false,
-        options.turnBudgetLimits,
-        runOverrides,
+      // Composite tools publish their inner calls (and permission asks) on
+      // this turn's stamped stream through the services seam.
+      const response = await runWithEngineServices(
+        { ...engineServices(), publishEvent: events.publish },
+        () =>
+          streamChatResponse(
+            options.chatHistory,
+            options.model,
+            options.llmApi,
+            abortController,
+            callbacks,
+            options.isCompacting ?? false,
+            options.turnBudgetLimits,
+            runOverrides,
+          ),
       );
 
       if (terminationRef.current) {
