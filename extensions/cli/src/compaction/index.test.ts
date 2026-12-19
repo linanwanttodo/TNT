@@ -2,7 +2,6 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { TOOL_RESULT_TRUNCATION_MARKER } from "core/util/toolResultCompaction.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { streamChatResponse } from "../stream/streamChatResponse.js";
@@ -423,10 +422,10 @@ describe("compaction", () => {
         item.toolCallStates?.some((state) => state.toolCallId === "call-0"),
       );
 
-      expect(summarizedOutput).toContain(TOOL_RESULT_TRUNCATION_MARKER);
+      expect(summarizedOutput).toMatch(/omitted \d+ chars \/ \d+ lines/);
       expect(
         originalToolCall?.toolCallStates?.[0].output?.[0]?.content,
-      ).not.toContain(TOOL_RESULT_TRUNCATION_MARKER);
+      ).not.toMatch(/omitted \d+ chars/);
     });
 
     it("should compact chat history successfully", async () => {

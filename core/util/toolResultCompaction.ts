@@ -1,9 +1,13 @@
 import type { ChatHistoryItem, ChatMessage } from "../index.js";
 import { BuiltInToolNames } from "../tools/builtIn.js";
+import { excerptToolOutput } from "./toolOutputExcerpt.js";
 
+/** Legacy marker, kept for recognising results trimmed by older builds. */
 export const TOOL_RESULT_TRUNCATION_MARKER =
   "\n[... middle of tool result omitted ...]\n";
 export const DEFAULT_TOOL_RESULT_KEEP_RECENT = 5;
+/** Total inline budget for an excerpted older tool result. */
+export const DEFAULT_TOOL_RESULT_EXCERPT_CHARS = 5120;
 export const DEFAULT_TOOL_RESULT_HEAD_CHARS = 4096;
 export const DEFAULT_TOOL_RESULT_TAIL_CHARS = 1024;
 
@@ -40,25 +44,21 @@ function isProtectedToolName(name: string | undefined): boolean {
 }
 
 function truncateToolResultContent(content: string): string | undefined {
-  const codePoints = Array.from(content);
-  const excerptLength =
-    DEFAULT_TOOL_RESULT_HEAD_CHARS + DEFAULT_TOOL_RESULT_TAIL_CHARS;
-  if (codePoints.length <= excerptLength) {
+  // Head, key lines from the middle, and tail, with the omitted size
+  // stated. The excerpt is deterministic and idempotent, so re-running
+  // compaction over the same history never rewrites an already-trimmed
+  // result - that rewrite would invalidate the cached request prefix.
+  const excerpt = excerptToolOutput(
+    content,
+    DEFAULT_TOOL_RESULT_EXCERPT_CHARS,
+  );
+  if (!excerpt.excerpted) {
+    // A legacy head/tail excerpt is already within budget; leave it as is
+    // rather than reshaping history that earlier requests already sent.
     return undefined;
   }
-
-  const candidate =
-    codePoints.slice(0, DEFAULT_TOOL_RESULT_HEAD_CHARS).join("") +
-    TOOL_RESULT_TRUNCATION_MARKER +
-    codePoints.slice(-DEFAULT_TOOL_RESULT_TAIL_CHARS).join("");
-  // Re-excerpting an already truncated result reproduces it exactly, while a
-  // substring check would treat tool output that merely contains the marker
-  // as already truncated and silently bypass compaction.
-  if (candidate === content) {
-    return undefined;
-  }
-  return Array.from(candidate).length < codePoints.length
-    ? candidate
+  return Array.from(excerpt.text).length < Array.from(content).length
+    ? excerpt.text
     : undefined;
 }
 
