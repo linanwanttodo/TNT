@@ -62,6 +62,7 @@ describe("sessionSlice streamUpdate", () => {
         contextItems: [],
       },
     ] as ChatHistoryItemWithMessageId[],
+    localCommandMessages: [],
     isStreaming: false,
     title: "Test Session",
     id: "test-session-id",
@@ -478,5 +479,46 @@ describe("context token breakdown", () => {
       sessionSlice.actions.newSession(undefined),
     );
     expect(cleared.tokenBreakdown).toBeUndefined();
+  });
+});
+
+describe("local command messages", () => {
+  it("anchors at the visible history length and stays out of history", () => {
+    const state = sessionSlice.reducer(
+      undefined,
+      sessionSlice.actions.addLocalCommandMessage({ text: "help output" }),
+    );
+    expect(state.history).toEqual([]);
+    expect(state.localCommandMessages).toHaveLength(1);
+    expect(state.localCommandMessages[0]).toMatchObject({
+      text: "help output",
+      anchor: 0,
+    });
+  });
+
+  it("survives reloading the same session but not switching sessions", () => {
+    const withMessage = sessionSlice.reducer(
+      undefined,
+      sessionSlice.actions.addLocalCommandMessage({ text: "hi" }),
+    );
+    const reloaded = sessionSlice.reducer(
+      withMessage,
+      sessionSlice.actions.newSession({
+        sessionId: withMessage.id,
+        title: "T",
+        workspaceDirectory: "",
+        history: [],
+        goal: "Ship it",
+      } as any),
+    );
+    expect(reloaded.localCommandMessages).toHaveLength(1);
+    expect(reloaded.goal).toBe("Ship it");
+
+    const switched = sessionSlice.reducer(
+      reloaded,
+      sessionSlice.actions.newSession(undefined),
+    );
+    expect(switched.localCommandMessages).toEqual([]);
+    expect(switched.goal).toBeUndefined();
   });
 });

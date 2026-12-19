@@ -1253,6 +1253,21 @@ export interface SlashCommandDescWithSource extends SlashCommandDescription {
   mcpArgs?: MCPPromptArgs;
 }
 
+/*
+ * The shared slash-command registry vocabulary (core/commands/registry).
+ * Type-only re-export: this file carries no runtime, so hosts import the
+ * descriptors and registry functions from the leaf module
+ * `core/commands/registry` instead of through here.
+ */
+export type {
+  CommandDescriptor,
+  CommandKind,
+  CommandResult,
+  CommandSource,
+  CommandSubcommand,
+  CommandSurface,
+} from "./commands/registry/types";
+
 // Config
 
 export type StepName =

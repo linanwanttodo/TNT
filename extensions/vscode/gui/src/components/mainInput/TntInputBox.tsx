@@ -5,10 +5,11 @@ import {
   RuleMetadata,
   SlashCommandSource,
 } from "core";
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { translate } from "../../i18n";
-import { useAppSelector } from "../../redux/hooks";
+import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectSlashCommandComboBoxInputs } from "../../redux/selectors";
+import { fetchSystemCommands } from "../../redux/thunks/systemCommands";
 import { ContextItemsPeek } from "./belowMainInput/ContextItemsPeek";
 import { RulesPeek } from "./belowMainInput/RulesPeek";
 import { ToolbarOptions } from "./InputToolbar";
@@ -54,6 +55,13 @@ const EDIT_ALLOWED_SLASH_COMMAND_SOURCES: SlashCommandSource[] = [
 ];
 
 function TntInputBox(props: TntInputBoxProps) {
+  const dispatch = useAppDispatch();
+  // System commands come from the host registry; fetch once, cached in
+  // redux, and merged into the dropdown by the selector.
+  useEffect(() => {
+    void dispatch(fetchSystemCommands());
+  }, [dispatch]);
+
   const availableSlashCommands = useAppSelector(
     selectSlashCommandComboBoxInputs,
   );

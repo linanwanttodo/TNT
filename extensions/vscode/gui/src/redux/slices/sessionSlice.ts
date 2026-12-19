@@ -209,13 +209,29 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
 export type AgentPermissionMode =
   "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
 
+/**
+ * Output of a system slash command, shown in the transcript but kept out
+ * of `history` so it never reaches the model or the persisted session.
+ * `anchor` is the history length when the command ran; the transcript
+ * renders the message at that position as later turns append.
+ */
+export type LocalCommandMessage = {
+  id: string;
+  text: string;
+  error?: boolean;
+  anchor: number;
+};
+
 type SessionState = {
   lastSessionId?: string;
   isSessionMetadataLoading: boolean;
   allSessionMetadata: BaseSessionMetadata[];
   history: ChatHistoryItemWithMessageId[];
+  localCommandMessages: LocalCommandMessage[];
   isStreaming: boolean;
   title: string;
+  /** Session goal set via /goal; mirrored here so session saves keep it. */
+  goal?: string;
   id: string;
   streamAborter: AbortController;
   mainEditorContentTrigger?: JSONContent | undefined;
@@ -244,6 +260,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   isSessionMetadataLoading: false,
   allSessionMetadata: [],
   history: [],
+  localCommandMessages: [],
   isStreaming: false,
   title: NEW_SESSION_TITLE,
   id: uuidv4(),
@@ -464,11 +481,17 @@ export const sessionSlice = createSlice({
         state.isPruned = false;
         state.contextPercentage = undefined;
         state.tokenBreakdown = undefined;
+        state.localCommandMessages = state.localCommandMessages.filter(
+          (msg) => msg.anchor <= index + 1,
+        );
       }
     },
     deleteMessage: (state, action: PayloadAction<number>) => {
       // Deletes the current assistant message and the previous user message
       state.history.splice(action.payload - 1, 2);
+      state.localCommandMessages = state.localCommandMessages.filter(
+        (msg) => msg.anchor <= state.history.length,
+      );
       state.inlineErrorMessage = undefined;
       state.isPruned = false;
       state.contextPercentage = undefined;
@@ -745,9 +768,17 @@ export const sessionSlice = createSlice({
       state.engineTurnActive = false;
       state.messageTimestamps = {};
 
+      // Local command output belongs to the session it ran in and is
+      // never persisted, so switching sessions drops it. Reloading the
+      // same session (which happens after every engine turn) keeps it.
+      if (!payload || payload.sessionId !== state.id) {
+        state.localCommandMessages = [];
+      }
+
       if (payload) {
         state.history = payload.history as any;
         state.title = payload.title;
+        state.goal = payload.goal;
         state.id = payload.sessionId;
         if (payload.mode) {
           state.mode = payload.mode;
@@ -755,11 +786,31 @@ export const sessionSlice = createSlice({
       } else {
         state.history = [];
         state.title = NEW_SESSION_TITLE;
+        state.goal = undefined;
         state.id = uuidv4();
       }
     },
     updateSessionTitle: (state, { payload }: PayloadAction<string>) => {
       state.title = payload;
+    },
+    setSessionGoal: (state, { payload }: PayloadAction<string | undefined>) => {
+      state.goal = payload;
+    },
+    addLocalCommandMessage: (
+      state,
+      { payload }: PayloadAction<{ text: string; error?: boolean }>,
+    ) => {
+      state.localCommandMessages = [
+        ...state.localCommandMessages,
+        {
+          id: uuidv4(),
+          text: payload.text,
+          error: payload.error,
+          // Anchor in visible-history terms (system rows are not rendered).
+          anchor: state.history.filter((item) => item.message.role !== "system")
+            .length,
+        },
+      ];
     },
     setIsSessionMetadataLoading: (
       state,
@@ -1182,6 +1233,8 @@ export const {
   streamUpdate,
   newSession,
   updateSessionTitle,
+  setSessionGoal,
+  addLocalCommandMessage,
   addHighlightedCode,
   addPromptCompletionPair,
   setActive,

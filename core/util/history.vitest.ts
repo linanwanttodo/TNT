@@ -177,4 +177,68 @@ describe("the session writer", () => {
       "history",
     ]);
   });
+
+  it("keeps persisted fields a partial save does not carry", () => {
+    // The GUI save (e.g. on /clear) only carries the fields its state
+    // holds. It used to erase everything the engine/host had persisted
+    // alongside them.
+    const full = {
+      ...sessionWith(4),
+      goal: "Ship the release",
+      outputStyle: "plugin:terse",
+      promptProfile: "debug",
+      parentSessionId: "parent-1",
+      subagentType: "Explore",
+      delegationDepth: 2,
+      pendingSubagentMessages: ["queued"],
+      activeTeam: "roster-a",
+      usage: { totalCost: 1.25, inputTokens: 10, outputTokens: 5 },
+      goalState: { objective: "Ship the release", status: "active" },
+    };
+    historyManager.save(full as never);
+
+    historyManager.save({
+      sessionId: full.sessionId,
+      title: "Renamed by the GUI",
+      workspaceDirectory: full.workspaceDirectory,
+      history: full.history,
+      mode: "agent",
+      chatModelTitle: "Some Model",
+      // goal is present here because the GUI mirrors it; the fields
+      // above that only the host/engine know are simply absent.
+      goal: "Ship the release",
+    } as never);
+
+    const written = JSON.parse(fs.readFileSync(writePathFor(full), "utf-8"));
+    expect(written.title).toBe("Renamed by the GUI");
+    expect(written.parentSessionId).toBe("parent-1");
+    expect(written.usage).toEqual(full.usage);
+    expect(written.outputStyle).toBe("plugin:terse");
+    expect(written.promptProfile).toBe("debug");
+    expect(written.subagentType).toBe("Explore");
+    expect(written.delegationDepth).toBe(2);
+    expect(written.pendingSubagentMessages).toEqual(["queued"]);
+    expect(written.activeTeam).toBe("roster-a");
+    expect(written.goalState).toEqual(full.goalState);
+    expect(written.goal).toBe("Ship the release");
+  });
+
+  it("clears a field only when the caller sets it to undefined explicitly", () => {
+    const session = { ...sessionWith(5), goal: "Ship the release" };
+    historyManager.save(session as never);
+
+    // Omitting goal (a caller that does not track it) keeps it...
+    const { goal: _omitted, ...withoutGoal } = session;
+    historyManager.save(withoutGoal as never);
+    expect(
+      JSON.parse(fs.readFileSync(writePathFor(session), "utf-8")).goal,
+    ).toBe("Ship the release");
+
+    // ...while /goal clear loads the session, sets goal to undefined
+    // and saves, which must actually remove it.
+    historyManager.save({ ...session, goal: undefined } as never);
+    expect(
+      JSON.parse(fs.readFileSync(writePathFor(session), "utf-8")).goal,
+    ).toBeUndefined();
+  });
 });

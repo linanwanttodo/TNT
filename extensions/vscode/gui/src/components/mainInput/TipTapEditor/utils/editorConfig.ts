@@ -21,6 +21,7 @@ import { selectUseActiveFile } from "../../../../redux/selectors";
 import { selectSelectedChatModel } from "../../../../redux/slices/configSlice";
 import { AppDispatch } from "../../../../redux/store";
 import { exitEdit } from "../../../../redux/thunks/edit";
+import { streamResponseThunk } from "../../../../redux/thunks/streamResponse";
 import { getFontSize, isJetBrains } from "../../../../util";
 import { getLocalStorage } from "../../../../util/localStorage";
 import { CodeBlock, Mention, PromptBlock, SlashCommand } from "../extensions";
@@ -385,6 +386,29 @@ export function createEditorConfig(options: {
           ideMessenger,
           dispatch,
           props.inputId,
+          (name) => {
+            // Immediate system commands go through the normal send path
+            // as synthetic input, so message/sessionOp/prompt results
+            // are handled in exactly one place. While a turn streams,
+            // only /clear (new session) is allowed through.
+            if (isStreamingRef.current && name !== "clear") {
+              return;
+            }
+            void dispatch(
+              streamResponseThunk({
+                editorState: {
+                  type: "doc",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "text", text: `/${name}` }],
+                    },
+                  ],
+                },
+                modifiers: { useCodebase: false, noContext: true },
+              }),
+            );
+          },
         ),
       }),
       PromptBlock,

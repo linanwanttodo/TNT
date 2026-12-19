@@ -4,8 +4,13 @@ import { InputModifiers } from "core";
 
 import { v4 as uuidv4 } from "uuid";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
+import {
+  editorPlainText,
+  parseSystemCommandInput,
+} from "../../util/systemCommands";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
+  addLocalCommandMessage,
   resetNextCodeBlockToApplyIndex,
   submitEditorAndInitAtIndex,
   updateHistoryItemAtIndex,
@@ -13,6 +18,7 @@ import {
 import { ThunkApiType } from "../store";
 import { streamNormalInput } from "./streamNormalInput";
 import { streamThunkWrapper } from "./streamThunkWrapper";
+import { executeSystemCommand, fetchSystemCommands } from "./systemCommands";
 import { updateFileSymbolsFromFiles } from "./updateFileSymbols";
 
 export const streamResponseThunk = createAsyncThunk<
@@ -28,6 +34,70 @@ export const streamResponseThunk = createAsyncThunk<
   async ({ editorState, modifiers, index }, { dispatch, extra, getState }) => {
     await dispatch(
       streamThunkWrapper(async () => {
+        // System slash commands are intercepted before any turn starts:
+        // hand-typed `/name args` and dropdown selections alike execute
+        // in the host, and only a `prompt` result (e.g. /init) continues
+        // into a normal turn with the expanded text. Known builtins the
+        // host does not offer here also go to the host, which answers
+        // with a local error; only truly unknown slash names fall
+        // through as ordinary text.
+        // This runs before the model check so /help, /clear and friends
+        // work with no model selected.
+        let effectiveEditorState = editorState;
+        const plainText = editorPlainText(editorState);
+        if (plainText !== undefined && plainText.trimStart().startsWith("/")) {
+          if (!getState().commands.loaded) {
+            await dispatch(fetchSystemCommands());
+          }
+          const parsed = parseSystemCommandInput(
+            plainText.trim(),
+            getState().commands.descriptors,
+          );
+          // A known-but-unavailable builtin is intercepted so the host
+          // can error locally instead of the text reaching the model —
+          // unless the user defined a config prompt command with that
+          // name, which is theirs to run.
+          const shadowedByConfigPrompt =
+            parsed?.unavailable &&
+            (getState().config.config.slashCommands ?? []).some(
+              (cmd) => cmd.name.toLowerCase() === parsed.name.toLowerCase(),
+            );
+          if (parsed && !shadowedByConfigPrompt) {
+            const result = unwrapResult(
+              await dispatch(
+                executeSystemCommand({
+                  name: parsed.name,
+                  args: parsed.args,
+                }),
+              ),
+            );
+            if (result.type === "prompt") {
+              if (!selectSelectedChatModel(getState())) {
+                dispatch(
+                  addLocalCommandMessage({
+                    text: `/${parsed.name} needs a chat model selected before it can run.`,
+                    error: true,
+                  }),
+                );
+                return;
+              }
+              effectiveEditorState = {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [{ type: "text", text: result.text }],
+                  },
+                ],
+              };
+            } else if (result.type !== "none") {
+              // message / error / sessionOp / hostAction / stateChange
+              // were already applied locally by executeSystemCommand.
+              return;
+            }
+          }
+        }
+
         const state = getState();
         const selectedChatModel = selectSelectedChatModel(state);
         const inputIndex = index ?? state.session.history.length; // Either given index or concat to end
@@ -36,7 +106,10 @@ export const streamResponseThunk = createAsyncThunk<
           throw new Error("No chat model selected");
         }
         dispatch(
-          submitEditorAndInitAtIndex({ index: inputIndex, editorState }),
+          submitEditorAndInitAtIndex({
+            index: inputIndex,
+            editorState: effectiveEditorState,
+          }),
         );
 
         dispatch(resetNextCodeBlockToApplyIndex());
@@ -47,7 +120,7 @@ export const streamResponseThunk = createAsyncThunk<
         // Resolve context providers and construct new history
         const { selectedContextItems, selectedCode, content } =
           await resolveEditorContent({
-            editorState,
+            editorState: effectiveEditorState,
             modifiers,
             ideMessenger: extra.ideMessenger,
             defaultContextProviders,

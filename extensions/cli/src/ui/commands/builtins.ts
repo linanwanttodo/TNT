@@ -1,7 +1,15 @@
 import {
+  BUILTIN_COMMAND_DESCRIPTORS,
+  REMOTE_COMMAND_DESCRIPTORS,
+  type CommandDescriptor,
+  type CommandSubcommand,
+} from "core/commands/registry/index.js";
+
+import {
   LOCALES,
   LOCALE_LABELS,
   t,
+  type Locale,
   type TranslationKey,
 } from "../../i18n/index.js";
 
@@ -17,89 +25,59 @@ export interface BuiltinCommandSpec {
   subcommands?: Array<{ name: string; description: string }>;
 }
 
-export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] = [
-  { name: "help", descriptionKey: "cmd.help" },
-  { name: "clear", descriptionKey: "cmd.clear" },
-  { name: "update", descriptionKey: "cmd.update" },
-  { name: "theme", descriptionKey: "cmd.theme" },
-  { name: "info", descriptionKey: "cmd.info" },
-  { name: "model", descriptionKey: "cmd.model" },
-  { name: "brief", descriptionKey: "cmd.brief" },
-  {
-    name: "think",
-    descriptionKey: "cmd.think",
-    // The depth is a fixed vocabulary, so the palette completes it: typing
-    // `/think ` and Tab is how a reader switches without guessing the words.
-    subcommands: [
-      { name: "off", description: t("thought.level.off") },
-      { name: "low", description: t("thought.level.low") },
-      { name: "medium", description: t("thought.level.medium") },
-      { name: "high", description: t("thought.level.high") },
-      { name: "xhigh", description: t("thought.level.xhigh") },
-      { name: "max", description: t("thought.level.max") },
-      { name: "default", description: t("think.default") },
-    ],
-  },
-  {
-    name: "mcp",
-    descriptionKey: "cmd.mcp",
-    subcommands: [
-      { name: "list", description: t("mcp.sub.list") },
-      { name: "market", description: t("mcp.sub.market") },
-      { name: "search", description: t("mcp.sub.search") },
-      { name: "install", description: t("mcp.sub.install") },
-    ],
-  },
-  { name: "init", descriptionKey: "cmd.init" },
-  { name: "compact", descriptionKey: "cmd.compact" },
-  { name: "resume", descriptionKey: "cmd.resume" },
-  { name: "fork", descriptionKey: "cmd.fork" },
-  { name: "title", descriptionKey: "cmd.title" },
-  { name: "goal", descriptionKey: "cmd.goal" },
-  { name: "plugins", descriptionKey: "cmd.plugins" },
-  { name: "worktree", descriptionKey: "cmd.worktree" },
-  { name: "output-style", descriptionKey: "cmd.outputStyle" },
-  {
-    name: "team",
-    descriptionKey: "cmd.team",
-    subcommands: [
-      { name: "tasks", description: "Open the active team's task list" },
-      { name: "off", description: "Deactivate the current team" },
-      { name: "create", description: "Create a team roster" },
-    ],
-  },
-  { name: "loop", descriptionKey: "cmd.loop" },
-  { name: "ide", descriptionKey: "cmd.ide" },
-  { name: "diagnostics", descriptionKey: "cmd.diagnostics" },
-  { name: "index", descriptionKey: "cmd.index" },
-  { name: "rename", descriptionKey: "cmd.rename" },
-  { name: "exit", descriptionKey: "cmd.exit" },
-  { name: "jobs", descriptionKey: "cmd.jobs" },
-  { name: "cost", descriptionKey: "cmd.cost" },
-  { name: "sessions", descriptionKey: "cmd.sessions" },
-  { name: "subagents", descriptionKey: "cmd.subagents" },
-  { name: "back", descriptionKey: "cmd.back" },
-  { name: "parent", descriptionKey: "cmd.parent" },
-  { name: "todos", descriptionKey: "cmd.todos" },
-  { name: "profile", descriptionKey: "cmd.profile" },
-  { name: "import-skill", descriptionKey: "cmd.importSkill" },
-  { name: "export", descriptionKey: "cmd.export" },
-  { name: "import", descriptionKey: "cmd.import" },
-  {
-    name: "language",
-    descriptionKey: "language.title",
-    subcommands: LOCALES.map((locale) => ({
-      name: locale,
-      description: LOCALE_LABELS[locale],
-    })),
-  },
-];
+/**
+ * The declarations themselves live in core (`core/commands/registry`), shared
+ * with every other surface; the CLI only fills in what core cannot know: the
+ * translated subcommand text. A descriptor's `descriptionKey` is a CLI i18n
+ * key verbatim (`cmd.help`, `language.title`, ...), so it is cast rather than
+ * re-declared here - a second table of keys is exactly the drift the registry
+ * exists to remove.
+ */
+function subcommandDescription(
+  parent: CommandDescriptor,
+  subcommand: CommandSubcommand,
+): string {
+  if (subcommand.descriptionKey) {
+    return t(subcommand.descriptionKey as TranslationKey);
+  }
+  if (subcommand.description) {
+    return subcommand.description;
+  }
+  // `/language` subcommands are locale names; core lists the names and the
+  // CLI owns their labels.
+  if (
+    parent.name === "language" &&
+    (LOCALES as string[]).includes(subcommand.name)
+  ) {
+    return LOCALE_LABELS[subcommand.name as Locale];
+  }
+  return "";
+}
 
-export const REMOTE_MODE_SLASH_COMMANDS: BuiltinCommandSpec[] = [
-  { name: "exit", descriptionKey: "cmd.exit" },
-  { name: "diff", descriptionKey: "cmd.diff" },
-  { name: "apply", descriptionKey: "cmd.apply" },
-];
+function toBuiltinCommandSpec(
+  descriptor: CommandDescriptor,
+): BuiltinCommandSpec {
+  return {
+    name: descriptor.name,
+    descriptionKey: descriptor.descriptionKey as TranslationKey,
+    ...(descriptor.subcommands
+      ? {
+          subcommands: descriptor.subcommands.map(
+            (subcommand: CommandSubcommand) => ({
+              name: subcommand.name,
+              description: subcommandDescription(descriptor, subcommand),
+            }),
+          ),
+        }
+      : {}),
+  };
+}
+
+export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] =
+  BUILTIN_COMMAND_DESCRIPTORS.map(toBuiltinCommandSpec);
+
+export const REMOTE_MODE_SLASH_COMMANDS: BuiltinCommandSpec[] =
+  REMOTE_COMMAND_DESCRIPTORS.map(toBuiltinCommandSpec);
 
 export function toSystemCommand(spec: BuiltinCommandSpec): SystemCommand {
   return {

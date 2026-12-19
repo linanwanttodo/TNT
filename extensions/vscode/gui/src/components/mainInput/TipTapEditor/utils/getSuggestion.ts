@@ -8,6 +8,10 @@ import { MutableRefObject } from "react";
 import tippy from "tippy.js";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
 import { AppDispatch } from "../../../../redux/store";
+import {
+  filterSlashCommandItems,
+  isImmediateSystemCommand,
+} from "../../../../util/systemCommands";
 import AtMentionDropdown from "../../AtMentionDropdown";
 import { ComboBoxItem, ComboBoxItemType, ComboBoxSubAction } from "../../types";
 import { TIPPY_DIV_ID } from "../TipTapEditor";
@@ -197,18 +201,12 @@ export function getSlashCommandDropdownOptions(
   ideMessenger: IIdeMessenger,
   dispatch: AppDispatch,
   inputId: string,
+  onExecuteSystemCommand?: (name: string) => void,
 ) {
   const items = async ({ query }: { query: string }) => {
     const options = [...availableSlashCommandsRef.current];
 
-    const filteredCommands =
-      query.length > 0
-        ? options.filter((slashCommand) => {
-            const sc = slashCommand.title.toLowerCase();
-            const iv = query.toLowerCase();
-            return sc.startsWith(iv);
-          })
-        : options;
+    const filteredCommands = filterSlashCommandItems(options, query);
 
     const commandItems = (filteredCommands || []).map((provider) => ({
       name: provider.title,
@@ -219,12 +217,15 @@ export function getSlashCommandDropdownOptions(
       type: (provider.type ?? SlashCommand.name) as ComboBoxItemType,
       content: provider.content,
       action: provider.action,
+      slashCommandSource: provider.slashCommandSource,
+      aliases: provider.aliases,
+      systemCommand: provider.systemCommand,
     }));
 
     if (query.length === 0 && commandItems.length === 0) {
       commandItems.push({
         title: "Create a prompt",
-        type: "action",
+        type: "action" as ComboBoxItemType,
         action: () =>
           ideMessenger.request("config/addLocalWorkspaceBlock", {
             blockType: "prompts",
@@ -234,10 +235,38 @@ export function getSlashCommandDropdownOptions(
         id: "",
         label: "",
         content: "",
+        slashCommandSource: undefined,
+        aliases: undefined,
+        systemCommand: undefined,
       });
     }
 
     return commandItems;
   };
-  return getSuggestion(items, undefined, onClose, onOpen);
+
+  const suggestion = getSuggestion(items, undefined, onClose, onOpen);
+  return {
+    ...suggestion,
+    // A space ends the command name: once the user starts typing
+    // arguments (`/title My Session`) the dropdown must close instead of
+    // filtering on the whole line and swallowing Enter.
+    allowSpaces: false,
+    command: ({ editor, range, props }: any) => {
+      const descriptor = props?.systemCommand;
+      if (descriptor) {
+        // System commands never become prompt blocks. Immediate ones run
+        // now; ones that take an argument are left as `/name ` text for
+        // the user to finish, and the send path executes them.
+        editor.chain().focus().deleteRange(range).run();
+        if (isImmediateSystemCommand(descriptor)) {
+          onExecuteSystemCommand?.(descriptor.name);
+        } else {
+          editor.chain().focus().insertContent(`/${descriptor.name} `).run();
+        }
+        return;
+      }
+      editor.chain().focus().deleteRange(range).run();
+      editor.commands.insertPrompt(props);
+    },
+  };
 }

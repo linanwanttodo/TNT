@@ -1,4 +1,9 @@
 import { ChatHistoryItem, ChatMessage, IDE, PromptLog, Session } from "core";
+import { BUILTIN_COMMAND_DESCRIPTORS } from "core/commands/registry/builtins";
+import type {
+  CommandDescriptor,
+  CommandResult,
+} from "core/commands/registry/types";
 import {
   FromWebviewProtocol,
   ToCoreProtocol,
@@ -131,6 +136,201 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   },
 };
 
+/**
+ * The Phase 1 system commands, mirroring what the VS Code host returns
+ * from `commands/list`, so tests and the preview exercise the same
+ * dropdown and send-path behaviour as the real pane.
+ */
+export const MOCK_SYSTEM_COMMANDS: CommandDescriptor[] = [
+  {
+    name: "help",
+    descriptionKey: "cmd.help",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[command]",
+  },
+  {
+    name: "clear",
+    descriptionKey: "cmd.clear",
+    kind: "system",
+    source: "builtin",
+    immediate: true,
+  },
+  {
+    name: "info",
+    descriptionKey: "cmd.info",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "init",
+    descriptionKey: "cmd.init",
+    kind: "prompt",
+    source: "builtin",
+  },
+  {
+    name: "title",
+    descriptionKey: "cmd.title",
+    kind: "system",
+    source: "builtin",
+    aliases: ["rename"],
+    argsHint: "[new title]",
+  },
+  {
+    name: "goal",
+    descriptionKey: "cmd.goal",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[new goal | clear]",
+  },
+  {
+    name: "cost",
+    descriptionKey: "cmd.cost",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "todos",
+    descriptionKey: "cmd.todos",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "language",
+    descriptionKey: "language.title",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[en | zh-CN]",
+    subcommands: [{ name: "en" }, { name: "zh-CN" }],
+  },
+];
+
+export interface MockCommandState {
+  title: string;
+  goal?: string;
+}
+
+export function executeMockSystemCommand(
+  input: { name: string; args: string[]; sessionId?: string },
+  state: MockCommandState,
+  options: { sessionSaved?: boolean } = {},
+): CommandResult {
+  const name = input.name.replace(/^\//, "").toLowerCase();
+  const args = input.args ?? [];
+  const joined = args.join(" ").trim();
+  const message = (text: string): CommandResult => ({
+    type: "message",
+    text,
+    localOnly: true,
+  });
+
+  // Mirror the host: a title/goal mutation on a never-saved session is
+  // a local error, not a reason to materialise an empty session.
+  if (
+    options.sessionSaved === false &&
+    (name === "title" || name === "rename" || name === "goal") &&
+    joined !== ""
+  ) {
+    return {
+      type: "error",
+      message: `This session has not been saved yet, so /${name} has nothing to change. Send a message first, then run /${name} again.`,
+    };
+  }
+
+  switch (name) {
+    case "help":
+      return message(
+        [
+          "**System commands**",
+          "",
+          ...MOCK_SYSTEM_COMMANDS.map(
+            (cmd) =>
+              `- \`/${cmd.name}${cmd.argsHint ? ` ${cmd.argsHint}` : ""}\``,
+          ),
+        ].join("\n"),
+      );
+    case "clear":
+      return { type: "sessionOp", op: "clear" };
+    case "init":
+      return {
+        type: "prompt",
+        text: "Please analyze this repository and create a comprehensive AGENTS.md file.",
+      };
+    case "title":
+    case "rename":
+      if (!joined) {
+        return message(`Session title: **${state.title}**`);
+      }
+      state.title = joined;
+      return message(`Session title set to **${joined}**.`);
+    case "goal":
+      if (!joined) {
+        return message(
+          state.goal
+            ? `Session goal: **${state.goal}**`
+            : "No goal set for this session. Set one with `/goal <goal>`.",
+        );
+      }
+      if (joined.toLowerCase() === "clear" || joined.toLowerCase() === "none") {
+        state.goal = undefined;
+        return message("Session goal cleared.");
+      }
+      state.goal = joined;
+      return message(`Session goal set to **${joined}**.`);
+    case "language": {
+      const requested = args[0]?.trim().toLowerCase();
+      if (!requested) {
+        return message(
+          "The agent pane display language can be switched with `/language en` or `/language zh-CN`, or in Settings → Agents → Language.",
+        );
+      }
+      if (requested === "en" || requested === "english") {
+        return message("Display language set to English (en).");
+      }
+      if (requested.startsWith("zh") || requested === "中文") {
+        return message("Display language set to 简体中文 (zh-CN).");
+      }
+      return {
+        type: "error",
+        message: `Unknown language "${args[0]}". Choose one of: en, zh-CN.`,
+      };
+    }
+    case "cost":
+      return message("No usage recorded for this session yet.");
+    case "info":
+      return message(
+        [
+          "**Session info**",
+          "",
+          `- Title: ${state.title}`,
+          ...(input.sessionId ? [`- Session: \`${input.sessionId}\``] : []),
+          ...(state.goal ? [`- Goal: ${state.goal}`] : []),
+        ].join("\n"),
+      );
+    case "todos":
+      return message("No todos in this session yet.");
+    default: {
+      // Known builtins the pane does not offer error locally, exactly
+      // like the real host; only unknown names are ordinary text.
+      const known = BUILTIN_COMMAND_DESCRIPTORS.find(
+        (cmd) =>
+          cmd.name === name ||
+          (cmd.aliases ?? []).some((alias) => alias.toLowerCase() === name),
+      );
+      if (known) {
+        return {
+          type: "error",
+          message:
+            known.surfaces && !known.surfaces.includes("vscode")
+              ? `/${known.name} is only available in the CLI, not in the VS Code pane. Run /help for the commands that are.`
+              : `/${known.name} is not available in the VS Code pane yet. Run /help for the commands that are.`,
+        };
+      }
+      return { type: "none" };
+    }
+  }
+}
+
 const DEFAULT_CHAT_RESPONSE: ChatMessage[] = [
   {
     role: "assistant",
@@ -142,6 +342,7 @@ export class MockIdeMessenger implements IIdeMessenger {
 
   private sessions = new Map<string, Session>();
   private messageSeq = 0;
+  mockCommandState: MockCommandState = { title: "Mock session" };
 
   constructor() {
     this.ide = new MessageIde(
@@ -235,6 +436,13 @@ export class MockIdeMessenger implements IIdeMessenger {
       "agent/runTurn": async ({ sessionId, history }) =>
         this.completeMockTurn(sessionId, history),
       "history/load": async ({ id }) => this.loadMockSession(id),
+      "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }),
+      "commands/execute": async (input) =>
+        executeMockSystemCommand(input, this.mockCommandState, {
+          sessionSaved: input.sessionId
+            ? this.sessions.has(input.sessionId)
+            : false,
+        }),
     };
   }
 
@@ -356,5 +564,6 @@ export class MockIdeMessenger implements IIdeMessenger {
     this.chatResponse = DEFAULT_CHAT_RESPONSE;
     this.chatStreamDelay = 0;
     this.sessions.clear();
+    this.mockCommandState = { title: "Mock session" };
   }
 }
