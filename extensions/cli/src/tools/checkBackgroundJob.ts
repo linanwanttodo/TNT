@@ -1,7 +1,10 @@
 import { resolveCachePolicy } from "@tnt/openai-adapters";
 
-import type { BackgroundJob } from "../services/BackgroundJobService.js";
-import { services } from "../services/index.js";
+import { engineServices } from "../engine/context.js";
+import {
+  backgroundJobService,
+  type BackgroundJob,
+} from "../services/BackgroundJobService.js";
 
 import { truncateOutputFromStart } from "../utils/truncateOutput.js";
 
@@ -64,7 +67,7 @@ Leave job_id out to list the jobs this session started, with their status.`,
     // to guess one to find out what is running.
     if (!job_id) {
       return JSON.stringify({
-        jobs: services.backgroundJobs.getAllJobs().map((j: BackgroundJob) => ({
+        jobs: backgroundJobService.getAllJobs().map((j: BackgroundJob) => ({
           id: j.id,
           status: j.status,
           command:
@@ -77,7 +80,7 @@ Leave job_id out to list the jobs this session started, with their status.`,
 
     // A job owned by the editor's terminal has no local process, so its output
     // and status only change when this check asks the client.
-    let job = await services.backgroundJobs.refreshJob(job_id);
+    let job = await backgroundJobService.refreshJob(job_id);
 
     if (!job) {
       return JSON.stringify({
@@ -85,7 +88,7 @@ Leave job_id out to list the jobs this session started, with their status.`,
         why: "no background job with that ID exists in this session; it may belong to an earlier session or have been mistyped",
         next_step:
           "use one of the available_jobs IDs below, or omit job_id to list this session's jobs",
-        available_jobs: services.backgroundJobs
+        available_jobs: backgroundJobService
           .getAllJobs()
           .map((j: BackgroundJob) => ({
             id: j.id,
@@ -108,7 +111,7 @@ Leave job_id out to list the jobs this session started, with their status.`,
         break;
       }
       await delay(Math.min(POLL_INTERVAL_MS, remaining));
-      const refreshed = await services.backgroundJobs.refreshJob(job_id);
+      const refreshed = await backgroundJobService.refreshJob(job_id);
       if (!refreshed) {
         break;
       }
@@ -165,7 +168,7 @@ Leave job_id out to list the jobs this session started, with their status.`,
     // decision the provider's cache lifetime should inform: past it, the next
     // request re-writes the whole prefix instead of reading it.
     if (waited > 0 && (job.status === "running" || job.status === "pending")) {
-      const modelState = services.model.getState();
+      const modelState = engineServices().model.getState();
       const current = modelState.model as {
         provider?: string;
         model?: string;

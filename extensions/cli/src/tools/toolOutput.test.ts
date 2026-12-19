@@ -55,12 +55,35 @@ describe("spillToolOutput", () => {
     expect(fs.readFileSync(spillPath!, "utf-8")).toBe("full output here");
   });
 
-  it("prunes to the newest spills so the folder cannot grow without bound", () => {
+  it("prunes old spills past the cap but never a just-referenced one", () => {
+    const spillDir = path.join(dir, "tool-output");
+    const paths: string[] = [];
     for (let i = 0; i < 55; i++) {
-      spillToolOutput("Bash", `output ${i}`);
+      paths.push(spillToolOutput("Bash", `output ${i}`)!);
     }
-    const files = fs.readdirSync(path.join(dir, "tool-output"));
-    expect(files.length).toBeLessThanOrEqual(50);
+    // All 55 are younger than the prune protection window: a burst must
+    // not delete files the model was just told to read.
+    expect(fs.readdirSync(spillDir)).toHaveLength(55);
+    for (const file of paths) {
+      expect(fs.existsSync(file)).toBe(true);
+    }
+
+    // Age them past the window; the next spill prunes back to the cap
+    // and the file it just wrote is untouchable.
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    for (const file of fs.readdirSync(spillDir)) {
+      fs.utimesSync(path.join(spillDir, file), old, old);
+    }
+    const fresh = spillToolOutput("Bash", "fresh output")!;
+    expect(fs.existsSync(fresh)).toBe(true);
+    expect(fs.readdirSync(spillDir).length).toBeLessThanOrEqual(50);
+  });
+
+  it("writes spills owner-only", () => {
+    if (process.platform === "win32") return;
+    const spillPath = spillToolOutput("Bash", "secret-ish output")!;
+    expect(fs.statSync(spillPath).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(path.dirname(spillPath)).mode & 0o777).toBe(0o700);
   });
 
   it("spillNote names the omission and the file holding the rest", () => {

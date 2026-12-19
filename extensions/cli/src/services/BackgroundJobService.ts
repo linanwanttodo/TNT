@@ -158,7 +158,12 @@ export class BackgroundJobService {
     return job;
   }
 
-  startJob(jobId: string, shell: string, args: string[]): ChildProcess | null {
+  startJob(
+    jobId: string,
+    shell: string,
+    args: string[],
+    cwd?: string,
+  ): ChildProcess | null {
     const job = this.jobs.get(jobId);
     if (!job) {
       logger.error(`Cannot start job ${jobId}: job not found`);
@@ -172,6 +177,11 @@ export class BackgroundJobService {
     const child = spawn(shell, args, {
       stdio: "pipe",
       detached: process.platform !== "win32",
+      // Explicit cwd: the foreground path runs in the workspace, and a
+      // background job inheriting the host process's cwd (the extension
+      // host's directory in the IDE) made relative paths resolve
+      // somewhere the user never pointed at.
+      cwd,
     });
     this.processes.set(jobId, child);
     this.notify();
