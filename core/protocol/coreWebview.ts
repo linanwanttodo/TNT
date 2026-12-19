@@ -11,8 +11,11 @@ import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
 export interface InstalledPluginView {
   id: string;
   name: string;
+  /** Marketplace part of the id, when the id carries one. */
+  marketplace?: string;
   version?: string;
   description?: string;
+  author?: string;
   enabled: boolean;
   /** Contribution counts from the shared plugin loader, when known. */
   contributions?: {
@@ -20,7 +23,25 @@ export interface InstalledPluginView {
     commands: number;
     agents: number;
     mcpServers: number;
+    hooks: number;
   };
+  /**
+   * Contribution names read from the plugin's own tree (also for a
+   * disabled plugin: what it would contribute when re-enabled).
+   */
+  componentNames?: {
+    skills: string[];
+    commands: string[];
+    agents: string[];
+    mcpServers: string[];
+    hooks: string[];
+  };
+  /**
+   * Context-cost estimate computed from the real contribution files
+   * (characters / 4). Absent when nothing measurable is on disk; never
+   * fabricated for a catalogue entry that has not been downloaded.
+   */
+  tokenEstimate?: { tokens: number; chars: number };
 }
 
 /** One marketplace catalogue entry, as the management UI renders it. */
@@ -41,6 +62,66 @@ export interface PluginCatalogEntryView {
   dependencies?: string[];
   installed: boolean;
   enabled?: boolean;
+  /**
+   * Install count from the official marketplace statistics, only when
+   * that published data names this plugin. Absent otherwise.
+   */
+  installs?: number;
+}
+
+/** One registered marketplace source, as the management UI renders it. */
+export interface MarketplaceView {
+  name: string;
+  /** Human-readable provenance, e.g. "owner/marketplace-name". */
+  source: string;
+  /**
+   * Plugins the catalogue currently lists. Absent when the cached
+   * manifest could not be read (see `error`), never a fabricated zero.
+   */
+  available?: number;
+  /** Installed plugins whose id belongs to this marketplace. */
+  installed: number;
+  /** Recorded last refresh/add time (ISO), when the registry has one. */
+  lastUpdated?: string;
+  /** Why the catalogue could not be read, when it could not. */
+  error?: string;
+  /**
+   * Read-only external cache (another tool's marketplace directory):
+   * browsable, but not removable or refreshable from here.
+   */
+  readOnly?: boolean;
+}
+
+/** One real plugin-system problem for the Errors tab. */
+export interface PluginErrorView {
+  id: string;
+  title: string;
+  detail: string;
+  marketplace?: string;
+}
+
+/** Everything the detail page shows for one plugin, installed or not. */
+export interface PluginDetailView {
+  id: string;
+  name: string;
+  marketplace?: string;
+  version?: string;
+  description?: string;
+  author?: string;
+  category?: string;
+  tags?: string[];
+  /** Catalogue provenance; absent for an installed plugin with no entry. */
+  source?: string;
+  /** Declared component kinds from the catalogue, when stated. */
+  componentTypes?: string[];
+  dependencies: string[];
+  /** Transitive dependencies with their own source, for trust disclosure. */
+  dependencySources: string[];
+  installed: boolean;
+  enabled?: boolean;
+  componentNames?: InstalledPluginView["componentNames"];
+  tokenEstimate?: { tokens: number; chars: number };
+  installs?: number;
 }
 
 /**
@@ -69,10 +150,16 @@ export interface PluginInstallPreview {
 
 export type PluginManageRequest =
   | { action: "search"; query: string }
+  | { action: "detail"; id: string }
   | { action: "previewInstall"; id: string }
   | { action: "install"; id: string; confirmed: boolean }
   | { action: "uninstall"; id: string }
-  | { action: "setEnabled"; id: string; enabled: boolean };
+  | { action: "setEnabled"; id: string; enabled: boolean }
+  /** Marketplace list + current errors, for the Marketplaces/Errors tabs. */
+  | { action: "overview" }
+  | { action: "addMarketplace"; source: string; name?: string }
+  | { action: "removeMarketplace"; name: string }
+  | { action: "refreshMarketplace"; name: string };
 
 export interface PluginManageResult {
   status: "ok" | "error";
@@ -83,6 +170,11 @@ export interface PluginManageResult {
   plugins?: InstalledPluginView[];
   results?: PluginCatalogEntryView[];
   preview?: PluginInstallPreview;
+  detail?: PluginDetailView;
+  /** Refreshed marketplace list after overview / a marketplace action. */
+  marketplaces?: MarketplaceView[];
+  /** Current real errors (unreadable catalogues, unknown enabled ids). */
+  errors?: PluginErrorView[];
   /** Non-fatal note, e.g. the default marketplace could not be seeded. */
   warning?: string;
 }

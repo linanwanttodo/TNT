@@ -2140,6 +2140,72 @@
   color: var(--tnt-status-error, #e5534b);
 }
 
+/* Plugin marketplace: tabs, category chips, capability badges, cards */
+.agent-plugin-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--tnt-stroke-tertiary);
+}
+.agent-plugin-tab {
+  padding: 5px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--tnt-text-tertiary);
+  font-size: var(--tnt-font-size-sm);
+  cursor: pointer;
+}
+.agent-plugin-tab:hover {
+  color: var(--tnt-text-primary);
+}
+.agent-plugin-tab[data-active="true"] {
+  color: var(--tnt-text-primary);
+  border-bottom-color: var(--tnt-accent);
+}
+.agent-plugin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.agent-plugin-chip {
+  padding: 2px 9px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: var(--tnt-radius-full);
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.agent-plugin-chip[data-active="true"] {
+  background: var(--tnt-bg-active);
+  color: var(--tnt-text-primary);
+  border-color: var(--tnt-stroke-primary);
+}
+.agent-plugin-card {
+  cursor: pointer;
+}
+.agent-plugin-card:hover {
+  background: var(--tnt-bg-quaternary);
+}
+.agent-plugin-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.agent-plugin-badge {
+  padding: 0 6px;
+  border: 1px solid var(--tnt-stroke-tertiary);
+  border-radius: var(--tnt-radius-full);
+  color: var(--tnt-text-tertiary);
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
 .agent-permission-bar {
   display: flex;
   align-items: center;
