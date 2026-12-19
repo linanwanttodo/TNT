@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 
 import { BaseSessionMetadata, Session } from "../index.js";
@@ -80,6 +81,63 @@ export class HistoryManager {
     );
 
     writeJsonAtomically(sessionsListFile, sessionsList);
+  }
+
+  /**
+   * Update the rail flags (pinned / archived) stored in sessions.json.
+   * The session file itself is untouched; archiving is a soft delete.
+   */
+  setFlags(
+    sessionId: string,
+    flags: { pinned?: boolean; archived?: boolean; unread?: boolean },
+  ): BaseSessionMetadata {
+    const sessionsListFile = getSessionsListPath();
+    const sessionsList =
+      safeParseArray<BaseSessionMetadata>(
+        fs.readFileSync(sessionsListFile, "utf-8"),
+        "Error parsing sessions.json",
+      ) ?? [];
+    const metadata = sessionsList.find((s) => s.sessionId === sessionId);
+    if (!metadata) {
+      throw new Error(`Session ${sessionId} not found in sessions list`);
+    }
+    if (flags.pinned !== undefined) {
+      metadata.pinned = flags.pinned;
+    }
+    if (flags.archived !== undefined) {
+      metadata.archived = flags.archived;
+    }
+    if (flags.unread !== undefined) {
+      metadata.unread = flags.unread;
+    }
+    writeJsonAtomically(sessionsListFile, sessionsList);
+    return metadata;
+  }
+
+  /**
+   * Fork a session: copy its full history into a brand-new session file
+   * with a fresh id. The original is untouched. Returns the new metadata.
+   */
+  fork(sessionId: string): BaseSessionMetadata {
+    if (!fs.existsSync(getSessionFilePath(sessionId))) {
+      throw new Error(`Session file for ${sessionId} does not exist`);
+    }
+    const original = this.load(sessionId);
+    const forked: Session = {
+      ...original,
+      sessionId: randomUUID(),
+      title: `${original.title} (fork)`,
+      history: JSON.parse(JSON.stringify(original.history)),
+    };
+    (forked as unknown as Record<string, unknown>).parentSessionId = sessionId;
+    this.save(forked);
+    const metadata = this.list({}).find(
+      (s) => s.sessionId === forked.sessionId,
+    );
+    if (!metadata) {
+      throw new Error("Forked session was not recorded in sessions list");
+    }
+    return metadata;
   }
 
   clearAll() {

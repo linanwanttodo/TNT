@@ -178,3 +178,64 @@ describe("the session writer", () => {
     ]);
   });
 });
+
+describe("rail flags and fork", () => {
+  function railSession(id: string, title: string) {
+    return {
+      sessionId: id,
+      title,
+      workspaceDirectory: process.cwd(),
+      history: [{ message: { role: "user", content: "hello" } }],
+    };
+  }
+
+  it("persists pinned/archived/unread and keeps them across saves", () => {
+    historyManager.save(railSession("flags-test", "Flags") as never);
+    const updated = historyManager.setFlags("flags-test", {
+      pinned: true,
+      archived: true,
+      unread: true,
+    });
+    expect(updated).toMatchObject({
+      pinned: true,
+      archived: true,
+      unread: true,
+    });
+
+    historyManager.save(railSession("flags-test", "Flags renamed") as never);
+    const listed = historyManager
+      .list({})
+      .find((s) => s.sessionId === "flags-test");
+    expect(listed).toMatchObject({
+      title: "Flags renamed",
+      pinned: true,
+      archived: true,
+    });
+
+    historyManager.setFlags("flags-test", { archived: false, unread: false });
+    const cleared = historyManager
+      .list({})
+      .find((s) => s.sessionId === "flags-test");
+    expect(cleared?.archived).toBe(false);
+    expect(cleared?.pinned).toBe(true);
+    historyManager.delete("flags-test");
+  });
+
+  it("throws for unknown sessions", () => {
+    expect(() => historyManager.setFlags("nope", { pinned: true })).toThrow(
+      /not found/,
+    );
+    expect(() => historyManager.fork("nope")).toThrow(/does not exist/);
+  });
+
+  it("forks into a new session, original untouched", () => {
+    historyManager.save(railSession("fork-source", "Original") as never);
+    const forked = historyManager.fork("fork-source");
+    expect(forked.sessionId).not.toBe("fork-source");
+    expect(forked.title).toBe("Original (fork)");
+    expect(historyManager.load(forked.sessionId).history).toHaveLength(1);
+    expect(historyManager.load("fork-source").title).toBe("Original");
+    historyManager.delete("fork-source");
+    historyManager.delete(forked.sessionId);
+  });
+});
