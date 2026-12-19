@@ -36,7 +36,11 @@ export interface SavedWorkflowDirs {
 }
 
 export type SavedWorkflowErrorCode =
-  "invalidName" | "metaNameMismatch" | "notFound" | "alreadyExists";
+  | "invalidName"
+  | "metaNameMismatch"
+  | "notFound"
+  | "alreadyExists"
+  | "unsafePath";
 
 export class SavedWorkflowError extends Error {
   readonly code: SavedWorkflowErrorCode;
@@ -209,15 +213,46 @@ export function readSavedWorkflowInScope(
 }
 
 /**
+ * Refuse to write through a symlinked workflows directory (or its
+ * parent, e.g. a planted `.tnt` symlink in a cloned repo pointing at
+ * `~/.tnt` or elsewhere): saving must land in the directory the scope
+ * names, not wherever a link redirects it.
+ */
+function assertNoSymlinkDir(dir: string, validName: string): void {
+  for (const candidate of [dir, path.dirname(dir)]) {
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(candidate);
+    } catch {
+      continue;
+    }
+    if (stat.isSymbolicLink()) {
+      throw new SavedWorkflowError(
+        "unsafePath",
+        `Refusing to save workflow "${validName}": ${candidate} is a symbolic link.`,
+        validName,
+      );
+    }
+  }
+}
+
+/**
  * Persist a script under `name`. Refuses when the script's `meta.name`
  * disagrees with the file name, so a saved workflow always answers to the
  * name its own meta declares.
+ *
+ * Overwrite is opt-in: without `overwrite` an existing file is an
+ * `alreadyExists` error (the caller confirms with the user first). A
+ * symlinked target file is refused even with `overwrite` — writing
+ * through it would clobber whatever it points at; the link itself must
+ * be removed by hand first.
  */
 export function saveWorkflow(
   name: string,
   script: string,
   scope: SavedWorkflowScope,
   dirs: SavedWorkflowDirs,
+  options: { overwrite?: boolean } = {},
 ): SavedWorkflow {
   const valid = assertWorkflowName(name);
   const meta = parseWorkflowMeta(script);
@@ -230,8 +265,60 @@ export function saveWorkflow(
     );
   }
   const filePath = filePathFor(dirs, scope, valid);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, script, "utf8");
+  const dir = path.dirname(filePath);
+  assertNoSymlinkDir(dir, valid);
+  fs.mkdirSync(dir, { recursive: true });
+  assertNoSymlinkDir(dir, valid);
+
+  let existing: fs.Stats | undefined;
+  try {
+    existing = fs.lstatSync(filePath);
+  } catch {
+    existing = undefined;
+  }
+  if (existing?.isSymbolicLink()) {
+    throw new SavedWorkflowError(
+      "unsafePath",
+      `Refusing to save workflow "${valid}": ${filePath} is a symbolic link.`,
+      valid,
+    );
+  }
+  if (existing && !existing.isFile()) {
+    throw new SavedWorkflowError(
+      "unsafePath",
+      `Refusing to save workflow "${valid}": ${filePath} is not a regular file.`,
+      valid,
+    );
+  }
+  if (existing && !options.overwrite) {
+    throw new SavedWorkflowError(
+      "alreadyExists",
+      `A saved workflow "${valid}" already exists in ${scope} scope.`,
+      valid,
+    );
+  }
+  if (!existing) {
+    // "wx": fail rather than follow a link planted after the lstat.
+    fs.writeFileSync(filePath, script, { encoding: "utf8", flag: "wx" });
+  } else {
+    // Atomic replace via a fresh temp file in the same directory:
+    // rename swaps the directory entry, never writes through a link.
+    const tempPath = path.join(
+      dir,
+      `.${valid}.${process.pid}.${Date.now()}.tmp`,
+    );
+    try {
+      fs.writeFileSync(tempPath, script, { encoding: "utf8", flag: "wx" });
+      fs.renameSync(tempPath, filePath);
+    } catch (error) {
+      try {
+        fs.unlinkSync(tempPath);
+      } catch {
+        // Temp never landed; the original error is the one to report.
+      }
+      throw error;
+    }
+  }
   return { name: valid, scope, filePath, meta };
 }
 
@@ -291,7 +378,9 @@ export function moveSavedWorkflow(
       valid,
     );
   }
+  assertNoSymlinkDir(path.dirname(destPath), valid);
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  assertNoSymlinkDir(path.dirname(destPath), valid);
   // Copy-then-unlink: project and global dirs may be on different
   // filesystems, where rename would fail with EXDEV.
   fs.writeFileSync(destPath, script, { encoding: "utf8", flag: "wx" });

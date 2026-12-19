@@ -61,10 +61,12 @@ export function requestWorkflowSavedManage(
   action: SavedWorkflowAction,
   name: string,
   scope: "project" | "global",
+  extra?: { script?: string; overwrite?: boolean },
 ): Promise<WorkflowSavedManageResult> {
   return workflowRequest(ideMessenger, "workflow/savedManage", {
     action,
     name,
     scope,
+    ...extra,
   });
 }

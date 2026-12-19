@@ -2832,6 +2832,7 @@
 }
 
 .agent-workflow-actions,
+.agent-workflow-save,
 .agent-workflow-saved-actions {
   display: flex;
   align-items: center;

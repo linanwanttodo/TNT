@@ -22,6 +22,7 @@ import {
   readSavedWorkflow,
   readSavedWorkflowInScope,
   runWorkflow,
+  saveWorkflow,
   type SavedWorkflow,
   type SavedWorkflowDirs,
   type WorkflowDispatch,
@@ -215,6 +216,17 @@ export class VsCodeWorkflowHost {
     const dirs = this.deps.dirs();
     let script: string | undefined;
     switch (request.action) {
+      case "save": {
+        if (typeof request.script !== "string" || !request.script.trim()) {
+          throw new Error(
+            `Cannot save workflow "${request.name}": no script provided.`,
+          );
+        }
+        saveWorkflow(request.name, request.script, request.scope, dirs, {
+          overwrite: request.overwrite === true,
+        });
+        break;
+      }
       case "read":
         script = readSavedWorkflowInScope(
           request.name,
@@ -260,7 +272,15 @@ export class VsCodeWorkflowHost {
       return { script: request.script };
     }
     if (request.savedName) {
-      const saved = readSavedWorkflow(request.savedName, this.deps.dirs());
+      // An explicit scope (the panel row clicked) runs that exact file;
+      // without one, project shadows global as documented.
+      const saved = request.savedScope
+        ? readSavedWorkflowInScope(
+            request.savedName,
+            request.savedScope,
+            this.deps.dirs(),
+          )
+        : readSavedWorkflow(request.savedName, this.deps.dirs());
       if (!saved) {
         throw new Error(
           `No saved workflow named "${request.savedName}" in project or global scope.`,
@@ -292,6 +312,7 @@ export class VsCodeWorkflowHost {
         summary.agentsStarted += 1;
         break;
       case "agent_finished":
+      case "agent_failed":
         summary.usage.promptTokens += event.usage?.promptTokens ?? 0;
         summary.usage.completionTokens += event.usage?.completionTokens ?? 0;
         summary.usage.costUsd += event.usage?.costUsd ?? 0;

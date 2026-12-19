@@ -41,7 +41,7 @@ export function WorkflowPanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [argsBySaved, setArgsBySaved] = useState<Record<string, string>>({});
   const [scriptView, setScriptView] = useState<
-    { name: string; script: string } | undefined
+    { key: string; script: string } | undefined
   >();
 
   if (!workflow.panelOpen) {
@@ -97,6 +97,9 @@ export function WorkflowPanel() {
       }
       await requestWorkflowStart(ideMessenger, {
         savedName: saved.name,
+        // The row's exact scope: without it the host resolves by name
+        // and a project namesake would shadow the global row clicked.
+        savedScope: saved.scope,
         args,
       });
       dispatch(setWorkflowPanelOpen(false));
@@ -123,7 +126,10 @@ export function WorkflowPanel() {
         dispatch(savedWorkflowsReceived(result.saved));
       }
       if (action === "read") {
-        setScriptView({ name: saved.name, script: result.script ?? "" });
+        setScriptView({
+          key: `${saved.scope}:${saved.name}`,
+          script: result.script ?? "",
+        });
       }
     });
 
@@ -353,7 +359,7 @@ export function WorkflowPanel() {
                     {t("workflow.panel.delete")}
                   </button>
                 </div>
-                {scriptView?.name === saved.name && (
+                {scriptView?.key === key && (
                   <div className="agent-workflow-script">
                     <pre>{scriptView.script}</pre>
                   </div>

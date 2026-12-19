@@ -247,3 +247,74 @@ describe("VsCodeWorkflowHost", () => {
     ).toThrow(/Invalid workflow name/);
   });
 });
+
+describe("VsCodeWorkflowHost scope and save wiring", () => {
+  it("runs the exact scope requested, ignoring project shadowing", async () => {
+    saveWorkflow(
+      "audit",
+      'export const meta = { name: "audit" };\nreturn "project";',
+      "project",
+      dirs,
+    );
+    saveWorkflow(
+      "audit",
+      'export const meta = { name: "audit" };\nreturn "global";',
+      "global",
+      dirs,
+    );
+    const host = makeHost(async () => ({ text: "ok" }));
+    host.start({ savedName: "audit", savedScope: "global" });
+    await until(() =>
+      pushes.some((push) => push.event.type === "confirm_requested"),
+    );
+    const confirm = pushes.find(
+      (push) => push.event.type === "confirm_requested",
+    );
+    if (confirm?.event.type === "confirm_requested") {
+      expect(confirm.event.plan.script).toContain('return "global"');
+    } else {
+      throw new Error("confirm_requested push missing");
+    }
+    expect(() =>
+      host.start({ savedName: "missing", savedScope: "global" }),
+    ).toThrow(/No saved workflow "missing" in global scope/);
+  });
+
+  it("savedManage save persists a script and guards overwrite", () => {
+    const host = makeHost(async () => ({ text: "ok" }));
+    const saved = host.savedManage({
+      action: "save",
+      name: "audit",
+      scope: "project",
+      script: SCRIPT,
+    });
+    expect(saved.saved).toEqual([
+      expect.objectContaining({ name: "audit", scope: "project" }),
+    ]);
+    expect(
+      fs.readFileSync(path.join(dirs.projectDir, "audit.ts"), "utf8"),
+    ).toBe(SCRIPT);
+    expect(() =>
+      host.savedManage({
+        action: "save",
+        name: "audit",
+        scope: "project",
+        script: "return 2;",
+      }),
+    ).toThrow(/already exists/);
+    host.savedManage({
+      action: "save",
+      name: "audit",
+      scope: "project",
+      script: "return 2;",
+      overwrite: true,
+    });
+    expect(
+      host.savedManage({ action: "read", name: "audit", scope: "project" })
+        .script,
+    ).toBe("return 2;");
+    expect(() =>
+      host.savedManage({ action: "save", name: "x", scope: "global" }),
+    ).toThrow(/no script provided/);
+  });
+});
