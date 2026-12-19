@@ -78,6 +78,8 @@ export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] = [
       { name: "review", description: t("meeting.sub.review") },
       { name: "summary", description: t("meeting.sub.summary") },
       { name: "stop", description: t("meeting.sub.stop") },
+      { name: "merge", description: t("meeting.sub.merge") },
+      { name: "permissions", description: t("meeting.sub.permissions") },
     ],
   },
   { name: "ide", descriptionKey: "cmd.ide" },

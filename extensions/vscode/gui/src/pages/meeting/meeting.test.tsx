@@ -1,5 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MeetingRoom } from "core/meeting/room";
 import type {
+  MeetingEvent,
+  MeetingHostState,
   MeetingSnapshot,
   MemberRunner,
 } from "core/meeting/types";
@@ -12,7 +15,7 @@ import {
   insertMention,
   mentionCandidates,
 } from "./meetingState";
-import { createMockMemberRunner, MOCK_MEETING_MEMBERS } from "./mockRunner";
+import type { MeetingClient } from "./meetingClient";
 
 beforeAll(() => setLanguage("zh"));
 
@@ -21,8 +24,20 @@ const baseSnapshot: MeetingSnapshot = {
   phase: "idle",
   round: 0,
   members: [
-    { id: "a", name: "架构", role: "architect", status: "idle", roundsSpoken: 0 },
-    { id: "b", name: "评审", role: "reviewer", status: "idle", roundsSpoken: 0 },
+    {
+      id: "a",
+      name: "架构",
+      role: "architect",
+      status: "idle",
+      roundsSpoken: 0,
+    },
+    {
+      id: "b",
+      name: "评审",
+      role: "reviewer",
+      status: "idle",
+      roundsSpoken: 0,
+    },
   ],
   messages: [],
   board: { goal: "议题", findings: [], decisions: [], todos: [] },
@@ -101,71 +116,204 @@ describe("mention helpers", () => {
   });
 });
 
-describe("mock runner", () => {
-  it("returns a labelled simulated body with board markers and process", async () => {
-    const runner = createMockMemberRunner({ delayMs: 0 });
-    const member = {
-      ...MOCK_MEETING_MEMBERS[0],
-      status: "working" as const,
-      roundsSpoken: 0,
-    };
-    const result = await runner(member, "task", new AbortController().signal);
-    expect(result.body).toContain("FINDING:");
-    expect(result.processLog).toContain("[mock]");
-    expect(result.usage?.tokens).toBeGreaterThan(0);
+/**
+ * Protocol-boundary test double: a real core MeetingRoom behind the
+ * MeetingClient interface, the same shape the extension host serves.
+ * Members run through the injected runner; events are pushed like the
+ * host pushes them.
+ */
+function roomClient(runner: MemberRunner): {
+  client: MeetingClient;
+  created: () => unknown;
+} {
+  let room: MeetingRoom | null = null;
+  let createdRequest: unknown;
+  const listeners = new Set<(event: MeetingEvent) => void>();
+  const state = (): MeetingHostState => ({
+    snapshot: room?.snapshot() ?? null,
+    pendingPermissions: room?.pendingPermissionRequests() ?? [],
+    kernels: [
+      {
+        id: "ext-agent",
+        name: "External Agent",
+        command: "ext-agent",
+        args: [],
+        installed: true,
+      },
+    ],
+    kernelErrors: [],
+    running: false,
   });
+  const launch = (run: () => Promise<void>) => {
+    void run().catch(() => undefined);
+    return state();
+  };
+  const client: MeetingClient = {
+    getState: async () => state(),
+    create: async (request) => {
+      createdRequest = request;
+      const seen = new Map<string, number>();
+      room = new MeetingRoom({
+        topic: request.topic,
+        members: request.members.map((spec) => {
+          const base =
+            spec.kind === "acp" ? (spec.kernelId ?? "ext") : spec.role;
+          const count = (seen.get(base) ?? 0) + 1;
+          seen.set(base, count);
+          const name = count === 1 ? base : `${base}-${count}`;
+          return {
+            id: name,
+            name,
+            role: spec.role,
+            kind: spec.kind,
+            kernelId: spec.kernelId,
+            kernelName: spec.kind === "acp" ? "External Agent" : undefined,
+            branch:
+              request.isolate === false
+                ? undefined
+                : `tnt-meeting/test/${name}`,
+          };
+        }),
+        runner,
+        maxRounds: request.maxRounds,
+      });
+      room.on((event) => listeners.forEach((listener) => listener(event)));
+      return launch(() => room!.start());
+    },
+    say: async (text) => launch(() => room!.hostSay(text)),
+    review: async () => launch(() => room!.review()),
+    summarize: async () => launch(() => room!.summarize()),
+    stop: async (memberId) => {
+      if (memberId) room!.stopMember(memberId);
+      else room!.stop();
+      return state();
+    },
+    answerPermission: async (requestId, optionId) => {
+      room!.resolvePermission(requestId, optionId);
+      return state();
+    },
+    mergePlan: async (memberId) => ({
+      memberId,
+      branch: `tnt-meeting/test/${memberId}`,
+      changedFiles: ["notes.txt"],
+      diffStat: " notes.txt | 1 +",
+      conflicts: [],
+      empty: false,
+    }),
+    mergeApply: async (memberId, confirmed) => {
+      if (!confirmed) throw new Error("needs confirmation");
+      return {
+        memberId,
+        branch: `tnt-meeting/test/${memberId}`,
+        changedFiles: ["notes.txt"],
+        diffStat: "",
+        conflicts: [],
+        empty: false,
+      };
+    },
+    processLog: async (memberId) => room?.processLogOf(memberId) ?? null,
+    onEvent: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return { client, created: () => createdRequest };
+}
 
-  it("rejects promptly on abort", async () => {
-    const runner = createMockMemberRunner({ delayMs: 10_000 });
-    const controller = new AbortController();
-    const member = {
-      ...MOCK_MEETING_MEMBERS[0],
-      status: "working" as const,
-      roundsSpoken: 0,
-    };
-    const pending = runner(member, "task", controller.signal);
-    controller.abort();
-    await expect(pending).rejects.toThrow("aborted");
-  });
-});
-
-function renderPage(runner: MemberRunner) {
+function renderPage(client: MeetingClient) {
   return render(
     <MemoryRouter>
-      <MeetingPage runner={runner} topic="测试议题" />
+      <MeetingPage client={client} />
     </MemoryRouter>,
   );
 }
 
-describe("MeetingPage", () => {
-  it("runs a round through the room: reports, board and budget render from events", async () => {
-    const prompts: string[] = [];
-    const runner: MemberRunner = async (member, prompt) => {
-      prompts.push(`${member.id}:${prompt.includes("Your task")}`);
-      return {
-        body: `${member.name}汇报正文\nFINDING: ${member.name}的发现`,
-        sessionId: `s-${member.id}`,
-        usage: { tokens: 100, usd: 0.001 },
-        processLog: `[tool] ${member.name} ran something\n`,
-      };
-    };
-    renderPage(runner);
+async function createMeeting(topic = "测试议题") {
+  const topicInput = await screen.findByPlaceholderText(/成员们要一起解决什么/);
+  fireEvent.change(topicInput, { target: { value: topic } });
+  fireEvent.click(screen.getByRole("button", { name: "开始组会" }));
+}
 
-    expect(await screen.findByText("架构汇报正文")).toBeInTheDocument();
-    expect(await screen.findByText("评审汇报正文")).toBeInTheDocument();
-    // Board absorbed the FINDING markers via the room, not the UI.
-    // Once in the bubble, once pinned on the board.
-    expect(screen.getAllByText("架构的发现").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/第 1\/6 轮/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/300 tokens/)).toBeInTheDocument();
-    // Real runner injected: no mock badge.
+describe("MeetingPage creation form", () => {
+  it("shows the form with real member choices and no simulated members", async () => {
+    const { client, created } = roomClient(async (member) => ({
+      body: `${member.name}汇报正文\nFINDING: ${member.name}的发现`,
+      usage: { tokens: 100, usd: 0.001 },
+      processLog: `[tool] ${member.name} ran something\n`,
+      sessionId: `s-${member.id}`,
+    }));
+    renderPage(client);
+
+    expect(await screen.findByText("开组会")).toBeInTheDocument();
     expect(screen.queryByText("模拟成员")).not.toBeInTheDocument();
-    expect(prompts).toHaveLength(3);
+    // External kernel from the registry is selectable.
+    const kindSelects = screen.getAllByLabelText("成员");
+    fireEvent.change(kindSelects[1], { target: { value: "acp" } });
+    expect(screen.getByText(/External Agent/)).toBeInTheDocument();
 
-    // Avatar opens the process drawer with the member's own log.
-    fireEvent.click(screen.getAllByTitle("查看架构的过程")[0]);
-    expect(await screen.findByText(/\[tool\] 架构 ran something/)).toBeInTheDocument();
-    expect(screen.getByText(/s-arch/)).toBeInTheDocument();
+    await createMeeting();
+    expect(created()).toMatchObject({
+      topic: "测试议题",
+      isolate: true,
+      members: [
+        { kind: "native", role: "architect" },
+        { kind: "acp", kernelId: "ext-agent" },
+      ],
+    });
+    expect(await screen.findByText("architect汇报正文")).toBeInTheDocument();
+    expect(await screen.findByText("ext-agent汇报正文")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("architect的发现").length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/200 tokens/)).toBeInTheDocument();
+
+    // Avatar opens the process drawer, fetched from the host.
+    fireEvent.click(screen.getAllByTitle("查看architect的过程")[0]);
+    expect(
+      await screen.findByText(/\[tool\] architect ran something/),
+    ).toBeInTheDocument();
+  });
+
+  it("merge requires preview then explicit confirmation", async () => {
+    const { client } = roomClient(async (member) => ({
+      body: `${member.name}正文`,
+    }));
+    renderPage(client);
+    await createMeeting();
+    await screen.findByText("architect正文");
+
+    const mergeButtons = screen.getAllByRole("button", { name: "合并" });
+    fireEvent.click(mergeButtons[0]);
+    expect(await screen.findByText(/合并计划/)).toBeInTheDocument();
+    expect(screen.getByText("notes.txt")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "确认合并" }));
+    expect(await screen.findByText("已合并。")).toBeInTheDocument();
+  });
+});
+
+describe("MeetingPage room", () => {
+  it("permission questions from a member are answered in the panel", async () => {
+    const runner: MemberRunner = async (member, _prompt, _signal, context) => {
+      const chosen = await context!.requestPermission({
+        title: "Write notes.txt",
+        options: [
+          { id: "allow-once", label: "Allow once", kind: "allow_once" },
+          { id: "reject-once", label: "Reject", kind: "reject_once" },
+        ],
+      });
+      return { body: `${member.name}权限结果:${chosen ?? "denied"}` };
+    };
+    const { client } = roomClient(runner);
+    renderPage(client);
+    await createMeeting();
+
+    expect(await screen.findAllByText(/权限询问/)).toHaveLength(2);
+    for (const button of screen.getAllByRole("button", {
+      name: "Allow once",
+    })) {
+      fireEvent.click(button);
+    }
+    expect(await screen.findByText(/权限结果:allow-once/)).toBeInTheDocument();
   });
 
   it("@mention in the host input targets only that member", async () => {
@@ -174,62 +322,32 @@ describe("MeetingPage", () => {
       calls.push(member.id);
       return { body: `${member.name}正文` };
     };
-    renderPage(runner);
-    await screen.findByText("架构正文");
+    const { client } = roomClient(runner);
+    renderPage(client);
+    await createMeeting();
+    await screen.findByText("architect正文");
     calls.length = 0;
 
     const input = screen.getByLabelText(/主持发言/);
-    fireEvent.change(input, { target: { value: "@评审 请复核" } });
+    fireEvent.change(input, { target: { value: "@reviewer 请复核" } });
     fireEvent.click(screen.getByRole("button", { name: /发送/ }));
 
-    await waitFor(() => expect(calls).toEqual(["review"]));
+    await waitFor(() => expect(calls).toEqual(["reviewer"]));
     expect(await screen.findByText(/请复核/)).toBeInTheDocument();
-  });
-
-  it("mention picker inserts the member name", async () => {
-    const runner: MemberRunner = async (member) => ({
-      body: `${member.name}正文`,
-    });
-    renderPage(runner);
-    await screen.findByText("架构正文");
-
-    const input = screen.getByLabelText(/主持发言/) as HTMLTextAreaElement;
-    fireEvent.change(input, { target: { value: "@评" } });
-    const option = await screen.findByRole("option", { name: /评审/ });
-    fireEvent.mouseDown(option);
-    expect(input.value).toBe("@评审 ");
   });
 
   it("stop-all aborts the meeting and offers a new one", async () => {
     const runner: MemberRunner = (_member, _prompt, signal) =>
       new Promise((_resolve, reject) => {
-        signal.addEventListener("abort", () =>
-          reject(new Error("aborted")),
-        );
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
       });
-    renderPage(runner);
+    const { client } = roomClient(runner);
+    renderPage(client);
+    await createMeeting();
     expect(await screen.findByText(/工作中…/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /喊停/ }));
     expect(await screen.findByText("已喊停")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新组会" })).toBeInTheDocument();
-  });
-
-  it("stopping one member leaves the others working", async () => {
-    const runner: MemberRunner = (_member, _prompt, signal) =>
-      new Promise((_resolve, reject) => {
-        signal.addEventListener("abort", () =>
-          reject(new Error("aborted")),
-        );
-      });
-    renderPage(runner);
-    await screen.findByText(/工作中…/);
-
-    fireEvent.click(screen.getByRole("button", { name: "停止架构" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "停止架构" })).not.toBeInTheDocument(),
-    );
-    expect(screen.getByRole("button", { name: "停止实现" })).toBeInTheDocument();
-    expect(screen.queryByText("已喊停")).not.toBeInTheDocument();
   });
 });

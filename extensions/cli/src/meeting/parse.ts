@@ -2,13 +2,22 @@
  * `/meeting` argument parsing, kept apart from the host so the grammar is
  * testable without a room or a model.
  *
- *   /meeting <topic...> [--members a,b,c] [--rounds N] [--budget USD]
- *                       [--tokens N] [--wait]
+ *   /meeting <topic...> [--members a,b,acp:kernel] [--rounds N]
+ *                       [--budget USD] [--tokens N] [--shared] [--wait]
  *   /meeting say <text...> [--wait]   host interjection (@name targets)
  *   /meeting review [--wait]          cross-review round
  *   /meeting summary [--wait]         summary round, ends the meeting
  *   /meeting status                   member states + unprinted reports
  *   /meeting stop [member]            stop the meeting, or one member
+ *   /meeting merge <member>           preview merging the member branch
+ *   /meeting merge <member> --confirm apply the previewed merge
+ *   /meeting permissions              permission questions waiting on you
+ *   /meeting approve <id> [option]    answer a permission question
+ *   /meeting deny <id>                refuse a permission question
+ *
+ * Member specs are native role names, or `acp:<kernelId>` for an external
+ * agent kernel from the registry. Members write in isolated worktrees by
+ * default when the workspace is a git checkout; `--shared` opts out.
  *
  * Flags may appear anywhere in a start command; whatever is not a flag is
  * the topic. A topic that literally starts with a subcommand word is
@@ -37,6 +46,7 @@ export type MeetingCommand =
       maxRounds: number;
       maxUsd?: number;
       maxTokens?: number;
+      isolate: boolean;
       wait: boolean;
     }
   | { kind: "say"; text: string; wait: boolean }
@@ -44,9 +54,23 @@ export type MeetingCommand =
   | { kind: "summary"; wait: boolean }
   | { kind: "status" }
   | { kind: "stop"; member?: string }
+  | { kind: "merge"; member: string; confirm: boolean }
+  | { kind: "permissions" }
+  | { kind: "approve"; requestId: string; optionId?: string }
+  | { kind: "deny"; requestId: string }
   | { kind: "error"; detail: string };
 
-const SUBCOMMANDS = new Set(["say", "review", "summary", "status", "stop"]);
+const SUBCOMMANDS = new Set([
+  "say",
+  "review",
+  "summary",
+  "status",
+  "stop",
+  "merge",
+  "permissions",
+  "approve",
+  "deny",
+]);
 
 function parsePositiveInt(raw: string, flag: string): number | string {
   const value = Number(raw);
@@ -68,6 +92,24 @@ function parseSubcommand(first: string, rest: string[]): MeetingCommand {
       return { kind: "review", wait };
     case "summary":
       return { kind: "summary", wait };
+    case "merge": {
+      const confirm = body.includes("--confirm");
+      const member = body.filter((token) => token !== "--confirm").join(" ");
+      if (!member)
+        return { kind: "error", detail: "merge needs a member name" };
+      return { kind: "merge", member, confirm };
+    }
+    case "permissions":
+      return { kind: "permissions" };
+    case "approve": {
+      if (!body[0])
+        return { kind: "error", detail: "approve needs a request id" };
+      return { kind: "approve", requestId: body[0], optionId: body[1] };
+    }
+    case "deny": {
+      if (!body[0]) return { kind: "error", detail: "deny needs a request id" };
+      return { kind: "deny", requestId: body[0] };
+    }
     case "say": {
       const text = body.join(" ").trim();
       if (!text) return { kind: "error", detail: "say needs a message" };
@@ -143,6 +185,7 @@ export function parseMeetingCommand(args: string[]): MeetingCommand {
   const draft: StartDraft = { maxRounds: DEFAULT_MAX_ROUNDS };
 
   let wait = false;
+  let isolate = true;
   const topicTokens: string[] = [];
 
   for (let i = 0; i < tokens.length; i++) {
@@ -156,6 +199,14 @@ export function parseMeetingCommand(args: string[]): MeetingCommand {
     }
     if (flag === "--wait") {
       wait = true;
+      continue;
+    }
+    if (flag === "--shared") {
+      isolate = false;
+      continue;
+    }
+    if (flag === "--isolate") {
+      isolate = true;
       continue;
     }
     const value = inlineValue ?? tokens[++i];
@@ -175,6 +226,7 @@ export function parseMeetingCommand(args: string[]): MeetingCommand {
     maxRounds: draft.maxRounds,
     maxUsd: draft.maxUsd,
     maxTokens: draft.maxTokens,
+    isolate,
     wait,
   };
 }

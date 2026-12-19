@@ -727,9 +727,9 @@ const en = {
   "team.createFailed": "Could not write {path}: {message}",
   "team.goalActive": "Session goal (optional context): {goal}.",
   "cmd.meeting":
-    "Meeting room of subagent members: /meeting <topic> [--members a,b] [--rounds N] [--budget USD] [--wait], /meeting status|say|review|summary|stop",
+    "Meeting room of native and external members: /meeting <topic> [--members a,acp:kernel] [--rounds N] [--budget USD] [--shared] [--wait], /meeting status|say|review|summary|stop|merge|permissions",
   "meeting.usage":
-    "Usage: /meeting <topic> [--members explore,verification] [--rounds 6] [--budget 2] [--tokens 200000] [--wait] | /meeting say <text> | /meeting review | /meeting summary | /meeting status | /meeting stop [member]",
+    "Usage: /meeting <topic> [--members explore,acp:kernel] [--rounds 6] [--budget 2] [--tokens 200000] [--shared] [--wait] | /meeting say <text> | /meeting review | /meeting summary | /meeting status | /meeting stop [member] | /meeting merge <member> [--confirm] | /meeting permissions | /meeting approve <id> [option] | /meeting deny <id>",
   "meeting.invalidArgs": "Invalid /meeting arguments: {detail}",
   "meeting.started":
     'Meeting opened on "{topic}" with {members} (round limit {rounds}). Members work in parallel; only their conclusion bodies enter the room.',
@@ -756,6 +756,31 @@ const en = {
   "meeting.sub.review": "Cross-review round",
   "meeting.sub.summary": "Summary round, ends the meeting",
   "meeting.sub.stop": "Stop the meeting, or one member",
+  "meeting.isolatedNote":
+    "Members write in isolated worktrees on their own branches. Preview a merge with /meeting merge <member>, apply it with --confirm.",
+  "meeting.notGitNote":
+    "Workspace is not a git checkout with commits, so members share it without worktree isolation.",
+  "meeting.sharedNote":
+    "Members share the workspace (--shared); no worktree isolation.",
+  "meeting.noPermissions": "No permission questions are waiting.",
+  "meeting.permissionsWaiting":
+    "{count} permission question(s) waiting on you:",
+  "meeting.unknownPermission": "No pending permission question {id}.",
+  "meeting.unknownPermissionOption":
+    "Option {option} is not valid for {id}. Options: {options}",
+  "meeting.permissionApproved": "Approved {id} ({option}).",
+  "meeting.permissionDenied": "Denied {id}.",
+  "meeting.noWorktree":
+    "Member {name} has no isolated worktree to merge.",
+  "meeting.mergeEmpty": "Member {name} has no changes to merge.",
+  "meeting.mergePlan": "Merge plan for {name} ({branch}): {files}",
+  "meeting.mergeConflicts":
+    "Conflicts in: {files}. Nothing was applied; resolve in the member worktree or merge manually.",
+  "meeting.mergeClean":
+    "No conflicts. Apply with /meeting merge {name} --confirm.",
+  "meeting.merged": "Merged {name}: {files}",
+  "meeting.sub.merge": "Preview/apply merging a member branch",
+  "meeting.sub.permissions": "Permission questions waiting on you",
   "agent.goalAlignmentLine":
     "Current session goal: {goal}. Align your work and decisions with this goal; confirm before acting on anything outside it.",
   "agent.receptionistDiscipline":
@@ -1747,6 +1772,27 @@ const zhCN: Record<TranslationKey, string> = {
   "meeting.sub.review": "交叉评审轮",
   "meeting.sub.summary": "汇总轮，结束会议",
   "meeting.sub.stop": "停止会议，或只停一位成员",
+  "meeting.isolatedNote":
+    "成员在各自的隔离 worktree 分支上写。/meeting merge <成员> 预览合并，--confirm 应用。",
+  "meeting.notGitNote":
+    "工作区不是带提交的 git 仓库，成员共享工作区、无 worktree 隔离。",
+  "meeting.sharedNote": "成员共享工作区（--shared），无 worktree 隔离。",
+  "meeting.noPermissions": "没有等待处理的权限询问。",
+  "meeting.permissionsWaiting": "有 {count} 个权限询问等你处理：",
+  "meeting.unknownPermission": "没有待处理的权限询问 {id}。",
+  "meeting.unknownPermissionOption":
+    "选项 {option} 对 {id} 无效。可用选项：{options}",
+  "meeting.permissionApproved": "已批准 {id}（{option}）。",
+  "meeting.permissionDenied": "已拒绝 {id}。",
+  "meeting.noWorktree": "成员 {name} 没有可合并的隔离 worktree。",
+  "meeting.mergeEmpty": "成员 {name} 没有可合并的变更。",
+  "meeting.mergePlan": "{name} 的合并计划（{branch}）：{files}",
+  "meeting.mergeConflicts":
+    "冲突文件：{files}。未应用任何变更；请在成员 worktree 中解决或手动合并。",
+  "meeting.mergeClean": "无冲突。用 /meeting merge {name} --confirm 应用。",
+  "meeting.merged": "已合并 {name}：{files}",
+  "meeting.sub.merge": "预览/应用成员分支合并",
+  "meeting.sub.permissions": "等待你处理的权限询问",
   "agent.goalAlignmentLine":
     "当前会话目标：{goal}。你的工作与决策对齐此目标；目标外的事项先确认再动。",
   "agent.receptionistDiscipline":

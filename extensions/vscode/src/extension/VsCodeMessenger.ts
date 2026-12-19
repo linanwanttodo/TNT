@@ -35,6 +35,9 @@ import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
 import { VsCodeWebviewProtocol } from "../webviewProtocol";
 
+import { MeetingHostService } from "../meeting/host";
+import { createNativeMeetingRunner } from "../meeting/nativeRunner";
+
 import { VsCodeExtension } from "./VsCodeExtension";
 
 type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
@@ -199,6 +202,60 @@ export class VsCodeMessenger {
         turn.permissionManager.rejectRequest(msg.data.requestId);
       }
     });
+
+    const meetingHost = new MeetingHostService({
+      workspaceRoot: () =>
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      kernelSetting: () =>
+        vscode.workspace.getConfiguration("tnt").get("acp.kernels"),
+      nativeRunner: createNativeMeetingRunner({
+        workspaceRoot: () =>
+          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        getModel: async () => {
+          const configHandler = await this.configHandlerPromise;
+          const { config } = await configHandler.loadConfig();
+          const llm = config?.selectedModelByRole.chat;
+          if (!llm) return undefined;
+          return {
+            title: llm.title ?? llm.model,
+            provider: llm.providerName,
+            underlyingProviderName: llm.underlyingProviderName,
+            model: llm.model,
+            apiKey: llm.apiKey,
+            apiBase: llm.apiBase,
+            contextLength: llm.contextLength,
+            completionOptions: llm.completionOptions,
+            requestOptions: llm.requestOptions,
+            baseAgentSystemMessage: llm.baseAgentSystemMessage,
+            basePlanSystemMessage: llm.basePlanSystemMessage,
+            baseChatSystemMessage: llm.baseChatSystemMessage,
+          } as ModelDescription;
+        },
+      }),
+      emit: (event) => {
+        this.webviewProtocol.send("meeting/event", event);
+      },
+    });
+    this.onWebview("meeting/getState", () => meetingHost.state());
+    this.onWebview("meeting/create", (msg) => meetingHost.create(msg.data));
+    this.onWebview("meeting/say", (msg) => meetingHost.say(msg.data.text));
+    this.onWebview("meeting/review", () => meetingHost.review());
+    this.onWebview("meeting/summarize", () => meetingHost.summarize());
+    this.onWebview("meeting/stop", (msg) =>
+      meetingHost.stop(msg.data.memberId),
+    );
+    this.onWebview("meeting/permission", (msg) =>
+      meetingHost.answerPermission(msg.data.requestId, msg.data.optionId),
+    );
+    this.onWebview("meeting/mergePlan", (msg) =>
+      meetingHost.mergePlan(msg.data.memberId),
+    );
+    this.onWebview("meeting/mergeApply", (msg) =>
+      meetingHost.mergeApply(msg.data.memberId, msg.data.confirmed),
+    );
+    this.onWebview("meeting/processLog", (msg) =>
+      meetingHost.processLog(msg.data.memberId),
+    );
 
     this.onWebview("reloadWindow", (msg) => {
       vscode.commands.executeCommand("workbench.action.reloadWindow");

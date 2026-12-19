@@ -38,6 +38,10 @@ export function applyMeetingEvent(
       return { ...snapshot, phase: event.phase, round: event.round };
     case "budget":
       return { ...snapshot, budget: event.budget };
+    case "permission":
+    case "permissionResolved":
+      // Permission state lives in the host state, not the snapshot.
+      return snapshot;
   }
 }
 
