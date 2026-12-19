@@ -197,4 +197,38 @@ describe("workflow host dispatch", () => {
       failing({ prompt: "x", attempt: 1 }, new AbortController().signal),
     ).rejects.toThrow("boom");
   });
+
+  it("carries failed-agent usage on the rejection for budget booking", async () => {
+    const failing = createWorkflowDispatch({
+      resolveAgentState,
+      modelServiceState: async () => state,
+      parentSessionId: () => "parent-1",
+      execute: (async () => ({
+        success: false,
+        response: "",
+        error: "boom",
+        usage: {
+          promptTokens: 40,
+          completionTokens: 10,
+          costUsd: 1.2,
+          sessionId: "child-9",
+        },
+      })) as never,
+      teams: () => roster,
+      activeTeamName: () => undefined,
+    });
+    const error = await failing(
+      { prompt: "x", attempt: 1 },
+      new AbortController().signal,
+    ).then(
+      () => null,
+      (e: unknown) => e as Error & { usage?: unknown },
+    );
+    expect(error?.message).toBe("boom");
+    expect(error?.usage).toEqual({
+      promptTokens: 40,
+      completionTokens: 10,
+      costUsd: 1.2,
+    });
+  });
 });
