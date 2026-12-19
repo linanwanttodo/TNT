@@ -357,6 +357,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "settings.nav.configs": "Configs",
     "settings.nav.indexing": "Indexing",
     "settings.nav.general": "General",
+    "settings.nav.permissions": "Permissions",
+    "settings.nav.appearance": "Appearance & Language",
+    "settings.nav.advanced": "Advanced",
     "settings.nav.help": "Help",
     "settings.nav.vscode": "VS Code Settings",
     "agents.title": "Agents",
@@ -800,6 +803,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "settings.nav.configs": "配置",
     "settings.nav.indexing": "索引",
     "settings.nav.general": "通用",
+    "settings.nav.permissions": "权限",
+    "settings.nav.appearance": "外观与语言",
+    "settings.nav.advanced": "高级",
     "settings.nav.help": "帮助",
     "settings.nav.vscode": "VS Code 设置",
     "agents.title": "智能体",
@@ -915,8 +921,10 @@ export function getLanguage(): Language {
 }
 
 export function setLanguage(language: Language): void {
+  // S3: language lives in unified settings; callers persist via
+  // settings/update, the mirror pushes it back here.
+  if (currentLanguage === language) return;
   currentLanguage = language;
-  setLocalStorage("language", language);
   listeners.forEach((listener) => listener());
 }
 

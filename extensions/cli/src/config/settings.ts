@@ -270,3 +270,25 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
     logger.info(`Added policy rule to settings.json: ${rule}`);
   });
 }
+
+/** Merged settings plus per-key winning source, for /config browsing. */
+export function loadSettingsWithSources(cwd = process.cwd()) {
+  migrateOnce(cwd);
+  const loaded = settingsService(cwd).load();
+  return {
+    settings: loaded.settings as Record<string, unknown>,
+    sources: loaded.sources,
+    layers: loaded.layerInfos,
+  };
+}
+
+/** Write one setting to a layer through the core settings service. */
+export function writeSettingValue(
+  key: string,
+  value: unknown,
+  layer: "user" | "project" | "local" = "user",
+  cwd = process.cwd(),
+): void {
+  migrateOnce(cwd);
+  settingsService(cwd).writeValue(key, value, { layer });
+}

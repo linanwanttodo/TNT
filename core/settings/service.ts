@@ -5,11 +5,13 @@ import path from "path";
 import { writeFileAtomically } from "../util/atomicWrite";
 
 import {
+  computeSettingsSources,
   diffSettingsKeys,
   mergeSettingsLayers,
   normalizeSettingsLayer,
   settingsLayerDescriptors,
   type SettingsLayerDescriptor,
+  type SettingsSourceInfo,
 } from "./merge";
 import {
   validateSettingsLayer,
@@ -41,6 +43,10 @@ export interface SettingsLoadResult {
   errors: SettingsLoadError[];
   /** Layers whose file existed and parsed, lowest precedence first. */
   layers: { descriptor: SettingsLayerDescriptor; settings: TntSettings }[];
+  /** Winning source layer per dot-path key (absent = default/unset). */
+  sources: Record<string, SettingsSourceInfo>;
+  /** Every layer descriptor with existence, for scope pickers in UIs. */
+  layerInfos: (SettingsLayerDescriptor & { exists: boolean })[];
 }
 
 export type SettingsWriteLayer = "user" | "project" | "local";
@@ -202,7 +208,16 @@ export class SettingsService {
       })),
     );
     this.cached = settings;
-    return { settings, errors, layers };
+    return {
+      settings,
+      errors,
+      layers,
+      sources: computeSettingsSources(layers),
+      layerInfos: this.effectiveLayers().map((descriptor) => ({
+        ...descriptor,
+        exists: fs.existsSync(descriptor.path),
+      })),
+    };
   }
 
   get(): TntSettings {
@@ -249,7 +264,11 @@ export class SettingsService {
    * Returns an unsubscribe function.
    */
   watch(
-    cb: (settings: TntSettings, changedKeys: string[]) => void,
+    cb: (
+      settings: TntSettings,
+      changedKeys: string[],
+      sources?: Record<string, SettingsSourceInfo>,
+    ) => void,
   ): () => void {
     let previous = this.get();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -261,11 +280,12 @@ export class SettingsService {
       timer = setTimeout(() => {
         timer = null;
         if (closed) return;
-        const next = this.load().settings;
+        const loaded = this.load();
+        const next = loaded.settings;
         const changedKeys = diffSettingsKeys(previous, next);
         if (changedKeys.length === 0) return;
         previous = next;
-        cb(next, changedKeys);
+        cb(next, changedKeys, loaded.sources);
       }, 150);
     };
 

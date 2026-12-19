@@ -37,6 +37,8 @@ describe("createSettingsHandlers", () => {
 
     await expect(handlers.getSettings()).resolves.toEqual({
       settings: { language: "zh-CN" },
+      sources: undefined,
+      layers: undefined,
     });
   });
 
@@ -89,7 +91,12 @@ describe("createSettingsHandlers", () => {
       language: "zh-CN",
       "ui.fontSize": 14,
     });
-    expect(broadcast).toHaveBeenCalledWith(result.settings, ["ui.fontSize"]);
+    expect(broadcast).toHaveBeenCalledWith(
+      result.settings,
+      ["ui.fontSize"],
+      undefined,
+      undefined,
+    );
   });
 
   it("updateSettings defaults to the service's default layer", async () => {
@@ -139,10 +146,12 @@ describe("createSettingsHandlers", () => {
       applied: ["language", "ui.fontSize"],
       ignored: ["agentSettingsPrefs.webSearchTool"],
     });
-    expect(broadcast).toHaveBeenCalledWith({ language: "zh-CN" }, [
-      "language",
-      "ui.fontSize",
-    ]);
+    expect(broadcast).toHaveBeenCalledWith(
+      { language: "zh-CN" },
+      ["language", "ui.fontSize"],
+      undefined,
+      undefined,
+    );
   });
 
   it("reportLocalStorage does not broadcast when nothing applied", async () => {
@@ -202,5 +211,48 @@ describe("createSecretStoreAdapter", () => {
     expect(storage.store).toHaveBeenCalledWith("tnt.secret.deepseek", "sk-new");
     expect(storage.store).toHaveBeenCalledWith("tnt.secret.openai", "sk-other");
     expect(storage.delete).toHaveBeenCalledWith("tnt.secret.deepseek");
+  });
+});
+
+describe("setSecret + masking", () => {
+  it("stores via port and never echoes the value", async () => {
+    const setSecret = vi.fn();
+    const handlers = createSettingsHandlers({
+      service: mockService(),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      setSecret,
+    });
+    const result = await handlers.setSecret({
+      name: "deepseek",
+      value: "sk-x",
+    });
+    expect(setSecret).toHaveBeenCalledWith("deepseek", "sk-x");
+    expect(result).toEqual({ stored: true });
+    expect(JSON.stringify(result)).not.toContain("sk-x");
+  });
+
+  it("masks plaintext apiKeys in get payloads", async () => {
+    const handlers = createSettingsHandlers({
+      service: mockService({
+        load: () => ({
+          settings: {
+            models: [{ name: "m", apiKey: "sk-plain" }],
+            providers: { p: { apiKey: { $secret: "p" } } },
+          },
+          errors: [],
+        }),
+      }),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    const result = await handlers.getSettings();
+    expect(JSON.stringify(result)).not.toContain("sk-plain");
+    expect((result.settings.models as any[])[0].apiKey).toEqual({
+      $plaintext: true,
+    });
+    expect((result.settings.providers as any).p.apiKey).toEqual({
+      $secret: "p",
+    });
   });
 });

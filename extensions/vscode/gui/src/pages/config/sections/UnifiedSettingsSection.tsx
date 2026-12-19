@@ -1,0 +1,628 @@
+import { useContext, useMemo, useState } from "react";
+import { IdeMessengerContext } from "../../../context/IdeMessenger";
+import { useTranslation } from "../../../i18n";
+import {
+  setSettingsMirror,
+  settingsValueAt,
+  useSettingsMirror,
+  type SettingsSourceView,
+} from "../../../util/settingsMirror";
+import { SettingsRow } from "../components/SettingsRow";
+
+export type SettingsSectionId =
+  "models" | "permissions" | "appearance" | "tools" | "advanced";
+
+type FieldType = "toggle" | "select" | "number" | "text" | "list" | "env";
+
+interface FieldDef {
+  section: SettingsSectionId;
+  key: string;
+  label: [string, string]; // [en, zh]
+  desc: [string, string];
+  type: FieldType;
+  options?: { value: string; label: [string, string] }[];
+  defaultValue?: unknown;
+  min?: number;
+  max?: number;
+}
+
+const opt = (value: string, en: string, zh: string) => ({
+  value,
+  label: [en, zh] as [string, string],
+});
+
+export const SETTINGS_FIELDS: FieldDef[] = [
+  // Permissions
+  {
+    section: "permissions",
+    key: "permissions.defaultMode",
+    label: ["Default permission mode", "默认权限模式"],
+    desc: ["Mode new sessions start in", "新会话的起始权限模式"],
+    type: "select",
+    defaultValue: "auto",
+    options: [
+      opt("auto", "Auto", "Auto"),
+      opt("default", "Manual", "Manual"),
+      opt("acceptEdits", "Accept edits", "Accept edits"),
+      opt("plan", "Plan", "Plan"),
+      opt("bypassPermissions", "Bypass permissions", "Bypass permissions"),
+    ],
+  },
+  {
+    section: "permissions",
+    key: "permissions.allow",
+    label: ["Allow rules", "Allow 规则"],
+    desc: [
+      "One rule per line, e.g. Bash(git status*)",
+      "每行一条，如 Bash(git status*)",
+    ],
+    type: "list",
+  },
+  {
+    section: "permissions",
+    key: "permissions.ask",
+    label: ["Ask rules", "Ask 规则"],
+    desc: ["One rule per line", "每行一条"],
+    type: "list",
+  },
+  {
+    section: "permissions",
+    key: "permissions.deny",
+    label: ["Deny rules", "Deny 规则"],
+    desc: ["One rule per line", "每行一条"],
+    type: "list",
+  },
+  {
+    section: "permissions",
+    key: "permissions.additionalDirectories",
+    label: ["Additional directories", "附加目录"],
+    desc: ["One path per line", "每行一个路径"],
+    type: "list",
+  },
+  // Appearance & language
+  {
+    section: "appearance",
+    key: "language",
+    label: ["Language", "语言"],
+    desc: ["UI and response language", "界面与回复语言"],
+    type: "select",
+    defaultValue: "en",
+    options: [opt("zh-CN", "Chinese", "中文"), opt("en", "English", "English")],
+  },
+  {
+    section: "appearance",
+    key: "ui.fontSize",
+    label: ["Font size", "字号"],
+    desc: ["Chat font size in px", "对话字号（px）"],
+    type: "number",
+    defaultValue: 14,
+    min: 10,
+    max: 24,
+  },
+  {
+    section: "appearance",
+    key: "ui.codeWrap",
+    label: ["Wrap code", "代码换行"],
+    desc: ["Wrap long code lines", "长代码行自动换行"],
+    type: "toggle",
+    defaultValue: false,
+  },
+  {
+    section: "appearance",
+    key: "ui.submitWithCtrlEnter",
+    label: ["Submit with Ctrl+Enter", "Ctrl+Enter 发送"],
+    desc: ["Require Ctrl/Cmd+Enter to send", "需要 Ctrl/Cmd+Enter 才发送"],
+    type: "toggle",
+    defaultValue: true,
+  },
+  {
+    section: "appearance",
+    key: "ui.usageSummary",
+    label: ["Context usage summary", "上下文用量"],
+    desc: ["When to show the context ring", "何时显示上下文圆圈"],
+    type: "select",
+    defaultValue: "auto",
+    options: [
+      opt("auto", "Auto", "自动"),
+      opt("always", "Always", "始终"),
+      opt("never", "Never", "从不"),
+    ],
+  },
+  {
+    section: "appearance",
+    key: "ui.newMessages",
+    label: ["New messages while running", "运行中新消息"],
+    desc: ["Steer the current turn or queue", "引导当前轮次或排队"],
+    type: "select",
+    defaultValue: "steer",
+    options: [opt("steer", "Steer", "引导"), opt("queue", "Queue", "排队")],
+  },
+  {
+    section: "appearance",
+    key: "ui.queuedMessages",
+    label: ["Queued messages", "排队消息"],
+    desc: ["How queued messages are sent", "排队消息的发送方式"],
+    type: "select",
+    defaultValue: "steer",
+    options: [opt("steer", "Steer", "引导"), opt("queue", "Queue", "排队")],
+  },
+  {
+    section: "appearance",
+    key: "ui.showSessionTabs",
+    label: ["Session tabs", "会话标签"],
+    desc: ["Show agent session tabs", "显示智能体会话标签"],
+    type: "toggle",
+    defaultValue: true,
+  },
+  {
+    section: "appearance",
+    key: "ui.theme",
+    label: ["CLI theme", "CLI 主题"],
+    desc: [
+      "Terminal UI theme; the IDE follows the editor theme",
+      "终端主题；IDE 跟随编辑器主题",
+    ],
+    type: "text",
+  },
+  // Tools
+  {
+    section: "tools",
+    key: "tools.disabled",
+    label: ["Disabled tools", "禁用工具"],
+    desc: ["One tool name per line", "每行一个工具名"],
+    type: "list",
+  },
+  {
+    section: "tools",
+    key: "tools.alwaysAllow",
+    label: ["Always-allow tools", "始终允许的工具"],
+    desc: ["One tool name per line", "每行一个工具名"],
+    type: "list",
+  },
+  {
+    section: "tools",
+    key: "commands.disabled",
+    label: ["Disabled commands", "禁用命令"],
+    desc: ["One command name per line", "每行一个命令名"],
+    type: "list",
+  },
+  {
+    section: "tools",
+    key: "skills.disabled",
+    label: ["Disabled skills", "禁用技能"],
+    desc: ["One skill name per line", "每行一个技能名"],
+    type: "list",
+  },
+  // Advanced
+  {
+    section: "advanced",
+    key: "reasoningEffort",
+    label: ["Reasoning effort", "推理强度"],
+    desc: ["Default thinking effort", "默认思考强度"],
+    type: "select",
+    options: [
+      opt("low", "Low", "低"),
+      opt("medium", "Medium", "中"),
+      opt("high", "High", "高"),
+    ],
+  },
+  {
+    section: "advanced",
+    key: "outputStyle",
+    label: ["Output style", "输出风格"],
+    desc: ["Named output style", "输出风格名称"],
+    type: "text",
+    defaultValue: "default",
+  },
+  {
+    section: "advanced",
+    key: "disableAllHooks",
+    label: ["Disable all hooks", "禁用全部 hooks"],
+    desc: ["Skip hook execution", "跳过 hooks 执行"],
+    type: "toggle",
+    defaultValue: false,
+  },
+  {
+    section: "advanced",
+    key: "memory.enabled",
+    label: ["Memory", "记忆"],
+    desc: ["Enable project memory", "启用项目记忆"],
+    type: "toggle",
+    defaultValue: true,
+  },
+  {
+    section: "advanced",
+    key: "team.autoConvoke",
+    label: ["Team auto-convoke", "团队自动召集"],
+    desc: ["Automatically convene a team", "自动召集团队"],
+    type: "toggle",
+    defaultValue: false,
+  },
+  {
+    section: "advanced",
+    key: "userBrief",
+    label: ["Brief mode", "简洁模式"],
+    desc: ["Shorter responses by default", "默认更简短的回复"],
+    type: "toggle",
+    defaultValue: false,
+  },
+  {
+    section: "advanced",
+    key: "autocomplete.enabled",
+    label: ["Tab autocomplete", "Tab 补全"],
+    desc: ["Inline completion suggestions", "行内补全建议"],
+    type: "toggle",
+    defaultValue: true,
+  },
+  {
+    section: "advanced",
+    key: "autocomplete.timeout",
+    label: ["Autocomplete timeout", "补全超时"],
+    desc: ["Milliseconds", "毫秒"],
+    type: "number",
+    defaultValue: 500,
+    min: 100,
+    max: 5000,
+  },
+  {
+    section: "advanced",
+    key: "autocomplete.debounce",
+    label: ["Autocomplete debounce", "补全防抖"],
+    desc: ["Milliseconds", "毫秒"],
+    type: "number",
+    defaultValue: 250,
+    min: 0,
+    max: 2500,
+  },
+  {
+    section: "advanced",
+    key: "indexing.enabled",
+    label: ["Codebase indexing", "代码库索引"],
+    desc: ["Index the workspace for search", "为搜索建立工作区索引"],
+    type: "toggle",
+    defaultValue: true,
+  },
+  {
+    section: "advanced",
+    key: "telemetry.enabled",
+    label: ["Telemetry", "遥测"],
+    desc: ["Anonymous usage data", "匿名使用数据"],
+    type: "toggle",
+    defaultValue: true,
+  },
+  {
+    section: "advanced",
+    key: "env",
+    label: ["Environment", "环境变量"],
+    desc: [
+      "KEY=value per line; injected into tools and providers",
+      "每行 KEY=value；注入工具与 provider",
+    ],
+    type: "env",
+  },
+];
+
+type Layer = "user" | "project" | "local";
+
+function sourceLabel(
+  source: SettingsSourceView | undefined,
+  zh: boolean,
+): string {
+  if (!source) return zh ? "默认" : "default";
+  const scope = zh
+    ? { user: "用户", project: "项目", local: "本地" }[source.scope]
+    : source.scope;
+  return source.readonly ? `${scope} (.claude)` : scope;
+}
+
+function listToText(value: unknown): string {
+  return Array.isArray(value) ? value.join("\n") : "";
+}
+function envToText(value: unknown): string {
+  if (!value || typeof value !== "object") return "";
+  return Object.entries(value as Record<string, unknown>)
+    .map(([k, v]) => `${k}=${String(v)}`)
+    .join("\n");
+}
+
+export function UnifiedSettingsSection({
+  section,
+}: {
+  section: SettingsSectionId;
+}) {
+  const { language } = useTranslation();
+  const zh = language === "zh";
+  const ideMessenger = useContext(IdeMessengerContext);
+  const mirror = useSettingsMirror();
+  const [layer, setLayer] = useState<Layer>("user");
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  const fields = useMemo(
+    () =>
+      SETTINGS_FIELDS.filter(
+        (field) =>
+          field.section === section &&
+          (field.label[0] + field.label[1] + field.key)
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+      ),
+    [section, query],
+  );
+
+  const update = async (key: string, value: unknown) => {
+    setError(undefined);
+    const result = await ideMessenger.request("settings/update", {
+      key,
+      value,
+      layer,
+    });
+    if (result.status === "success") {
+      setSettingsMirror(
+        result.content.settings,
+        [key],
+        result.content.sources,
+        result.content.layers,
+      );
+    } else {
+      setError(zh ? "保存失败" : "Failed to save");
+    }
+  };
+
+  return (
+    <div className="agent-settings-page">
+      <div className="agent-settings-row">
+        <div className="agent-settings-text">
+          <span className="agent-settings-title">
+            {zh ? "写入层" : "Write to"}
+          </span>
+          <span className="agent-settings-desc">
+            {zh
+              ? "修改写入所选层；每项右侧标注当前来源层"
+              : "Changes write to the selected layer; each row shows its source layer"}
+          </span>
+        </div>
+        <div className="agent-settings-control gap-2">
+          <input
+            aria-label={zh ? "搜索设置" : "Search settings"}
+            placeholder={zh ? "搜索…" : "Search…"}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="agent-settings-input"
+          />
+          <select
+            aria-label={zh ? "写入层" : "Write layer"}
+            value={layer}
+            onChange={(e) => setLayer(e.target.value as Layer)}
+          >
+            <option value="user">{zh ? "用户" : "User"}</option>
+            <option value="project">{zh ? "项目" : "Project"}</option>
+            <option value="local">{zh ? "本地" : "Local"}</option>
+          </select>
+        </div>
+      </div>
+      {error && <div role="alert">{error}</div>}
+      <div className="agent-settings-group">
+        {fields.map((field) => {
+          const raw = settingsValueAt(mirror.settings, field.key);
+          const value = raw ?? field.defaultValue;
+          const source = mirror.sources[field.key];
+          const title = `${field.label[zh ? 1 : 0]} · ${sourceLabel(source, zh)}`;
+          const desc = `${field.desc[zh ? 1 : 0]} (${field.key})`;
+          if (field.type === "toggle") {
+            return (
+              <SettingsRow key={field.key} title={title} description={desc}>
+                <button
+                  type="button"
+                  aria-label={field.label[zh ? 1 : 0]}
+                  className="agent-switch"
+                  data-on={!!value}
+                  onClick={() => void update(field.key, !value)}
+                />
+              </SettingsRow>
+            );
+          }
+          if (field.type === "select") {
+            return (
+              <SettingsRow key={field.key} title={title} description={desc}>
+                <select
+                  aria-label={field.label[zh ? 1 : 0]}
+                  value={String(value ?? "")}
+                  onChange={(e) => void update(field.key, e.target.value)}
+                >
+                  {field.options?.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label[zh ? 1 : 0]}
+                    </option>
+                  ))}
+                </select>
+              </SettingsRow>
+            );
+          }
+          if (field.type === "number") {
+            return (
+              <SettingsRow key={field.key} title={title} description={desc}>
+                <input
+                  aria-label={field.label[zh ? 1 : 0]}
+                  type="number"
+                  min={field.min}
+                  max={field.max}
+                  value={drafts[field.key] ?? String(value ?? "")}
+                  onChange={(e) =>
+                    setDrafts((d) => ({ ...d, [field.key]: e.target.value }))
+                  }
+                  onBlur={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n)) void update(field.key, n);
+                  }}
+                />
+              </SettingsRow>
+            );
+          }
+          const text =
+            drafts[field.key] ??
+            (field.type === "list"
+              ? listToText(raw)
+              : field.type === "env"
+                ? envToText(raw)
+                : String(value ?? ""));
+          return (
+            <SettingsRow key={field.key} title={title} description={desc}>
+              {field.type === "text" ? (
+                <input
+                  aria-label={field.label[zh ? 1 : 0]}
+                  value={text}
+                  onChange={(e) =>
+                    setDrafts((d) => ({ ...d, [field.key]: e.target.value }))
+                  }
+                  onBlur={(e) => void update(field.key, e.target.value)}
+                />
+              ) : (
+                <textarea
+                  aria-label={field.label[zh ? 1 : 0]}
+                  value={text}
+                  rows={3}
+                  onChange={(e) =>
+                    setDrafts((d) => ({ ...d, [field.key]: e.target.value }))
+                  }
+                  onBlur={(e) => {
+                    if (field.type === "list") {
+                      void update(
+                        field.key,
+                        e.target.value
+                          .split("\n")
+                          .map((line) => line.trim())
+                          .filter(Boolean),
+                      );
+                    } else {
+                      const env: Record<string, string> = {};
+                      for (const line of e.target.value.split("\n")) {
+                        const eq = line.indexOf("=");
+                        if (eq > 0)
+                          env[line.slice(0, eq).trim()] = line.slice(eq + 1);
+                      }
+                      void update(field.key, env);
+                    }
+                  }}
+                />
+              )}
+            </SettingsRow>
+          );
+        })}
+      </div>
+      {section === "models" && <ModelSecrets zh={zh} />}
+    </div>
+  );
+}
+
+interface ModelEntry {
+  name: string;
+  provider?: string;
+  model?: string;
+  apiBase?: string;
+  apiKey?: unknown;
+  [key: string]: unknown;
+}
+
+function apiKeyKind(apiKey: unknown, zh: boolean): string {
+  if (apiKey && typeof apiKey === "object") {
+    const ref = apiKey as Record<string, unknown>;
+    if (typeof ref.$secret === "string")
+      return `$secret: ${ref.$secret} (${zh ? "已设置" : "set"})`;
+    if (typeof ref.$env === "string") return `$env: ${ref.$env}`;
+    if (ref.$plaintext === true)
+      return zh ? "明文（建议迁入 secret）" : "plaintext (move to secret)";
+  }
+  if (typeof apiKey === "string" && apiKey)
+    return zh ? "明文（建议迁入 secret）" : "plaintext (move to secret)";
+  return zh ? "未设置" : "not set";
+}
+
+/** $secret entry UI: writes via host SecretStorage, never echoes values. */
+function ModelSecrets({ zh }: { zh: boolean }) {
+  const ideMessenger = useContext(IdeMessengerContext);
+  const mirror = useSettingsMirror();
+  const models = (
+    Array.isArray(mirror.settings.models) ? mirror.settings.models : []
+  ) as ModelEntry[];
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState<Record<string, string>>({});
+
+  const save = async (model: ModelEntry) => {
+    const value = values[model.name];
+    if (!value) return;
+    const secretName = model.provider || model.name;
+    const result = await ideMessenger.request("settings/setSecret", {
+      name: secretName,
+      value,
+    });
+    if (result.status !== "success") {
+      setStatus((s) => ({ ...s, [model.name]: zh ? "保存失败" : "Failed" }));
+      return;
+    }
+    setValues((v) => ({ ...v, [model.name]: "" }));
+    const nextModels = models.map((entry) => {
+      if (entry.name === model.name) {
+        return { ...entry, apiKey: { $secret: secretName } };
+      }
+      // Masked plaintext markers must never be written back to disk.
+      const apiKey = entry.apiKey as Record<string, unknown> | undefined;
+      if (apiKey && apiKey.$plaintext === true) {
+        const { apiKey: _masked, ...rest } = entry;
+        return rest;
+      }
+      return entry;
+    });
+    const updated = await ideMessenger.request("settings/update", {
+      key: "models",
+      value: nextModels,
+      layer: "user",
+    });
+    if (updated.status === "success") {
+      setSettingsMirror(
+        updated.content.settings,
+        ["models"],
+        updated.content.sources,
+        updated.content.layers,
+      );
+      setStatus((s) => ({
+        ...s,
+        [model.name]: zh ? "已存入 secret" : "Stored in secret storage",
+      }));
+    }
+  };
+
+  if (models.length === 0) return null;
+  return (
+    <>
+      <h2 className="agent-settings-heading">
+        {zh ? "模型密钥（$secret）" : "Model secrets ($secret)"}
+      </h2>
+      <div className="agent-settings-group">
+        {models.map((model) => (
+          <SettingsRow
+            key={model.name}
+            title={model.name}
+            description={`${model.provider ?? ""} ${model.model ?? ""} · ${apiKeyKind(model.apiKey, zh)}`}
+          >
+            <input
+              aria-label={`${model.name} API key`}
+              type="password"
+              autoComplete="off"
+              placeholder={zh ? "输入新密钥" : "New API key"}
+              value={values[model.name] ?? ""}
+              onChange={(e) =>
+                setValues((v) => ({ ...v, [model.name]: e.target.value }))
+              }
+            />
+            <button type="button" onClick={() => void save(model)}>
+              {zh ? "保存" : "Save"}
+            </button>
+            {status[model.name] && <span>{status[model.name]}</span>}
+          </SettingsRow>
+        ))}
+      </div>
+    </>
+  );
+}

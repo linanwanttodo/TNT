@@ -22,6 +22,7 @@ export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] = [
   { name: "clear", descriptionKey: "cmd.clear" },
   { name: "update", descriptionKey: "cmd.update" },
   { name: "theme", descriptionKey: "cmd.theme" },
+  { name: "config", descriptionKey: "cmd.config" },
   { name: "info", descriptionKey: "cmd.info" },
   { name: "model", descriptionKey: "cmd.model" },
   { name: "brief", descriptionKey: "cmd.brief" },

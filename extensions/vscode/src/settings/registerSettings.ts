@@ -13,6 +13,7 @@ import { SecretStorage } from "../stubs/SecretStorage";
 import {
   createSecretStoreAdapter,
   createSettingsHandlers,
+  maskPlaintextKeys,
   type SettingsServiceLike,
 } from "./settingsHandlers";
 
@@ -49,10 +50,13 @@ export function registerSettingsHost(
   const globalDir = getTntGlobalPath();
   const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
+  const secretAdapter = createSecretStoreAdapter(
+    new SecretStorage(opts.context),
+  );
   const service = new SettingsService({
     globalDir,
     cwd,
-    secretStore: createSecretStoreAdapter(new SecretStorage(opts.context)),
+    secretStore: secretAdapter,
   });
 
   const log = (message: string, error?: unknown) => {
@@ -70,10 +74,16 @@ export function registerSettingsHost(
   const broadcast = (
     settings: Record<string, unknown>,
     changedKeys: string[],
+    sources?: Record<string, unknown>,
+    layers?: unknown[],
   ) => {
-    opts.send("settings/changed", { settings, changedKeys });
+    opts.send("settings/changed", {
+      settings: maskPlaintextKeys(settings),
+      changedKeys,
+      sources,
+      layers,
+    });
   };
-
   // TntSettings is a closed interface; the webview channel speaks
   // Record<string, unknown>, so adapt at this boundary.
   const serviceLike: SettingsServiceLike = {
@@ -82,14 +92,20 @@ export function registerSettingsHost(
       return {
         settings: result.settings as Record<string, unknown>,
         errors: result.errors,
+        sources: result.sources as Record<string, unknown>,
+        layerInfos: result.layerInfos,
       };
     },
     get: () => service.get() as Record<string, unknown>,
     writeValue: (key, value, writeOpts) =>
       service.writeValue(key, value, writeOpts),
     watch: (cb) =>
-      service.watch((settings, changedKeys) =>
-        cb(settings as Record<string, unknown>, changedKeys),
+      service.watch((settings, changedKeys, sources) =>
+        cb(
+          settings as Record<string, unknown>,
+          changedKeys,
+          sources as Record<string, unknown> | undefined,
+        ),
       ),
   };
 
@@ -100,6 +116,7 @@ export function registerSettingsHost(
     ready,
     broadcast,
     log,
+    setSecret: (name, value) => secretAdapter.store(name, value),
   });
 
   opts.onWebview("settings/get", () => handlers.getSettings());
@@ -107,9 +124,10 @@ export function registerSettingsHost(
   opts.onWebview("settings/reportLocalStorage", (msg) =>
     handlers.reportLocalStorage(msg.data),
   );
+  opts.onWebview("settings/setSecret", (msg) => handlers.setSecret(msg.data));
 
-  const unsubscribe = serviceLike.watch((settings, changedKeys) => {
-    broadcast(settings, changedKeys);
+  const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
+    broadcast(settings, changedKeys, sources);
   });
 
   const disposable = new vscode.Disposable(() => unsubscribe());

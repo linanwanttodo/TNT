@@ -1929,8 +1929,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 62px;
-  padding: 10px 2px;
+  min-height: 46px;
+  padding: 8px 2px;
 }
 
 .agent-settings-row[data-disabled="true"] {
@@ -2591,4 +2591,25 @@
   background: transparent;
   color: inherit;
   border-radius: 0;
+}
+
+/* Unified settings controls follow the editor theme (GitHub theme incl.). */
+.agent-settings-page input,
+.agent-settings-page select,
+.agent-settings-page textarea {
+  background: var(--vscode-input-background, var(--tnt-bg-primary));
+  color: var(--vscode-input-foreground, var(--tnt-text-primary));
+  border: 1px solid var(--vscode-input-border, var(--tnt-stroke-secondary));
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: var(--tnt-font-size-sm);
+}
+.agent-settings-page input:focus,
+.agent-settings-page select:focus,
+.agent-settings-page textarea:focus {
+  outline: 1px solid var(--vscode-focusBorder, var(--tnt-accent));
+  outline-offset: -1px;
+}
+.agent-settings-page button {
+  color: var(--tnt-text-primary);
 }

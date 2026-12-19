@@ -120,7 +120,12 @@ export class VsCodeMessenger {
     registerSettingsHost({
       context,
       onWebview: (messageType, handler) => this.onWebview(messageType, handler),
-      send: (messageType, data) => this.webviewProtocol.send(messageType, data),
+      send: (messageType, data) =>
+        this.webviewProtocol.broadcast(messageType, data),
+    });
+
+    this.onWebview("settings/openEditor", async (msg) => {
+      await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
     });
 
     this.onWebview("agent/runTurn", async (msg) => {
