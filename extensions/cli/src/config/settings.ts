@@ -39,6 +39,8 @@ export interface TntSettings {
   locale?: string;
   outputStyle?: string;
   defaultMode?: string;
+  /** Code Mode read-only pilot opt-in (default off). */
+  codeMode?: boolean;
 }
 
 const PERMISSION_LISTS = ["allow", "ask", "deny"] as const;
@@ -101,6 +103,12 @@ export function isValidSettings(value: unknown): value is TntSettings {
     ) {
       return false;
     }
+  }
+  if (
+    settings.codeMode !== undefined &&
+    typeof settings.codeMode !== "boolean"
+  ) {
+    return false;
   }
   for (const key of ["locale", "outputStyle", "defaultMode"] as const) {
     if (settings[key] !== undefined && typeof settings[key] !== "string") {

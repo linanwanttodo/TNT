@@ -12,6 +12,7 @@ import { browserTool } from "./browser.js";
 import { callHierarchyTool } from "./callHierarchy.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { codebaseSearchTool } from "./codebaseSearch.js";
+import { codeTool, isCodeModeEnabled } from "./codeMode.js";
 import { completionTool } from "./completion.js";
 import { computerTool } from "./computer.js";
 import { definitionTool } from "./definition.js";
@@ -201,6 +202,11 @@ export async function getAllAvailableTools(
     // start a workflow, which is what makes nested workflows impossible.
     tools.push(await workflowTool());
     tools.push(taskOutputTool, taskStopTool);
+  }
+
+  // Code Mode pilot: advertised only when explicitly enabled.
+  if (isCodeModeEnabled()) {
+    tools.push(codeTool);
   }
 
   tools.push(await skillsTool());
