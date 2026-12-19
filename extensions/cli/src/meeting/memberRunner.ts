@@ -41,6 +41,11 @@ export interface NativeMemberRunnerDeps {
   usageForChild: (
     childSessionId: string,
   ) => { tokens?: number; usd?: number } | undefined;
+  /**
+   * Isolated checkout for this member, when the meeting runs isolated.
+   * The executor scopes the member's tools to it.
+   */
+  workspaceRootFor?: (member: MeetingMember) => string | undefined;
 }
 
 function capProcessLog(log: string): string | undefined {
@@ -81,6 +86,7 @@ export function createNativeMemberRunner(
       prompt,
       parentSessionId,
       abortController,
+      workspaceRoot: deps.workspaceRootFor?.(member) ?? member.worktreePath,
       onOutputUpdate: (output) => {
         streamed = output;
       },

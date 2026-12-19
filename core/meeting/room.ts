@@ -6,6 +6,7 @@ import {
   type MeetingEvent,
   type MeetingMember,
   type MeetingMessage,
+  type MeetingPermissionRequest,
   type MeetingPhase,
   type MeetingSnapshot,
   type MemberRunner,
@@ -13,7 +14,16 @@ import {
 
 export interface MeetingRoomOptions {
   topic: string;
-  members: Array<{ id: string; name: string; role: string }>;
+  members: Array<{
+    id: string;
+    name: string;
+    role: string;
+    kind?: MeetingMember["kind"];
+    kernelId?: string;
+    kernelName?: string;
+    worktreePath?: string;
+    branch?: string;
+  }>;
   runner: MemberRunner;
   maxRounds?: number;
   maxUsd?: number;
@@ -41,6 +51,13 @@ export class MeetingRoom {
   private readonly controllers = new Map<string, AbortController>();
   /** Process logs by member id. Deliberately outside the synced state. */
   private readonly processLogs = new Map<string, string>();
+  private readonly pendingPermissions = new Map<
+    string,
+    {
+      request: MeetingPermissionRequest;
+      resolve: (optionId: string | null) => void;
+    }
+  >();
 
   private phase: MeetingPhase = "idle";
   private round = 0;
@@ -61,7 +78,12 @@ export class MeetingRoom {
       status: "idle",
       roundsSpoken: 0,
     }));
-    this.board = { goal: options.topic, findings: [], decisions: [], todos: [] };
+    this.board = {
+      goal: options.topic,
+      findings: [],
+      decisions: [],
+      todos: [],
+    };
     this.budget = {
       maxRounds: options.maxRounds ?? 6,
       maxUsd: options.maxUsd,
@@ -97,12 +119,98 @@ export class MeetingRoom {
     return this.processLogs.get(memberId);
   }
 
+  /** Permission questions waiting on the host, oldest first. */
+  pendingPermissionRequests(): MeetingPermissionRequest[] {
+    return [...this.pendingPermissions.values()].map((entry) =>
+      structuredClone(entry.request),
+    );
+  }
+
+  /**
+   * Answer a forwarded permission question. `optionId` must be one of the
+   * request's options; null denies. Returns false for unknown requests or
+   * options, so a stale surface cannot approve something it never saw.
+   */
+  resolvePermission(requestId: string, optionId: string | null): boolean {
+    const pending = this.pendingPermissions.get(requestId);
+    if (!pending) return false;
+    if (
+      optionId !== null &&
+      !pending.request.options.some((option) => option.id === optionId)
+    ) {
+      return false;
+    }
+    this.pendingPermissions.delete(requestId);
+    pending.resolve(optionId);
+    this.emit({ type: "permissionResolved", requestId, optionId });
+    return true;
+  }
+
+  private requestPermission(
+    member: MeetingMember,
+    signal: AbortSignal,
+    ask: {
+      title: string;
+      detail?: string;
+      options: MeetingPermissionRequest["options"];
+    },
+  ): Promise<string | null> {
+    if (signal.aborted || this.stopped) return Promise.resolve(null);
+    const request: MeetingPermissionRequest = {
+      id: nextId("perm"),
+      memberId: member.id,
+      title: ask.title,
+      detail: ask.detail,
+      options: ask.options,
+    };
+    return new Promise((resolve) => {
+      const onAbort = () => {
+        if (this.pendingPermissions.delete(request.id)) {
+          this.emit({
+            type: "permissionResolved",
+            requestId: request.id,
+            optionId: null,
+          });
+          resolve(null);
+        }
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      this.pendingPermissions.set(request.id, {
+        request,
+        resolve: (optionId) => {
+          signal.removeEventListener("abort", onAbort);
+          resolve(optionId);
+        },
+      });
+      this.emit({ type: "permission", request: structuredClone(request) });
+    });
+  }
+
+  /**
+   * Context ledger: bytes of synced context each member would receive for
+   * a fresh instruction. Process logs are excluded by construction; this
+   * is the number that must grow additively, not multiplicatively.
+   */
+  contextLedger(
+    instruction = "",
+  ): Array<{ memberId: string; syncedBytes: number }> {
+    const encoder = new TextEncoder();
+    return this.members.map((member) => ({
+      memberId: member.id,
+      syncedBytes: encoder.encode(this.contextFor(member, instruction)).length,
+    }));
+  }
+
   private setPhase(phase: MeetingPhase): void {
     this.phase = phase;
     this.emit({ type: "phase", phase, round: this.round });
   }
 
-  private post(authorId: string, body: string, phase = this.phase): MeetingMessage {
+  private post(
+    authorId: string,
+    body: string,
+    phase = this.phase,
+  ): MeetingMessage {
     const message: MeetingMessage = {
       id: nextId("msg"),
       round: this.round,
@@ -139,7 +247,8 @@ export class MeetingRoom {
         changed = true;
       }
     }
-    if (changed) this.emit({ type: "board", board: structuredClone(this.board) });
+    if (changed)
+      this.emit({ type: "board", board: structuredClone(this.board) });
   }
 
   private budgetExhausted(): string | undefined {
@@ -177,12 +286,16 @@ export class MeetingRoom {
         const author =
           m.authorId === "host"
             ? "Host"
-            : (this.members.find((x) => x.id === m.authorId)?.name ?? m.authorId);
+            : (this.members.find((x) => x.id === m.authorId)?.name ??
+              m.authorId);
         return `[round ${m.round} ${m.phase}] ${author}: ${m.body}`;
       })
       .join("\n\n");
     return [
-      `You are ${member.name} (${member.role}) in a meeting room. Other members see only the conclusion body you return, never your tool calls or command output. Keep the body to conclusions, evidence summaries and open questions. Pin board items with lines starting FINDING:, DECISION: or TODO:.`,
+      `You are ${member.name} (${member.role}) in a meeting room. Other members see only the conclusion body you return, never your tool calls or command output. Keep the body to conclusions, evidence summaries and open questions. Pin board items with lines starting FINDING:, DECISION: or TODO:.` +
+        (member.worktreePath
+          ? ` Your writable checkout is ${member.worktreePath} (branch ${member.branch ?? "unknown"}); write only inside it. Merging back needs the host's confirmation, so report what you changed in your body.`
+          : ""),
       `## Board\n${board}`,
       transcript ? `## Meeting so far\n${transcript}` : "",
       `## Your task this round\n${instruction}`,
@@ -203,19 +316,25 @@ export class MeetingRoom {
         const controller = new AbortController();
         this.controllers.set(member.id, controller);
         member.status = "working";
+        member.failure = undefined;
         this.emit({ type: "member", member: structuredClone(member) });
         try {
           const result = await this.runner(
             structuredClone(member),
             this.contextFor(member, instruction),
             controller.signal,
+            {
+              requestPermission: (ask) =>
+                this.requestPermission(member, controller.signal, ask),
+            },
           );
           if (result.sessionId) member.sessionId = result.sessionId;
           if (result.processLog) {
             const prior = this.processLogs.get(member.id) ?? "";
             this.processLogs.set(member.id, prior + result.processLog);
           }
-          if (result.usage?.tokens) this.budget.spentTokens += result.usage.tokens;
+          if (result.usage?.tokens)
+            this.budget.spentTokens += result.usage.tokens;
           if (result.usage?.usd) this.budget.spentUsd += result.usage.usd;
           this.emit({ type: "budget", budget: structuredClone(this.budget) });
           if (controller.signal.aborted || this.stopped) {
@@ -229,9 +348,11 @@ export class MeetingRoom {
           member.status =
             controller.signal.aborted || this.stopped ? "stopped" : "failed";
           if (member.status === "failed") {
+            member.failure =
+              error instanceof Error ? error.message : String(error);
             this.post(
               "system",
-              `${member.name} failed: ${error instanceof Error ? error.message : String(error)}`,
+              `${member.name} failed: ${member.failure}`,
               phase,
             );
           }
@@ -315,6 +436,9 @@ export class MeetingRoom {
   /** Stop the whole meeting: every in-flight member is aborted. */
   stop(): void {
     this.stopped = true;
+    for (const requestId of [...this.pendingPermissions.keys()]) {
+      this.resolvePermission(requestId, null);
+    }
     for (const controller of this.controllers.values()) controller.abort();
     for (const member of this.members) {
       if (member.status === "working") member.status = "stopped";

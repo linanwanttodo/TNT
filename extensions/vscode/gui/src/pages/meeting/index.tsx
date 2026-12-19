@@ -5,43 +5,54 @@ import {
   ViewColumnsIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { MeetingRoom } from "core/meeting/room";
 import type {
+  MeetingHostState,
   MeetingMember,
+  MeetingMemberSpec,
+  MeetingMergePlanView,
   MeetingMessage,
-  MeetingSnapshot,
-  MemberRunner,
 } from "core/meeting/types";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useTranslation } from "../../i18n";
 import { MemberAvatar } from "./MemberAvatar";
+import { createIdeMeetingClient, type MeetingClient } from "./meetingClient";
 import {
   applyMeetingEvent,
   formatTokens,
   insertMention,
   mentionCandidates,
 } from "./meetingState";
-import {
-  createMockMemberRunner,
-  MOCK_MEETING_MEMBERS,
-  MOCK_MEETING_TOPIC,
-  type MockMemberSpec,
-} from "./mockRunner";
 import "./meeting.css";
 
+/**
+ * Meeting panel backed by the extension-host meeting service.
+ *
+ * The room, member sessions, worktrees and permission questions all live
+ * in the host. This page sends intents (create / say / review / stop /
+ * answer / merge) and renders the snapshot plus pushed events. When no
+ * meeting is open it shows the creation form: topic, real members
+ * (native roles and external kernels from the registry), round limit
+ * and worktree isolation. Nothing here simulates a member.
+ */
+
 export interface MeetingPageProps {
-  /** Host member execution. Defaults to the labelled mock runner until the
-   * host protocol for real member sessions lands. */
-  runner?: MemberRunner;
-  topic?: string;
-  members?: MockMemberSpec[];
-  maxRounds?: number;
-  maxUsd?: number;
-  maxTokens?: number;
-  autoStart?: boolean;
-  /** Show the mock badge. Defaults to true when the mock runner is used. */
-  mock?: boolean;
+  /** Host protocol client. Defaults to the IDE messenger transport. */
+  client?: MeetingClient;
+}
+
+interface MemberDraft {
+  kind: "native" | "acp";
+  role: string;
+  kernelId: string;
 }
 
 function renderBody(body: string, members: MeetingMember[]) {
@@ -74,101 +85,383 @@ function renderBody(body: string, members: MeetingMember[]) {
 export default function MeetingPage(props: MeetingPageProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const isMock = props.mock ?? !props.runner;
-
-  const createRoom = useCallback(
-    () =>
-      new MeetingRoom({
-        topic: props.topic ?? MOCK_MEETING_TOPIC,
-        members: props.members ?? MOCK_MEETING_MEMBERS,
-        runner: props.runner ?? createMockMemberRunner(),
-        maxRounds: props.maxRounds ?? 6,
-        maxUsd: props.maxUsd ?? 1,
-        maxTokens: props.maxTokens,
-      }),
-    // The room is created once per meeting; prop identity changes from a
-    // parent re-render must not reset a running meeting.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+  const ideMessenger = useContext(IdeMessengerContext);
+  const client = useMemo(
+    () => props.client ?? createIdeMeetingClient(ideMessenger),
+    [props.client, ideMessenger],
   );
 
-  const roomRef = useRef<MeetingRoom | null>(null);
-  if (!roomRef.current) roomRef.current = createRoom();
-  const startedRef = useRef(false);
-  const [snapshot, setSnapshot] = useState<MeetingSnapshot>(() =>
-    roomRef.current!.snapshot(),
-  );
-  const [started, setStarted] = useState(false);
-  // Narrow webviews get the board as an overlay, so start it closed there.
+  const [state, setState] = useState<MeetingHostState | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [boardOpen, setBoardOpen] = useState(
     () => typeof window === "undefined" || window.innerWidth > 760,
   );
   const [drawerMemberId, setDrawerMemberId] = useState<string | null>(null);
+  const [processLog, setProcessLog] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [mergePlan, setMergePlan] = useState<MeetingMergePlanView | null>(null);
+  const [mergeNote, setMergeNote] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
 
-  const unsubscribeRef = useRef<(() => void) | null>(null);
-  const subscribe = useCallback((room: MeetingRoom) => {
-    unsubscribeRef.current?.();
-    setSnapshot(room.snapshot());
-    const unsubscribe = room.on((event) =>
-      setSnapshot((prev) => applyMeetingEvent(prev, event)),
-    );
-    unsubscribeRef.current = unsubscribe;
-    return unsubscribe;
-  }, []);
+  // Creation form drafts.
+  const [topic, setTopic] = useState("");
+  const [memberDrafts, setMemberDrafts] = useState<MemberDraft[]>([
+    { kind: "native", role: "architect", kernelId: "" },
+    { kind: "native", role: "reviewer", kernelId: "" },
+  ]);
+  const [maxRounds, setMaxRounds] = useState(6);
+  const [isolate, setIsolate] = useState(true);
+  const [creating, setCreating] = useState(false);
 
-  const run = useCallback((promise: Promise<void>) => {
-    // Member failures surface as system messages from the room itself;
-    // only host-level rejections (e.g. saying something after stop) land
-    // here and need no extra UI.
-    void promise.catch(() => undefined);
-  }, []);
+  // Events can arrive before the state that contains their snapshot
+  // (a round starts inside create, before its response lands). Buffer
+  // and replay them instead of dropping reports on the floor.
+  const bufferedEventsRef = useRef<import("core/meeting/types").MeetingEvent[]>(
+    [],
+  );
+  const foldBuffered = useCallback(
+    (next: MeetingHostState): MeetingHostState => {
+      if (!next.snapshot || bufferedEventsRef.current.length === 0) {
+        return next;
+      }
+      let snapshot = next.snapshot;
+      let pendingPermissions = next.pendingPermissions;
+      for (const event of bufferedEventsRef.current) {
+        snapshot = applyMeetingEvent(snapshot, event);
+        if (event.type === "permission") {
+          pendingPermissions = [
+            ...pendingPermissions.filter((r) => r.id !== event.request.id),
+            event.request,
+          ];
+        } else if (event.type === "permissionResolved") {
+          pendingPermissions = pendingPermissions.filter(
+            (r) => r.id !== event.requestId,
+          );
+        }
+      }
+      bufferedEventsRef.current = [];
+      return { ...next, snapshot, pendingPermissions };
+    },
+    [],
+  );
+
+  const act = useCallback(
+    async (run: () => Promise<MeetingHostState>) => {
+      try {
+        setError(null);
+        const next = foldBuffered(await run());
+        setState((prev) => {
+          // Events pushed while the request was in flight are newer than
+          // the snapshot in the response; never roll back to it.
+          if (
+            prev?.snapshot &&
+            next.snapshot &&
+            prev.snapshot.topic === next.snapshot.topic &&
+            prev.snapshot.messages.length > next.snapshot.messages.length
+          ) {
+            const pendingIds = new Set(
+              next.pendingPermissions.map((r) => r.id),
+            );
+            return {
+              ...next,
+              snapshot: prev.snapshot,
+              pendingPermissions: [
+                ...next.pendingPermissions,
+                ...prev.pendingPermissions.filter((r) => !pendingIds.has(r.id)),
+              ],
+            };
+          }
+          return next;
+        });
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      }
+    },
+    [foldBuffered],
+  );
 
   useEffect(() => {
-    const room = roomRef.current!;
-    const unsubscribe = subscribe(room);
-    if ((props.autoStart ?? true) && !startedRef.current) {
-      startedRef.current = true;
-      setStarted(true);
-      run(room.start());
-    }
-    return unsubscribe;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let cancelled = false;
+    client
+      .getState()
+      .then((initial) => {
+        if (!cancelled) setState(foldBuffered(initial));
+      })
+      .catch((caught) => {
+        if (!cancelled) {
+          setError(caught instanceof Error ? caught.message : String(caught));
+        }
+      });
+    const unsubscribe = client.onEvent((event) => {
+      setState((prev) => {
+        if (!prev?.snapshot) {
+          bufferedEventsRef.current.push(event);
+          return prev;
+        }
+        const snapshot = applyMeetingEvent(prev.snapshot, event);
+        let pendingPermissions = prev.pendingPermissions;
+        if (event.type === "permission") {
+          pendingPermissions = [
+            ...pendingPermissions.filter((r) => r.id !== event.request.id),
+            event.request,
+          ];
+        } else if (event.type === "permissionResolved") {
+          pendingPermissions = pendingPermissions.filter(
+            (r) => r.id !== event.requestId,
+          );
+        }
+        return { ...prev, snapshot, pendingPermissions };
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [client, foldBuffered]);
 
+  const snapshot = state?.snapshot ?? null;
+
+  // Replay any events that were buffered while no snapshot was mounted.
+  useEffect(() => {
+    if (snapshot && bufferedEventsRef.current.length > 0) {
+      setState((prev) => (prev ? foldBuffered(prev) : prev));
+    }
+  }, [snapshot, foldBuffered]);
   useEffect(() => {
     const el = messagesRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [snapshot.messages.length, snapshot.phase]);
+  }, [snapshot?.messages.length, snapshot?.phase]);
 
-  const restart = useCallback(() => {
-    const room = createRoom();
-    roomRef.current = room;
-    startedRef.current = true;
-    setStarted(true);
-    setDrawerMemberId(null);
-    subscribe(room);
-    run(room.start());
-  }, [createRoom, run, subscribe]);
+  useEffect(() => {
+    if (!drawerMemberId) {
+      setProcessLog(null);
+      return;
+    }
+    let cancelled = false;
+    client
+      .processLog(drawerMemberId)
+      .then((log) => {
+        if (!cancelled) setProcessLog(log);
+      })
+      .catch(() => {
+        if (!cancelled) setProcessLog(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, drawerMemberId, snapshot?.messages.length]);
+
+  const create = async () => {
+    const members: MeetingMemberSpec[] = memberDrafts.map((draft) =>
+      draft.kind === "acp"
+        ? { kind: "acp", role: "external", kernelId: draft.kernelId }
+        : { kind: "native", role: draft.role.trim() || "member" },
+    );
+    setCreating(true);
+    try {
+      await act(() =>
+        client.create({ topic: topic.trim(), members, maxRounds, isolate }),
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  if (!state) {
+    return (
+      <div className="meeting-page" data-testid="meeting-page">
+        <div className="meeting-loading">{error ?? t("meeting.loading")}</div>
+      </div>
+    );
+  }
+
+  if (!snapshot) {
+    const kernels = state.kernels;
+    return (
+      <div className="meeting-page" data-testid="meeting-page">
+        <header className="meeting-header">
+          <button
+            type="button"
+            className="meeting-icon-btn"
+            title={t("meeting.back")}
+            aria-label={t("meeting.back")}
+            onClick={() => navigate("/")}
+          >
+            <ArrowLeftIcon className="h-4 w-4" />
+          </button>
+          <div className="meeting-header-main">
+            <div className="meeting-title">{t("meeting.createTitle")}</div>
+          </div>
+        </header>
+        <div className="meeting-create">
+          {error && <div className="meeting-error">{error}</div>}
+          {state.kernelErrors.map((kernelError) => (
+            <div key={kernelError} className="meeting-error">
+              {kernelError}
+            </div>
+          ))}
+          <label className="meeting-field">
+            <span>{t("meeting.topicLabel")}</span>
+            <textarea
+              className="meeting-input"
+              rows={3}
+              value={topic}
+              placeholder={t("meeting.topicPlaceholder")}
+              onChange={(event) => setTopic(event.target.value)}
+            />
+          </label>
+          <div className="meeting-field">
+            <span>{t("meeting.membersLabel")}</span>
+            {memberDrafts.map((draft, index) => (
+              <div key={index} className="meeting-member-draft">
+                <select
+                  aria-label={t("meeting.membersLabel")}
+                  value={draft.kind}
+                  onChange={(event) => {
+                    const kind = event.target.value as MemberDraft["kind"];
+                    setMemberDrafts((drafts) =>
+                      drafts.map((d, i) =>
+                        i === index
+                          ? {
+                              ...d,
+                              kind,
+                              kernelId:
+                                kind === "acp"
+                                  ? d.kernelId || kernels[0]?.id || ""
+                                  : d.kernelId,
+                            }
+                          : d,
+                      ),
+                    );
+                  }}
+                >
+                  <option value="native">{t("meeting.nativeMember")}</option>
+                  <option value="acp" disabled={kernels.length === 0}>
+                    {t("meeting.externalMember")}
+                  </option>
+                </select>
+                {draft.kind === "native" ? (
+                  <input
+                    className="meeting-input"
+                    value={draft.role}
+                    placeholder={t("meeting.rolePlaceholder")}
+                    onChange={(event) =>
+                      setMemberDrafts((drafts) =>
+                        drafts.map((d, i) =>
+                          i === index ? { ...d, role: event.target.value } : d,
+                        ),
+                      )
+                    }
+                  />
+                ) : (
+                  <select
+                    aria-label={t("meeting.externalMember")}
+                    value={draft.kernelId}
+                    onChange={(event) =>
+                      setMemberDrafts((drafts) =>
+                        drafts.map((d, i) =>
+                          i === index
+                            ? { ...d, kernelId: event.target.value }
+                            : d,
+                        ),
+                      )
+                    }
+                  >
+                    {kernels.map((kernel) => (
+                      <option key={kernel.id} value={kernel.id}>
+                        {kernel.name}
+                        {kernel.installed
+                          ? ""
+                          : ` (${t("meeting.kernelMissing")})`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  className="meeting-btn"
+                  disabled={memberDrafts.length <= 1}
+                  onClick={() =>
+                    setMemberDrafts((drafts) =>
+                      drafts.filter((_, i) => i !== index),
+                    )
+                  }
+                >
+                  {t("meeting.removeMember")}
+                </button>
+              </div>
+            ))}
+            {kernels.length === 0 && (
+              <p className="meeting-note">{t("meeting.noKernels")}</p>
+            )}
+            <button
+              type="button"
+              className="meeting-btn"
+              disabled={memberDrafts.length >= 8}
+              onClick={() =>
+                setMemberDrafts((drafts) => [
+                  ...drafts,
+                  { kind: "native", role: "", kernelId: "" },
+                ])
+              }
+            >
+              {t("meeting.addMember")}
+            </button>
+          </div>
+          <div className="meeting-create-row">
+            <label className="meeting-field-inline">
+              <span>{t("meeting.maxRounds")}</span>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={maxRounds}
+                onChange={(event) =>
+                  setMaxRounds(
+                    Math.min(20, Math.max(1, Number(event.target.value) || 1)),
+                  )
+                }
+              />
+            </label>
+            <label className="meeting-field-inline">
+              <input
+                type="checkbox"
+                checked={isolate}
+                onChange={(event) => setIsolate(event.target.checked)}
+              />
+              <span>{t("meeting.isolate")}</span>
+            </label>
+          </div>
+          <button
+            type="button"
+            className="meeting-btn meeting-btn-primary"
+            disabled={creating || !topic.trim()}
+            onClick={() => void create()}
+          >
+            {t("meeting.create")}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const { members, messages, board, budget, phase, round } = snapshot;
   const working = members.filter((m) => m.status === "working");
   const finished = phase === "stopped" || phase === "done";
   const drawerMember = members.find((m) => m.id === drawerMemberId);
-  const processLog = drawerMember
-    ? roomRef.current?.processLogOf(drawerMember.id)
-    : undefined;
+  const budgetCap = [
+    budget.maxTokens !== undefined
+      ? `${formatTokens(budget.maxTokens)} tokens`
+      : null,
+    budget.maxUsd !== undefined ? `$${budget.maxUsd}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const caret = inputRef.current?.selectionStart ?? draft.length;
-  const candidates = useMemo(
-    () => mentionCandidates(draft.slice(0, caret), members),
-    // caret is read from the DOM node; draft changes drive recomputation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draft, members],
-  );
+  const candidates = mentionCandidates(draft.slice(0, caret), members);
 
   const pickMention = (member: MeetingMember) => {
     const at = inputRef.current?.selectionStart ?? draft.length;
@@ -185,24 +478,34 @@ export default function MeetingPage(props: MeetingPageProps) {
     const text = draft.trim();
     if (!text || finished) return;
     setDraft("");
-    if (!started) {
-      startedRef.current = true;
-      setStarted(true);
-    }
-    run(roomRef.current!.hostSay(text));
+    void act(() => client.say(text));
   };
 
   const authorOf = (message: MeetingMessage) =>
     members.find((m) => m.id === message.authorId);
 
-  const budgetCap = [
-    budget.maxTokens !== undefined
-      ? `${formatTokens(budget.maxTokens)} tokens`
-      : null,
-    budget.maxUsd !== undefined ? `$${budget.maxUsd}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const showMergePlan = async (memberId: string) => {
+    try {
+      setError(null);
+      setMergeNote(null);
+      setMergePlan(await client.mergePlan(memberId));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  };
+
+  const confirmMerge = async () => {
+    if (!mergePlan) return;
+    try {
+      setError(null);
+      await client.mergeApply(mergePlan.memberId, true);
+      setMergeNote(t("meeting.mergeDone"));
+      setMergePlan(null);
+      setState(await client.getState());
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  };
 
   return (
     <div className="meeting-page" data-testid="meeting-page">
@@ -222,53 +525,51 @@ export default function MeetingPage(props: MeetingPageProps) {
           </div>
           <div className="meeting-meta">
             <span className="meeting-chip">{t(`meeting.phase.${phase}`)}</span>
-            <span>
-              {t("meeting.round", { round, max: budget.maxRounds })}
-            </span>
+            <span>{t("meeting.round", { round, max: budget.maxRounds })}</span>
             <span>
               {t("meeting.budget", {
                 tokens: formatTokens(budget.spentTokens),
                 usd: budget.spentUsd.toFixed(3),
               })}
-              {budgetCap &&
-                ` (${t("meeting.budgetCap", { cap: budgetCap })})`}
+              {budgetCap && ` (${t("meeting.budgetCap", { cap: budgetCap })})`}
             </span>
-            {isMock && (
-              <span
-                className="meeting-chip meeting-chip-mock"
-                title={t("meeting.mockNote")}
-              >
-                {t("meeting.mockBadge")}
-              </span>
-            )}
           </div>
         </div>
         <button
           type="button"
           className="meeting-btn"
-          disabled={!started || finished || working.length > 0}
-          onClick={() => run(roomRef.current!.review())}
+          disabled={finished || working.length > 0}
+          onClick={() => void act(() => client.review())}
         >
           {t("meeting.review")}
         </button>
         <button
           type="button"
           className="meeting-btn"
-          disabled={!started || finished || working.length > 0}
-          onClick={() => run(roomRef.current!.summarize())}
+          disabled={finished || working.length > 0}
+          onClick={() => void act(() => client.summarize())}
         >
           {t("meeting.summarize")}
         </button>
         {finished ? (
-          <button type="button" className="meeting-btn" onClick={restart}>
+          <button
+            type="button"
+            className="meeting-btn"
+            onClick={() =>
+              setState((prev) =>
+                prev
+                  ? { ...prev, snapshot: null, pendingPermissions: [] }
+                  : prev,
+              )
+            }
+          >
             {t("meeting.restart")}
           </button>
         ) : (
           <button
             type="button"
             className="meeting-btn meeting-btn-danger"
-            disabled={!started}
-            onClick={() => roomRef.current!.stop()}
+            onClick={() => void act(() => client.stop())}
           >
             <StopIcon className="h-3.5 w-3.5" />
             {t("meeting.stopAll")}
@@ -286,6 +587,99 @@ export default function MeetingPage(props: MeetingPageProps) {
         </button>
       </header>
 
+      {error && <div className="meeting-error">{error}</div>}
+      {state.isolationNote && (
+        <div className="meeting-note-bar">{state.isolationNote}</div>
+      )}
+      {mergeNote && <div className="meeting-note-bar">{mergeNote}</div>}
+
+      {state.pendingPermissions.map((request) => {
+        const member = members.find((m) => m.id === request.memberId);
+        return (
+          <div
+            key={request.id}
+            className="meeting-permission"
+            role="alertdialog"
+          >
+            <div className="meeting-permission-title">
+              {t("meeting.permissionTitle")}
+              {member ? ` · ${member.name}` : ""}
+            </div>
+            <div>{request.title}</div>
+            {request.detail && (
+              <div className="meeting-member-role">{request.detail}</div>
+            )}
+            <div className="meeting-permission-actions">
+              {request.options.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className="meeting-btn"
+                  onClick={() =>
+                    void act(() =>
+                      client.answerPermission(request.id, option.id),
+                    )
+                  }
+                >
+                  {option.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="meeting-btn meeting-btn-danger"
+                onClick={() =>
+                  void act(() => client.answerPermission(request.id, null))
+                }
+              >
+                {t("meeting.cancel")}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+
+      {mergePlan && (
+        <div className="meeting-permission" role="dialog">
+          <div className="meeting-permission-title">
+            {t("meeting.mergePlanTitle")} · {mergePlan.branch}
+          </div>
+          {mergePlan.empty ? (
+            <div>{t("meeting.mergeEmpty")}</div>
+          ) : (
+            <>
+              <div>{mergePlan.changedFiles.join(", ")}</div>
+              {mergePlan.diffStat && (
+                <pre className="meeting-process">{mergePlan.diffStat}</pre>
+              )}
+              {mergePlan.conflicts.length > 0 && (
+                <div className="meeting-error">
+                  {t("meeting.mergeConflicts", {
+                    files: mergePlan.conflicts.join(", "),
+                  })}
+                </div>
+              )}
+            </>
+          )}
+          <div className="meeting-permission-actions">
+            <button
+              type="button"
+              className="meeting-btn meeting-btn-primary"
+              disabled={mergePlan.empty || mergePlan.conflicts.length > 0}
+              onClick={() => void confirmMerge()}
+            >
+              {t("meeting.mergeConfirm")}
+            </button>
+            <button
+              type="button"
+              className="meeting-btn"
+              onClick={() => setMergePlan(null)}
+            >
+              {t("meeting.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="meeting-body">
         <div className="meeting-main">
           <div className="meeting-members">
@@ -299,19 +693,14 @@ export default function MeetingPage(props: MeetingPageProps) {
                 />
                 <button
                   type="button"
-                  style={{
-                    border: 0,
-                    background: "transparent",
-                    color: "inherit",
-                    font: "inherit",
-                    padding: 0,
-                    cursor: "pointer",
-                  }}
+                  className="meeting-member-name-btn"
                   onClick={() => setDrawerMemberId(member.id)}
                 >
                   {member.name}{" "}
                   <span className="meeting-member-role">
-                    {member.role} · {t(`meeting.status.${member.status}`)}
+                    {member.kind === "acp" ? member.kernelName : member.role} ·{" "}
+                    {t(`meeting.status.${member.status}`)}
+                    {member.branch ? ` · ${member.branch}` : ""}
                   </span>
                 </button>
                 {member.status === "working" && (
@@ -319,12 +708,19 @@ export default function MeetingPage(props: MeetingPageProps) {
                     type="button"
                     className="meeting-member-stop"
                     title={t("meeting.stopMember", { name: member.name })}
-                    aria-label={t("meeting.stopMember", {
-                      name: member.name,
-                    })}
-                    onClick={() => roomRef.current!.stopMember(member.id)}
+                    aria-label={t("meeting.stopMember", { name: member.name })}
+                    onClick={() => void act(() => client.stop(member.id))}
                   >
                     <StopIcon className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {member.branch && member.status !== "working" && (
+                  <button
+                    type="button"
+                    className="meeting-btn"
+                    onClick={() => void showMergePlan(member.id)}
+                  >
+                    {t("meeting.merge")}
                   </button>
                 )}
               </span>
@@ -332,20 +728,6 @@ export default function MeetingPage(props: MeetingPageProps) {
           </div>
 
           <div className="meeting-messages" ref={messagesRef}>
-            {!started && (
-              <button
-                type="button"
-                className="meeting-btn meeting-btn-primary"
-                style={{ alignSelf: "center" }}
-                onClick={() => {
-                  startedRef.current = true;
-                  setStarted(true);
-                  run(roomRef.current!.start());
-                }}
-              >
-                {t("meeting.start")}
-              </button>
-            )}
             {messages.map((message) => {
               if (message.authorId === "system") {
                 return (
@@ -364,24 +746,12 @@ export default function MeetingPage(props: MeetingPageProps) {
                   {author ? (
                     <MemberAvatar
                       member={author}
-                      title={t("meeting.viewProcess", {
-                        name: author.name,
-                      })}
+                      title={t("meeting.viewProcess", { name: author.name })}
                       onClick={() => setDrawerMemberId(author.id)}
                     />
                   ) : (
                     <span
-                      className="meeting-avatar"
-                      style={{
-                        width: 28,
-                        height: 28,
-                        fontSize: 13,
-                        color: "var(--tnt-accent)",
-                        borderColor:
-                          "color-mix(in srgb, var(--tnt-accent) 55%, transparent)",
-                        background:
-                          "color-mix(in srgb, var(--tnt-accent) 18%, transparent)",
-                      }}
+                      className="meeting-avatar meeting-avatar-host"
                       aria-hidden="true"
                     >
                       {t("meeting.host").slice(0, 1)}
@@ -393,7 +763,9 @@ export default function MeetingPage(props: MeetingPageProps) {
                         {isHost ? t("meeting.host") : author?.name}
                       </span>
                       <span className="meeting-msg-sub">
-                        {author ? `${author.role} · ` : ""}
+                        {author
+                          ? `${author.kind === "acp" ? author.kernelName : author.role} · `
+                          : ""}
                         {t("meeting.round", {
                           round: message.round,
                           max: budget.maxRounds,
@@ -444,7 +816,9 @@ export default function MeetingPage(props: MeetingPageProps) {
                   >
                     <MemberAvatar member={member} size={20} />
                     <span>{member.name}</span>
-                    <span className="meeting-member-role">{member.role}</span>
+                    <span className="meeting-member-role">
+                      {member.kind === "acp" ? member.kernelName : member.role}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -466,9 +840,7 @@ export default function MeetingPage(props: MeetingPageProps) {
                   if (candidates && candidates.length > 0) {
                     if (event.key === "ArrowDown") {
                       event.preventDefault();
-                      setMentionIndex(
-                        (idx) => (idx + 1) % candidates.length,
-                      );
+                      setMentionIndex((idx) => (idx + 1) % candidates.length);
                       return;
                     }
                     if (event.key === "ArrowUp") {
@@ -506,7 +878,6 @@ export default function MeetingPage(props: MeetingPageProps) {
               </button>
             </div>
             <div className="meeting-composer-hint">
-              {isMock ? `${t("meeting.mockNote")} ` : ""}
               {t("meeting.inputHint")}
             </div>
           </div>
@@ -554,8 +925,10 @@ export default function MeetingPage(props: MeetingPageProps) {
               <div className="meeting-msg-name">
                 {drawerMember.name}{" "}
                 <span className="meeting-member-role">
-                  {drawerMember.role} ·{" "}
-                  {t(`meeting.status.${drawerMember.status}`)}
+                  {drawerMember.kind === "acp"
+                    ? drawerMember.kernelName
+                    : drawerMember.role}{" "}
+                  · {t(`meeting.status.${drawerMember.status}`)}
                 </span>
               </div>
               <div className="meeting-msg-sub">
@@ -564,13 +937,19 @@ export default function MeetingPage(props: MeetingPageProps) {
                 })}
                 {drawerMember.sessionId &&
                   ` · ${t("meeting.session")}: ${drawerMember.sessionId}`}
+                {drawerMember.worktreePath && ` · ${drawerMember.worktreePath}`}
               </div>
+              {drawerMember.failure && (
+                <div className="meeting-error">
+                  {t("meeting.failed", { detail: drawerMember.failure })}
+                </div>
+              )}
             </div>
             {drawerMember.status === "working" && (
               <button
                 type="button"
                 className="meeting-btn meeting-btn-danger"
-                onClick={() => roomRef.current!.stopMember(drawerMember.id)}
+                onClick={() => void act(() => client.stop(drawerMember.id))}
               >
                 {t("meeting.stopMember", { name: drawerMember.name })}
               </button>
@@ -589,9 +968,7 @@ export default function MeetingPage(props: MeetingPageProps) {
             {processLog ? (
               <pre className="meeting-process">{processLog}</pre>
             ) : (
-              <p className="meeting-drawer-note">
-                {t("meeting.processEmpty")}
-              </p>
+              <p className="meeting-drawer-note">{t("meeting.processEmpty")}</p>
             )}
           </div>
         </div>

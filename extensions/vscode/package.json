@@ -136,6 +136,42 @@
           "type": "number",
           "default": 60,
           "description": "The period of time in minutes between automatic syncs."
+        },
+        "tnt.acp.kernels": {
+          "type": "array",
+          "default": [],
+          "description": "External agent kernels available to meeting members (and the shell). Each entry: { id, name, command, args?, env? }. The command must speak the Agent Client Protocol over stdio.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "command"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     },
