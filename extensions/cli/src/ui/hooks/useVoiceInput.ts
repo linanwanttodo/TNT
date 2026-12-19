@@ -23,6 +23,13 @@ export function useVoiceInput(options: {
   const startedAtRef = useRef(0);
   const onTextRef = useRef(options.onText);
   onTextRef.current = options.onText;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (phase !== "recording") {
@@ -51,6 +58,9 @@ export function useVoiceInput(options: {
     setPhase("transcribing");
     void (async () => {
       const wav = await recorder.stop();
+      if (!mountedRef.current) {
+        return;
+      }
       if (wav.length === 0) {
         setPhase("idle");
         setError(
@@ -62,6 +72,9 @@ export function useVoiceInput(options: {
       const model = services.model.getState().model as
         { provider?: string; apiBase?: string; apiKey?: string } | undefined;
       const result = await transcribeWav({ chatModel: model }, wav);
+      if (!mountedRef.current) {
+        return;
+      }
       setPhase("idle");
       if (result.error) {
         setError(result.error);

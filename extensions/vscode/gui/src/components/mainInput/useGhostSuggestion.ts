@@ -5,6 +5,7 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppSelector } from "../../redux/hooks";
 import { ghostKeyAction, shouldShowGhost } from "../../util/composerState";
 import { getLocalStorage } from "../../util/localStorage";
+import { plainTextNodes } from "../../util/plainTextInsert";
 
 /**
  * Next-step ghost text: after a turn finishes, ask the host for one
@@ -109,7 +110,7 @@ export function useGhostSuggestion(
       event.preventDefault();
       event.stopPropagation();
       if (action === "accept" && editor) {
-        editor.commands.insertContent(suggestion);
+        editor.commands.insertContent(plainTextNodes(suggestion));
         editor.commands.focus("end");
       }
       setSuggestion(undefined);
