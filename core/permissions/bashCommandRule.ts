@@ -100,7 +100,11 @@ const NEVER_BY_SHAPE: string[][] = [
   ["git", "filter-branch"],
 ];
 
-/** Split a segment into shell words, honoring quotes (quotes removed). */
+/**
+ * Split a segment into shell words, honoring quotes (quotes removed)
+ * and backslash escapes: `\rm`, `r\m`, `'rm'` and `$'rm'` are all the
+ * word `rm` to the shell, so they are here too (audit round2).
+ */
 function shellWords(segment: string): string[] {
   const words: string[] = [];
   let current = "";
@@ -108,16 +112,75 @@ function shellWords(segment: string): string[] {
   let hasCurrent = false;
   for (let i = 0; i < segment.length; i += 1) {
     const character = segment[i];
-    if (quote) {
-      if (character === quote) quote = null;
-      else if (character === "\\" && quote === '"' && i + 1 < segment.length) {
+    if (quote === "'") {
+      if (character === "'") quote = null;
+      else current += character;
+      continue;
+    }
+    if (quote === '"') {
+      if (character === '"') {
+        quote = null;
+      } else if (
+        character === "\\" &&
+        i + 1 < segment.length &&
+        '$`"\\\n'.includes(segment[i + 1])
+      ) {
         i += 1;
+        if (segment[i] !== "\n") current += segment[i];
+      } else {
+        current += character;
+      }
+      continue;
+    }
+    if (character === "$" && segment[i + 1] === "'") {
+      // ANSI-C quoting: $'rm', $'\x72m' — decode the common escapes.
+      hasCurrent = true;
+      i += 2;
+      while (i < segment.length && segment[i] !== "'") {
+        if (segment[i] === "\\" && i + 1 < segment.length) {
+          const escaped = segment[i + 1];
+          const simple: Record<string, string> = {
+            n: "\n",
+            t: "\t",
+            r: "\r",
+            a: "\x07",
+            b: "\b",
+            e: "\x1b",
+            f: "\f",
+            v: "\v",
+          };
+          if (
+            escaped === "x" &&
+            /^[0-9A-Fa-f]{1,2}/.test(segment.slice(i + 2))
+          ) {
+            const hex = /^[0-9A-Fa-f]{1,2}/.exec(segment.slice(i + 2))![0];
+            current += String.fromCharCode(parseInt(hex, 16));
+            i += 2 + hex.length;
+            continue;
+          }
+          current += simple[escaped] ?? escaped;
+          i += 2;
+          continue;
+        }
         current += segment[i];
-      } else current += character;
+        i += 1;
+      }
+      continue;
+    }
+    if (character === "$" && segment[i + 1] === '"') {
+      quote = '"'; // $"..." locale string: same word contents
+      hasCurrent = true;
+      i += 1;
       continue;
     }
     if (character === '"' || character === "'") {
       quote = character;
+      hasCurrent = true;
+      continue;
+    }
+    if (character === "\\" && i + 1 < segment.length) {
+      i += 1;
+      if (segment[i] !== "\n") current += segment[i];
       hasCurrent = true;
       continue;
     }
@@ -134,6 +197,54 @@ function shellWords(segment: string): string[] {
   return words;
 }
 
+/**
+ * `rm${IFS}-rf` is `rm -rf`: an unquoted IFS expansion is a word
+ * separator. Rewrite it to a space before word splitting (quoted IFS
+ * is literal text inside one word and stays).
+ */
+function expandUnquotedIfs(segment: string): string {
+  let out = "";
+  let quote: string | null = null;
+  for (let i = 0; i < segment.length; i += 1) {
+    const character = segment[i];
+    if (quote) {
+      out += character;
+      if (character === quote) quote = null;
+      else if (character === "\\" && quote === '"' && i + 1 < segment.length) {
+        out += segment[i + 1];
+        i += 1;
+      }
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      out += character;
+      continue;
+    }
+    if (character === "\\" && i + 1 < segment.length) {
+      out += character + segment[i + 1];
+      i += 1;
+      continue;
+    }
+    const braced = /^\$\{IFS[^}]*\}/.exec(segment.slice(i));
+    if (braced) {
+      out += " ";
+      i += braced[0].length - 1;
+      continue;
+    }
+    if (
+      segment.startsWith("$IFS", i) &&
+      !/[A-Za-z0-9_]/.test(segment[i + 4] ?? "")
+    ) {
+      out += " ";
+      i += 3;
+      continue;
+    }
+    out += character;
+  }
+  return out;
+}
+
 function basename(word: string): string {
   const slash = word.lastIndexOf("/");
   return slash >= 0 ? word.slice(slash + 1) : word;
@@ -141,71 +252,426 @@ function basename(word: string): string {
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
-/** Wrappers that execute the command that follows them. */
-const WRAPPER_PROGRAMS = new Set([
-  "env",
-  "command",
-  "builtin",
-  "exec",
-  "nice",
-  "nohup",
-  "setsid",
-  "stdbuf",
-  "time",
-  "xargs",
-]);
-
 const SHELL_PROGRAMS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
 
 /**
- * Normalize one segment for restrictive matching: strip leading
- * assignments and wrapper programs (with their flags/assignments), and
- * reduce the program to its basename. `FOO=1 /bin/rm x`, `env rm x` and
- * `timeout 5 rm x` all normalize to `rm x`. Returns the normalized
- * segment plus any inner commands (`bash -c '...'`, `eval ...`) that
- * must be judged as segments of their own.
+ * Wrappers that execute the command that follows them, with the options
+ * each one takes. Knowing which options consume a value is the whole
+ * point (audit round2): `env -u X rm`, `nice -n 5 rm` and
+ * `sudo -u user rm` used to normalize to `X rm` / `5 rm` / `user rm`,
+ * so a deny on `rm` never fired. Long options also match by unique
+ * prefix (GNU getopt abbreviation, `env --uns X rm`).
  */
-export function normalizeSegmentForDeny(segment: string): string[] {
-  const words = shellWords(segment.trim());
-  let index = 0;
-  // Strip assignments and wrappers until a real program remains.
-  for (;;) {
-    while (index < words.length && ASSIGNMENT.test(words[index])) index += 1;
-    if (index >= words.length) return [];
-    const program = basename(words[index]);
-    if (program === "timeout") {
-      // timeout [flags] DURATION command...
+interface WrapperSpec {
+  shortFlags: string;
+  shortWithArg: string;
+  /** Short options whose value is optional and only attached (`xargs -i{}`). */
+  shortOptionalAttached?: string;
+  longFlags: string[];
+  longWithArg: string[];
+  /** Long options whose value is optional and only via `=` (`xargs --eof`). */
+  longOptionalArg?: string[];
+  /** `NAME=value` words may appear among the options (env, sudo). */
+  allowAssignments?: boolean;
+  /** Option values that are themselves command lines (`env -S`, `flock -c`). */
+  payloadShort?: string;
+  payloadLong?: string;
+  /** Operands to skip before the command (`timeout DURATION rm`). */
+  skipOperands?: number;
+  /** Skip an operand unless this option was given (`taskset -c 0 rm` vs `taskset 0x1 rm`). */
+  skipOperandUnless?: { short: string; long: string };
+  /** Legacy `nice -5` adjustment operand. */
+  legacyAdjustment?: boolean;
+  /** Bare `-` is an option (`env -` means `-i`). */
+  dashIsOption?: boolean;
+}
+
+const WRAPPER_SPECS: Record<string, WrapperSpec> = {
+  env: {
+    shortFlags: "i0v",
+    shortWithArg: "uCS",
+    longFlags: ["ignore-environment", "null", "debug", "help", "version"],
+    longWithArg: ["unset", "chdir", "split-string"],
+    longOptionalArg: ["block-signal", "default-signal", "ignore-signal"],
+    allowAssignments: true,
+    payloadShort: "S",
+    payloadLong: "split-string",
+    dashIsOption: true,
+  },
+  nice: {
+    shortFlags: "",
+    shortWithArg: "n",
+    longFlags: ["help", "version"],
+    longWithArg: ["adjustment"],
+    legacyAdjustment: true,
+  },
+  sudo: {
+    shortFlags: "AbEeHikKlnPSsvV",
+    shortWithArg: "aCDghpRrTtUu",
+    longFlags: [
+      "askpass",
+      "background",
+      "edit",
+      "set-home",
+      "login",
+      "reset-timestamp",
+      "remove-timestamp",
+      "list",
+      "non-interactive",
+      "preserve-groups",
+      "stdin",
+      "shell",
+      "validate",
+      "version",
+      "help",
+    ],
+    longWithArg: [
+      "auth-type",
+      "close-from",
+      "chdir",
+      "group",
+      "host",
+      "prompt",
+      "chroot",
+      "role",
+      "command-timeout",
+      "type",
+      "other-user",
+      "user",
+    ],
+    longOptionalArg: ["preserve-env"],
+    allowAssignments: true,
+  },
+  doas: {
+    shortFlags: "Lns",
+    shortWithArg: "Cu",
+    longFlags: ["help", "version"],
+    longWithArg: [],
+  },
+  command: {
+    shortFlags: "pvV",
+    shortWithArg: "",
+    longFlags: [],
+    longWithArg: [],
+  },
+  builtin: { shortFlags: "", shortWithArg: "", longFlags: [], longWithArg: [] },
+  exec: { shortFlags: "cl", shortWithArg: "a", longFlags: [], longWithArg: [] },
+  nohup: {
+    shortFlags: "",
+    shortWithArg: "",
+    longFlags: ["help", "version"],
+    longWithArg: [],
+  },
+  setsid: {
+    shortFlags: "cw",
+    shortWithArg: "",
+    longFlags: ["ctty", "wait", "help", "version"],
+    longWithArg: [],
+  },
+  stdbuf: {
+    shortFlags: "",
+    shortWithArg: "ioe",
+    longFlags: ["help", "version"],
+    longWithArg: ["input", "output", "error"],
+  },
+  time: {
+    shortFlags: "apv",
+    shortWithArg: "fo",
+    longFlags: ["append", "portability", "verbose", "help", "version"],
+    longWithArg: ["format", "output"],
+  },
+  timeout: {
+    shortFlags: "v",
+    shortWithArg: "ks",
+    longFlags: ["foreground", "preserve-status", "verbose", "help", "version"],
+    longWithArg: ["kill-after", "signal"],
+    skipOperands: 1, // DURATION
+  },
+  xargs: {
+    shortFlags: "0oprtx",
+    shortWithArg: "adEIJLnPs",
+    shortOptionalAttached: "il",
+    longFlags: [
+      "null",
+      "open-tty",
+      "interactive",
+      "no-run-if-empty",
+      "verbose",
+      "exit",
+      "show-limits",
+      "help",
+      "version",
+    ],
+    longWithArg: [
+      "arg-file",
+      "delimiter",
+      "max-args",
+      "max-procs",
+      "max-chars",
+      "process-slot-var",
+    ],
+    longOptionalArg: ["eof", "replace", "max-lines"],
+  },
+  watch: {
+    shortFlags: "bcdegptx",
+    shortWithArg: "n",
+    longFlags: [
+      "beep",
+      "color",
+      "differences",
+      "errexit",
+      "chgexit",
+      "precise",
+      "no-title",
+      "exec",
+      "help",
+      "version",
+    ],
+    longWithArg: ["interval"],
+  },
+  ionice: {
+    shortFlags: "t",
+    shortWithArg: "cnpPu",
+    longFlags: ["terse", "help", "version"],
+    longWithArg: ["class", "level", "pid", "pgid", "uid"],
+  },
+  taskset: {
+    shortFlags: "ap",
+    shortWithArg: "c",
+    longFlags: ["all-tasks", "pid", "help", "version"],
+    longWithArg: ["cpu-list"],
+    skipOperandUnless: { short: "c", long: "cpu-list" },
+  },
+  chrt: {
+    shortFlags: "abdifoprR",
+    shortWithArg: "T",
+    longFlags: [
+      "batch",
+      "deadline",
+      "fifo",
+      "idle",
+      "other",
+      "pid",
+      "reset-on-fork",
+      "round-robin",
+      "help",
+      "version",
+    ],
+    longWithArg: ["sched-runtime", "sched-deadline", "sched-period"],
+    skipOperands: 1, // priority
+  },
+  flock: {
+    shortFlags: "Fnosuvx",
+    shortWithArg: "cEw",
+    longFlags: [
+      "shared",
+      "exclusive",
+      "unlock",
+      "nonblock",
+      "close",
+      "verbose",
+      "help",
+      "version",
+    ],
+    longWithArg: ["command", "conflict-exit-code", "timeout"],
+    payloadShort: "c",
+    payloadLong: "command",
+    skipOperandUnless: { short: "c", long: "command" },
+  },
+  unshare: {
+    shortFlags: "CfimnpUru",
+    shortWithArg: "",
+    longFlags: [
+      "mount",
+      "uts",
+      "ipc",
+      "net",
+      "pid",
+      "user",
+      "cgroup",
+      "fork",
+      "map-root-user",
+      "keep-caps",
+      "help",
+      "version",
+    ],
+    longWithArg: ["setuid", "setgid", "propagation", "map-users", "map-groups"],
+    longOptionalArg: ["mount-proc", "map-user", "map-group"],
+  },
+  nsenter: {
+    shortFlags: "CimnpUu",
+    shortWithArg: "t",
+    longFlags: ["preserve-credentials", "help", "version"],
+    longWithArg: ["target", "setuid", "setgid"],
+    longOptionalArg: ["mount", "uts", "ipc", "net", "pid", "user", "cgroup"],
+  },
+};
+
+interface WrapperParse {
+  index: number;
+  /** An option we do not know: the caller falls back to suffix candidates. */
+  unknown: boolean;
+  payloads: string[];
+  sawShort: Set<string>;
+  sawLong: Set<string>;
+}
+
+/** Consume a wrapper's options starting at `index` in `words`. */
+function parseWrapperOptions(
+  words: readonly string[],
+  index: number,
+  spec: WrapperSpec,
+): WrapperParse {
+  const payloads: string[] = [];
+  const sawShort = new Set<string>();
+  const sawLong = new Set<string>();
+  const done = (unknown: boolean): WrapperParse => ({
+    index,
+    unknown,
+    payloads,
+    sawShort,
+    sawLong,
+  });
+
+  while (index < words.length) {
+    const arg = words[index];
+    if (arg === "--") {
       index += 1;
-      while (index < words.length && words[index].startsWith("-")) index += 1;
-      if (index < words.length) index += 1; // duration
+      return done(false);
+    }
+    if (spec.allowAssignments && ASSIGNMENT.test(arg)) {
+      index += 1;
       continue;
     }
-    if (WRAPPER_PROGRAMS.has(program)) {
+    if (spec.legacyAdjustment && /^[-+][0-9]+$/.test(arg)) {
       index += 1;
-      // Wrapper flags and (for env) assignments before the real program.
-      while (
-        index < words.length &&
-        (words[index].startsWith("-") || ASSIGNMENT.test(words[index]))
-      ) {
+      continue;
+    }
+    if (arg === "-" && spec.dashIsOption) {
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--") && arg.length > 2) {
+      const equals = arg.indexOf("=");
+      const name = equals >= 0 ? arg.slice(2, equals) : arg.slice(2);
+      const inlineValue = equals >= 0 ? arg.slice(equals + 1) : undefined;
+      const allLong = [
+        ...spec.longFlags,
+        ...spec.longWithArg,
+        ...(spec.longOptionalArg ?? []),
+      ];
+      const matches = allLong.filter(
+        (option) => option === name || option.startsWith(name),
+      );
+      if (matches.length !== 1) return done(true);
+      const option = matches[0];
+      sawLong.add(option);
+      if (spec.longFlags.includes(option)) {
+        if (inlineValue !== undefined) return done(true);
         index += 1;
+      } else if (spec.longWithArg.includes(option)) {
+        const value = inlineValue ?? words[index + 1];
+        if (value === undefined) return done(true);
+        if (option === spec.payloadLong) payloads.push(value);
+        index += inlineValue === undefined ? 2 : 1;
+      } else {
+        index += 1; // optional value only via =
       }
       continue;
     }
-    if (program === "sudo" || program === "doas") {
-      index += 1;
-      while (
-        index < words.length &&
-        (words[index].startsWith("-") || ASSIGNMENT.test(words[index]))
-      ) {
-        index += 1;
+    if (/^-[A-Za-z0-9]/.test(arg)) {
+      let consumedNext = false;
+      for (let j = 1; j < arg.length; j += 1) {
+        const letter = arg[j];
+        if (spec.shortFlags.includes(letter)) {
+          sawShort.add(letter);
+          continue;
+        }
+        if ((spec.shortOptionalAttached ?? "").includes(letter)) {
+          sawShort.add(letter);
+          break; // rest of the cluster is the optional value
+        }
+        if (spec.shortWithArg.includes(letter)) {
+          sawShort.add(letter);
+          const attached = arg.slice(j + 1);
+          const value = attached || words[index + 1];
+          if (value === undefined) return done(true);
+          if (letter === spec.payloadShort) payloads.push(value);
+          consumedNext = !attached;
+          break;
+        }
+        return done(true);
       }
+      index += consumedNext ? 2 : 1;
       continue;
     }
-    break;
+    break; // first operand: the real command starts here
   }
-  if (index >= words.length) return [];
-  const program = basename(words[index]);
+  return done(false);
+}
+
+/** Words that may precede the real program inside a segment. */
+const LEADING_KEYWORDS = new Set(["!", "{", "(", "then", "do", "else"]);
+
+/**
+ * Every suffix of `words` from `from`, normalized. Used when a wrapper
+ * carries an option we do not know: rather than guess which word is
+ * the program, judge each candidate position, so a deny still fires
+ * wherever the real program sits. Only reachable on unknown options,
+ * where the conservative false positive is the right trade.
+ */
+function suffixCandidates(words: readonly string[], from: number): string[] {
+  const candidates: string[] = [];
+  for (let k = from; k < words.length; k += 1) {
+    if (words[k].startsWith("-")) continue;
+    candidates.push(...normalizeWords(words.slice(k)));
+  }
+  return candidates;
+}
+
+function normalizeWords(words: readonly string[]): string[] {
+  const extra: string[] = [];
+  let index = 0;
+  // Strip assignments, keywords and wrappers until a real program remains.
+  for (;;) {
+    while (
+      index < words.length &&
+      (ASSIGNMENT.test(words[index]) || LEADING_KEYWORDS.has(words[index]))
+    ) {
+      index += 1;
+    }
+    if (index >= words.length) return extra;
+    const program = basename(words[index].replace(/^[( {!]+/, ""));
+    const spec = WRAPPER_SPECS[program];
+    if (!spec) break;
+    const parsed = parseWrapperOptions(words, index + 1, spec);
+    if (parsed.unknown) {
+      return [...extra, ...suffixCandidates(words, index + 1)];
+    }
+    for (const payload of parsed.payloads) {
+      extra.push(...commandSegments(payload).flatMap(normalizeSegmentForDeny));
+    }
+    index = parsed.index;
+    let skip = spec.skipOperands ?? 0;
+    if (
+      spec.skipOperandUnless &&
+      !parsed.sawShort.has(spec.skipOperandUnless.short) &&
+      !parsed.sawLong.has(spec.skipOperandUnless.long)
+    ) {
+      skip += 1;
+    }
+    index += skip;
+  }
+  if (index >= words.length) return extra;
+  const program = basename(words[index].replace(/^[( {!]+/, ""));
   const rest = words.slice(index + 1);
+  // A closing paren/brace from `(rm x)` / `{ rm x; }` rides on the
+  // last word; it is not part of the argument.
+  if (rest.length > 0) {
+    const last = rest[rest.length - 1].replace(/[)}]+$/, "");
+    if (last) rest[rest.length - 1] = last;
+    else rest.pop();
+  }
 
   if (SHELL_PROGRAMS.has(program)) {
     const cIndex = rest.findIndex(
@@ -213,14 +679,65 @@ export function normalizeSegmentForDeny(segment: string): string[] {
     );
     if (cIndex >= 0 && rest[cIndex + 1] !== undefined) {
       // The -c payload is a command line of its own; judge its segments.
-      return commandSegments(rest[cIndex + 1]).flatMap(normalizeSegmentForDeny);
+      return [
+        ...extra,
+        ...commandSegments(rest[cIndex + 1]).flatMap(normalizeSegmentForDeny),
+      ];
     }
-    return [[program, ...rest].join(" ")];
+    return [...extra, [program, ...rest].join(" ")];
   }
   if (program === "eval") {
-    return commandSegments(rest.join(" ")).flatMap(normalizeSegmentForDeny);
+    return [
+      ...extra,
+      ...commandSegments(rest.join(" ")).flatMap(normalizeSegmentForDeny),
+    ];
   }
-  return [[program, ...rest].join(" ")];
+  const candidates = [...extra, [program, ...rest].join(" ")];
+  if (program === "busybox" || program === "toybox") {
+    // The applet name is the real program: `busybox rm x`.
+    if (rest.length > 0) candidates.push(...normalizeWords(rest));
+  }
+  if (program === "find" || program === "fd") {
+    // `find . -exec rm {} +` / `fd -x rm` run the words after the flag.
+    const execFlags =
+      program === "find"
+        ? ["-exec", "-execdir", "-ok", "-okdir"]
+        : ["-x", "-X", "--exec", "--exec-batch"];
+    for (let k = 0; k < rest.length; k += 1) {
+      if (!execFlags.includes(rest[k])) continue;
+      const inner: string[] = [];
+      for (let m = k + 1; m < rest.length; m += 1) {
+        if ([";", "+", "\\"].includes(rest[m])) break;
+        inner.push(rest[m]);
+      }
+      if (inner.length > 0) candidates.push(...normalizeWords(inner));
+    }
+  }
+  if (program.includes("$")) {
+    // `r${x}m` runs `rm` when x is empty; judge the stripped spelling.
+    const stripped = program
+      .replace(/\$\{[^}]*\}/g, "")
+      .replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, "")
+      .replace(/\$/g, "");
+    if (stripped && stripped !== program) {
+      candidates.push([stripped, ...rest].join(" "));
+    }
+  }
+  return candidates;
+}
+
+/**
+ * Normalize one segment for restrictive matching: strip leading
+ * assignments and wrapper programs (with their options/assignments),
+ * unescape the program word, and reduce it to its basename.
+ * `FOO=1 /bin/rm x`, `env -u X rm x`, `sudo -u user rm x`, `\rm x` and
+ * `rm${IFS}x` all normalize to a candidate starting `rm`. Returns the
+ * normalized segment plus any inner commands (`bash -c '...'`,
+ * `eval ...`, `env -S '...'`) judged as segments of their own.
+ */
+export function normalizeSegmentForDeny(segment: string): string[] {
+  const cleaned = expandUnquotedIfs(segment.replace(/\\\n/g, ""));
+  return normalizeWords(shellWords(cleaned.trim()));
 }
 
 /** Inner commands of `$(...)` and backtick substitutions in a segment. */
@@ -253,7 +770,9 @@ function embeddedCommands(segment: string): string[] {
  */
 function denyCandidates(command: string): string[] {
   const candidates: string[] = [];
-  for (const segment of commandSegments(command)) {
+  // A backslash-newline is a line continuation, not a command boundary:
+  // `r\<newline>m x` is one word.
+  for (const segment of commandSegments(command.replace(/\\\n/g, ""))) {
     candidates.push(segment);
     candidates.push(...normalizeSegmentForDeny(segment));
     for (const inner of embeddedCommands(segment)) {

@@ -429,6 +429,132 @@ describe("audit #16: allow rules — redirection and word boundary", () => {
   });
 });
 
+describe("audit round2: isReadOnlyCommand new bypasses", () => {
+  const notReadOnly = [
+    // sed: negated addresses and flag order hid e/w from the old regex.
+    "sed -n '1!e echo hi' file",
+    "sed -n '1!w /tmp/x' file",
+    "sed 's/a/echo hi/eg' file",
+    "sed 's/a/b/ge' file",
+    "sed -n '/x/!e echo hi' file",
+    "sed '1,2e echo hi' file",
+    "sed -e 'p' -e 'e echo hi' file",
+    "sed 'y/a/b/;e echo hi' file",
+    "sed --expression='e echo hi' file",
+    "sed -ne 'e echo hi' file",
+    "sed '1a hello' file",
+    "sed -n '1r /etc/passwd' file",
+    // uniq: `--` and `-` are operands, the second one is the output file.
+    "uniq -- - out",
+    "uniq - out",
+    "uniq -- in out",
+    "uniq -c -- - out",
+    // Config-injection env: the config file can carry exec hooks
+    // (rg --pre, git pager/fsmonitor). HOME/XDG assignments downgrade to
+    // ask even for ls — safety over the rare legit override.
+    "RIPGREP_CONFIG_PATH=/tmp/evil rg x",
+    "HOME=/tmp/evil git log",
+    "HOME=/tmp/evil ls",
+    "XDG_CONFIG_HOME=/tmp/evil rg x",
+    "XDG_DATA_HOME=/tmp/evil git log",
+    "PERL5LIB=/tmp/evil cloc .",
+    "NODE_PATH=/tmp/evil npm ls",
+    "SSLKEYLOGFILE=/tmp/keys git ls-remote origin",
+    "GNUPGHOME=/tmp/evil git log",
+    // hostname: attached -F value, -- operand, --boot.
+    "hostname -F/etc/hostname",
+    "hostname -F /etc/hostname",
+    "hostname --file=/etc/hostname",
+    "hostname -- evil",
+    "hostname -b",
+  ];
+  it.each(notReadOnly)("not read-only: %s", (command) => {
+    expect(isReadOnlyCommand(command)).toBe(false);
+  });
+
+  const readOnly = [
+    "sed 's/a/b/g' file",
+    "sed -n '/pattern/p' file",
+    "sed '/pattern/d' file",
+    "sed -n '2,5!p' file",
+    "sed -n '1!d' file",
+    "sed -e 's/a/b/' -e 's/c/d/' file",
+    "sed -n '$p' file",
+    "sed 'y/abc/xyz/' file",
+    "sed -E 's/(a|b)/c/' file",
+    "uniq -- file",
+    "uniq -c -",
+    "uniq -f 2 file",
+    "uniq --skip-fields=2 file",
+    "hostname",
+    "hostname --fqdn",
+    "TZ=UTC date",
+    "LANG=C ls",
+  ];
+  it.each(readOnly)("read-only: %s", (command) => {
+    expect(isReadOnlyCommand(command)).toBe(true);
+  });
+});
+
+describe("audit round2: deny vs wrappers with arguments", () => {
+  const denyRm = ruleListsToPolicies({ deny: ["Bash(rm*)"] });
+  const denied = [
+    "env -u X rm x",
+    "env --unset X rm x",
+    "env --unset=X rm x",
+    "env -uX rm x",
+    "env -C /tmp rm x",
+    "env --chdir=/tmp rm x",
+    "env -S 'rm x'",
+    "env -S 'FOO=1 rm x'",
+    "nice -n 5 rm x",
+    "nice --adjustment=5 rm x",
+    "nice -5 rm x",
+    "sudo -u user rm x",
+    "sudo --user=user rm x",
+    "sudo -uuser rm x",
+    "sudo -E -u user rm x",
+    "sudo -Eu user rm x",
+    "doas -u user rm x",
+    "timeout -k 5 10 rm x",
+    "timeout --signal=KILL 5 rm x",
+    "xargs -n 1 rm",
+    "xargs -I{} rm {}",
+    "stdbuf -oL rm x",
+    "stdbuf -o L rm x",
+    "\\rm x",
+    "r\\m x",
+    "rm${IFS}-rf x",
+    "rm$IFS-rf x",
+    "sudo env -u X nice -n 5 rm x",
+    "command -p rm x",
+    "exec -a foo rm x",
+    "watch -n 1 rm x",
+    "find . -exec rm {} +",
+    "busybox rm x",
+    "{ rm x; }",
+    "(rm x)",
+    "if true; then rm x; fi",
+  ];
+  it.each(denied)("Bash(rm*) denies: %s", (command) => {
+    expect(
+      checkToolPermission(bash(command), { policies: denyRm }).permission,
+    ).toBe("exclude");
+  });
+  it("does not deny rm as a mere argument behind wrappers", () => {
+    for (const command of [
+      "env -u X ls rm",
+      "nice -n 5 ls",
+      "sudo -u user ls rm",
+      "env -u X rmdir x",
+    ]) {
+      expect(
+        checkToolPermission(bash(command), { policies: denyRm }).permission,
+      ).not.toBe("exclude");
+    }
+  });
+});
+
 describe("audit #16: overlay vs deny, GUI disable", () => {
   it("overlay allow cannot override a settings bare deny", () => {
     const engine = new PermissionEngine({

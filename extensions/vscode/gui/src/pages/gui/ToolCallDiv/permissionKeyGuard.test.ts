@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { permissionActionIndexForKey } from "./permissionKeyGuard";
+import {
+  permissionActionIndexForCard,
+  permissionActionIndexForKey,
+  registerPermissionCard,
+} from "./permissionKeyGuard";
 
 const body = { tagName: "BODY" };
 const button = { tagName: "BUTTON" };
@@ -65,5 +69,63 @@ describe("permissionActionIndexForKey (audit #16)", () => {
     expect(permissionActionIndexForKey({ key: "6", target: body }, body)).toBe(
       -1,
     );
+  });
+});
+
+describe("permissionActionIndexForCard (audit round2: multi-card)", () => {
+  const unregisters: Array<() => void> = [];
+  const mount = (cardId: string) => {
+    unregisters.push(registerPermissionCard(cardId));
+  };
+  afterEach(() => {
+    while (unregisters.length > 0) unregisters.pop()!();
+  });
+
+  const inCard = (cardId: string) => ({
+    tagName: "BUTTON",
+    closest: (selector: string) =>
+      selector.includes("data-permission-card-id")
+        ? { dataset: { permissionCardId: cardId } }
+        : null,
+  });
+
+  it("one digit answers only the most recently mounted card", () => {
+    mount("card-a");
+    mount("card-b");
+    const event = { key: "1", target: body };
+    expect(permissionActionIndexForCard("card-a", event, body)).toBe(-1);
+    expect(permissionActionIndexForCard("card-b", event, body)).toBe(0);
+  });
+
+  it("focus inside a card makes that card the one that answers", () => {
+    mount("card-a");
+    mount("card-b");
+    const focused = inCard("card-a");
+    const event = { key: "3", target: focused };
+    expect(permissionActionIndexForCard("card-a", event, focused)).toBe(2);
+    expect(permissionActionIndexForCard("card-b", event, focused)).toBe(-1);
+  });
+
+  it("unmounting the current card hands digits to the previous one", () => {
+    mount("card-a");
+    const unmountB = registerPermissionCard("card-b");
+    unmountB();
+    const event = { key: "1", target: body };
+    expect(permissionActionIndexForCard("card-b", event, body)).toBe(-1);
+    expect(permissionActionIndexForCard("card-a", event, body)).toBe(0);
+  });
+
+  it("typing still wins, and unregistered cards never answer", () => {
+    mount("card-a");
+    expect(
+      permissionActionIndexForCard(
+        "card-a",
+        { key: "1", target: input },
+        input,
+      ),
+    ).toBe(-1);
+    expect(
+      permissionActionIndexForCard("card-x", { key: "1", target: body }, body),
+    ).toBe(-1);
   });
 });

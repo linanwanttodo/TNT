@@ -164,10 +164,16 @@ const PACKAGE_MANAGER_READ_ONLY_SUBCOMMANDS = new Set([
 /**
  * Leading `NAME=value` assignments are fine only for inert names.
  * Loader/interpreter/pager variables turn the "read-only" program into
- * arbitrary code (`LD_PRELOAD=evil.so ls`, `PAGER=evil git log`).
+ * arbitrary code (`LD_PRELOAD=evil.so ls`, `PAGER=evil git log`), and
+ * config-location variables point it at attacker config carrying exec
+ * hooks (`RIPGREP_CONFIG_PATH=evil rg x` runs the config's `--pre`
+ * script; `HOME=`/`XDG_CONFIG_HOME=` relocate git/rg config the same
+ * way — audit round2). HOME/XDG overrides downgrade even a harmless
+ * `ls` to ask: the rare legit override costs one prompt, the opposite
+ * mistake executes repo-supplied config in plan mode.
  */
 const DANGEROUS_ENV_NAME =
-  /^(LD_|DYLD_|GIT_|PATH$|IFS$|ENV$|BASH_ENV$|ZDOTDIR$|PAGER$|MANPAGER$|LESS$|LESSOPEN$|LESSCLOSE$|EDITOR$|VISUAL$|SHELLOPTS$|BASHOPTS$|PS4$|GLOBIGNORE$|NODE_OPTIONS$|PYTHONSTARTUP$|RUBYOPT$|PERL5OPT$)/;
+  /^(LD_|DYLD_|GIT_|XDG_|RIPGREP_|OPENSSL_|PATH$|HOME$|IFS$|ENV$|BASH_ENV$|ZDOTDIR$|PAGER$|MANPAGER$|LESS$|LESSOPEN$|LESSCLOSE$|EDITOR$|VISUAL$|BROWSER$|INPUTRC$|PROMPT_COMMAND$|SHELLOPTS$|BASHOPTS$|PS4$|GLOBIGNORE$|NODE_OPTIONS$|NODE_PATH$|PYTHONSTARTUP$|PYTHONPATH$|PYTHONHOME$|RUBYOPT$|RUBYLIB$|GEM_HOME$|GEM_PATH$|PERL5OPT$|PERL5LIB$|PERLLIB$|SSLKEYLOGFILE$|GNUPGHOME$|SSH_ASKPASS$)/;
 
 /** Directories a slash-qualified program may live in and still be trusted. */
 const TRUSTED_PROGRAM_DIRS = new Set([
@@ -291,34 +297,321 @@ function hasWriteOrExecFlag(program: string, args: readonly string[]): boolean {
 }
 
 /**
- * sed scripts that execute (`e` command, `s///e`) or write files (`w`
- * command, `s///w file`). Conservative: a false positive costs a denial
- * the model can reword, a false negative runs arbitrary code in plan
- * mode. `-f` script files are rejected by flag above.
+ * sed is read-only only for a whitelist of script commands (audit
+ * round2). The previous blacklist regex missed negated addresses
+ * (`1!e echo hi`, `1!w file`) and flag order (`s/a/b/eg`), and sed's
+ * grammar has too many spellings to blacklist reliably. Only commands
+ * that print/delete/rearrange the pattern space are allowed; `e`, `w`,
+ * `r`, `a`, `i`, `c` and friends reject, as does any flag on `s///`
+ * outside print/global/occurrence/case (`s///e`, `s///w` execute/write).
+ * A false positive costs a denial the model can reword.
  */
-function sedScriptExecutesOrWrites(args: readonly string[]): boolean {
+function isReadOnlySedScript(script: string): boolean {
+  let i = 0;
+  const n = script.length;
+  const skipWs = () => {
+    while (i < n && (script[i] === " " || script[i] === "\t")) i += 1;
+  };
+  // Consume a delimited body; script[i] is the opening delimiter.
+  const parseDelimited = (delimiter: string): boolean => {
+    i += 1;
+    while (i < n) {
+      if (script[i] === "\\") {
+        i += 2;
+        continue;
+      }
+      if (script[i] === delimiter) {
+        i += 1;
+        return true;
+      }
+      if (script[i] === "\n") return false;
+      i += 1;
+    }
+    return false;
+  };
+  const parseAddress = (): boolean => {
+    skipWs();
+    if (i < n && /[0-9]/.test(script[i])) {
+      while (i < n && /[0-9]/.test(script[i])) i += 1;
+      if (script[i] === "~") {
+        // first~step address
+        i += 1;
+        if (!(i < n && /[0-9]/.test(script[i]))) return false;
+        while (i < n && /[0-9]/.test(script[i])) i += 1;
+      }
+      return true;
+    }
+    if (script[i] === "$") {
+      i += 1;
+      return true;
+    }
+    if (script[i] === "/") {
+      if (!parseDelimited("/")) return false;
+      while (i < n && "IM".includes(script[i])) i += 1; // GNU addr modifiers
+      return true;
+    }
+    if (script[i] === "\\" && i + 1 < n && !/[A-Za-z0-9]/.test(script[i + 1])) {
+      // \cregexc address form
+      const delimiter = script[i + 1];
+      i += 1;
+      if (!parseDelimited(delimiter)) return false;
+      while (i < n && "IM".includes(script[i])) i += 1;
+      return true;
+    }
+    return false;
+  };
+
+  for (;;) {
+    skipWs();
+    if (i >= n) return true;
+    const character = script[i];
+    if (character === ";" || character === "\n" || character === "}") {
+      i += 1;
+      continue;
+    }
+    if (character === "#") {
+      while (i < n && script[i] !== "\n") i += 1;
+      continue;
+    }
+    if (character === ":") {
+      // Label definition; no address may precede it (checked by caller
+      // shape: an address would have consumed into the command slot).
+      i += 1;
+      skipWs();
+      while (i < n && /[A-Za-z0-9_]/.test(script[i])) i += 1;
+    } else {
+      if (parseAddress()) {
+        skipWs();
+        if (script[i] === ",") {
+          i += 1;
+          skipWs();
+          if (script[i] === "+" || script[i] === "~") {
+            i += 1;
+            if (!(i < n && /[0-9]/.test(script[i]))) return false;
+            while (i < n && /[0-9]/.test(script[i])) i += 1;
+          } else if (!parseAddress()) {
+            return false;
+          }
+        }
+        skipWs();
+        if (script[i] === "!") {
+          i += 1;
+          skipWs();
+        }
+      }
+      if (i >= n) return false; // dangling address
+      const command = script[i];
+      i += 1;
+      if (command === "{") {
+        continue; // group body is validated command by command
+      }
+      if ("pd=nNhHgGx".includes(command)) {
+        // print/delete/pattern-and-hold-space shuffling only
+      } else if (command === "q" || command === "Q" || command === "l") {
+        while (i < n && /[0-9]/.test(script[i])) i += 1; // exit code / width
+      } else if (command === "s" || command === "y") {
+        const delimiter = script[i];
+        if (!delimiter || /[A-Za-z0-9\\ \t]/.test(delimiter)) return false;
+        if (!parseDelimited(delimiter)) return false;
+        if (!parseDelimited(delimiter)) return false;
+        if (command === "s") {
+          // Only occurrence/print/global/case flags; e and w reject via
+          // the separator check below.
+          while (i < n && /[0-9gpimMI]/.test(script[i])) i += 1;
+        }
+      } else if ("btT".includes(command)) {
+        skipWs();
+        while (i < n && /[A-Za-z0-9_]/.test(script[i])) i += 1;
+      } else {
+        return false;
+      }
+    }
+    skipWs();
+    if (i < n && !";}\n#".includes(script[i])) return false;
+  }
+}
+
+/**
+ * Parse sed's own arguments: known inert flags, `-e` scripts, then the
+ * first operand is the script (when no `-e` was given) and the rest are
+ * input files. `-i`/`-f` and unknown flags reject.
+ */
+function isReadOnlySed(args: readonly string[]): boolean {
   const scripts: string[] = [];
+  let operandsOnly = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === "-e" || arg === "--expression") {
-      if (args[i + 1] !== undefined) scripts.push(args[i + 1]);
-      i += 1;
-    } else if (arg.startsWith("--expression=")) {
-      scripts.push(arg.slice("--expression=".length));
-    } else if (!arg.startsWith("-") && scripts.length === 0) {
+    if (!operandsOnly && arg === "--") {
+      operandsOnly = true;
+      continue;
+    }
+    if (!operandsOnly && arg.startsWith("--")) {
+      if (
+        [
+          "--quiet",
+          "--silent",
+          "--regexp-extended",
+          "--posix",
+          "--null-data",
+          "--separate",
+          "--unbuffered",
+          "--sandbox",
+          "--debug",
+          "--help",
+          "--version",
+        ].includes(arg)
+      ) {
+        continue;
+      }
+      if (arg === "--expression") {
+        if (args[i + 1] === undefined) return false;
+        scripts.push(args[i + 1]);
+        i += 1;
+        continue;
+      }
+      if (arg.startsWith("--expression=")) {
+        scripts.push(arg.slice("--expression=".length));
+        continue;
+      }
+      return false; // --in-place, --file, anything unknown
+    }
+    if (!operandsOnly && /^-[A-Za-z]/.test(arg)) {
+      let consumedNext = false;
+      for (let j = 1; j < arg.length; j += 1) {
+        const letter = arg[j];
+        if ("nErzsubl".includes(letter)) continue;
+        if (letter === "e") {
+          const attached = arg.slice(j + 1);
+          if (attached) {
+            scripts.push(attached);
+          } else if (args[i + 1] !== undefined) {
+            scripts.push(args[i + 1]);
+            consumedNext = true;
+          } else {
+            return false;
+          }
+          break;
+        }
+        return false; // -i, -f, anything unknown
+      }
+      if (consumedNext) i += 1;
+      continue;
+    }
+    if (scripts.length === 0) {
       scripts.push(arg); // first operand is the script
     }
+    // Remaining operands are input files.
   }
-  return scripts.some(
-    (script) =>
-      // e/w as a command: at start, after ; { } or an address.
-      /(^|[;{}])\s*[ew](\s|;|$)/.test(script) ||
-      /[0-9$]\s*[ew](\s|;|$)/.test(script) ||
-      /\/[^/]*\/\s*[ew](\s|;|$)/.test(script) ||
-      // s///e and s///w flags (also with g/p/number combos).
-      /s(.)(?:\\.|[^\\])*?\1(?:\\.|[^\\])*?\1[0-9gp]*[ew]\b/.test(script) ||
-      /s(.)(?:\\.|[^\\])*?\1(?:\\.|[^\\])*?\1[0-9gp]*w\s/.test(script),
-  );
+  return scripts.length > 0 && scripts.every(isReadOnlySedScript);
+}
+
+/**
+ * `uniq in out` writes the second operand. Operands are counted the way
+ * uniq counts them: everything after `--` is an operand and `-` alone
+ * is stdin, so `uniq -- - out` and `uniq - out` both write (audit
+ * round2). Flags that take a value (`-f 2`) do not eat an operand slot.
+ */
+function isReadOnlyUniq(args: readonly string[]): boolean {
+  let operands = 0;
+  let operandsOnly = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (!operandsOnly && arg === "--") {
+      operandsOnly = true;
+      continue;
+    }
+    if (!operandsOnly && arg.startsWith("--")) {
+      const equals = arg.indexOf("=");
+      const name = equals >= 0 ? arg.slice(0, equals) : arg;
+      if (
+        equals < 0 &&
+        [
+          "--count",
+          "--repeated",
+          "--unique",
+          "--ignore-case",
+          "--zero-terminated",
+          "--help",
+          "--version",
+        ].includes(name)
+      ) {
+        continue;
+      }
+      if (name === "--all-repeated" || name === "--group") continue;
+      if (["--skip-fields", "--skip-chars", "--check-chars"].includes(name)) {
+        if (equals < 0) {
+          i += 1;
+          if (i >= args.length) return false;
+        }
+        continue;
+      }
+      return false;
+    }
+    if (!operandsOnly && /^-[A-Za-z]/.test(arg)) {
+      for (let j = 1; j < arg.length; j += 1) {
+        const letter = arg[j];
+        if ("cduizD".includes(letter)) continue;
+        if ("fsw".includes(letter)) {
+          // Value is the rest of the cluster or the next argument.
+          if (j === arg.length - 1) {
+            i += 1;
+            if (i >= args.length) return false;
+          }
+          break;
+        }
+        return false;
+      }
+      continue;
+    }
+    operands += 1;
+    if (operands > 1) return false;
+  }
+  return true;
+}
+
+/**
+ * Bare `hostname` and its display flags read; an operand, `-F/--file`
+ * (including the attached `-F/etc/hostname` spelling, audit round2)
+ * and `-b/--boot` set the hostname.
+ */
+function isReadOnlyHostname(args: readonly string[]): boolean {
+  let operandsOnly = false;
+  for (const arg of args) {
+    if (!operandsOnly && arg === "--") {
+      operandsOnly = true;
+      continue;
+    }
+    if (operandsOnly) return false;
+    if (arg.startsWith("--")) {
+      if (
+        [
+          "--alias",
+          "--all-fqdns",
+          "--domain",
+          "--fqdn",
+          "--ip-address",
+          "--all-ip-addresses",
+          "--short",
+          "--yp",
+          "--nis",
+          "--verbose",
+          "--help",
+          "--version",
+        ].includes(arg)
+      ) {
+        continue;
+      }
+      return false;
+    }
+    if (/^-[A-Za-z]/.test(arg)) {
+      if ([...arg.slice(1)].every((letter) => "aAdfiIsyv".includes(letter))) {
+        continue;
+      }
+      return false;
+    }
+    return false; // operand (including "-") sets the hostname
+  }
+  return true;
 }
 
 function isReadOnlyGit(subcommand: string, args: string[]): boolean {
@@ -400,16 +693,9 @@ export function isReadOnlyCommand(command: string | undefined | null): boolean {
   }
 
   // Operand-shaped writers hiding in read-only clothing.
-  if (program === "sed" && sedScriptExecutesOrWrites(args)) return false;
-  if (program === "uniq") {
-    // `uniq in out` writes the second operand.
-    const operands = args.filter((arg) => !arg.startsWith("-"));
-    if (operands.length > 1) return false;
-  }
-  if (program === "hostname") {
-    // An operand sets the hostname.
-    if (args.some((arg) => !arg.startsWith("-"))) return false;
-  }
+  if (program === "sed" && !isReadOnlySed(args)) return false;
+  if (program === "uniq" && !isReadOnlyUniq(args)) return false;
+  if (program === "hostname" && !isReadOnlyHostname(args)) return false;
   if (program === "date") {
     // An operand sets the system date; a +FORMAT operand only prints.
     if (args.some((arg) => !arg.startsWith("-") && !arg.startsWith("+"))) {

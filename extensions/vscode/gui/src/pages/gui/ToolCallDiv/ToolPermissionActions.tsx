@@ -12,7 +12,10 @@ import {
   denyToolCall,
 } from "../../../redux/thunks/resolveToolPermission";
 import { findToolCallById } from "../../../redux/util";
-import { permissionActionIndexForKey } from "./permissionKeyGuard";
+import {
+  permissionActionIndexForCard,
+  registerPermissionCard,
+} from "./permissionKeyGuard";
 
 interface ToolPermissionActionsProps {
   toolCallId: string;
@@ -25,7 +28,9 @@ interface ToolPermissionActionsProps {
  * (diff / hook reason) and the escalation reason render above the
  * buttons; number keys 1-5 answer while the prompt is mounted and the
  * user is not typing in an editable element (audit #16: the card must
- * not steal focus or turn composer digits into approvals).
+ * not steal focus or turn composer digits into approvals). With
+ * several prompts mounted, only the focused/current card answers a
+ * digit (audit round2: one keypress must not approve them all).
  */
 export function ToolPermissionActions({
   toolCallId,
@@ -49,16 +54,25 @@ export function ToolPermissionActions({
   useEffect(() => {
     // No autofocus: mounting a prompt must not yank the caret out of
     // the composer. Number keys are guarded so digits typed into any
-    // input/contenteditable are text, never an approval.
+    // input/contenteditable are text, never an approval, and scoped to
+    // this card so one digit cannot answer every mounted prompt.
+    const unregister = registerPermissionCard(toolCallId);
     const handleKeyDown = (e: KeyboardEvent) => {
-      const index = permissionActionIndexForKey(e, document.activeElement);
+      const index = permissionActionIndexForCard(
+        toolCallId,
+        e,
+        document.activeElement,
+      );
       if (index >= 0) {
         e.preventDefault();
         actions[index]();
       }
     };
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      unregister();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toolCallId]);
 
@@ -66,7 +80,7 @@ export function ToolPermissionActions({
   const escalationReason = toolCallState?.permissionEscalationReason;
 
   return (
-    <div>
+    <div data-permission-card-id={toolCallId}>
       {escalationReason && (
         <div className="agent-permission-reason">{escalationReason}</div>
       )}
