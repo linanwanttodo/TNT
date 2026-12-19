@@ -109,6 +109,15 @@
   background: var(--tnt-bg-secondary);
 }
 
+.agent-tab-error {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-errorForeground, #f14c4c);
+  font-size: var(--tnt-font-size-sm, 11px);
+}
+
 .agent-navbar-actions {
   display: flex;
   align-items: center;
