@@ -169,6 +169,34 @@ describe("parseSystemCommandInput", () => {
     expect(parseSystemCommandInput("hello /help", descriptors)).toBeUndefined();
     expect(parseSystemCommandInput("/", descriptors)).toBeUndefined();
   });
+
+  it("does not execute path-shaped input like /title/foo", () => {
+    expect(
+      parseSystemCommandInput("/title/foo", descriptors),
+    ).toBeUndefined();
+    expect(parseSystemCommandInput("/help/foo", descriptors)).toBeUndefined();
+    // Whitespace still separates a real argument that starts with /.
+    expect(parseSystemCommandInput("/title /foo", descriptors)?.args).toEqual(
+      ["/foo"],
+    );
+  });
+
+  it("marks known builtins the host does not offer as unavailable", () => {
+    const compact = parseSystemCommandInput("/compact", descriptors);
+    expect(compact?.name).toBe("compact");
+    expect(compact?.unavailable).toBe(true);
+    const theme = parseSystemCommandInput("/theme", descriptors);
+    expect(theme?.name).toBe("theme");
+    expect(theme?.unavailable).toBe(true);
+    // /rename resolves through the offered alias when present, and is
+    // still recognised (for the host to execute/error) when it is not.
+    expect(parseSystemCommandInput("/rename x", descriptors)?.unavailable).toBe(
+      undefined,
+    );
+    const bare = parseSystemCommandInput("/rename x", [system("help")]);
+    expect(bare?.name).toBe("rename");
+    expect(bare?.unavailable).toBe(true);
+  });
 });
 
 describe("editorPlainText", () => {

@@ -1,4 +1,5 @@
 import { ChatHistoryItem, ChatMessage, IDE, PromptLog, Session } from "core";
+import { BUILTIN_COMMAND_DESCRIPTORS } from "core/commands/registry/builtins";
 import type {
   CommandDescriptor,
   CommandResult,
@@ -172,6 +173,7 @@ export const MOCK_SYSTEM_COMMANDS: CommandDescriptor[] = [
     descriptionKey: "cmd.title",
     kind: "system",
     source: "builtin",
+    aliases: ["rename"],
     argsHint: "[new title]",
   },
   {
@@ -273,6 +275,7 @@ export interface MockCommandState {
 export function executeMockSystemCommand(
   input: { name: string; args: string[]; sessionId?: string },
   state: MockCommandState,
+  options: { sessionSaved?: boolean } = {},
 ): CommandResult {
   const name = input.name.replace(/^\//, "").toLowerCase();
   const args = input.args ?? [];
@@ -282,6 +285,19 @@ export function executeMockSystemCommand(
     text,
     localOnly: true,
   });
+
+  // Mirror the host: a title/goal mutation on a never-saved session is
+  // a local error, not a reason to materialise an empty session.
+  if (
+    options.sessionSaved === false &&
+    (name === "title" || name === "rename" || name === "goal") &&
+    joined !== ""
+  ) {
+    return {
+      type: "error",
+      message: `This session has not been saved yet, so /${name} has nothing to change. Send a message first, then run /${name} again.`,
+    };
+  }
 
   switch (name) {
     case "help":
@@ -401,8 +417,25 @@ export function executeMockSystemCommand(
       return message("No background work is running in this pane.");
     case "export":
       return message("Session exported to `/tmp/mock-session.json` (json).");
-    default:
+    default: {
+      // Known builtins the pane does not offer error locally, exactly
+      // like the real host; only unknown names are ordinary text.
+      const known = BUILTIN_COMMAND_DESCRIPTORS.find(
+        (cmd) =>
+          cmd.name === name ||
+          (cmd.aliases ?? []).some((alias) => alias.toLowerCase() === name),
+      );
+      if (known) {
+        return {
+          type: "error",
+          message:
+            known.surfaces && !known.surfaces.includes("vscode")
+              ? `/${known.name} is only available in the CLI, not in the VS Code pane. Run /help for the commands that are.`
+              : `/${known.name} is not available in the VS Code pane yet. Run /help for the commands that are.`,
+        };
+      }
       return { type: "none" };
+    }
   }
 }
 
@@ -513,7 +546,11 @@ export class MockIdeMessenger implements IIdeMessenger {
       "history/load": async ({ id }) => this.loadMockSession(id),
       "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }),
       "commands/execute": async (input) =>
-        executeMockSystemCommand(input, this.mockCommandState),
+        executeMockSystemCommand(input, this.mockCommandState, {
+          sessionSaved: input.sessionId
+            ? this.sessions.has(input.sessionId)
+            : false,
+        }),
     };
   }
 

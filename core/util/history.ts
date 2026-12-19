@@ -86,6 +86,11 @@ export class HistoryManager {
     fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
   }
 
+  /** Whether a session file is actually persisted for this id. */
+  exists(sessionId: string): boolean {
+    return fs.existsSync(getSessionFilePath(sessionId));
+  }
+
   load(sessionId: string): Session {
     try {
       const sessionFile = getSessionFilePath(sessionId);
