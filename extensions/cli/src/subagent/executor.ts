@@ -1,5 +1,5 @@
 /* eslint-disable max-lines, max-statements -- the dispatch lifecycle keeps start, failure and cancellation in one ordered flow */
-import type { ChatHistoryItem } from "core";
+import type { ChatHistoryItem, Session } from "core";
 
 import {
   fireSubagentStart,
@@ -33,16 +33,29 @@ import {
 } from "../utils/workspaceScope.js";
 
 import {
+  recordSessionSubagentUsage,
+  type SubagentUsageReport,
+} from "./budget.js";
+import {
   canDelegate,
   DEFAULT_MAX_SUBAGENT_DEPTH,
   delegationDepthOf,
   resolveChildDepth,
 } from "./depth.js";
-import { currentDispatchScope, runInDispatchScope } from "./dispatchScope.js";
+import {
+  acquireGlobalSlotForDispatch,
+  currentDispatchScope,
+  runInDispatchScope,
+} from "./dispatchScope.js";
 import { resolveDispatchableAgent } from "./get-agents.js";
-import { noteSubagentRunFinished, noteSubagentRunStarted } from "./liveRuns.js";
+import {
+  noteSubagentRunFinished,
+  noteSubagentRunSession,
+  noteSubagentRunStarted,
+} from "./liveRuns.js";
 import {
   acquireTeamMemberSlot,
+  releaseSubagentSlot,
   releaseTeamMemberSlot,
 } from "./memberLimiter.js";
 import { createChildContext, type AgentRunContext } from "./runContext.js";
@@ -113,10 +126,20 @@ export interface SubAgentExecutionOptions {
 /**
  * Result from executing a subagent
  */
+export type { SubagentUsageReport };
+
 export interface SubAgentResult {
   success: boolean;
   response: string;
   error?: string;
+  /**
+   * What the child session has spent in total (recorded ledger cost where
+   * available, estimated otherwise), for the host's budget accounting.
+   * Cumulative for the child session, so a resumed child's report includes
+   * its earlier rounds; `createBudgetTracker` accounts the difference.
+   * Absent when the dispatch never produced a child session.
+   */
+  usage?: SubagentUsageReport;
   /**
    * Set when the agent's report ends in a verdict line, which is how a
    * delegated check reports its finding without the caller re-reading prose.
@@ -307,10 +330,27 @@ function beginSubagentDispatch(options: {
   return child.sessionId;
 }
 
+/** The usage report a settled child session carries, when it has one. */
+function usageReportOf(
+  child: Session | null | undefined,
+): SubagentUsageReport | undefined {
+  if (!child?.usage) {
+    return undefined;
+  }
+  return {
+    promptTokens: child.usage.promptTokens,
+    completionTokens: child.usage.completionTokens,
+    costUsd: child.usage.totalCost,
+    sessionId: child.sessionId,
+  };
+}
+
 /** Saves the child session, settles the ledger and publishes the success events. */
 async function completeChildRun(options: {
   chatHistory: ChatHistoryItem[];
   modelName: string;
+  /** Model id for pricing rounds the usage ledger did not record. */
+  pricingModelName?: string;
   agentId: string;
   agentType: string;
   parentSessionId: string;
@@ -320,7 +360,7 @@ async function completeChildRun(options: {
   teamMember: { runId: string } | undefined;
   bookkeeping: MemberBookkeeping;
   emit: (event: AgentEventInput) => void;
-}): Promise<string> {
+}): Promise<{ response: string; usage?: SubagentUsageReport }> {
   // The last message (mostly) contains the important output to be submitted
   // back to the main agent.
   const lastMessage = options.chatHistory.at(-1);
@@ -338,17 +378,25 @@ async function completeChildRun(options: {
     ? updateSubagentSession({
         sessionId: options.childSessionId,
         history: options.chatHistory,
+        modelName: options.pricingModelName,
       })
     : null;
   if (!child) {
     // A missing child means the start save never landed; create it rather than
-    // leaving the dispatch without a transcript.
-    child = saveSubagentSession({
+    // leaving the dispatch without a transcript, then price its usage the
+    // same way an update would have.
+    const created = saveSubagentSession({
       parentSessionId: options.parentSessionId,
       subagentType: options.agentType,
       history: options.chatHistory,
       delegationDepth: options.childDepth,
     });
+    child =
+      updateSubagentSession({
+        sessionId: created.sessionId,
+        history: options.chatHistory,
+        modelName: options.pricingModelName,
+      }) ?? created;
   }
   const childSessionId = child.sessionId;
 
@@ -381,13 +429,19 @@ async function completeChildRun(options: {
     ...(verdict ? { verdict: verdict as string } : {}),
   });
 
-  return response;
+  return { response, usage: usageReportOf(child) };
 }
 
-/** Logs the failure and closes the member ledger and lifecycle it left open. */
+/**
+ * Logs the failure and closes the member ledger and lifecycle it left open.
+ * Returns the child's usage when one was persisted: a failed dispatch still
+ * spent its tokens, and the budget ledger must see them.
+ */
 function recordChildFailure(options: {
   error: unknown;
   agentName: string;
+  /** Model id for pricing rounds the usage ledger did not record. */
+  pricingModelName?: string;
   nextSeq: number;
   /** True when the parent's controller was aborted, i.e. a user stop. */
   cancelled: boolean;
@@ -396,7 +450,7 @@ function recordChildFailure(options: {
   teamMember: { runId: string } | undefined;
   bookkeeping: MemberBookkeeping;
   emit: (event: AgentEventInput) => void;
-}): void {
+}): SubagentUsageReport | undefined {
   const message = options.cancelled
     ? CANCELLED_NOTICE
     : options.error instanceof Error
@@ -411,14 +465,18 @@ function recordChildFailure(options: {
 
   // Persist the transcript the run actually produced, including the terminal
   // notice, so a failed dispatch still has a real child session behind it.
+  let usage: SubagentUsageReport | undefined;
   if (options.childSessionId && options.chatHistory) {
-    updateSubagentSession({
-      sessionId: options.childSessionId,
-      history: options.chatHistory,
-      notice: options.cancelled
-        ? CANCELLED_NOTICE
-        : `Subagent execution failed: ${message}`,
-    });
+    usage = usageReportOf(
+      updateSubagentSession({
+        sessionId: options.childSessionId,
+        history: options.chatHistory,
+        modelName: options.pricingModelName,
+        notice: options.cancelled
+          ? CANCELLED_NOTICE
+          : `Subagent execution failed: ${message}`,
+      }),
+    );
   }
 
   if (options.teamMember && !options.bookkeeping.memberFinished) {
@@ -446,6 +504,7 @@ function recordChildFailure(options: {
       ...(options.cancelled ? { cancelled: true } : {}),
     });
   }
+  return usage;
 }
 
 function resolveRealmId(
@@ -536,14 +595,28 @@ export async function executeSubAgent(
   const ambient = parentContext ? undefined : currentDispatchScope();
   const teamMember = getCurrentTeamRunMember(agentType);
   let memberSlotHeld = false;
+  let globalSlotHeld = false;
   const bookkeeping: MemberBookkeeping = { memberFinished: false };
   let detachAbort: (() => void) | undefined;
+  let escapeHandler: (() => void) | undefined;
   // The initial transcript exists from dispatch start so a running child is
-  // inspectable, and so a failure has a real transcript to persist.
+  // inspectable, and so a failure has a real transcript to persist. A resumed
+  // child is known from the outset, so a failure before the run starts (a
+  // cancelled queue wait) still settles against its real transcript.
   let chatHistory: ChatHistoryItem[] = [];
-  let childSessionId: string | undefined;
+  let childSessionId: string | undefined = existingChildSessionId;
   let createdWorktree: string | undefined;
   const liveRunId = noteSubagentRunStarted(agentType);
+  if (childSessionId) {
+    noteSubagentRunSession(liveRunId, childSessionId);
+  }
+  // Every settled dispatch books what it spent against the spawning
+  // session's ledger, success or failure alike.
+  const bookUsage = (usage: SubagentUsageReport | undefined): void => {
+    if (usage) {
+      recordSessionSubagentUsage(options.parentSessionId, usage);
+    }
+  };
 
   try {
     logger.debug("Starting subagent execution", {
@@ -582,6 +655,41 @@ export async function executeSubAgent(
       delegationDepth: resolvedParent.delegationDepth,
       maxDelegationDepth,
     });
+
+    // Registered before any queue wait, so an escape cancels a dispatch
+    // still parked for a concurrency slot instead of only one already
+    // running. The notice joins the transcript the failure path persists.
+    escapeHandler = () => {
+      abortController.abort();
+      const alreadyNoted = chatHistory.some(
+        (item) =>
+          item.message.role === "user" &&
+          item.message.content === CANCELLED_NOTICE,
+      );
+      if (!alreadyNoted) {
+        chatHistory.push({
+          message: {
+            role: "user",
+            content: CANCELLED_NOTICE,
+          },
+          contextItems: [],
+        });
+      }
+    };
+    escapeEvents.on("user-escape", escapeHandler);
+
+    // The global ceiling bounds outermost dispatches process-wide — ordinary
+    // subagents and each parallel workflow `agent()` alike. A nested
+    // dispatch takes no global slot: the lead already holds one for the
+    // whole run, and members queueing for global slots behind a full
+    // ceiling would deadlock against the leads waiting on them. Members
+    // stay bounded by the member limiter below. Acquired before the
+    // worktree and system-message setup so a queued dispatch holds no
+    // resources while it waits, and the caller's signal cancels the wait.
+    globalSlotHeld = await acquireGlobalSlotForDispatch(
+      parentContext,
+      abortController.signal,
+    );
 
     const activeTeamName = getSessionActiveTeam();
     const activeTeam = activeTeamName
@@ -657,28 +765,9 @@ export async function executeSubAgent(
       childSessionId: existingChildSessionId,
       emit,
     });
+    noteSubagentRunSession(liveRunId, childSessionId);
 
     await fireSubagentStart(agentId, agentType).catch(() => {});
-
-    const escapeHandler = () => {
-      abortController.abort();
-      const alreadyNoted = chatHistory.some(
-        (item) =>
-          item.message.role === "user" &&
-          item.message.content === CANCELLED_NOTICE,
-      );
-      if (!alreadyNoted) {
-        chatHistory.push({
-          message: {
-            role: "user",
-            content: CANCELLED_NOTICE,
-          },
-          contextItems: [],
-        });
-      }
-    };
-
-    escapeEvents.on("user-escape", escapeHandler);
 
     try {
       let accumulatedOutput = "";
@@ -788,9 +877,10 @@ export async function executeSubAgent(
       // cancellation: the user stopped it, even if the provider resolved.
       throwIfCancelled(abortController.signal);
 
-      const response = await completeChildRun({
+      const { response, usage } = await completeChildRun({
         chatHistory,
         modelName: model.name,
+        pricingModelName: resolvedModelLabel(subAgent),
         agentId,
         agentType,
         parentSessionId: options.parentSessionId,
@@ -800,14 +890,15 @@ export async function executeSubAgent(
         bookkeeping,
         emit,
       });
+      bookUsage(usage);
 
       return {
         success: true,
         response,
         verdict: parseVerdict(response),
+        ...(usage ? { usage } : {}),
       };
     } finally {
-      escapeEvents.removeListener("user-escape", escapeHandler);
       if (createdWorktree) {
         await cleanupSubagentWorktree(createdWorktree).catch((error) => {
           logger.debug("Subagent worktree cleanup failed", { error });
@@ -816,15 +907,20 @@ export async function executeSubAgent(
     }
   } catch (error: any) {
     if (runtime?.status === "waiting_input") {
-      updateSubagentSession({
-        sessionId:
-          existingChildSessionId ?? childSessionId ?? runtime.sessionId,
-        history: chatHistory,
-      });
+      const usage = usageReportOf(
+        updateSubagentSession({
+          sessionId:
+            existingChildSessionId ?? childSessionId ?? runtime.sessionId,
+          history: chatHistory,
+          modelName: resolvedModelLabel(subAgent),
+        }),
+      );
+      bookUsage(usage);
       return {
         success: false,
         response: "",
         error: "Subagent is waiting for parent input.",
+        ...(usage ? { usage } : {}),
       };
     }
     const cancelled =
@@ -832,9 +928,10 @@ export async function executeSubAgent(
       /cancelled by the user/i.test(
         error instanceof Error ? error.message : String(error),
       );
-    recordChildFailure({
+    const usage = recordChildFailure({
       error,
       agentName: agentType,
+      pricingModelName: resolvedModelLabel(subAgent),
       nextSeq,
       cancelled,
       childSessionId,
@@ -843,6 +940,7 @@ export async function executeSubAgent(
       bookkeeping,
       emit,
     });
+    bookUsage(usage);
 
     return {
       success: false,
@@ -852,11 +950,18 @@ export async function executeSubAgent(
         : error instanceof Error
           ? error.message
           : String(error),
+      ...(usage ? { usage } : {}),
     };
   } finally {
     noteSubagentRunFinished(liveRunId);
+    if (escapeHandler) {
+      escapeEvents.removeListener("user-escape", escapeHandler);
+    }
     if (memberSlotHeld) {
       releaseTeamMemberSlot();
+    }
+    if (globalSlotHeld) {
+      releaseSubagentSlot();
     }
     detachAbort?.();
   }

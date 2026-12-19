@@ -16,6 +16,7 @@ import {
   selectSession,
   setSessionGoal,
   startNewSession,
+  trackSessionUsage,
   updateSessionHistory,
   updateSubagentSession,
 } from "./index.js";
@@ -297,5 +298,115 @@ describe("goal lifecycle persistence", () => {
     const reloaded = loadSessionById(sessionId);
     expect(reloaded?.goal).toBe("Ship something else");
     expect(reloaded?.goalState).toBeUndefined();
+  });
+});
+
+describe("delegated session cost metering", () => {
+  function historyWithUsage(
+    promptTokens: number,
+    completionTokens: number,
+  ): ChatHistoryItem[] {
+    return [
+      { message: { role: "user", content: "do the work" }, contextItems: [] },
+      {
+        message: {
+          role: "assistant",
+          content: "done",
+          usage: { promptTokens, completionTokens },
+        },
+        contextItems: [],
+      },
+    ] as unknown as ChatHistoryItem[];
+  }
+
+  function makeChild(): string {
+    return saveSubagentSession({
+      parentSessionId: "root-session",
+      subagentType: "Explore",
+      history: childHistory,
+    }).sessionId;
+  }
+
+  it("prices the child from the ledger rows recorded under its session id", () => {
+    const childId = makeChild();
+    // The usage telemetry priced this child's rounds into the parent
+    // session's per-agent rows while it ran.
+    trackSessionUsage(
+      1.25,
+      { promptTokens: 500_000, completionTokens: 50_000 },
+      "turn",
+      false,
+      { agentType: "Explore", sessionId: childId },
+    );
+
+    const updated = updateSubagentSession({
+      sessionId: childId,
+      history: historyWithUsage(500_000, 50_000),
+      modelName: "claude-sonnet-4-6",
+    });
+
+    // The recorded cost wins over the price-table estimate ($2.25 here).
+    expect(updated?.usage?.totalCost).toBeCloseTo(1.25);
+    expect(updated?.usage?.promptTokens).toBe(500_000);
+    expect(loadSessionById(childId)?.usage?.totalCost).toBeCloseTo(1.25);
+  });
+
+  it("estimates from the model when no ledger row recorded the child", () => {
+    const childId = makeChild();
+
+    const updated = updateSubagentSession({
+      sessionId: childId,
+      history: historyWithUsage(1_000_000, 100_000),
+      modelName: "claude-sonnet-4-6",
+    });
+
+    // Sonnet table price: $3/MTok in, $15/MTok out.
+    expect(updated?.usage?.totalCost).toBeCloseTo(3 + 1.5);
+  });
+
+  it("falls back to the coarse rate for a model the table does not cover", () => {
+    const childId = makeChild();
+
+    const updated = updateSubagentSession({
+      sessionId: childId,
+      history: historyWithUsage(1_000_000, 1_000_000),
+      modelName: "some-unpriced-model",
+    });
+
+    // Fallback rate: $1/MTok in, $2/MTok out.
+    expect(updated?.usage?.totalCost).toBeCloseTo(3);
+  });
+
+  it("estimates only the rounds the ledger rows did not record", () => {
+    const childId = makeChild();
+    trackSessionUsage(
+      2.25,
+      { promptTokens: 500_000, completionTokens: 50_000 },
+      "turn",
+      false,
+      { agentType: "Explore", sessionId: childId },
+    );
+
+    // The transcript holds twice what the rows recorded (a resume whose
+    // earlier rounds were priced in another process).
+    const updated = updateSubagentSession({
+      sessionId: childId,
+      history: historyWithUsage(1_000_000, 100_000),
+      modelName: "claude-sonnet-4-6",
+    });
+
+    expect(updated?.usage?.totalCost).toBeCloseTo(2.25 + 1.5 + 0.75);
+  });
+
+  it("leaves cost at zero with neither rows nor a model to price with", () => {
+    const childId = makeChild();
+
+    const updated = updateSubagentSession({
+      sessionId: childId,
+      history: historyWithUsage(1_000, 100),
+    });
+
+    expect(updated?.usage?.totalCost).toBe(0);
+    expect(updated?.usage?.promptTokens).toBe(1_000);
   });
 });

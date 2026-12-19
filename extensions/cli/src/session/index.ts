@@ -19,12 +19,19 @@ import type {
   TeamTaskView,
   Usage,
 } from "core/index.js";
+import { calculateRequestCost } from "core/llm/utils/calculateRequestCost.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
 import { DEFAULT_TURN_BUDGET_LIMITS } from "../loop/turnBudget.js";
+import {
+  calculateFallbackCost,
+  detectProvider,
+} from "../stream/providerCost.js";
 import { delegationDepthOf } from "../subagent/depth.js";
+import { activeSubagentSessionIds } from "../subagent/liveRuns.js";
 import { MAX_CONCURRENT_TEAM_MEMBERS } from "../subagent/memberLimiter.js";
+import { listSubagentRuns } from "../subagent/runtime/spawner.js";
 import { logger } from "../utils/logger.js";
 
 import { historyAdapter } from "./historyAdapter.js";
@@ -39,6 +46,8 @@ import {
   SessionLeaseError,
   sessionStore,
   type SessionSource,
+  type SubagentRetentionOptions,
+  type SubagentRetentionResult,
 } from "./store.js";
 import { rememberTeamWorkflowGraph } from "./teamWorkflow.js";
 import type { ToolCallCreateWorkflowCausalityGraph } from "./workflowGraph.js";
@@ -1719,13 +1728,46 @@ export function saveSubagentSession(options: {
 }
 
 /**
- * The child's cumulative token usage, summed the same way the parent's
- * `SessionManager.trackUsage` sums its requests. Only assistant messages that
- * reported usage contribute; a run that reported nothing leaves zeros rather
- * than a guess. Pricing is not available inside the child run, so cost stays 0.
+ * Estimate the dollar cost of tokens no ledger row recorded, from the model
+ * the child ran on: the shared price table first, the coarse fallback rate
+ * for a model the table does not cover. This is an estimate by construction
+ * and only ever fills the gap the recorded rows leave.
+ */
+function estimateChildCost(
+  modelName: string,
+  promptTokens: number,
+  completionTokens: number,
+  cachedTokens: number,
+  cacheWriteTokens: number,
+): number {
+  const priced = calculateRequestCost(detectProvider(modelName), modelName, {
+    promptTokens,
+    completionTokens,
+    promptTokensDetails: { cachedTokens, cacheWriteTokens },
+  });
+  return priced
+    ? priced.cost
+    : calculateFallbackCost(promptTokens, completionTokens);
+}
+
+/**
+ * The child's cumulative usage: tokens summed from the transcript the same
+ * way the parent's `SessionManager.trackUsage` sums its requests, and cost
+ * measured rather than left at zero.
+ *
+ * Cost comes first from the session ledger's per-agent rows: the usage
+ * telemetry already priced every round of this child under its session id,
+ * so those rows are the real recorded spend. The transcript can hold rounds
+ * the rows do not — a resume in a fresh process, a history carried into a
+ * new child session — and that unrecorded remainder is estimated from the
+ * child's model when the caller supplies it. Without a model name and
+ * without rows there is nothing honest to price with, so cost stays 0
+ * rather than becoming a guess. Only assistant messages that reported
+ * usage contribute tokens; a run that reported nothing leaves zeros.
  */
 function usageFromChildHistory(
   history: readonly ChatHistoryItem[],
+  options: { sessionId?: string; modelName?: string } = {},
 ): SessionUsage {
   let promptTokens = 0;
   let completionTokens = 0;
@@ -1742,10 +1784,55 @@ function usageFromChildHistory(
     cacheWriteTokens +=
       message.usage.promptTokensDetails?.cacheWriteTokens ?? 0;
   }
+
+  const recorded = (SessionManager.getInstance().getUsage().agentRows ?? [])
+    .filter(
+      (row) =>
+        options.sessionId !== undefined && row.sessionId === options.sessionId,
+    )
+    .reduce(
+      (sum, row) => ({
+        cost: sum.cost + row.cost,
+        promptTokens: sum.promptTokens + row.promptTokens,
+        completionTokens: sum.completionTokens + row.completionTokens,
+      }),
+      { cost: 0, promptTokens: 0, completionTokens: 0 },
+    );
+  const recordedTokens = recorded.promptTokens + recorded.completionTokens;
+  // Rows that recorded no tokens price nothing; they are not evidence the
+  // spend was zero, so they do not block the estimate.
+  const hasRecorded = recordedTokens > 0;
+
+  let totalCost = hasRecorded ? recorded.cost : 0;
+  if (options.modelName) {
+    // Price only what the rows did not already price. Cache tokens cannot
+    // be split between recorded and unrecorded rounds, so they join the
+    // estimate only when nothing was recorded at all.
+    const unrecordedPrompt = Math.max(
+      0,
+      promptTokens - (hasRecorded ? recorded.promptTokens : 0),
+    );
+    const unrecordedCompletion = Math.max(
+      0,
+      completionTokens - (hasRecorded ? recorded.completionTokens : 0),
+    );
+    if (unrecordedPrompt > 0 || unrecordedCompletion > 0) {
+      totalCost += estimateChildCost(
+        options.modelName,
+        unrecordedPrompt,
+        unrecordedCompletion,
+        hasRecorded ? 0 : cachedTokens,
+        hasRecorded ? 0 : cacheWriteTokens,
+      );
+    }
+  }
+
   return {
-    totalCost: 0,
-    promptTokens,
-    completionTokens,
+    totalCost,
+    // Compaction can drop reported rounds from the transcript while the
+    // ledger rows keep them; the larger figure is the cumulative truth.
+    promptTokens: Math.max(promptTokens, recorded.promptTokens),
+    completionTokens: Math.max(completionTokens, recorded.completionTokens),
     promptTokensDetails: { cachedTokens, cacheWriteTokens },
   };
 }
@@ -1762,6 +1849,13 @@ export function updateSubagentSession(options: {
   notice?: string;
   /** Use a measured usage; otherwise the transcript's reported usage is summed. */
   usage?: SessionUsage;
+  /**
+   * The model id the child ran on, used to estimate the cost of any rounds
+   * the session ledger's per-agent rows did not record. Callers that know
+   * the model (the executor does) pass it; without it only recorded cost
+   * counts.
+   */
+  modelName?: string;
   /** Replace the durable parent-message inbox for this child. */
   pendingMessages?: string[];
 }): Session | null {
@@ -1786,7 +1880,12 @@ export function updateSubagentSession(options: {
     }
   }
   child.history = history;
-  child.usage = options.usage ?? usageFromChildHistory(history);
+  child.usage =
+    options.usage ??
+    usageFromChildHistory(history, {
+      sessionId: options.sessionId,
+      modelName: options.modelName,
+    });
   if (options.pendingMessages !== undefined) {
     child.pendingSubagentMessages = [...options.pendingMessages];
   }
@@ -1817,6 +1916,38 @@ export function listSubagentSessions(
     logger.error("Error listing subagent sessions:", error);
     return [];
   }
+}
+
+export type { SubagentRetentionOptions, SubagentRetentionResult };
+
+/**
+ * Prune finished child sessions past the retention bounds (90 days or
+ * 2 GiB of child transcripts by default), leaving every running child
+ * alone: synchronous dispatches are known through the live-run registry,
+ * background ones through the runtime run records, and a child waiting for
+ * parent input counts as running because a resume continues it. This is
+ * the callable seam for a startup/maintenance hook; nothing schedules it
+ * yet.
+ */
+export function pruneSubagentSessions(
+  options: SubagentRetentionOptions = {},
+): SubagentRetentionResult {
+  const active = new Set<string>([
+    ...activeSubagentSessionIds(),
+    ...listSubagentRuns()
+      .filter(
+        (run) =>
+          run.status === "pending" ||
+          run.status === "running" ||
+          run.status === "waiting_input",
+      )
+      .map((run) => run.sessionId),
+    ...(options.activeSessionIds ?? []),
+  ]);
+  return sessionStore.pruneSubagentSessions({
+    ...options,
+    activeSessionIds: active,
+  });
 }
 
 /**
