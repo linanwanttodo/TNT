@@ -26,6 +26,13 @@ type MockResponseHandlers = Partial<{
 }>;
 
 const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
+  "fim/getSettings": {
+    enabled: true,
+    modelTitle: "",
+    debounceDelayMs: null,
+    maxPromptTokens: null,
+    prefixPercentage: null,
+  },
   fileExists: true,
   getCurrentFile: {
     isUntitled: false,
@@ -116,6 +123,14 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
 };
 
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
+  "fim/updateSettings": async (patch) => ({
+    enabled: true,
+    modelTitle: "",
+    debounceDelayMs: null,
+    maxPromptTokens: null,
+    prefixPercentage: null,
+    ...patch,
+  }),
   "permissions/setMode": async () => undefined,
   "agent/runTurn": async ({ history }) => ({
     turnId: "mock-turn",
