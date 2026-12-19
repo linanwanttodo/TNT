@@ -107,6 +107,12 @@ export async function processStreamingResponse(
    * reported as what the vendor said rather than as a generic failure.
    */
   terminalStopMessage?: string;
+  /**
+   * The provider's finish reason for the round, when it reported one.
+   * `length` means the output budget cut the reply off; the caller recovers
+   * (continue text, void tool calls) instead of treating it as complete.
+   */
+  finishReason?: string;
 }> {
   const {
     model,
@@ -320,6 +326,7 @@ export async function processStreamingResponse(
         shouldContinue: false,
         usage: streamState.fullUsage,
         reasoning: streamState.reasoningText,
+        finishReason: streamState.finishReason,
       };
     }
 
@@ -341,6 +348,7 @@ export async function processStreamingResponse(
         reasoning: streamState.reasoningText,
         terminalStop: stopKind,
         terminalStopMessage: error.message || String(error),
+        finishReason: streamState.finishReason,
       };
     }
 
@@ -374,6 +382,7 @@ export async function processStreamingResponse(
     usage: streamState.fullUsage,
     loopDetection: loopDetector.finish(),
     reasoning: streamState.reasoningText,
+    finishReason: streamState.finishReason,
   };
 }
 

@@ -1512,7 +1512,17 @@ export interface BaseCompletionOptions {
   promptCaching?: boolean;
 }
 
-export type ReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
+// Known levels keep their completions; any other non-empty string is a
+// provider-specific level the user configured, passed through verbatim.
+export type ReasoningEffort =
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max"
+  | "off"
+  | (string & {});
 
 export interface ModelCapability {
   uploadImage?: boolean;

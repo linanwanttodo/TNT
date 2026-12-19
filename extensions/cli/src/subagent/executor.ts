@@ -658,7 +658,9 @@ export async function executeSubAgent(
       emit,
     });
 
-    await fireSubagentStart(agentId, agentType).catch(() => {});
+    await fireSubagentStart(agentId, agentType, abortController.signal).catch(
+      () => {},
+    );
 
     const escapeHandler = () => {
       abortController.abort();
@@ -759,9 +761,11 @@ export async function executeSubAgent(
                     ?.filter((part) => part.type === "text")
                     .map((part) => part.text)
                     .join("\n");
-            const idle = await fireTeammateIdle(agentType, lastMessage).catch(
-              () => undefined,
-            );
+            const idle = await fireTeammateIdle(
+              agentType,
+              lastMessage,
+              abortController.signal,
+            ).catch(() => undefined);
             if (!idle?.blocked) return;
             idleBlocks += 1;
             if (idleBlocks > MAX_TEAMMATE_IDLE_BLOCKS) {

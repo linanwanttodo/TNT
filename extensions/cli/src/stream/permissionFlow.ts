@@ -325,6 +325,7 @@ export async function checkToolPermissionApproval(
     const hookResult = await firePermissionRequest(
       toolCall.name,
       toolCall.arguments,
+      options?.signal,
     );
     const decision = hookResult.permissionRequestDecision;
     if (decision?.behavior === "allow") {
@@ -407,6 +408,7 @@ export async function checkToolPermissionApproval(
       `TNT needs your permission to use ${toolCall.name}`,
       "permission_prompt",
       toolCall.name,
+      options?.signal,
     ).catch(() => {});
 
     const userApproved = await requestUserPermission(

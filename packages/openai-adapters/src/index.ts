@@ -253,10 +253,18 @@ export {
   ollamaShowUrl,
 } from "./apis/Ollama.js";
 export {
+  CACHE_RETENTION_ENV,
+  CACHE_TTL_ENV,
+  CACHE_TTL_MS_ENV,
+  DEFAULT_CACHE_TTL_MS,
   cacheRetention,
+  cacheTtlLabel,
+  cacheTtlMs,
+  parseCacheTtlMs,
   resolveCachePolicy,
   type CacheMode,
   type CachePolicy,
+  type CachePolicyOptions,
   type CacheRetention,
 } from "./apis/cachePolicy.js";
 export { normalizeUsage } from "./util.js";

@@ -24,6 +24,29 @@ import type { HooksConfig } from "./types.js";
 const DEFAULT_COMMAND_TIMEOUT_SECONDS = 600;
 const DEFAULT_HTTP_TIMEOUT_SECONDS = 30;
 const DEFAULT_PROMPT_TIMEOUT_SECONDS = 30;
+/** Matches the handler contract in types.ts: agent hooks default to 60s. */
+export const DEFAULT_AGENT_TIMEOUT_SECONDS = 60;
+
+/**
+ * The signal a handler actually waits on: its own timeout, or the caller's
+ * stop, whichever lands first. Without the caller's half a stopped turn
+ * still waited out a 600s command hook or a hung prompt hook, because the
+ * timeout was the only thing that could end the wait.
+ */
+function handlerSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+function abortedResult(stderr = "Hook aborted by caller"): HookExecutionResult {
+  return {
+    output: null,
+    stdout: "",
+    stderr,
+    exitCode: 1,
+    blocked: false,
+  };
+}
 
 /** Output a hook may produce before it is treated as a runaway. */
 const MAX_COMMAND_OUTPUT_CHARS = 10 * 1024 * 1024;
@@ -156,8 +179,12 @@ function executeCommandHook(
   handler: CommandHookHandler,
   input: HookInput,
   cwd: string,
+  signal?: AbortSignal,
 ): Promise<HookExecutionResult> {
   const timeoutMs = (handler.timeout ?? DEFAULT_COMMAND_TIMEOUT_SECONDS) * 1000;
+  if (signal?.aborted) {
+    return Promise.resolve(abortedResult());
+  }
 
   return new Promise((resolve) => {
     const env = {
@@ -183,6 +210,15 @@ function executeCommandHook(
     let stderr = "";
     let outputExceeded = false;
     let timedOut = false;
+    let aborted = false;
+    // A stop kills the whole tree, not just the shell: the hook's children
+    // are the work, and they would otherwise outlive the turn that spawned
+    // them holding whatever files they opened.
+    const onAbort = () => {
+      aborted = true;
+      killProcessTree(child);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
 
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (data: string) => {
@@ -223,14 +259,19 @@ function executeCommandHook(
 
     child.on("close", (code) => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
 
       // A killed hook reports no exit code, which must not read as success:
-      // a timeout and runaway output are failures in their own right.
-      const killedBecause = timedOut
-        ? `Hook timed out after ${timeoutMs / 1000}s`
-        : outputExceeded
-          ? "Hook output exceeded the size limit"
-          : undefined;
+      // a timeout, a caller stop and runaway output are failures in their
+      // own right. None of them blocks: the caller is already stopping, so
+      // a block verdict would only dress the stop up as a policy refusal.
+      const killedBecause = aborted
+        ? "Hook aborted by caller"
+        : timedOut
+          ? `Hook timed out after ${timeoutMs / 1000}s`
+          : outputExceeded
+            ? "Hook output exceeded the size limit"
+            : undefined;
       const exitCode = killedBecause ? 1 : (code ?? 0);
       const output = tryParseJson(stdout);
 
@@ -238,10 +279,10 @@ function executeCommandHook(
       let blocked = false;
       let blockReason: string | undefined;
 
-      if (exitCode === 2) {
+      if (!aborted && exitCode === 2) {
         blocked = true;
         blockReason = stderr.trim() || "Blocked by hook";
-      } else if (output?.decision === "block") {
+      } else if (!aborted && output?.decision === "block") {
         blocked = true;
         blockReason = output.reason || stderr.trim() || "Blocked by hook";
       }
@@ -262,6 +303,7 @@ function executeCommandHook(
 
     child.on("error", (error) => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
       logger.warn(`Hook command failed: ${handler.command}`, error);
       resolve({
         output: null,
@@ -287,8 +329,12 @@ function interpolateEnvVars(value: string, allowedVars: string[]): string {
 async function executeHttpHook(
   handler: HttpHookHandler,
   input: HookInput,
+  signal?: AbortSignal,
 ): Promise<HookExecutionResult> {
   const timeoutMs = (handler.timeout ?? DEFAULT_HTTP_TIMEOUT_SECONDS) * 1000;
+  if (signal?.aborted) {
+    return abortedResult();
+  }
 
   try {
     const headers: Record<string, string> = {
@@ -302,20 +348,20 @@ async function executeHttpHook(
       }
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
     // The hook endpoint is operator-configured, so the guard accepts a
     // deliberate loopback endpoint and rejects only non-HTTP(S) targets.
     await assertConfiguredHttpUrl(handler.url);
+    if (signal?.aborted) {
+      return abortedResult();
+    }
+    // One signal covers the request and the body read below: a stop during
+    // either ends the wait instead of the handler's own timeout doing it.
     const response = await fetch(handler.url, {
       method: "POST",
       headers,
       body: JSON.stringify(input),
-      signal: controller.signal,
+      signal: handlerSignal(timeoutMs, signal),
     });
-
-    clearTimeout(timeout);
 
     if (!response.ok) {
       // Non-2xx = non-blocking error.
@@ -368,10 +414,17 @@ async function executeHttpHook(
 async function executePromptHook(
   handler: PromptHookHandler,
   input: HookInput,
+  signal?: AbortSignal,
 ): Promise<HookExecutionResult> {
   const timeoutMs = (handler.timeout ?? DEFAULT_PROMPT_TIMEOUT_SECONDS) * 1000;
+  if (signal?.aborted) {
+    return abortedResult();
+  }
 
   const modelState = await resolveHookModel(handler, "prompt");
+  if (signal?.aborted) {
+    return abortedResult();
+  }
   const llmApi = modelState?.llmApi ?? null;
   const model = modelState?.model ?? null;
 
@@ -385,9 +438,6 @@ async function executePromptHook(
       blocked: false,
     };
   }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const { withExponentialBackoff } =
@@ -412,7 +462,7 @@ async function executePromptHook(
           retrySignal,
         );
       },
-      controller.signal,
+      handlerSignal(timeoutMs, signal),
     );
 
     let text = "";
@@ -443,8 +493,6 @@ async function executePromptHook(
       exitCode: 1,
       blocked: false,
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -455,10 +503,17 @@ async function executePromptHook(
 async function executeAgentHook(
   handler: AgentHookHandler,
   input: HookInput,
+  signal?: AbortSignal,
 ): Promise<HookExecutionResult> {
-  const timeoutMs = (handler.timeout ?? DEFAULT_PROMPT_TIMEOUT_SECONDS) * 1000;
+  const timeoutMs = (handler.timeout ?? DEFAULT_AGENT_TIMEOUT_SECONDS) * 1000;
+  if (signal?.aborted) {
+    return abortedResult();
+  }
 
   const agent = await resolveHookModel(handler, "agent");
+  if (signal?.aborted) {
+    return abortedResult();
+  }
   if (!agent?.llmApi || !agent.model) {
     logger.warn("Agent hook skipped: no model available");
     return {
@@ -470,8 +525,16 @@ async function executeAgentHook(
     };
   }
 
+  // The delegated loop takes a controller, so the caller's stop and the
+  // handler timeout are linked into one: either aborting ends the run.
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const combined = handlerSignal(timeoutMs, signal);
+  const onAbort = () => controller.abort(combined.reason);
+  if (combined.aborted) {
+    onAbort();
+  } else {
+    combined.addEventListener("abort", onAbort, { once: true });
+  }
 
   try {
     const { executeSubAgent } = await import("../subagent/executor.js");
@@ -520,7 +583,7 @@ async function executeAgentHook(
       blocked: false,
     };
   } finally {
-    clearTimeout(timeout);
+    combined.removeEventListener("abort", onAbort);
   }
 }
 
@@ -528,26 +591,27 @@ async function executeHandler(
   handler: HookHandler,
   input: HookInput,
   cwd: string,
+  signal?: AbortSignal,
 ): Promise<HookExecutionResult> {
   switch (handler.type) {
     case "command":
       return {
-        ...(await executeCommandHook(handler, input, cwd)),
+        ...(await executeCommandHook(handler, input, cwd, signal)),
         hookSource: getHandlerDedupeKey(handler),
       };
     case "http":
       return {
-        ...(await executeHttpHook(handler, input)),
+        ...(await executeHttpHook(handler, input, signal)),
         hookSource: getHandlerDedupeKey(handler),
       };
     case "prompt":
       return {
-        ...(await executePromptHook(handler, input)),
+        ...(await executePromptHook(handler, input, signal)),
         hookSource: getHandlerDedupeKey(handler),
       };
     case "agent":
       return {
-        ...(await executeAgentHook(handler, input)),
+        ...(await executeAgentHook(handler, input, signal)),
         hookSource: getHandlerDedupeKey(handler),
       };
     default:
@@ -601,7 +665,20 @@ export async function runHooks(
    * file is not rewritten to forget a handler that has had its one run.
    */
   onceKeys?: Set<string>,
+  /**
+   * The caller's stop. Every handler waits on it alongside its own timeout,
+   * so stopping a turn ends a hook that would otherwise run to its bound.
+   * Callers firing a stop-shaped event (Stop, SubagentStop, SessionEnd)
+   * must not pass an already-aborted signal: the event exists because the
+   * run ended, and its handlers are meant to run then.
+   */
+  signal?: AbortSignal,
 ): Promise<HookEventResult> {
+  // Already stopped before anything spawned: no handler runs and no `once`
+  // handler is spent on an event nobody is waiting for any more.
+  if (signal?.aborted) {
+    return { blocked: false, results: [] };
+  }
   const eventName = input.hook_event_name;
   const matcherValue = getMatcherValue(input);
 
@@ -654,16 +731,17 @@ export async function runHooks(
     }
   }
 
-  // Fire async hooks (don't await)
+  // Fire async hooks (don't await). They still carry the caller's signal:
+  // fire-and-forget describes who waits, not a licence to outlive a stop.
   for (const handler of asyncHandlers) {
-    executeHandler(handler, input, cwd).catch((err) => {
+    executeHandler(handler, input, cwd, signal).catch((err) => {
       logger.warn("Async hook failed:", err);
     });
   }
 
   // Execute sync hooks in parallel
   const results = await Promise.all(
-    syncHandlers.map((handler) => executeHandler(handler, input, cwd)),
+    syncHandlers.map((handler) => executeHandler(handler, input, cwd, signal)),
   );
 
   // Aggregate results

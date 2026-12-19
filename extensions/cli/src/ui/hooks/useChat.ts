@@ -26,12 +26,14 @@ import {
   createSession,
   resumeSession,
   takeSessionLeaseConflict,
+  getCurrentSessionId,
   updateSessionHistory,
 } from "../../session/index.js";
 import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
 import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
 import { clearSeriesSectionBaselines } from "../../stream/systemPromptSeries.js";
 import { beginTurnUsage, endTurnUsage } from "../../stream/usageTelemetry.js";
+import { stopAllBackgroundSubagents } from "../../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
 import { formatError } from "../../utils/formatError.js";
@@ -46,6 +48,11 @@ import {
   handleAutoCompaction,
   handleCompactCommand,
 } from "./useChat.compaction.js";
+import {
+  applyInterrupt,
+  applyRollback,
+  planInterruptedSettle,
+} from "./useChat.interrupt.js";
 import {
   formatMessageWithFiles,
   handleSpecialCommands,
@@ -239,10 +246,32 @@ export function useChat({
     null,
   );
   const [inputMode, setInputMode] = useState(true);
-  const [abortController, setAbortController] =
-    useState<AbortController | null>(null);
-  const [compactionAbortController, setCompactionAbortController] =
-    useState<AbortController | null>(null);
+  const [, setAbortController] = useState<AbortController | null>(null);
+  const [, setCompactionAbortController] = useState<AbortController | null>(
+    null,
+  );
+  // The controllers themselves are the running-state truth for interrupts:
+  // state setters lag a frame, and a stop must find the controller the
+  // moment it exists - and keep finding it until the work settles, so a
+  // second Esc still lands. The wrappers keep ref and state in step.
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const compactionAbortControllerRef = useRef<AbortController | null>(null);
+  const compactionRunningRef = useRef(false);
+  const pendingInterruptRef = useRef(false);
+  // A message is being processed (hooks, formatting, compaction) even
+  // before a turn controller exists; a stop in that window records intent.
+  const processingRef = useRef(false);
+  const updateAbortController = (controller: AbortController | null) => {
+    abortControllerRef.current = controller;
+    setAbortController(controller);
+  };
+  const updateCompactionAbortController = (
+    controller: AbortController | null,
+  ) => {
+    compactionAbortControllerRef.current = controller;
+    compactionRunningRef.current = controller !== null;
+    setCompactionAbortController(controller);
+  };
   const [isChatHistoryInitialized, setIsChatHistoryInitialized] = useState(
     // If we're resuming and found a saved session, we're already initialized
     // If we're forking and found a session to fork from, we're already initialized
@@ -319,21 +348,22 @@ export function useChat({
 
     quizSvc.on("questionRequested", onQuestionRequested);
     quizSvc.on("questionAnswered", onQuestionAnswered);
+    quizSvc.on("questionCancelled", onQuestionAnswered);
 
     return () => {
       quizSvc.off("questionRequested", onQuestionRequested);
       quizSvc.off("questionAnswered", onQuestionAnswered);
+      quizSvc.off("questionCancelled", onQuestionAnswered);
     };
   }, []);
 
-  // Clean up abort controller on unmount
+  // Clean up abort controllers on unmount
   useEffect(() => {
     return () => {
-      if (abortController && !abortController.signal.aborted) {
-        abortController.abort();
-      }
+      abortControllerRef.current?.abort();
+      compactionAbortControllerRef.current?.abort();
     };
-  }, [abortController]);
+  }, []);
 
   // Fire SessionStart once per session, then SessionEnd when the UI unmounts.
   useEffect(() => {
@@ -410,13 +440,21 @@ export function useChat({
     currentCompactionIndex: number | null,
   ) => {
     // Clean up previous abort controller if it exists
-    if (abortController && !abortController.signal.aborted) {
-      abortController.abort();
+    if (
+      abortControllerRef.current &&
+      !abortControllerRef.current.signal.aborted
+    ) {
+      abortControllerRef.current.abort();
     }
 
     // Start streaming response
     const controller = new AbortController();
-    setAbortController(controller);
+    updateAbortController(controller);
+    // A stop recorded before this controller existed applies to this turn.
+    if (pendingInterruptRef.current) {
+      pendingInterruptRef.current = false;
+      controller.abort();
+    }
     setIsWaitingForResponse(true);
     setTurnStatus("running");
     turnRunningRef.current = true;
@@ -487,7 +525,10 @@ export function useChat({
           if (pending.message.trimStart().startsWith("/")) return false;
 
           try {
-            const promptHook = await fireUserPromptSubmit(pending.message);
+            const promptHook = await fireUserPromptSubmit(
+              pending.message,
+              abortControllerRef.current?.signal,
+            );
             if (promptHook.blocked) {
               onShowStatusMessage?.(
                 promptHook.blockReason ?? "Blocked by UserPromptSubmit hook",
@@ -608,7 +649,34 @@ export function useChat({
       telemetryService.stopActiveTime();
       fireStop(lastAssistantTextRef.current ?? undefined).catch(() => {});
 
-      setAbortController(null);
+      // The engine has actually returned, so the interrupt settles now:
+      // a turn that produced nothing hands its message back to the
+      // composer, a partial answer stays. Doing this at Esc time raced
+      // the engine still appending to the history being rolled back.
+      if (controller.signal.aborted) {
+        const accumulated = streamCallbacks?.getAccumulated() ?? {
+          text: "",
+          reasoning: "",
+        };
+        const plan = planInterruptedSettle(
+          services.chatHistory.getHistory(),
+          accumulated,
+          lastUserMessageRef.current,
+        );
+        if (plan.rollbackText !== undefined) {
+          setChatHistory((current) => applyRollback(current));
+          if (plan.rollbackText) {
+            requestComposerDraft(plan.rollbackText);
+          }
+          setWasInterrupted(false);
+        } else if (plan.keepPartial) {
+          setWasInterrupted(true);
+          onShowStatusMessage?.(t("interrupted.notice"));
+        }
+      }
+      pendingInterruptRef.current = false;
+
+      updateAbortController(null);
       setIsWaitingForResponse(false);
       setTurnStatus("idle");
       turnRunningRef.current = false;
@@ -678,7 +746,7 @@ export function useChat({
         setCurrentSession,
         setIsCompacting,
         setCompactionStartTime,
-        setCompactionAbortController,
+        setCompactionAbortController: updateCompactionAbortController,
       });
       return null;
     }
@@ -799,7 +867,22 @@ export function useChat({
       return;
     }
 
-    const promptHook = await fireUserPromptSubmit(message);
+    // Register the turn controller before the hook so Esc during a long
+    // UserPromptSubmit hook aborts it instead of waiting out its timeout.
+    const promptHookController = new AbortController();
+    updateAbortController(promptHookController);
+    if (pendingInterruptRef.current) {
+      pendingInterruptRef.current = false;
+      promptHookController.abort();
+    }
+    const promptHook = await fireUserPromptSubmit(
+      message,
+      promptHookController.signal,
+    );
+    if (promptHookController.signal.aborted) {
+      requestComposerDraft(message);
+      return;
+    }
     if (promptHook.blocked) {
       onShowStatusMessage?.(
         promptHook.blockReason ?? "Blocked by UserPromptSubmit hook",
@@ -851,7 +934,7 @@ export function useChat({
 
       // Check if auto-compacting is needed with current history
       const compactionController = new AbortController();
-      setCompactionAbortController(compactionController);
+      updateCompactionAbortController(compactionController);
       setIsCompacting(true);
       setCompactionStartTime(Date.now());
 
@@ -886,13 +969,25 @@ export function useChat({
       } finally {
         setIsCompacting(false);
         setCompactionStartTime(null);
-        setCompactionAbortController(null);
+        updateCompactionAbortController(null);
       }
 
       // An interrupted compaction is a stop: the reader cancelled the turn, so
       // neither the queued text nor a fresh stream may follow it.
       if (compactionController.signal.aborted) {
         messageQueue.clearMessages();
+        return;
+      }
+
+      if (pendingInterruptRef.current) {
+        pendingInterruptRef.current = false;
+        messageQueue.clearMessages();
+        setQueuedMessages((prev) =>
+          prev.filter((msg) => msg !== queuedMessageForDisplay),
+        );
+        if (userText) {
+          requestComposerDraft(userText);
+        }
         return;
       }
 
@@ -927,7 +1022,7 @@ export function useChat({
 
       // Check if auto-compacting is needed BEFORE adding user message
       const compactionController = new AbortController();
-      setCompactionAbortController(compactionController);
+      updateCompactionAbortController(compactionController);
       setIsCompacting(true);
       setCompactionStartTime(Date.now());
 
@@ -962,13 +1057,25 @@ export function useChat({
       } finally {
         setIsCompacting(false);
         setCompactionStartTime(null);
-        setCompactionAbortController(null);
+        updateCompactionAbortController(null);
       }
 
       // An interrupted compaction is a stop: the message the reader typed to
       // trigger it stays unentered, exactly as ESC promises.
       if (compactionController.signal.aborted) {
         messageQueue.clearMessages();
+        return;
+      }
+
+      if (pendingInterruptRef.current) {
+        pendingInterruptRef.current = false;
+        messageQueue.clearMessages();
+        setQueuedMessages((prev) =>
+          prev.filter((msg) => msg !== compactionQueuedMessage),
+        );
+        if (userText) {
+          requestComposerDraft(userText);
+        }
         return;
       }
 
@@ -990,9 +1097,12 @@ export function useChat({
     message: string,
     imageMap?: Map<string, Buffer>,
   ) => {
-    // For queued messages, we can reuse the core message processing logic
-    // by calling the internal processing function directly
-    await processMessage(message, imageMap, true);
+    processingRef.current = true;
+    try {
+      await processMessage(message, imageMap, true);
+    } finally {
+      processingRef.current = false;
+    }
   };
 
   // A browser-enqueued message can arrive long after the last drain loop
@@ -1018,7 +1128,12 @@ export function useChat({
   ) => {
     // Use the common message processing logic
     lastUserMessageRef.current = message;
-    await processMessage(message, imageMap, false);
+    processingRef.current = true;
+    try {
+      await processMessage(message, imageMap, false);
+    } finally {
+      processingRef.current = false;
+    }
   };
 
   const handleInterrupt = () => {
@@ -1043,71 +1158,39 @@ export function useChat({
       return;
     }
 
-    // Local mode: abort the appropriate controller
-
-    // If compaction is running, abort compaction
-    if (compactionAbortController && isCompacting) {
-      compactionAbortController.abort();
-      setIsCompacting(false);
-      setCompactionStartTime(null);
-      setCompactionAbortController(null);
-      setInputMode(true);
-      // Clear any queued messages (including the triggering message) when compaction is interrupted
-      messageQueue.clearMessages();
-      return;
+    // Background runs belong to the session, not the turn: an explicit stop
+    // ends them even when they were dispatched turns ago (or nothing is in
+    // flight now). Same-turn dispatch no longer links to the turn signal.
+    try {
+      stopAllBackgroundSubagents(getCurrentSessionId());
+    } catch {
+      stopAllBackgroundSubagents();
     }
 
-    // If response is running, abort response
-    if (abortController && isWaitingForResponse) {
-      abortController.abort();
-
-      // claude code's split: a turn with no answer yet gives the message back
-      // to the composer for editing, so nothing is displayed for it; a turn
-      // that already produced output keeps the partial answer on screen and
-      // the streaming bracket reports the interruption.
-      const producedOutput =
-        (streamingText?.length ?? 0) > 0 ||
-        (streamingReasoning?.length ?? 0) > 0;
-      setChatHistory((current) => {
-        const lastMessage = current[current.length - 1];
-        if (
-          lastMessage?.message.role === "assistant" &&
-          !lastMessage.toolCallStates?.length
-        ) {
-          return current.slice(0, -1);
-        }
-        return current;
-      });
-
-      if (!producedOutput) {
-        const lastItem = chatHistory[chatHistory.length - 1];
-        const rolledBack =
-          lastUserMessageRef.current ??
-          (lastItem?.message.role === "user"
-            ? String(lastItem.message.content)
-            : "");
-        if (lastItem?.message.role === "user") {
-          setChatHistory((current) =>
-            current.length > 0 && current[current.length - 1] === lastItem
-              ? current.slice(0, -1)
-              : current,
-          );
-        }
-        if (rolledBack) {
-          requestComposerDraft(rolledBack);
-        }
-        setIsWaitingForResponse(false);
-        setResponseStartTime(null);
-        setInputMode(true);
-        return;
-      }
-
-      setWasInterrupted(true);
-      setIsWaitingForResponse(false);
-      setResponseStartTime(null);
-      setInputMode(true);
-      onShowStatusMessage?.(t("interrupted.notice"));
-    }
+    // Local mode: abort by real running state. Display state
+    // (isWaitingForResponse/isCompacting) is settled by the work's own
+    // finally block when the engine actually returns - clearing it here
+    // was a fake stop, and it gated away the second Esc.
+    applyInterrupt(
+      {
+        compactionController: compactionAbortControllerRef.current,
+        turnController: abortControllerRef.current,
+        turnRunning: turnRunningRef.current || processingRef.current,
+        compactionRunning: compactionRunningRef.current || isCompacting,
+      },
+      {
+        clearQueue: () => messageQueue.clearMessages(),
+        rejectPendingPermission: () => {
+          if (activePermissionRequest) {
+            interactionBroker.reject(activePermissionRequest.requestId);
+            setActivePermissionRequest(null);
+          }
+        },
+        recordPendingIntent: () => {
+          pendingInterruptRef.current = true;
+        },
+      },
+    );
   };
 
   const handleFileAttached = (filePath: string, content: string) => {
@@ -1227,8 +1310,8 @@ export function useChat({
       interactionBroker.reject(requestId);
 
       // If this is a "stop stream" rejection, abort the current request
-      if (stopStream && abortController && isWaitingForResponse) {
-        abortController.abort();
+      if (stopStream && abortControllerRef.current) {
+        abortControllerRef.current.abort();
         setChatHistory((prev) => [
           ...prev,
           {
@@ -1240,9 +1323,8 @@ export function useChat({
             contextItems: [],
           },
         ]);
-        setIsWaitingForResponse(false);
-        setResponseStartTime(null);
-        setInputMode(true);
+        // Waiting/input state settles in the turn's finally block when
+        // the engine actually returns, not here.
       }
     }
   };

@@ -227,7 +227,12 @@ async function approveAndDispatchCall(options: {
     callbacks?.onToolStart?.(call.name, call.arguments, call.id);
     noteToolUpdate(callbacks, call.name, "calling", { toolCallId: call.id });
 
-    const preHook = await firePreToolUse(call.name, call.arguments, call.id);
+    const preHook = await firePreToolUse(
+      call.name,
+      call.arguments,
+      call.id,
+      execution?.signal,
+    );
 
     if (preHook.blocked) {
       const blockMessage = preHook.blockReason ?? `Hook blocked ${call.name}`;
