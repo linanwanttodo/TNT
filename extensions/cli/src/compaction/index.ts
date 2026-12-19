@@ -637,6 +637,35 @@ export function getAutoCompactMessage(model: ModelConfig): string {
  * @param params Object containing chatHistory, model, optional systemMessage, and optional tools
  * @returns Whether auto-compacting should be triggered
  */
+export interface CompactionUsage {
+  inputTokens: number;
+  compactAtTokens: number;
+  contextLimit: number;
+}
+
+/**
+ * Current input usage against the compaction trigger. Background
+ * preparation keys off the same numbers the trigger decision uses, so
+ * the two can never disagree about how full the window is.
+ */
+export function compactionUsage(params: AutoCompactParams): CompactionUsage {
+  const { chatHistory, model, systemMessage, tools, measured, prefixKey } =
+    params;
+  const measuredTokens = measuredInputTokens(measured, {
+    historyLength: chatHistory.length,
+    prefixKey,
+    tailTokens: measured
+      ? countChatHistoryTokens(chatHistory.slice(measured.historyLength), model)
+      : 0,
+  });
+  const inputTokens =
+    measuredTokens ??
+    countTotalInputTokens({ chatHistory, systemMessage, tools, model });
+  const contextLimit = getModelContextLimit(model);
+  const { compactAtTokens } = compactionBudgetForWindow(contextLimit);
+  return { inputTokens, compactAtTokens, contextLimit };
+}
+
 export function shouldAutoCompact(params: AutoCompactParams): boolean {
   const { chatHistory, model, systemMessage, tools, measured, prefixKey } =
     params;

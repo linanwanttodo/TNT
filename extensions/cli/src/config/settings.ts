@@ -90,6 +90,13 @@ export interface SettingsContext {
   defaultContextLength?: number;
   /** Window assumed for an Ollama model with no probed window. */
   ollamaContextLength?: number;
+  /**
+   * Fraction of the compaction trigger at which a background summary is
+   * prepared so the trigger itself does not block (default 0.7; 0 off).
+   */
+  prepareRatio?: number;
+  /** Background summary timeout in milliseconds. */
+  prepareTimeoutMs?: number;
 }
 
 export interface TntSettings {
@@ -192,6 +199,8 @@ const CONTEXT_NUMBER_FIELDS = [
   "outputHeadroomTokens",
   "defaultContextLength",
   "ollamaContextLength",
+  "prepareRatio",
+  "prepareTimeoutMs",
 ] as const;
 
 /**
@@ -363,6 +372,8 @@ export function loadSettings(cwd = process.cwd()): TntSettings {
     retainCeilingTokens: effective.keepRecentExplicit
       ? undefined
       : effective.retainCeilingTokens,
+    prepareRatio: effective.prepareRatio,
+    prepareTimeoutMs: effective.prepareTimeoutMs,
   });
   return merged;
 }
@@ -505,6 +516,8 @@ export interface EffectiveContextSettings {
   outputHeadroomTokens: number;
   defaultContextLength: number;
   ollamaContextLength: number;
+  prepareRatio?: number;
+  prepareTimeoutMs?: number;
   /** Ready to hand to `calculateContextBudget`. */
   contextPolicy: ContextPolicy;
 }
@@ -589,6 +602,14 @@ export function resolveContextSettings(
       positive(context.defaultContextLength) ?? DEFAULT_CONTEXT_LENGTH,
     ollamaContextLength:
       positive(context.ollamaContextLength) ?? DEFAULT_OLLAMA_CONTEXT_LENGTH,
+    prepareRatio:
+      context.prepareRatio !== undefined &&
+      Number.isFinite(context.prepareRatio) &&
+      context.prepareRatio >= 0 &&
+      context.prepareRatio < 1
+        ? context.prepareRatio
+        : undefined,
+    prepareTimeoutMs: positive(context.prepareTimeoutMs),
     contextPolicy,
   };
 }
