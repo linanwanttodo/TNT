@@ -100,6 +100,7 @@ export class Core {
   llmLogger = new LLMLogger();
 
   private permissionMode?: ExecutionPermissionMode;
+  private ignoreFileReindexTimer: ReturnType<typeof setTimeout> | null = null;
   private messageAbortControllers = new Map<string, AbortController>();
   private addMessageAbortController(id: string): AbortController {
     const controller = new AbortController();
@@ -1322,10 +1323,25 @@ export class Core {
             "Local config-related file updated",
           );
         } else if (uri.endsWith(".tntignore") || uri.endsWith(".gitignore")) {
-          // Reindex the workspaces
-          this.invoke("index/forceReIndex", {
-            shouldClearIndexes: true,
-          });
+          // Ignore-rule edits used to clear every index (index.sqlite +
+          // the whole lancedb dir, docs vectors included) and rebuild
+          // from scratch — the single largest write in the product,
+          // triggered by saving a text file. An incremental refresh is
+          // enough: the walk re-applies the new rules and markComplete
+          // drops entries that are no longer visible. Debounced so a
+          // burst of saves (or autosave) coalesces into one refresh.
+          // Clearing remains available via the explicit force-reindex
+          // command.
+          if (this.ignoreFileReindexTimer) {
+            clearTimeout(this.ignoreFileReindexTimer);
+          }
+          this.ignoreFileReindexTimer = setTimeout(() => {
+            this.ignoreFileReindexTimer = null;
+            this.invoke("index/forceReIndex", {
+              shouldClearIndexes: false,
+            });
+          }, 800);
+          this.ignoreFileReindexTimer.unref?.();
         } else {
           const { config } = await this.configHandler.loadConfig();
           if (config && !config.disableIndexing) {

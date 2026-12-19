@@ -476,20 +476,16 @@ function modifySessionBeforeSave(session: Session): Session {
     return item.message.role !== "system";
   });
 
-  const modifiedHistory = filteredHistory.map((item) => {
-    if (item.message.role === "user") {
-      return {
-        ...item,
-        editorState: item.message.content,
-      };
-    }
-
-    return item;
-  });
-
+  // Deliberately no `editorState: item.message.content` copy here. That
+  // duplicated every user message in the persisted session — for image
+  // messages it stored the base64 payload twice — and nothing on the
+  // CLI side reads editorState back. A genuine editorState attached by
+  // the caller (the GUI's TipTap document) is preserved as-is.
+  // Moving images to attachment files referenced by path is the
+  // follow-up; this removes the duplicate copy now.
   return {
     ...session,
-    history: modifiedHistory,
+    history: filteredHistory,
   };
 }
 

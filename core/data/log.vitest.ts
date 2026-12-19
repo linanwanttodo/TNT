@@ -163,8 +163,9 @@ describe("DataLogger", () => {
 
   describe("logLocalData", () => {
     it("should actually write data to the local file", async () => {
-      // Call the method to log data locally
+      // Call the method to log data locally (batched; flush to land it)
       await dataLogger.logLocalData(TEST_EVENT);
+      await dataLogger.flushLocalWrites();
 
       // Verify the file was created
       const filepath = getDevDataFilePath(TEST_EVENT.name, SCHEMA);
@@ -177,9 +178,10 @@ describe("DataLogger", () => {
       expect(fileContent).toContain('"eventName":"tokensGenerated"');
     });
 
-    it("should write agent interaction data to local file", async () => {
-      // Call the method to log data locally
+    it("should write agent interaction data to local file without code text", async () => {
+      // Call the method to log data locally (batched; flush to land it)
       await dataLogger.logLocalData(TEST_AGENT_INTERACTION_EVENT);
+      await dataLogger.flushLocalWrites();
 
       // Verify the file was created
       const filepath = getDevDataFilePath(
@@ -188,12 +190,35 @@ describe("DataLogger", () => {
       );
       expect(fs.existsSync(filepath)).toBe(true);
 
-      // Read file contents and verify
+      // Local files use the noCode schema: metadata lands, full
+      // prompt/completion text does not.
       const fileContent = fs.readFileSync(filepath, "utf8");
       expect(fileContent).toContain('"eventName":"chatInteraction"');
-      expect(fileContent).toContain('"prompt":"Hello, world!"');
-      expect(fileContent).toContain('"completion":"Hello, world!"');
+      expect(fileContent).not.toContain('"prompt"');
+      expect(fileContent).not.toContain('"completion"');
       expect(fileContent).toContain('"tools":["test-tool1"]');
+    });
+
+    it("should not write local data when telemetry is opted out", async () => {
+      const filepath = getDevDataFilePath(TEST_EVENT.name, SCHEMA);
+      const before = fs.existsSync(filepath)
+        ? fs.readFileSync(filepath, "utf8")
+        : null;
+
+      dataLogger.core!.configHandler.loadConfig = vi
+        .fn()
+        .mockResolvedValue({ config: { allowAnonymousTelemetry: false } });
+      // Bypass the 5s opt-out cache from earlier tests.
+      (dataLogger as any).telemetryAllowedCache = null;
+
+      await dataLogger.logLocalData(TEST_EVENT);
+      await dataLogger.flushLocalWrites();
+
+      const after = fs.existsSync(filepath)
+        ? fs.readFileSync(filepath, "utf8")
+        : null;
+      expect(after).toBe(before);
+      (dataLogger as any).telemetryAllowedCache = null;
     });
   });
 
