@@ -1,13 +1,18 @@
 import type { ToCoreFromWebviewProtocol } from "core/protocol/coreWebview";
+// Relative (not "core/...") so this module's unit tests run without the
+// extension's node_modules core alias installed.
+import { assertSettingsWriteAllowed } from "../../../../core/settings/writePolicy";
 
 /**
  * Host-side handlers for the unified-settings webview channel
  * (`settings/get`, `settings/update`, `settings/reportLocalStorage`).
  *
- * This module is deliberately free of `vscode` and `core/settings` imports:
- * the service and migration functions arrive through injected ports so the
- * handler logic is unit-testable with mocks. The wiring that constructs the
- * real `SettingsService` lives in `registerSettings.ts`.
+ * This module is deliberately free of `vscode` imports: the service and
+ * migration functions arrive through injected ports so the handler logic
+ * is unit-testable with mocks. The only core import is the leaf write
+ * policy (pure functions, no Node) so the GUI allowlist enforced here is
+ * byte-identical to the one the service enforces. The wiring that
+ * constructs the real `SettingsService` lives in `registerSettings.ts`.
  */
 
 export type SettingsWriteLayer = "user" | "project" | "local";
@@ -35,7 +40,7 @@ export interface SettingsServiceLike {
   writeValue(
     key: string,
     value: unknown,
-    opts?: { layer?: SettingsWriteLayer },
+    opts?: { layer?: SettingsWriteLayer; channel?: "gui" | "internal" },
   ): void | Promise<void>;
   watch(
     cb: (settings: Record<string, unknown>, changedKeys: string[]) => void,
@@ -100,6 +105,48 @@ function formatLoadErrors(
   });
 }
 
+export const REDACTED_SECRET = "********";
+
+const SECRET_KEY_PATTERN =
+  /^(apiKey|api_key|secret|token|password|passwd|authorization)$/i;
+
+/**
+ * Deep-clone settings for the webview with plaintext secrets masked
+ * (audit #15: settings/get used to ship every plaintext apiKey and env
+ * value into the webview). $env/$secret references pass through — they
+ * name a secret, they are not one. `env` values are masked wholesale;
+ * the GUI only needs the key names. The masked placeholder must never be
+ * written back: the GUI write allowlist rejects models/providers/env.
+ */
+export function redactSettingsForWebview(
+  settings: Record<string, unknown>,
+): Record<string, unknown> {
+  const visit = (node: unknown, key: string): unknown => {
+    if (typeof node === "string") {
+      if (SECRET_KEY_PATTERN.test(key) && node.length > 0) {
+        return REDACTED_SECRET;
+      }
+      return node;
+    }
+    if (Array.isArray(node)) return node.map((entry) => visit(entry, key));
+    if (node && typeof node === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [childKey, childValue] of Object.entries(
+        node as Record<string, unknown>,
+      )) {
+        if (key === "env" && typeof childValue === "string") {
+          out[childKey] = childValue.length > 0 ? REDACTED_SECRET : childValue;
+        } else {
+          out[childKey] = visit(childValue, childKey);
+        }
+      }
+      return out;
+    }
+    return node;
+  };
+  return visit(settings, "") as Record<string, unknown>;
+}
+
 export function createSettingsHandlers(
   deps: SettingsHandlersDeps,
 ): SettingsHandlers {
@@ -123,19 +170,36 @@ export function createSettingsHandlers(
       await awaitReady();
       const { settings, errors } = await service.load();
       const formatted = formatLoadErrors(errors);
-      return formatted ? { settings, errors: formatted } : { settings };
+      const redacted = redactSettingsForWebview(settings);
+      return formatted
+        ? { settings: redacted, errors: formatted }
+        : { settings: redacted };
     },
 
     async updateSettings(data) {
       await awaitReady();
-      await service.writeValue(
-        data.key,
-        data.value,
-        data.layer ? { layer: data.layer } : undefined,
-      );
-      const settings = await service.get();
-      broadcast?.(settings, [data.key]);
-      return { settings };
+      const layer = data.layer ?? "user";
+      // GUI-channel allowlist (audit #15): rejects __proto__ paths,
+      // permissions.allow/hooks/env/models/... and plaintext keys in
+      // project/local layers before anything is written. The service
+      // re-checks with channel:"gui" as defense in depth.
+      assertSettingsWriteAllowed({
+        key: data.key,
+        value: data.value,
+        layer,
+        channel: "gui",
+      });
+      await service.writeValue(data.key, data.value, {
+        layer,
+        channel: "gui",
+      });
+      const { settings, errors } = await service.load();
+      const redacted = redactSettingsForWebview(settings);
+      broadcast?.(redacted, [data.key]);
+      const formatted = formatLoadErrors(errors);
+      return formatted
+        ? { settings: redacted, errors: formatted }
+        : { settings: redacted };
     },
 
     async reportLocalStorage(data) {
@@ -148,7 +212,7 @@ export function createSettingsHandlers(
       // (and the service cache) reflects it immediately.
       const { settings } = await service.load();
       if (result.applied.length > 0) {
-        broadcast?.(settings, result.applied);
+        broadcast?.(redactSettingsForWebview(settings), result.applied);
       }
       return result;
     },

@@ -8,6 +8,7 @@ import { writeFileAtomically } from "../util/atomicWrite";
 import { normalizeLanguage, normalizeSettingsLayer } from "./merge";
 import { validateSettingsLayer } from "./schema";
 import { readSettingsFileSafe } from "./service";
+import { isProjectExplicitlyTrusted } from "./trust";
 
 /**
  * One-time migration into unified settings (design §3.1/§3.2): config.yaml /
@@ -282,11 +283,42 @@ function writeMarker(globalDir: string, marker: Record<string, unknown>): void {
   writeFileAtomically(file, `${JSON.stringify(marker, null, 2)}\n`);
 }
 
+const REPORT_RELATIVE = path.join(
+  ".migrations",
+  "unified-settings-v1-report.json",
+);
+
+function chmodQuiet(file: string, mode: number): void {
+  try {
+    fs.chmodSync(file, mode);
+  } catch {
+    // Filesystems without chmod must not fail the migration.
+  }
+}
+
+/**
+ * Persist the migration report (audit #15: it used to be returned to a
+ * caller that discarded it). The report can name plaintext-secret models,
+ * so it is written 0600 next to the marker.
+ */
+function writeReport(globalDir: string, report: MigrationReport): void {
+  try {
+    const file = path.join(globalDir, REPORT_RELATIVE);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeFileAtomically(file, `${JSON.stringify(report, null, 2)}\n`);
+    chmodQuiet(file, 0o600);
+  } catch {
+    // Report persistence is best-effort; the return value still carries it.
+  }
+}
+
 export function migrateUnifiedSettings(opts: {
   homeDir?: string;
   globalDir: string;
   cwd?: string;
   now?: Date;
+  /** Defaults to the explicit trust grant check keyed on globalDir. */
+  isProjectTrusted?: (cwd: string) => boolean;
 }): MigrationReport {
   const { globalDir } = opts;
   const cwd = opts.cwd ?? process.cwd();
@@ -311,6 +343,35 @@ export function migrateUnifiedSettings(opts: {
   const priorMarker = readSettingsFileSafe(markerPath);
   if (priorMarker) {
     report.status = "already";
+    // Surface the persisted first-run report instead of discarding it.
+    const priorReport = readSettingsFileSafe(
+      path.join(globalDir, REPORT_RELATIVE),
+    );
+    if (priorReport) {
+      if (Array.isArray(priorReport.migratedKeys)) {
+        report.migratedKeys = priorReport.migratedKeys.filter(
+          (entry): entry is string => typeof entry === "string",
+        );
+      }
+      if (Array.isArray(priorReport.dropped)) {
+        report.dropped = priorReport.dropped.filter(
+          (entry): entry is string => typeof entry === "string",
+        );
+      }
+      if (Array.isArray(priorReport.warnings)) {
+        report.warnings = priorReport.warnings.filter(
+          (entry): entry is string => typeof entry === "string",
+        );
+      }
+      if (Array.isArray(priorReport.plaintextSecretModels)) {
+        report.plaintextSecretModels = priorReport.plaintextSecretModels.filter(
+          (entry): entry is string => typeof entry === "string",
+        );
+      }
+      if (typeof priorReport.backupDir === "string") {
+        report.backupDir = priorReport.backupDir;
+      }
+    }
     if (priorMarker.status === "failed") {
       report.warnings.push(
         `previous migration failed (${String(priorMarker.error ?? "unknown error")}); delete ${markerPath} to retry`,
@@ -319,22 +380,45 @@ export function migrateUnifiedSettings(opts: {
     return report;
   }
 
-  const profileFiles: string[] = [];
-  for (const base of [globalDir, path.join(cwd, ".tnt")]) {
+  const collectProfiles = (base: string): string[] => {
+    const found: string[] = [];
     for (const dir of PROFILE_DIRS) {
       const profileDir = path.join(base, dir);
       try {
         for (const entry of fs.readdirSync(profileDir)) {
           if (/\.ya?ml$/i.test(entry)) {
-            profileFiles.push(path.join(profileDir, entry));
+            found.push(path.join(profileDir, entry));
           }
         }
       } catch {
         // Directory absent: no profiles there.
       }
     }
+    return found.sort();
+  };
+  const globalProfileFiles = collectProfiles(globalDir);
+  const projectProfileFiles = collectProfiles(path.join(cwd, ".tnt"));
+  // Trust gate (audit #15): a cloned repo's profiles carry models (with
+  // apiBase/apiKey), rules and prompts. Promoting them into the user
+  // layer requires an explicit trust grant for the current project
+  // contents — the vacuous "nothing to trust" case is not consent.
+  const projectTrusted =
+    opts.isProjectTrusted?.(cwd) ?? isProjectExplicitlyTrusted(cwd, globalDir);
+  const profileFiles = projectTrusted
+    ? [...globalProfileFiles, ...projectProfileFiles]
+    : globalProfileFiles;
+  if (!projectTrusted) {
+    for (const file of projectProfileFiles) {
+      report.dropped.push(
+        `${path.relative(cwd, file)}: skipped, project is not trusted (models/rules/prompts are not promoted to user settings)`,
+      );
+    }
+    if (projectProfileFiles.length > 0) {
+      report.warnings.push(
+        `skipped ${projectProfileFiles.length} untrusted project profile(s) under ${path.join(cwd, ".tnt")}; trust the project and delete the migration marker to migrate them`,
+      );
+    }
   }
-  profileFiles.sort();
 
   const existingRaw = readSettingsFileSafe(settingsPath);
   const existingNormalized = existingRaw
@@ -351,7 +435,38 @@ export function migrateUnifiedSettings(opts: {
     fs.existsSync(globalContextPath) ||
     STATE_FILES.some((file) => fs.existsSync(path.join(globalDir, file))) ||
     profileFiles.length > 0 ||
+    projectProfileFiles.length > 0 ||
     settingsNeedsNormalization;
+
+  if (fs.existsSync(settingsPath) && existingRaw === null) {
+    // Existing settings.json is malformed (or not an object): a
+    // read-modify-write from an empty base would destroy it (audit
+    // #15/#20). Refuse, keep the file byte-for-byte, and write no
+    // marker so migration retries once the user fixes the file.
+    report.status = "failed";
+    report.error = `existing settings file is malformed, refusing to overwrite: ${settingsPath}`;
+    report.warnings.push(report.error);
+    writeReport(globalDir, report);
+    return report;
+  }
+
+  const onlyUntrustedProjectProfiles =
+    !projectTrusted &&
+    projectProfileFiles.length > 0 &&
+    !fs.existsSync(configYamlPath) &&
+    !fs.existsSync(configJsonPath) &&
+    !fs.existsSync(configTsPath) &&
+    !fs.existsSync(globalContextPath) &&
+    !STATE_FILES.some((file) => fs.existsSync(path.join(globalDir, file))) &&
+    globalProfileFiles.length === 0 &&
+    !settingsNeedsNormalization;
+  if (onlyUntrustedProjectProfiles) {
+    // Nothing user-owned to migrate and the project profiles are gated:
+    // do not create settings.json and do not write the marker, so the
+    // migration can still run after the user trusts the project.
+    writeReport(globalDir, report);
+    return report;
+  }
 
   if (!hasLegacySource) {
     // Write the marker even for "nothing" so later startups do not rescan
@@ -365,6 +480,7 @@ export function migrateUnifiedSettings(opts: {
     } catch {
       // Marker is an optimization here; failing to write it is not fatal.
     }
+    writeReport(globalDir, report);
     return report;
   }
 
@@ -403,10 +519,14 @@ export function migrateUnifiedSettings(opts: {
 
   try {
     fs.mkdirSync(backupDir, { recursive: true });
+    // Backups can contain plaintext apiKeys: owner-only dir and files.
+    chmodQuiet(backupDir, 0o700);
     for (const { source, name } of backupSources) {
       try {
         if (fs.statSync(source).isFile()) {
-          fs.copyFileSync(source, path.join(backupDir, name));
+          const dest = path.join(backupDir, name);
+          fs.copyFileSync(source, dest);
+          chmodQuiet(dest, 0o600);
         }
       } catch {
         // Absent source: nothing to back up.
@@ -634,7 +754,11 @@ export function migrateUnifiedSettings(opts: {
       at: now.toISOString(),
       backupDir,
       migratedKeys: report.migratedKeys,
+      dropped: report.dropped,
+      warnings: report.warnings,
+      plaintextSecretModels: report.plaintextSecretModels,
     });
+    writeReport(globalDir, report);
     return report;
   } catch (error) {
     // Roll back settings.json from the backup (or remove the file we
@@ -666,10 +790,13 @@ export function migrateUnifiedSettings(opts: {
         at: now.toISOString(),
         backupDir,
         error: message,
+        dropped: report.dropped,
+        warnings: report.warnings,
       });
     } catch {
       // Cannot even write the marker; report still carries the failure.
     }
+    writeReport(globalDir, report);
     return report;
   }
 }

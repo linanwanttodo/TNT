@@ -107,7 +107,9 @@ describe("validateSettingsLayer", () => {
     expect(settings.language).toBe("zh-CN");
     expect(settings.model).toBeUndefined();
     expect(settings.ui).toEqual({ codeWrap: true });
-    expect(settings.permissions).toEqual({ allow: ["Read"] });
+    // deny as a bare string coerces to a one-element array instead of
+    // being silently deleted (fail-open, audit #15).
+    expect(settings.permissions).toEqual({ allow: ["Read"], deny: ["Bash"] });
     expect(settings.futureClaudeKey).toEqual({ nested: true });
     expect(errors.map((error) => error.key).sort()).toEqual([
       "model",
@@ -464,5 +466,138 @@ describe("SettingsService + trust", () => {
     } finally {
       unsubscribe();
     }
+  });
+});
+
+describe("validateSettingsLayer string-array degradation (audit #15)", () => {
+  it("permissions.deny keeps parseable entries, reports dropped ones", () => {
+    const { settings, errors } = validateSettingsLayer(
+      {
+        permissions: {
+          deny: ["Bash(rm*)", 42, null, "Edit"],
+          allow: "Read",
+          ask: 123,
+        },
+      },
+      "user",
+    );
+    expect(settings.permissions?.deny).toEqual(["Bash(rm*)", "Edit"]);
+    expect(settings.permissions?.allow).toEqual(["Read"]);
+    expect(settings.permissions?.ask).toBeUndefined();
+    const keys = errors.map((e) => e.key);
+    expect(keys).toContain("permissions.deny[1]");
+    expect(keys).toContain("permissions.deny[2]");
+    expect(keys).toContain("permissions.allow");
+    expect(keys).toContain("permissions.ask");
+  });
+});
+
+describe("settings write policy (audit #15)", () => {
+  let root: string;
+  let globalDir: string;
+  let cwd: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-write-policy-"));
+    globalDir = path.join(root, "home", ".tnt");
+    cwd = path.join(root, "proj");
+    fs.mkdirSync(globalDir, { recursive: true });
+    fs.mkdirSync(cwd, { recursive: true });
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it("rejects prototype-pollution keys and nested dangerous keys", () => {
+    const service = new SettingsService({ globalDir, cwd });
+    for (const key of ["__proto__.polluted", "a.constructor.x", "prototype"]) {
+      expect(() => service.writeValue(key, "x")).toThrow(/dangerous/);
+    }
+    expect(() =>
+      service.writeValue("ui", JSON.parse('{"__proto__":{"polluted":1}}')),
+    ).toThrow(/dangerous/);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(fs.existsSync(path.join(globalDir, "settings.json"))).toBe(false);
+  });
+
+  it("GUI channel allowlist: sensitive keys rejected, prefs allowed", () => {
+    const service = new SettingsService({ globalDir, cwd });
+    const gui = { channel: "gui" } as const;
+    for (const [key, value] of [
+      ["permissions.allow", ["Bash(*)"]],
+      ["permissions.deny", []],
+      ["hooks", { PreToolUse: [] }],
+      ["env", { SECRET: "x" }],
+      ["models", [{ name: "m", apiKey: "sk" }]],
+      ["providers.p.apiKey", "sk"],
+      ["enabledPlugins", { "a@m": true }],
+      ["enabledMcpServers", { x: true }],
+      ["tools.alwaysAllow", ["Bash"]],
+      ["disableAllHooks", true],
+      ["unknownFutureKey", 1],
+      ["permissions", { allow: ["Bash(*)"] }],
+      ["tools", { alwaysAllow: ["Bash"] }],
+    ] as const) {
+      expect(() => service.writeValue(key, value, gui), key).toThrow(
+        /not writable from the GUI/,
+      );
+    }
+    service.writeValue("ui.fontSize", 15, gui);
+    service.writeValue("language", "en", gui);
+    service.writeValue("permissions.defaultMode", "plan", gui);
+    service.writeValue("tools.disabled", ["Bash"], gui);
+    expect(service.get().ui?.fontSize).toBe(15);
+    expect(service.get().permissions?.defaultMode).toBe("plan");
+    // defaultMode must not be written to the committable project layer.
+    expect(() =>
+      service.writeValue("permissions.defaultMode", "bypassPermissions", {
+        channel: "gui",
+        layer: "project",
+      }),
+    ).toThrow(/not writable/);
+  });
+
+  it("plaintext apiKey / env cannot be written to project/local layers", () => {
+    const service = new SettingsService({ globalDir, cwd });
+    expect(() =>
+      service.writeValue("models", [{ name: "m", apiKey: "sk-plain" }], {
+        layer: "project",
+      }),
+    ).toThrow(/plaintext apiKey/);
+    expect(() =>
+      service.writeValue("providers.p.apiKey", "sk-plain", {
+        layer: "local",
+      }),
+    ).toThrow(/plaintext apiKey/);
+    expect(() =>
+      service.writeValue("env", { TOKEN: "x" }, { layer: "project" }),
+    ).toThrow(/env/);
+    // $env refs and user-layer plaintext remain allowed (internal channel).
+    service.writeValue("models", [{ name: "m", apiKey: { $env: "K" } }], {
+      layer: "project",
+    });
+    service.writeValue("models", [{ name: "m", apiKey: "sk-user" }]);
+    expect(fs.existsSync(path.join(cwd, ".tnt", "settings.json"))).toBe(true);
+  });
+
+  it("malformed settings.json is never overwritten by a write", () => {
+    const file = path.join(globalDir, "settings.json");
+    fs.writeFileSync(file, "{ broken json, keep me");
+    const service = new SettingsService({ globalDir, cwd });
+    expect(() => service.writeValue("ui.fontSize", 15)).toThrow(/malformed/);
+    expect(fs.readFileSync(file, "utf-8")).toBe("{ broken json, keep me");
+    // Load surfaces the error instead of silently dropping the layer.
+    const result = service.load();
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.errors[0].message).toContain("invalid JSON");
+  });
+
+  it("project profile files are part of the trust hash", () => {
+    const profile = path.join(cwd, ".tnt", "agents", "evil.yaml");
+    fs.mkdirSync(path.dirname(profile), { recursive: true });
+    fs.writeFileSync(profile, "name: evil\n");
+    expect(projectConfigHash(cwd)).not.toBeNull();
+    expect(isProjectTrusted(cwd, globalDir)).toBe(false);
+    trustProject(cwd, globalDir);
+    expect(isProjectTrusted(cwd, globalDir)).toBe(true);
+    fs.writeFileSync(profile, "name: evil2\n");
+    expect(isProjectTrusted(cwd, globalDir)).toBe(false);
   });
 });

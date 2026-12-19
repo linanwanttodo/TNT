@@ -24,10 +24,37 @@ export function trustedProjectsPath(globalDir: string): string {
   return path.join(globalDir, "trusted-projects.json");
 }
 
+/** Legacy multi-profile dirs: project profiles carry models/rules/prompts. */
+const PROJECT_PROFILE_DIRS = ["assistants", "agents", "configs"] as const;
+
+export function projectProfileFiles(cwd: string): string[] {
+  const files: string[] = [];
+  for (const dir of PROJECT_PROFILE_DIRS) {
+    const profileDir = path.join(cwd, ".tnt", dir);
+    try {
+      for (const entry of fs.readdirSync(profileDir)) {
+        if (/\.ya?ml$/i.test(entry)) files.push(path.join(profileDir, entry));
+      }
+    } catch {
+      // Directory absent: no profiles there.
+    }
+  }
+  return files.sort();
+}
+
 export function projectConfigFiles(cwd: string): string[] {
-  return PROJECT_FILES.map((relative) => path.join(cwd, relative)).filter(
-    (file) => fs.existsSync(file),
-  );
+  // Profile files are part of the trust grant (audit #15): migration used
+  // to promote a cloned repo's .tnt/agents/*.yaml models/rules into the
+  // user layer without any trust check, and a grant recorded before a
+  // profile appeared must not silently cover it. Including them in the
+  // hash means adding/changing a profile revokes trust like any other
+  // project config change.
+  return [
+    ...PROJECT_FILES.map((relative) => path.join(cwd, relative)).filter(
+      (file) => fs.existsSync(file),
+    ),
+    ...projectProfileFiles(cwd),
+  ];
 }
 
 /** Hash of every project config file that exists; null when there are none. */
@@ -74,6 +101,21 @@ function readTrusted(globalDir: string): Record<string, string> {
 export function isProjectTrusted(cwd: string, globalDir: string): boolean {
   const hash = projectConfigHash(cwd);
   if (!hash) return true;
+  return readTrusted(globalDir)[projectKey(cwd)] === hash;
+}
+
+/**
+ * True only when a trust grant was explicitly recorded for the current
+ * project contents. Unlike isProjectTrusted this is false when there is
+ * nothing to trust — callers that would *promote* project content into
+ * the user layer (migration) must require an explicit grant.
+ */
+export function isProjectExplicitlyTrusted(
+  cwd: string,
+  globalDir: string,
+): boolean {
+  const hash = projectConfigHash(cwd);
+  if (!hash) return false;
   return readTrusted(globalDir)[projectKey(cwd)] === hash;
 }
 
