@@ -36,6 +36,7 @@ import {
 } from "./git/changes";
 import historyManager from "./util/history";
 import { listWorkspaceFiles } from "./workspace/listFiles";
+import { resolveAllowedWorkspaceDir } from "./workspace/workspaceDir";
 import { editConfigFile, migrateV1DevDataFiles } from "./util/paths";
 
 import {
@@ -353,13 +354,14 @@ export class Core {
       return historyManager.fork(msg.data.id);
     });
 
-    // Agent window Changes / Files panels: real git + fs state.
+    // Agent window Changes / Files panels: real git + fs state. The
+    // webview names a workspaceDirectory with each request, but it is
+    // only honored when it is one of the IDE's open workspace folders;
+    // anything else is refused instead of letting webview content aim
+    // git stage/revert/checkout or file listing at an arbitrary repo.
     const resolveWorkspaceDir = async (given?: string) => {
-      if (given) {
-        return given.replace(/^file:\/\//, "");
-      }
       const dirs = await this.ide.getWorkspaceDirs();
-      return (dirs[0] ?? "").replace(/^file:\/\//, "");
+      return resolveAllowedWorkspaceDir(given, dirs);
     };
 
     on("git/changes", async (msg) => {
