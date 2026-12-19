@@ -1172,59 +1172,22 @@ export function useChat({
     stopStream?: boolean,
     forSession?: boolean,
   ) => {
-    // Capture the current permission request before clearing it
-    const currentRequest = activePermissionRequest;
-
     // Clear the active permission request
     setActivePermissionRequest(null);
-
-    // Held in memory for this session only: no file is written and no
-    // permission reload is needed, because nothing outside this process changes.
-    if (approved && forSession && currentRequest) {
-      const { rememberSessionApproval } =
-        await import("../../permissions/sessionApprovals.js");
-      const key = rememberSessionApproval(
-        currentRequest.toolName,
-        currentRequest.toolArgs,
-      );
-      logger.debug(
-        key
-          ? `Approval held for this session: ${key}`
-          : `Approval for ${currentRequest.toolName} cannot be held for the session`,
-      );
-    }
-
-    // Handle policy creation if requested
-    if (approved && createPolicy && currentRequest) {
-      try {
-        const { generatePolicyRule, addPolicyRule } =
-          await import("../../permissions/policyWriter.js");
-
-        const policyRule = generatePolicyRule(
-          currentRequest.toolName,
-          currentRequest.toolArgs,
-        );
-
-        await addPolicyRule(policyRule);
-        logger.debug(`Policy created: ${policyRule}`);
-
-        // Reload permissions to pick up the new policy without requiring restart
-        await services.toolPermissions.reloadPermissions();
-      } catch (error) {
-        logger.error("Failed to create policy or reload permissions", {
-          error,
-        });
-        // Continue with the approval even if policy creation/reload fails
-      }
-    }
 
     // Send response to permission manager
     // The streamChatResponse will handle showing the appropriate message
     // through its normal onToolStart/onToolError flow
+    // One decision vocabulary: the flow records session approvals and
+    // persists "always" rules through the engine, so the surface only
+    // answers — it does not also write policy or remember approvals.
     if (approved) {
-      interactionBroker.approve(requestId, createPolicy === true);
+      interactionBroker.answer(
+        requestId,
+        createPolicy ? "always" : forSession ? "session" : "once",
+      );
     } else {
-      interactionBroker.reject(requestId);
+      interactionBroker.answer(requestId, stopStream ? "denyStop" : "deny");
 
       // If this is a "stop stream" rejection, abort the current request
       if (stopStream && abortController && isWaitingForResponse) {

@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ChatHistoryItem } from "core/index.js";
 
+import type { PermissionEngine } from "core/permissions/engine.js";
+
 import type { ToolPermissionManager } from "../permissions/permissionManager.js";
 import type { AgentEvent } from "../protocol/events.js";
 import type { ChatHistoryService } from "../services/ChatHistoryService.js";
@@ -41,6 +43,12 @@ export interface EngineServices {
   emit?: (event: AgentEvent) => void;
   /** A host prompter for approvals. Unset keeps the CLI's interactive one. */
   permissionManager?: ToolPermissionManager;
+  /**
+   * The session's permission engine (mode, rules, approvals, denial
+   * tracker, prompt manager as one instance). Hosts with per-session
+   * state supply it; unset keeps the CLI service's engine.
+   */
+  permissionEngine?: PermissionEngine;
   /** The tools this host offers. Unset keeps the CLI's registry. */
   tools?: { name: string }[];
   /** The conversation the turn belongs to. Unset keeps the CLI's session. */

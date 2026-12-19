@@ -2,6 +2,7 @@ import { CheckIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import { useCallback, useContext, useEffect } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { PERMISSION_MODE_CYCLE } from "core/permissions/types";
 import {
   AgentPermissionMode,
   setPermissionMode,
@@ -19,13 +20,8 @@ const MODE_OPTIONS: { value: AgentPermissionMode; label: string }[] = [
   { value: "bypassPermissions", label: "Bypass permissions" },
 ];
 
-const MODE_CYCLE: AgentPermissionMode[] = [
-  "default",
-  "acceptEdits",
-  "plan",
-  "auto",
-  "bypassPermissions",
-];
+// Same cycle order as the CLI Shift+Tab (core single source of truth).
+const MODE_CYCLE: AgentPermissionMode[] = [...PERMISSION_MODE_CYCLE];
 
 function modeLabel(mode: AgentPermissionMode): string {
   return MODE_OPTIONS.find((item) => item.value === mode)?.label ?? "Manual";
@@ -34,13 +30,14 @@ function modeLabel(mode: AgentPermissionMode): string {
 export function ModeSelect() {
   const dispatch = useAppDispatch();
   const mode =
-    useAppSelector((store) => store.session.permissionMode) ?? "default";
+    useAppSelector((store) => store.session.permissionMode) ?? "auto";
+  const sessionId = useAppSelector((store) => store.session.id);
   const { mainEditor } = useMainEditor();
   const ideMessenger = useContext(IdeMessengerContext);
 
   useEffect(() => {
-    void ideMessenger.request("permissions/setMode", { mode });
-  }, [mode, ideMessenger]);
+    void ideMessenger.request("permissions/setMode", { mode, sessionId });
+  }, [mode, sessionId, ideMessenger]);
 
   const cycleMode = useCallback(() => {
     const index = MODE_CYCLE.indexOf(mode);
@@ -64,7 +61,11 @@ export function ModeSelect() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "." && (e.metaKey || e.ctrlKey)) {
+      // Shift+Tab cycles like the CLI, but only while the panel/composer
+      // owns focus — inside the editor Shift+Tab is outdent and must
+      // never be stolen. The webview document only receives keys when
+      // the panel is focused, so this is panel-scoped by construction.
+      if (e.key === "Tab" && e.shiftKey) {
         e.preventDefault();
         void cycleMode();
       }
