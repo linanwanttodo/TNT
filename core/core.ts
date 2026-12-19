@@ -75,6 +75,7 @@ import { performAuth, removeMCPAuth } from "./context/mcp/MCPOauth";
 import { myersDiff } from "./diff/myers";
 import { ApplyAbortManager } from "./edit/applyAbortManager";
 import { streamDiffLines } from "./edit/streamDiffLines";
+import { SaveReindexDebouncer } from "./indexing/saveDebounce";
 import { shouldIgnore } from "./indexing/shouldIgnore";
 import { walkDirCache } from "./indexing/walkDir";
 import { LLMLogger } from "./llm/logger";
@@ -100,6 +101,9 @@ export class Core {
   llmLogger = new LLMLogger();
 
   private permissionMode?: ExecutionPermissionMode;
+  // Save-triggered re-indexing is debounced per file (800ms): autosave
+  // otherwise turns every typing pause into a delete+insert round.
+  private saveReindexDebouncer = new SaveReindexDebouncer();
   private messageAbortControllers = new Map<string, AbortController>();
   private addMessageAbortController(id: string): AbortController {
     const controller = new AbortController();
@@ -1327,14 +1331,18 @@ export class Core {
             shouldClearIndexes: true,
           });
         } else {
-          const { config } = await this.configHandler.loadConfig();
-          if (config && !config.disableIndexing) {
-            // Reindex the file
-            const ignore = await shouldIgnore(uri, this.ide);
-            if (!ignore) {
-              await this.codeBaseIndexer.refreshCodebaseIndexFiles([uri]);
+          // Reindex the file, debounced per URI: repeated saves of the
+          // same file within 800ms collapse into one run, which re-checks
+          // config/ignore state at fire time.
+          this.saveReindexDebouncer.schedule(uri, async () => {
+            const { config } = await this.configHandler.loadConfig();
+            if (config && !config.disableIndexing) {
+              const ignore = await shouldIgnore(uri, this.ide);
+              if (!ignore) {
+                await this.codeBaseIndexer.refreshCodebaseIndexFiles([uri]);
+              }
             }
-          }
+          });
         }
       }
     }
