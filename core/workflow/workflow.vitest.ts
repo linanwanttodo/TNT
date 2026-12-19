@@ -722,3 +722,195 @@ describe("ledger", () => {
     expect(result.result).toBe("done:x");
   });
 });
+
+describe("worker isolation (script cannot freeze the host)", () => {
+  it("terminates a synchronous infinite loop after await agent()", async () => {
+    const { dispatch } = echoDispatch();
+    let hostTimerFired = false;
+    setTimeout(() => {
+      hostTimerFired = true;
+    }, 50);
+    const started = Date.now();
+    const result = await runWorkflow({
+      script: `await agent("x"); while (true) {}`,
+      dispatch,
+      syncTimeoutMs: 500,
+    });
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("terminated");
+    expect(result.agentsStarted).toBe(1);
+    // The host event loop kept turning while the script spun.
+    expect(hostTimerFired).toBe(true);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("cancellation terminates a dead-looping script", async () => {
+    const controller = new AbortController();
+    const { dispatch } = echoDispatch(async (req) => {
+      setTimeout(() => controller.abort(), 50);
+      return { text: req.prompt };
+    });
+    let hostTimerFired = false;
+    setTimeout(() => {
+      hostTimerFired = true;
+    }, 20);
+    const started = Date.now();
+    const result = await runWorkflow({
+      script: `await agent("x"); while (true) {}`,
+      dispatch,
+      signal: controller.signal,
+      // Long sync timeout: only cancellation can stop this quickly.
+      syncTimeoutMs: 60_000,
+    });
+    expect(result.status).toBe("cancelled");
+    expect(hostTimerFired).toBe(true);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("a getter trap in the return value hangs only the worker", async () => {
+    const { dispatch } = echoDispatch();
+    let hostTimerFired = false;
+    setTimeout(() => {
+      hostTimerFired = true;
+    }, 50);
+    const result = await runWorkflow({
+      script: `
+        const evil = {};
+        Object.defineProperty(evil, "x", { enumerable: true, get() { while (true) {} } });
+        return evil;
+      `,
+      dispatch,
+      syncTimeoutMs: 500,
+    });
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("terminated");
+    expect(hostTimerFired).toBe(true);
+  });
+
+  it("a getter trap in agent opts hangs only the worker", async () => {
+    const { dispatch, requests } = echoDispatch();
+    const result = await runWorkflow({
+      script: `
+        const opts = {};
+        Object.defineProperty(opts, "label", { enumerable: true, get() { while (true) {} } });
+        return await agent("x", opts);
+      `,
+      dispatch,
+      syncTimeoutMs: 500,
+    });
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("terminated");
+    expect(requests).toHaveLength(0);
+  });
+
+  it("wall-clock timeout terminates the script and aborts dispatch", async () => {
+    let dispatchSignal: AbortSignal | undefined;
+    const { dispatch } = echoDispatch(async (_req, signal) => {
+      dispatchSignal = signal;
+      await delay(5000);
+      return { text: "too late" };
+    });
+    const started = Date.now();
+    const result = await runWorkflow({
+      script: `return await agent("slow");`,
+      dispatch,
+      wallTimeoutMs: 150,
+    });
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("wall-clock");
+    expect(dispatchSignal?.aborted).toBe(true);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("caps retained logs", async () => {
+    const { dispatch } = echoDispatch();
+    const result = await runWorkflow({
+      script: `for (let i = 0; i < 1500; i++) log("line " + i); return "done";`,
+      dispatch,
+    });
+    expect(result.status).toBe("completed");
+    expect(result.logs.length).toBeLessThanOrEqual(1001);
+    expect(result.logs.some((l) => l.includes("truncated"))).toBe(true);
+  });
+});
+
+describe("budget accounting for failed agents", () => {
+  const failingWithUsage = (costUsd: number) => () => {
+    throw Object.assign(new Error("agent exploded"), {
+      usage: { promptTokens: 40, completionTokens: 10, costUsd },
+    });
+  };
+
+  it("books failure usage and blocks later agent() calls past the cap", async () => {
+    const { dispatch, requests } = echoDispatch(failingWithUsage(1.2));
+    const events: WorkflowEvent[] = [];
+    const result = await runWorkflow({
+      script: `
+        try { await agent("a"); } catch (e) { /* original error */ }
+        try { await agent("b"); return "dispatched"; }
+        catch (e) { return "blocked:" + e.name + ":" + budget.spentUsd(); }
+      `,
+      limits: { budgetUsd: 1 },
+      dispatch,
+      onEvent: (e) => events.push(e),
+    });
+    expect(result.status).toBe("completed");
+    expect(result.result).toBe("blocked:WorkflowBudgetError:1.2");
+    expect(result.usage.costUsd).toBeCloseTo(1.2);
+    expect(result.usage.promptTokens).toBe(40);
+    expect(requests).toHaveLength(1);
+    const failed = events.find((e) => e.type === "agent_failed");
+    expect(failed).toMatchObject({ usage: { costUsd: 1.2 } });
+  });
+
+  it("does not dispatch a retry after failure usage crosses the cap", async () => {
+    const { dispatch, requests } = echoDispatch(failingWithUsage(1.2));
+    const result = await runWorkflow({
+      script: `
+        try { await agent("a", { retries: 2 }); return "not-thrown"; }
+        catch (e) { return "caught:" + e.name; }
+      `,
+      limits: { budgetUsd: 1 },
+      dispatch,
+    });
+    expect(result.result).toBe("caught:WorkflowBudgetError");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("queued agents never dispatch after a failure crosses the cap", async () => {
+    const { dispatch, requests } = echoDispatch((req) => {
+      if (req.prompt === "pricey-fail") {
+        return failingWithUsage(1.2)();
+      }
+      return { text: req.prompt };
+    });
+    const result = await runWorkflow({
+      script: `return await parallel([() => agent("pricey-fail"), () => agent("queued")]);`,
+      limits: { budgetUsd: 1, concurrency: 1 },
+      dispatch,
+    });
+    expect(result.status).toBe("completed");
+    expect(result.result).toEqual([null, null]);
+    expect(requests.map((r) => r.prompt)).toEqual(["pricey-fail"]);
+    expect(result.usage.costUsd).toBeCloseTo(1.2);
+  });
+
+  it("an in-flight agent ignoring the budget abort does not return its result", async () => {
+    const { dispatch } = echoDispatch(async (req) => {
+      if (req.prompt === "stubborn") {
+        await delay(40);
+        return { text: "stubborn done", usage: { costUsd: 0.5 } };
+      }
+      return { text: req.prompt, usage: { costUsd: 1.2 } };
+    });
+    const result = await runWorkflow({
+      script: `return await parallel([() => agent("pricey"), () => agent("stubborn")]);`,
+      limits: { budgetUsd: 1, concurrency: 2 },
+      dispatch,
+    });
+    expect(result.status).toBe("completed");
+    expect(result.result).toEqual(["pricey", null]);
+    // Both spends are booked even though the stubborn result is dropped.
+    expect(result.usage.costUsd).toBeCloseTo(1.7);
+  });
+});
