@@ -46,6 +46,17 @@ export type AcquireResult =
   { ok: true; transferredFrom?: TntSurface } | { ok: false; owner: TntSurface };
 
 /**
+ * Handle for an optimistic display-load claim. The claim is taken before
+ * the session file is read (so a concurrent load on the other surface is
+ * refused), but if the read fails the caller must `rollback()` so a
+ * nonexistent session does not stay registered as the surface's current
+ * session (a "ghost" that then blocks the other surface and clear-all).
+ */
+export type LoadClaim =
+  | { ok: true; transferredFrom?: TntSurface; rollback: () => void }
+  | { ok: false; owner: TntSurface };
+
+/**
  * Single-writer ownership for sessions shared between the IDE sidebar and
  * the Agent window. Ownership is per extension host (both surfaces live in
  * the same host), so this in-memory registry is authoritative; it does not
@@ -55,8 +66,27 @@ export type AcquireResult =
  */
 export class SessionOwnership {
   private owners = new Map<string, TntSurface>();
-  /** Session each surface is currently displaying (its live writer). */
+  /**
+   * Session each surface is currently *displaying*. This is deliberately
+   * narrow: it is only set by display actions (a display-purpose
+   * history/load, an explicit acquire/transfer, runTurn/compact on the
+   * displayed session) — never by a write. A write such as renaming a
+   * different session from the history list (fetch + save) must not
+   * hijack "current", or the surface would suddenly count as displaying
+   * a session it never opened and block the other surface from it.
+   */
   private currentBySurface = new Map<TntSurface, string>();
+  /**
+   * Sessions a surface may still hold a stale in-memory copy of because
+   * the session was transferred away from it while it was displaying it
+   * (or it was moved to a fresh session). Its GUI state was not
+   * necessarily updated — e.g. the sidebar keeps showing the session
+   * after the Agent panel that took it over closes — so writes from
+   * that copy would silently overwrite the other surface's newer
+   * version. Writes are refused until the surface display-loads the
+   * session again (which replaces its copy with the on-disk one).
+   */
+  private staleBySurface = new Map<TntSurface, Set<string>>();
 
   ownerOf(sessionId: string): TntSurface | undefined {
     return this.owners.get(sessionId);
@@ -64,6 +94,23 @@ export class SessionOwnership {
 
   currentSessionOf(surface: TntSurface): string | undefined {
     return this.currentBySurface.get(surface);
+  }
+
+  isStale(sessionId: string, surface: TntSurface): boolean {
+    return this.staleBySurface.get(surface)?.has(sessionId) ?? false;
+  }
+
+  private markStale(sessionId: string, surface: TntSurface): void {
+    let stale = this.staleBySurface.get(surface);
+    if (!stale) {
+      stale = new Set();
+      this.staleBySurface.set(surface, stale);
+    }
+    stale.add(sessionId);
+  }
+
+  private clearStale(sessionId: string, surface: TntSurface): void {
+    this.staleBySurface.get(surface)?.delete(sessionId);
   }
 
   private otherSurface(surface: TntSurface): TntSurface {
@@ -75,30 +122,91 @@ export class SessionOwnership {
   }
 
   /**
-   * Records that a surface loaded (is now displaying) a session. Loading
-   * transfers ownership unless the other surface is currently displaying
-   * the same session, in which case the load is refused so the two
-   * surfaces never edit one session file concurrently.
+   * Optimistically records that a surface is loading a session to
+   * display it. Loading transfers ownership unless the other surface is
+   * currently displaying the same session, in which case the load is
+   * refused so the two surfaces never edit one session file
+   * concurrently. If reading the session then fails, the caller must
+   * invoke `rollback()` on the returned claim: otherwise the failed
+   * load leaves a ghost current session that blocks the other surface
+   * (and clear-all) for a session nobody is displaying.
    */
-  noteLoaded(sessionId: string, surface: TntSurface): AcquireResult {
+  beginLoad(sessionId: string, surface: TntSurface): LoadClaim {
     const other = this.otherSurface(surface);
     if (this.currentBySurface.get(other) === sessionId) {
       return { ok: false, owner: other };
     }
-    const previous = this.owners.get(sessionId);
+    const previousOwner = this.owners.get(sessionId);
+    const previousCurrent = this.currentBySurface.get(surface);
+    const wasStale = this.isStale(sessionId, surface);
     this.owners.set(sessionId, surface);
     this.currentBySurface.set(surface, sessionId);
-    return previous && previous !== surface
-      ? { ok: true, transferredFrom: previous }
+    // Displaying the session replaces any stale copy with the on-disk
+    // one, so the surface may write it again.
+    this.clearStale(sessionId, surface);
+    const rollback = () => {
+      // Only undo our own claim: if a newer load/acquire has since
+      // moved this surface (or the session) elsewhere, leave it alone.
+      if (this.currentBySurface.get(surface) === sessionId) {
+        if (previousCurrent === undefined) {
+          this.currentBySurface.delete(surface);
+        } else {
+          this.currentBySurface.set(surface, previousCurrent);
+        }
+      }
+      if (this.owners.get(sessionId) === surface) {
+        if (previousOwner === undefined) {
+          this.owners.delete(sessionId);
+        } else {
+          this.owners.set(sessionId, previousOwner);
+        }
+      }
+      if (wasStale && this.currentBySurface.get(surface) !== sessionId) {
+        this.markStale(sessionId, surface);
+      }
+    };
+    return previousOwner && previousOwner !== surface
+      ? { ok: true, transferredFrom: previousOwner, rollback }
+      : { ok: true, rollback };
+  }
+
+  /**
+   * Records a completed display load. Prefer `beginLoad` when the read
+   * can still fail; this is for callers that already have the session.
+   */
+  noteLoaded(sessionId: string, surface: TntSurface): AcquireResult {
+    const claim = this.beginLoad(sessionId, surface);
+    if (!claim.ok) {
+      return claim;
+    }
+    return claim.transferredFrom
+      ? { ok: true, transferredFrom: claim.transferredFrom }
       : { ok: true };
   }
 
   /**
+   * Records that a surface is displaying a session it did not load
+   * through history/load — a fresh session on its first runTurn, or a
+   * compact of the displayed session. Establishes current/ownership so
+   * the other surface cannot load the same session concurrently.
+   * Callers must pass `assertCanWrite` first.
+   */
+  noteDisplayed(sessionId: string, surface: TntSurface): void {
+    this.owners.set(sessionId, surface);
+    this.currentBySurface.set(surface, sessionId);
+    this.clearStale(sessionId, surface);
+  }
+
+  /**
    * The write gate every session-mutating host handler must pass
-   * (history/save, agent/runTurn). Throws when the other surface is
-   * currently displaying the session; otherwise claims ownership for
-   * the writing surface. This is what makes the registry authoritative
-   * instead of advisory.
+   * (history/save, agent/runTurn, conversation/compact). Pure
+   * validation: it never changes current/ownership, because writes
+   * also happen for sessions the surface is not displaying (renaming
+   * another session from the history list, background-saving the
+   * previous session after switching) and those must not hijack
+   * "current". Throws when the other surface is currently displaying
+   * the session, or when this surface only holds a stale copy of it
+   * (transferred away earlier; see `staleBySurface`).
    */
   assertCanWrite(sessionId: string, surface: TntSurface): void {
     const other = this.otherSurface(surface);
@@ -110,8 +218,14 @@ export class SessionOwnership {
           `or switch back to that surface.`,
       );
     }
-    this.owners.set(sessionId, surface);
-    this.currentBySurface.set(surface, sessionId);
+    if (this.isStale(sessionId, surface)) {
+      throw new Error(
+        `Session ${sessionId} was moved to ${this.surfaceLabel(other)} ` +
+          `and may have changed there; refusing to overwrite it from ` +
+          `${this.surfaceLabel(surface)}'s stale copy. Reopen the ` +
+          `session here to load the latest version first.`,
+      );
+    }
   }
 
   /** Deleting a session the other surface is displaying is refused. */
@@ -137,7 +251,7 @@ export class SessionOwnership {
     }
   }
 
-  /** Drops ownership/current tracking for a deleted session. */
+  /** Drops ownership/current/stale tracking for a deleted session. */
   forget(sessionId: string): void {
     this.owners.delete(sessionId);
     for (const [surface, current] of this.currentBySurface) {
@@ -145,11 +259,24 @@ export class SessionOwnership {
         this.currentBySurface.delete(surface);
       }
     }
+    for (const stale of this.staleBySurface.values()) {
+      stale.delete(sessionId);
+    }
   }
 
-  /** Marks a surface as no longer displaying its current session
-   * (e.g. the sidebar moved to a fresh session on transfer). */
+  /**
+   * Marks a surface as no longer displaying its current session (e.g.
+   * the sidebar is moved to a fresh session when the Agent window
+   * opens). The surface's GUI may still hold its copy of that session
+   * if the move does not land, so the session is marked stale for it:
+   * after the other surface edits and closes, this surface cannot
+   * silently overwrite the newer version from its old copy.
+   */
   clearCurrent(surface: TntSurface): void {
+    const current = this.currentBySurface.get(surface);
+    if (current !== undefined) {
+      this.markStale(current, surface);
+    }
     this.currentBySurface.delete(surface);
   }
 
@@ -168,13 +295,19 @@ export class SessionOwnership {
     if (!current || current === surface) {
       this.owners.set(sessionId, surface);
       this.currentBySurface.set(surface, sessionId);
+      this.clearStale(sessionId, surface);
       return { ok: true };
     }
     if (opts.transfer) {
       this.owners.set(sessionId, surface);
       this.currentBySurface.set(surface, sessionId);
+      this.clearStale(sessionId, surface);
       if (this.currentBySurface.get(current) === sessionId) {
         this.currentBySurface.delete(current);
+        // The previous surface was displaying it and may keep its
+        // in-memory copy; block writes from that stale copy until it
+        // reloads the session (see `staleBySurface`).
+        this.markStale(sessionId, current);
       }
       return { ok: true, transferredFrom: current };
     }
@@ -187,9 +320,16 @@ export class SessionOwnership {
     }
     if (this.currentBySurface.get(surface) === sessionId) {
       this.currentBySurface.delete(surface);
+      this.markStale(sessionId, surface);
     }
   }
 
+  /**
+   * Frees every session of a closing surface. The surface itself is
+   * gone (its GUI copy with it), so its stale marks are dropped too;
+   * the *other* surface's stale marks stay — that is what stops a
+   * stale sidebar from overwriting what the closing panel wrote.
+   */
   releaseAll(surface: TntSurface): string[] {
     const released: string[] = [];
     for (const [sessionId, owner] of this.owners) {
@@ -199,6 +339,7 @@ export class SessionOwnership {
       }
     }
     this.currentBySurface.delete(surface);
+    this.staleBySurface.delete(surface);
     return released;
   }
 }
