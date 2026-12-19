@@ -42,11 +42,12 @@ language, see [Language](/cli/i18n).
 
 | Command         | Effect                                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `/mcp`          | manage MCP server connections                                                                              |
+| `/mcp`          | manage MCP servers (`list`, `market`, `search`, `install <name> --yes`, `remove`, `enable`, `disable`)      |
 | `/ide`          | bridge an IDE over MCP: `/ide`, `/ide connect jetbrains`, `/ide tools <server>`, `/ide diagnostics <file>` |
-| `/plugins`      | open the installed, discover and marketplaces panel                                                        |
+| `/plugins`      | plugins panel and actions (`list`, `install <name> --yes`, `uninstall`, `search`, `enable`, `disable`, `marketplace`) |
 | `/worktree`     | list, create and remove managed worktrees (`create [ref]`, `remove <path> [--force]`)                     |
-| `/skills`       | list the available skills                                                                                  |
+| `/skills`       | list skills (`list`, `enable <name>`, `disable <name>`, or a skill name to run it)                          |
+| `/agents`       | list built-in, markdown and plugin agents                                                                   |
 | `/import-skill` | import a skill into `~/.tnt/skills`                                                                        |
 | `/subagents`    | show the sessions delegated from this one                                                                  |
 | `/back`         | return from a delegated session to its parent                                                              |
@@ -54,6 +55,11 @@ language, see [Language](/cli/i18n).
 | `/jobs`         | list background jobs                                                                                       |
 | `/loop`         | schedule a recurring agent run: `every 20 minutes <prompt>`, a cron expression, or `off`                   |
 | `/cost`         | show context, cache, output and cost for this session                                                      |
+| `/context`      | show this session's context usage breakdown                                                                |
+| `/permissions`  | list and edit permission rules and mode (`list`, `add`, `remove`, `mode`)                                  |
+| `/config`       | get and set settings values (`list`, `get`, `set`, `unset`)                                                |
+| `/memory`       | list and inspect memory files (`list`, `show`, `enable`, `disable`)                                        |
+| `/hooks`        | list hooks and toggle them (`list`, `enable <n>`, `disable <n>`)                                           |
 
 ## Context and workspace
 

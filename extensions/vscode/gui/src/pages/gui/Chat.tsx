@@ -150,6 +150,14 @@ export function Chat() {
     getLocalStorage("agentSettingsPrefs")?.usageSummary ?? "auto";
   const showContextUsage = usageSummary !== "never";
   const [contextUsageOpen, setContextUsageOpen] = useState(false);
+  const contextPanelOpenRequests = useAppSelector(
+    (state) => state.ui.contextPanelOpenRequests,
+  );
+  useEffect(() => {
+    if (contextPanelOpenRequests > 0) {
+      setContextUsageOpen(true);
+    }
+  }, [contextPanelOpenRequests]);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);

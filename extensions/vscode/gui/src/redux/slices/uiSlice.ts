@@ -37,6 +37,7 @@ type UIState = {
    */
   modelPickerOpenRequests: number;
   historyPopoverOpenRequests: number;
+  contextPanelOpenRequests: number;
   /** Route a system command asked to open; Layout navigates and clears. */
   pendingRoute: string | undefined;
 };
@@ -61,6 +62,7 @@ export const DEFAULT_UI_SLICE: UIState = {
   reasoningSettings: {},
   modelPickerOpenRequests: 0,
   historyPopoverOpenRequests: 0,
+  contextPanelOpenRequests: 0,
   pendingRoute: undefined,
 };
 
@@ -161,6 +163,9 @@ export const uiSlice = createSlice({
     requestHistoryPopoverOpen: (state) => {
       state.historyPopoverOpenRequests += 1;
     },
+    requestContextPanelOpen: (state) => {
+      state.contextPanelOpenRequests += 1;
+    },
     setPendingRoute: (state, action: PayloadAction<string | undefined>) => {
       state.pendingRoute = action.payload;
     },
@@ -190,6 +195,7 @@ export const {
   setReasoningSetting,
   requestModelPickerOpen,
   requestHistoryPopoverOpen,
+  requestContextPanelOpen,
   setPendingRoute,
 } = uiSlice.actions;
 

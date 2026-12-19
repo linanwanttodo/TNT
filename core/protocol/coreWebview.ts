@@ -14,6 +14,121 @@ export interface InstalledPluginView {
   version?: string;
   description?: string;
   enabled: boolean;
+  /** Contribution counts from the shared plugin loader, when known. */
+  contributions?: {
+    skills: number;
+    commands: number;
+    agents: number;
+    mcpServers: number;
+  };
+}
+
+/** One marketplace catalogue entry, as the management UI renders it. */
+export interface PluginCatalogEntryView {
+  /** "name@marketplace". */
+  id: string;
+  name: string;
+  marketplace: string;
+  version?: string;
+  description?: string;
+  author?: string;
+  category?: string;
+  tags?: string[];
+  /** Human-readable provenance, e.g. "github: owner/repo" or a URL. */
+  source: string;
+  /** Declared component kinds (hooks/mcp/skills/…) when the catalogue says. */
+  componentTypes?: string[];
+  dependencies?: string[];
+  installed: boolean;
+  enabled?: boolean;
+}
+
+/**
+ * The trust-gate preview for one install: everything the user is asked to
+ * approve before any code is fetched. `install` only runs when the request
+ * carries `confirmed: true`, which the GUI sends after showing this.
+ */
+export interface PluginInstallPreview {
+  id: string;
+  name: string;
+  marketplace: string;
+  version?: string;
+  description?: string;
+  author?: string;
+  source: string;
+  componentTypes?: string[];
+  dependencies: string[];
+  alreadyInstalled: boolean;
+}
+
+export type PluginManageRequest =
+  | { action: "search"; query: string }
+  | { action: "previewInstall"; id: string }
+  | { action: "install"; id: string; confirmed: boolean }
+  | { action: "uninstall"; id: string }
+  | { action: "setEnabled"; id: string; enabled: boolean };
+
+export interface PluginManageResult {
+  status: "ok" | "error";
+  /** Human-readable outcome for a toast / inline status line. */
+  message?: string;
+  error?: string;
+  /** Refreshed installed list after a mutating action. */
+  plugins?: InstalledPluginView[];
+  results?: PluginCatalogEntryView[];
+  preview?: PluginInstallPreview;
+  /** Non-fatal note, e.g. the default marketplace could not be seeded. */
+  warning?: string;
+}
+
+/** One MCP server from the shared mcp.json, as the management UI sees it. */
+export interface McpServerView {
+  name: string;
+  /** Command line or URL the server launches/connects to. */
+  target?: string;
+  enabled: boolean;
+  /** Env keys the entry declares (names only, never values). */
+  envKeys?: string[];
+}
+
+export interface McpCatalogEntryView {
+  name: string;
+  title: string;
+  description: string;
+  /** "curated" = the bundled list; "registry" = the public MCP registry. */
+  origin: "curated" | "registry";
+  /** Launch command or remote URL, for the trust-gate preview. */
+  target?: string;
+  envKeys?: string[];
+  installed: boolean;
+}
+
+export interface McpInstallPreview {
+  name: string;
+  title: string;
+  description: string;
+  origin: "curated" | "registry";
+  target?: string;
+  envKeys?: string[];
+  alreadyInstalled: boolean;
+}
+
+export type McpManageRequest =
+  | { action: "list" }
+  | { action: "search"; query: string }
+  | { action: "previewInstall"; name: string }
+  | { action: "install"; name: string; confirmed: boolean }
+  | { action: "remove"; name: string }
+  | { action: "setEnabled"; name: string; enabled: boolean };
+
+export interface McpManageResult {
+  status: "ok" | "error";
+  message?: string;
+  error?: string;
+  servers?: McpServerView[];
+  results?: McpCatalogEntryView[];
+  preview?: McpInstallPreview;
+  warning?: string;
 }
 
 export interface AgentTurnRequest {
@@ -37,6 +152,18 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
   ];
+  /**
+   * Plugin management (search / install / uninstall / enable / disable)
+   * against the same marketplace + installed tree the CLI uses. Install is
+   * two-step: `previewInstall` returns the provenance for a confirmation
+   * dialog, and `install` refuses unless `confirmed` is true.
+   */
+  "plugins/manage": [PluginManageRequest, PluginManageResult];
+  /**
+   * MCP server management against the shared mcp.json (enable/disable
+   * is the entry's `disabled` mark, as in the CLI). Same two-step trust gate as plugins for installs.
+   */
+  "mcp/manage": [McpManageRequest, McpManageResult];
   /**
    * System slash commands the host can execute on this surface, as plain
    * descriptors from the core command registry. The GUI merges these into

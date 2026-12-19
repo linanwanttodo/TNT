@@ -26,8 +26,19 @@ describe("Slash Commands Integration", () => {
       expect(commandNames).toContain("clear");
       expect(commandNames).toContain("exit");
       expect(commandNames).toContain("model");
-      // There is one configuration and no switcher, so the command is gone.
-      expect(commandNames).not.toContain("config");
+      // /config is the settings command (get/set), not a config switcher:
+      // the hub-era switcher is gone, the settings surface is real.
+      expect(commandNames).toContain("config");
+      for (const name of [
+        "context",
+        "permissions",
+        "memory",
+        "hooks",
+        "skills",
+        "agents",
+      ]) {
+        expect(commandNames).toContain(name);
+      }
     });
 
     it("should include assistant prompt commands", async () => {
