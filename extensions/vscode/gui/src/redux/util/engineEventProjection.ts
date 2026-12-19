@@ -143,11 +143,42 @@ export function projectEngineEvent(
             state.status = "generated";
             state.policy = "allowedWithPermission";
             state.permissionRequestId = event.requestId;
+            if (Array.isArray(event.preview)) {
+              state.permissionPreview = event.preview as typeof state.permissionPreview;
+            }
+            state.permissionEscalationReason = event.escalationReason;
             if (event.toolArgs && typeof event.toolArgs === "object") {
               state.parsedArgs = event.toolArgs;
             }
           },
         );
+      });
+
+    case "permission.resolved":
+      return withAssistant(history, (item) => {
+        const state = item.toolCallStates?.find(
+          (candidate) => candidate.permissionRequestId === event.requestId,
+        );
+        if (!state) return;
+        state.permissionRequestId = undefined;
+        if (!event.approved && state.status === "generated") {
+          state.status = "canceled";
+          state.output = [
+            {
+              name: "Permission denied",
+              description: event.timedOut
+                ? "The permission request timed out"
+                : event.aborted
+                  ? "The permission request was cancelled"
+                  : "The user denied this tool call",
+              content: event.timedOut
+                ? "Permission request timed out unanswered."
+                : event.aborted
+                  ? "Permission request cancelled."
+                  : "The user denied this tool call.",
+            },
+          ];
+        }
       });
 
     case "turn.completed":

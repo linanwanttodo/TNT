@@ -50,6 +50,17 @@ export interface StreamCallbacks {
     requestId: string,
     preview?: ToolCallPreview[],
     toolCallId?: string,
+    escalationReason?: string,
+  ) => void;
+  /** A pending permission prompt settled (answer, timeout or abort). */
+  onToolPermissionResolved?: (
+    requestId: string,
+    result: {
+      approved: boolean;
+      timedOut?: boolean;
+      aborted?: boolean;
+      decision?: string;
+    },
   ) => void;
   onSystemMessage?: (message: string) => void;
   /**

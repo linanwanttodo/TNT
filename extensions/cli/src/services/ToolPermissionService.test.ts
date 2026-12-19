@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-// Mock modules
-vi.mock("../permissions/permissionsYamlLoader.js");
-vi.mock("../permissions/precedenceResolver.js");
-
-import * as precedenceResolver from "../permissions/precedenceResolver.js";
+// The engine loads settings rules through the repository port; the
+// test controls that list directly.
+const repo = vi.hoisted(() => ({
+  policies: [] as { tool: string; permission: string }[],
+}));
+vi.mock("../config/settings.js", () => ({
+  permissionRuleRepository: () => ({
+    loadPolicies: () => repo.policies,
+    appendAllowRule: async () => {},
+  }),
+}));
 import { ToolPermissionPolicy } from "../permissions/types.js";
 
 import { ToolPermissionService } from "./ToolPermissionService.js";
@@ -14,23 +20,19 @@ describe("ToolPermissionService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    repo.policies = [];
     service = new ToolPermissionService();
   });
 
   describe("State Management", () => {
     test("should initialize with default state", async () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [],
-      );
 
       const state = await service.initialize();
 
-      expect(state).toEqual({
-        permissions: { policies: [] },
-        currentMode: "auto",
-        isHeadless: false,
-        modePolicyCount: 0,
-      });
+      expect(state.currentMode).toBe("auto");
+      expect(state.isHeadless).toBe(false);
+      // Default table is present even with no user rules.
+      expect(state.permissions.policies.length).toBeGreaterThan(0);
     });
 
     test("should initialize with runtime overrides", async () => {
@@ -40,10 +42,6 @@ describe("ToolPermissionService", () => {
         { tool: "TestTool1", permission: "allow" },
       ];
 
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        mockPolicies,
-      );
-
       const overrides = {
         allow: ["TestTool1"],
         ask: ["TestTool2"],
@@ -52,20 +50,11 @@ describe("ToolPermissionService", () => {
 
       const state = await service.initialize(overrides);
 
-      expect(state.permissions.policies).toEqual(mockPolicies);
-      expect(
-        precedenceResolver.resolvePermissionPrecedence,
-      ).toHaveBeenCalledWith({
-        commandLineFlags: overrides,
-        personalSettings: true,
-        useDefaults: true,
-      });
+      // Flag policies lead the table, exclude before ask before allow.
+      expect(state.permissions.policies.slice(0, 3)).toEqual(mockPolicies);
     });
 
     test("should initialize with specific mode", async () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [],
-      );
 
       const state = await service.initialize({ mode: "plan" });
 
@@ -81,9 +70,6 @@ describe("ToolPermissionService", () => {
 
   describe("initializeSync()", () => {
     test("should work synchronously for immediate availability", () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [{ tool: "Tool1", permission: "allow" }],
-      );
 
       const state = service.initializeSync({ allow: ["Tool1"] });
 
@@ -95,9 +81,6 @@ describe("ToolPermissionService", () => {
     });
 
     test("should handle empty overrides", () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [{ tool: "*", permission: "allow" }],
-      );
 
       const state = service.initializeSync({
         allow: [],
@@ -105,11 +88,12 @@ describe("ToolPermissionService", () => {
         exclude: [],
       });
 
-      // A user rule that allows everything is still narrowed by the tool's
-      // own analysis; only the bypass table carries the override.
-      expect(state.permissions.policies).toEqual([
-        { tool: "*", permission: "allow" },
-      ]);
+      expect(state.permissions.policies.length).toBeGreaterThan(0);
+      expect(state.permissions.policies).not.toContainEqual({
+        tool: "*",
+        permission: "allow",
+        allowUnsafeCalls: true,
+      });
     });
   });
 
@@ -148,32 +132,19 @@ describe("ToolPermissionService", () => {
     });
 
     test("should generate normal mode policies", () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [
-          { tool: "Tool1", permission: "allow" },
-          { tool: "Tool2", permission: "ask" },
-        ],
-      );
-
-      const state = service.initializeSync({ mode: "default" });
-
-      // Normal mode should use user configuration
-      expect(state.permissions.policies).toEqual([
+      repo.policies = [
         { tool: "Tool1", permission: "allow" },
         { tool: "Tool2", permission: "ask" },
-      ]);
-      expect(state.modePolicyCount).toBe(0);
+      ];
+      const state = service.initializeSync({ mode: "default" });
+
+      // Settings rules lead, defaults follow.
+      expect(state.permissions.policies.slice(0, 2)).toEqual(repo.policies);
     });
   });
 
   describe("switchMode()", () => {
     beforeEach(() => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [
-          { tool: "UserTool1", permission: "allow" },
-          { tool: "UserTool2", permission: "exclude" },
-        ],
-      );
     });
 
     test("should switch from normal to plan mode", () => {
@@ -194,17 +165,16 @@ describe("ToolPermissionService", () => {
       });
     });
 
-    test("should store original policies when leaving normal mode", () => {
+    test("switching back re-resolves user policies (no stale snapshot)", () => {
       service.initializeSync({ mode: "default" });
       const originalState = service.getState();
 
       service.switchMode("plan");
-      const planState = service.getState();
+      const backState = service.switchMode("default");
 
-      // Should have stored original policies
-      expect(planState.originalPolicies).toEqual({
-        policies: originalState.permissions.policies,
-      });
+      expect(backState.permissions.policies).toEqual(
+        originalState.permissions.policies,
+      );
     });
 
     test("should restore original policies when switching back to normal", () => {
@@ -253,7 +223,6 @@ describe("ToolPermissionService", () => {
       const state = service.getState();
 
       expect(state.permissions.policies).toEqual(newPolicies);
-      expect(state.modePolicyCount).toBe(0);
     });
   });
 
@@ -330,12 +299,6 @@ describe("ToolPermissionService", () => {
   describe("Mode Override Behavior", () => {
     test("plan mode should completely override user policies", () => {
       // Initialize with user policies that would allow writes
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [
-          { tool: "Write", permission: "allow" },
-          { tool: "Edit", permission: "allow" },
-        ],
-      );
 
       const state = service.initializeSync({
         mode: "plan",
@@ -361,43 +324,26 @@ describe("ToolPermissionService", () => {
         exclude: ["DangerousTool"],
       });
 
-      // Auto mode should override and allow everything
+      // Bypass allows everything except a flag ban, which still applies.
       expect(state.permissions.policies).toEqual([
+        { tool: "DangerousTool", permission: "exclude" },
         { tool: "*", permission: "allow", allowUnsafeCalls: true },
       ]);
     });
   });
 
   describe("Headless Mode Behavior", () => {
-    test("should keep the headless flag out of the precedence call", () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [],
+    test("headless does not change the policy table", () => {
+      const headless = service.initializeSync({ isHeadless: true });
+      const interactive = new ToolPermissionService().initializeSync({
+        isHeadless: false,
+      });
+      expect(headless.permissions.policies).toEqual(
+        interactive.permissions.policies,
       );
-
-      const state = service.initializeSync({ isHeadless: true });
-      const call = vi
-        .mocked(precedenceResolver.resolvePermissionPrecedence)
-        .mock.calls.at(-1)?.[0];
-
-      // The default table no longer varies by mode; headless is enforced by
-      // dropping ask tools and refusing a call that reaches approval.
-      expect("isHeadless" in (call ?? {})).toBe(false);
-      expect(state.isHeadless).toBe(true);
+      expect(headless.isHeadless).toBe(true);
     });
 
-    test("should treat an interactive run the same way", () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [],
-      );
-
-      const state = service.initializeSync({ isHeadless: false });
-      const call = vi
-        .mocked(precedenceResolver.resolvePermissionPrecedence)
-        .mock.calls.at(-1)?.[0];
-
-      expect("isHeadless" in (call ?? {})).toBe(false);
-      expect(state.isHeadless).toBe(false);
-    });
 
     test("should apply plan mode policies in headless plan mode", () => {
       const state = service.initializeSync({
@@ -434,100 +380,65 @@ describe("ToolPermissionService", () => {
       expect(state.isHeadless).toBe(true);
     });
 
-    test("should have modePolicyCount of 0 in normal mode regardless of headless", () => {
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        [],
-      );
+    test("headless flag is carried in state", () => {
 
       const headlessState = service.initializeSync({ isHeadless: true });
-      expect(headlessState.modePolicyCount).toBe(0);
+      expect(headlessState.isHeadless).toBe(true);
 
       const nonHeadlessService = new ToolPermissionService();
       const nonHeadlessState = nonHeadlessService.initializeSync({
         isHeadless: false,
       });
-      expect(nonHeadlessState.modePolicyCount).toBe(0);
+      expect(nonHeadlessState.isHeadless).toBe(false);
     });
   });
 
   describe("reloadPermissions", () => {
-    test("should reload permissions from files in normal mode", async () => {
-      const mockPolicies = [
-        { tool: "Edit", permission: "allow" as const },
-        { tool: "Write", permission: "ask" as const },
-      ];
-
-      // Mock the precedence resolver to return fresh policies
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        mockPolicies,
-      );
-
+    test("reload picks up external rule changes and keeps flags", async () => {
+      repo.policies = [{ tool: "Edit", permission: "allow" }];
       const service = new ToolPermissionService();
-      service.initializeSync({ mode: "default" });
+      service.initializeSync({ mode: "default", exclude: ["Bash(rm*)"] });
+      expect(service.getPermissions().policies).toContainEqual({
+        tool: "Edit",
+        permission: "allow",
+      });
 
-      // Verify initial state
-      expect(service.getPermissions().policies).toEqual(mockPolicies);
-
-      // Simulate new policies being added to the file
-      const newMockPolicies = [
-        ...mockPolicies,
-        { tool: "Read", permission: "allow" as const },
+      repo.policies = [
+        { tool: "Edit", permission: "allow" },
+        { tool: "Read", permission: "allow" },
       ];
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        newMockPolicies,
-      );
-
-      // Reload permissions
       await service.reloadPermissions();
 
-      // Verify policies were reloaded
-      expect(service.getPermissions().policies).toEqual(newMockPolicies);
-      expect(
-        precedenceResolver.resolvePermissionPrecedence,
-      ).toHaveBeenCalledWith({
-        personalSettings: true,
-        useDefaults: true,
+      expect(service.getPermissions().policies).toContainEqual({
+        tool: "Read",
+        permission: "allow",
+      });
+      // The flag exclude survives the reload.
+      expect(service.getPermissions().policies).toContainEqual({
+        tool: "Bash(rm*)",
+        permission: "exclude",
       });
     });
 
-    test("should reload permissions from files in auto mode", async () => {
-      const mockPolicies = [{ tool: "Read", permission: "allow" as const }];
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
-        mockPolicies,
-      );
-
+    test("reload in auto mode also re-reads rules", async () => {
+      repo.policies = [{ tool: "Read", permission: "allow" }];
       const service = new ToolPermissionService();
       service.initializeSync({ mode: "auto" });
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockClear();
-
+      repo.policies = [{ tool: "Write", permission: "exclude" }];
       await service.reloadPermissions();
-
-      expect(
-        precedenceResolver.resolvePermissionPrecedence,
-      ).toHaveBeenCalledWith({
-        personalSettings: true,
-        useDefaults: true,
+      expect(service.getPermissions().policies).toContainEqual({
+        tool: "Write",
+        permission: "exclude",
       });
-      expect(service.getPermissions().policies).toEqual(mockPolicies);
     });
 
-    test("should skip reload in non-normal modes", async () => {
+    test("reload in plan mode keeps the plan table", async () => {
       const service = new ToolPermissionService();
       service.initializeSync({ mode: "plan" });
-
       const initialPolicies = service.getPermissions().policies;
-
-      // Clear the mock call count
-      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockClear();
-
-      // Try to reload
+      repo.policies = [{ tool: "Write", permission: "allow" }];
       await service.reloadPermissions();
-
-      // Verify no reload happened
       expect(service.getPermissions().policies).toEqual(initialPolicies);
-      expect(
-        precedenceResolver.resolvePermissionPrecedence,
-      ).not.toHaveBeenCalled();
     });
   });
 });

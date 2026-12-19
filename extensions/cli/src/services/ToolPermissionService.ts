@@ -1,17 +1,15 @@
-import { resetAutoDenialState } from "../permissions/autoMode.js";
-import {
-  ACCEPT_EDITS_MODE_POLICIES,
-  BYPASS_PERMISSIONS_POLICIES,
-  DONT_ASK_MODE_POLICIES,
-  PLAN_MODE_POLICIES,
-} from "../permissions/defaultPolicies.js";
-import { resolvePermissionPrecedence } from "../permissions/precedenceResolver.js";
-import {
-  ABSOLUTE_POLICY_MODES,
+import { PermissionEngine } from "core/permissions/engine.js";
+import type {
   PermissionMode,
   ToolPermissionPolicy,
   ToolPermissions,
-} from "../permissions/types.js";
+} from "core/permissions/types.js";
+
+import { permissionRuleRepository } from "../config/settings.js";
+import { cliPermissionCheckContext } from "../permissions/cliCheckContext.js";
+import { toolPermissionManager } from "../permissions/permissionManager.js";
+import { cliSessionApprovalStore } from "../permissions/sessionApprovals.js";
+import { cliWorkspaceBoundary } from "../permissions/workspacePath.js";
 import { BUILT_IN_TOOL_NAMES } from "../tools/builtInToolNames.js";
 import { logger } from "../utils/logger.js";
 
@@ -35,30 +33,42 @@ export interface ToolPermissionServiceState {
   permissions: ToolPermissions;
   currentMode: PermissionMode;
   isHeadless: boolean;
-  modePolicyCount?: number; // Track how many policies are from mode vs other sources
-  originalPolicies?: ToolPermissions; // Store original policies when switching modes
 }
 
 /**
- * Service for managing tool permissions with a single source of truth
+ * CLI service wrapper around the core PermissionEngine. The engine owns
+ * mode, flag overrides, agent policies and the policy table; this class
+ * only mirrors its state into the service container for reactive UI and
+ * generates agent-file policies from CLI service state.
  */
 export class ToolPermissionService
   extends BaseService<ToolPermissionServiceState>
   implements ServiceWithDependencies
 {
+  readonly engine = new PermissionEngine({
+    mode: "auto",
+    boundary: cliWorkspaceBoundary,
+    checkContext: cliPermissionCheckContext,
+    approvals: cliSessionApprovalStore,
+    manager: toolPermissionManager,
+    // Lazy: constructing the repository runs the one-time settings
+    // migration, which must not happen at import time.
+    ruleRepository: {
+      loadPolicies: () => permissionRuleRepository().loadPolicies(),
+      appendAllowRule: (rule: string) =>
+        permissionRuleRepository().appendAllowRule(rule),
+    },
+    logger,
+  });
+
   constructor() {
     super("ToolPermissionService", {
       permissions: { policies: [] },
       currentMode: "auto",
       isHeadless: false,
-      modePolicyCount: 0,
     });
   }
 
-  /**
-   * Override setState to notify the ServiceContainer
-   * This ensures reactive UI components get updated when mode changes
-   */
   protected override setState(
     newState: Partial<ToolPermissionServiceState>,
   ): void {
@@ -66,16 +76,20 @@ export class ToolPermissionService
     serviceContainer.set(SERVICE_NAMES.TOOL_PERMISSIONS, this.currentState);
   }
 
-  /**
-   * Declare dependencies on other services
-   */
   getDependencies(): string[] {
     return [SERVICE_NAMES.AGENT_FILE, SERVICE_NAMES.MCP];
   }
 
-  /**
-   * Generate agent-file-specific policies if an agent file is active
-   */
+  private syncFromEngine(): ToolPermissionServiceState {
+    const state = this.engine.state;
+    this.setState({
+      permissions: state.permissions,
+      currentMode: state.currentMode,
+      isHeadless: this.currentState.isHeadless,
+    });
+    return this.getState();
+  }
+
   generateAgentFilePolicies(
     agentFileServiceState?: AgentFileServiceState,
     mcpServiceState?: MCPServiceState,
@@ -168,93 +182,42 @@ export class ToolPermissionService
     return policies;
   }
 
-  /**
-   * Generate mode-specific policies based on the current mode
-   */
-  private generateModePolicies(): ToolPermissionPolicy[] {
-    switch (this.currentState.currentMode) {
-      case "plan":
-        return [...PLAN_MODE_POLICIES];
-      case "acceptEdits":
-        return [...ACCEPT_EDITS_MODE_POLICIES];
-      case "bypassPermissions":
-        return [...BYPASS_PERMISSIONS_POLICIES];
-      case "dontAsk":
-        return [...DONT_ASK_MODE_POLICIES];
-      case "auto":
-      case "default":
-      default:
-        // Auto keeps the user's own rules and layers the classifier on top of
-        // the asks, so its policy base is the normal one.
-        return [];
-    }
-  }
 
-  /**
-   * Synchronously initialize with runtime overrides
-   * Used for immediate availability of command-line permission overrides
-   */
   initializeSync(
     runtimeOverrides?: InitializeToolServiceOverrides,
     agentFileServiceState?: AgentFileServiceState,
     mcpServiceState?: MCPServiceState,
   ): ToolPermissionServiceState {
-    logger.debug("Synchronously initializing ToolPermissionService");
-
-    // Set mode from overrides or default
-    if (runtimeOverrides?.mode) {
-      this.setState({ currentMode: runtimeOverrides.mode });
-    }
-
-    // Set headless flag from overrides
     if (runtimeOverrides?.isHeadless !== undefined) {
       this.setState({ isHeadless: runtimeOverrides.isHeadless });
     }
-
-    const modePolicies = this.generateModePolicies();
-
-    let allPolicies: ToolPermissionPolicy[];
-    if (agentFileServiceState?.agentFile) {
-      // Agent file policies take full precedence on init
-      allPolicies = this.generateAgentFilePolicies(
-        agentFileServiceState,
-        mcpServiceState,
-      );
-    } else if (ABSOLUTE_POLICY_MODES.includes(this.currentState.currentMode)) {
-      // These modes use ONLY their own table; the configuration layers are
-      // not consulted.
-      allPolicies = [...modePolicies];
-    } else {
-      // Normal mode: combine headless + mode policies with user configuration
-      const compiledPolicies = resolvePermissionPrecedence({
-        commandLineFlags: runtimeOverrides,
-        personalSettings: true, // Enable loading from ~/.tnt/permissions.yaml
-        useDefaults: true,
-      });
-      allPolicies = [...compiledPolicies];
-    }
-
-    this.setState({
-      permissions: { policies: allPolicies },
-      currentMode: this.currentState.currentMode,
-      isHeadless: this.currentState.isHeadless,
-      modePolicyCount: modePolicies.length,
+    this.engine.setFlagOverrides({
+      allow: runtimeOverrides?.allow,
+      ask: runtimeOverrides?.ask,
+      exclude: runtimeOverrides?.exclude,
     });
-
+    if (agentFileServiceState?.agentFile) {
+      this.engine.setAgentPolicies(
+        this.generateAgentFilePolicies(agentFileServiceState, mcpServiceState),
+        true,
+      );
+    } else {
+      this.engine.setAgentPolicies([], false);
+    }
+    if (runtimeOverrides?.mode) {
+      this.engine.switchMode(runtimeOverrides.mode);
+    } else {
+      this.engine.reload();
+    }
     (this as any).isInitialized = true;
-
-    return this.getState();
+    return this.syncFromEngine();
   }
 
-  /**
-   * Initialize the tool permission service with runtime overrides (async version)
-   */
   async doInitialize(
     runtimeOverrides?: InitializeToolServiceOverrides,
     agentFileServiceState?: AgentFileServiceState,
     mcpServiceState?: MCPServiceState,
   ): Promise<ToolPermissionServiceState> {
-    // The legacy permissions.yaml is read-only; there is nothing to create.
     return this.initializeSync(
       runtimeOverrides,
       agentFileServiceState,
@@ -262,157 +225,44 @@ export class ToolPermissionService
     );
   }
 
-  /**
-   * Get the compiled permissions
-   */
   getPermissions(): ToolPermissions {
     return this.getState().permissions;
   }
 
-  /**
-   * Update permissions (e.g., when config changes)
-   */
   updatePermissions(newPolicies: ToolPermissionPolicy[]) {
-    this.setState({
-      permissions: { policies: newPolicies },
-      modePolicyCount: 0, // Reset since we're replacing all policies
-    });
+    this.engine.setAgentPolicies(newPolicies, true);
+    this.syncFromEngine();
     logger.debug(
       `Updated tool permissions with ${newPolicies.length} policies`,
     );
   }
 
-  /**
-   * Switch to a different permission mode
-   */
   switchMode(newMode: PermissionMode): ToolPermissionServiceState {
     const currentMode = this.currentState.currentMode;
     logger.debug(`Switching from mode '${currentMode}' to '${newMode}'`);
-
-    // A new mode starts with a clean refusal streak; an old one must not make
-    // auto mode hand its decisions straight back to the human.
-    resetAutoDenialState();
-
-    // Store original policies when leaving a normal policy mode for an absolute mode.
-    if (
-      (currentMode === "default" || currentMode === "auto") &&
-      newMode !== "default" &&
-      newMode !== "auto" &&
-      !this.currentState.originalPolicies
-    ) {
-      // Deep copy the policies array to preserve the original state
-      this.setState({
-        originalPolicies: {
-          policies: [...this.currentState.permissions.policies],
-        },
-      });
-      logger.debug(
-        `Stored ${this.currentState.permissions.policies.length} original policies`,
-      );
-    }
-
-    this.setState({
-      currentMode: newMode,
-    });
+    this.engine.switchMode(newMode);
     this.emit("modeChanged", newMode, currentMode);
-
-    const modePolicies = this.generateModePolicies();
-
-    // These modes replace the layers with their own table; default and auto
-    // keep the user's original policies.
-    let allPolicies: ToolPermissionPolicy[];
-    if (ABSOLUTE_POLICY_MODES.includes(newMode)) {
-      allPolicies = [...modePolicies];
-    } else {
-      // Default and auto modes restore the original user policies if present.
-      if (this.currentState.originalPolicies) {
-        // Restore the original user policies
-        // Normal modes have no mode-specific policy table.
-        // So we need to slice from the number of mode policies that were active when stored
-        const originalModePolicyCount = 0;
-        const originalNonModePolicies =
-          this.currentState.originalPolicies.policies.slice(
-            originalModePolicyCount,
-          );
-        allPolicies = [...originalNonModePolicies];
-        logger.debug(
-          `Restored ${originalNonModePolicies.length} original user policies`,
-        );
-      } else {
-        // Fallback to existing behavior if no original policies stored
-        const existingPolicies = this.currentState.permissions.policies;
-        const previousModePolicyCount = this.currentState.modePolicyCount || 0;
-        const nonModePolicies =
-          existingPolicies.length > previousModePolicyCount
-            ? existingPolicies.slice(previousModePolicyCount)
-            : [];
-        allPolicies = [...nonModePolicies];
-      }
-    }
-
-    this.setState({
-      permissions: { policies: allPolicies },
-      currentMode: newMode,
-      modePolicyCount: modePolicies.length,
-    });
-
-    logger.debug(
-      `Mode switched to '${newMode}' with ${allPolicies.length} total policies`,
-    );
-    return this.getState();
+    return this.syncFromEngine();
   }
 
-  /**
-   * Get the current permission mode
-   */
   getCurrentMode(): PermissionMode {
-    return this.currentState.currentMode;
+    return this.engine.currentMode;
   }
 
-  /**
-   * Get the headless state
-   */
   isHeadless(): boolean {
     return this.currentState.isHeadless;
   }
 
   /**
-   * Reload permissions from configuration files
-   * Useful after policy changes to update the in-memory permissions
+   * Reload rules from settings. Flag overrides and agent policies are
+   * engine inputs, so they survive; external edits are picked up in
+   * every mode (absolute tables re-resolve to themselves).
    */
   async reloadPermissions(): Promise<void> {
-    // Only normal policy modes reload user configuration; the other modes
-    // have absolute policy tables.
-    if (
-      this.currentState.currentMode !== "default" &&
-      this.currentState.currentMode !== "auto"
-    ) {
-      logger.debug("Skipping permission reload in an absolute mode");
-      return;
-    }
-
-    logger.debug("Reloading permissions from configuration files");
-
-    // Reload permissions from files
-    const freshPolicies = resolvePermissionPrecedence({
-      personalSettings: true, // Enable loading from ~/.tnt/permissions.yaml
-      useDefaults: true,
-    });
-
-    // Combine mode policies with freshly loaded user policies
-    const allPolicies = [...freshPolicies];
-
-    this.setState({
-      permissions: { policies: allPolicies },
-      modePolicyCount: 0,
-    });
-
-    logger.debug(`Reloaded permissions: ${freshPolicies.length} user policies`);
+    this.engine.reload();
+    this.syncFromEngine();
   }
 
-  /**
-   * Override isReady to always return true since we initialize synchronously
-   */
   override isReady(): boolean {
     return true;
   }

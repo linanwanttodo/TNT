@@ -21,8 +21,14 @@ import * as vscode from "vscode";
 
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
-import type { PermissionMode } from "../../../cli/src/permissions/types";
 import {
+  evictStalePermissionEngines,
+  type PermissionEngine,
+} from "core/permissions/engine";
+import { isPermissionMode, type PermissionMode } from "core/permissions/types";
+
+import {
+  createVsCodePermissionEngine,
   startVsCodeEngineTurn,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
@@ -47,6 +53,12 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  */
 export class VsCodeMessenger {
   private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+  /**
+   * One permission engine per session, held across turns: approvals,
+   * the auto denial tracker and the current mode are session state,
+   * never shared with another GUI session.
+   */
+  private readonly permissionEngines = new Map<string, PermissionEngine>();
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -160,14 +172,36 @@ export class VsCodeMessenger {
       session.chatModelTitle = model.title;
       session.mode = msg.data.agentMode as Session["mode"];
 
+      const mode: PermissionMode = isPermissionMode(msg.data.mode)
+        ? msg.data.mode
+        : "auto";
+      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      let permissionEngine = this.permissionEngines.get(session.sessionId);
+      if (!permissionEngine) {
+        permissionEngine = createVsCodePermissionEngine({
+          sessionId: session.sessionId,
+          mode,
+          workspaceRoot,
+          toolPolicies: msg.data.toolPolicies,
+          toolGroups: msg.data.toolGroups,
+        });
+        this.permissionEngines.set(session.sessionId, permissionEngine);
+        // Bound the map (audit #16): evict oldest idle session engines
+        // (disposing their watchers) instead of growing forever.
+        evictStalePermissionEngines(this.permissionEngines, 32, (sessionId) =>
+          this.engineTurns.has(sessionId),
+        );
+      }
+
       const turn = startVsCodeEngineTurn({
         session,
         model,
-        mode: msg.data.mode as PermissionMode,
+        mode,
+        permissionEngine,
         agentMode: msg.data.agentMode,
         toolPolicies: msg.data.toolPolicies,
         toolGroups: msg.data.toolGroups,
-        workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        workspaceRoot,
         emit: (event) => {
           this.webviewProtocol.send("agent/event", event);
         },
@@ -193,20 +227,35 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
-      this.engineTurns.get(msg.data.sessionId)?.controller.interrupt();
+      const turn = this.engineTurns.get(msg.data.sessionId);
+      // Settle pending prompts first so the engine is not left waiting
+      // on an approval nobody will answer after the interrupt.
+      turn?.permissionManager.cancelAll("aborted");
+      turn?.controller.interrupt();
+    });
+
+    // Mode switches are live: the session engine re-resolves its table
+    // immediately, so a mid-turn switch judges later tool calls under
+    // the new mode (and resets the auto denial streak).
+    this.onWebview("permissions/setMode", (msg) => {
+      if (!isPermissionMode(msg.data.mode)) return;
+      const sessionId = msg.data.sessionId;
+      if (sessionId) {
+        this.permissionEngines.get(sessionId)?.switchMode(msg.data.mode);
+      } else {
+        for (const engine of this.permissionEngines.values()) {
+          engine.switchMode(msg.data.mode);
+        }
+      }
     });
 
     this.onWebview("agent/permissionResponse", (msg) => {
       const turn = this.engineTurns.get(msg.data.sessionId);
       if (!turn) return;
-      if (msg.data.approved) {
-        turn.permissionManager.approveRequest(
-          msg.data.requestId,
-          msg.data.remember,
-        );
-      } else {
-        turn.permissionManager.rejectRequest(msg.data.requestId);
-      }
+      const decision =
+        msg.data.decision ??
+        (msg.data.approved ? (msg.data.remember ? "session" : "once") : "deny");
+      turn.permissionManager.answerRequest(msg.data.requestId, decision);
     });
 
     this.onWebview("reloadWindow", (msg) => {

@@ -1,15 +1,16 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import type { PermissionDecision } from "core/permissions/types";
 import { findToolCallById } from "../util";
 import { resolveEnginePermission } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
 
 export const approveToolCall = createAsyncThunk<
   void,
-  { toolCallId: string; always?: boolean },
+  { toolCallId: string; always?: boolean; decision?: PermissionDecision },
   ThunkApiType
 >(
   "chat/approveToolCall",
-  async ({ toolCallId, always }, { dispatch, extra, getState }) => {
+  async ({ toolCallId, always, decision }, { dispatch, extra, getState }) => {
     const toolCallState = findToolCallById(
       getState().session.history,
       toolCallId,
@@ -24,6 +25,7 @@ export const approveToolCall = createAsyncThunk<
       requestId,
       approved: true,
       remember: always,
+      decision: decision ?? (always ? "always" : "once"),
     });
     dispatch(resolveEnginePermission({ toolCallId, approved: true }));
   },
@@ -31,11 +33,11 @@ export const approveToolCall = createAsyncThunk<
 
 export const denyToolCall = createAsyncThunk<
   void,
-  { toolCallId: string },
+  { toolCallId: string; stopStream?: boolean },
   ThunkApiType
 >(
   "chat/denyToolCall",
-  async ({ toolCallId }, { dispatch, extra, getState }) => {
+  async ({ toolCallId, stopStream }, { dispatch, extra, getState }) => {
     const toolCallState = findToolCallById(
       getState().session.history,
       toolCallId,
@@ -49,6 +51,7 @@ export const denyToolCall = createAsyncThunk<
       sessionId: getState().session.id,
       requestId,
       approved: false,
+      decision: stopStream ? "denyStop" : "deny",
     });
     dispatch(resolveEnginePermission({ toolCallId, approved: false }));
   },

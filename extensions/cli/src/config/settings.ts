@@ -1,7 +1,6 @@
 import fs from "fs";
 import path from "path";
 
-import { writeFileAtomically } from "core/util/atomicWrite.js";
 import type {
   SettingsModel,
   SettingsPermissions,
@@ -15,19 +14,13 @@ import YAML from "yaml";
 
 import { t } from "../i18n/index.js";
 import {
-  loadPermissionsYaml,
-  parseToolPattern,
-  yamlConfigToPolicies,
-} from "../permissions/permissionsYamlLoader.js";
-import { withPermissionWriteLock } from "../permissions/permissionWriteLock.js";
-import type {
-  PermissionPolicy,
-  ToolPermissionPolicy,
-} from "../permissions/types.js";
+  SettingsRuleRepository,
+  settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
+} from "core/permissions/settingsRules.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
 import { logger } from "../utils/logger.js";
 
 import { env } from "./env.js";
-import { readSettingsFile } from "./settingsFiles.js";
 import { isProjectTrusted } from "./trust.js";
 
 export type { SettingsModel, SettingsPermissions, TntSettings };
@@ -182,91 +175,45 @@ export function loadSettings(cwd = process.cwd()): TntSettings {
 export function settingsPermissionsToPolicies(
   permissions: SettingsPermissions,
 ): ToolPermissionPolicy[] {
-  const policies: ToolPermissionPolicy[] = [];
-  // A settings file is shared by every TNT process on the machine, so one
-  // unparseable rule must not cost the rest of the list: the session would
-  // lose the user's approvals, and before this guard it failed to start at
-  // all. The bad entry is named in the log and skipped.
-  const add = (
-    patterns: string[] | undefined,
-    permission: PermissionPolicy,
-  ) => {
-    for (const pattern of patterns ?? []) {
-      try {
-        policies.push(parseToolPattern(pattern, permission));
-      } catch (error) {
-        logger.warn("Skipping an unreadable permission rule", {
-          pattern,
-          permission,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-  };
-  add(permissions.deny, "exclude");
-  add(permissions.ask, "ask");
-  add(permissions.allow, "allow");
-  return policies;
+  return coreSettingsPermissionsToPolicies(permissions, (pattern, error) => {
+    logger.warn("Skipping an unreadable permission rule", {
+      pattern,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 }
 
-let warnedLegacyPermissions = false;
+/**
+ * The rule repository both surfaces share: layered settings rules with
+ * the legacy permissions.yaml fallback, appends to the user layer.
+ */
+export function permissionRuleRepository(
+  cwd = process.cwd(),
+): SettingsRuleRepository {
+  migrateOnce(cwd);
+  return new SettingsRuleRepository({
+    service: settingsService(cwd),
+    globalDir: env.continueHome,
+    logger,
+    onLegacyYaml: () => console.warn(t("settings.legacyPermissions")),
+  });
+}
 
 /**
- * The permissions layer seen by the resolver. settings.json wins; when it has
- * no permissions section, permissions.yaml is read once with a deprecation
- * warning and never written again.
+ * The permissions layer seen by the resolver. settings.json wins; when it
+ * has no permissions section, permissions.yaml is read once with a
+ * deprecation warning and never written again.
  */
 export function loadPermissionPoliciesFromSettings(
   cwd = process.cwd(),
 ): ToolPermissionPolicy[] | null {
-  migrateOnce(cwd);
-  // Highest precedence first: a project-local rule beats a project rule, which
-  // beats a user rule for the same tool, while unmentioned tools keep falling
-  // through to the lower layers.
-  const layered: ToolPermissionPolicy[] = [];
-  const { layers } = settingsService(cwd).load();
-  for (const { settings } of [...layers].reverse()) {
-    if (settings.permissions) {
-      layered.push(...settingsPermissionsToPolicies(settings.permissions));
-    }
-  }
-  if (layered.length > 0) return layered;
-
-  const legacy = loadPermissionsYaml();
-  if (!legacy) return null;
-
-  if (!warnedLegacyPermissions) {
-    warnedLegacyPermissions = true;
-    console.warn(t("settings.legacyPermissions"));
-  }
-  return yamlConfigToPolicies(legacy);
+  return permissionRuleRepository(cwd).loadPolicies();
 }
 
 /**
- * Appends a rule to the user's settings.json permissions.allow. The
- * read-modify-write runs under the same lock the old YAML writer used, and the
- * write is atomic.
+ * Appends a rule to the user's settings.json permissions.allow, under
+ * the cross-process lock with an atomic write (core repository).
  */
 export async function addSettingsPolicyRule(rule: string): Promise<void> {
-  // Round-trip before writing. A rule the loader cannot read is not a rule,
-  // and the version that wrote one anyway broke every later process that
-  // loaded this shared file.
-  parseToolPattern(rule, "allow");
-  const file = settingsPath();
-  await withPermissionWriteLock(`${file}.lock`, async () => {
-    const settings = (readSettingsFile(file) ?? {}) as TntSettings;
-    const allow = settings.permissions?.allow ?? [];
-    if (allow.includes(rule)) return;
-
-    const next: TntSettings = {
-      ...settings,
-      permissions: {
-        ...settings.permissions,
-        allow: [...allow, rule],
-      },
-    };
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    writeFileAtomically(file, `${JSON.stringify(next, null, 2)}\n`);
-    logger.info(`Added policy rule to settings.json: ${rule}`);
-  });
+  await permissionRuleRepository().appendAllowRule(rule);
 }

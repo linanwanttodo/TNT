@@ -1,5 +1,7 @@
 import { quizService, type QuizItemAnswer } from "../services/QuizService.js";
 
+import type { PermissionDecision } from "core/permissions/types.js";
+
 import { toolPermissionManager } from "./permissionManager.js";
 
 /**
@@ -10,6 +12,8 @@ import { toolPermissionManager } from "./permissionManager.js";
 export interface InteractionBroker {
   approve(requestId: string, remember?: boolean): boolean;
   reject(requestId: string): boolean;
+  /** Answer with the unified decision vocabulary (once/session/always/deny/denyStop). */
+  answer(requestId: string, decision: PermissionDecision): boolean;
   answerQuestion(
     requestId: string,
     answer: string,
@@ -23,6 +27,8 @@ export const interactionBroker: InteractionBroker = {
   approve: (requestId, remember = false) =>
     toolPermissionManager.approveRequest(requestId, remember),
   reject: (requestId) => toolPermissionManager.rejectRequest(requestId),
+  answer: (requestId, decision) =>
+    toolPermissionManager.answerRequest(requestId, decision),
   answerQuestion: (requestId, answer, isCustomAnswer = false, answers) =>
     answers
       ? quizService.answerQuestion(requestId, answer, isCustomAnswer, answers)
@@ -37,6 +43,7 @@ export function createNonInteractiveBroker(): InteractionBroker {
   return {
     approve: () => false,
     reject: () => false,
+    answer: () => false,
     answerQuestion: () => false,
   };
 }

@@ -22,6 +22,7 @@ import {
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
   setMode,
+  setPermissionMode,
 } from "../redux/slices/sessionSlice";
 import { setTTSActive } from "../redux/slices/uiSlice";
 
@@ -290,9 +291,26 @@ function ParallelListeners() {
       const result = await ideMessenger.request("settings/get", undefined);
       if (result.status === "success") {
         setSettingsMirror(result.content.settings, []);
+        // Default permission mode comes from unified settings (auto
+        // unless configured); dontAsk is not a GUI-presented mode.
+        const settings = result.content.settings as {
+          defaultMode?: unknown;
+          permissions?: { defaultMode?: unknown };
+        };
+        const configured =
+          settings.permissions?.defaultMode ?? settings.defaultMode;
+        if (
+          configured === "auto" ||
+          configured === "default" ||
+          configured === "acceptEdits" ||
+          configured === "plan" ||
+          configured === "bypassPermissions"
+        ) {
+          dispatch(setPermissionMode(configured));
+        }
       }
     })();
-  }, [ideMessenger]);
+  }, [ideMessenger, dispatch]);
 
   useWebviewListener("settings/changed", async (data) => {
     setSettingsMirror(data.settings, data.changedKeys);

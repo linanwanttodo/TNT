@@ -17,17 +17,23 @@ import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageS
 import type { EngineServices } from "../../../cli/src/engine/context";
 import { runWithEngineServices } from "../../../cli/src/engine/context";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
+import { classifyAutoAction } from "core/permissions/autoMode";
 import {
-  ACCEPT_EDITS_MODE_POLICIES,
-  BYPASS_PERMISSIONS_POLICIES,
-  PLAN_MODE_POLICIES,
-  getDefaultToolPolicies,
-} from "../../../cli/src/permissions/defaultPolicies";
-import { ToolPermissionManager } from "../../../cli/src/permissions/permissionManager";
-import type {
-  PermissionMode,
-  ToolPermissionPolicy,
-} from "../../../cli/src/permissions/types";
+  applyOverlayPolicies,
+  modePolicies,
+  PermissionEngine,
+} from "core/permissions/engine";
+import type { ToolPermissionManager } from "core/permissions/permissionManager";
+import { resolvePermissionPrecedence } from "core/permissions/rules";
+import { SettingsRuleRepository } from "core/permissions/settingsRules";
+import {
+  isAbsolutePolicyMode,
+  type PermissionMode,
+  type ToolPermissionPolicy,
+} from "core/permissions/types";
+import { WorkspaceBoundary } from "core/permissions/workspacePath";
+import { SettingsService } from "core/settings/service";
+import { getTntGlobalPath } from "core/util/paths";
 import {
   startAgentTurn,
   type AgentTurnController,
@@ -76,6 +82,12 @@ export interface VsCodeEngineHostOptions {
   llmApi?: BaseLlmApi;
   systemMessage?: string;
   workspaceRoot?: string;
+  /**
+   * The session's permission engine, held by the host across turns so
+   * approvals, the denial tracker and mode switches are per-session
+   * state. Created here when the caller does not supply one.
+   */
+  permissionEngine?: PermissionEngine;
 }
 
 /**
@@ -254,66 +266,97 @@ export class HostChatHistory {
   }
 }
 
+/**
+ * GUI tool-settings overlay policies. Applied by the engine only in
+ * non-absolute modes: plan/bypass/dontAsk/acceptEdits tables are the
+ * whole answer and a tool setting must not widen or narrow them.
+ */
+export function overlayPoliciesFor(
+  toolPolicies?: Record<string, string>,
+  toolGroups?: Record<string, string>,
+): ToolPermissionPolicy[] {
+  const builtInOff = toolGroups?.["Built-In"] === "exclude";
+  const overlay: ToolPermissionPolicy[] = [];
+  for (const [tool, setting] of Object.entries(toolPolicies ?? {})) {
+    if (builtInOff) continue;
+    overlay.push({
+      tool,
+      permission:
+        setting === "disabled"
+          ? "exclude"
+          : setting === "allowedWithoutPermission"
+            ? "allow"
+            : "ask",
+    });
+  }
+  if (builtInOff) {
+    for (const tool of VSCODE_ENGINE_TOOLS) {
+      overlay.push({ tool: tool.name, permission: "exclude" });
+    }
+  }
+  return overlay;
+}
+
 export function policiesForMode(
   mode: PermissionMode,
   toolPolicies?: Record<string, string>,
   toolGroups?: Record<string, string>,
 ): ToolPermissionPolicy[] {
-  let base: ToolPermissionPolicy[];
-  switch (mode) {
-    case "acceptEdits":
-      base = [...ACCEPT_EDITS_MODE_POLICIES];
-      break;
-    case "plan":
-      base = [...PLAN_MODE_POLICIES];
-      break;
-    case "bypassPermissions":
-      base = [...BYPASS_PERMISSIONS_POLICIES];
-      break;
-    default:
-      base = getDefaultToolPolicies();
+  if (isAbsolutePolicyMode(mode)) {
+    return modePolicies(mode);
   }
+  const base = resolvePermissionPrecedence({});
+  return applyOverlayPolicies(
+    base,
+    overlayPoliciesFor(toolPolicies, toolGroups),
+  );
+}
 
-  const builtInOff = toolGroups?.["Built-In"] === "exclude";
-  const overrides = new Map<string, ToolPermissionPolicy["permission"]>();
-  for (const [tool, setting] of Object.entries(toolPolicies ?? {})) {
-    if (builtInOff) {
-      continue;
-    }
-    overrides.set(
-      tool,
-      setting === "disabled"
-        ? "exclude"
-        : setting === "allowedWithoutPermission"
-          ? "allow"
-          : "ask",
-    );
-  }
-  if (builtInOff) {
-    for (const tool of VSCODE_ENGINE_TOOLS) {
-      overrides.set(tool.name, "exclude");
-    }
-  }
-  if (overrides.size === 0) {
-    return base;
-  }
-
-  const merged = base.map((policy) => {
-    const override = overrides.get(policy.tool);
-    if (override === undefined) {
-      return policy;
-    }
-    const next: ToolPermissionPolicy = { ...policy, permission: override };
-    delete (next as { readOnlyOnly?: boolean }).readOnlyOnly;
-    return next;
+/**
+ * Create the per-session permission engine: settings rules through the
+ * shared repository (so GUI approvals and CLI rules are one list), the
+ * GUI tool catalog for dynamic evaluation, and a workspace boundary
+ * rooted at this session's folder.
+ */
+export function createVsCodePermissionEngine(options: {
+  sessionId: string;
+  mode: PermissionMode;
+  workspaceRoot?: string;
+  toolPolicies?: Record<string, string>;
+  toolGroups?: Record<string, string>;
+  tools?: readonly CliTool[];
+}): PermissionEngine {
+  const workspaceRoot = options.workspaceRoot ?? process.cwd();
+  const boundary = new WorkspaceBoundary(workspaceRoot);
+  const tools = options.tools ?? VSCODE_ENGINE_TOOLS;
+  const globalDir = getTntGlobalPath();
+  return new PermissionEngine({
+    mode: options.mode,
+    sessionId: options.sessionId,
+    boundary,
+    ruleRepository: new SettingsRuleRepository({
+      service: new SettingsService({ globalDir, cwd: workspaceRoot }),
+      globalDir,
+    }),
+    overlayPolicies: overlayPoliciesFor(
+      options.toolPolicies,
+      options.toolGroups,
+    ),
+    checkContext: {
+      boundary,
+      catalog: (toolName) => {
+        const tool = tools.find((t) => t.name === toolName);
+        if (!tool) return undefined;
+        return {
+          readonly: tool.readonly,
+          evaluateToolCallPolicy: tool.evaluateToolCallPolicy
+            ? (basePolicy, args) =>
+                tool.evaluateToolCallPolicy!(basePolicy as any, args) as any
+            : undefined,
+        };
+      },
+    },
   });
-  const known = new Set(merged.map((policy) => policy.tool));
-  for (const [tool, permission] of overrides) {
-    if (!known.has(tool)) {
-      merged.push({ tool, permission } as ToolPermissionPolicy);
-    }
-  }
-  return merged;
 }
 
 /**
@@ -398,6 +441,7 @@ export function llmApiFor(model: ModelDescription): BaseLlmApi {
 export interface VsCodeEngineTurn {
   controller: AgentTurnController;
   permissionManager: ToolPermissionManager;
+  permissionEngine: PermissionEngine;
   chatHistory: HostChatHistory;
 }
 
@@ -410,15 +454,37 @@ export function startVsCodeEngineTurn(
   options: VsCodeEngineHostOptions,
 ): VsCodeEngineTurn {
   const chatHistory = new HostChatHistory(options.session.history);
-  const permissionManager = new ToolPermissionManager();
   const modelConfig = modelConfigFor(options.model);
   const llmApi = options.llmApi ?? llmApiFor(options.model);
-  const policies = policiesForMode(
-    options.mode,
-    options.toolPolicies,
-    options.toolGroups,
-  );
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
+  const permissionEngine =
+    options.permissionEngine ??
+    createVsCodePermissionEngine({
+      sessionId: options.session.sessionId,
+      mode: options.mode,
+      workspaceRoot,
+      toolPolicies: options.toolPolicies,
+      toolGroups: options.toolGroups,
+      tools: options.tools,
+    });
+  // Turn-start mode/overlay sync; a mid-turn setMode switchMode()s the
+  // same engine, so later tool calls are judged under the new mode.
+  permissionEngine.setOverlayPolicies(
+    overlayPoliciesFor(options.toolPolicies, options.toolGroups),
+  );
+  if (permissionEngine.currentMode !== options.mode) {
+    permissionEngine.switchMode(options.mode);
+  } else {
+    permissionEngine.reload();
+  }
+  permissionEngine.setClassifier((context) =>
+    classifyAutoAction({
+      ...context,
+      llmApi: llmApi as any,
+      model: modelConfig as any,
+    }),
+  );
+  const permissionManager = permissionEngine.manager;
 
   let sectionsPromise: Promise<SystemMessageSection[]> | undefined;
   const loadSystemMessageSections = () =>
@@ -430,13 +496,8 @@ export function startVsCodeEngineTurn(
     chatHistory,
     toolPermissions: {
       isHeadless: () => false,
-      getState: () => ({
-        permissions: { policies },
-        currentMode: options.mode,
-        isHeadless: false,
-        modePolicyCount: 0,
-      }),
-      getCurrentMode: () => options.mode,
+      getState: () => permissionEngine.state,
+      getCurrentMode: () => permissionEngine.currentMode,
     },
     systemMessage: {
       getSystemMessage: async () =>
@@ -448,6 +509,7 @@ export function startVsCodeEngineTurn(
     },
     emit: options.emit,
     permissionManager,
+    permissionEngine,
     tools: (options.tools ?? VSCODE_ENGINE_TOOLS) as unknown as {
       name: string;
     }[],
@@ -471,7 +533,10 @@ export function startVsCodeEngineTurn(
         chatHistory: chatHistory.getHistoryForLLM(),
         model: modelConfig,
         llmApi,
-        runOverrides: { isHeadless: false, mode: options.mode },
+        runOverrides: {
+          isHeadless: false,
+          mode: permissionEngine.currentMode,
+        },
         onEvent: options.emit,
       }),
     ),
@@ -487,5 +552,5 @@ export function startVsCodeEngineTurn(
       });
   }
 
-  return { controller, permissionManager, chatHistory };
+  return { controller, permissionManager, permissionEngine, chatHistory };
 }

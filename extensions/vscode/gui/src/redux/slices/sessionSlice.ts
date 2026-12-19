@@ -28,6 +28,7 @@ import {
   ToolCallState,
 } from "core";
 import { mergeReasoningDetails } from "core/llm/openaiTypeConverters";
+import type { PermissionMode } from "core/permissions/types";
 import type { AgentEvent } from "core/protocol/agentEvents";
 import { NEW_SESSION_TITLE } from "core/util/constants";
 import {
@@ -206,8 +207,8 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
   message: ChatMessage & { id: string };
 };
 
-export type AgentPermissionMode =
-  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
+/** The mode union lives in core/permissions/types (6 values). */
+export type AgentPermissionMode = PermissionMode;
 
 type SessionState = {
   lastSessionId?: string;
@@ -250,7 +251,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   streamAborter: new AbortController(),
   symbols: {},
   mode: "agent",
-  permissionMode: "default",
+  permissionMode: "auto",
   isInEdit: false,
   codeBlockApplyStates: {
     states: [],

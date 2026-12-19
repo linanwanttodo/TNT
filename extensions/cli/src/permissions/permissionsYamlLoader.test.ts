@@ -106,7 +106,7 @@ describe("permissionsYamlLoader", () => {
         tool: "Write",
         permission: "exclude",
         argumentMatches: {
-          file_path: "**/*.ts",
+          filepath: "**/*.ts",
         },
       });
     });
@@ -114,12 +114,10 @@ describe("permissionsYamlLoader", () => {
     it("should parse bash command with argument", () => {
       const policy = parseToolPattern("Bash(npm install)", "ask");
 
+      // Canonical form keeps the Bash shape for segment matching.
       expect(policy).toEqual({
-        tool: "Bash",
+        tool: "Bash(npm install)",
         permission: "ask",
-        argumentMatches: {
-          command: "npm install",
-        },
       });
     });
 
@@ -130,7 +128,7 @@ describe("permissionsYamlLoader", () => {
           expected: {
             tool: "Read",
             permission: "allow",
-            argumentMatches: { file_path: "src/**/*.js" },
+            argumentMatches: { filepath: "src/**/*.js" },
           },
         },
         {
@@ -138,7 +136,7 @@ describe("permissionsYamlLoader", () => {
           expected: {
             tool: "List",
             permission: "allow",
-            argumentMatches: { path: "/home/user" },
+            argumentMatches: { dirpath: "/home/user" },
           },
         },
         {
@@ -146,7 +144,7 @@ describe("permissionsYamlLoader", () => {
           expected: {
             tool: "Search",
             permission: "allow",
-            argumentMatches: { query: "TODO" },
+            argumentMatches: { pattern: "TODO" },
           },
         },
         {
@@ -178,11 +176,8 @@ describe("permissionsYamlLoader", () => {
       const policy = parseToolPattern("Bash( npm run test )", "ask");
 
       expect(policy).toEqual({
-        tool: "Bash",
+        tool: "Bash(npm run test)",
         permission: "ask",
-        argumentMatches: {
-          command: "npm run test",
-        },
       });
     });
 
@@ -204,9 +199,8 @@ describe("permissionsYamlLoader", () => {
       const policy = parseToolPattern(`Bash(${command})`, "allow");
 
       expect(policy).toEqual({
-        tool: "Bash",
+        tool: `Bash(${command})`,
         permission: "allow",
-        argumentMatches: { command },
       });
     });
 

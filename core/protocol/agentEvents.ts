@@ -55,6 +55,16 @@ export type AgentEvent = AgentEventBase &
         toolName: string;
         toolArgs: unknown;
         preview?: unknown;
+        /** Why this call escalated (hook reason, narrowed allow, …). */
+        escalationReason?: string;
+      }
+    | {
+        type: "permission.resolved";
+        requestId: string;
+        approved: boolean;
+        decision?: string;
+        timedOut?: boolean;
+        aborted?: boolean;
       }
     | {
         type: "question.requested";

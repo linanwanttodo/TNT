@@ -1,5 +1,8 @@
 import type { ChatHistoryItem } from "../index.js";
-import type { ExecutionPermissionMode } from "../tools/executionPermission";
+import type {
+  PermissionDecision,
+  PermissionMode,
+} from "../permissions/types";
 import type { AgentEvent } from "./agentEvents.js";
 import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
@@ -16,7 +19,7 @@ export interface AgentTurnRequest {
   sessionId: string;
   history: ChatHistoryItem[];
   /** The tool-permission mode the host holds for this turn. */
-  mode: ExecutionPermissionMode;
+  mode: PermissionMode;
   /** The composer mode, which selects the system prompt. */
   agentMode: "agent" | "plan" | "chat";
   modelTitle?: string;
@@ -28,7 +31,10 @@ export interface AgentTurnRequest {
 
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   didChangeSelectedProfile: [{ id: string }, void];
-  "permissions/setMode": [{ mode: ExecutionPermissionMode }, void];
+  "permissions/setMode": [
+    { mode: PermissionMode; sessionId?: string },
+    void,
+  ];
   "plugins/list": [
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
@@ -73,6 +79,7 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
       requestId: string;
       approved: boolean;
       remember?: boolean;
+      decision?: PermissionDecision;
     },
     void,
   ];

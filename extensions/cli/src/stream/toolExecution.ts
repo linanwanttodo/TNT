@@ -203,7 +203,7 @@ async function approveAndDispatchCall(options: {
     succeeded: boolean,
     error?: unknown,
   ) => string | undefined;
-}): Promise<boolean> {
+}): Promise<{ rejected: boolean; stopStream?: boolean }> {
   const {
     index,
     call,
@@ -249,7 +249,7 @@ async function approveAndDispatchCall(options: {
           "canceled",
         );
       } catch {}
-      return false;
+      return { rejected: false };
     }
 
     let effectiveCall = call;
@@ -288,6 +288,7 @@ async function approveAndDispatchCall(options: {
               "A PreToolUse hook asked you to confirm this call."
             : undefined,
         autoContext: execution?.autoContext,
+        signal: execution?.signal,
       },
     );
 
@@ -325,7 +326,7 @@ async function approveAndDispatchCall(options: {
           "canceled",
         );
       } catch {}
-      return true;
+      return { rejected: true, stopStream: permissionResult.stopStream };
     }
 
     // A PermissionRequest hook's rewrite is applied only after the rules layer
@@ -356,7 +357,7 @@ async function approveAndDispatchCall(options: {
       onToolOutcome,
       signal: execution?.signal,
     });
-    return false;
+    return { rejected: false };
   } catch (error) {
     const errorMessage = `Error checking permissions for ${call.name}: ${
       error instanceof Error ? error.message : String(error)
@@ -384,7 +385,7 @@ async function approveAndDispatchCall(options: {
         "errored",
       );
     } catch {}
-    return false;
+    return { rejected: false };
   }
 }
 
@@ -423,6 +424,7 @@ export async function executeStreamedToolCalls(
   },
 ): Promise<{
   hasRejection: boolean;
+  stopStream?: boolean;
   chatHistoryEntries: ToolResultWithStatus[];
 }> {
   // Permissions are checked sequentially and in order, because a rejection has
@@ -447,12 +449,25 @@ export async function executeStreamedToolCalls(
   const execPromises: Array<Promise<void>> = [];
 
   let hasRejection = false;
+  let stopStream = false;
 
   // Permission phase (sequential)
   for (const { index, call } of indexedCalls) {
+    if (stopStream) {
+      // "Deny & stop": remaining calls in the batch never start.
+      const message = "Cancelled: the user denied a tool call and stopped the turn.";
+      entriesByIndex.set(index, {
+        role: "tool",
+        tool_call_id: call.id,
+        content: message,
+        status: "canceled",
+      });
+      callbacks?.onToolResult?.(message, call.name, "canceled", call.id);
+      continue;
+    }
     // Do not cancel subsequent tools after a rejection; handle each independently
     const planned = plannedByIndex.get(index);
-    const rejected = await approveAndDispatchCall({
+    const outcome = await approveAndDispatchCall({
       index,
       call,
       plannedKeys: planned?.keys ?? [],
@@ -464,8 +479,11 @@ export async function executeStreamedToolCalls(
       execPromises,
       onToolOutcome,
     });
-    if (rejected) {
+    if (outcome.rejected) {
       hasRejection = true;
+    }
+    if (outcome.stopStream) {
+      stopStream = true;
     }
   }
 
@@ -488,6 +506,7 @@ export async function executeStreamedToolCalls(
 
   return {
     hasRejection,
+    stopStream,
     chatHistoryEntries,
   };
 }
