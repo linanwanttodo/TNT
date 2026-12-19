@@ -14,6 +14,7 @@ import {
   formatBytes,
   type DoctorReport,
 } from "./doctorReport.js";
+import { waitForCurrentSessionId } from "./waitForCurrentSessionId.js";
 
 export {
   collectDoctorReport,
@@ -291,18 +292,38 @@ export function scheduleAutoRetention(): void {
       // activity-window checks usually cover it, but a resumed session
       // whose lease has not been taken yet (or an old transcript being
       // reopened) must never be expired out from under the user by the
-      // startup pass. Resolved lazily: at schedule time the session may
-      // not exist yet.
-      const protectedIds = new Set<string>();
+      // startup pass.
+      //
+      // This is scheduled before chat() creates or resumes a session, so
+      // reading the current id on the first tick almost always found
+      // none and the pass ran with an empty protected set. Wait until a
+      // session exists (the resume picker can take a while) before
+      // running at all; if none appears, skip this start entirely —
+      // the daily throttle is only stamped by a completed pass, so the
+      // next start retries. The ids are also passed as a provider, so
+      // a session switched to mid-pass is re-checked before each rename.
+      let session: typeof import("../session/index.js");
       try {
-        const session = await import("../session/index.js");
-        if (session.hasSession()) {
-          protectedIds.add(session.getCurrentSessionId());
-        }
+        session = await import("../session/index.js");
       } catch {
         // No session module state to protect; lease checks still apply.
+        return maybeRunAutoRetention(globalDir());
       }
-      return maybeRunAutoRetention(globalDir(), { protectedIds });
+      const currentSessionId = () =>
+        session.hasSession() ? session.getCurrentSessionId() : undefined;
+      if (!(await waitForCurrentSessionId(currentSessionId))) {
+        logger.debug(
+          "Automatic retention skipped: no current session appeared; " +
+            "the next start will retry.",
+        );
+        return { ran: false, reason: "not-due" as const };
+      }
+      return maybeRunAutoRetention(globalDir(), {
+        protectedIds: () => {
+          const id = currentSessionId();
+          return new Set(id ? [id] : []);
+        },
+      });
     })()
       .then((result) => {
         if (result.ran && result.report) {

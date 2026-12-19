@@ -816,6 +816,9 @@ async function attachmentsReport(
   const referenced = await attachmentReferenceProvider();
   for (const file of expired) {
     if (referenced.has(file.path)) continue;
+    // Same containment rule as every other deletion here: never delete
+    // through a path that resolves outside the state root.
+    if (!isReallyWithin(context.root, file.path)) continue;
     if (!context.dryRun) {
       try {
         fs.rmSync(file.path, { force: true });
@@ -844,8 +847,17 @@ export interface RetentionRunOptions {
   policy?: RetentionPolicy;
   now?: number;
   dryRun?: boolean;
-  /** Session ids never to remove (the current session, open tabs, ...). */
-  protectedIds?: ReadonlySet<string>;
+  /**
+   * Session ids never to remove (the current session, open tabs, ...).
+   * A provider function is re-resolved at planning time and again before
+   * each rename: the automatic pass is scheduled before the current
+   * session exists, so a set captured at schedule time was usually empty
+   * and protected nothing, and a session opened (or switched to) while
+   * the pass runs must not be expired out from under the user.
+   */
+  protectedIds?:
+    | ReadonlySet<string>
+    | (() => ReadonlySet<string> | Promise<ReadonlySet<string>>);
   /** Extra hooks beyond the registered ones and the attachments hook. */
   hooks?: RetentionPruneHook[];
 }
@@ -1080,11 +1092,23 @@ async function runRetentionLocked(
   const dryRun = options.dryRun ?? false;
   const errors: RetentionReport["errors"] = [];
 
+  const resolveProtectedIds = async (): Promise<ReadonlySet<string>> => {
+    try {
+      return typeof options.protectedIds === "function"
+        ? await options.protectedIds()
+        : (options.protectedIds ?? new Set());
+    } catch {
+      // A provider that cannot answer protects nothing extra; the lease
+      // and activity-window checks still apply.
+      return new Set();
+    }
+  };
+
   const sessionPlan = planSessionRetention(
     scanSessions(root, { now, activeWindowMs: policy.activeWindowMs }),
     policy,
     now,
-    options.protectedIds ?? new Set(),
+    await resolveProtectedIds(),
   );
 
   const removedSessions: RemovedSession[] = [];
@@ -1100,6 +1124,10 @@ async function runRetentionLocked(
     };
     if (dryRun) {
       removedSessions.push(record);
+      continue;
+    }
+    if ((await resolveProtectedIds()).has(entry.id)) {
+      // Became the current/open session after planning; leave it in place.
       continue;
     }
     if (!isReallyWithin(root, entry.path) || entry.symlinked) {
@@ -1137,7 +1165,7 @@ async function runRetentionLocked(
       record.trashedTo = destination;
       removedSessions.push(record);
       if (entry.kind === "vscode-file") removedVscodeIds.add(entry.id);
-      moveLegacyScopedDirs(root, entry.id, sessionsTrashDir, now);
+      moveLegacyScopedDirs(root, entry.id, sessionsTrashDir, now, errors);
     } catch (error) {
       errors.push({
         path: entry.path,
@@ -1232,26 +1260,114 @@ async function runRetentionLocked(
 /**
  * Pre-v2 sidecars (`<root>/tool-results/<id>` and friends) belong to the
  * session being trashed; they follow it, matching the CLI store's delete.
+ *
+ * This rename gets the same containment checks as the session rename
+ * itself. It previously had none: with `<root>/tool-results` a symlink to
+ * a directory outside the state root, `lstat` on
+ * `tool-results/<id>` saw a real directory (the link is in the parent,
+ * not the leaf) and the outside directory was renamed into the trash,
+ * where a later pass would delete it. A session id of `..` (kept intact
+ * by the sanitizer) likewise resolved the scoped path to the root
+ * itself. Anything that does not provably live directly under
+ * `<root>/<kind>/` is refused and recorded, never moved.
  */
 function moveLegacyScopedDirs(
   root: string,
   sessionId: string,
   sessionsTrashDir: string,
   now: number,
+  errors: RetentionReport["errors"],
 ): void {
   const safe = sessionId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64);
+  if (!safe || safe === "." || safe === "..") {
+    errors.push({
+      path: root,
+      message: `refused: legacy sidecars for session id ${JSON.stringify(sessionId)} do not name a scoped directory`,
+    });
+    return;
+  }
   for (const kind of ["tool-results", "cache-breaks", "block-overflow"]) {
-    const scoped = path.join(root, kind, safe);
+    const kindDir = path.join(root, kind);
+    const scoped = path.join(kindDir, safe);
+    let scopedStat: fs.Stats;
     try {
-      if (!fs.lstatSync(scoped).isDirectory()) continue;
-      const destination = path.join(
-        sessionsTrashDir,
-        `${trashStamp(now)}-${kind}-${safe}`,
-      );
-      if (!fs.existsSync(destination)) fs.renameSync(scoped, destination);
+      scopedStat = fs.lstatSync(scoped);
     } catch {
-      // Best effort: a sidecar left behind is measured by doctor and
-      // expires with nothing pointing at it.
+      continue; // No sidecar for this session; the common case.
+    }
+    if (scopedStat.isSymbolicLink() || !scopedStat.isDirectory()) {
+      if (scopedStat.isSymbolicLink()) {
+        errors.push({
+          path: scoped,
+          message: "refused: legacy sidecar is a symlink",
+        });
+      }
+      continue;
+    }
+    // Source containment after resolving symlinks: the scoped directory
+    // must sit directly under the real `<root>/<kind>/`, which also
+    // refuses a symlinked `<kind>` parent pointing outside the root.
+    let realScoped: string;
+    let realKindDir: string;
+    try {
+      realScoped = fs.realpathSync(scoped);
+      realKindDir = fs.realpathSync(kindDir);
+    } catch (error) {
+      errors.push({
+        path: scoped,
+        message: `legacy sidecar not moved: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      });
+      continue;
+    }
+    if (
+      path.dirname(realScoped) !== realKindDir ||
+      !isReallyWithin(root, scoped)
+    ) {
+      errors.push({
+        path: scoped,
+        message:
+          "refused: legacy sidecar resolves outside the state root " +
+          "(symlinked parent?)",
+      });
+      continue;
+    }
+    // Destination containment, checked the same way before the rename.
+    let destination = path.join(
+      sessionsTrashDir,
+      `${trashStamp(now)}-${kind}-${safe}`,
+    );
+    let suffix = 1;
+    while (fs.existsSync(destination)) {
+      suffix += 1;
+      destination = path.join(
+        sessionsTrashDir,
+        `${trashStamp(now)}-${suffix}-${kind}-${safe}`,
+      );
+    }
+    if (
+      isSymlink(sessionsTrashDir) ||
+      !isReallyWithin(root, destination) ||
+      path.dirname(path.resolve(destination)) !== path.resolve(sessionsTrashDir)
+    ) {
+      errors.push({
+        path: destination,
+        message: "refused: legacy sidecar destination is outside the trash",
+      });
+      continue;
+    }
+    try {
+      fs.renameSync(scoped, destination);
+    } catch (error) {
+      // Best effort, but no longer silent: a sidecar left behind is
+      // measured by doctor, and the report says why it stayed.
+      errors.push({
+        path: scoped,
+        message: `legacy sidecar not moved: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      });
     }
   }
 }
@@ -1263,6 +1379,17 @@ function pruneSessionsIndex(
   errors: RetentionReport["errors"],
 ): void {
   const indexPath = path.join(root, "sessions", "sessions.json");
+  if (
+    isSymlink(path.join(root, "sessions")) ||
+    !isReallyWithin(root, indexPath)
+  ) {
+    errors.push({
+      path: indexPath,
+      message:
+        "sessions index not updated: outside the state root or behind a symlink",
+    });
+    return;
+  }
   try {
     const parsed = JSON.parse(fs.readFileSync(indexPath, "utf8")) as unknown;
     if (!Array.isArray(parsed)) return;

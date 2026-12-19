@@ -580,6 +580,106 @@ describe("runRetention on disk", () => {
     expect(fs.existsSync(lockPath)).toBe(false);
   });
 
+  it("moves legacy sidecars into the trash with their session", async () => {
+    cliSession("old", NOW - 100 * DAY);
+    const sidecar = path.join(root, "tool-results", "old");
+    fs.mkdirSync(sidecar, { recursive: true });
+    fs.writeFileSync(path.join(sidecar, "result.txt"), "payload");
+
+    const report = await runRetention(root, { now: NOW });
+    expect(report.errors).toEqual([]);
+    expect(fs.existsSync(sidecar)).toBe(false);
+    const trashed = fs
+      .readdirSync(path.join(root, "trash", "sessions"))
+      .filter((name) => name.includes("tool-results-old"));
+    expect(trashed).toHaveLength(1);
+    expect(
+      fs.readFileSync(
+        path.join(root, "trash", "sessions", trashed[0], "result.txt"),
+        "utf8",
+      ),
+    ).toBe("payload");
+  });
+
+  it("refuses to move a legacy sidecar through a symlinked parent", async () => {
+    cliSession("old", NOW - 100 * DAY);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-outside-"));
+    try {
+      const victim = path.join(outside, "old");
+      fs.mkdirSync(victim, { recursive: true });
+      fs.writeFileSync(path.join(victim, "data.txt"), "outside the root");
+      // `<root>/tool-results` -> outside: `tool-results/old` lstats as a
+      // real directory, which is how the outside tree used to be renamed
+      // into the trash and later deleted.
+      fs.symlinkSync(outside, path.join(root, "tool-results"));
+
+      const report = await runRetention(root, { now: NOW });
+      expect(report.sessions.removed.map((r) => r.id)).toEqual(["old"]);
+      expect(fs.readFileSync(path.join(victim, "data.txt"), "utf8")).toBe(
+        "outside the root",
+      );
+      expect(
+        report.errors.some((e) => e.message.includes("legacy sidecar")),
+      ).toBe(true);
+      const trashed = fs.readdirSync(path.join(root, "trash", "sessions"));
+      expect(trashed.some((name) => name.includes("tool-results"))).toBe(false);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to move a legacy sidecar that is itself a symlink", async () => {
+    cliSession("old", NOW - 100 * DAY);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "data.txt"), "outside the root");
+      fs.mkdirSync(path.join(root, "cache-breaks"), { recursive: true });
+      fs.symlinkSync(outside, path.join(root, "cache-breaks", "old"));
+
+      const report = await runRetention(root, { now: NOW });
+      expect(fs.existsSync(path.join(outside, "data.txt"))).toBe(true);
+      expect(
+        fs.lstatSync(path.join(root, "cache-breaks", "old")).isSymbolicLink(),
+      ).toBe(true);
+      expect(
+        report.errors.some((e) => e.message.includes("legacy sidecar")),
+      ).toBe(true);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("a session id of '..' cannot aim the sidecar move at the root", async () => {
+    // The id comes from meta.json; the directory name is innocuous.
+    cliSession("evil", NOW - 100 * DAY, { sessionId: ".." });
+    fs.mkdirSync(path.join(root, "tool-results"), { recursive: true });
+    fs.writeFileSync(path.join(root, "keep.txt"), "root file");
+
+    const report = await runRetention(root, { now: NOW });
+    expect(fs.existsSync(path.join(root, "keep.txt"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "tool-results"))).toBe(true);
+    expect(
+      report.errors.some((e) => e.message.includes("legacy sidecars")),
+    ).toBe(true);
+  });
+
+  it("a protectedIds provider is re-resolved before each rename", async () => {
+    cliSession("a-old", NOW - 100 * DAY);
+    cliSession("b-old", NOW - 100 * DAY);
+    let calls = 0;
+    const report = await runRetention(root, {
+      now: NOW,
+      // Empty at planning time (the session did not exist yet when the
+      // pass was scheduled), protecting b-old by rename time.
+      protectedIds: async () => {
+        calls += 1;
+        return calls === 1 ? new Set<string>() : new Set(["b-old"]);
+      },
+    });
+    expect(report.sessions.removed.map((r) => r.id)).toEqual(["a-old"]);
+    expect(fs.existsSync(path.join(root, "sessions", "b-old"))).toBe(true);
+  });
+
   it("protectedIds keep a session the automatic pass would expire", async () => {
     cliSession("current", NOW - 365 * DAY);
     const result = await maybeRunAutoRetention(root, {
