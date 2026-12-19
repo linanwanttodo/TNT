@@ -4,7 +4,10 @@ import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
 import { parseApplyPatch } from "../tools/applyPatch.js";
 import type { Tool } from "../tools/types.js";
 
-import { bashCommandMatches } from "./bashCommandRule.js";
+import {
+  bashCommandMatches,
+  hasConfigDefinedGitCommand,
+} from "./bashCommandRule.js";
 import { hasDangerousAllowPrefix } from "./dangerousCommandPrefixes.js";
 import {
   DESTRUCTIVE_COMMAND_NOTICE,
@@ -42,6 +45,14 @@ export const DOCUMENT_ONLY_MODE_DENIAL =
  * another program. The rule approved the command shape, and the program decides
  * what happens next, so the human stays in front of this one call.
  */
+/**
+ * The message the model reads when an allow rule matched a git call whose
+ * expansion lives in config. Neither a shape rule nor an exact line contains
+ * what the alias or external subcommand runs, so the human reads this call.
+ */
+export const GIT_ALIAS_ALLOW_NOTICE =
+  "This git subcommand is defined by config (an alias or an external git program), so an allow rule cannot answer for what it expands to. Approve this call to run it, or use the built-in subcommand it stands for.";
+
 export const DANGEROUS_ALLOW_NOTICE =
   "This command starts a program that can run arbitrary code, so an allow rule for its first word cannot answer for what it does. Approve this call to run it, or narrow the rule to the exact command.";
 
@@ -216,6 +227,9 @@ function narrowDangerousAllow(
   if (isDestructiveCommand(toolCall.arguments?.command)) {
     return "ask";
   }
+  if (hasConfigDefinedGitCommand(toolCall.arguments?.command)) {
+    return "ask";
+  }
   return hasDangerousAllowPrefix(toolCall.arguments?.command)
     ? "ask"
     : permission;
@@ -223,9 +237,9 @@ function narrowDangerousAllow(
 
 /** The notice that explains why an allow was narrowed. */
 function narrowedAllowNotice(command: unknown): string {
-  return isDestructiveCommand(command)
-    ? DESTRUCTIVE_COMMAND_NOTICE
-    : DANGEROUS_ALLOW_NOTICE;
+  if (isDestructiveCommand(command)) return DESTRUCTIVE_COMMAND_NOTICE;
+  if (hasConfigDefinedGitCommand(command)) return GIT_ALIAS_ALLOW_NOTICE;
+  return DANGEROUS_ALLOW_NOTICE;
 }
 
 /**
@@ -422,6 +436,9 @@ export function checkToolPermission(
   return {
     permission: narrowed,
     matchedPolicy,
-    reason: narrowed === basePermission ? undefined : DANGEROUS_ALLOW_NOTICE,
+    reason:
+      narrowed === basePermission
+        ? undefined
+        : narrowedAllowNotice(toolCall.arguments?.command),
   };
 }
