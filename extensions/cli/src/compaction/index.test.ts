@@ -475,6 +475,37 @@ describe("compaction", () => {
       expect(result.compactionContent).toBe(mockContent);
     });
 
+    it("passes /compact instructions into the summarizer prompt", async () => {
+      const history = convertToUnifiedHistory([
+        { role: "user", content: `Hello ${"x".repeat(1000)}` },
+        { role: "assistant", content: `Hi ${"y".repeat(1000)}` },
+      ]);
+      const prompts: string[] = [];
+      const capture: SummarizeHistory = async (request) => {
+        prompts.push(String(request.history.at(-1)?.message.content ?? ""));
+        return "Summary";
+      };
+
+      await compactChatHistory(history, mockModel, mockLlmApi, {
+        summarize: capture,
+        instructions: "Focus on the failing tests, drop the chit-chat.",
+      });
+      expect(prompts).toHaveLength(1);
+      // The fixed brief structure is still there, with the user's
+      // instructions appended rather than replacing it.
+      expect(prompts[0]).toContain("Write a handoff brief");
+      expect(prompts[0]).toContain(
+        "Focus on the failing tests, drop the chit-chat.",
+      );
+
+      prompts.length = 0;
+      await compactChatHistory(history, mockModel, mockLlmApi, {
+        summarize: capture,
+      });
+      expect(prompts[0]).toContain("Write a handoff brief");
+      expect(prompts[0]).not.toContain("instructions for this compaction");
+    });
+
     it("should handle callbacks correctly", async () => {
       const mockStreamResponse = vi.mocked(streamChatResponse);
       const mockContent = "Summary content";
