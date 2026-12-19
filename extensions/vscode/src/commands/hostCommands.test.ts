@@ -280,4 +280,26 @@ describe("executeHostCommand", () => {
     expect(shown.type).toBe("message");
     expect(deps.saved).toHaveLength(0);
   });
+
+  it("todos says when the Todo tool is not offered on this surface", async () => {
+    const deps = makeDeps(makeSession());
+    deps.toolNames = ["Read", "Write"];
+    const result = await executeHostCommand(
+      { name: "todos", args: [], sessionId: "session-1" },
+      deps,
+    );
+    expect(result.type === "message" && result.text).toContain(
+      "Todo tool is not offered",
+    );
+
+    const withTool = makeDeps(makeSession());
+    withTool.toolNames = ["Todo"];
+    const empty = await executeHostCommand(
+      { name: "todos", args: [], sessionId: "session-1" },
+      withTool,
+    );
+    expect(empty.type === "message" && empty.text).toContain(
+      "No todos in this session yet",
+    );
+  });
 });
