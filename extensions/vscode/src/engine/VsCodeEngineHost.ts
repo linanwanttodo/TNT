@@ -313,6 +313,14 @@ export class HostQuiz implements QuizPort {
     { reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> }
   >();
   private queue: Promise<unknown> = Promise.resolve();
+  /**
+   * Set by cancelAll. This port belongs to one turn, so once the turn
+   * is interrupted or over, no ask may raise a card again: asks still
+   * queued behind the pending one (invisible to `pending`, which only
+   * holds the raised ask) check this before raising, and later asks
+   * reject immediately instead of waiting out the timeout.
+   */
+  private cancelledReason: string | undefined;
 
   constructor(
     private readonly onRequest?: (request: HostQuizRequest) => void,
@@ -325,7 +333,15 @@ export class HostQuiz implements QuizPort {
     questions: QuizQuestion[],
     context?: { toolCallId?: string },
   ): Promise<QuizAnswer> {
-    const ask = () => this.askOnce(questions, context?.toolCallId);
+    if (this.cancelledReason !== undefined) {
+      return Promise.reject(new Error(this.cancelledReason));
+    }
+    const ask = () => {
+      if (this.cancelledReason !== undefined) {
+        return Promise.reject(new Error(this.cancelledReason));
+      }
+      return this.askOnce(questions, context?.toolCallId);
+    };
     const result = this.queue.then(ask, ask);
     this.queue = result.catch(() => undefined);
     return result;
@@ -366,10 +382,16 @@ export class HostQuiz implements QuizPort {
     return true;
   }
 
-  /** Settle every outstanding ask, e.g. when the turn is interrupted. */
+  /**
+   * Settle every outstanding ask, e.g. when the turn is interrupted:
+   * the raised ask through `pending`, and queued asks through the
+   * cancelled flag they check before raising.
+   */
   cancelAll(reason?: string): void {
+    this.cancelledReason ??=
+      reason ?? "AskQuestion was cancelled before it was answered.";
     for (const requestId of [...this.pending.keys()]) {
-      this.cancel(requestId, reason);
+      this.cancel(requestId, this.cancelledReason);
     }
   }
 
