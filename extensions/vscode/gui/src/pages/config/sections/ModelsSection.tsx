@@ -81,7 +81,15 @@ export function ModelsSection() {
       }
     }
     dispatch(updateConfig({ ...config, modelsByRole, selectedModelByRole }));
-    ideMessenger.post("config/deleteModel", { title: model.title });
+    if (model.sourceFile === "settings.json") {
+      // Settings models live in settings.json, not the config file:
+      // remove the entry (and its stored secret) through the host.
+      void ideMessenger.request("settings/deleteModel", {
+        modelName: model.title,
+      });
+    } else {
+      ideMessenger.post("config/deleteModel", { title: model.title });
+    }
   }
 
   function handleAddModel() {
@@ -106,12 +114,10 @@ export function ModelsSection() {
   );
 
   // Models saved through the inline form live in unified settings
-  // (settings.models); show them in the same list so a just-added model
-  // is visible immediately, de-duplicated against config models. They
-  // are selectable in the CLI (its loader merges settings models
-  // into the runtime table), but the IDE picker still comes from
-  // config, so the row carries that note instead of a select switch
-  // it cannot honour here.
+  // (settings.models) and merge into the runtime table, so they appear
+  // in allModels once config reloads. Until that reload lands, show the
+  // mirror entries here too (de-duplicated by title) so a just-added
+  // model is visible immediately.
   const settingsModels = (
     Array.isArray(settingsMirror.settings.models)
       ? (settingsMirror.settings.models as {

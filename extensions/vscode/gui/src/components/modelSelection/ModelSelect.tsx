@@ -32,6 +32,8 @@ interface Option {
   value: string;
   title: string;
   apiKey?: string;
+  /** Key configured host-side; settings models never ship the key itself. */
+  hasApiKey?: boolean;
   apiBase?: string;
   sourceFile?: string;
   isAutoDetected?: boolean;
@@ -80,6 +82,10 @@ function modelSelectTitle(model: any): string {
     return model?.model;
   }
   return model?.class_name;
+}
+
+function optionHasKey(option: Option): boolean {
+  return option.hasApiKey ?? option.apiKey !== "";
 }
 
 function ModelSelect() {
@@ -143,8 +149,8 @@ function ModelSelect() {
     const alphaSort = [...options].sort((a, b) =>
       a.title.localeCompare(b.title),
     );
-    const enabledOptions = alphaSort.filter((option) => option.apiKey !== "");
-    const disabledOptions = alphaSort.filter((option) => option.apiKey === "");
+    const enabledOptions = alphaSort.filter(optionHasKey);
+    const disabledOptions = alphaSort.filter((option) => !optionHasKey(option));
     setSortedOptions([...enabledOptions, ...disabledOptions]);
   }, [options]);
 
@@ -155,6 +161,7 @@ function ModelSelect() {
           value: model.title,
           title: modelSelectTitle(model),
           apiKey: model.apiKey,
+          hasApiKey: model.hasApiKey,
           apiBase: model.apiBase,
           sourceFile: model.sourceFile,
           isAutoDetected: model.isFromAutoDetect,
@@ -284,9 +291,7 @@ function ModelSelect() {
                   const next = !autoMode;
                   setAutoMode(next);
                   if (next) {
-                    const first = sortedOptions.find(
-                      (option) => option.apiKey !== "",
-                    );
+                    const first = sortedOptions.find(optionHasKey);
                     if (first && first.value !== selectedModel?.title) {
                       void dispatch(
                         updateSelectedModelByRole({
@@ -320,7 +325,7 @@ function ModelSelect() {
                     <ListboxOption
                       key={option.value}
                       value={option.value}
-                      disabled={option.apiKey === ""}
+                      disabled={!optionHasKey(option)}
                       className="agent-menu-item"
                       data-active={panelModel?.value === option.value}
                       onMouseEnter={() => setPanelModel(option)}

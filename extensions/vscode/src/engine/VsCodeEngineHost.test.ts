@@ -91,6 +91,31 @@ describe("VsCodeEngineHost", () => {
     ).toBe(true);
   });
 
+  it("dontAsk matches the CLI table: no ask survives", () => {
+    const policies = policiesForMode("dontAsk");
+    expect(policies.some((policy) => policy.permission === "ask")).toBe(false);
+    expect(policies.find((policy) => policy.tool === "Bash")?.permission).toBe(
+      "exclude",
+    );
+    expect(policies.find((policy) => policy.tool === "Read")?.permission).toBe(
+      "allow",
+    );
+    expect(policies.find((policy) => policy.tool === "*")?.permission).toBe(
+      "exclude",
+    );
+  });
+
+  it("dontAsk tool settings tighten or explicitly allow, never re-ask", () => {
+    const policies = policiesForMode("dontAsk", {
+      Bash: "allowedWithPermission",
+      Write: "allowedWithoutPermission",
+      Read: "disabled",
+    });
+    expect(policies.find((p) => p.tool === "Bash")?.permission).toBe("exclude");
+    expect(policies.find((p) => p.tool === "Write")?.permission).toBe("allow");
+    expect(policies.find((p) => p.tool === "Read")?.permission).toBe("exclude");
+  });
+
   it("builds the shared CLI system prompt for each composer mode", async () => {
     const agent = await systemMessageSectionsFor({
       model,

@@ -87,6 +87,11 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     { model: SettingsAddModelInput; apiKey?: string },
     SettingsPayload & { modelName: string; secretName?: string },
   ];
+  /** Remove a settings model (and its model-level secret) host-side. */
+  "settings/deleteModel": [
+    { modelName: string },
+    SettingsPayload & { modelName: string },
+  ];
   /** Ask the host to open settings in an editor tab (singleton panel). */
   "settings/openEditor": [{ tab?: string } | undefined, void];
   /**
