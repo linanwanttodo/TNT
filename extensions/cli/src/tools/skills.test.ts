@@ -121,4 +121,65 @@ describe("skillsTool", () => {
       expect(error.message).toContain("nonexistent");
     });
   });
+
+  describe("grouped catalog", () => {
+    const manySkills: Skill[] = Array.from({ length: 12 }, (_, i) => ({
+      name: `skill-${i}`,
+      description: `Long description for skill ${i} that should fold away`,
+      path: `/path/to/skill-${i}`,
+      content: `Content ${i}`,
+      files: [],
+      group: i % 2 === 0 ? "docs" : "code",
+      groupDescription: i % 2 === 0 ? "Document skills" : "Coding skills",
+    }));
+
+    beforeEach(async () => {
+      const { loadMarkdownSkills } =
+        await import("../utils/loadMarkdownSkills.js");
+      vi.mocked(loadMarkdownSkills).mockResolvedValue({
+        skills: manySkills,
+        errors: [],
+      });
+    });
+
+    it("folds descriptions into a group directory above the threshold", async () => {
+      const tool = await skillsTool();
+      expect(tool.description).toContain('- group "docs" (6 skills)');
+      expect(tool.description).toContain("Document skills");
+      expect(tool.description).toContain("Members: skill-0");
+      expect(tool.description).not.toContain("should fold away");
+    });
+
+    it("expands a group, then reads the chosen skill", async () => {
+      const tool = await skillsTool();
+      const expansion = await tool.run({ group: "code" });
+      expect(expansion).toContain('Skills in group "code":');
+      expect(expansion).toContain("name: skill-1");
+      expect(expansion).toContain("Long description for skill 1");
+      const content = await tool.run({ skill_name: "skill-1" });
+      expect(content).toContain("<skill_content>Content 1</skill_content>");
+    });
+
+    it("rejects unknown groups and ambiguous arguments", async () => {
+      const tool = await skillsTool();
+      await expect(tool.run({ group: "nope" })).rejects.toThrow(
+        /Available groups: code, docs/,
+      );
+      await expect(tool.run({})).rejects.toThrow(/exactly one/);
+      await expect(
+        tool.run({ skill_name: "skill-1", group: "code" }),
+      ).rejects.toThrow(/exactly one/);
+    });
+
+    it("restores the full list when grouping is switched off", async () => {
+      vi.stubEnv("TNT_SKILL_GROUPS", "0");
+      try {
+        const tool = await skillsTool();
+        expect(tool.description).toContain("name: skill-0");
+        expect(tool.description).toContain("should fold away");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  });
 });

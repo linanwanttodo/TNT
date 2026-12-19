@@ -36,6 +36,9 @@ export interface PluginSkills {
   name: string;
   description: string;
   path: string;
+  /** Catalog group: the contributing plugin's name. */
+  group?: string;
+  groupDescription?: string;
 }
 
 export interface PluginMcpServers {
@@ -378,6 +381,10 @@ export function loadPluginSkills(plugins: LoadedPlugin[]): PluginSkills[] {
             name: nameMatch?.[1]?.trim() ?? path.basename(dir),
             description: descMatch?.[1]?.trim() ?? "",
             path: fullPath,
+            group: plugin.name,
+            groupDescription:
+              plugin.description?.trim() ||
+              `Skills from the ${plugin.name} plugin`,
           });
         } catch (error) {
           logger.warn(`Failed to read plugin skill ${fullPath}`, error);

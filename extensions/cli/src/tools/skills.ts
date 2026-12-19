@@ -1,3 +1,10 @@
+import {
+  renderSkillCatalog,
+  renderSkillGroupExpansion,
+  shouldGroupSkills,
+  skillGroupNames,
+  skillGroupsEnabled,
+} from "core/config/markdown/skillCatalog.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { loadMarkdownSkills } from "../utils/loadMarkdownSkills.js";
@@ -26,12 +33,16 @@ export const SKILLS_TOOL_META: Tool = {
   isBuiltIn: true,
   parameters: {
     type: "object",
-    required: ["skill_name"],
     properties: {
       skill_name: {
         type: "string",
         description:
-          "The name of the skill to read. This should match the name from the available skills.",
+          "The name of the skill to read. This should match the name from the available skills. Provide either skill_name or group, not both.",
+      },
+      group: {
+        type: "string",
+        description:
+          "Name of a skill group from the catalog. Returns the full descriptions of that group's skills so one can be chosen by skill_name.",
       },
     },
   },
@@ -48,18 +59,42 @@ export const skillsTool = async (): Promise<Tool> => {
     description: `${SKILLS_INTRO}
 ${
   skills.length > 0
-    ? skills
-        .map(
-          (skill) =>
-            `\nname: ${skill.name}\ndescription: ${skill.description}\n`,
-        )
-        .join("")
+    ? renderSkillCatalog(skills, {
+        grouped: shouldGroupSkills(skills, skillGroupsEnabled()),
+        expandHint:
+          "Call this tool with `group` set to a group name to see that group's skill descriptions, then call it again with `skill_name` to read the chosen skill. Expand a group only when its summary or member names match the task.",
+      })
     : "No skills are installed for this workspace, so there is nothing for this tool to read."
 }`,
     run: async (args: any, context?: { toolCallId: string }) => {
-      const { skill_name } = args;
+      const skill_name =
+        typeof args?.skill_name === "string" && args.skill_name.trim()
+          ? args.skill_name.trim()
+          : undefined;
+      const group =
+        typeof args?.group === "string" && args.group.trim()
+          ? args.group.trim()
+          : undefined;
 
       logger.debug("skill args", { args, context });
+
+      if (Boolean(skill_name) === Boolean(group)) {
+        throw new TntError(
+          TntErrorReason.SkillNotFound,
+          "Provide exactly one of `skill_name` (read a skill) or `group` (list a group's skills).",
+        );
+      }
+
+      if (group) {
+        const expansion = renderSkillGroupExpansion(skills, group);
+        if (!expansion) {
+          throw new TntError(
+            TntErrorReason.SkillNotFound,
+            `Skill group "${group}" not found. Available groups: ${skillGroupNames(skills).join(", ") || "none"}`,
+          );
+        }
+        return expansion;
+      }
 
       const skill = skills.find((sk) => sk.name === skill_name);
       if (!skill) {
@@ -87,14 +122,16 @@ ${
     },
 
     preprocess: async (args: any) => {
-      const { skill_name } = args;
+      const { skill_name, group } = args;
 
       return {
         args,
         preview: [
           {
             type: "text",
-            content: `Reading skill: ${skill_name}`,
+            content: group
+              ? `Listing skill group: ${group}`
+              : `Reading skill: ${skill_name}`,
           },
         ],
       };

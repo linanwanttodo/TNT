@@ -24,6 +24,9 @@ export interface Skill {
   files: string[];
   /** False when the operator disabled it in settings. */
   enabled?: boolean;
+  /** Catalog group: frontmatter, contributing plugin, or install scope. */
+  group?: string;
+  groupDescription?: string;
 }
 
 export interface LoadSkillsResult {
@@ -34,6 +37,8 @@ export interface LoadSkillsResult {
 const skillFrontmatterSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
+  group: z.string().min(1).optional(),
+  groupDescription: z.string().min(1).optional(),
 });
 
 const SKILLS_DIR = "skills";
@@ -133,8 +138,17 @@ export async function loadMarkdownSkills(
             skillFilePath,
           );
 
+          const inWorkspace = skillFilePath.startsWith(cwd + path.sep);
           skills.push({
             ...validatedFrontmatter,
+            group:
+              validatedFrontmatter.group ??
+              (inWorkspace ? "workspace" : "global"),
+            groupDescription:
+              validatedFrontmatter.groupDescription ??
+              (inWorkspace
+                ? "Skills defined in this workspace"
+                : "Skills installed for this machine"),
             content: markdown,
             path: getRelativePath(cwd, skillFilePath),
             absolutePath: path.resolve(skillFilePath),
@@ -175,6 +189,8 @@ async function loadPluginSkills(): Promise<Skill[]> {
     return loadAllPlugins().skills.map((skill) => ({
       name: skill.name,
       description: skill.description,
+      group: skill.group,
+      groupDescription: skill.groupDescription,
       path: getRelativePath(cwd, skill.path),
       absolutePath: path.resolve(skill.path),
       content: fs.readFileSync(skill.path, "utf-8"),

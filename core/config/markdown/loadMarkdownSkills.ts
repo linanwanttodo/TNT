@@ -11,6 +11,8 @@ import { getAllDotTntDefinitionFiles } from "../loadLocalAssistants";
 const skillFrontmatterSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
+  group: z.string().min(1).optional(),
+  groupDescription: z.string().min(1).optional(),
 });
 
 const SKILLS_DIR = "skills";
@@ -77,6 +79,12 @@ export async function loadMarkdownSkills(ide: IDE) {
       ...(await getClaudeSkillsDir(ide)),
       ...(getPluginContributions()?.skills.map((skill) => skill.path) ?? []),
     ];
+    const pluginSkillByPath = new Map(
+      (getPluginContributions()?.skills ?? []).map((skill) => [
+        skill.path,
+        skill,
+      ]),
+    );
 
     const skillFiles = yamlAndMarkdownFileUris.filter((path) =>
       path.endsWith("SKILL.md"),
@@ -102,8 +110,22 @@ export async function loadMarkdownSkills(ide: IDE) {
 
         const foundRelativeUri = findUriInDirs(fileUri, workspaceDirs);
 
+        const pluginSkill = pluginSkillByPath.get(fileUri);
         skills.push({
           ...validatedFrontmatter,
+          // Explicit frontmatter wins; otherwise the contributing plugin,
+          // otherwise the install scope, so the folded catalog groups by
+          // where skills came from.
+          group:
+            validatedFrontmatter.group ??
+            pluginSkill?.group ??
+            (foundRelativeUri.foundInDir ? "workspace" : "global"),
+          groupDescription:
+            validatedFrontmatter.groupDescription ??
+            pluginSkill?.groupDescription ??
+            (foundRelativeUri.foundInDir
+              ? "Skills defined in this workspace"
+              : "Skills installed for this machine"),
           content: markdown,
           path: foundRelativeUri.foundInDir
             ? foundRelativeUri.relativePathOrBasename

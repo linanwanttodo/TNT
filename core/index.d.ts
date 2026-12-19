@@ -2243,6 +2243,11 @@ export interface Skill {
   content: string;
   files: string[];
   license?: string;
+  // Catalog group: explicit frontmatter group, the contributing plugin, or
+  // the install scope. Used to fold the skills catalog when many are
+  // installed; see config/markdown/skillCatalog.
+  group?: string;
+  groupDescription?: string;
   // Absolute uri of the skill's SKILL.md, filled in during loading
   uri?: string;
 }
