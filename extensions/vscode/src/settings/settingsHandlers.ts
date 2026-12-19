@@ -107,44 +107,185 @@ function formatLoadErrors(
 
 export const REDACTED_SECRET = "********";
 
-const SECRET_KEY_PATTERN =
-  /^(apiKey|api_key|secret|token|password|passwd|authorization)$/i;
+/** Lowercase, drop separators: `X-Api-Key`/`x_api_key`/`xApiKey` → `xapikey`. */
+function normalizeKeyName(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+const SECRET_KEY_NAMES = new Set([
+  "apikey",
+  "xapikey",
+  "apisecret",
+  "accesskey",
+  "secretkey",
+  "privatekey",
+  "encryptionkey",
+  "signingkey",
+  "token",
+  "accesstoken",
+  "refreshtoken",
+  "idtoken",
+  "authtoken",
+  "sessiontoken",
+  "bearertoken",
+  "secret",
+  "clientsecret",
+  "appsecret",
+  "webhooksecret",
+  "password",
+  "passwd",
+  "pwd",
+  "authorization",
+  "auth",
+  "credential",
+  "credentials",
+  "cookie",
+  "setcookie",
+  "connectionstring",
+  "databaseurl",
+]);
+
+/**
+ * Is this settings key name secret-shaped? Covers the plain names above
+ * plus compounds (`openaiApiKey`, `githubToken`, `myClientSecret`,
+ * `access_token`, `X-Api-Key`) via suffix/containment rules. Deliberately
+ * not a bare `auth`/`key` substring: `author`, `monkey`, `maxTokens` and
+ * friends must keep flowing to the GUI. `$env`/`$secret` reference keys
+ * name a secret rather than holding one, so they never match.
+ */
+function isSecretKeyName(key: string): boolean {
+  if (key.startsWith("$")) return false;
+  const name = normalizeKeyName(key);
+  if (SECRET_KEY_NAMES.has(name)) return true;
+  if (name.includes("apikey")) return true;
+  return /(token|secret|password|passwd|privatekey)$/.test(name);
+}
+
+/** Header bags: names like `X-Custom-Auth` are secret-shaped there. */
+function isSecretHeaderName(key: string): boolean {
+  if (isSecretKeyName(key)) return true;
+  const name = normalizeKeyName(key);
+  return name.includes("auth") || name.endsWith("key");
+}
+
+const HEADER_BAG_KEYS = new Set([
+  "headers",
+  "extraheaders",
+  "requestheaders",
+  "customheaders",
+  "defaultheaders",
+]);
+
+const SENSITIVE_QUERY_PARAMS = new Set([
+  "key",
+  "apikey",
+  "accesskey",
+  "accesstoken",
+  "refreshtoken",
+  "idtoken",
+  "token",
+  "secret",
+  "clientsecret",
+  "password",
+  "passwd",
+  "auth",
+  "authorization",
+  "signature",
+  "sig",
+  "credential",
+  "xapikey",
+]);
+
+/**
+ * Mask credentials embedded in a URL string value (`apiBase` and friends
+ * can carry `?key=...` / `?access_token=...` or `user:pass@` userinfo).
+ * Non-URL strings and URLs without sensitive parts pass through untouched.
+ */
+function redactUrlCredentials(value: string): string {
+  if (!value.includes("://")) return value;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    // Unparseable but URL-shaped: mask sensitive query params textually.
+    return value.replace(
+      /([?&](?:key|api[-_]?key|access[-_]?token|token|secret|password|auth|signature|sig)=)[^&#\s]*/gi,
+      `$1${REDACTED_SECRET}`,
+    );
+  }
+  let changed = false;
+  if (url.password) {
+    url.password = REDACTED_SECRET;
+    changed = true;
+  }
+  for (const param of [...url.searchParams.keys()]) {
+    if (SENSITIVE_QUERY_PARAMS.has(normalizeKeyName(param))) {
+      url.searchParams.set(param, REDACTED_SECRET);
+      changed = true;
+    }
+  }
+  return changed ? url.toString() : value;
+}
 
 /**
  * Deep-clone settings for the webview with plaintext secrets masked
  * (audit #15: settings/get used to ship every plaintext apiKey and env
  * value into the webview). $env/$secret references pass through — they
  * name a secret, they are not one. `env` values are masked wholesale;
- * the GUI only needs the key names. The masked placeholder must never be
- * written back: the GUI write allowlist rejects models/providers/env.
+ * the GUI only needs the key names. Secret-shaped key names beyond
+ * `apiKey` (`accessToken`, `X-Api-Key` headers, `clientSecret`, …),
+ * string leaves nested under a secret-shaped key, `Bearer …` values and
+ * credentials embedded in URL strings are masked too. The masked
+ * placeholder must never be written back: the GUI write allowlist
+ * rejects models/providers/env.
  */
 export function redactSettingsForWebview(
   settings: Record<string, unknown>,
 ): Record<string, unknown> {
-  const visit = (node: unknown, key: string): unknown => {
+  const visit = (
+    node: unknown,
+    key: string,
+    ctx: { inEnv: boolean; inHeaders: boolean; underSecret: boolean },
+  ): unknown => {
     if (typeof node === "string") {
-      if (SECRET_KEY_PATTERN.test(key) && node.length > 0) {
+      if (node.length === 0) return node;
+      if (
+        ctx.inEnv ||
+        ctx.underSecret ||
+        isSecretKeyName(key) ||
+        (ctx.inHeaders && isSecretHeaderName(key)) ||
+        /^bearer\s+\S/i.test(node)
+      ) {
         return REDACTED_SECRET;
       }
-      return node;
+      return redactUrlCredentials(node);
     }
-    if (Array.isArray(node)) return node.map((entry) => visit(entry, key));
+    if (Array.isArray(node)) return node.map((entry) => visit(entry, key, ctx));
     if (node && typeof node === "object") {
       const out: Record<string, unknown> = {};
       for (const [childKey, childValue] of Object.entries(
         node as Record<string, unknown>,
       )) {
-        if (key === "env" && typeof childValue === "string") {
-          out[childKey] = childValue.length > 0 ? REDACTED_SECRET : childValue;
-        } else {
-          out[childKey] = visit(childValue, childKey);
-        }
+        out[childKey] = visit(childValue, childKey, {
+          inEnv: ctx.inEnv || normalizeKeyName(key) === "env",
+          inHeaders:
+            ctx.inHeaders || HEADER_BAG_KEYS.has(normalizeKeyName(key)),
+          // A secret-shaped key holding an object (not a $env/$secret ref,
+          // whose `$`-keys are exempt) masks its string leaves too.
+          underSecret:
+            ctx.underSecret ||
+            (isSecretKeyName(key) && !childKey.startsWith("$")),
+        });
       }
       return out;
     }
     return node;
   };
-  return visit(settings, "") as Record<string, unknown>;
+  return visit(settings, "", {
+    inEnv: false,
+    inHeaders: false,
+    underSecret: false,
+  }) as Record<string, unknown>;
 }
 
 export function createSettingsHandlers(

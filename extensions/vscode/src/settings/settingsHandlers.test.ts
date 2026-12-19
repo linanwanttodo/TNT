@@ -266,6 +266,110 @@ describe("settingsHandlers audit #15 regressions", () => {
     expect(JSON.stringify(settings)).not.toContain("env-secret");
   });
 
+  it("updateSettings rejects GUI writes of defaultMode=bypassPermissions", async () => {
+    const service = mockService();
+    const handlers = createSettingsHandlers({
+      service,
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+    for (const key of ["permissions.defaultMode", "defaultMode"]) {
+      await expect(
+        handlers.updateSettings({ key, value: "bypassPermissions" }),
+        key,
+      ).rejects.toThrow(/bypassPermissions/);
+      await expect(
+        handlers.updateSettings({
+          key,
+          value: "bypassPermissions",
+          layer: "local",
+        }),
+        `${key} (local)`,
+      ).rejects.toThrow(/bypassPermissions/);
+    }
+    expect(service.writeValue).not.toHaveBeenCalled();
+    // Non-bypass modes remain writable from the GUI.
+    await handlers.updateSettings({
+      key: "permissions.defaultMode",
+      value: "plan",
+    });
+    expect(service.writeValue).toHaveBeenCalledWith(
+      "permissions.defaultMode",
+      "plan",
+      { layer: "user", channel: "gui" },
+    );
+  });
+
+  it("redaction covers accessToken / X-Api-Key / URL credentials and more", () => {
+    const out = redactSettingsForWebview({
+      models: [
+        {
+          name: "a",
+          accessToken: "at-plain",
+          refresh_token: "rt-plain",
+          clientSecret: "cs-plain",
+          apiBase: "https://api.example.com/v1?key=sk-url&model=x",
+          headers: {
+            "X-Api-Key": "hdr-key",
+            Authorization: "Bearer hdr-token",
+            "X-Custom-Auth": "hdr-custom",
+            "Content-Type": "application/json",
+          },
+        },
+        {
+          name: "b",
+          apiBase: "https://user:hunter2@api.example.com/v1",
+          proxy: "https://proxy.example.com/?access_token=at-url&region=us",
+          homepage: "https://example.com/docs?page=2",
+        },
+      ],
+      providers: {
+        p: {
+          openaiApiKey: "sk-compound",
+          githubToken: "gh-plain",
+          credentials: { value: "nested-plain" },
+          note: "Bearer loose-token",
+        },
+      },
+      env: { NESTED: { deep: "env-nested" } },
+      // Innocent lookalikes must keep flowing to the GUI.
+      author: "someone",
+      maxTokens: "4096",
+      monkey: "banana",
+      language: "en",
+    });
+    const serialized = JSON.stringify(out);
+    for (const secret of [
+      "at-plain",
+      "rt-plain",
+      "cs-plain",
+      "sk-url",
+      "hdr-key",
+      "hdr-token",
+      "hdr-custom",
+      "hunter2",
+      "at-url",
+      "sk-compound",
+      "gh-plain",
+      "nested-plain",
+      "loose-token",
+      "env-nested",
+    ]) {
+      expect(serialized, secret).not.toContain(secret);
+    }
+    const models = out.models as Record<string, unknown>[];
+    expect(models[0].accessToken).toBe("********");
+    expect(models[0].apiBase).toContain("key=********");
+    expect(models[0].apiBase).toContain("model=x");
+    expect((models[0].headers as Record<string, string>)["Content-Type"]).toBe(
+      "application/json",
+    );
+    expect(models[1].homepage).toBe("https://example.com/docs?page=2");
+    expect(out.author).toBe("someone");
+    expect(out.maxTokens).toBe("4096");
+    expect(out.monkey).toBe("banana");
+  });
+
   it("redactSettingsForWebview does not mutate the input", () => {
     const input = { models: [{ name: "a", apiKey: "sk" }] };
     const out = redactSettingsForWebview(input);
