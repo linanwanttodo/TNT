@@ -26,6 +26,7 @@ import {
   llmApiFor,
   modelConfigFor,
   startVsCodeEngineTurn,
+  VSCODE_ENGINE_TOOLS,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
 import { compactHistoryOnce } from "../../../cli/src/compaction/manual";
@@ -169,6 +170,7 @@ export class VsCodeMessenger {
           };
         },
         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        toolNames: VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
         uiLanguage: vscode.env.language,
         hostVersion: vscode.version,
         // Metadata index only: loading up to 200 full transcripts here

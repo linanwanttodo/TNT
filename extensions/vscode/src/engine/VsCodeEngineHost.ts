@@ -5,6 +5,7 @@ import type {
   ContextItemWithId,
   ModelDescription,
   Session,
+  SessionUsage,
   ToolCallState,
   ToolStatus,
 } from "core";
@@ -254,6 +255,122 @@ export class HostChatHistory {
   }
 }
 
+function finiteNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Adds one model request to the session's cumulative usage, in the same
+ * shape the CLI session manager maintains, so /cost reads real numbers on
+ * this surface. The engine reports every request through the session
+ * service's trackUsage; without a host implementation it falls back to the
+ * CLI's process-wide session, which is not this conversation.
+ */
+export function accumulateSessionUsage(
+  session: Session,
+  cost: number,
+  usage: unknown,
+  kind: unknown,
+  unpriced: boolean,
+  meta: unknown,
+): void {
+  const raw = (usage ?? {}) as {
+    promptTokens?: unknown;
+    completionTokens?: unknown;
+    promptTokensDetails?: {
+      cachedTokens?: unknown;
+      cacheWriteTokens?: unknown;
+    };
+  };
+  const promptTokens = finiteNumber(raw.promptTokens);
+  const completionTokens = finiteNumber(raw.completionTokens);
+  const cachedTokens = finiteNumber(raw.promptTokensDetails?.cachedTokens);
+  const cacheWriteTokens = finiteNumber(
+    raw.promptTokensDetails?.cacheWriteTokens,
+  );
+  const metaRecord = (meta ?? {}) as {
+    agentType?: unknown;
+    sessionId?: unknown;
+    systemPromptRewritten?: unknown;
+  };
+
+  const previous: SessionUsage = session.usage ?? {
+    totalCost: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    promptTokensDetails: { cachedTokens: 0, cacheWriteTokens: 0 },
+  };
+  const next: SessionUsage = {
+    ...previous,
+    totalCost: previous.totalCost + finiteNumber(cost),
+    promptTokens: previous.promptTokens + promptTokens,
+    completionTokens: previous.completionTokens + completionTokens,
+    promptTokensDetails: {
+      ...previous.promptTokensDetails,
+      cachedTokens:
+        (previous.promptTokensDetails?.cachedTokens ?? 0) + cachedTokens,
+      cacheWriteTokens:
+        (previous.promptTokensDetails?.cacheWriteTokens ?? 0) +
+        cacheWriteTokens,
+    },
+  };
+  if (unpriced) {
+    next.unpricedRequests = (previous.unpricedRequests ?? 0) + 1;
+  }
+  if (promptTokens <= 0) {
+    next.unreportedUsageRequests = (previous.unreportedUsageRequests ?? 0) + 1;
+  } else {
+    next.reportedUsageRequests = (previous.reportedUsageRequests ?? 0) + 1;
+  }
+  if (kind === "compaction") {
+    const compaction = previous.compaction;
+    next.compaction = {
+      ...compaction,
+      requests: (compaction?.requests ?? 0) + 1,
+      inputTokens: (compaction?.inputTokens ?? 0) + promptTokens,
+      outputTokens: (compaction?.outputTokens ?? 0) + completionTokens,
+      cachedTokens: (compaction?.cachedTokens ?? 0) + cachedTokens,
+      cacheWriteTokens: (compaction?.cacheWriteTokens ?? 0) + cacheWriteTokens,
+      cost: (compaction?.cost ?? 0) + finiteNumber(cost),
+    };
+  } else if (!previous.coldStart) {
+    next.coldStart = {
+      inputTokens: promptTokens,
+      cachedTokens,
+      cacheWriteTokens,
+    };
+  }
+  if (metaRecord.systemPromptRewritten) {
+    next.systemPromptRewrites = (previous.systemPromptRewrites ?? 0) + 1;
+  }
+  const agentType =
+    typeof metaRecord.agentType === "string" ? metaRecord.agentType : undefined;
+  const agentSessionId =
+    typeof metaRecord.sessionId === "string" ? metaRecord.sessionId : undefined;
+  if (agentType !== undefined || agentSessionId !== undefined) {
+    const rows = [...(previous.agentRows ?? [])];
+    const index = rows.findIndex(
+      (row) => row.agentType === agentType && row.sessionId === agentSessionId,
+    );
+    const row = index >= 0 ? rows[index] : undefined;
+    const updated = {
+      ...(agentType === undefined ? {} : { agentType }),
+      ...(agentSessionId === undefined ? {} : { sessionId: agentSessionId }),
+      cost: (row?.cost ?? 0) + finiteNumber(cost),
+      promptTokens: (row?.promptTokens ?? 0) + promptTokens,
+      completionTokens: (row?.completionTokens ?? 0) + completionTokens,
+      rounds: (row?.rounds ?? 0) + 1,
+    };
+    if (index >= 0) {
+      rows[index] = updated;
+    } else {
+      rows.push(updated);
+    }
+    next.agentRows = rows;
+  }
+  session.usage = next;
+}
+
 export function policiesForMode(
   mode: PermissionMode,
   toolPolicies?: Record<string, string>,
@@ -460,6 +577,16 @@ export function startVsCodeEngineTurn(
         generation += 1;
         chatHistory.setHistory(next);
         return true;
+      },
+      trackUsage: (cost, usage, requestKind, unpriced, meta) => {
+        accumulateSessionUsage(
+          options.session,
+          cost,
+          usage,
+          requestKind,
+          unpriced,
+          meta,
+        );
       },
     },
   };
