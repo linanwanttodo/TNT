@@ -14,7 +14,13 @@ export interface GeminiGenerationConfig {
   frequencyPenalty?: number;
   responseLogprobs?: boolean;
   logprobs?: number;
-  // responseSchema?: object; // https://ai.google.dev/api/caching#Schema
+  responseJsonSchema?: unknown;
+  seed?: number;
+  thinkingConfig?: {
+    thinkingLevel?: string;
+    thinkingBudget?: number;
+    includeThoughts?: boolean;
+  };
 }
 
 export type GeminiObjectSchemaType =
@@ -66,22 +72,53 @@ const jsonSchemaTypeToGeminiType = (
 };
 
 function convertJsonSchemaToGeminiSchema(jsonSchema: any): GeminiObjectSchema {
-  const jsonSchemaType = jsonSchema["type"];
-  if (!jsonSchemaType || typeof jsonSchema.type !== "string") {
-    throw new Error(
-      `Invalid type property in function declaration\n${JSON.stringify(jsonSchema, null, 2)}`,
-    );
+  // Union schemas (anyOf/oneOf, type arrays, typeless) must not drop the
+  // whole tool; see the adapters copy of this converter.
+  const union = jsonSchema.anyOf ?? jsonSchema.oneOf;
+  if (Array.isArray(union) && union.length) {
+    const nonNull = union.filter((entry: any) => entry?.type !== "null");
+    if (nonNull.length === 1) {
+      const converted = convertJsonSchemaToGeminiSchema(nonNull[0]);
+      if (nonNull.length !== union.length) converted.nullable = true;
+      if (jsonSchema.description && !converted.description) {
+        converted.description = jsonSchema.description;
+      }
+      return converted;
+    }
+    return {
+      type: "TYPE_UNSPECIFIED",
+      anyOf: union.map(convertJsonSchemaToGeminiSchema),
+      ...(jsonSchema.description
+        ? { description: jsonSchema.description }
+        : {}),
+    } as GeminiObjectSchema;
+  }
+  let jsonSchemaType = jsonSchema["type"];
+  let nullableFromUnion = false;
+  if (Array.isArray(jsonSchemaType)) {
+    const nonNull = jsonSchemaType.filter((t: string) => t !== "null");
+    nullableFromUnion = nonNull.length !== jsonSchemaType.length;
+    jsonSchemaType = nonNull[0];
+  }
+  if (!jsonSchemaType || typeof jsonSchemaType !== "string") {
+    jsonSchemaType = jsonSchema.properties
+      ? "object"
+      : jsonSchema.enum
+        ? "string"
+        : jsonSchema.items
+          ? "array"
+          : "string";
   }
   const geminiSchema: GeminiObjectSchema = {
     type: jsonSchemaTypeToGeminiType(jsonSchemaType),
   };
 
-  // if (jsonSchema.format) geminiSchema.format = jsonSchema.format;
+  if (jsonSchema.format) geminiSchema.format = jsonSchema.format;
   if (jsonSchema.title) geminiSchema.title = jsonSchema.title;
   if (jsonSchema.description) geminiSchema.description = jsonSchema.description;
 
   // Handle nullable
-  if (jsonSchemaType === "null" || jsonSchema.nullable) {
+  if (jsonSchemaType === "null" || jsonSchema.nullable || nullableFromUnion) {
     geminiSchema.nullable = true;
   }
 

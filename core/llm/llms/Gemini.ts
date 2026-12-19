@@ -11,7 +11,6 @@ import {
 } from "../../index.js";
 import { safeParseToolCallArgs } from "../../tools/parseArgs.js";
 import { renderChatMessage, stripImages } from "../../util/messageContent.js";
-import { extractBase64FromDataUrl } from "../../util/url.js";
 import { BaseLLM } from "../index.js";
 import { LlmApiRequestType } from "../openaiTypeConverters.js";
 import {
@@ -74,6 +73,42 @@ class Gemini extends BaseLLM {
       finalOptions.stopSequences = options.stop
         .filter((x) => x.trim() !== "")
         .slice(0, this.maxStopWords ?? Gemini.defaultOptions.maxStopWords);
+    }
+    // Reasoning steering differs per generation: 3.x takes a level, 2.5 a
+    // budget; includeThoughts returns thought summaries as flagged parts.
+    if (options.reasoningEffort || options.reasoningBudgetTokens) {
+      if (/gemini-3/.test(options.model ?? this.model ?? "")) {
+        const levelMap: Record<string, string> = {
+          minimal: "MINIMAL", low: "LOW", medium: "MEDIUM",
+          high: "HIGH", xhigh: "HIGH", max: "HIGH",
+        };
+        const level = options.reasoningEffort
+          ? levelMap[options.reasoningEffort]
+          : undefined;
+        finalOptions.thinkingConfig = {
+          ...(level ? { thinkingLevel: level } : {}),
+          includeThoughts: true,
+        };
+      } else {
+        const budgetMap: Record<string, number> = {
+          minimal: 512, low: 2048, medium: 8192,
+          high: 16384, xhigh: 24576, max: 32768,
+        };
+        finalOptions.thinkingConfig = {
+          thinkingBudget:
+            options.reasoningBudgetTokens ??
+            (options.reasoningEffort
+              ? budgetMap[options.reasoningEffort]
+              : -1),
+          includeThoughts: true,
+        };
+      }
+    }
+    if (options.responseFormat === "json") {
+      finalOptions.responseMimeType = "application/json";
+    } else if (options.responseFormat) {
+      finalOptions.responseMimeType = "application/json";
+      finalOptions.responseJsonSchema = options.responseFormat;
     }
 
     return finalOptions;
@@ -207,30 +242,44 @@ class Gemini extends BaseLLM {
       };
     }
 
-    let data = "";
     if (part.type === "audio") {
-      // Gemini audio needs a different inline-data path; keep the text and
-      // image support here and do not send a wrong media type.
-      return { text: "[Audio attachment omitted]" };
+      return {
+        inlineData: {
+          mimeType: part.audio.format === "mp3" ? "audio/mpeg" : "audio/wav",
+          data: part.audio.data,
+        },
+      };
     }
-    if (part.imageUrl?.url) {
-      const extracted = extractBase64FromDataUrl(part.imageUrl.url);
-      if (extracted) {
-        data = extracted;
-      } else {
-        console.warn(
-          "Gemini: skipping image with invalid data URL format",
-          part.imageUrl.url,
-        );
+    const url = part.imageUrl?.url;
+    if (url) {
+      const match = url.match(/^data:([^;,]+)?(;base64)?,(.*)$/s);
+      if (match) {
+        // Mime type comes from the data URL; assuming jpeg mislabels
+        // png/webp/pdf/audio payloads.
+        return {
+          inlineData: {
+            mimeType: match[1] ?? "image/jpeg",
+            data: match[3],
+          },
+        };
       }
+      if (/^https?:\/\//.test(url)) {
+        const ext = url.split("?")[0].split(".").pop()?.toLowerCase();
+        const mimeByExt: Record<string, string> = {
+          png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
+          webp: "image/webp", gif: "image/gif", pdf: "application/pdf",
+          mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4",
+        };
+        return {
+          fileData: {
+            fileUri: url,
+            mimeType: (ext && mimeByExt[ext]) || "image/jpeg",
+          },
+        } as GeminiChatContentPart;
+      }
+      console.warn("Skipping attachment with unsupported URL format");
     }
-
-    return {
-      inlineData: {
-        mimeType: "image/jpeg",
-        data,
-      },
-    };
+    return { text: "[Attachment omitted: unsupported format]" };
   }
 
   public prepareBody(
@@ -363,6 +412,19 @@ class Gemini extends BaseLLM {
         ];
       }
     }
+    const toolChoice: any = (options as any).toolChoice;
+    if (toolChoice === "none") {
+      (body as any).toolConfig = { functionCallingConfig: { mode: "NONE" } };
+    } else if (toolChoice === "required") {
+      (body as any).toolConfig = { functionCallingConfig: { mode: "ANY" } };
+    } else if (toolChoice?.type === "function" && toolChoice.function?.name) {
+      (body as any).toolConfig = {
+        functionCallingConfig: {
+          mode: "ANY",
+          allowedFunctionNames: [toolChoice.function.name],
+        },
+      };
+    }
     return body;
   }
 
@@ -406,7 +468,12 @@ class Gemini extends BaseLLM {
           const toolCalls: ToolCallDelta[] = [];
 
           for (const part of contentParts) {
-            if ("text" in part) {
+            if ("text" in part && (part as any).thought) {
+              yield {
+                role: "thinking",
+                content: part.text,
+              } as ChatMessage;
+            } else if ("text" in part) {
               textParts.push({ type: "text", text: part.text });
             } else if ("functionCall" in part) {
               const thoughtSignature = part.thoughtSignature;
