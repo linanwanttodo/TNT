@@ -8,6 +8,7 @@ import type { AgentEvent } from "core/protocol/agentEvents";
 
 import {
   AcpHost,
+  buildFsWritePreview,
   promptBlocksFromHistory,
   sensitivePathReason,
   type KernelStateChangedPayload,
@@ -283,6 +284,47 @@ describe("AcpHost with the mock ACP agent", () => {
     );
   });
 
+  it("shows path and content preview on the fs write approval card", async () => {
+    await host.openSession("s1", "mock");
+    const cards: Array<Record<string, unknown>> = [];
+    await host.runExternalTurn("s1", userHistory("fs-test"), (event) => {
+      if (event.type === "permission.requested") {
+        cards.push(event.toolArgs as Record<string, unknown>);
+        host.resolvePermission("s1", event.requestId, true);
+      }
+    });
+    expect(cards).toHaveLength(1);
+    expect(cards[0].path).toBe("written.txt");
+    expect(cards[0].operation).toBe("write");
+    expect(cards[0].isNewFile).toBe(true);
+    expect(String(cards[0].preview)).toContain("+ written by mock agent");
+  });
+
+  it("shows path and reason (no content) on sensitive read approval", async () => {
+    fs.writeFileSync(path.join(workspace, ".env"), "SECRET=<redacted>\n");
+    fs.mkdirSync(path.join(workspace, ".git", "hooks"), { recursive: true });
+    fs.mkdirSync(path.join(workspace, ".vscode"), { recursive: true });
+    await host.openSession("s1", "mock");
+    const cards: Array<Record<string, unknown>> = [];
+    await host.runExternalTurn("s1", userHistory("fs-sensitive"), (event) => {
+      if (event.type === "permission.requested") {
+        cards.push(event.toolArgs as Record<string, unknown>);
+        host.resolvePermission("s1", event.requestId, false);
+      }
+    });
+    const readCard = cards.find((c) => c.operation === "read");
+    expect(readCard?.path).toBe(".env");
+    expect(String(readCard?.sensitive)).toContain("environment");
+    expect(readCard?.preview).toBeUndefined();
+    expect(JSON.stringify(cards)).not.toContain("hunter2");
+    // Sensitive writes preview the proposal without existing content.
+    const writeCards = cards.filter((c) => c.operation === "write");
+    expect(writeCards.length).toBeGreaterThan(0);
+    for (const card of writeCards) {
+      expect(typeof card.preview).toBe("string");
+    }
+  });
+
   it("rejects unknown and not-installed kernels", async () => {
     await expect(host.openSession("s1", "nope")).rejects.toThrow(/Unknown/);
     const noProbe = makeHost(() => false);
@@ -478,6 +520,103 @@ describe("sensitivePathReason", () => {
     expect(sensitivePathReason(".env.example")).toBeNull();
     expect(sensitivePathReason("src/index.ts")).toBeNull();
     expect(sensitivePathReason("docs/environment.md")).toBeNull();
+  });
+
+  it("flags common credential files beyond .env/.pem", () => {
+    for (const p of [
+      ".envrc",
+      "app/.envrc.local",
+      "credentials.json",
+      "config/google-credentials.yml",
+      "service-account.json",
+      "firebase-adminsdk-abc123.json",
+      "secrets.toml",
+      "certs/client.p12",
+      "certs/client.pfx",
+      "android/release.keystore",
+      "android/debug.jks",
+      "keys/server.ppk",
+      "vault.kdbx",
+      "vpn/client.ovpn",
+      "infra/terraform.tfstate",
+      "infra/terraform.tfvars",
+      ".kube/config",
+      "kubeconfig",
+      ".docker/config.json",
+      ".azure/accessTokens.json",
+      "deploy_rsa",
+      ".pgpass",
+      ".htpasswd",
+    ]) {
+      expect(sensitivePathReason(p), p).not.toBeNull();
+    }
+    // Source/docs files that merely mention credentials stay readable.
+    for (const p of [
+      "src/credentials.ts",
+      "src/secrets.test.ts",
+      "docs/credentials.md",
+      "src/envrc.ts",
+      "certs/public.crt",
+    ]) {
+      expect(sensitivePathReason(p), p).toBeNull();
+    }
+  });
+});
+
+describe("buildFsWritePreview", () => {
+  it("diffs old vs new content for an existing file", () => {
+    const preview = buildFsWritePreview({
+      oldContent: "a\nb\nc\n",
+      newContent: "a\nB\nc\nd\n",
+      sensitive: false,
+    });
+    expect(preview.isNewFile).toBe(false);
+    expect(preview.truncated).toBe(false);
+    expect(preview.text).toContain("- b");
+    expect(preview.text).toContain("+ B");
+    expect(preview.text).toContain("+ d");
+    expect(preview.text).toContain("  a");
+  });
+
+  it("shows proposed content for a new file and identical writes", () => {
+    const created = buildFsWritePreview({
+      oldContent: null,
+      newContent: "hello\n",
+      sensitive: false,
+    });
+    expect(created.isNewFile).toBe(true);
+    expect(created.text).toContain("(new file)");
+    expect(created.text).toContain("+ hello");
+    const same = buildFsWritePreview({
+      oldContent: "x\n",
+      newContent: "x\n",
+      sensitive: false,
+    });
+    expect(same.text).toContain("no changes");
+  });
+
+  it("never shows existing sensitive content, only the proposal", () => {
+    const preview = buildFsWritePreview({
+      oldContent: "SECRET=old-value\n",
+      newContent: "SECRET=new-value\n",
+      sensitive: true,
+    });
+    expect(preview.text).not.toContain("old-value");
+    expect(preview.text).toContain("+ SECRET=new-value");
+    expect(preview.text).toContain("not shown");
+  });
+
+  it("caps long previews with an explicit truncation marker", () => {
+    const preview = buildFsWritePreview({
+      oldContent: null,
+      newContent: Array.from({ length: 500 }, (_, i) => `line ${i}`).join(
+        "\n",
+      ),
+      sensitive: false,
+    });
+    expect(preview.truncated).toBe(true);
+    expect(preview.text).toContain("preview truncated");
+    expect(preview.text.length).toBeLessThan(7000);
   });
 });
 

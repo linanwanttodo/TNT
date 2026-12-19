@@ -11,6 +11,7 @@ import { useAppSelector } from "../../../redux/hooks";
 import { RootState } from "../../../redux/store";
 import { collectEditedFilesFromStates } from "../../../util/collectEditedFiles";
 import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
+import { FsApprovalPreview } from "./FsApprovalPreview";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
 import { McpAppRenderer } from "./MCPAppRenderer";
 import { SimpleToolCallUI } from "./SimpleToolCallUI";
@@ -176,9 +177,14 @@ export function ToolCallDiv({
               {renderToolCall(toolCallState)}
               {toolCallState.status === "generated" &&
                 toolCallState.policy === "allowedWithPermission" && (
-                  <ToolPermissionActions
-                    toolCallId={toolCallState.toolCallId}
-                  />
+                  <>
+                    {/* Outside the collapsed card body, next to the
+                        approve/reject buttons: no blind fs approval. */}
+                    <FsApprovalPreview toolCallState={toolCallState} />
+                    <ToolPermissionActions
+                      toolCallId={toolCallState.toolCallId}
+                    />
+                  </>
                 )}
             </div>
           ))}
@@ -192,7 +198,10 @@ export function ToolCallDiv({
       {renderToolCall(toolCallState)}
       {toolCallState.status === "generated" &&
         toolCallState.policy === "allowedWithPermission" && (
-          <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
+          <>
+            <FsApprovalPreview toolCallState={toolCallState} />
+            <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
+          </>
         )}
     </div>
   ));

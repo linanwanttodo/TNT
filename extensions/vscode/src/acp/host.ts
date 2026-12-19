@@ -798,6 +798,8 @@ export class AcpHost {
       relativePath: string;
       sensitiveReason: string | null;
       contentBytes?: number;
+      /** Diff/content preview for writes, shown on the approval card. */
+      preview?: FsWritePreview;
     },
   ): Promise<boolean> {
     if (
@@ -863,11 +865,23 @@ export class AcpHost {
             : "Write file",
           toolArgs: {
             path: request.relativePath,
+            operation: request.operation,
             ...(request.sensitiveReason
               ? { sensitive: request.sensitiveReason }
               : {}),
             ...(request.contentBytes !== undefined
               ? { bytes: request.contentBytes }
+              : {}),
+            // The approval card must show what is being approved, not
+            // just a path and a byte count (blind approval). Writes
+            // carry a diff/content preview; sensitive reads carry the
+            // path + reason above and deliberately no content.
+            ...(request.preview
+              ? {
+                  preview: request.preview.text,
+                  previewTruncated: request.preview.truncated,
+                  isNewFile: request.preview.isNewFile,
+                }
               : {}),
           },
         }),
@@ -955,6 +969,23 @@ export class AcpHost {
     const filePath = this.resolveWorkspacePath(rawPath);
     const relativePath = this.relativeToWorkspace(filePath);
     const sensitiveReason = sensitivePathReason(relativePath);
+    // Preview for the approval card: current on-disk content (when it
+    // exists and is small enough to diff) vs the agent's new content.
+    let oldContent: string | null = null;
+    let oldContentNote: string | undefined;
+    try {
+      const stat = fs.statSync(filePath);
+      if (stat.size > MAX_PREVIEW_OLD_BYTES) {
+        oldContent = "";
+        oldContentNote =
+          `existing file is ${stat.size} bytes; ` +
+          `its current content is not shown`;
+      } else {
+        oldContent = fs.readFileSync(filePath, "utf8");
+      }
+    } catch {
+      oldContent = null; // does not exist yet (or unreadable): new file
+    }
     // Every agent write needs approval; sensitive paths additionally
     // never get a standing ("always") approval.
     const approved = await this.requestFsApproval(binding, {
@@ -963,6 +994,12 @@ export class AcpHost {
       relativePath,
       sensitiveReason,
       contentBytes: Buffer.byteLength(content, "utf8"),
+      preview: buildFsWritePreview({
+        oldContent,
+        oldContentNote,
+        newContent: content,
+        sensitive: sensitiveReason !== null,
+      }),
     });
     if (!approved) {
       throw new AcpRpcError(
@@ -1006,7 +1043,17 @@ export function sensitivePathReason(relativePath: string): string | null {
     if (lower === ".vscode") {
       return "inside .vscode (settings/tasks can execute code)";
     }
-    if (lower === ".ssh" || lower === ".aws" || lower === ".gnupg") {
+    if (
+      lower === ".ssh" ||
+      lower === ".aws" ||
+      lower === ".gnupg" ||
+      lower === ".kube" ||
+      lower === ".docker" ||
+      lower === ".azure" ||
+      lower === "gcloud" ||
+      lower === ".password-store" ||
+      lower === ".terraform"
+    ) {
       return `inside ${lower} (credentials)`;
     }
     if (lower === ".tnt" || lower === ".continue") {
@@ -1014,22 +1061,223 @@ export function sensitivePathReason(relativePath: string): string | null {
     }
   }
   if (
-    (basename === ".env" || basename.startsWith(".env.")) &&
+    (basename === ".env" ||
+      basename.startsWith(".env.") ||
+      basename === ".envrc" ||
+      basename.startsWith(".envrc.") ||
+      basename === ".flaskenv") &&
     !/\.env\.(example|sample|template|dist)$/.test(basename)
   ) {
     return "environment file (may hold secrets)";
   }
   if (
-    [".npmrc", ".netrc", ".pypirc", ".git-credentials", "credentials"].includes(
-      basename,
-    ) ||
+    [
+      ".npmrc",
+      ".netrc",
+      ".pypirc",
+      ".git-credentials",
+      "credentials",
+      ".credentials",
+      ".authinfo",
+      ".pgpass",
+      ".my.cnf",
+      ".boto",
+      ".s3cfg",
+      ".terraformrc",
+      ".htpasswd",
+      "kubeconfig",
+      ".kubeconfig",
+      "wallet.dat",
+      "keystore.json",
+    ].includes(basename) ||
+    // credentials.json / google-credentials.yml / service-account*.json /
+    // secrets.toml and friends (but not source files like credentials.ts)
+    /(^|[-_.])credentials\.(json|ya?ml|toml|ini)$/.test(basename) ||
+    /(^|[-_.])secrets\.(json|ya?ml|toml|ini)$/.test(basename) ||
+    /service[-_]account.*\.json$/.test(basename) ||
+    /firebase-adminsdk.*\.json$/.test(basename) ||
     /^id_(rsa|ed25519|ecdsa|dsa)(\.pub)?$/.test(basename) ||
-    basename.endsWith(".pem") ||
-    basename.endsWith(".key")
+    /_(rsa|ed25519|ecdsa|dsa)$/.test(basename) ||
+    // Key/certificate containers and state files that embed secrets.
+    /\.(pem|key|p12|pfx|keystore|jks|ppk|kdbx|ovpn|tfstate|tfvars)$/.test(
+      basename,
+    )
   ) {
     return "credential file";
   }
   return null;
+}
+
+export interface FsWritePreview {
+  text: string;
+  truncated: boolean;
+  isNewFile: boolean;
+}
+
+/** Old content larger than this is not read for the approval diff. */
+const MAX_PREVIEW_OLD_BYTES = 256 * 1024;
+const MAX_PREVIEW_LINES = 120;
+const MAX_PREVIEW_CHARS = 6000;
+const MAX_PREVIEW_LINE_CHARS = 300;
+
+/**
+ * Builds the approval-card preview for an agent fs write: a line diff
+ * of old vs new content (or the new content for a new file), capped
+ * with an explicit truncation marker so the user knows when they are
+ * not seeing everything. For sensitive files the existing content is
+ * never shown (it would copy secrets into the chat history); only the
+ * agent's proposed new content is previewed.
+ */
+export function buildFsWritePreview(input: {
+  oldContent: string | null;
+  oldContentNote?: string;
+  newContent: string;
+  sensitive: boolean;
+}): FsWritePreview {
+  const isNewFile = input.oldContent === null;
+  if (input.newContent.includes("\0")) {
+    return {
+      text: "(binary content; preview not shown)",
+      truncated: true,
+      isNewFile,
+    };
+  }
+  const newLines = splitLines(input.newContent);
+  let lines: string[];
+  if (input.sensitive) {
+    lines = [
+      isNewFile
+        ? "(new sensitive file; proposed content:)"
+        : "(existing sensitive content is not shown; proposed new content:)",
+      ...newLines.map((line) => `+ ${line}`),
+    ];
+  } else if (isNewFile) {
+    lines = ["(new file)", ...newLines.map((line) => `+ ${line}`)];
+  } else if (input.oldContentNote) {
+    lines = [
+      `(${input.oldContentNote}; proposed new content:)`,
+      ...newLines.map((line) => `+ ${line}`),
+    ];
+  } else if (input.oldContent === input.newContent) {
+    lines = ["(no changes: new content is identical to the current file)"];
+  } else {
+    lines = diffLines(splitLines(input.oldContent ?? ""), newLines);
+  }
+  return capPreview(lines, isNewFile);
+}
+
+function splitLines(content: string): string[] {
+  const lines = content.split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") {
+    lines.pop();
+  }
+  return lines;
+}
+
+/** Line diff with common prefix/suffix trimmed; LCS for the middle. */
+function diffLines(oldLines: string[], newLines: string[]): string[] {
+  let start = 0;
+  while (
+    start < oldLines.length &&
+    start < newLines.length &&
+    oldLines[start] === newLines[start]
+  ) {
+    start++;
+  }
+  let oldEnd = oldLines.length;
+  let newEnd = newLines.length;
+  while (
+    oldEnd > start &&
+    newEnd > start &&
+    oldLines[oldEnd - 1] === newLines[newEnd - 1]
+  ) {
+    oldEnd--;
+    newEnd--;
+  }
+  const context = 3;
+  const out: string[] = [];
+  for (let i = Math.max(0, start - context); i < start; i++) {
+    out.push(`  ${oldLines[i]}`);
+  }
+  const oldMid = oldLines.slice(start, oldEnd);
+  const newMid = newLines.slice(start, newEnd);
+  if (oldMid.length * newMid.length <= 360_000) {
+    out.push(...lcsDiff(oldMid, newMid));
+  } else {
+    out.push(...oldMid.map((line) => `- ${line}`));
+    out.push(...newMid.map((line) => `+ ${line}`));
+  }
+  for (let i = oldEnd; i < Math.min(oldLines.length, oldEnd + context); i++) {
+    out.push(`  ${oldLines[i]}`);
+  }
+  return out;
+}
+
+function lcsDiff(oldLines: string[], newLines: string[]): string[] {
+  const rows = oldLines.length;
+  const cols = newLines.length;
+  const dp: number[][] = Array.from({ length: rows + 1 }, () =>
+    new Array<number>(cols + 1).fill(0),
+  );
+  for (let i = rows - 1; i >= 0; i--) {
+    for (let j = cols - 1; j >= 0; j--) {
+      dp[i][j] =
+        oldLines[i] === newLines[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < rows && j < cols) {
+    if (oldLines[i] === newLines[j]) {
+      out.push(`  ${oldLines[i]}`);
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push(`- ${oldLines[i]}`);
+      i++;
+    } else {
+      out.push(`+ ${newLines[j]}`);
+      j++;
+    }
+  }
+  while (i < rows) {
+    out.push(`- ${oldLines[i++]}`);
+  }
+  while (j < cols) {
+    out.push(`+ ${newLines[j++]}`);
+  }
+  return out;
+}
+
+function capPreview(lines: string[], isNewFile: boolean): FsWritePreview {
+  let truncated = false;
+  const capped = lines.map((line) => {
+    if (line.length > MAX_PREVIEW_LINE_CHARS) {
+      truncated = true;
+      return `${line.slice(0, MAX_PREVIEW_LINE_CHARS)}…`;
+    }
+    return line;
+  });
+  let shown = capped;
+  if (capped.length > MAX_PREVIEW_LINES) {
+    truncated = true;
+    shown = capped.slice(0, MAX_PREVIEW_LINES);
+  }
+  let text = shown.join("\n");
+  if (text.length > MAX_PREVIEW_CHARS) {
+    truncated = true;
+    text = text.slice(0, MAX_PREVIEW_CHARS);
+  }
+  if (truncated) {
+    text +=
+      `\n… (preview truncated: showing part of ${lines.length} lines; ` +
+      `approve only if the visible part is enough, or reject and ask ` +
+      `the agent to make a smaller change)`;
+  }
+  return { text, truncated, isNewFile };
 }
 
 /**
