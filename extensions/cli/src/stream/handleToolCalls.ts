@@ -6,6 +6,7 @@ import { engineServices } from "../engine/context.js";
 import type { ToolPermissions } from "../permissions/types.js";
 import { ToolCall } from "../tools/index.js";
 import { logger } from "../utils/logger.js";
+import { getModelContextLimit } from "../utils/tokenizer.js";
 import { completedReasoning } from "../utils/reasoning.js";
 
 import {
@@ -58,6 +59,16 @@ interface HandleToolCallsOptions {
    * timeout while nothing waits for the result.
    */
   signal?: AbortSignal;
+}
+
+/** The model's window for output-cap scaling, when a model was supplied. */
+function contextWindowOf(model: any): number | undefined {
+  if (!model) return undefined;
+  try {
+    return getModelContextLimit(model);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function handleToolCalls(
@@ -215,6 +226,7 @@ export async function handleToolCalls(
         history: chatHistory,
       },
       signal: options.signal,
+      contextWindow: contextWindowOf(options.model),
     },
   );
 

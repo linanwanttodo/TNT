@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import type { BackgroundJobKind } from "../../services/BackgroundJobService.js";
 import { backgroundJobService } from "../../services/BackgroundJobService.js";
+import { t } from "../../i18n/index.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 
 /** One word per job kind, the way the footer names a group of them. */
@@ -54,7 +55,7 @@ const BackgroundTasksNotice: React.FC = () => {
       <Text color="cyan">
         {running.length} background task{running.length === 1 ? "" : "s"}
       </Text>
-      <Text dimColor> · /jobs to view</Text>
+      <Text dimColor> · {t("jobs.viewOrStop")}</Text>
     </Box>
   );
 };
