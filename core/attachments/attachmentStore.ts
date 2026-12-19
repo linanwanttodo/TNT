@@ -275,13 +275,72 @@ export function putAttachmentDataUrl(
 }
 
 /**
+ * Workspace roots a hash-less path ref may point into, registered by the
+ * host (VS Code workspace folders). `null` means no host registered any:
+ * fall back to the process cwd, which is the CLI's workspace definition.
+ * A host that registers (even an empty list) is authoritative — the
+ * extension host's cwd is not the user's workspace and must not widen
+ * the allowed range.
+ */
+let registeredWorkspaceRoots: string[] | null = null;
+
+export function setAttachmentWorkspaceRoots(
+  roots: readonly string[] | null,
+): void {
+  registeredWorkspaceRoots =
+    roots === null
+      ? null
+      : roots.filter(
+          (root) => typeof root === "string" && path.isAbsolute(root),
+        );
+}
+
+function realpathOrResolve(target: string): string {
+  try {
+    return fs.realpathSync(target);
+  } catch {
+    return path.resolve(target);
+  }
+}
+
+function isWithinDir(filePath: string, dir: string): boolean {
+  const realDir = realpathOrResolve(dir);
+  return filePath === realDir || filePath.startsWith(realDir + path.sep);
+}
+
+/** Directories a hash-less path ref is allowed to read from. */
+function allowedPathRoots(): string[] {
+  const roots = [getAttachmentsRoot()];
+  if (registeredWorkspaceRoots !== null) {
+    roots.push(...registeredWorkspaceRoots);
+  } else {
+    const cwd = process.cwd();
+    // A cwd of "/" would allow every file on disk; that is never a
+    // workspace, it is a GUI-launched host that forgot to register.
+    if (path.resolve(cwd) !== path.parse(cwd).root) {
+      roots.push(cwd);
+    }
+  }
+  return roots;
+}
+
+/**
  * Validate a ref's `path` before anything reads through it. Refs come
  * from session JSON and webview messages, both of which can be crafted:
  * an unchecked path turned readAttachment into an arbitrary-file read
  * (the webview thumbnail endpoint returned any file as a data URL).
  * Rules: absolute, NUL-free, an existing regular file within the size
- * limit for its kind; and when a content hash is present the hash is
- * authoritative — a path outside the store is ignored in its favour.
+ * limit for its kind, judged at its realpath so a symlink cannot smuggle
+ * an outside file in under an inside name. Then one of:
+ *  - the ref carries a content hash and the file's sha256 matches it
+ *    (the hash binds the ref to exactly these bytes, wherever they live;
+ *    knowing the hash means already knowing the content), or
+ *  - the ref has no hash and the file lives inside the attachment store
+ *    or a workspace root (legacy path-only refs for workspace files).
+ * A hash-less path outside those roots, and any path whose content does
+ * not match its hash, is refused. New path refs created through
+ * attachmentRefForPath always carry the hash, so user-attached files
+ * outside the workspace keep working.
  */
 function validatedRefPath(ref: AttachmentRef): string | null {
   const candidate = ref.path;
@@ -293,15 +352,10 @@ function validatedRefPath(ref: AttachmentRef): string | null {
   ) {
     return null;
   }
-  const resolved = path.resolve(candidate);
-  if (ref.ref && isAttachmentHash(ref.ref)) {
-    const root = path.resolve(getAttachmentsRoot());
-    if (resolved !== root && !resolved.startsWith(root + path.sep)) {
-      return null;
-    }
-  }
+  let resolved: string;
   let stat: fs.Stats;
   try {
+    resolved = fs.realpathSync(path.resolve(candidate));
     stat = fs.statSync(resolved);
   } catch {
     return null;
@@ -309,7 +363,21 @@ function validatedRefPath(ref: AttachmentRef): string | null {
   if (!stat.isFile() || stat.size > limitFor(ref.kind)) {
     return null;
   }
-  return resolved;
+  if (ref.ref && isAttachmentHash(ref.ref)) {
+    let digest: string;
+    try {
+      digest = crypto
+        .createHash("sha256")
+        .update(fs.readFileSync(resolved))
+        .digest("hex");
+    } catch {
+      return null;
+    }
+    return digest === ref.ref ? resolved : null;
+  }
+  return allowedPathRoots().some((root) => isWithinDir(resolved, root))
+    ? resolved
+    : null;
 }
 
 export function attachmentFilePath(ref: AttachmentRef): string | null {
@@ -357,6 +425,14 @@ export function readAttachment(ref: AttachmentRef): Buffer | null {
 /**
  * Reference a file in place (no copy into the store). Used when the user
  * attaches a file that already lives on disk; the model reads it via tools.
+ * This is the trusted creation point (explicit user pick / @mention /
+ * drag), so the ref carries the file's content hash alongside the path:
+ * later reads through the path — which arrive via session JSON or the
+ * webview, both craftable — must present bytes matching that hash, which
+ * is what lets a legitimately attached file outside the workspace stay
+ * readable without opening an arbitrary-file read. If the file changes
+ * after attaching, the ref stops resolving (placeholder) rather than
+ * silently serving different bytes than the user attached.
  */
 export function attachmentRefForPath(filePath: string): AttachmentRef {
   filePath = path.resolve(filePath);
@@ -368,7 +444,11 @@ export function attachmentRefForPath(filePath: string): AttachmentRef {
   const mime = mimeForExtension(path.extname(name));
   const kind = kindForMime(mime);
   assertWithinLimit(stat.size, kind);
-  return { kind, path: filePath, mime, size: stat.size, name };
+  const ref = crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(filePath))
+    .digest("hex");
+  return { kind, ref, path: filePath, mime, size: stat.size, name };
 }
 
 export function pruneAttachments(opts?: {
@@ -455,14 +535,28 @@ function sessionsDirForPrune(): string {
   return path.join(base, "sessions");
 }
 
+export interface AttachmentReferenceScan {
+  referenced: Set<string>;
+  /**
+   * Session files/dirs that could not be scanned, so their references
+   * are unknown. Reported to the caller (and persisted in the prune
+   * state) instead of silently skipped: pruning on an incomplete scan
+   * can delete attachments a skipped session still references.
+   */
+  skipped: string[];
+}
+
 /**
  * Hashes still referenced by stored sessions. Session files are scanned
  * as text for 64-hex tokens: that covers attachment parts, editor-state
  * tnt-attachment:// URIs and any future ref shape without parsing every
- * transcript. CLI session directories (transcript + meta) are scanned
- * one level deep as well.
+ * transcript. Files are scanned in chunks (with a 63-char carry so a
+ * hash straddling a chunk boundary is still found), so a session larger
+ * than any fixed cap is scanned rather than skipped. CLI session
+ * directories (transcript + meta) are recursed into, depth-capped and
+ * symlink-loop-safe; anything unscannable lands in `skipped`.
  */
-function referencedAttachmentHashes(): Set<string> | null {
+function referencedAttachmentHashes(): AttachmentReferenceScan | null {
   const dir = sessionsDirForPrune();
   let entries: string[];
   try {
@@ -471,50 +565,94 @@ function referencedAttachmentHashes(): Set<string> | null {
     return null; // Cannot know what is referenced; do not prune blind.
   }
   const referenced = new Set<string>();
+  const skipped: string[] = [];
   const scanFile = (filePath: string) => {
+    let fd: number;
     try {
-      const stat = fs.statSync(filePath);
-      if (!stat.isFile() || stat.size > 64 * 1024 * 1024) {
-        return;
-      }
-      const text = fs.readFileSync(filePath, "utf8");
-      for (const match of text.matchAll(/[a-f0-9]{64}/g)) {
-        referenced.add(match[0]);
+      fd = fs.openSync(filePath, "r");
+    } catch {
+      skipped.push(filePath);
+      return;
+    }
+    try {
+      const buffer = Buffer.alloc(1024 * 1024);
+      let carry = "";
+      for (;;) {
+        const read = fs.readSync(fd, buffer, 0, buffer.length, null);
+        if (read === 0) break;
+        // latin1 keeps a 1:1 byte->char map; hashes are ASCII hex, and
+        // multi-byte UTF-8 split across chunks cannot corrupt the scan.
+        const text = carry + buffer.toString("latin1", 0, read);
+        for (const match of text.matchAll(/[a-f0-9]{64}/g)) {
+          referenced.add(match[0]);
+        }
+        carry = text.slice(-63);
       }
     } catch {
-      // Unreadable session file: its refs are unknown, but one bad file
-      // must not block pruning forever; age + the rest still protect.
+      skipped.push(filePath);
+    } finally {
+      fs.closeSync(fd);
+    }
+  };
+  const visitedDirs = new Set<string>();
+  const scanEntry = (full: string, depth: number) => {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(full);
+    } catch {
+      skipped.push(full);
+      return;
+    }
+    if (stat.isFile()) {
+      scanFile(full);
+      return;
+    }
+    if (!stat.isDirectory() || depth > 4) {
+      skipped.push(full);
+      return;
+    }
+    const real = realpathOrResolve(full);
+    if (visitedDirs.has(real)) {
+      return; // Symlink loop: already scanned through another name.
+    }
+    visitedDirs.add(real);
+    let children: string[];
+    try {
+      children = fs.readdirSync(full);
+    } catch {
+      skipped.push(full);
+      return;
+    }
+    for (const child of children) {
+      scanEntry(path.join(full, child), depth + 1);
     }
   };
   for (const entry of entries) {
-    const full = path.join(dir, entry);
-    try {
-      const stat = fs.statSync(full);
-      if (stat.isFile()) {
-        scanFile(full);
-      } else if (stat.isDirectory()) {
-        for (const child of fs.readdirSync(full)) {
-          scanFile(path.join(full, child));
-        }
-      }
-    } catch {
-      continue;
-    }
+    scanEntry(path.join(dir, entry), 0);
   }
-  return referenced;
+  return { referenced, skipped };
 }
 
 /**
  * Automatic prune, throttled to once per interval via a state file in
  * the store root. pruneAttachments previously had no caller at all, so
  * the store only grew. Referenced hashes are collected from session
- * files first; when they cannot be collected, nothing is pruned.
+ * files first; when they cannot be collected — or some session files
+ * had to be skipped, so their references are unknown — nothing is
+ * pruned, and the skipped paths are reported in the return value,
+ * persisted in the prune state file, and warned to the host log rather
+ * than silently ignored.
  */
 export function maybePruneAttachments(opts?: {
   now?: number;
   intervalMs?: number;
   maxAgeDays?: number;
-}): { ran: boolean; removed: number; bytesFreed: number } {
+}): {
+  ran: boolean;
+  removed: number;
+  bytesFreed: number;
+  skippedSessions: string[];
+} {
   const now = opts?.now ?? Date.now();
   const intervalMs = opts?.intervalMs ?? ATTACHMENT_PRUNE_INTERVAL_MS;
   const root = getAttachmentsRoot();
@@ -527,29 +665,42 @@ export function maybePruneAttachments(opts?: {
       typeof state.lastRunAt === "number" &&
       now - state.lastRunAt < intervalMs
     ) {
-      return { ran: false, removed: 0, bytesFreed: 0 };
+      return { ran: false, removed: 0, bytesFreed: 0, skippedSessions: [] };
     }
   } catch {
     // No state yet (or unreadable): due.
   }
-  const referenced = referencedAttachmentHashes();
-  if (referenced === null) {
-    return { ran: false, removed: 0, bytesFreed: 0 };
+  const scan = referencedAttachmentHashes();
+  if (scan === null) {
+    return { ran: false, removed: 0, bytesFreed: 0, skippedSessions: [] };
   }
-  const result = pruneAttachments({
-    maxAgeDays: opts?.maxAgeDays,
-    referenced,
-    now,
-  });
+  const { referenced, skipped } = scan;
+  if (skipped.length > 0) {
+    console.warn(
+      `[attachments] prune skipped: ${skipped.length} session file(s) could ` +
+        `not be scanned for attachment references, so nothing was pruned: ` +
+        skipped.join(", "),
+    );
+  }
+  const result =
+    skipped.length > 0
+      ? { removed: 0, bytesFreed: 0 }
+      : pruneAttachments({
+          maxAgeDays: opts?.maxAgeDays,
+          referenced,
+          now,
+        });
   try {
     ensurePrivateDir(root);
-    fs.writeFileSync(statePath, JSON.stringify({ lastRunAt: now, ...result }), {
-      mode: 0o600,
-    });
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({ lastRunAt: now, ...result, skippedSessions: skipped }),
+      { mode: 0o600 },
+    );
   } catch {
     // State write failure just means the next put retries sooner.
   }
-  return { ran: true, ...result };
+  return { ran: skipped.length === 0, ...result, skippedSessions: skipped };
 }
 
 /**
