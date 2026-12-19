@@ -33,6 +33,19 @@ export async function activateExtension(context: vscode.ExtensionContext) {
 
   const vscodeExtension = new VsCodeExtension(context);
 
+  // ui.defaultWindow (unified settings key; VS Code config fallback until
+  // that channel lands on this branch): open the Agent window on startup.
+  const { resolveDefaultWindow } = await import(
+    "../agentWindow/agentWindowState"
+  );
+  if (
+    resolveDefaultWindow(
+      vscode.workspace.getConfiguration("tnt").get("defaultWindow"),
+    ) === "agent"
+  ) {
+    void vscode.commands.executeCommand("tnt.openAgentWindow");
+  }
+
   // Load TNT configuration
   if (!context.globalState.get("hasBeenInstalled")) {
     void context.globalState.update("hasBeenInstalled", true);

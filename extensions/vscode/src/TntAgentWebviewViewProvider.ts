@@ -68,6 +68,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     page: string | undefined = undefined,
     edits: FileEdit[] | undefined = undefined,
     isFullScreen = false,
+    surface: "sidebar" | "agentWindow" = "sidebar",
   ): string {
     const extensionUri = getExtensionUri();
     let scriptUri: string;
@@ -177,6 +178,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
           ) || [],
         )}</script>
         <script>window.isFullScreen = ${isFullScreen}</script>
+        <script>window.tntSurface = "${surface}"</script>
 
         ${
           edits
