@@ -6,7 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChatHistoryItem } from "core";
 import type { AgentEvent } from "core/protocol/agentEvents";
 
-import { AcpHost, type KernelStateChangedPayload } from "./host";
+import {
+  AcpHost,
+  promptBlocksFromHistory,
+  sensitivePathReason,
+  type KernelStateChangedPayload,
+} from "./host";
 import { KernelRegistry, NATIVE_KERNEL_ID } from "./kernels";
 
 const MOCK_AGENT = path.join(__dirname, "mockAgent.mjs");
@@ -14,6 +19,7 @@ const MOCK_AGENT = path.join(__dirname, "mockAgent.mjs");
 let workspace: string;
 let host: AcpHost;
 let stateChanges: KernelStateChangedPayload[];
+let lockedCalls: Array<{ sessionId: string; kernelId: string }>;
 
 function makeHost(probe: (command: string) => boolean = () => true): AcpHost {
   const kernels = new KernelRegistry({
@@ -21,6 +27,13 @@ function makeHost(probe: (command: string) => boolean = () => true): AcpHost {
       {
         id: "mock",
         name: "Mock Agent",
+        command: process.execPath,
+        args: [MOCK_AGENT],
+        env: { TNT_TEST_KERNEL_ENV: "from-kernel-config" },
+      },
+      {
+        id: "mock2",
+        name: "Mock Agent 2",
         command: process.execPath,
         args: [MOCK_AGENT],
       },
@@ -34,6 +47,8 @@ function makeHost(probe: (command: string) => boolean = () => true): AcpHost {
     kernels,
     workspaceRoot: () => workspace,
     sendKernelStateChanged: (payload) => stateChanges.push(payload),
+    onKernelLocked: (sessionId, kernelId) =>
+      lockedCalls.push({ sessionId, kernelId }),
   });
 }
 
@@ -50,6 +65,7 @@ beforeEach(() => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-acp-host-"));
   fs.writeFileSync(path.join(workspace, "hello.txt"), "hello from disk\n");
   stateChanges = [];
+  lockedCalls = [];
   host = makeHost();
 });
 
@@ -244,19 +260,27 @@ describe("AcpHost with the mock ACP agent", () => {
 
   it("serves fs read/write inside the workspace and blocks escapes", async () => {
     await host.openSession("s1", "mock");
+    const approvals: string[] = [];
     const result = await host.runExternalTurn(
       "s1",
       userHistory("fs-test"),
-      () => undefined,
+      (event) => {
+        if (event.type === "permission.requested") {
+          approvals.push(event.toolName);
+          host.resolvePermission("s1", event.requestId, true);
+        }
+      },
     );
+    // The write needed explicit approval; the plain read did not.
+    expect(approvals).toEqual(["Write file"]);
     const assistant = result.history[result.history.length - 1];
     expect(assistant.message.content).toContain("read:hello from disk");
     expect(assistant.message.content).toContain("write:ok");
     expect(assistant.message.content).toContain("escape:blocked");
     expect(assistant.message.content).toContain("terminal:error--32601");
-    expect(
-      fs.readFileSync(path.join(workspace, "written.txt"), "utf8"),
-    ).toBe("written by mock agent\n");
+    expect(fs.readFileSync(path.join(workspace, "written.txt"), "utf8")).toBe(
+      "written by mock agent\n",
+    );
   });
 
   it("rejects unknown and not-installed kernels", async () => {
@@ -266,5 +290,224 @@ describe("AcpHost with the mock ACP agent", () => {
       /not available/,
     );
     noProbe.disposeAll();
+  });
+
+  it("denies fs writes the user does not approve", async () => {
+    await host.openSession("s1", "mock");
+    const result = await host.runExternalTurn(
+      "s1",
+      userHistory("fs-test"),
+      (event) => {
+        if (event.type === "permission.requested") {
+          host.resolvePermission("s1", event.requestId, false);
+        }
+      },
+    );
+    const assistant = result.history[result.history.length - 1];
+    expect(assistant.message.content).toContain("write-error:");
+    expect(assistant.message.content).toContain("denied");
+    expect(fs.existsSync(path.join(workspace, "written.txt"))).toBe(false);
+  });
+
+  it("requires approval for sensitive reads/writes and honors denial", async () => {
+    fs.writeFileSync(path.join(workspace, ".env"), "SECRET=hunter2\n");
+    fs.mkdirSync(path.join(workspace, ".git", "hooks"), { recursive: true });
+    fs.mkdirSync(path.join(workspace, ".vscode"), { recursive: true });
+    await host.openSession("s1", "mock");
+    const approvals: string[] = [];
+    const result = await host.runExternalTurn(
+      "s1",
+      userHistory("fs-sensitive"),
+      (event) => {
+        if (event.type === "permission.requested") {
+          approvals.push(event.toolName);
+          host.resolvePermission("s1", event.requestId, false);
+        }
+      },
+    );
+    const assistant = result.history[result.history.length - 1];
+    expect(assistant.message.content).toContain("read-env:denied--32000");
+    expect(assistant.message.content).toContain("write-hook:denied--32000");
+    expect(assistant.message.content).toContain("write-vscode:denied--32000");
+    expect(assistant.message.content).not.toContain("hunter2");
+    expect(approvals).toEqual([
+      "Read sensitive file",
+      "Write sensitive file",
+      "Write sensitive file",
+    ]);
+    expect(
+      fs.existsSync(path.join(workspace, ".git", "hooks", "pre-commit")),
+    ).toBe(false);
+    expect(
+      fs.existsSync(path.join(workspace, ".vscode", "settings.json")),
+    ).toBe(false);
+  });
+
+  it("allows a sensitive read only after one-time approval", async () => {
+    fs.writeFileSync(path.join(workspace, ".env"), "SECRET=hunter2\n");
+    fs.mkdirSync(path.join(workspace, ".git", "hooks"), { recursive: true });
+    fs.mkdirSync(path.join(workspace, ".vscode"), { recursive: true });
+    await host.openSession("s1", "mock");
+    let first = true;
+    const result = await host.runExternalTurn(
+      "s1",
+      userHistory("fs-sensitive"),
+      (event) => {
+        if (event.type === "permission.requested") {
+          // Approve the .env read once; deny the writes. Even approving
+          // with remember must not create a standing sensitive approval.
+          host.resolvePermission("s1", event.requestId, first, true);
+          first = false;
+        }
+      },
+    );
+    const assistant = result.history[result.history.length - 1];
+    expect(assistant.message.content).toContain("read-env:allowed");
+    expect(assistant.message.content).toContain("write-hook:denied");
+  });
+
+  it("does not amplify allow_once into allow_always", async () => {
+    await host.openSession("s1", "mock");
+    const once = await host.runExternalTurn(
+      "s1",
+      userHistory("perm-always-only"),
+      (event) => {
+        if (event.type === "permission.requested") {
+          host.resolvePermission("s1", event.requestId, true, false);
+        }
+      },
+    );
+    expect(once.history[once.history.length - 1].message.content).toContain(
+      "perm:cancelled",
+    );
+
+    const always = await host.runExternalTurn(
+      "s1",
+      userHistory("perm-always-only"),
+      (event) => {
+        if (event.type === "permission.requested") {
+          host.resolvePermission("s1", event.requestId, true, true);
+        }
+      },
+    );
+    expect(always.history[always.history.length - 1].message.content).toContain(
+      "perm:allow-always",
+    );
+  });
+
+  it("survives non-object JSON lines from the agent", async () => {
+    await host.openSession("s1", "mock");
+    const result = await host.runExternalTurn(
+      "s1",
+      userHistory("null-lines"),
+      () => undefined,
+    );
+    expect(result.history[result.history.length - 1].message.content).toBe(
+      "survived",
+    );
+  });
+
+  it("withholds host env secrets but passes kernel env and PATH", async () => {
+    process.env.TNT_TEST_HOST_SECRET = "should-not-leak";
+    try {
+      await host.openSession("s1", "mock");
+      const result = await host.runExternalTurn(
+        "s1",
+        userHistory("env-test"),
+        () => undefined,
+      );
+      const content = result.history[result.history.length - 1].message
+        .content as string;
+      expect(content).toContain("secret:absent");
+      expect(content).toContain("explicit:from-kernel-config");
+      expect(content).toContain("path:present");
+    } finally {
+      delete process.env.TNT_TEST_HOST_SECRET;
+    }
+  });
+
+  it("serializes concurrent openSession calls", async () => {
+    const [a, b] = await Promise.all([
+      host.openSession("s1", "mock"),
+      host.openSession("s1", "mock2"),
+    ]);
+    expect(a.kernelId).toBe("mock");
+    expect(b.kernelId).toBe("mock2");
+    // The second open wins deterministically; no leaked first binding.
+    expect(host.bindingKernelId("s1")).toBe("mock2");
+    const [c, d] = await Promise.all([
+      host.openSession("s2", "mock"),
+      host.openSession("s2", "mock"),
+    ]);
+    expect(c.kernelId).toBe("mock");
+    expect(d.kernelId).toBe("mock");
+    expect(host.bindingKernelId("s2")).toBe("mock");
+  });
+
+  it("rebinds a persisted locked session and refuses kernel switches", async () => {
+    const state = await host.openSession("s1", "mock", { locked: true });
+    expect(state.kernelId).toBe("mock");
+    expect(lockedCalls).toEqual([{ sessionId: "s1", kernelId: "mock" }]);
+    await expect(host.openSession("s1", NATIVE_KERNEL_ID)).rejects.toThrow(
+      /locked/,
+    );
+    await expect(host.openSession("s1", "mock2")).rejects.toThrow(/locked/);
+    await expect(
+      host.openSession("s1", "mock", { locked: true }),
+    ).resolves.toMatchObject({ kernelId: "mock" });
+  });
+
+  it("reports kernel lock for persistence on first prompt", async () => {
+    await host.openSession("s1", "mock");
+    expect(lockedCalls).toEqual([]);
+    await host.runExternalTurn("s1", userHistory("go"), (event) => {
+      if (event.type === "permission.requested") {
+        host.resolvePermission("s1", event.requestId, true);
+      }
+    });
+    expect(lockedCalls).toEqual([{ sessionId: "s1", kernelId: "mock" }]);
+  });
+});
+
+describe("sensitivePathReason", () => {
+  it("flags .git/.vscode/.env and credential files only", () => {
+    expect(sensitivePathReason(".git/hooks/pre-commit")).toContain(".git");
+    expect(sensitivePathReason(".vscode/settings.json")).toContain(".vscode");
+    expect(sensitivePathReason(".env")).toContain("environment");
+    expect(sensitivePathReason("app/.env.local")).toContain("environment");
+    expect(sensitivePathReason(".env.example")).toBeNull();
+    expect(sensitivePathReason("src/index.ts")).toBeNull();
+    expect(sensitivePathReason("docs/environment.md")).toBeNull();
+  });
+});
+
+describe("promptBlocksFromHistory", () => {
+  it("includes @-mention context items instead of dropping them", () => {
+    const blocks = promptBlocksFromHistory([
+      {
+        message: { role: "user", content: "explain @a.ts" },
+        contextItems: [
+          {
+            id: { providerTitle: "file", itemId: "a" },
+            name: "a.ts",
+            description: "a.ts",
+            content: "export const a = 1;",
+            uri: { type: "file", value: "/ws/a.ts" },
+          },
+        ],
+      },
+    ]);
+    const text = blocks
+      .filter((b) => b.type === "text")
+      .map((b) => (b as { text: string }).text)
+      .join("\n");
+    expect(text).toContain("explain @a.ts");
+    expect(text).toContain("Attached context: a.ts");
+    expect(text).toContain("export const a = 1;");
+    expect(blocks).toContainEqual({
+      type: "resource_link",
+      uri: "file:///ws/a.ts",
+      name: "a.ts",
+    });
   });
 });

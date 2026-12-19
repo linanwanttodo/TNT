@@ -139,8 +139,9 @@
         },
         "tnt.acp.kernels": {
           "type": "array",
+          "scope": "machine",
           "default": [],
-          "description": "User-defined external ACP agent kernels. Each entry launches an Agent Client Protocol agent process over stdio.",
+          "description": "User-defined external ACP agent kernels (machine scope: workspace settings cannot define kernels). Each entry launches an Agent Client Protocol agent process over stdio.",
           "items": {
             "type": "object",
             "required": ["id", "name", "command"],
@@ -172,6 +173,7 @@
         },
         "tnt.acp.disabledKernels": {
           "type": "array",
+          "scope": "machine",
           "default": [],
           "items": { "type": "string" },
           "description": "Ids of ACP kernels (built-in presets or user kernels) that are disabled in the kernel picker."

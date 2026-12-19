@@ -423,6 +423,12 @@ export interface Session {
    * that iteration; nothing is synthesized when no plan exists.
    */
   goalState?: SessionGoalState;
+  /**
+   * Optional: external ACP kernel this session is locked to (VS Code ACP
+   * shell). Persisted so a reload/restart rebinds the same kernel instead
+   * of silently falling back to the native engine. Absent = native.
+   */
+  acpKernelId?: string;
 }
 
 /** One plan item as the Todo-tool projection reports it. */

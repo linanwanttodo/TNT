@@ -5,7 +5,11 @@ import { renderChatMessage } from "core/util/messageContent";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import { selectSelectedProfile } from "../slices/profilesSlice";
+import { openAcpSession } from "../../components/modelSelection/acpClient";
+import { NATIVE_KERNEL_ID } from "../../components/modelSelection/acpTypes";
 import {
+  acpRebindFailed,
+  acpSessionRebound,
   deleteSessionMetadata,
   newSession,
   setAllSessionMetadata,
@@ -29,6 +33,37 @@ export async function getSession(
     throw new Error(result.error);
   }
   return result.content;
+}
+
+/** Rebinds a persisted external-kernel session on the host after load.
+ * Failure is surfaced as a notice (and the host will retry/error on the
+ * next turn) rather than silently falling back to the native kernel. */
+async function rebindAcpKernel(
+  ideMessenger: IIdeMessenger,
+  dispatch: (action: unknown) => void,
+  session: Session,
+): Promise<void> {
+  if (!session.acpKernelId || session.acpKernelId === NATIVE_KERNEL_ID) {
+    return;
+  }
+  try {
+    const sessionState = await openAcpSession(
+      ideMessenger,
+      session.sessionId,
+      session.acpKernelId,
+      true,
+    );
+    dispatch(acpSessionRebound({ sessionId: session.sessionId, sessionState }));
+  } catch (e) {
+    dispatch(
+      acpRebindFailed({
+        sessionId: session.sessionId,
+        message:
+          `Could not rebind ACP kernel "${session.acpKernelId}": ` +
+          (e instanceof Error ? e.message : String(e)),
+      }),
+    );
+  }
 }
 
 export const refreshSessionMetadata = createAsyncThunk<
@@ -105,6 +140,7 @@ export const loadSession = createAsyncThunk<
     }
     const session = await getSession(extra.ideMessenger, sessionId);
     dispatch(newSession(session));
+    void rebindAcpKernel(extra.ideMessenger, dispatch, session);
 
     // Restore selected chat model from session, if present
     if (session.chatModelTitle) {
@@ -163,6 +199,7 @@ export const loadLastSession = createAsyncThunk<void, void, ThunkApiType>(
       session = await getSession(extra.ideMessenger, lastSessionId);
     }
     dispatch(newSession(session));
+    void rebindAcpKernel(extra.ideMessenger, dispatch, session);
     if (session.chatModelTitle) {
       dispatch(selectChatModelForProfile(session.chatModelTitle));
     }
@@ -254,6 +291,11 @@ export const saveCurrentSession = createAsyncThunk<
       history: session.history,
       mode: session.mode,
       chatModelTitle: selectedChatModel?.title ?? null,
+      // Persist the locked external kernel so reload rebinds it; native
+      // sessions leave it absent.
+      ...(session.kernelId && session.kernelId !== NATIVE_KERNEL_ID
+        ? { acpKernelId: session.kernelId }
+        : {}),
     };
 
     const result = await dispatch(updateSession(updatedSession));

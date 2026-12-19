@@ -14,7 +14,11 @@
  * GUI (`permission.requested` event + `agent/permissionResponse`), text
  * file read/write is served for real but confined to the workspace, and
  * terminals / unknown methods get an honest JSON-RPC method-not-found
- * (terminals were declared unsupported in `initialize`).
+ * (terminals were declared unsupported in `initialize`). Writes always need
+ * GUI approval first (an external agent must not silently rewrite the
+ * workspace, let alone .git/hooks or .vscode/settings), and reading a
+ * sensitive file (.env and friends) needs approval too. Without a live
+ * turn there is no GUI prompt to ask, so those requests are denied.
  *
  * Like `kernels.ts`, this module avoids `vscode` imports for testability;
  * `VsCodeMessenger` injects the workspace root and GUI callbacks.
@@ -48,6 +52,7 @@ import {
   AcpRpcError,
   JSON_RPC_INVALID_PARAMS,
   JSON_RPC_METHOD_NOT_FOUND,
+  JSON_RPC_PERMISSION_DENIED,
 } from "./client";
 import { NATIVE_KERNEL_ID, type KernelRegistry } from "./kernels";
 
@@ -62,11 +67,30 @@ export interface AcpHostDeps {
   kernels: KernelRegistry;
   workspaceRoot: () => string | undefined;
   sendKernelStateChanged: (payload: KernelStateChangedPayload) => void;
+  /**
+   * Called when a session becomes locked to an external kernel (first
+   * prompt sent, or a persisted locked session rebound). The messenger
+   * persists the kernel id on the session record so a restart rebinds
+   * the same kernel instead of silently using the native engine.
+   */
+  onKernelLocked?: (sessionId: string, kernelId: string) => void;
 }
+
+/** Env prefixes each preset kernel may inherit from the host environment
+ * (its own provider's auth/config vars). User kernels get none: anything
+ * they need goes in their configured env explicitly. */
+const PRESET_ENV_PREFIXES: Record<string, string[]> = {
+  "claude-code": ["ANTHROPIC_", "CLAUDE_"],
+  codex: ["OPENAI_", "CODEX_"],
+  gemini: ["GEMINI_", "GOOGLE_"],
+};
 
 interface PendingPermission {
   options: AcpWireRequestPermissionParams["options"];
   resolve: (result: AcpWireRequestPermissionResult) => void;
+  /** Host-internal approvals (fs write / sensitive read) also learn which
+   * option kind the user picked, so "always" can be remembered. */
+  onSelectedKind?: (kind: string | null) => void;
 }
 
 interface ActiveTurn {
@@ -91,15 +115,42 @@ interface Binding {
   modes: AcpSessionState["modes"];
   agentName?: string;
   activeTurn: ActiveTurn | null;
+  /** Non-sensitive paths the user approved with "always" for this binding. */
+  alwaysApprovedWrites: Set<string>;
 }
 
 export class AcpHost {
   private readonly bindings = new Map<string, Binding>();
+  /** Per-session chain serializing open/close so concurrent calls cannot
+   * spawn two agents and leak one binding. */
+  private readonly sessionChains = new Map<string, Promise<unknown>>();
+
+  private withSessionLock<T>(
+    sessionId: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const previous = this.sessionChains.get(sessionId) ?? Promise.resolve();
+    const run = previous.then(fn, fn);
+    // Keep the chain alive across failures without leaking rejections.
+    this.sessionChains.set(
+      sessionId,
+      run.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    return run;
+  }
 
   constructor(private readonly deps: AcpHostDeps) {}
 
   hasExternalBinding(sessionId: string): boolean {
     return this.bindings.has(sessionId);
+  }
+
+  /** Kernel id of the bound external kernel, if any. */
+  bindingKernelId(sessionId: string): string | undefined {
+    return this.bindings.get(sessionId)?.kernelId;
   }
 
   /** Display name of the bound external kernel/agent, if any. */
@@ -120,12 +171,29 @@ export class AcpHost {
   async openSession(
     sessionId: string,
     kernelId: string,
+    options?: { locked?: boolean },
+  ): Promise<AcpSessionState> {
+    // Serialize per session: two concurrent opens (double click, GUI
+    // reload racing a pick) must not spawn two agents and leak one.
+    return this.withSessionLock(sessionId, () =>
+      this.openSessionLocked(sessionId, kernelId, options),
+    );
+  }
+
+  private async openSessionLocked(
+    sessionId: string,
+    kernelId: string,
+    options?: { locked?: boolean },
   ): Promise<AcpSessionState> {
     const existing = this.bindings.get(sessionId);
     if (existing && existing.kernelId === kernelId) {
+      if (options?.locked && !existing.locked) {
+        existing.locked = true;
+        this.deps.onKernelLocked?.(sessionId, kernelId);
+      }
       return this.stateOf(existing);
     }
-    if (existing?.locked) {
+    if (existing?.locked || (existing && options?.locked)) {
       throw new Error(
         `Session is locked to kernel "${existing.kernelId}" because a ` +
           `prompt has already been sent; start a new session to switch ` +
@@ -137,10 +205,16 @@ export class AcpHost {
     }
 
     if (kernelId === NATIVE_KERNEL_ID) {
+      if (options?.locked) {
+        throw new Error(
+          "This session is locked to an external ACP kernel; it cannot " +
+            "be rebound to the native kernel.",
+        );
+      }
       return { kernelId, configOptions: [], modes: null };
     }
 
-    const kernel = this.deps.kernels.get(kernelId);
+    const kernel = this.deps.kernels.getLaunchInfo(kernelId);
     if (!kernel) {
       throw new Error(`Unknown ACP kernel "${kernelId}".`);
     }
@@ -165,58 +239,78 @@ export class AcpHost {
     // notifications arriving during startup have somewhere to land; it is
     // removed again if startup fails.
     let binding: Binding | null = null;
-    const client = new AcpClient({
-      command: kernel.command,
-      args: kernel.args,
-      env: kernel.env,
-      cwd: workspaceRoot,
-      onNotification: (method, params) => {
-        if (binding) {
-          this.onAgentNotification(sessionId, binding, method, params);
-        }
-      },
-      onRequest: (method, params) => {
-        if (!binding) {
-          return Promise.reject(
-            new AcpRpcError(
-              "ACP session is still starting.",
-              JSON_RPC_INVALID_PARAMS,
-            ),
-          );
-        }
-        return this.onAgentRequest(sessionId, binding, method, params);
-      },
-    });
+    let client: AcpClient;
+    try {
+      client = new AcpClient({
+        command: kernel.command,
+        args: kernel.args,
+        env: kernel.env,
+        envAllowlistPrefixes: PRESET_ENV_PREFIXES[kernelId] ?? [],
+        cwd: workspaceRoot,
+        onNotification: (method, params) => {
+          if (binding) {
+            this.onAgentNotification(sessionId, binding, method, params);
+          }
+        },
+        onRequest: (method, params) => {
+          if (!binding) {
+            return Promise.reject(
+              new AcpRpcError(
+                "ACP session is still starting.",
+                JSON_RPC_INVALID_PARAMS,
+              ),
+            );
+          }
+          return this.onAgentRequest(sessionId, binding, method, params);
+        },
+      });
+    } catch (error) {
+      // e.g. Windows quoting rejection for kernel command/args.
+      throw error instanceof Error
+        ? error
+        : new Error(`Failed to start ACP kernel "${kernel.name}".`);
+    }
     binding = {
       kernelId,
       kernelName: kernel.name,
       client,
       acpSessionId: "",
-      locked: false,
+      locked: options?.locked ?? false,
       configOptions: [],
       modes: null,
       activeTurn: null,
+      alwaysApprovedWrites: new Set(),
     };
     this.bindings.set(sessionId, binding);
 
     try {
       const initialize = await client.initialize();
       binding.agentName =
-        initialize.agentInfo?.title ??
-        initialize.agentInfo?.name ??
-        undefined;
+        initialize.agentInfo?.title ?? initialize.agentInfo?.name ?? undefined;
       const session = await client.newSession(workspaceRoot);
       binding.acpSessionId = session.sessionId;
       binding.configOptions = normalizeConfigOptions(session.configOptions);
       binding.modes = normalizeModes(session.modes);
+      if (this.bindings.get(sessionId) !== binding) {
+        // Disposed/replaced while starting up; do not resurrect it.
+        client.dispose();
+        throw new Error(
+          `ACP kernel "${kernel.name}" session was closed while starting.`,
+        );
+      }
     } catch (error) {
-      this.bindings.delete(sessionId);
+      if (this.bindings.get(sessionId) === binding) {
+        this.bindings.delete(sessionId);
+      }
       client.dispose();
       throw error instanceof Error
         ? error
         : new Error(`Failed to start ACP kernel "${kernel.name}".`);
     }
 
+    if (binding.locked) {
+      this.deps.onKernelLocked?.(sessionId, kernelId);
+    }
     return this.stateOf(binding);
   }
 
@@ -255,10 +349,12 @@ export class AcpHost {
   }
 
   async closeSession(sessionId: string): Promise<void> {
-    const binding = this.bindings.get(sessionId);
-    if (binding) {
-      this.closeBinding(sessionId, binding);
-    }
+    return this.withSessionLock(sessionId, async () => {
+      const binding = this.bindings.get(sessionId);
+      if (binding) {
+        this.closeBinding(sessionId, binding);
+      }
+    });
   }
 
   disposeAll(): void {
@@ -278,9 +374,12 @@ export class AcpHost {
   }
 
   private closeBinding(sessionId: string, binding: Binding): void {
-    this.bindings.delete(sessionId);
+    if (this.bindings.get(sessionId) === binding) {
+      this.bindings.delete(sessionId);
+    }
     if (binding.activeTurn) {
       for (const pending of binding.activeTurn.pendingPermissions.values()) {
+        pending.onSelectedKind?.(null);
         pending.resolve({ outcome: { outcome: "cancelled" } });
       }
       binding.activeTurn.pendingPermissions.clear();
@@ -327,7 +426,10 @@ export class AcpHost {
     };
     binding.activeTurn = turn;
     // The first prompt locks the kernel for this session.
-    binding.locked = true;
+    if (!binding.locked) {
+      binding.locked = true;
+      this.deps.onKernelLocked?.(sessionId, binding.kernelId);
+    }
 
     const send = (event: AgentEventInput): void => {
       emit(turn.next(event));
@@ -361,8 +463,7 @@ export class AcpHost {
         send({ type: "turn.completed", content: turn.assistantText });
       }
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : String(error);
+      const message = error instanceof Error ? error.message : String(error);
       if (turn.interrupted) {
         send({
           type: "turn.interrupted",
@@ -374,6 +475,7 @@ export class AcpHost {
       }
     } finally {
       for (const pending of turn.pendingPermissions.values()) {
+        pending.onSelectedKind?.(null);
         pending.resolve({ outcome: { outcome: "cancelled" } });
       }
       turn.pendingPermissions.clear();
@@ -408,6 +510,7 @@ export class AcpHost {
     }
     binding.activeTurn.interrupted = true;
     for (const pending of binding.activeTurn.pendingPermissions.values()) {
+      pending.onSelectedKind?.(null);
       pending.resolve({ outcome: { outcome: "cancelled" } });
     }
     binding.activeTurn.pendingPermissions.clear();
@@ -429,16 +532,22 @@ export class AcpHost {
     }
     binding.activeTurn.pendingPermissions.delete(requestId);
 
+    // Never amplify the user's choice: approving once must not select
+    // allow_always just because the agent offered no allow_once (that
+    // would silently grant standing permission), and likewise for
+    // reject. Downgrading remember -> once is safe and allowed. When no
+    // acceptable option exists the request is cancelled, not upgraded.
     const preferredKinds = approved
       ? remember
         ? ["allow_always", "allow_once"]
-        : ["allow_once", "allow_always"]
+        : ["allow_once"]
       : remember
         ? ["reject_always", "reject_once"]
-        : ["reject_once", "reject_always"];
+        : ["reject_once"];
     const option = preferredKinds
       .map((kind) => pending.options.find((o) => o.kind === kind))
       .find(Boolean);
+    pending.onSelectedKind?.(option?.kind ?? null);
     pending.resolve(
       option
         ? { outcome: { outcome: "selected", optionId: option.optionId } }
@@ -596,9 +705,9 @@ export class AcpHost {
           params as AcpWireRequestPermissionParams,
         );
       case "fs/read_text_file":
-        return this.readTextFile(params);
+        return this.readTextFile(binding, params);
       case "fs/write_text_file":
-        return this.writeTextFile(params);
+        return this.writeTextFile(binding, params);
       default:
         // Includes terminal/* (declared unsupported) and elicitation/*.
         throw new AcpRpcError(
@@ -664,10 +773,7 @@ export class AcpHost {
       realExisting,
       path.relative(existing, resolved),
     );
-    if (
-      realResolved !== root &&
-      !realResolved.startsWith(root + path.sep)
-    ) {
+    if (realResolved !== root && !realResolved.startsWith(root + path.sep)) {
       throw new AcpRpcError(
         `Path "${rawPath}" is outside the workspace; TNT only serves ` +
           `files inside the workspace to ACP agents.`,
@@ -677,13 +783,141 @@ export class AcpHost {
     return realResolved;
   }
 
-  private readTextFile(params: unknown): { content: string } {
-    const { path: rawPath, line, limit } = (params ?? {}) as {
+  /**
+   * Asks the user (via the live turn's permission UI) to approve an fs
+   * operation the agent requested. Returns false when there is no live
+   * turn to ask on, the user rejects, or the turn is interrupted - the
+   * caller then denies the operation rather than doing it silently.
+   * Sensitive paths only ever get allow_once: no standing approval.
+   */
+  private requestFsApproval(
+    binding: Binding,
+    request: {
+      operation: "read" | "write";
+      filePath: string;
+      relativePath: string;
+      sensitiveReason: string | null;
+      contentBytes?: number;
+    },
+  ): Promise<boolean> {
+    if (
+      request.operation === "write" &&
+      !request.sensitiveReason &&
+      binding.alwaysApprovedWrites.has(request.filePath)
+    ) {
+      return Promise.resolve(true);
+    }
+    const turn = binding.activeTurn;
+    if (!turn) {
+      return Promise.resolve(false);
+    }
+    const requestId = crypto.randomUUID();
+    const options = request.sensitiveReason
+      ? [
+          {
+            optionId: "allow-once",
+            name: "Allow once",
+            kind: "allow_once" as const,
+          },
+          {
+            optionId: "reject-once",
+            name: "Reject",
+            kind: "reject_once" as const,
+          },
+        ]
+      : [
+          {
+            optionId: "allow-once",
+            name: "Allow once",
+            kind: "allow_once" as const,
+          },
+          {
+            optionId: "allow-always",
+            name: "Always allow writes to this file",
+            kind: "allow_always" as const,
+          },
+          {
+            optionId: "reject-once",
+            name: "Reject",
+            kind: "reject_once" as const,
+          },
+        ];
+    return new Promise<boolean>((resolve) => {
+      turn.pendingPermissions.set(requestId, {
+        options,
+        resolve: () => undefined,
+        onSelectedKind: (kind) => {
+          if (kind === "allow_always" && !request.sensitiveReason) {
+            binding.alwaysApprovedWrites.add(request.filePath);
+          }
+          resolve(kind === "allow_once" || kind === "allow_always");
+        },
+      });
+      turn.emit(
+        turn.next({
+          type: "permission.requested",
+          requestId,
+          toolCallId: requestId,
+          toolName: request.sensitiveReason
+            ? `${request.operation === "write" ? "Write" : "Read"} sensitive file`
+            : "Write file",
+          toolArgs: {
+            path: request.relativePath,
+            ...(request.sensitiveReason
+              ? { sensitive: request.sensitiveReason }
+              : {}),
+            ...(request.contentBytes !== undefined
+              ? { bytes: request.contentBytes }
+              : {}),
+          },
+        }),
+      );
+    });
+  }
+
+  private relativeToWorkspace(filePath: string): string {
+    const workspaceRoot = this.deps.workspaceRoot();
+    if (!workspaceRoot) {
+      return filePath;
+    }
+    try {
+      return path.relative(fs.realpathSync(workspaceRoot), filePath);
+    } catch {
+      return filePath;
+    }
+  }
+
+  private async readTextFile(
+    binding: Binding,
+    params: unknown,
+  ): Promise<{ content: string }> {
+    const {
+      path: rawPath,
+      line,
+      limit,
+    } = (params ?? {}) as {
       path?: unknown;
       line?: unknown;
       limit?: unknown;
     };
     const filePath = this.resolveWorkspacePath(rawPath);
+    const relativePath = this.relativeToWorkspace(filePath);
+    const sensitiveReason = sensitivePathReason(relativePath);
+    if (sensitiveReason) {
+      const approved = await this.requestFsApproval(binding, {
+        operation: "read",
+        filePath,
+        relativePath,
+        sensitiveReason,
+      });
+      if (!approved) {
+        throw new AcpRpcError(
+          `Reading "${relativePath}" was denied: it is a sensitive file ` +
+            `(${sensitiveReason}) and the user did not approve the read.`,
+          JSON_RPC_PERMISSION_DENIED,
+        );
+      }
+    }
     let content: string;
     try {
       content = fs.readFileSync(filePath, "utf8");
@@ -704,7 +938,10 @@ export class AcpHost {
     return { content };
   }
 
-  private writeTextFile(params: unknown): Record<string, never> {
+  private async writeTextFile(
+    binding: Binding,
+    params: unknown,
+  ): Promise<Record<string, never>> {
     const { path: rawPath, content } = (params ?? {}) as {
       path?: unknown;
       content?: unknown;
@@ -716,6 +953,27 @@ export class AcpHost {
       );
     }
     const filePath = this.resolveWorkspacePath(rawPath);
+    const relativePath = this.relativeToWorkspace(filePath);
+    const sensitiveReason = sensitivePathReason(relativePath);
+    // Every agent write needs approval; sensitive paths additionally
+    // never get a standing ("always") approval.
+    const approved = await this.requestFsApproval(binding, {
+      operation: "write",
+      filePath,
+      relativePath,
+      sensitiveReason,
+      contentBytes: Buffer.byteLength(content, "utf8"),
+    });
+    if (!approved) {
+      throw new AcpRpcError(
+        `Writing "${relativePath}" was denied: ` +
+          (sensitiveReason
+            ? `it is a sensitive path (${sensitiveReason}) and the user ` +
+              `did not approve the write.`
+            : `the user did not approve the write.`),
+        JSON_RPC_PERMISSION_DENIED,
+      );
+    }
     try {
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
       fs.writeFileSync(filePath, content, "utf8");
@@ -731,10 +989,60 @@ export class AcpHost {
 }
 
 /**
+ * Why a workspace-relative path is sensitive for agent fs access, or null.
+ * Sensitive reads/writes always need one-time user approval: .git and
+ * .vscode content can execute code on the next git/VS Code action, and
+ * .env-style files hold secrets an external agent should not exfiltrate
+ * into its provider's context without the user seeing the request.
+ */
+export function sensitivePathReason(relativePath: string): string | null {
+  const segments = relativePath.split(/[\\/]+/).filter(Boolean);
+  const basename = (segments[segments.length - 1] ?? "").toLowerCase();
+  for (const segment of segments) {
+    const lower = segment.toLowerCase();
+    if (lower === ".git") {
+      return "inside .git (hooks/config can execute code)";
+    }
+    if (lower === ".vscode") {
+      return "inside .vscode (settings/tasks can execute code)";
+    }
+    if (lower === ".ssh" || lower === ".aws" || lower === ".gnupg") {
+      return `inside ${lower} (credentials)`;
+    }
+    if (lower === ".tnt" || lower === ".continue") {
+      return `inside ${lower} (agent configuration may hold keys)`;
+    }
+  }
+  if (
+    (basename === ".env" || basename.startsWith(".env.")) &&
+    !/\.env\.(example|sample|template|dist)$/.test(basename)
+  ) {
+    return "environment file (may hold secrets)";
+  }
+  if (
+    [".npmrc", ".netrc", ".pypirc", ".git-credentials", "credentials"].includes(
+      basename,
+    ) ||
+    /^id_(rsa|ed25519|ecdsa|dsa)(\.pub)?$/.test(basename) ||
+    basename.endsWith(".pem") ||
+    basename.endsWith(".key")
+  ) {
+    return "credential file";
+  }
+  return null;
+}
+
+/**
  * Builds ACP prompt blocks from the last user message in the history.
  * Text parts become text blocks; `data:` image URLs become ACP image
  * blocks; remote image URLs cannot be fetched here, so they are passed as
  * resource links for the agent to resolve (or reject) itself.
+ *
+ * @-mention context items are included as text blocks with their gathered
+ * content: dropping them silently would send the external agent a prompt
+ * missing exactly the files the user attached. Audio parts have no ACP
+ * prompt mapping here, so they become an explicit omission note instead
+ * of vanishing.
  */
 export function promptBlocksFromHistory(
   history: ChatHistoryItem[],
@@ -744,28 +1052,54 @@ export function promptBlocksFromHistory(
     if (item.message.role !== "user") {
       continue;
     }
+    const blocks: AcpWireContentBlock[] = [];
     const content = item.message.content;
     if (typeof content === "string") {
-      return [{ type: "text", text: content }];
-    }
-    const blocks: AcpWireContentBlock[] = [];
-    for (const part of content) {
-      if (part.type === "text") {
-        blocks.push({ type: "text", text: part.text });
-      } else if (part.type === "imageUrl") {
-        const url = part.imageUrl.url;
-        const dataMatch = /^data:([^;,]+);base64,(.*)$/s.exec(url);
-        if (dataMatch) {
+      if (content) {
+        blocks.push({ type: "text", text: content });
+      }
+    } else {
+      for (const part of content) {
+        if (part.type === "text") {
+          blocks.push({ type: "text", text: part.text });
+        } else if (part.type === "imageUrl") {
+          const url = part.imageUrl.url;
+          const dataMatch = /^data:([^;,]+);base64,(.*)$/s.exec(url);
+          if (dataMatch) {
+            blocks.push({
+              type: "image",
+              mimeType: dataMatch[1],
+              data: dataMatch[2],
+            });
+          } else {
+            blocks.push({ type: "resource_link", uri: url, name: "image" });
+          }
+        } else if (part.type === "audio") {
           blocks.push({
-            type: "image",
-            mimeType: dataMatch[1],
-            data: dataMatch[2],
+            type: "text",
+            text: "[Audio attachment omitted: this external ACP kernel prompt has no audio mapping.]",
           });
-        } else {
-          blocks.push({ type: "resource_link", uri: url, name: "image" });
         }
       }
-      // Audio parts have no ACP prompt mapping here and are skipped.
+    }
+    for (const contextItem of item.contextItems ?? []) {
+      const uri = contextItem.uri?.value;
+      const header = uri
+        ? `[Attached context: ${contextItem.name} (${uri})]`
+        : `[Attached context: ${contextItem.name}]`;
+      blocks.push({
+        type: "text",
+        text: contextItem.content
+          ? header + "\n" + contextItem.content
+          : header,
+      });
+      if (uri && contextItem.uri?.type === "file") {
+        blocks.push({
+          type: "resource_link",
+          uri: uri.startsWith("file://") ? uri : "file://" + uri,
+          name: contextItem.name,
+        });
+      }
     }
     return blocks.length > 0 ? blocks : [{ type: "text", text: "" }];
   }
