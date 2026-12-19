@@ -42,6 +42,40 @@ export function useVoiceInput(options: {
     [],
   );
 
+  const finishRecording = useCallback((notice?: string) => {
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      return;
+    }
+    recorderRef.current = undefined;
+    setPhase("transcribing");
+    void (async () => {
+      const wav = await recorder.stop();
+      if (wav.length === 0) {
+        setPhase("idle");
+        setError(
+          notice ??
+            "Recording produced no audio (the recorder may have failed). Nothing was transcribed.",
+        );
+        return;
+      }
+      const model = services.model.getState().model as
+        { provider?: string; apiBase?: string; apiKey?: string } | undefined;
+      const result = await transcribeWav({ chatModel: model }, wav);
+      setPhase("idle");
+      if (result.error) {
+        setError(result.error);
+      } else if (result.text) {
+        // Keep the notice visible alongside the inserted text so the
+        // user knows why recording stopped on its own.
+        setError(notice);
+        onTextRef.current(result.text);
+      } else {
+        setError(notice ?? "No speech was recognized in the recording.");
+      }
+    })();
+  }, []);
+
   const toggle = useCallback(() => {
     if (!options.enabled) {
       return;
@@ -50,36 +84,32 @@ export function useVoiceInput(options: {
       return;
     }
     if (phase === "recording") {
-      const recorder = recorderRef.current;
-      recorderRef.current = undefined;
-      setPhase("transcribing");
-      void (async () => {
-        const wav = (await recorder?.stop()) ?? Buffer.alloc(0);
-        const model = services.model.getState().model as
-          { provider?: string; apiBase?: string; apiKey?: string } | undefined;
-        const result = await transcribeWav({ chatModel: model }, wav);
-        setPhase("idle");
-        if (result.error) {
-          setError(result.error);
-        } else if (result.text) {
-          setError(undefined);
-          onTextRef.current(result.text);
-        }
-      })();
+      finishRecording();
       return;
     }
     setError(undefined);
     const recorder = new VoiceRecorderProcess();
-    const { error: startError } = recorder.start();
+    // Assign before start so an immediate early-exit event finds it.
+    recorderRef.current = recorder;
+    const { error: startError } = recorder.start(120, {
+      onAutoStop: () =>
+        finishRecording(
+          "Recording stopped at the 120s limit; transcribing what was captured.",
+        ),
+      onEarlyExit: ({ code, signal }) =>
+        finishRecording(
+          `Recorder exited early (${signal ?? `code ${code ?? "unknown"}`}); transcribing what was captured.`,
+        ),
+    });
     if (startError) {
+      recorderRef.current = undefined;
       setError(startError);
       return;
     }
-    recorderRef.current = recorder;
     startedAtRef.current = Date.now();
     setElapsedSeconds(0);
     setPhase("recording");
-  }, [options.enabled, phase]);
+  }, [finishRecording, options.enabled, phase]);
 
   const cancel = useCallback(() => {
     if (phase !== "recording") {

@@ -52,7 +52,10 @@ export function useGhostSuggestion(
     if (!isMainInput || !enabled || isStreaming || history.length === 0) {
       return;
     }
-    if (!finishedTurn && requestedForRef.current === history.length) {
+    // Only a turn that finished while this composer was mounted earns a
+    // (paid) suggestion call. Mounting with existing history, or
+    // switching to a session with history, used to fire one immediately.
+    if (!finishedTurn) {
       return;
     }
     if (requestedForRef.current === history.length) {

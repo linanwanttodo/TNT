@@ -56,4 +56,42 @@ describe("transcribeWav degradation", () => {
     );
     expect(result.text).toBe("hello");
   });
+  it("rejects oversize recordings with a clear error", async () => {
+    const result = await transcribeWav(
+      { env: {}, localModelDownloaded: () => false, maxBytes: 3 },
+      wav,
+    );
+    expect(result.error).toContain("too large");
+  });
+
+  it("times out a hung local transcription instead of hanging forever", async () => {
+    const result = await transcribeWav(
+      {
+        env: {},
+        localModelDownloaded: () => true,
+        localTranscribe: () => new Promise<string>(() => {}),
+        timeoutMs: 20,
+      },
+      wav,
+    );
+    expect(result.error).toContain("timed out");
+  });
+
+  it("passes an abort signal (timeout) to the transcription endpoint", async () => {
+    let seenSignal: AbortSignal | undefined;
+    const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
+      seenSignal = init.signal as AbortSignal;
+      return Response.json({ text: "hello" });
+    }) as unknown as typeof fetch;
+    const result = await transcribeWav(
+      {
+        env: { TNT_TRANSCRIPTION_API_BASE: "https://example.test/v1" },
+        fetchFn,
+        localModelDownloaded: () => false,
+      },
+      wav,
+    );
+    expect(result.text).toBe("hello");
+    expect(seenSignal).toBeInstanceOf(AbortSignal);
+  });
 });

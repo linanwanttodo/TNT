@@ -116,6 +116,7 @@ export class VoiceRecorder {
   private chunks: Float32Array[] = [];
   private chunkSamples = 0;
   private startedAt = 0;
+  private disposed = false;
 
   constructor(private readonly callbacks: VoiceRecorderCallbacks) {}
 
@@ -129,9 +130,17 @@ export class VoiceRecorder {
         "Microphone capture is not available in this webview. Check VS Code microphone permission for the app.",
       );
     }
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
     });
+    if (this.disposed) {
+      // stop() ran while the permission prompt was up (unmount or a
+      // second click path): release the just-granted microphone instead
+      // of starting capture nobody can stop.
+      stream.getTracks().forEach((track) => track.stop());
+      throw new Error("Voice recording was cancelled before it started.");
+    }
+    this.stream = stream;
     this.context = new AudioContext();
     this.source = this.context.createMediaStreamSource(this.stream);
     // ScriptProcessor is deprecated but is the only capture path that
@@ -176,6 +185,7 @@ export class VoiceRecorder {
 
   /** Stop capture and flush the final partial segment. */
   stop(): void {
+    this.disposed = true;
     this.flushSegment();
     this.processor?.disconnect();
     this.source?.disconnect();

@@ -12,9 +12,18 @@ export interface VoiceTranscribeDeps {
   chatModel?: { provider?: string; apiBase?: string; apiKey?: string };
   localTranscribe?: (wavBase64: string, model: string) => Promise<string>;
   localModelDownloaded?: (model: string) => boolean;
+  /** Injectable for tests. */
+  timeoutMs?: number;
+  maxBytes?: number;
 }
 
+/** Whisper-compatible endpoints cap uploads around 25 MB. */
+export const MAX_TRANSCRIPTION_BYTES = 25 * 1024 * 1024;
+export const TRANSCRIPTION_TIMEOUT_MS = 60_000;
+
 const DEFAULT_LOCAL_MODEL = "Xenova/whisper-base";
+// Mirrors the GUI host's set (composerSideCalls) so the same model
+// config transcribes in both surfaces.
 const OPENAI_COMPATIBLE = new Set([
   "openai",
   "groq",
@@ -25,6 +34,9 @@ const OPENAI_COMPATIBLE = new Set([
   "xai",
   "lmstudio",
   "ollama",
+  "llama.cpp",
+  "vllm",
+  "sglang",
 ]);
 
 export const VOICE_NOT_CONFIGURED =
@@ -59,6 +71,13 @@ export async function transcribeWav(
   if (wav.length === 0) {
     return { text: "" };
   }
+  const maxBytes = deps.maxBytes ?? MAX_TRANSCRIPTION_BYTES;
+  if (wav.length > maxBytes) {
+    return {
+      error: `Recording is too large to transcribe (limit ${Math.round(maxBytes / (1024 * 1024))} MB). Record a shorter segment.`,
+    };
+  }
+  const timeoutMs = deps.timeoutMs ?? TRANSCRIPTION_TIMEOUT_MS;
   const env = deps.env ?? process.env;
   const wavBase64 = wav.toString("base64");
 
@@ -71,7 +90,22 @@ export async function transcribeWav(
     if (model) {
       try {
         const run = deps.localTranscribe ?? defaultLocalTranscribe;
-        return { text: await run(wavBase64, model) };
+        return {
+          text: await Promise.race([
+            run(wavBase64, model),
+            new Promise<never>((_, reject) =>
+              setTimeout(
+                () =>
+                  reject(
+                    new Error(
+                      `Local transcription timed out after ${timeoutMs}ms`,
+                    ),
+                  ),
+                timeoutMs,
+              ),
+            ),
+          ]),
+        };
       } catch (e) {
         return {
           error: `Local transcription failed: ${e instanceof Error ? e.message : String(e)}`,
@@ -80,11 +114,17 @@ export async function transcribeWav(
     }
   }
 
+  const provider = deps.chatModel?.provider?.toLowerCase();
   const apiBase = (
     env.TNT_TRANSCRIPTION_API_BASE ||
-    (deps.chatModel?.provider &&
-    OPENAI_COMPATIBLE.has(deps.chatModel.provider.toLowerCase())
-      ? deps.chatModel.apiBase
+    (provider && OPENAI_COMPATIBLE.has(provider)
+      ? deps.chatModel?.apiBase
+      : undefined) ||
+    (provider === "openai" && deps.chatModel?.apiKey
+      ? "https://api.openai.com/v1"
+      : undefined) ||
+    (provider === "groq" && deps.chatModel?.apiKey
+      ? "https://api.groq.com/openai/v1"
       : undefined)
   )?.replace(/\/$/, "");
   const apiKey = env.TNT_TRANSCRIPTION_API_KEY || deps.chatModel?.apiKey;
@@ -98,13 +138,20 @@ export async function transcribeWav(
     new Blob([new Uint8Array(wav)], { type: "audio/wav" }),
     "voice.wav",
   );
-  form.append("model", env.TNT_TRANSCRIPTION_MODEL || "whisper-1");
+  form.append(
+    "model",
+    env.TNT_TRANSCRIPTION_MODEL ||
+      (provider === "groq" && !env.TNT_TRANSCRIPTION_API_BASE
+        ? "whisper-large-v3-turbo"
+        : "whisper-1"),
+  );
   form.append("response_format", "json");
   try {
     const response = await fetchFn(`${apiBase}/audio/transcriptions`, {
       method: "POST",
       headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
       body: form,
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
       return {
