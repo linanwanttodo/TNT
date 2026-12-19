@@ -19,6 +19,10 @@ import {
 import { stripImages } from "core/util/messageContent";
 import * as vscode from "vscode";
 
+import {
+  getActiveSurface,
+  sessionOwnership,
+} from "../agentWindow/agentWindowState";
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
@@ -115,6 +119,9 @@ export class VsCodeMessenger {
     this.onWebview("plugins/list", () => listInstalledPlugins());
 
     this.onWebview("agent/runTurn", async (msg) => {
+      // Single-writer gate: refuse a turn for a session the other
+      // surface is currently displaying.
+      sessionOwnership.assertCanWrite(msg.data.sessionId, getActiveSurface());
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();
       const llm = config?.selectedModelByRole.chat;
@@ -359,11 +366,49 @@ export class VsCodeMessenger {
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
     WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
-        return await this.inProcessMessenger.externalRequest(
+        // Session ownership gate (sidebar vs Agent window share one
+        // session store): loads claim/transfer unless the other surface
+        // is displaying the session; saves/deletes/clears are refused
+        // for a session the other surface currently has open. Without
+        // this the ownership registry was advisory only.
+        const surface = getActiveSurface();
+        if (messageType === "history/load") {
+          const sessionId = (msg.data as { id?: string })?.id;
+          if (sessionId) {
+            const result = sessionOwnership.noteLoaded(sessionId, surface);
+            if (!result.ok) {
+              throw new Error(
+                `Session ${sessionId} is already open in ` +
+                  `${result.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
+                  `close it there before opening it here.`,
+              );
+            }
+          }
+        } else if (messageType === "history/save") {
+          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
+          if (sessionId) {
+            sessionOwnership.assertCanWrite(sessionId, surface);
+          }
+        } else if (messageType === "history/delete") {
+          const sessionId = (msg.data as { id?: string })?.id;
+          if (sessionId) {
+            sessionOwnership.assertCanDelete(sessionId, surface);
+          }
+        } else if (messageType === "history/clear") {
+          sessionOwnership.assertCanClear(surface);
+        }
+        const result = await this.inProcessMessenger.externalRequest(
           messageType,
           msg.data,
           msg.messageId,
         );
+        if (messageType === "history/delete") {
+          const sessionId = (msg.data as { id?: string })?.id;
+          if (sessionId) {
+            sessionOwnership.forget(sessionId);
+          }
+        }
+        return result;
       });
     });
 
