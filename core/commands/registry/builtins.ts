@@ -1,0 +1,111 @@
+import type { CommandDescriptor } from "./types.js";
+
+/**
+ * The built-in command declarations shared by every surface, mirroring the
+ * CLI's table in `extensions/cli/src/ui/commands/builtins.ts` (names and
+ * `descriptionKey`s verbatim). Descriptors carry i18n keys, not translated
+ * text, so a locale switch is picked up whenever a host rebuilds its list.
+ *
+ * Surface restrictions are the exception, not the rule: `ide`, `exit` and
+ * `theme` only exist in the terminal, everything else is offered everywhere
+ * and each host decides how to render its action.
+ */
+function builtin(
+  name: string,
+  descriptionKey: string,
+  extra: Partial<CommandDescriptor> = {},
+): CommandDescriptor {
+  return {
+    name,
+    descriptionKey,
+    kind: "system",
+    source: "builtin",
+    ...extra,
+  };
+}
+
+export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
+  builtin("help", "cmd.help"),
+  builtin("clear", "cmd.clear", { immediate: true }),
+  builtin("update", "cmd.update"),
+  builtin("theme", "cmd.theme", { surfaces: ["cli"] }),
+  builtin("info", "cmd.info"),
+  builtin("model", "cmd.model"),
+  builtin("brief", "cmd.brief"),
+  builtin("think", "cmd.think", {
+    // The depth is a fixed vocabulary, so completion can offer it: typing
+    // `/think ` is how a reader switches without guessing the words.
+    subcommands: [
+      { name: "off", descriptionKey: "thought.level.off" },
+      { name: "low", descriptionKey: "thought.level.low" },
+      { name: "medium", descriptionKey: "thought.level.medium" },
+      { name: "high", descriptionKey: "thought.level.high" },
+      { name: "xhigh", descriptionKey: "thought.level.xhigh" },
+      { name: "max", descriptionKey: "thought.level.max" },
+      { name: "default", descriptionKey: "think.default" },
+    ],
+  }),
+  builtin("mcp", "cmd.mcp", {
+    subcommands: [
+      { name: "list", descriptionKey: "mcp.sub.list" },
+      { name: "market", descriptionKey: "mcp.sub.market" },
+      { name: "search", descriptionKey: "mcp.sub.search" },
+      { name: "install", descriptionKey: "mcp.sub.install" },
+    ],
+  }),
+  builtin("init", "cmd.init", { kind: "prompt" }),
+  builtin("compact", "cmd.compact"),
+  builtin("resume", "cmd.resume"),
+  builtin("fork", "cmd.fork"),
+  builtin("title", "cmd.title"),
+  builtin("goal", "cmd.goal"),
+  builtin("plugins", "cmd.plugins"),
+  builtin("worktree", "cmd.worktree"),
+  builtin("output-style", "cmd.outputStyle"),
+  builtin("team", "cmd.team", {
+    subcommands: [
+      { name: "tasks", description: "Open the active team's task list" },
+      { name: "off", description: "Deactivate the current team" },
+      { name: "create", description: "Create a team roster" },
+    ],
+  }),
+  builtin("loop", "cmd.loop"),
+  builtin("ide", "cmd.ide", { surfaces: ["cli"] }),
+  builtin("diagnostics", "cmd.diagnostics"),
+  builtin("index", "cmd.index"),
+  builtin("rename", "cmd.rename"),
+  builtin("exit", "cmd.exit", { surfaces: ["cli"] }),
+  builtin("jobs", "cmd.jobs"),
+  builtin("cost", "cmd.cost"),
+  builtin("sessions", "cmd.sessions"),
+  builtin("subagents", "cmd.subagents"),
+  builtin("back", "cmd.back"),
+  builtin("parent", "cmd.parent"),
+  builtin("todos", "cmd.todos"),
+  builtin("profile", "cmd.profile"),
+  builtin("import-skill", "cmd.importSkill", { kind: "prompt" }),
+  builtin("export", "cmd.export"),
+  builtin("import", "cmd.import"),
+  builtin("language", "language.title", {
+    // Locale names only; the host fills in each locale's label (the CLI's
+    // LOCALES/LOCALE_LABELS today: en, zh-CN).
+    subcommands: [{ name: "en" }, { name: "zh-CN" }],
+  }),
+];
+
+/**
+ * Commands available while attached to a remote session. A separate set, not
+ * an addition to the builtins: `exit` appears in both because the remote
+ * surface offers it on its own.
+ */
+export const REMOTE_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
+  "exit",
+  "diff",
+  "apply",
+].map((name) => ({
+  name,
+  descriptionKey: `cmd.${name}`,
+  kind: "system",
+  source: "remote",
+  surfaces: ["cli"],
+}));
