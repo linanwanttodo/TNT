@@ -14,16 +14,31 @@ export type WorkflowAgentStatus =
 
 export type WorkflowPhaseStatus = WorkflowAgentStatus;
 
+export interface WorkflowToolCallState {
+  id: string;
+  name: string;
+  status: "running" | "completed" | "failed";
+}
+
 export interface WorkflowAgentState {
   id: string;
   label?: string;
   phase?: string;
   agentType?: string;
+  /** Script-requested model until progress reports the resolved one. */
   model?: string;
   sessionId?: string;
+  /** True only for a persisted session the GUI can reopen. */
+  sessionOpenable?: boolean;
   status: WorkflowAgentStatus;
   startedAt?: number;
   finishedAt?: number;
+  /** Newest agent event time; idle is derived from this. */
+  lastActivityAt?: number;
+  /** Tool calls reported by the host, in start order. */
+  toolCalls?: WorkflowToolCallState[];
+  /** Live output tail (capped); absent until the host streams any. */
+  output?: string;
   error?: string;
   usage?: {
     promptTokens?: number;
@@ -110,6 +125,23 @@ export const INITIAL_WORKFLOW_STATE: WorkflowState = {
 
 const MAX_LOGS_PER_RUN = 100;
 const MAX_NOTICES = 20;
+/** Live output retained per agent (tail); the session is the full record. */
+const MAX_AGENT_OUTPUT_CHARS = 8000;
+const MAX_TOOL_CALLS_PER_AGENT = 200;
+
+function mergeToolCall(
+  agent: WorkflowAgentState,
+  call: WorkflowToolCallState,
+): void {
+  agent.toolCalls ??= [];
+  const existing = agent.toolCalls.find((entry) => entry.id === call.id);
+  if (existing) {
+    existing.name = call.name;
+    existing.status = call.status;
+  } else if (agent.toolCalls.length < MAX_TOOL_CALLS_PER_AGENT) {
+    agent.toolCalls.push({ ...call });
+  }
+}
 
 function emptyRun(runId: string, startedAt: number): WorkflowRunState {
   return {
@@ -340,6 +372,7 @@ export const workflowSlice = createSlice({
             sessionId: event.sessionId ?? existing?.sessionId,
             status: "running",
             startedAt: event.timestamp,
+            lastActivityAt: event.timestamp,
           };
           if (!existing) {
             run.agentOrder.push(event.id);
@@ -355,6 +388,35 @@ export const workflowSlice = createSlice({
           recomputePhaseStatuses(run);
           break;
         }
+        case "agent_progress": {
+          const run = ensureRun(state, runId, event.timestamp);
+          const agent = run.agents[event.id];
+          // Progress for an unknown agent (missed start) is dropped
+          // rather than inventing a chip with no label or phase.
+          if (!agent || agent.status !== "running") {
+            break;
+          }
+          agent.lastActivityAt = Math.max(
+            agent.lastActivityAt ?? 0,
+            event.timestamp,
+          );
+          if (event.model) {
+            agent.model = event.model;
+          }
+          if (event.sessionId) {
+            agent.sessionId = event.sessionId;
+            agent.sessionOpenable = event.sessionOpenable === true;
+          }
+          if (event.toolCall) {
+            mergeToolCall(agent, event.toolCall);
+          }
+          if (event.outputDelta) {
+            agent.output = ((agent.output ?? "") + event.outputDelta).slice(
+              -MAX_AGENT_OUTPUT_CHARS,
+            );
+          }
+          break;
+        }
         case "agent_finished":
         case "agent_failed": {
           const run = ensureRun(state, runId, event.timestamp);
@@ -367,15 +429,32 @@ export const workflowSlice = createSlice({
             run.agentOrder.push(event.id);
             run.agentsStarted += 1;
           }
+          const alreadySettled =
+            agent.status === "completed" || agent.status === "failed";
           agent.status =
             event.type === "agent_finished" ? "completed" : "failed";
           agent.finishedAt = event.timestamp;
+          agent.lastActivityAt = Math.max(
+            agent.lastActivityAt ?? 0,
+            event.timestamp,
+          );
           if (event.sessionId) {
             agent.sessionId = event.sessionId;
+            agent.sessionOpenable = event.sessionOpenable === true;
+          }
+          if (event.model) {
+            agent.model = event.model;
+          }
+          for (const call of event.toolCalls ?? []) {
+            mergeToolCall(agent, call);
           }
           if (event.type === "agent_failed") {
             agent.error = event.error;
-          } else if (event.usage) {
+          }
+          // Failed agents spent tokens too: book their usage exactly
+          // like finished ones (the host summary does the same). A
+          // duplicate settle event must not double-count.
+          if (event.usage && !alreadySettled) {
             agent.usage = event.usage;
             run.usage.promptTokens += event.usage.promptTokens ?? 0;
             run.usage.completionTokens += event.usage.completionTokens ?? 0;

@@ -232,3 +232,79 @@ describe("workflow host dispatch", () => {
     });
   });
 });
+
+describe("workflow host progress reporting", () => {
+  it("reports resolved model, output deltas and tool calls, and returns detail", async () => {
+    const execute = vi.fn(async (options: never) => {
+      const opts = options as unknown as {
+        onOutputUpdate: (output: string) => void;
+        onHistoryUpdate: (history: unknown[]) => void;
+      };
+      opts.onHistoryUpdate([
+        {
+          message: { role: "assistant", content: "" },
+          contextItems: [],
+          toolCallStates: [
+            {
+              toolCallId: "call-1",
+              toolCall: { function: { name: "Read" } },
+              status: "calling",
+            },
+          ],
+        },
+      ]);
+      opts.onOutputUpdate("partial");
+      opts.onOutputUpdate("partial answer");
+      opts.onHistoryUpdate([
+        {
+          message: { role: "assistant", content: "" },
+          contextItems: [],
+          toolCallStates: [
+            {
+              toolCallId: "call-1",
+              toolCall: { function: { name: "Read" } },
+              status: "done",
+            },
+          ],
+        },
+      ]);
+      return {
+        success: true,
+        response: "partial answer",
+        usage: {
+          promptTokens: 10,
+          completionTokens: 5,
+          costUsd: 0.01,
+          sessionId: "child-9",
+        },
+      };
+    });
+    const dispatch = createWorkflowDispatch({
+      resolveAgentState,
+      modelServiceState: async () => state,
+      parentSessionId: () => "parent-1",
+      execute: execute as never,
+      teams: () => roster,
+      activeTeamName: () => undefined,
+    });
+    const reports: unknown[] = [];
+    const outcome = await dispatch(
+      { prompt: "look", attempt: 1 },
+      new AbortController().signal,
+      (progress: unknown) => reports.push(progress),
+    );
+    expect(reports).toEqual([
+      { model: "gpt-main" },
+      { toolCall: { id: "call-1", name: "Read", status: "running" } },
+      { outputDelta: "partial" },
+      { outputDelta: " answer" },
+      { toolCall: { id: "call-1", name: "Read", status: "completed" } },
+    ]);
+    expect(outcome).toMatchObject({
+      sessionId: "child-9",
+      sessionOpenable: true,
+      model: "gpt-main",
+      toolCalls: [{ id: "call-1", name: "Read", status: "completed" }],
+    });
+  });
+});

@@ -227,3 +227,96 @@ describe("workflowSlice", () => {
     expect(state.runs.r1.logs[0].message).toBe("line 20");
   });
 });
+
+describe("workflowSlice agent progress", () => {
+  it("tracks model/session/tools/output and books failed usage", () => {
+    let state = INITIAL_WORKFLOW_STATE;
+    const send = (event: any) => {
+      state = reducer(state, workflowEventReceived({ runId: "r9", event }));
+    };
+    send({
+      type: "run_started",
+      runId: "r9",
+      meta: { name: "audit", phases: ["Review"] },
+      timestamp: 1000,
+    });
+    send({ type: "phase", title: "Review", timestamp: 1100 });
+    send({
+      type: "agent_started",
+      id: "a1",
+      label: "review:pr10",
+      timestamp: 1200,
+    });
+    send({
+      type: "agent_progress",
+      id: "a1",
+      model: "resolved-model",
+      sessionId: "child-1",
+      sessionOpenable: true,
+      timestamp: 1300,
+    });
+    send({
+      type: "agent_progress",
+      id: "a1",
+      toolCall: { id: "t1", name: "Read", status: "running" },
+      timestamp: 1400,
+    });
+    send({
+      type: "agent_progress",
+      id: "a1",
+      outputDelta: "looking at ",
+      timestamp: 1500,
+    });
+    send({
+      type: "agent_progress",
+      id: "a1",
+      outputDelta: "permissions",
+      toolCall: { id: "t1", name: "Read", status: "completed" },
+      timestamp: 1600,
+    });
+    // Progress for an unknown agent invents nothing.
+    send({
+      type: "agent_progress",
+      id: "ghost",
+      model: "nope",
+      timestamp: 1700,
+    });
+
+    let agent = state.runs.r9.agents.a1;
+    expect(agent.model).toBe("resolved-model");
+    expect(agent.sessionId).toBe("child-1");
+    expect(agent.sessionOpenable).toBe(true);
+    expect(agent.toolCalls).toEqual([
+      { id: "t1", name: "Read", status: "completed" },
+    ]);
+    expect(agent.output).toBe("looking at permissions");
+    expect(agent.lastActivityAt).toBe(1600);
+    expect(state.runs.r9.agents.ghost).toBeUndefined();
+
+    send({
+      type: "agent_failed",
+      id: "a1",
+      error: "boom",
+      usage: { promptTokens: 50000, completionTokens: 6900, costUsd: 0.1 },
+      timestamp: 2000,
+    });
+    agent = state.runs.r9.agents.a1;
+    expect(agent.usage?.promptTokens).toBe(50000);
+    // Failed usage joins the run total, like the host summary.
+    expect(state.runs.r9.usage).toEqual({
+      promptTokens: 50000,
+      completionTokens: 6900,
+      costUsd: 0.1,
+    });
+
+    // A duplicate settle does not double-count.
+    send({
+      type: "agent_failed",
+      id: "a1",
+      error: "boom",
+      usage: { promptTokens: 50000, completionTokens: 6900, costUsd: 0.1 },
+      timestamp: 2100,
+    });
+    expect(state.runs.r9.usage.promptTokens).toBe(50000);
+  });
+});

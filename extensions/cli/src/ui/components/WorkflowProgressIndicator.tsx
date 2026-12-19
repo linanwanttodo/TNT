@@ -23,13 +23,21 @@ import {
  * composer instead.
  */
 function toProgressRun(record: WorkflowRunRecord): WorkflowProgressRun {
+  const currentPhase = record.currentPhase ?? record.phases.at(-1);
+  const phaseAgents = currentPhase
+    ? record.agents.filter((agent) => agent.phase === currentPhase)
+    : [];
   return {
     runId: record.runId,
     name: record.name,
     status: record.status,
     startedAt: record.startedAt,
     finishedAt: record.finishedAt,
-    currentPhase: record.currentPhase ?? record.phases.at(-1),
+    currentPhase,
+    phaseAgentsStarted: currentPhase ? phaseAgents.length : undefined,
+    phaseAgentsFinished: currentPhase
+      ? phaseAgents.filter((agent) => agent.status !== "running").length
+      : undefined,
     agentsStarted: record.agentsStarted,
     agentsFinished: record.agentsFinished,
     agentsFailed: record.agentsFailed,

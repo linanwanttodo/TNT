@@ -6,7 +6,11 @@ import {
   startVsCodeEngineTurn,
   VSCODE_ENGINE_TOOLS,
 } from "../engine/VsCodeEngineHost";
-import type { RunSubagentTurn, SubagentTurnResult } from "./dispatch";
+import {
+  createToolCallTracker,
+  type RunSubagentTurn,
+  type SubagentTurnResult,
+} from "./dispatch";
 
 /**
  * Engine-backed subagent turn for workflow dispatch.
@@ -38,11 +42,17 @@ export interface EngineDispatchDeps {
 export function createEngineSubagentTurn(
   deps: EngineDispatchDeps,
 ): RunSubagentTurn {
-  return async (prompt, signal): Promise<SubagentTurnResult> => {
+  return async (prompt, signal, report): Promise<SubagentTurnResult> => {
     const model = await deps.model();
     const workspaceRoot = deps.workspaceRoot();
+    const sessionId = `workflow-${randomUUID()}`;
+    const modelLabel = model.title || model.model;
+    const toolCalls = createToolCallTracker(sessionId);
+    // Resolved model + ephemeral session are known before the turn
+    // starts; the session is never persisted, so it is not openable.
+    report({ model: modelLabel, sessionId });
     const session: Session = {
-      sessionId: `workflow-${randomUUID()}`,
+      sessionId,
       title: "Workflow subagent",
       workspaceDirectory: workspaceRoot ?? "",
       history: [
@@ -62,7 +72,21 @@ export function createEngineSubagentTurn(
       ),
       workspaceRoot,
       emit: (event) => {
-        if (event.type === "permission.requested") {
+        if (event.type === "content.delta") {
+          report({ outputDelta: event.delta });
+        } else if (event.type === "tool.started") {
+          report({
+            toolCall: toolCalls.started(event.toolName, event.toolCallId),
+          });
+        } else if (event.type === "tool.finished") {
+          report({
+            toolCall: toolCalls.finished(
+              event.toolName,
+              event.toolCallId,
+              event.status === "errored" || event.status === "canceled",
+            ),
+          });
+        } else if (event.type === "permission.requested") {
           // No approval route for an ephemeral subagent session; reject
           // instead of hanging the workflow (see module note).
           turn?.permissionManager.rejectRequest(event.requestId);
@@ -94,7 +118,26 @@ export function createEngineSubagentTurn(
     }
     try {
       const text = await turn.controller.done;
-      return { text, sessionId: session.sessionId, usage };
+      return {
+        text,
+        sessionId: session.sessionId,
+        model: modelLabel,
+        toolCalls: toolCalls.list(),
+        usage,
+      };
+    } catch (error) {
+      // Carry what the failed turn already spent/did on the rejection,
+      // mirroring the CLI host: the runtime books usage and detail from
+      // it onto agent_failed.
+      throw Object.assign(
+        error instanceof Error ? error : new Error(String(error)),
+        {
+          sessionId: session.sessionId,
+          model: modelLabel,
+          toolCalls: toolCalls.list(),
+          ...(usage ? { usage } : {}),
+        },
+      );
     } finally {
       signal.removeEventListener("abort", onAbort);
     }

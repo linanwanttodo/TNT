@@ -11,6 +11,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -27,6 +28,7 @@ import { loadSession } from "../../redux/thunks/session";
 import { artifactDisplayName, extractArtifactPaths } from "./artifacts";
 import { useWorkflowDirection, WorkflowDirection } from "./direction";
 import { formatCostUsd, formatDuration, formatTokens } from "./format";
+import { agentIdleMs, agentTokens, summarizeAgents } from "./summary";
 import { isTerminalRunStatus } from "./types";
 import { requestWorkflowStop } from "./workflowClient";
 
@@ -77,15 +79,35 @@ function AgentChip({
   agent,
   phaseIndex,
   selected,
+  now,
   onSelect,
 }: {
   agent: WorkflowAgentState;
   phaseIndex: number;
   selected: boolean;
+  now: number;
   onSelect: (agent: WorkflowAgentState) => void;
 }) {
   const { t } = useTranslation();
   const label = agentDisplayName(agent);
+  // Meta segments only for fields the events actually carried: resolved
+  // model, reported tokens, derived idle, elapsed. A running agent has
+  // no live token source, so tokens appear once usage settles.
+  const meta: string[] = [];
+  if (agent.model) {
+    meta.push(agent.model);
+  }
+  const tokens = agentTokens(agent);
+  if (tokens !== undefined) {
+    meta.push(t("workflow.budgetTokens", { amount: formatTokens(tokens) }));
+  }
+  const idleMs = agentIdleMs(agent, now);
+  if (idleMs !== undefined) {
+    meta.push(t("workflow.agentIdle", { duration: formatDuration(idleMs) }));
+  }
+  if (agent.startedAt !== undefined) {
+    meta.push(formatDuration((agent.finishedAt ?? now) - agent.startedAt));
+  }
   return (
     <button
       type="button"
@@ -98,14 +120,33 @@ function AgentChip({
       onClick={() => onSelect(agent)}
     >
       <AgentAvatar agent={agent} />
-      <span className="agent-workflow-agent-label">{label}</span>
+      <span className="agent-workflow-agent-text">
+        <span className="agent-workflow-agent-label">{label}</span>
+        {meta.length > 0 && (
+          <span className="agent-workflow-agent-meta">{meta.join(" · ")}</span>
+        )}
+      </span>
     </button>
   );
 }
 
-function AgentDetail({ agent }: { agent: WorkflowAgentState }) {
+function AgentDetail({
+  agent,
+  now,
+}: {
+  agent: WorkflowAgentState;
+  now: number;
+}) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const outputRef = useRef<HTMLPreElement>(null);
+  const output = agent.output;
+  useEffect(() => {
+    const el = outputRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [output]);
   const rows: [string, string][] = [
     [t("workflow.detail.status"), t(`workflow.agent.${agent.status}`)],
   ];
@@ -121,8 +162,33 @@ function AgentDetail({ agent }: { agent: WorkflowAgentState }) {
   if (agent.startedAt) {
     rows.push([
       t("workflow.elapsed", { duration: "" }).trim(),
-      formatDuration((agent.finishedAt ?? Date.now()) - agent.startedAt),
+      formatDuration((agent.finishedAt ?? now) - agent.startedAt),
     ]);
+  }
+  const idleMs = agentIdleMs(agent, now);
+  if (idleMs !== undefined) {
+    rows.push([
+      t("workflow.agentIdle", { duration: "" }).trim(),
+      formatDuration(idleMs),
+    ]);
+  }
+  if (agent.usage) {
+    const prompt = agent.usage.promptTokens ?? 0;
+    const completion = agent.usage.completionTokens ?? 0;
+    rows.push([
+      t("workflow.detail.tokens"),
+      t("workflow.detail.tokensValue", {
+        total: formatTokens(prompt + completion),
+        prompt: formatTokens(prompt),
+        completion: formatTokens(completion),
+      }),
+    ]);
+    if (agent.usage.costUsd) {
+      rows.push([
+        t("workflow.cost", { amount: "" }).trim(),
+        `$${formatCostUsd(agent.usage.costUsd)}`,
+      ]);
+    }
   }
   return (
     <div className="agent-workflow-agent-detail" role="note">
@@ -141,8 +207,37 @@ function AgentDetail({ agent }: { agent: WorkflowAgentState }) {
           <dd>{agent.sessionId ?? t("workflow.detail.noSession")}</dd>
         </div>
       </dl>
+      {agent.toolCalls && agent.toolCalls.length > 0 && (
+        <div className="agent-workflow-agent-tools">
+          <div className="agent-workflow-section-label">
+            {t("workflow.detail.toolCalls", { n: agent.toolCalls.length })}
+          </div>
+          <ul>
+            {agent.toolCalls.map((call) => (
+              <li key={call.id} data-status={call.status}>
+                <span className="agent-workflow-tool-name">{call.name}</span>
+                <span className="agent-workflow-tool-status">
+                  {t(`workflow.tool.${call.status}`)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="agent-workflow-agent-output">
+        <div className="agent-workflow-section-label">
+          {t("workflow.detail.output")}
+        </div>
+        {output ? (
+          <pre ref={outputRef}>{output}</pre>
+        ) : (
+          <div className="agent-workflow-muted">
+            {t("workflow.detail.noOutput")}
+          </div>
+        )}
+      </div>
       {agent.error && <div className="agent-workflow-error">{agent.error}</div>}
-      {agent.sessionId && (
+      {agent.sessionId && agent.sessionOpenable && (
         <button
           type="button"
           className="agent-workflow-btn"
@@ -173,17 +268,35 @@ function PhaseColumnView({
   column,
   index,
   selectedAgentId,
+  now,
   onSelectAgent,
 }: {
   column: PhaseColumn;
   index: number;
   selectedAgentId?: string;
+  now: number;
   onSelectAgent: (agent: WorkflowAgentState) => void;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const total = column.agents.length;
-  const done = column.agents.filter((a) => a.status === "completed").length;
+  const summary = summarizeAgents(column.agents, now);
+  const total = summary.total;
+  // Settled/total (failures included, named separately below) so the
+  // fraction can reach the total; tokens/elapsed only when reported.
+  const phaseMeta: string[] = [];
+  if (summary.tokensReported) {
+    phaseMeta.push(
+      t("workflow.budgetTokens", { amount: formatTokens(summary.tokens) }),
+    );
+  }
+  if (summary.elapsedMs !== undefined && total > 0) {
+    phaseMeta.push(formatDuration(summary.elapsedMs));
+  }
+  if (summary.failed > 0) {
+    phaseMeta.push(
+      `${summary.failed} ${t("workflow.agent.failed").toLowerCase()}`,
+    );
+  }
   const visible = expanded
     ? column.agents
     : column.agents.slice(0, MAX_VISIBLE_AGENTS_PER_PHASE);
@@ -204,10 +317,13 @@ function PhaseColumnView({
         </span>
         {total > 0 && (
           <span className="agent-workflow-phase-count">
-            {done}/{total}
+            {summary.settled}/{total}
           </span>
         )}
       </div>
+      {phaseMeta.length > 0 && (
+        <div className="agent-workflow-phase-meta">{phaseMeta.join(" · ")}</div>
+      )}
       <div className="agent-workflow-phase-agents">
         {visible.map((agent) => (
           <AgentChip
@@ -215,6 +331,7 @@ function PhaseColumnView({
             agent={agent}
             phaseIndex={index}
             selected={agent.id === selectedAgentId}
+            now={now}
             onSelect={onSelectAgent}
           />
         ))}
@@ -413,7 +530,19 @@ export function WorkflowRunCard({ run }: { run: WorkflowRunState }) {
   }, [terminal]);
 
   const elapsedMs = (run.finishedAt ?? now) - run.startedAt;
-  const totalTokens = run.usage.promptTokens + run.usage.completionTokens;
+  const knownAgents = run.agentOrder
+    .map((id) => run.agents[id])
+    .filter(Boolean);
+  const runSummary = summarizeAgents(knownAgents, now);
+  // History loaded from workflow/list knows agentsStarted + usage but
+  // not the agents themselves; fall back to those summary fields.
+  const totalAgents = Math.max(run.agentsStarted, runSummary.total);
+  const settledAgents =
+    knownAgents.length > 0 ? runSummary.settled : terminal ? totalAgents : 0;
+  const totalTokens = runSummary.tokensReported
+    ? runSummary.tokens
+    : run.usage.promptTokens + run.usage.completionTokens;
+  const tokensKnown = runSummary.tokensReported || totalTokens > 0;
   const phasedAgentIds = new Set(run.phases.flatMap((p) => p.agentIds));
   const unphasedAgents = run.agentOrder
     .map((id) => run.agents[id])
@@ -474,10 +603,14 @@ export function WorkflowRunCard({ run }: { run: WorkflowRunState }) {
         </span>
         <span className="agent-workflow-head-spacer" />
         <span className="agent-workflow-head-count">
-          {t("workflow.phaseAgentCount", {
-            phases: run.phases.length,
-            agents: run.agentsStarted,
+          {t("workflow.settledAgents", {
+            settled: settledAgents,
+            total: totalAgents,
           })}
+          {" · "}
+          {formatDuration(elapsedMs)}
+          {tokensKnown &&
+            ` · ${t("workflow.budgetTokens", { amount: formatTokens(totalTokens) })}`}
         </span>
         {!terminal && run.status === "running" && (
           <button
@@ -525,11 +658,17 @@ export function WorkflowRunCard({ run }: { run: WorkflowRunState }) {
           <div className="agent-workflow-muted agent-workflow-run-meta">
             {t("workflow.elapsed", { duration: formatDuration(elapsedMs) })}
             {" · "}
-            {t("workflow.summaryLine", {
-              agents: run.agentsStarted,
-              phases: run.phases.length,
-              tokens: formatTokens(totalTokens),
+            {t("workflow.settledAgents", {
+              settled: settledAgents,
+              total: totalAgents,
             })}
+            {" · "}
+            {t("workflow.phaseAgentCount", {
+              phases: run.phases.length,
+              agents: totalAgents,
+            })}
+            {tokensKnown &&
+              ` · ${t("workflow.budgetTokens", { amount: formatTokens(totalTokens) })}`}
             {run.usage.costUsd > 0 &&
               ` · ${t("workflow.cost", { amount: formatCostUsd(run.usage.costUsd) })}`}
           </div>
@@ -569,6 +708,7 @@ export function WorkflowRunCard({ run }: { run: WorkflowRunState }) {
                     key={column.key}
                     column={column}
                     index={index}
+                    now={now}
                     selectedAgentId={selectedAgentId}
                     onSelectAgent={(a) =>
                       setSelectedAgentId((current) =>
@@ -581,7 +721,7 @@ export function WorkflowRunCard({ run }: { run: WorkflowRunState }) {
             </div>
           )}
 
-          {selectedAgent && <AgentDetail agent={selectedAgent} />}
+          {selectedAgent && <AgentDetail agent={selectedAgent} now={now} />}
 
           {run.logs.length > 0 && (
             <details className="agent-workflow-logs">

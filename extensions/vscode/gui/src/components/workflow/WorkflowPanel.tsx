@@ -17,6 +17,7 @@ import {
 } from "../../redux/slices/workflowSlice";
 import { useWorkflowDirection } from "./direction";
 import { formatDuration, formatTokens } from "./format";
+import { summarizeAgents } from "./summary";
 import { isTerminalRunStatus, SavedWorkflowInfo } from "./types";
 import {
   requestWorkflowList,
@@ -238,19 +239,37 @@ export function WorkflowPanel() {
                   {run.name ?? t("workflow.unnamed")}
                 </span>
                 <span className="agent-workflow-muted">
-                  {t(`workflow.status.${run.status}`)}
-                  {" · "}
-                  {formatDuration(
-                    (run.finishedAt ?? Date.now()) - run.startedAt,
-                  )}
-                  {" · "}
-                  {t("workflow.summaryLine", {
-                    agents: run.agentsStarted,
-                    phases: run.phases.length,
-                    tokens: formatTokens(
-                      run.usage.promptTokens + run.usage.completionTokens,
-                    ),
-                  })}
+                  {(() => {
+                    const known = run.agentOrder
+                      .map((id) => run.agents[id])
+                      .filter(Boolean);
+                    const summary = summarizeAgents(known, Date.now());
+                    const total = Math.max(run.agentsStarted, summary.total);
+                    const settled =
+                      known.length > 0
+                        ? summary.settled
+                        : isTerminalRunStatus(run.status)
+                          ? total
+                          : 0;
+                    const tokens = summary.tokensReported
+                      ? summary.tokens
+                      : run.usage.promptTokens + run.usage.completionTokens;
+                    const segments = [
+                      t(`workflow.status.${run.status}`),
+                      t("workflow.settledAgents", { settled, total }),
+                      formatDuration(
+                        (run.finishedAt ?? Date.now()) - run.startedAt,
+                      ),
+                    ];
+                    if (summary.tokensReported || tokens > 0) {
+                      segments.push(
+                        t("workflow.budgetTokens", {
+                          amount: formatTokens(tokens),
+                        }),
+                      );
+                    }
+                    return segments.join(" · ");
+                  })()}
                 </span>
               </span>
               {!isTerminalRunStatus(run.status) && run.status === "running" && (

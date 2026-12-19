@@ -26,6 +26,26 @@ import { workflowRunsDir } from "./saved.js";
  * most recent {@link MAX_REMEMBERED_RUNS}) until the process exits; the
  * JSONL ledger under `<globalDir>/workflows/runs/` is the durable record.
  */
+export interface WorkflowAgentRecord {
+  id: string;
+  label?: string;
+  phase?: string;
+  agentType?: string;
+  /** Resolved model once reported; the script's ask before that. */
+  model?: string;
+  status: "running" | "completed" | "failed";
+  startedAt: number;
+  finishedAt?: number;
+  /** Newest agent event time; idle is derived from this. */
+  lastActivityAt: number;
+  /** Tool calls reported by the host, by id (count = size). */
+  toolCalls: Map<string, { name: string; status: string }>;
+  /** Prompt + completion tokens, once usage settles. */
+  tokens?: number;
+  costUsd?: number;
+  error?: string;
+}
+
 export interface WorkflowRunRecord {
   runId: string;
   name: string;
@@ -39,8 +59,10 @@ export interface WorkflowRunRecord {
   /** Settled agents, finished and failed alike. */
   agentsFinished: number;
   agentsFailed: number;
-  /** Prompt + completion tokens reported by finished agents so far. */
+  /** Prompt + completion tokens reported by settled agents so far. */
   tokensUsed: number;
+  /** Per-agent detail in start order, from the event stream. */
+  agents: WorkflowAgentRecord[];
   lastEvent?: string;
   result?: WorkflowRunResult;
   abortController: AbortController;
@@ -108,6 +130,10 @@ function describeEvent(event: WorkflowEvent): string {
       return `log: ${event.message}`;
     case "agent_started":
       return `agent started: ${event.label ?? event.agentType ?? event.id}`;
+    case "agent_progress":
+      return event.toolCall
+        ? `agent tool: ${event.toolCall.name} ${event.toolCall.status}`
+        : "agent progress";
     case "agent_finished":
       return `agent finished: ${event.id}`;
     case "agent_failed":
@@ -148,6 +174,7 @@ export function startWorkflowRun(
     agentsFinished: 0,
     agentsFailed: 0,
     tokensUsed: 0,
+    agents: [],
     abortController,
     // Replaced below, once the record exists for onEvent to close over.
     promise: Promise.resolve(undefined as never),
@@ -173,16 +200,66 @@ export function startWorkflowRun(
           record.phases.push(event.title);
         }
       }
-      if (event.type === "agent_started") record.agentsStarted += 1;
-      if (event.type === "agent_finished") {
+      if (event.type === "agent_started") {
+        record.agentsStarted += 1;
+        record.agents.push({
+          id: event.id,
+          label: event.label,
+          phase: event.phase ?? record.currentPhase,
+          agentType: event.agentType,
+          model: event.model,
+          status: "running",
+          startedAt: event.timestamp,
+          lastActivityAt: event.timestamp,
+          toolCalls: new Map(),
+        });
+      }
+      if (event.type === "agent_progress") {
+        const agent = record.agents.find((entry) => entry.id === event.id);
+        if (agent && agent.status === "running") {
+          agent.lastActivityAt = Math.max(
+            agent.lastActivityAt,
+            event.timestamp,
+          );
+          if (event.model) agent.model = event.model;
+          if (event.toolCall) {
+            agent.toolCalls.set(event.toolCall.id, {
+              name: event.toolCall.name,
+              status: event.toolCall.status,
+            });
+          }
+        }
+      }
+      if (event.type === "agent_finished" || event.type === "agent_failed") {
         record.agentsFinished += 1;
-        record.tokensUsed +=
+        if (event.type === "agent_failed") record.agentsFailed += 1;
+        // Failed agents spent tokens too; book both alike.
+        const tokens =
           (event.usage?.promptTokens ?? 0) +
           (event.usage?.completionTokens ?? 0);
-      }
-      if (event.type === "agent_failed") {
-        record.agentsFinished += 1;
-        record.agentsFailed += 1;
+        record.tokensUsed += tokens;
+        const agent = record.agents.find((entry) => entry.id === event.id);
+        if (agent) {
+          agent.status =
+            event.type === "agent_finished" ? "completed" : "failed";
+          agent.finishedAt = event.timestamp;
+          agent.lastActivityAt = Math.max(
+            agent.lastActivityAt,
+            event.timestamp,
+          );
+          if (event.model) agent.model = event.model;
+          for (const call of event.toolCalls ?? []) {
+            agent.toolCalls.set(call.id, {
+              name: call.name,
+              status: call.status,
+            });
+          }
+          if (event.usage) {
+            agent.tokens = tokens;
+            agent.costUsd = event.usage.costUsd;
+          }
+          if (event.type === "agent_failed") agent.error = event.error;
+        }
       }
       notifyWorkflowRunsChanged();
     },
@@ -255,8 +332,13 @@ export interface WorkflowHistoryEntry {
   name?: string;
   status: string;
   agentsStarted: number;
+  /** Settled agents (finished + failed) from the ledger. */
+  agentsFinished: number;
+  /** Prompt + completion tokens booked in the ledger, failures included. */
+  tokens: number;
   costUsd: number;
   startedAt?: number;
+  finishedAt?: number;
 }
 
 /** Recent runs from the ledger directory, newest first. */
@@ -285,9 +367,15 @@ export function readWorkflowHistory(
       .reverse()
       .find((event) => event.type === "run_finished");
     let costUsd = 0;
+    let tokens = 0;
+    let agentsFinished = 0;
     for (const event of events) {
       if (event.type === "agent_finished" || event.type === "agent_failed") {
+        agentsFinished += 1;
         costUsd += event.usage?.costUsd ?? 0;
+        tokens +=
+          (event.usage?.promptTokens ?? 0) +
+          (event.usage?.completionTokens ?? 0);
       }
     }
     return {
@@ -298,8 +386,11 @@ export function readWorkflowHistory(
       agentsStarted: events.filter(
         (event: WorkflowEvent) => event.type === "agent_started",
       ).length,
+      agentsFinished,
+      tokens,
       costUsd,
       startedAt: started?.timestamp,
+      finishedAt: finished?.timestamp,
     };
   });
 }
