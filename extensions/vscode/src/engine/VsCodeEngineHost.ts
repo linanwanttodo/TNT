@@ -683,6 +683,7 @@ export function startVsCodeEngineTurn(
       name: string;
     }[],
     session: {
+      sessionId: options.session.sessionId,
       promptCacheKey: () => options.session.sessionId,
       current: () => ({ history: chatHistory.getHistory() }),
       historyGeneration: () => generation,

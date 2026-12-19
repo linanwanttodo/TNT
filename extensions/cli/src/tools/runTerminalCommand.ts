@@ -6,7 +6,7 @@ import {
   type ToolPolicy,
 } from "@tnt/terminal-security";
 
-import { engineServices } from "../engine/context.js";
+import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import { backgroundJobService } from "../services/BackgroundJobService.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
@@ -176,12 +176,15 @@ function getShellCommand(command: string): { shell: string; args: string[] } {
   return { shell: userShell, args: ["-l", "-c", command] };
 }
 
-export function runCommandInBackground(command: string): {
+export function runCommandInBackground(
+  command: string,
+  sessionId: string = currentEngineSessionId(),
+): {
   success: boolean;
   jobId?: string;
   error?: string;
 } {
-  const job = backgroundJobService.createJob(command);
+  const job = backgroundJobService.createJob(command, "shell", sessionId);
   if (!job) {
     return {
       success: false,
@@ -299,12 +302,16 @@ WHAT COMES BACK:
     },
     context?: ToolRunContext,
   ): Promise<string> => {
+    // Capture the owning session now: moveToBackground can fire from a
+    // UI event whose async context no longer names this turn's session,
+    // and the job must belong to the session that started the command.
+    const ownerSessionId = currentEngineSessionId();
     // A background start is the model's own decision, not only the user's
     // keystroke mid-run: without this parameter the job service and
     // CheckBackgroundJob existed but nothing the model could call reached
     // them, so a long build either blocked the turn or timed out.
     if (run_in_background) {
-      const started = runCommandInBackground(command);
+      const started = runCommandInBackground(command, ownerSessionId);
       if (!started.success || !started.jobId) {
         throw new Error(
           formatToolError({
@@ -429,6 +436,8 @@ WHAT COMES BACK:
           command,
           child as ChildProcess,
           stdout,
+          "shell",
+          ownerSessionId,
         );
 
         if (job) {

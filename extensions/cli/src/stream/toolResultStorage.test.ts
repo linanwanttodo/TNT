@@ -69,7 +69,7 @@ describe("spillOversizedToolResult", () => {
       content,
     });
 
-    const stored = path.join(resultsDir(), "call_big.txt");
+    const stored = path.join(resultsDir(), "result-call_big.txt");
     expect(result.length).toBeLessThan(content.length);
     expect(result).toContain("head marker");
     expect(result).toContain(stored);
@@ -111,7 +111,7 @@ describe("spillOversizedToolResult", () => {
     const dir = resultsDir();
     fs.mkdirSync(dir, { recursive: true });
     for (let i = 0; i < 55; i++) {
-      const file = path.join(dir, `old_${i}.txt`);
+      const file = path.join(dir, `result-old_${i}.txt`);
       fs.writeFileSync(file, "x");
       // Distinct mtimes, so "newest" is not decided by a same-millisecond tie.
       const when = new Date(1_700_000_000_000 + i * 1_000);
@@ -125,9 +125,43 @@ describe("spillOversizedToolResult", () => {
     });
 
     const remaining = fs.readdirSync(dir);
-    expect(remaining).toContain("call_newest.txt");
+    expect(remaining).toContain("result-call_newest.txt");
     expect(remaining).toHaveLength(50);
-    expect(remaining).not.toContain("old_0.txt");
-    expect(remaining).toContain("old_49.txt");
+    expect(remaining).not.toContain("result-old_0.txt");
+    expect(remaining).toContain("result-old_49.txt");
+  });
+
+  it("pruning never deletes files it did not store, however old", async () => {
+    const dir = resultsDir();
+    fs.mkdirSync(dir, { recursive: true });
+    // Foreign residents of the session's tool-results directory (an MCP
+    // image, a note, an unmarked legacy spill): not this module's to
+    // delete, and they must not count toward the cap.
+    const foreign = ["image.png", "notes.txt", "legacy_call.txt"];
+    for (const name of foreign) {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, "keep me");
+      const when = new Date(1_600_000_000_000);
+      fs.utimesSync(file, when, when);
+    }
+    for (let i = 0; i < 55; i++) {
+      const file = path.join(dir, `result-old_${i}.txt`);
+      fs.writeFileSync(file, "x");
+      const when = new Date(1_700_000_000_000 + i * 1_000);
+      fs.utimesSync(file, when, when);
+    }
+
+    await spillOversizedToolResult({
+      toolName: "Bash",
+      callId: "call_newest",
+      content: "w".repeat(500),
+    });
+
+    const remaining = fs.readdirSync(dir);
+    for (const name of foreign) {
+      expect(remaining).toContain(name);
+      expect(fs.readFileSync(path.join(dir, name), "utf-8")).toBe("keep me");
+    }
+    expect(remaining).toHaveLength(50 + foreign.length);
   });
 });

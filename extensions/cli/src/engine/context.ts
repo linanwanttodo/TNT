@@ -6,6 +6,7 @@ import type { ToolPermissionManager } from "../permissions/permissionManager.js"
 import type { AgentEvent } from "../protocol/events.js";
 import type { ChatHistoryService } from "../services/ChatHistoryService.js";
 import { services } from "../services/index.js";
+import { getCurrentSessionId } from "../session/index.js";
 import type { ModelService } from "../services/ModelService.js";
 import type { QuizAnswer, QuizQuestion } from "../services/QuizService.js";
 import type { SystemMessageService } from "../services/SystemMessageService.js";
@@ -97,6 +98,12 @@ export interface EngineServices {
   tools?: { name: string }[];
   /** The conversation the turn belongs to. Unset keeps the CLI's session. */
   session?: {
+    /**
+     * The conversation's id. Required so ownership checks (background
+     * jobs) can tell sessions sharing one host process apart instead of
+     * falling back to the CLI's process-wide current session.
+     */
+    sessionId: string;
     promptCacheKey(): string;
     current(): { history: ChatHistoryItem[] };
     historyGeneration(): number;
@@ -129,4 +136,19 @@ export function runWithEngineServices<T>(
 
 export function engineServices(): EngineServices {
   return storage.getStore() ?? (services as EngineServices);
+}
+
+/**
+ * The session the current turn belongs to: the host's session port when
+ * one is supplied (the IDE runs many sessions in one extension host, so
+ * the process-wide current session would name the wrong conversation),
+ * otherwise the CLI's current session (TUI/headless/ACP worker, where
+ * the process serves one session at a time).
+ */
+export function currentEngineSessionId(): string {
+  const hosted = storage.getStore()?.session?.sessionId;
+  if (hosted) {
+    return hosted;
+  }
+  return getCurrentSessionId();
 }
