@@ -847,8 +847,7 @@ async function createHostEngine(
     hooks: hookService
       ? {
           isReady: () => hookService.isReady(),
-          fireEvent: (input, signal) =>
-            hookService.fireEvent(input, signal),
+          fireEvent: (input, signal) => hookService.fireEvent(input, signal),
           commonFields: () => ({
             session_id: options.session.sessionId,
             // The host session has no transcript file; hooks that audit a
