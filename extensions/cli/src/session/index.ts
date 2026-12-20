@@ -19,7 +19,7 @@ import type {
   TeamTaskView,
   Usage,
 } from "core/index.js";
-import { calculateRequestCost } from "core/llm/utils/calculateRequestCost.js";
+import { calculateRequestCost } from "core/util/calculateRequestCost.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
