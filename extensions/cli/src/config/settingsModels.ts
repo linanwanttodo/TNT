@@ -1,6 +1,6 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
-import { SettingsService } from "core/settings/service.js";
 import type { SettingsModel } from "core/settings/schema.js";
+import { SettingsService } from "core/settings/service.js";
 
 import { t } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
