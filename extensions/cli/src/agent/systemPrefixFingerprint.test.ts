@@ -48,24 +48,24 @@ vi.mock("../utils/memoryState.js", () => ({
  * change cannot be committed without a line saying so.
  */
 const FROZEN_SPINE = [
-  { label: "tui", names: "base", chars: 10728, digest: "f39caf08c330955c" },
+  { label: "tui", names: "base", chars: 15202, digest: "65a23b8bf8e73f23" },
   {
     label: "tui-json",
     names: "base,jsonOutput",
-    chars: 11144,
-    digest: "a43e24f9e63fc447",
+    chars: 15618,
+    digest: "f5c5c4ec4dafd6bf",
   },
   {
     label: "headless",
     names: "base,headless",
-    chars: 11235,
-    digest: "8401f7cd2d7735c3",
+    chars: 15709,
+    digest: "fe93951264ff8ecc",
   },
   {
     label: "headless-json",
     names: "base,headless,jsonOutput",
-    chars: 11651,
-    digest: "22da829352786693",
+    chars: 16125,
+    digest: "ac87cb05ab1260a4",
   },
 ];
 
