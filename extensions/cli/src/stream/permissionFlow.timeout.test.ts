@@ -43,7 +43,7 @@ describe("requestUserPermission", () => {
         },
       },
       undefined,
-      manager,
+      { permissionManager: manager },
     );
     const secondResult = requestUserPermission(
       second,
@@ -53,7 +53,7 @@ describe("requestUserPermission", () => {
         },
       },
       undefined,
-      manager,
+      { permissionManager: manager },
     );
 
     expect(seenRequestIds).toEqual(["tool-request-1", "tool-request-2"]);
@@ -71,7 +71,7 @@ describe("requestUserPermission", () => {
       askCall("call_1", "/a.txt"),
       { onToolPermissionRequest: vi.fn() },
       undefined,
-      manager,
+      { permissionManager: manager },
     );
 
     await vi.advanceTimersByTimeAsync(300_000);
@@ -85,7 +85,7 @@ describe("requestUserPermission", () => {
       askCall("call_1", "/a.txt"),
       { onToolPermissionRequest: vi.fn() },
       undefined,
-      manager,
+      { permissionManager: manager },
     );
 
     await vi.advanceTimersByTimeAsync(60_000);

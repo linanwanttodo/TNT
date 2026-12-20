@@ -87,8 +87,19 @@ const REMOVED_PLACES = ["ide"];
  * The rewritten dev-data rule states that no CLI code emits dev data. That is a
  * claim about this package, so it is checked instead of trusted: the day someone
  * wires a `DataLogger` call in here, the rule has to be rewritten with it.
+ *
+ * `tnt doctor` is the one deliberate exception to the path-name scan: it only
+ * measures an existing `dev_data` directory read-only to report its size
+ * (`doctorReport.ts`) and seeds that measurement in its test (`doctor.test.ts`).
+ * Neither writes dev data or logs events, so emitter identifiers stay forbidden
+ * in every CLI source, these two included.
  */
-const CLI_DEV_DATA = /DataLogger|dev_data|devData/;
+const CLI_DEV_DATA_EMITTER = /DataLogger|logDevData/;
+const CLI_DEV_DATA_PATH = /dev_data|devData/;
+const DEV_DATA_DIAGNOSTIC_FILES = new Set([
+  "src/commands/doctorReport.ts",
+  "src/commands/doctor.test.ts",
+]);
 
 function configFiles(): string[] {
   const found: string[] = [];
@@ -247,9 +258,16 @@ describe("the .tnt configuration files describe this repository", () => {
   });
 
   it("keeps dev data out of the CLI, as the dev-data rule claims", () => {
-    const hits = cliSources().filter((file) =>
-      CLI_DEV_DATA.test(fs.readFileSync(file, "utf8")),
-    );
+    const hits = cliSources().filter((file) => {
+      const text = fs.readFileSync(file, "utf8");
+      if (CLI_DEV_DATA_EMITTER.test(text)) return true;
+      if (!CLI_DEV_DATA_PATH.test(text)) return false;
+      const relative = path
+        .relative(packageRoot, file)
+        .split(path.sep)
+        .join("/");
+      return !DEV_DATA_DIAGNOSTIC_FILES.has(relative);
+    });
     expect(hits.map((f) => path.relative(repoRoot, f))).toEqual([]);
   });
 });

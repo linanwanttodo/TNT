@@ -1148,6 +1148,28 @@ describe("compaction", () => {
       );
     });
 
+    it("drops a hidden reminder with the turn it belongs to", () => {
+      const reminder = {
+        message: { role: "user", content: "runtime reminder" },
+        contextItems: [],
+        hidden: true,
+      } as ChatHistoryItem;
+      const history: ChatHistoryItem[] = [
+        { message: { role: "user", content: "first" }, contextItems: [] },
+        reminder,
+        { message: { role: "assistant", content: "one" }, contextItems: [] },
+        { message: { role: "user", content: "second" }, contextItems: [] },
+        { message: { role: "assistant", content: "two" }, contextItems: [] },
+      ];
+
+      const trimmed = dropOldestHistoryTurn(history);
+
+      expect(trimmed.map((item) => item.message.content)).toEqual([
+        "second",
+        "two",
+      ]);
+    });
+
     it("stops when only summaries remain", () => {
       const history: ChatHistoryItem[] = [
         {
