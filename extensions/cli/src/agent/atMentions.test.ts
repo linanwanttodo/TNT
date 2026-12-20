@@ -22,7 +22,7 @@ vi.mock("core/attachments/attachmentStore.js", () => ({
     path: filePath,
     mime: "image/png",
     size: 123,
-    name: filePath.split("/").pop(),
+    name: path.basename(filePath),
   }),
   AttachmentTooLargeError: class extends Error {},
 }));

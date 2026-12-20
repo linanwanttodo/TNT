@@ -1,7 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { IdeMessengerContext } from "../context/IdeMessenger";
-import { AttachmentPartView, MessageAttachmentParts } from "./AttachmentPartView";
+import {
+  AttachmentPartView,
+  MessageAttachmentParts,
+} from "./AttachmentPartView";
 
 function messengerWithRead(dataUrl: string | undefined) {
   return {

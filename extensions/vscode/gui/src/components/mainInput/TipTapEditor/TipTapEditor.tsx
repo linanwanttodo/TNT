@@ -267,13 +267,10 @@ function TipTapEditorInner(props: TipTapEditorProps) {
                 editor.view.dispatch(tr);
               },
               insertAttachment: (attachment) => {
-                editor.commands.insertContentAt(
-                  editor.state.selection.from,
-                  [
-                    { type: "attachment", attrs: { attachment } },
-                    { type: "text", text: " " },
-                  ],
-                );
+                editor.commands.insertContentAt(editor.state.selection.from, [
+                  { type: "attachment", attrs: { attachment } },
+                  { type: "text", text: " " },
+                ]);
               },
             },
           );
@@ -324,13 +321,10 @@ function TipTapEditorInner(props: TipTapEditorProps) {
                   });
                 },
                 insertAttachment: (attachment) => {
-                  editor.commands.insertContentAt(
-                    editor.state.selection.from,
-                    [
-                      { type: "attachment", attrs: { attachment } },
-                      { type: "text", text: " " },
-                    ],
-                  );
+                  editor.commands.insertContentAt(editor.state.selection.from, [
+                    { type: "attachment", attrs: { attachment } },
+                    { type: "text", text: " " },
+                  ]);
                 },
               },
             );

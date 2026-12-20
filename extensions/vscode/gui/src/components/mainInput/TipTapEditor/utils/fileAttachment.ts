@@ -14,9 +14,7 @@ export interface FileAttachmentHandlers {
 }
 
 export type FileAttachmentResult =
-  | "image-inserted"
-  | "attachment-inserted"
-  | "rejected";
+  "image-inserted" | "attachment-inserted" | "rejected";
 
 /**
  * Electron/VS Code may expose a filesystem path on dropped File objects;
@@ -72,10 +70,7 @@ export async function handleFileAttachment(
   }
 
   try {
-    const attachment = await requestAttachmentReferencePath(
-      ideMessenger,
-      path,
-    );
+    const attachment = await requestAttachmentReferencePath(ideMessenger, path);
     handlers.insertAttachment(attachment);
     return "attachment-inserted";
   } catch (error) {

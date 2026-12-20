@@ -87,9 +87,7 @@ describe("HistoryManager attachment externalization", () => {
           {
             message: {
               role: "user",
-              content: [
-                { type: "imageUrl", imageUrl: { url: PNG_DATA_URL } },
-              ],
+              content: [{ type: "imageUrl", imageUrl: { url: PNG_DATA_URL } }],
             },
             contextItems: [],
           },

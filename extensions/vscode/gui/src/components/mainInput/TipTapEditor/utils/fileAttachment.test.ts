@@ -45,9 +45,9 @@ describe("validateImageFile", () => {
   });
 
   test("svg+xml mime is accepted", () => {
-    expect(
-      validateImageFile(makeFile("a.svg", "image/svg+xml", 100)).ok,
-    ).toBe(true);
+    expect(validateImageFile(makeFile("a.svg", "image/svg+xml", 100)).ok).toBe(
+      true,
+    );
   });
 });
 
@@ -121,10 +121,7 @@ describe("handleFileAttachment", () => {
     expect(result).toBe("rejected");
     expect(messenger.post).toHaveBeenCalledWith(
       "showToast",
-      expect.arrayContaining([
-        "error",
-        expect.stringContaining("25 MB"),
-      ]),
+      expect.arrayContaining(["error", expect.stringContaining("25 MB")]),
     );
   });
 

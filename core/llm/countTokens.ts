@@ -148,8 +148,7 @@ function countTokens(
           ? encoding.encode(part.text ?? "", "all", []).length
           : part.type === "audio"
             ? 1024
-            : part.type === "attachment" &&
-                part.attachment.kind !== "image"
+            : part.type === "attachment" && part.attachment.kind !== "image"
               ? encoding.encode(attachmentPlaceholderText(part), "all", [])
                   .length
               : countImageTokens(part))

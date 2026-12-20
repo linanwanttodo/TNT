@@ -30,6 +30,8 @@ import {
   setAttachmentWorkspaceRoots,
 } from "./attachmentStore.js";
 
+const noop = () => {};
+
 let root: string;
 let savedEnv: string | undefined;
 
@@ -597,7 +599,7 @@ describe("attachmentStore", () => {
         fs.symlinkSync(path.join(sessions, "no-such-target"), dangling);
         ageStoredFiles();
 
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const warn = vi.spyOn(console, "warn").mockImplementation(noop);
         try {
           const result = maybePruneAttachments();
           expect(result.ran).toBe(false);

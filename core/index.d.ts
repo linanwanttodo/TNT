@@ -616,10 +616,7 @@ export type AttachmentMessagePart = {
 };
 
 export type MessagePart =
-  | TextMessagePart
-  | ImageMessagePart
-  | AudioMessagePart
-  | AttachmentMessagePart;
+  TextMessagePart | ImageMessagePart | AudioMessagePart | AttachmentMessagePart;
 
 export type MessageContent = string | MessagePart[];
 

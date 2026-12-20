@@ -62,8 +62,7 @@ export async function* interceptSystemToolCalls(
           parts.find(
             (part) =>
               part.type === "imageUrl" ||
-              (part.type === "attachment" &&
-                part.attachment.kind === "image"),
+              (part.type === "attachment" && part.attachment.kind === "image"),
           )
         ) {
           yield [message];

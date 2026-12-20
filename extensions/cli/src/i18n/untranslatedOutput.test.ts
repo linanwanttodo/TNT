@@ -275,8 +275,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   tools: 15,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
-  // not composer copy.
-  ui: 11,
+  // not composer copy. 12: formatMessageWithFiles refuses an image whose
+  // attachment reference vanished between selection and send; the catch
+  // turns it into the inline "Image not attached" note.
+  ui: 12,
   utils: 16,
 };
 
