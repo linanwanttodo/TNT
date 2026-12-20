@@ -213,6 +213,7 @@ models:
   - name: test-${modelName}
     model: ${modelName}
     provider: openai
+    contextLength: 128000
     apiKey: test-key
     apiBase: ${mockServer.url}
     roles:
