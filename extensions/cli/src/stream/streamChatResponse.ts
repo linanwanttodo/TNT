@@ -1,6 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
 
 import { withUserBrief } from "../agent/userBrief.js";
 import { getUserBriefEnabled } from "../agent/userBriefSettings.js";
@@ -26,6 +27,12 @@ import { logger } from "../utils/logger.js";
 import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { getRequestTools, handleToolCalls } from "./handleToolCalls.js";
+import {
+  appendLengthContinuation,
+  classifyLengthFinish,
+  lengthTruncationNotice,
+  voidTruncatedToolCalls,
+} from "./lengthRecovery.js";
 import { processStreamingResponse } from "./processStreamingResponse.js";
 import { prepareRoundRequest } from "./requestPreparation.js";
 import {
@@ -140,6 +147,8 @@ export async function streamChatResponse(
 
   let fullResponse = "";
   let finalResponse = "";
+  /** A length-truncated answer was continued; its segments are one reply. */
+  let continuedLengthText = false;
   /** The cache slot this turn's requests share, and the scope of the prefix memory. */
   const promptCacheKey =
     engineServices().session?.promptCacheKey() ?? currentPromptCacheKey();
@@ -358,6 +367,7 @@ export async function streamChatResponse(
         callbacks,
         systemMessage,
         tools,
+        abortController,
       },
     });
     chatHistory = prepared.chatHistory;
@@ -389,6 +399,7 @@ export async function streamChatResponse(
       terminalStop,
       terminalStopMessage,
       reasoning,
+      finishReason,
     } = await processStreamingResponse({
       isHeadless,
       chatHistory,
@@ -502,15 +513,124 @@ export async function streamChatResponse(
       return finish("loop_detected");
     }
 
+    // A length finish is a truncated reply, not a completed one. Pure text
+    // is continued, truncated tool calls are voided unexecuted and re-emitted
+    // by the model, and a spent recovery budget ends the turn as truncated.
+    // When the truncation came from context squeeze - the input already past
+    // the dynamic trigger, so `max_tokens` was clamped to what remained -
+    // the next round compacts first instead of continuing into the same wall.
+    const lengthRecovery = classifyLengthFinish({
+      finishReason,
+      toolCallCount: toolCalls.length,
+      state: state.lengthRecovery,
+    });
+    if (lengthRecovery.kind !== "none") {
+      const promptTokens = usage?.promptTokens ?? usage?.prompt_tokens;
+      if (
+        typeof promptTokens === "number" &&
+        promptTokens >
+          resolveDynamicCompactionBudget(getModelContextLimit(model))
+            .compactAtTokens
+      ) {
+        state.forceNextCompaction = true;
+      }
+      fullResponse += content;
+      handleContentDisplay(content, callbacks, isHeadless);
+
+      if (lengthRecovery.kind === "exhausted") {
+        const attempts =
+          state.lengthRecovery.textContinuations +
+          state.lengthRecovery.toolRetries;
+        const notice = lengthTruncationNotice(attempts);
+        logger.warn("Length recovery budget spent; turn ends truncated", {
+          attempts,
+          withToolCalls: lengthRecovery.withToolCalls,
+        });
+        callbacks?.onSystemMessage?.(notice);
+        if (lengthRecovery.withToolCalls) {
+          chatHistory = voidTruncatedToolCalls({
+            toolCalls,
+            chatHistory,
+            content,
+            usage,
+            reasoning,
+          });
+        } else {
+          await handleToolCalls({
+            toolCalls: [],
+            chatHistory,
+            content: content ? `${content}\n\n[${notice}]` : `[${notice}]`,
+            callbacks,
+            isHeadless,
+            usage,
+            reasoning,
+          });
+          fullResponse += `\n\n[${notice}]`;
+        }
+        finalResponse = updateFinalResponse(
+          fullResponse,
+          false,
+          isHeadless,
+          finalResponse,
+        );
+        // No dedicated termination reason exists yet; stream_stall is the
+        // truncated ending (non-normal, exit 1) and the notice above says
+        // plainly that the cause was the output limit.
+        return finish("stream_stall");
+      }
+
+      if (lengthRecovery.kind === "continue_text") {
+        state.lengthRecovery.textContinuations += 1;
+        continuedLengthText = true;
+        logger.info("Continuing length-truncated reply", {
+          attempt: lengthRecovery.attempt,
+        });
+        await handleToolCalls({
+          toolCalls: [],
+          chatHistory,
+          content,
+          callbacks,
+          isHeadless,
+          usage,
+          reasoning,
+        });
+        chatHistory = appendLengthContinuation(chatHistory);
+      } else {
+        state.lengthRecovery.toolRetries += 1;
+        chatHistory = voidTruncatedToolCalls({
+          toolCalls,
+          chatHistory,
+          content,
+          usage,
+          reasoning,
+        });
+      }
+      if (state.budget.recordStep() === "steps_exhausted") {
+        return finish("max_steps");
+      }
+      await callbacks?.onRoundBoundary?.();
+      continue;
+    }
+    // A round that finished inside the output budget clears the recovery
+    // counters: the next truncation is a new incident, not a continuation
+    // of this one.
+    state.lengthRecovery.textContinuations = 0;
+    state.lengthRecovery.toolRetries = 0;
+
     fullResponse += content;
 
-    // Update final response based on mode
-    finalResponse = updateFinalResponse(
-      content,
-      shouldContinue,
-      isHeadless,
-      finalResponse,
-    );
+    // Update final response based on mode. A continued answer's segments
+    // are one reply, so the headless final is the whole of it, not only
+    // the last segment.
+    finalResponse =
+      continuedLengthText && !shouldContinue
+        ? fullResponse
+        : updateFinalResponse(
+            content,
+            shouldContinue,
+            isHeadless,
+            finalResponse,
+          );
 
     // Handle content display
     handleContentDisplay(content, callbacks, isHeadless);
@@ -586,6 +706,7 @@ export async function streamChatResponse(
         callbacks,
         systemMessage,
         tools,
+        abortController,
       },
     );
     chatHistory = postToolResult.chatHistory;
@@ -607,6 +728,7 @@ export async function streamChatResponse(
         callbacks,
         systemMessage,
         tools,
+        abortController,
       },
     );
     chatHistory = compactionResult.chatHistory;

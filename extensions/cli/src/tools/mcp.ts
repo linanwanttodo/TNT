@@ -105,8 +105,11 @@ export function convertMcpToolToInternalTool(
     run: async (args: any, context?: ToolRunContext) => {
       // The wire call uses the name the server gave, so the server never sees
       // the namespace the model was shown.
+      context?.signal?.throwIfAborted();
       const mcp = hasEngineServices() ? engineServices().mcp : services.mcp;
-      const result = await mcp?.runTool(mcpTool.name, args, serverName);
+      const result = context?.signal
+        ? await mcp?.runTool(mcpTool.name, args, serverName, context.signal)
+        : await mcp?.runTool(mcpTool.name, args, serverName);
       return await renderMcpToolResult(result, mcpTool.name, context);
     },
   };

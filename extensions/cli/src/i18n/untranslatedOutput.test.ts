@@ -283,11 +283,13 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose
   // attachment reference vanished between selection and send; the catch
-  // turns it into the inline "Image not attached" note.
-  ui: 12,
-  // 10, not 16: the public URL guard's refusal throws moved to
-  // core/util/publicHttpUrl.ts with the guard itself.
-  utils: 10,
+  // turns it into the inline "Image not attached" note. 13: compaction
+  // cancellation throws its own internal abort error.
+  ui: 13,
+  // 12: the public URL guard moved its six refusal throws into
+  // core/util/publicHttpUrl.ts, and exponential backoff raises two internal
+  // "Request aborted" errors when a retry sleep is cancelled.
+  utils: 12,
   // 3: generated team-script guards in `workflow/teamScript.ts` (missing
   // lead, empty plan and every-member-failed messages).
   workflow: 3,
