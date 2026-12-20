@@ -284,7 +284,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // attachment reference vanished between selection and send; the catch
   // turns it into the inline "Image not attached" note.
   ui: 12,
-  utils: 16,
+  // 10, not 16: the public URL guard's refusal throws moved to
+  // core/util/publicHttpUrl.ts with the guard itself.
+  utils: 10,
 };
 
 /**
