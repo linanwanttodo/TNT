@@ -10,13 +10,16 @@ interface StepContainerProps {
   item: ChatHistoryItem;
   index: number;
   isLast: boolean;
+  /** The reasoning is merged into the tool aggregate line above. */
+  hideReasoning?: boolean;
 }
 
 export default function StepContainer(props: StepContainerProps) {
   const uiConfig = useAppSelector(selectUIConfig);
 
   const hasText = renderChatMessage(props.item.message).trim() !== "";
-  const hasReasoning = !!props.item.reasoning?.text?.trim();
+  const hasReasoning =
+    !props.hideReasoning && !!props.item.reasoning?.text?.trim();
 
   return (
     <div>
@@ -28,7 +31,7 @@ export default function StepContainer(props: StepContainerProps) {
             </pre>
           ) : (
             <>
-              {props.item.reasoning?.text?.trim() && (
+              {hasReasoning && props.item.reasoning?.text?.trim() && (
                 <ThinkingBlockPeek
                   content={props.item.reasoning.text}
                   index={props.index}

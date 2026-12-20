@@ -27,6 +27,11 @@ interface ModelRoleSelectorProps {
   description: string | ReactNode;
   setupURL: string;
   hideTitle?: boolean;
+  /**
+   * When set, an extra option with this label clears the selection
+   * (onSelect receives null), and it is shown while nothing is selected.
+   */
+  clearLabel?: string;
 }
 
 const ModelRoleSelector = ({
@@ -37,6 +42,7 @@ const ModelRoleSelector = ({
   description,
   setupURL,
   hideTitle = false,
+  clearLabel,
 }: ModelRoleSelectorProps) => {
   useTranslation();
   const ideMessenger = useContext(IdeMessengerContext);
@@ -102,6 +108,7 @@ const ModelRoleSelector = ({
                     style={{ fontSize: fontSize(-1) }}
                   >
                     {selectedModel?.title ??
+                      clearLabel ??
                       translate("models.select", { name: displayName })}
                   </span>
                 )}
@@ -117,6 +124,21 @@ const ModelRoleSelector = ({
                   style={{ borderRadius: defaultBorderRadius }}
                   className="min-w-40"
                 >
+                  {clearLabel && (
+                    <ListboxOption value="" className="">
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span
+                          className="line-clamp-1 truncate"
+                          style={{ fontSize: fontSize(-1) }}
+                        >
+                          {clearLabel}
+                        </span>
+                        {!selectedModel && (
+                          <CheckIcon className="h-3 w-3 flex-shrink-0" />
+                        )}
+                      </div>
+                    </ListboxOption>
+                  )}
                   {[...models]
                     .sort((a, b) => a.title.localeCompare(b.title))
                     .map((option, idx) => {
