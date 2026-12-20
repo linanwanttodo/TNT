@@ -344,7 +344,6 @@ data` section (mask values rather than quoting them), a temp-directory exception
   with the model's context window, matching the context-scaled output caps. The
   wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
   `0fd253bd231edcdd`/40812 over the same 50 tools.
-
 - **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
   (dynamic workflow scripts over the core runtime; offered only to a run that
   may still delegate). The definition adds 3256 characters, moving the digest
@@ -390,7 +389,8 @@ data` section (mask values rather than quoting them), a temp-directory exception
   `TNT_TEAM_LEGACY=1` restores the legacy lead-driven dispatch. The reworded
   definition adds 712 characters, moving the digest to
   `22ff2e4c36f3fdd4`/44715 over the same 51 tools. Delegating sessions
-  cold-start once.
+  cold-start once. On the workflow-gui branch this combined surface measured
+  `93f32a977089dede`/45023 over the same 51 tools.
 
 - **Prefix changelog, 2026-12-20:** Code Mode's opt-in `Code` tool joined the
   registry (read-only script composition over the workflow sandbox). Its
