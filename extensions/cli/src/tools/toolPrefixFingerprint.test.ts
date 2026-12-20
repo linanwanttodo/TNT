@@ -93,14 +93,20 @@ import { sortToolsByName } from "./stableOrder.js";
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
  *
+ * 2026-12-19: `Read` now says its character cap scales with the model's context
+ * window, matching the context-scaled output caps. The wording adds 65
+ * characters, moving the digest from 4fcdea23a86d6067/40747 to
+ * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
+ * prefix, so the cold start is paid once on the next request.
+ *
  * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
  * in parallel, synchronize conclusions through a capped board, and a lead
  * replica synthesizes. One new definition adds 2016 characters, moving the
- * digest from 4fcdea23a86d6067/40747 to 0d8a45ea4b7ec002/42763 over 51 tools.
+ * digest from 0fd253bd231edcdd/40812 to aa0a206893cbb97d/42828 over 51 tools.
  * It is offered with delegation, so delegating sessions cold-start once.
  */
-const PREFIX_FINGERPRINT = "0d8a45ea4b7ec002";
-const PREFIX_CHARACTERS = 42_763;
+const PREFIX_FINGERPRINT = "aa0a206893cbb97d";
+const PREFIX_CHARACTERS = 42_828;
 const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(

@@ -8,6 +8,7 @@ import type {
   StructuralMatch,
 } from "core/util/structuralSearch.js";
 
+import { engineServices } from "../engine/context.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
@@ -136,9 +137,8 @@ function matchesFilePattern(pattern: string, relativePath: string): boolean {
  */
 async function deniedGlobs(): Promise<string[]> {
   try {
-    const { services } = await import("../services/index.js");
     return policySearchIgnorePatterns(
-      services.toolPermissions.getState().permissions,
+      engineServices().toolPermissions.getState().permissions,
     );
   } catch {
     return [];
