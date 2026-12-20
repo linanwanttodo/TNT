@@ -5,109 +5,71 @@ import {
   ToolCallState,
   ToolStatus,
 } from "core";
-import { BuiltInToolNames } from "core/tools/builtIn";
+import {
+  aggregateToolCalls,
+  formatToolAggregate,
+  formatToolAggregateParts,
+  type FormatToolAggregateOptions,
+  type ToolAggregatePart,
+} from "core/util/toolAggregation";
 import { ComponentType, SVGProps } from "react";
 import { vscButtonBackground } from "../../../components";
 import { getLanguage } from "../../../i18n";
 import Spinner from "../../../components/gui/Spinner";
 import { EditedFile, editedFileTotals } from "../../../util/collectEditedFiles";
 
-const READ_TOOL_NAMES = new Set<string>([
-  BuiltInToolNames.ReadFile,
-  BuiltInToolNames.ReadFileRange,
-  BuiltInToolNames.ReadCurrentlyOpenFile,
-]);
-
-const EDIT_TOOL_NAMES = new Set<string>([
-  BuiltInToolNames.EditExistingFile,
-  BuiltInToolNames.SingleFindAndReplace,
-  BuiltInToolNames.MultiEdit,
-  BuiltInToolNames.CreateNewFile,
-]);
-
-function joinList(parts: string[]): string {
-  if (parts.length <= 1) {
-    return parts[0] ?? "";
-  }
-  if (parts.length === 2) {
-    return `${parts[0]} and ${parts[1]}`;
-  }
-  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+/** Thinking that leads a tool run, merged into its summary line. */
+export interface ToolGroupThinking {
+  /** Reasoning text, shown when the group is expanded. */
+  text?: string;
+  hasThinking?: boolean;
+  thinkingMs?: number | null;
+  /** Start of a still-streaming thought; the header ticks its duration. */
+  thinkingStartAt?: number | null;
+  thinkingActive?: boolean;
 }
 
-function joinSummaryLines(parts: string[], language: string): string {
-  if (language === "zh") {
-    if (parts.length <= 1) {
-      return parts[0] ?? "";
-    }
-    return parts.join("、");
-  }
-  return joinList(parts);
+function aggregateOptions(
+  thinking?: ToolGroupThinking,
+  now: number = Date.now(),
+): FormatToolAggregateOptions {
+  const active = !!thinking?.thinkingActive;
+  return {
+    locale: getLanguage() === "zh" ? "zh" : "en",
+    hasThinking: !!thinking?.hasThinking || !!thinking?.text?.trim() || active,
+    thinkingActive: active,
+    thinkingMs:
+      active && thinking?.thinkingStartAt != null
+        ? Math.max(0, now - thinking.thinkingStartAt)
+        : (thinking?.thinkingMs ?? null),
+  };
+}
+
+/**
+ * The collapsed group line as parts: thinking, per-category counts, then the
+ * failure count the header colours red. Counting and phrasing live in core
+ * so the CLI summary reads identically.
+ */
+export function getGroupSummaryParts(
+  toolCallStates: ToolCallState[],
+  thinking?: ToolGroupThinking,
+  now?: number,
+): ToolAggregatePart[] {
+  return formatToolAggregateParts(
+    aggregateToolCalls(toolCallStates),
+    aggregateOptions(thinking, now),
+  );
 }
 
 export function getGroupSummary(
   toolCallStates: ToolCallState[],
   editedFiles: EditedFile[] = [],
+  thinking?: ToolGroupThinking,
 ): string {
-  const zh = getLanguage() === "zh";
-  const names = toolCallStates.map(
-    (state) => state.toolCall.function?.name ?? "",
+  let summary = formatToolAggregate(
+    aggregateToolCalls(toolCallStates),
+    aggregateOptions(thinking),
   );
-  const commands = names.filter(
-    (name) => name === BuiltInToolNames.RunTerminalCommand,
-  ).length;
-  const reads = names.filter((name) => READ_TOOL_NAMES.has(name)).length;
-  const editCalls = names.filter((name) => EDIT_TOOL_NAMES.has(name)).length;
-  const others = toolCallStates.length - commands - reads - editCalls;
-  const edits = editedFiles.length || editCalls;
-
-  const verb = getGroupActionVerb(toolCallStates);
-  const verbZh = verb === "Running" ? "正在运行" : "运行了";
-  const primary: string[] = [];
-  if (commands) {
-    primary.push(
-      zh
-        ? `${verbZh}${commands === 1 ? "命令" : ` ${commands} 个命令`}`
-        : `${verb} ${commands === 1 ? "a command" : `${commands} commands`}`,
-    );
-  }
-  if (reads) {
-    primary.push(
-      zh
-        ? `读取了 ${reads} 个文件`
-        : `read ${reads === 1 ? "a file" : `${reads} files`}`,
-    );
-  }
-  if (edits) {
-    primary.push(
-      zh
-        ? `编辑了 ${edits} 个文件`
-        : `edited ${edits === 1 ? "a file" : `${edits} files`}`,
-    );
-  }
-
-  let summary: string;
-  if (primary.length === 0) {
-    summary = zh
-      ? `${verbZh} ${toolCallStates.length} 个操作`
-      : `${verb} ${toolCallStates.length} ${toolCallStates.length === 1 ? "action" : "actions"}`;
-  } else {
-    if (others > 0) {
-      primary.push(
-        zh
-          ? `其他 ${others} 个操作`
-          : `${others} more ${others === 1 ? "action" : "actions"}`,
-      );
-    }
-    summary = joinSummaryLines(primary, zh ? "zh" : "en");
-  }
-
-  const failed = toolCallStates.filter(
-    (state) => state.status === "errored",
-  ).length;
-  if (failed) {
-    summary += zh ? `，${failed} 个失败` : `, ${failed} failed`;
-  }
 
   const totals = editedFileTotals(editedFiles);
   if (totals.added > 0) {
@@ -117,7 +79,7 @@ export function getGroupSummary(
     summary += ` -${totals.removed}`;
   }
 
-  return zh ? summary : summary.charAt(0).toUpperCase() + summary.slice(1);
+  return summary;
 }
 
 // Helper function to determine the intro verb based on tool call status
@@ -143,16 +105,6 @@ export function getStatusIntro(
     default:
       return "";
   }
-}
-
-// Helper function to get the appropriate verb for group actions
-export function getGroupActionVerb(toolCallStates: ToolCallState[]): string {
-  const statuses = toolCallStates.map((state) => state.status);
-  const isActive = statuses.some(
-    (status) =>
-      status === "calling" || status === "generating" || status === "generated",
-  );
-  return isActive ? "Running" : "Ran";
 }
 
 type IconName = keyof typeof Icons;

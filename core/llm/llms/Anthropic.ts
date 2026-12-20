@@ -484,9 +484,8 @@ class Anthropic extends BaseLLM {
       // list, which is part of the stable prefix. Together with the system
       // marker and the last two user turns this stays within the
       // four-breakpoint cap.
-      const tools = args.tools as AnthropicTool[];
-      const last = tools.length - 1;
-      args.tools = tools.map((tool, index) =>
+      const last = args.tools.length - 1;
+      args.tools = args.tools.map((tool, index) =>
         index === last
           ? { ...tool, cache_control: { type: "ephemeral" as const } }
           : tool,

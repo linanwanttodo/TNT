@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
 import {
   resolveDynamicCompactionBudget,
   type DynamicCompactionBudget,
 } from "core/util/autoCompaction.js";
-import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
 import { compactToolCallOutputs } from "core/util/toolResultCompaction.js";
 import { encode } from "gpt-tokenizer";
 import { ChatCompletionTool } from "openai/resources.mjs";
@@ -140,12 +140,46 @@ export interface CompactionOptions {
   toolResultsCompacted?: boolean;
   /** Required whenever the history is long enough to need a summary. */
   summarize?: SummarizeHistory;
+  /**
+   * User instructions for this compaction (`/compact <instructions>`),
+   * appended to the summarizer prompt. Surfaces that accept the
+   * argument must pass it here; accepting and dropping it would make
+   * the argument a silent no-op.
+   */
+  instructions?: string;
 }
 
 // Measured rather than guessed: the prompt shares the window with the history
 // it is appended to, and an undercount here is a request that overflows after
 // the history was already trimmed to fit.
 const COMPACTION_PROMPT_TOKENS = encode(COMPACTION_PROMPT).length;
+
+/** Tokens the prompt actually sent occupies, user instructions included. */
+function promptTokenCount(prompt: string): number {
+  return prompt === COMPACTION_PROMPT
+    ? COMPACTION_PROMPT_TOKENS
+    : encode(prompt).length;
+}
+
+/**
+ * The summarizer prompt for one compaction: the fixed brief structure,
+ * plus the user's own instructions when they gave any
+ * (`/compact <instructions>`). The structure stays authoritative —
+ * instructions steer emphasis, they do not replace the handoff format
+ * the next assistant relies on.
+ */
+function compactionPrompt(instructions?: string): string {
+  const trimmed = instructions?.trim();
+  if (!trimmed) {
+    return COMPACTION_PROMPT;
+  }
+  return (
+    `${COMPACTION_PROMPT}\n\n` +
+    "The user gave these instructions for this compaction. Follow them " +
+    "where they do not conflict with the structure above:\n" +
+    trimmed
+  );
+}
 
 function messageRole(item: ChatHistoryItem | undefined): string | undefined {
   return item?.message.role;
@@ -276,6 +310,7 @@ function reduceSummaryHistoryToHalf(
   requestHistory: ChatHistoryItem[],
   targetTokens: number,
   model: ModelConfig,
+  prompt: string,
 ): { summarizedHistory: ChatHistoryItem[]; requestHistory: ChatHistoryItem[] } {
   let reducedHistory = summarizedHistory;
   let reducedRequest = requestHistory;
@@ -285,10 +320,7 @@ function reduceSummaryHistoryToHalf(
       break;
     }
     reducedHistory = nextHistory;
-    reducedRequest = buildSummaryRequest(
-      reducedHistory,
-      COMPACTION_PROMPT,
-    ).history;
+    reducedRequest = buildSummaryRequest(reducedHistory, prompt).history;
   }
   return { summarizedHistory: reducedHistory, requestHistory: reducedRequest };
 }
@@ -301,6 +333,7 @@ async function generateCompactionSummary(
   controller: AbortController,
   callbacks: CompactionCallbacks | undefined,
   summarize: SummarizeHistory,
+  prompt: string,
 ): Promise<SummaryGenerationResult> {
   let currentHistory = summarizedHistory;
   let currentRequest = requestHistory;
@@ -332,19 +365,19 @@ async function generateCompactionSummary(
         throw error;
       }
       const currentTokens = countChatHistoryTokens(currentRequest, model);
-      // Halve the history, not the whole request: the compaction prompt is
-      // fixed, and when it dominates the count a whole-request target sits
-      // below the prompt alone, so the first retry drops every turn and a
-      // second refusal has nothing left to reduce.
-      const historyTokens = Math.max(
-        0,
-        currentTokens - COMPACTION_PROMPT_TOKENS,
-      );
+      // Halve the history, not the whole request: the prompt is fixed for
+      // this compaction, and when it dominates the count a
+      // whole-request target sits below the prompt alone, so the first
+      // retry drops every turn and a second refusal has nothing left to
+      // reduce.
+      const promptTokens = promptTokenCount(prompt);
+      const historyTokens = Math.max(0, currentTokens - promptTokens);
       const reduced = reduceSummaryHistoryToHalf(
         currentHistory,
         currentRequest,
-        COMPACTION_PROMPT_TOKENS + Math.floor(historyTokens / 2),
+        promptTokens + Math.floor(historyTokens / 2),
         model,
+        prompt,
       );
       if (
         reduced.summarizedHistory.length === currentHistory.length ||
@@ -385,7 +418,9 @@ export async function compactChatHistory(
     tools,
     toolResultsCompacted = false,
     summarize,
+    instructions,
   } = options || {};
+  const prompt = compactionPrompt(instructions);
 
   const historyToUse = toolResultsCompacted
     ? chatHistory
@@ -401,7 +436,7 @@ export async function compactChatHistory(
   let historyToSummarize = summaryHistory;
   let historyForCompaction = buildSummaryRequest(
     historyToSummarize,
-    COMPACTION_PROMPT,
+    prompt,
   ).history;
 
   // Check if system message is already in the history to avoid double-counting
@@ -423,7 +458,7 @@ export async function compactChatHistory(
       toolDefinitionTokens ??
         (tools?.length ? countToolDefinitionTokens(tools) : 0),
     ) -
-    COMPACTION_PROMPT_TOKENS;
+    promptTokenCount(prompt);
 
   while (
     countChatHistoryTokens(historyForCompaction, model) > availableForInput &&
@@ -446,7 +481,7 @@ export async function compactChatHistory(
     historyToSummarize = prunedHistory;
     historyForCompaction = buildSummaryRequest(
       historyToSummarize,
-      COMPACTION_PROMPT,
+      prompt,
     ).history;
   }
 
@@ -469,6 +504,7 @@ export async function compactChatHistory(
       controller,
       callbacks,
       summarize,
+      prompt,
     );
     const compactionContent = summary.content;
 
