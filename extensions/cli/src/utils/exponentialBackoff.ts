@@ -124,19 +124,34 @@ function nextChunkWithin<T>(
   next: Promise<T>,
   idleMs: number,
   onStall: () => void,
+  signal?: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    // A user stop must settle a parked chunk wait at once; otherwise a hung
+    // stream ignores the stop until the idle bound expires.
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("Request aborted"));
+    };
     const timer = setTimeout(() => {
+      signal?.removeEventListener?.("abort", onAbort);
       onStall();
       reject(streamStallError(idleMs));
     }, idleMs);
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener?.("abort", onAbort, { once: true });
     next.then(
       (value) => {
         clearTimeout(timer);
+        signal?.removeEventListener?.("abort", onAbort);
         resolve(value);
       },
       (error) => {
         clearTimeout(timer);
+        signal?.removeEventListener?.("abort", onAbort);
         reject(error);
       },
     );
@@ -154,8 +169,9 @@ async function* chunksWithinIdleBound<T>(
   generator: AsyncGenerator<T>,
   idleMs: number,
   onStall: () => void,
+  signal?: AbortSignal,
 ): AsyncGenerator<T> {
-  if (!idleMs) {
+  if (!idleMs && !signal) {
     yield* generator;
     return;
   }
@@ -163,7 +179,12 @@ async function* chunksWithinIdleBound<T>(
   const iterator = generator[Symbol.asyncIterator]();
   try {
     while (true) {
-      const result = await nextChunkWithin(iterator.next(), idleMs, onStall);
+      const result = await nextChunkWithin(
+        iterator.next(),
+        idleMs || Number.MAX_SAFE_INTEGER,
+        onStall,
+        signal,
+      );
       if (result.done) {
         return;
       }
@@ -436,7 +457,20 @@ export async function chatCompletionStreamWithBackoff(
       }
 
       // Wait before retrying
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, delay);
+        abortSignal.addEventListener?.(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      if (abortSignal.aborted) {
+        throw new Error("Request aborted");
+      }
     }
   }
 
@@ -507,10 +541,15 @@ export async function* withExponentialBackoff<T>(
 
       // Iterate through the generator and yield each value, refusing to wait
       // forever for the next one.
-      const bounded = chunksWithinIdleBound(generator, opts.idleMs, () => {
-        stalledAfterMs = opts.idleMs;
-        retryAbortController.abort();
-      });
+      const bounded = chunksWithinIdleBound(
+        generator,
+        opts.idleMs,
+        () => {
+          stalledAfterMs = opts.idleMs;
+          retryAbortController.abort();
+        },
+        abortSignal,
+      );
       for await (const chunk of bounded) {
         // Check abort signal during iteration
         if (abortSignal.aborted) {
@@ -595,7 +634,20 @@ export async function* withExponentialBackoff<T>(
 
       // Wait before retrying
       logger.debug("Waiting before retry", { delayMs: delay });
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, delay);
+        abortSignal.addEventListener?.(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      if (abortSignal.aborted) {
+        throw new Error("Request aborted");
+      }
     }
   }
 

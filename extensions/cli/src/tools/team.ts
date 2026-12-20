@@ -36,7 +36,11 @@ import {
 } from "../workflow/teamScript.js";
 
 import { resolveAgentState } from "./subagent.js";
-import type { Tool, ToolRunContext } from "./types.js";
+import {
+  linkedAbortController,
+  type Tool,
+  type ToolRunContext,
+} from "./types.js";
 
 const RUN_MODES: readonly TeamRunMode[] = ["auto", "parallel", "serial"];
 
@@ -507,7 +511,7 @@ async function runLegacySummon(
           members: resolved.members,
         }),
         parentSessionId,
-        abortController: new AbortController(),
+        abortController: linkedAbortController(context?.signal),
         maxDelegationDepth: TEAM_RUN_MAX_SUBAGENT_DEPTH,
         onOutputUpdate: context?.toolCallId
           ? (output: string) => {
