@@ -88,6 +88,7 @@ function fitNumberedLines(options: {
   while (
     kept > 1 &&
     headerFor(firstLine + kept - 1).length +
+      1 /* the newline between header and body */ +
       bodyLength +
       (suffixFor ? suffixFor(firstLine + kept - 1).length : 0) >
       maxChars
