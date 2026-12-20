@@ -62,10 +62,7 @@ import { handleLLMError } from "../util/errorHandling";
 import { showTutorial } from "../util/tutorial";
 import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
-import {
-  VsCodeWebviewProtocol,
-  type SurfaceMessage,
-} from "../webviewProtocol";
+import { VsCodeWebviewProtocol, type SurfaceMessage } from "../webviewProtocol";
 
 import { VsCodeExtension } from "./VsCodeExtension";
 
@@ -132,11 +129,7 @@ export class VsCodeMessenger {
 
   /** Acquires (or refreshes) this host's lease, refusing if foreign. */
   private ensureLease(sessionId: string, surface: TntSurface): void {
-    const result = this.leases().acquire(
-      sessionId,
-      this.leaseOwnerId,
-      surface,
-    );
+    const result = this.leases().acquire(sessionId, this.leaseOwnerId, surface);
     if (!result.ok) {
       throw this.leaseConflictError(sessionId, result.heldBy.pid);
     }
@@ -146,10 +139,7 @@ export class VsCodeMessenger {
 
   /** Refuses when another host holds a live lease on the session. */
   private assertNoForeignLease(sessionId: string): void {
-    const holder = this.leases().foreignHolder(
-      sessionId,
-      this.leaseOwnerId,
-    );
+    const holder = this.leases().foreignHolder(sessionId, this.leaseOwnerId);
     if (holder) {
       throw this.leaseConflictError(sessionId, holder.pid);
     }
@@ -749,10 +739,7 @@ export class VsCodeMessenger {
           sessionOwnership.assertCanClear(surface);
           const foreign = this.leases().listLive(this.leaseOwnerId);
           if (foreign.length > 0) {
-            throw this.leaseConflictError(
-              foreign[0].sessionId,
-              foreign[0].pid,
-            );
+            throw this.leaseConflictError(foreign[0].sessionId, foreign[0].pid);
           }
         }
         let result;
