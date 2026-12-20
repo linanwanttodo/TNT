@@ -18,7 +18,8 @@ function read(...segments: string[]): string {
 }
 
 const readme = read("README.md");
-const entry = read("src", "index.ts");
+const entry =
+  read("src", "index.ts") + "\n" + read("src", "commands", "pluginCli.ts");
 const shared = read("src", "config", "sharedOptions.ts");
 const sessions = read("src", "session", "index.ts");
 const policy = read("src", "permissions", "defaultPolicies.ts");
