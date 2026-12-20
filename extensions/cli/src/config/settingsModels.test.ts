@@ -3,9 +3,8 @@ import os from "os";
 import path from "path";
 
 import type { AssistantUnrolled } from "@tnt/config-yaml";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { createSharedSecretStore } from "core/settings/sharedSecretStore.js";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { settingsPath } from "./settings.js";
 import { mergeSettingsModels } from "./settingsModels.js";
