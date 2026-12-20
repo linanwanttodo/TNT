@@ -247,7 +247,8 @@ mock.responseHandlers = {
   },
   "config/openProfile": async () => undefined as any,
   "config/refreshProfiles": async () => undefined as any,
-  "plugins/list": async () => ({ plugins: [] }) as any,
+  // plugins/list + plugins/manage + mcp/manage come from the stateful
+  // MockIdeMessenger fixtures so the management UI works in preview.
   "settings/get": async () => previewSettingsPayload() as any,
   "settings/update": async ({ key, value }: any) => {
     const parts = String(key).split(".");
