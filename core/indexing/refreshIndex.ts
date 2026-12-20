@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import * as fs from "node:fs";
 
@@ -17,6 +18,52 @@ import {
 } from "./types.js";
 
 export type DatabaseConnection = Database<sqlite3.Database>;
+
+// Batch writes used to autocommit one statement at a time: a single file
+// re-index cost dozens of WAL commits across the chunk/FTS/snippet tables
+// and the tag catalog. runInTransaction groups a batch into one commit.
+// Nested calls for the same connection join the outer transaction (an index
+// update wrapping its markComplete callback, which itself writes), and
+// independent top-level calls queue instead of colliding on BEGIN.
+const transactionContext = new AsyncLocalStorage<DatabaseConnection>();
+const transactionQueues = new WeakMap<DatabaseConnection, Promise<unknown>>();
+
+export async function runInTransaction<T>(
+  db: DatabaseConnection,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (transactionContext.getStore() === db) {
+    return fn();
+  }
+  const previous = transactionQueues.get(db) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  transactionQueues.set(
+    db,
+    previous.then(() => gate),
+  );
+  await previous;
+  try {
+    await db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = await transactionContext.run(db, fn);
+      await db.exec("COMMIT");
+      return result;
+    } catch (e) {
+      try {
+        await db.exec("ROLLBACK");
+      } catch {
+        // The transaction may already be gone (e.g. COMMIT failed); the
+        // original error is the one worth surfacing.
+      }
+      throw e;
+    }
+  } finally {
+    release();
+  }
+}
 
 export class SqliteDb {
   static db: DatabaseConnection | null = null;
@@ -281,51 +328,53 @@ async function getAddRemoveForTag(
       return;
     }
 
-    for (const item of items) {
-      const { path, cacheKey } = item;
-      switch (addRemoveResultType) {
-        case AddRemoveResultType.Compute:
-          await db.run(
-            "REPLACE INTO tag_catalog (path, cacheKey, lastUpdated, dir, branch, artifactId) VALUES (?, ?, ?, ?, ?, ?)",
-            path,
-            cacheKey,
-            newLastUpdatedTimestamp,
-            tag.directory,
-            tag.branch,
-            tag.artifactId,
-          );
-          break;
-        case AddRemoveResultType.Add:
-          await db.run(
-            "REPLACE INTO tag_catalog (path, cacheKey, lastUpdated, dir, branch, artifactId) VALUES (?, ?, ?, ?, ?, ?)",
-            path,
-            cacheKey,
-            newLastUpdatedTimestamp,
-            tag.directory,
-            tag.branch,
-            tag.artifactId,
-          );
-          break;
-        case AddRemoveResultType.Remove:
-          await db.run(
-            `DELETE FROM tag_catalog WHERE
+    // One commit for the whole batch instead of one autocommit per file.
+    await runInTransaction(db, async () => {
+      for (const item of items) {
+        const { path, cacheKey } = item;
+        switch (addRemoveResultType) {
+          case AddRemoveResultType.Compute:
+            await db.run(
+              "REPLACE INTO tag_catalog (path, cacheKey, lastUpdated, dir, branch, artifactId) VALUES (?, ?, ?, ?, ?, ?)",
+              path,
+              cacheKey,
+              newLastUpdatedTimestamp,
+              tag.directory,
+              tag.branch,
+              tag.artifactId,
+            );
+            break;
+          case AddRemoveResultType.Add:
+            await db.run(
+              "REPLACE INTO tag_catalog (path, cacheKey, lastUpdated, dir, branch, artifactId) VALUES (?, ?, ?, ?, ?, ?)",
+              path,
+              cacheKey,
+              newLastUpdatedTimestamp,
+              tag.directory,
+              tag.branch,
+              tag.artifactId,
+            );
+            break;
+          case AddRemoveResultType.Remove:
+            await db.run(
+              `DELETE FROM tag_catalog WHERE
               cacheKey = ? AND
               path = ? AND
               dir = ? AND
               branch = ? AND
               artifactId = ?
           `,
-            cacheKey,
-            path,
-            tag.directory,
-            tag.branch,
-            tag.artifactId,
-          );
-          break;
-        case AddRemoveResultType.UpdateLastUpdated:
-        case AddRemoveResultType.UpdateNewVersion:
-          await db.run(
-            `UPDATE tag_catalog SET
+              cacheKey,
+              path,
+              tag.directory,
+              tag.branch,
+              tag.artifactId,
+            );
+            break;
+          case AddRemoveResultType.UpdateLastUpdated:
+          case AddRemoveResultType.UpdateNewVersion:
+            await db.run(
+              `UPDATE tag_catalog SET
                 cacheKey = ?,
                 lastUpdated = ?
              WHERE
@@ -334,18 +383,19 @@ async function getAddRemoveForTag(
                 branch = ? AND
                 artifactId = ?
             `,
-            cacheKey,
-            newLastUpdatedTimestamp,
-            path,
-            tag.directory,
-            tag.branch,
-            tag.artifactId,
-          );
-          break;
-        case AddRemoveResultType.UpdateOldVersion:
-          break;
+              cacheKey,
+              newLastUpdatedTimestamp,
+              path,
+              tag.directory,
+              tag.branch,
+              tag.artifactId,
+            );
+            break;
+          case AddRemoveResultType.UpdateOldVersion:
+            break;
+        }
       }
-    }
+    });
   }
 
   for (const item of updateNewVersion) {
@@ -461,24 +511,28 @@ export async function getComputeDeleteAddRemove(
     results,
     lastUpdated,
     async (items, resultType) => {
-      // Update tag catalog
-      await markComplete(items, resultType);
+      // Tag catalog and global cache move together in one commit; when the
+      // calling index already opened a transaction this joins it, so the
+      // content rows and their bookkeeping land atomically.
+      const db = await SqliteDb.get();
+      await runInTransaction(db, async () => {
+        await markComplete(items, resultType);
 
-      // Update the global cache
-      const results: any = {
-        compute: [],
-        del: [],
-        addTag: [],
-        removeTag: [],
-      };
-      results[resultType] = items;
-      for await (const _ of globalCacheIndex.update(
-        tag,
-        results,
-        async () => {},
-        repoName,
-      )) {
-      }
+        const results: any = {
+          compute: [],
+          del: [],
+          addTag: [],
+          removeTag: [],
+        };
+        results[resultType] = items;
+        for await (const _ of globalCacheIndex.update(
+          tag,
+          results,
+          async () => {},
+          repoName,
+        )) {
+        }
+      });
     },
   ];
 }
@@ -502,14 +556,16 @@ export class GlobalCacheCodeBaseIndex implements CodebaseIndex {
   ): AsyncGenerator<IndexingProgressUpdate> {
     const add = [...results.compute, ...results.addTag];
     const remove = [...results.del, ...results.removeTag];
-    await Promise.all([
-      ...remove.map(({ cacheKey }) => {
-        return this.deleteOrRemoveTag(cacheKey, tag);
-      }),
-      ...add.map(({ cacheKey }) => {
-        return this.computeOrAddTag(cacheKey, tag);
-      }),
-    ]);
+    // Sequential inside one transaction: the parallel form issued one
+    // autocommit per row on the shared connection.
+    await runInTransaction(this.db, async () => {
+      for (const { cacheKey } of remove) {
+        await this.deleteOrRemoveTag(cacheKey, tag);
+      }
+      for (const { cacheKey } of add) {
+        await this.computeOrAddTag(cacheKey, tag);
+      }
+    });
     yield { progress: 1, desc: "Done updating global cache", status: "done" };
   }
 

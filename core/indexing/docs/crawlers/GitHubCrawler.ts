@@ -12,6 +12,7 @@ class GitHubCrawler {
   constructor(
     private readonly startUrl: URL,
     private readonly githubToken: string | undefined,
+    private readonly maxPages: number = 500,
   ) {
     this.octokit = new Octokit({ auth: this.githubToken });
   }
@@ -27,10 +28,18 @@ class GitHubCrawler {
 
     const paths = await this.getGitHubRepoPaths(owner, repo, branch);
 
+    let pageCount = 0;
     for await (const path of paths) {
+      if (pageCount >= this.maxPages) {
+        console.debug(
+          `[GitHubCrawler] Page cap reached (${this.maxPages}), stopping crawl`,
+        );
+        break;
+      }
       if (this.FILES_TO_SKIP.some((skip) => skip.test(path))) {
         continue;
       }
+      pageCount++;
       const content = await this.getGithubRepoFileContent(path, owner, repo);
 
       const fullUrl = new URL(this.startUrl.toString());
