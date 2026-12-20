@@ -247,20 +247,39 @@ mock.responseHandlers = {
   "scheduled/list": async () =>
     [
       {
-        id: "task-1", name: "Daily review", prompt: "Review yesterday's commits and summarize risks",
-        workspace: "/home/user/project", permissionMode: "auto", enabled: true,
-        cron: "0 9 * * mon-fri", timeZone: "Asia/Shanghai", missedPolicy: "skip",
-        nextRunAt: "2026-12-21T01:00:00.000Z", lastRunAt: "2026-12-19T01:00:00.000Z",
+        id: "task-1",
+        name: "Daily review",
+        prompt: "Review yesterday's commits and summarize risks",
+        workspace: "/home/user/project",
+        permissionMode: "auto",
+        enabled: true,
+        cron: "0 9 * * mon-fri",
+        timeZone: "Asia/Shanghai",
+        missedPolicy: "skip",
+        nextRunAt: "2026-12-21T01:00:00.000Z",
+        lastRunAt: "2026-12-19T01:00:00.000Z",
       },
       {
-        id: "task-2", name: "Dependency check", prompt: "Check for outdated dependencies",
-        workspace: "/home/user/project", permissionMode: "plan", enabled: false,
-        intervalMinutes: 1440, timeZone: "Asia/Shanghai", missedPolicy: "run-once",
+        id: "task-2",
+        name: "Dependency check",
+        prompt: "Check for outdated dependencies",
+        workspace: "/home/user/project",
+        permissionMode: "plan",
+        enabled: false,
+        intervalMinutes: 1440,
+        timeZone: "Asia/Shanghai",
+        missedPolicy: "run-once",
       },
     ] as any,
   "scheduled/history": async () =>
     [
-      { taskId: "task-1", taskName: "Daily review", startedAt: "2026-12-19T01:00:00.000Z", status: "succeeded", trigger: "schedule" },
+      {
+        taskId: "task-1",
+        taskName: "Daily review",
+        startedAt: "2026-12-19T01:00:00.000Z",
+        status: "succeeded",
+        trigger: "schedule",
+      },
     ] as any,
   "docs/getIndexedPages": async () => [] as any,
   "stats/getTokensPerDay": async () =>
