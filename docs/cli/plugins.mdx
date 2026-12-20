@@ -19,8 +19,17 @@ so an existing plugin tree keeps working.
 ```
 
 `~/.claude/plugins/cache/` is read as a migration source, so plugins that are
-already installed elsewhere are picked up without copying anything. Point the
-whole tree somewhere else with the plugin cache directory environment variable.
+already installed there are picked up without copying anything. Two environment
+variables relocate these trees:
+
+| Variable | Points at | Default |
+| --- | --- | --- |
+| `TNT_PLUGINS_DIR` | the whole plugin tree (registries, marketplaces, cache and data) | `~/.tnt/plugins/` |
+| `TNT_CLAUDE_PLUGINS_DIR` | the migration source cache directory | `~/.claude/plugins/cache/` |
+
+Point `TNT_PLUGINS_DIR` at the tree itself, not at its `cache/` subdirectory.
+Set `TNT_CLAUDE_PLUGINS_DIR` to a missing or empty directory if you do not want
+the migration tree read.
 
 ## Sources
 
@@ -38,6 +47,7 @@ A plugin is a directory with a `plugin.json`:
   "name": "my-plugin",
   "version": "1.0.0",
   "commands": ["commands"],
+  "agents": ["agents"],
   "skills": ["skills"],
   "hooks": "hooks/hooks.json",
   "mcpServers": {},
@@ -55,10 +65,19 @@ A plugin is a directory with a `plugin.json`:
 | `mcpServers` | MCP servers, merged with the config file |
 | `outputStyles` | answer styles the session can adopt |
 | `lspServers` | language servers the agent can query |
+| `settings` | settings defaults for loaded plugins; only allowlisted keys (currently `outputStyle`) are merged, and every settings file overrides them |
+| `defaultEnabled` | when `false`, the plugin stays disabled unless `enabledPlugins` in the user settings lists it |
 
-Every field also accepts the default directory (`commands/`, `skills/`, ...) when
-it is omitted, and unknown fields are ignored rather than rejected, so a manifest
-written for a newer host still loads.
+`name` is required; `version`, `description`, `author`, `homepage`, `repository`,
+`license` and `keywords` are accepted metadata. Plugins cannot register new
+tools yet: there is no `tools` manifest field, and a field such as `tools` is
+ignored like any other unknown key.
+
+Omitted `commands`, `agents` and `skills` read the matching `commands/`,
+`agents/` and `skills/` directory. Omitted `mcpServers` falls back to `.mcp.json`
+in the plugin root, and omitted `outputStyles` reads `output-styles/` (an
+explicit empty list skips it). Unknown fields are ignored rather than rejected,
+so a manifest written for a newer host still loads.
 
 ## Inspecting what is installed
 
