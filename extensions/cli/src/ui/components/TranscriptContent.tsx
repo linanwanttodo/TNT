@@ -367,7 +367,9 @@ export const TranscriptContent: React.FC<TranscriptContentProps> = ({
                 hasThinking: block.hasThinking,
                 thinkingMs: block.thinkingMs,
                 thinkingStartAt: block.thinkingStartAt,
-                thinkingActive: block.thinkingStartAt != null,
+                thinkingActive:
+                  block.thinkingStartAt !== null &&
+                  block.thinkingStartAt !== undefined,
               }}
             />
           </Box>
