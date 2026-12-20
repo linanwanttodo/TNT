@@ -100,7 +100,9 @@ describe("spec/mcp.md agrees with the implementation", () => {
     );
     expect(service).toContain("this.reclaimer.start()");
     expect(service).toContain("this.reclaimer.stop()");
-    expect(service).toContain("await this.connectServer(connection.config)");
+    expect(service).toContain(
+      "await this.connectServer(connection.config, signal);",
+    );
     // The list a reclaimed server keeps is the list the model reads.
     expect(service).toContain('c.status === "connected" || c.tools.length > 0');
 
