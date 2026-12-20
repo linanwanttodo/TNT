@@ -115,14 +115,26 @@ body {
   --tnt-spacing-5: 20px;
   --tnt-spacing-6: 24px;
 
-  --tnt-shadow-popup: 0 2px 8px #0000003d;
+  --tnt-shadow-popup: 0 4px 16px rgb(0 0 0 / 0.28), 0 1px 4px rgb(0 0 0 / 0.18);
   --tnt-shadow-workbench: var(--tnt-shadow-popup);
 
-  --tnt-composer-radius: 20px;
-  --tnt-composer-border: #454545;
-  --tnt-composer-border-hover: #525252;
-  --tnt-composer-stroke-focus: #626262;
-  --tnt-composer-bg: #1b1b1b;
+  /* Composer surface sits one step above the pane, derived from the host
+     theme (never a hard-coded warm/grey fill) so it tracks GitHub/VS Code
+     themes in both dark and light. */
+  --tnt-composer-radius: 10px;
+  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 11%, transparent);
+  --tnt-composer-border-hover: color-mix(
+    in srgb,
+    var(--tnt-base) 17%,
+    transparent
+  );
+  --tnt-composer-stroke-focus: color-mix(
+    in srgb,
+    var(--tnt-base) 24%,
+    transparent
+  );
+  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 4%, var(--tnt-pane));
+  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
   --tnt-composer-ring: color-mix(in srgb, var(--tnt-accent) 14%, transparent);
 }
 
@@ -142,9 +154,18 @@ body.vscode-light {
   --tnt-chrome: var(--vscode-editor-background, #ffffff);
   --tnt-elevated: var(--vscode-menu-background, #ffffff);
   --tnt-sidebar: var(--vscode-sideBar-background, #f3f3f3);
-  --tnt-composer-border: var(--tnt-stroke-secondary);
-  --tnt-composer-border-hover: var(--tnt-stroke-primary);
-  --tnt-composer-stroke-focus: var(--vscode-focusBorder, var(--tnt-accent));
-  --tnt-composer-bg: var(--vscode-input-background, #ffffff);
+  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 18%, transparent);
+  --tnt-composer-border-hover: color-mix(
+    in srgb,
+    var(--tnt-base) 28%,
+    transparent
+  );
+  --tnt-composer-stroke-focus: color-mix(
+    in srgb,
+    var(--tnt-base) 40%,
+    transparent
+  );
+  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 3%, var(--tnt-pane));
+  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 4%, var(--tnt-pane));
   --tnt-badge-bg: var(--vscode-badge-background, #cccccc);
 }

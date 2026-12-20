@@ -16,6 +16,7 @@ import {
 } from "../telemetry/utils.js";
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
+import { rewriteCommandWithRtk } from "../utils/rtk.js";
 import {
   envOrScaledOutputChars,
   parseEnvNumber,
@@ -128,11 +129,12 @@ function getShellCommand(command: string): { shell: string; args: string[] } {
   return { shell: userShell, args: ["-l", "-c", command] };
 }
 
-export function runCommandInBackground(command: string): {
+export async function runCommandInBackground(rawCommand: string): Promise<{
   success: boolean;
   jobId?: string;
   error?: string;
-} {
+}> {
+  const command = (await rewriteCommandWithRtk(rawCommand)) ?? rawCommand;
   const job = backgroundJobService.createJob(command);
   if (!job) {
     return {
@@ -223,15 +225,18 @@ WHAT COMES BACK:
     };
   },
   run: async (
-    {
-      command,
-      timeout,
-    }: {
+    args: {
       command: string;
       timeout?: number;
     },
     context?: ToolRunContext,
   ): Promise<string> => {
+    const { timeout } = args;
+    // Route through RTK when installed and it knows a compact equivalent;
+    // unchanged on machines without it. Permission evaluation already ran
+    // on the original command, and the rewrite only prefixes the same
+    // command with the output filter.
+    const command = (await rewriteCommandWithRtk(args.command)) ?? args.command;
     // Divide limits by parallel tool call count to avoid context overflow
     const parallelCount = context?.parallelToolCallCount ?? 1;
     const baseMaxChars = getBashMaxChars(context?.contextWindow);
