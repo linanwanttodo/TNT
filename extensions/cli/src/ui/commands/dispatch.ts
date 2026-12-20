@@ -1,4 +1,5 @@
 import type { AssistantConfig } from "@tnt/sdk";
+import { parseSlashInput } from "core/commands/registry/index.js";
 
 import { t } from "../../i18n/index.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
@@ -25,12 +26,32 @@ export async function handleSlashCommands(
   input: string,
   assistant: AssistantConfig,
 ): Promise<SlashCommandResult | null> {
-  // Only trigger slash commands if slash is the very first character
-  if (!input.startsWith("/") || !input.trim().startsWith("/")) {
+  // Only trigger slash commands if slash is the very first character; the
+  // core parser also returns null for a bare `/` with no name.
+  const parsed = parseSlashInput(input);
+  if (!parsed) {
     return null;
   }
 
-  const [command, ...args] = input.slice(1).split(" ");
+  // The parser ends the name at a `/`, so `/usr/bin` and `/help/foo` parse as
+  // a name plus a `/...` remainder. The old space-only split treated the
+  // whole token as the name, matched nothing, and left such input as
+  // ordinary text for the model; keep that instead of running `/help` on
+  // `/help/foo`.
+  if (input[1 + parsed.name.length] === "/") {
+    return null;
+  }
+
+  // Lookups use the name as typed: handler, prompt and rule names are
+  // case-sensitive here, exactly as they were under the old split. Sources
+  // that match case-insensitively (local, skill, plugin) normalize inside
+  // their finders, or via `normalizedName` below.
+  const command = parsed.name;
+  // System handlers get the quote-resolved arguments (`/title "my session"`
+  // is one argument). Prompt-style sources below expand to model input, so
+  // they get `rawArgs` instead: splicing the remainder in verbatim keeps
+  // quotes and spacing the user typed, as `args.join(" ")` did before.
+  const { args, rawArgs } = parsed;
 
   telemetryService.recordSlashCommand(command);
 
@@ -44,7 +65,7 @@ export async function handleSlashCommands(
     (prompt) => prompt?.name === command,
   );
   if (assistantPrompt) {
-    const newInput = assistantPrompt.prompt + args.join(" ");
+    const newInput = assistantPrompt.prompt + rawArgs;
     return { newInput };
   }
 
@@ -59,23 +80,24 @@ export async function handleSlashCommands(
   });
   if (invokableRule) {
     const ruleObj = invokableRule as any;
-    const newInput = ruleObj.rule + " " + args.join(" ");
+    const newInput = ruleObj.rule + " " + rawArgs;
     return { newInput };
   }
 
   // Prompt commands stored as markdown files are forwarded as new input, the
-  // same way plugin commands are.
+  // same way plugin commands are. A one-element array makes the builders'
+  // `args.join(" ")` reproduce the typed remainder verbatim.
+  const rawArgList = rawArgs ? [rawArgs] : [];
   const localCommand = findLocalCommand(command);
   if (localCommand?.enabled) {
-    return { newInput: buildLocalCommandInput(localCommand, args) };
+    return { newInput: buildLocalCommandInput(localCommand, rawArgList) };
   }
 
   const { skills } = await loadMarkdownSkills();
   const enabledSkills = skills.filter((skill) => skill.enabled !== false);
   if (enabledSkills.length) {
-    const normalizedCommand = command.trim().toLowerCase();
     const matchingSkill = enabledSkills.find(
-      (skill) => getSkillSlashCommandName(skill) === normalizedCommand,
+      (skill) => getSkillSlashCommandName(skill) === parsed.normalizedName,
     );
 
     if (matchingSkill) {
@@ -88,13 +110,13 @@ export async function handleSlashCommands(
   // Plugin commands are prompt-based, so they are forwarded as new input.
   const pluginCommand = findPluginCommand(command);
   if (pluginCommand) {
-    return { newInput: buildPluginCommandInput(pluginCommand, args) };
+    return { newInput: buildPluginCommandInput(pluginCommand, rawArgList) };
   }
 
   // Check if this command would match any available commands (same logic as UI)
   const allCommands = await getAllSlashCommands(assistant);
   const hasMatches = allCommands.some((cmd) =>
-    cmd.name.toLowerCase().includes(command.toLowerCase()),
+    cmd.name.toLowerCase().includes(parsed.normalizedName),
   );
 
   // If no commands match, treat this as regular text instead of an unknown command
