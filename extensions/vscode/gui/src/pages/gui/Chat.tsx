@@ -2,6 +2,7 @@ import { Editor, JSONContent } from "@tiptap/react";
 import { ChatHistoryItem, InputModifiers } from "core";
 import { renderChatMessage } from "core/util/messageContent";
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -33,9 +34,14 @@ import {
 import {
   cancelToolCall,
   ChatHistoryItemWithMessageId,
+  LocalCommandMessage,
   newSession,
   updateToolCallOutput,
 } from "../../redux/slices/sessionSlice";
+import {
+  editorPlainText,
+  parseSystemCommandInput,
+} from "../../util/systemCommands";
 import { streamEditThunk } from "../../redux/thunks/edit";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
 import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
@@ -148,6 +154,9 @@ export function Chat() {
   const stepsDivRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const history = useAppSelector((state) => state.session.history);
+  const localCommandMessages = useAppSelector(
+    (state) => state.session.localCommandMessages,
+  );
   const visibleHistory = useMemo(
     () => history.filter((item) => item.message.role !== "system"),
     [history],
@@ -251,7 +260,24 @@ export function Chat() {
         ? (selectedModelByRole.edit ?? selectedModelByRole.chat)
         : selectedModelByRole.chat;
 
-      if (!model) {
+      if (!model && !isCurrentlyInEdit) {
+        // System slash commands run in the host and need no model; let
+        // them through to the send path, which intercepts them. When the
+        // descriptor list has not loaded yet, slash input goes through
+        // and the send path fetches it before deciding.
+        const plainText = editorPlainText(editorState);
+        const isSystemCommand =
+          plainText !== undefined &&
+          (parseSystemCommandInput(
+            plainText.trim(),
+            stateSnapshot.commands.descriptors,
+          ) !== undefined ||
+            (!stateSnapshot.commands.loaded &&
+              plainText.trimStart().startsWith("/")));
+        if (!isSystemCommand) {
+          return;
+        }
+      } else if (!model) {
         return;
       }
 
@@ -406,7 +432,22 @@ export function Chat() {
     [isLastUserInput, history, stepsOpen, isStreaming],
   );
 
-  const isEmpty = history.length === 0;
+  const renderLocalCommandMessage = useCallback(
+    (msg: LocalCommandMessage) => (
+      <div
+        key={msg.id}
+        className="agent-message agent-message-assistant"
+        data-local-command-message={msg.error ? "error" : "message"}
+      >
+        <div className={msg.error ? "text-error" : undefined}>
+          <StyledMarkdownPreview isRenderingInStepContainer source={msg.text} />
+        </div>
+      </div>
+    ),
+    [],
+  );
+
+  const isEmpty = history.length === 0 && localCommandMessages.length === 0;
 
   return (
     <div className="agent-shell" data-empty={isEmpty}>
@@ -436,43 +477,49 @@ export function Chat() {
                   messageTimestamps?.[item.message.id],
                 );
                 return (
-                  <div
-                    key={item.message.id}
-                    className={isAssistant ? "agent-turn" : undefined}
-                  >
-                    <ErrorBoundary
-                      FallbackComponent={fallbackRender}
-                      onReset={() => {
-                        dispatch(newSession());
-                      }}
-                    >
-                      {renderChatHistoryItem(item, index)}
-                    </ErrorBoundary>
-                    {editedFiles && !(isStreaming && isLastVisible) && (
-                      <EditedFilesCard files={editedFiles} />
-                    )}
-                    {showsActions && (
-                      <div className="agent-message-actions-row">
-                        <ResponseActions
-                          isTruncated={isTruncatedResponse(
-                            renderChatMessage(item.message),
+                  <Fragment key={item.message.id}>
+                    {localCommandMessages
+                      .filter((msg) => msg.anchor === index)
+                      .map(renderLocalCommandMessage)}
+                    <div className={isAssistant ? "agent-turn" : undefined}>
+                      <ErrorBoundary
+                        FallbackComponent={fallbackRender}
+                        onReset={() => {
+                          dispatch(newSession());
+                        }}
+                      >
+                        {renderChatHistoryItem(item, index)}
+                      </ErrorBoundary>
+                      {editedFiles && !(isStreaming && isLastVisible) && (
+                        <EditedFilesCard files={editedFiles} />
+                      )}
+                      {showsActions && (
+                        <div className="agent-message-actions-row">
+                          <ResponseActions
+                            isTruncated={isTruncatedResponse(
+                              renderChatMessage(item.message),
+                            )}
+                            onContinueGeneration={continueGeneration}
+                            index={index}
+                            item={item}
+                            isLast={isLastVisible}
+                          />
+                          {timestamp && (
+                            <span className="agent-message-time">
+                              {timestamp}
+                            </span>
                           )}
-                          onContinueGeneration={continueGeneration}
-                          index={index}
-                          item={item}
-                          isLast={isLastVisible}
-                        />
-                        {timestamp && (
-                          <span className="agent-message-time">
-                            {timestamp}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {isLastVisible && <InlineErrorMessage />}
-                  </div>
+                        </div>
+                      )}
+                      {isLastVisible && <InlineErrorMessage />}
+                    </div>
+                  </Fragment>
                 );
               })}
+          {!isEmpty &&
+            localCommandMessages
+              .filter((msg) => msg.anchor >= visibleHistory.length)
+              .map(renderLocalCommandMessage)}
         </section>
       </div>
 

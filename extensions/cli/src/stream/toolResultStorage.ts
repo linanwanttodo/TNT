@@ -4,7 +4,7 @@ import * as path from "path";
 import { excerptToolOutput } from "core/util/toolOutputExcerpt.js";
 
 import { logger } from "../utils/logger.js";
-import { parseEnvNumber } from "../utils/truncateOutput.js";
+import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
 
 /**
  * How much of a tool result the model is given inline. A search, an MCP server
@@ -18,10 +18,11 @@ const DEFAULT_MAX_INLINE_CHARS = 25_000;
 const PREVIEW_CHARS = 2_000;
 const MAX_STORED_PER_SESSION = 50;
 
-export function maxInlineToolResultChars(): number {
-  return parseEnvNumber(
+export function maxInlineToolResultChars(contextWindow?: number): number {
+  return envOrScaledOutputChars(
     process.env.TNT_MAX_TOOL_RESULT_CHARS,
     DEFAULT_MAX_INLINE_CHARS,
+    contextWindow,
   );
 }
 
@@ -52,9 +53,11 @@ export async function spillOversizedToolResult(options: {
   toolName: string;
   callId: string;
   content: string;
+  /** The model's context window; the inline cap scales against it. */
+  contextWindow?: number;
 }): Promise<string> {
   const { content, toolName, callId } = options;
-  const limit = maxInlineToolResultChars();
+  const limit = maxInlineToolResultChars(options.contextWindow);
   if (content.length <= limit) {
     return content;
   }
@@ -83,7 +86,7 @@ export async function spillOversizedToolResult(options: {
   // would be longer than the result itself.
   const preview = excerptToolOutput(
     content,
-    storedPath ? PREVIEW_CHARS : limit,
+    storedPath ? Math.min(PREVIEW_CHARS, limit) : limit,
   ).text;
   const tail = storedPath
     ? `Full output of ${toolName} (${content.length.toLocaleString()} characters) saved to ${storedPath}. Read or search that file for the part you need.`
