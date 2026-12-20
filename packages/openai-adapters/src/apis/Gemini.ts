@@ -760,21 +760,3 @@ export class GeminiApi implements BaseLlmApi {
     }));
   }
 }
-
-function mapFinishReason(
-  reason: string,
-): ChatCompletionChunk.Choice["finish_reason"] {
-  switch (reason) {
-    case "MAX_TOKENS":
-      return "length";
-    case "SAFETY":
-    case "BLOCKLIST":
-    case "PROHIBITED_CONTENT":
-    case "SPII":
-    case "RECITATION":
-      return "content_filter";
-    case "STOP":
-    default:
-      return "stop";
-  }
-}

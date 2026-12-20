@@ -838,6 +838,19 @@ export function useChat({
     return false;
   };
 
+  /**
+   * Stop clears queued user messages while a scheduled run queued behind the
+   * turn survives and keeps draining.
+   */
+  const clearQueueOnInterrupt = () => {
+    const remaining = messageQueue.clearMessages({ preserveScheduled: true });
+    if (remaining > 0) {
+      turnRunnerService.startDraining((queued, signal) =>
+        runOneTurn(queued, signal, processQueuedMessage),
+      );
+    }
+  };
+
   const processMessage = async (
     message: string,
     imageMap?: Map<string, Buffer>,
@@ -996,27 +1009,13 @@ export function useChat({
       // neither the queued text nor a fresh stream may follow it. A scheduled
       // run queued behind it still survives and drains next.
       if (compactionController.signal.aborted) {
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         return;
       }
 
       if (pendingInterruptRef.current) {
         pendingInterruptRef.current = false;
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         setQueuedMessages((prev) =>
           prev.filter((msg) => msg !== queuedMessageForDisplay),
         );
@@ -1099,27 +1098,13 @@ export function useChat({
       // trigger it stays unentered, exactly as ESC promises. A scheduled run
       // queued behind it still survives and drains next.
       if (compactionController.signal.aborted) {
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         return;
       }
 
       if (pendingInterruptRef.current) {
         pendingInterruptRef.current = false;
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         setQueuedMessages((prev) =>
           prev.filter((msg) => msg !== compactionQueuedMessage),
         );
@@ -1229,16 +1214,7 @@ export function useChat({
         compactionRunning: compactionRunningRef.current || isCompacting,
       },
       {
-        clearQueue: () => {
-          const remaining = messageQueue.clearMessages({
-            preserveScheduled: true,
-          });
-          if (remaining > 0) {
-            turnRunnerService.startDraining((queued, signal) =>
-              runOneTurn(queued, signal, processQueuedMessage),
-            );
-          }
-        },
+        clearQueue: clearQueueOnInterrupt,
         rejectPendingPermission: () => {
           if (activePermissionRequest) {
             interactionBroker.reject(activePermissionRequest.requestId);
