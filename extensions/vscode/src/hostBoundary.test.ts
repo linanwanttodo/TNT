@@ -36,6 +36,7 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "agent/systemMessage": { "src/engine/VsCodeEngineHost.ts": 2 },
   "agent/systemMessageSections": { "src/engine/VsCodeEngineHost.ts": 1 },
   "compaction/manual": { "src/extension/VsCodeMessenger.ts": 1 },
+  "config/globalDir": { "src/extension/VsCodeMessenger.ts": 1 },
   "config/mcpConfig": { "src/engine/VsCodeEngineHost.ts": 1 },
   "engine/context": { "src/engine/VsCodeEngineHost.ts": 2 },
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
