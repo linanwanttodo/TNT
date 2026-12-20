@@ -9,6 +9,11 @@ vi.mock("../../util/ideUtils", () => ({
 
 vi.mock("../../util/uri", () => ({
   getUriPathBasename: vi.fn(),
+  findUriInDirs: vi.fn(() => ({
+    uri: "file:///workspace/test.txt",
+    relativePathOrBasename: "test.txt",
+    foundInDir: "file:///workspace",
+  })),
 }));
 
 vi.mock("./readFileLimit", () => ({
@@ -28,6 +33,7 @@ test("readFileRangeImpl handles out-of-bounds ranges gracefully", async () => {
   // Test case 1: Start line beyond end of file
   const mockIdeOutOfBounds = {
     readRangeInFile: vi.fn().mockResolvedValue(""), // IDE returns empty string
+    getWorkspaceDirs: vi.fn().mockResolvedValue(["file:///workspace"]),
   };
 
   const mockExtras1 = {
@@ -51,6 +57,7 @@ test("readFileRangeImpl handles out-of-bounds ranges gracefully", async () => {
   // Test case 2: End line beyond end of file
   const mockIdePartialRange = {
     readRangeInFile: vi.fn().mockResolvedValue("line5\nline6"), // IDE returns available content
+    getWorkspaceDirs: vi.fn().mockResolvedValue(["file:///workspace"]),
   };
 
   const mockExtras2 = {
@@ -169,6 +176,7 @@ test("readFileRangeImpl handles normal ranges correctly", async () => {
 
   const mockIde = {
     readRangeInFile: vi.fn().mockResolvedValue("line2\nline3\nline4"),
+    getWorkspaceDirs: vi.fn().mockResolvedValue(["file:///workspace"]),
   };
 
   const mockExtras = {
