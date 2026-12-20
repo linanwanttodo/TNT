@@ -906,7 +906,8 @@ async function compactCommand(
       message:
         `Conversation compacted: ${before} history items → ` +
         `${result.historyLength}. The summary replaces the earlier ` +
-        `context for the model; the full transcript stays on disk.`,
+        `history in the stored session, so the original items are no ` +
+        `longer in this session's file.`,
     },
   };
 }

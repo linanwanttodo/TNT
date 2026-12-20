@@ -118,7 +118,7 @@ describe("executeSystemCommand host actions", () => {
 
   it("a second /compact while one is in flight is refused locally", async () => {
     const state = stateWithModel();
-    state.commands.compactingSessionId = state.session.id;
+    state.commands.compactingSessionIds = [state.session.id];
     const store = createMockStore(state);
     const execute = vi.fn(async () => ({ type: "none" }));
     store.mockIdeMessenger.responseHandlers["commands/execute"] =
@@ -129,5 +129,90 @@ describe("executeSystemCommand host actions", () => {
     expect(execute).not.toHaveBeenCalled();
     expect(result.payload.type).toBe("error");
     expect(result.payload.message).toContain("already in progress");
+  });
+
+  it("compacted change for a session no longer open does not yank the view back", async () => {
+    const state = stateWithModel();
+    const currentId = state.session.id;
+    const store = createMockStore(state);
+    const load = vi.fn(async ({ id }: any) => ({
+      sessionId: id,
+      title: "Other",
+      workspaceDirectory: "",
+      history: [],
+    }));
+    store.mockIdeMessenger.responseHandlers["history/load"] = load as any;
+    store.mockIdeMessenger.responseHandlers["commands/execute"] =
+      (async () => ({
+        type: "stateChange",
+        change: {
+          kind: "compacted",
+          sessionId: "some-other-session",
+          historyLength: 2,
+          message: "Conversation compacted: 9 history items.",
+        },
+      })) as any;
+    await (store.dispatch as any)(
+      executeSystemCommand({ name: "compact", args: [] }),
+    );
+    expect(load).not.toHaveBeenCalled();
+    expect((store.getState() as any).session.id).toBe(currentId);
+    const messages = (store.getState() as any).session.localCommandMessages;
+    expect(messages.at(-1).text).toContain("not open right now");
+    expect((store.getState() as any).commands.compactingSessionIds).toEqual([]);
+  });
+
+  it("compacted change for the open session reloads it", async () => {
+    const state = stateWithModel();
+    const currentId = state.session.id;
+    const store = createMockStore(state);
+    const load = vi.fn(async ({ id }: any) => ({
+      sessionId: id,
+      title: "Compacted title",
+      workspaceDirectory: "",
+      history: [
+        {
+          message: { role: "assistant", content: "summary" },
+          contextItems: [],
+        },
+      ],
+    }));
+    store.mockIdeMessenger.responseHandlers["history/load"] = load as any;
+    store.mockIdeMessenger.responseHandlers["commands/execute"] =
+      (async () => ({
+        type: "stateChange",
+        change: {
+          kind: "compacted",
+          sessionId: currentId,
+          historyLength: 1,
+          message: "Conversation compacted.",
+        },
+      })) as any;
+    await (store.dispatch as any)(
+      executeSystemCommand({ name: "compact", args: [] }),
+    );
+    expect(load).toHaveBeenCalledWith({ id: currentId });
+    expect((store.getState() as any).session.title).toBe("Compacted title");
+  });
+
+  it("another session compacting does not block this session's /compact", async () => {
+    const state = stateWithModel();
+    state.commands.compactingSessionIds = ["some-other-session"];
+    const store = createMockStore(state);
+    const execute = vi.fn(async () => ({
+      type: "message",
+      text: "done",
+      localOnly: true,
+    }));
+    store.mockIdeMessenger.responseHandlers["commands/execute"] =
+      execute as any;
+    await (store.dispatch as any)(
+      executeSystemCommand({ name: "compact", args: [] }),
+    );
+    expect(execute).toHaveBeenCalled();
+    // The other session's in-flight marker survives this command.
+    expect((store.getState() as any).commands.compactingSessionIds).toEqual([
+      "some-other-session",
+    ]);
   });
 });
