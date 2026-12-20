@@ -1,5 +1,5 @@
-import type { MessageContent } from "core/index.js";
 import { putAttachment } from "core/attachments/attachmentStore.js";
+import type { MessageContent } from "core/index.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import type { ToolImage, ToolRunResult } from "../tools/types.js";
