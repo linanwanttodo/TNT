@@ -49,17 +49,17 @@ import {
   handleCompactCommand,
 } from "./useChat.compaction.js";
 import {
-  applyInterrupt,
-  applyRollback,
-  planInterruptedSettle,
-} from "./useChat.interrupt.js";
-import {
   formatMessageWithFiles,
   handleSpecialCommands,
   initChatHistory,
   processSlashCommandResult,
   trackUserMessage,
 } from "./useChat.helpers.js";
+import {
+  applyInterrupt,
+  applyRollback,
+  planInterruptedSettle,
+} from "./useChat.interrupt.js";
 import {
   handleRemoteMessage,
   setupRemotePolling,
@@ -798,6 +798,37 @@ export function useChat({
       .join("");
   };
 
+  /**
+   * A delegated transcript records a finished run, and a missing model has
+   * nothing to answer with; both block a new turn with a system note instead
+   * of silently writing into the conversation or going quiet.
+   */
+  const refuseUnanswerableTurn = (): boolean => {
+    if (isReadOnlySession) {
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          message: { role: "system", content: t("subagent.readOnly") },
+          contextItems: [],
+        },
+      ]);
+      return true;
+    }
+
+    if (!model || !llmApi) {
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          message: { role: "system", content: t("chat.noModelConfigured") },
+          contextItems: [],
+        },
+      ]);
+      return true;
+    }
+
+    return false;
+  };
+
   const processMessage = async (
     message: string,
     imageMap?: Map<string, Buffer>,
@@ -843,27 +874,7 @@ export function useChat({
     // A delegated transcript records a finished run. Slash commands above still
     // work so the user can leave it, but a new turn would silently write into
     // someone else's conversation.
-    if (isReadOnlySession) {
-      setChatHistory((prev) => [
-        ...prev,
-        {
-          message: { role: "system", content: t("subagent.readOnly") },
-          contextItems: [],
-        },
-      ]);
-      return;
-    }
-
-    // Nothing can answer without a chat model: say so instead of taking the
-    // message and going quiet. The headless path fails the same way, loudly.
-    if (!model || !llmApi) {
-      setChatHistory((prev) => [
-        ...prev,
-        {
-          message: { role: "system", content: t("chat.noModelConfigured") },
-          contextItems: [],
-        },
-      ]);
+    if (refuseUnanswerableTurn()) {
       return;
     }
 

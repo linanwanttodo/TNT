@@ -768,8 +768,7 @@ export abstract class BaseLLM implements ILLM {
       completionOptions.model,
       this.contextLength,
       _prompt,
-      completionOptions.maxTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+      completionOptions.maxTokens ?? defaultMaxOutputTokens(this.contextLength),
     );
 
     if (!raw) {
@@ -902,8 +901,7 @@ export abstract class BaseLLM implements ILLM {
       completionOptions.model,
       this.contextLength,
       _prompt,
-      completionOptions.maxTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+      completionOptions.maxTokens ?? defaultMaxOutputTokens(this.contextLength),
     );
 
     if (!raw) {
@@ -1010,7 +1008,8 @@ export abstract class BaseLLM implements ILLM {
       modelName: completionOptions.model,
       msgs: message,
       knownContextLength: this._contextLength,
-      maxTokens: completionOptions.maxTokens ??
+      maxTokens:
+        completionOptions.maxTokens ??
         defaultMaxOutputTokens(this.contextLength),
       supportsImages: this.supportsImages(),
       tools: options.tools,
@@ -1190,8 +1189,9 @@ export abstract class BaseLLM implements ILLM {
         modelName: completionOptions.model,
         msgs: _messages,
         knownContextLength: this._contextLength,
-        maxTokens: completionOptions.maxTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+        maxTokens:
+          completionOptions.maxTokens ??
+          defaultMaxOutputTokens(this.contextLength),
         supportsImages: this.supportsImages(),
         tools: optionsWithOverrides.tools,
       });

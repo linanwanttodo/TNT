@@ -19,6 +19,7 @@ import {
   type ContextPolicy,
 } from "core/util/contextPolicy.js";
 
+import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
 import { t } from "../i18n/index.js";
 import {
   loadPermissionsYaml,
@@ -31,7 +32,6 @@ import type {
   ToolPermissionPolicy,
 } from "../permissions/types.js";
 import { logger } from "../utils/logger.js";
-import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
 import { setModelCapabilityDefaults } from "../utils/tokenizer.js";
 
 import { env } from "./env.js";

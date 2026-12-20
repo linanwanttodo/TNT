@@ -199,8 +199,7 @@ export async function firePostToolUseFailure(
   toolInput: unknown,
   toolUseId: string,
   error: string,
-  isInterrupt?: boolean,
-  signal?: AbortSignal,
+  options?: { isInterrupt?: boolean; signal?: AbortSignal },
 ): Promise<HookEventResult> {
   if (!isHookServiceReady()) return NOOP_RESULT;
 
@@ -211,10 +210,10 @@ export async function firePostToolUseFailure(
     tool_input: toolInput,
     tool_use_id: toolUseId,
     error,
-    is_interrupt: isInterrupt,
+    is_interrupt: options?.isInterrupt,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return services.hooks.fireEvent(input, options?.signal);
 }
 
 export async function firePermissionRequest(

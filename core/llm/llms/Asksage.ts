@@ -209,10 +209,7 @@ class Asksage extends BaseLLM {
       // The configured level travels verbatim; the provider owns its
       // vocabulary, including levels this client does not know.
       reasoning_effort: options.reasoningEffort as
-        | "low"
-        | "medium"
-        | "high"
-        | undefined,
+        "low" | "medium" | "high" | undefined,
       deep_agent_id: options.deepAgentId as number | undefined,
       streaming: options.streaming as boolean | undefined,
       file: options.file,

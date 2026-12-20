@@ -29,7 +29,6 @@ import {
   loadOrCreateSessionById,
 } from "../session/index.js";
 import { messageQueue } from "../stream/messageQueue.js";
-import { stopAllBackgroundSubagents } from "../subagent/backgroundRuns.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import { reportFailureTool } from "../tools/reportFailure.js";
 import { runEnvironmentInstallSafe } from "../utils/environmentHandler.js";
@@ -49,6 +48,7 @@ import {
   finishServedTurn,
   prepareServedPrompt,
   registerDiffRoute,
+  pauseServedRun,
   registerServeTokenGate,
   registerSseEventRoute,
   removePartialAssistantMessage,
@@ -330,32 +330,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
 
   // POST /pause - Pause the current agent run (like pressing escape in TUI)
   app.post("/pause", async (_req: Request, res: Response) => {
-    state.lastActivity = Date.now();
-
-    // Background runs outlive turns; pausing ends them even between turns.
-    const stoppedBackground = stopAllBackgroundSubagents();
-    if (!state.isProcessing) {
-      return res.json({
-        success: stoppedBackground > 0,
-        message:
-          stoppedBackground > 0
-            ? `Stopped ${stoppedBackground} background run(s)`
-            : "No active processing to pause",
-      });
-    }
-
-    // Abort the current processing
-    if (state.currentAbortController) {
-      state.currentAbortController.abort();
-    }
-
-    // Set isProcessing to false
-    state.isProcessing = false;
-
-    res.json({
-      success: true,
-      message: "Agent run paused",
-    });
+    res.json(pauseServedRun(state));
   });
 
   // GET /diff - Return git diff against main branch

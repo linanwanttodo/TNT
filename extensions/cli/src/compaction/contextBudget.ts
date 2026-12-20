@@ -1,13 +1,12 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
+import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
 
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import {
   countChatHistoryTokens,
   getModelContextLimit,
 } from "../utils/tokenizer.js";
-
-import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
 
 import { measuredRequestFor } from "./measuredContext.js";
 
