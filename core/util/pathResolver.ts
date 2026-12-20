@@ -72,11 +72,16 @@ export async function resolveInputPath(
   // Handle relative paths...
   const workspaceUri = await resolveRelativePathInDir(expandedPath, ide);
   if (workspaceUri) {
+    // Relative resolution must not turn a traversal (`../..`) into a path
+    // that is then labelled as being inside the workspace.
+    const workspaceDirs = await ide.getWorkspaceDirs();
+    const isWithinWorkspace =
+      findUriInDirs(workspaceUri, workspaceDirs).foundInDir !== null;
     return {
       uri: workspaceUri,
       displayPath: expandedPath,
       isAbsolute: false,
-      isWithinWorkspace: true,
+      isWithinWorkspace,
     };
   }
 
