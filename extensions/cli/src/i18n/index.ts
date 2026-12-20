@@ -349,6 +349,7 @@ const en = {
   "cmd.clear": "Clear the chat history",
   "cmd.update": "Update the TNT",
   "cmd.theme": "Pick the UI theme with a live preview",
+  "cmd.config": "Browse and edit settings",
   "theme.title": "Theme",
   "theme.subtitle": "Choose the text style that looks best with your terminal",
   "theme.auto": "Auto (match terminal)",
@@ -1048,6 +1049,10 @@ const en = {
     "Refusing to modify permissions in {path}: it is not an object. Fix it by hand; the original file was left unchanged.",
   "settings.permissionsAllowNotArray":
     "Refusing to modify permissions.allow in {path}: it is not an array of strings. Fix it by hand; the original file was left unchanged.",
+  "settings.modelMissingProviderModel":
+    'Warning: settings model "{name}" has no provider/model and was skipped.',
+  "settings.modelSecretApiKey":
+    'Warning: settings model "{name}" uses a $secret apiKey stored in the editor\'s secret storage, which the CLI cannot read. The model is listed but has no key in the CLI; use {"$env": "NAME"} or a plaintext apiKey in the user settings layer for CLI use.',
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1438,6 +1443,7 @@ const zhCN: Record<TranslationKey, string> = {
   "cmd.clear": "清空对话历史",
   "cmd.update": "更新 TNT",
   "cmd.theme": "选择界面主题（实时预览）",
+  "cmd.config": "浏览与编辑设置",
   "theme.title": "主题",
   "theme.subtitle": "选择与终端最匹配的文字样式",
   "theme.auto": "自动（跟随终端）",
@@ -2090,6 +2096,10 @@ const zhCN: Record<TranslationKey, string> = {
     "拒绝修改 {path} 中的 permissions：它不是对象。请手动修复；原文件未作修改。",
   "settings.permissionsAllowNotArray":
     "拒绝修改 {path} 中的 permissions.allow：它不是字符串数组。请手动修复；原文件未作修改。",
+  "settings.modelMissingProviderModel":
+    "警告：settings 模型“{name}”缺少 provider/model，已跳过。",
+  "settings.modelSecretApiKey":
+    '警告：settings 模型“{name}”使用保存在编辑器安全存储中的 $secret apiKey，CLI 无法读取。该模型会被列出，但在 CLI 中没有密钥；如需在 CLI 中使用，请在用户 settings 层改用 {"$env": "NAME"} 或明文 apiKey。',
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":

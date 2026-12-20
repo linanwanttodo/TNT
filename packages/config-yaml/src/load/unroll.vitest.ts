@@ -2,6 +2,7 @@ import { PackageIdentifier } from "../interfaces/slugs.js";
 import {
   fillTemplateVariables,
   getTemplateVariables,
+  parseAssistantUnrolled,
   parseMarkdownRuleOrAssistantUnrolled,
   replaceInputsWithSecrets,
 } from "./unroll.js";
@@ -344,5 +345,73 @@ describe("fillTemplateVariables edge cases", () => {
   it("leaves unfilled variables unchanged", () => {
     const result = fillTemplateVariables("\${{ secrets.apiKey }}", {});
     expect(result).toBe("\${{ secrets.apiKey }}");
+  });
+});
+
+describe("parseAssistantUnrolled error redaction", () => {
+  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    consoleErrorSpy.mockRestore();
+  });
+
+  const loggedText = () =>
+    consoleErrorSpy.mock.calls
+      .flat()
+      .map((arg) => String(arg))
+      .join("\n");
+
+  it("does not log rendered secrets when YAML parsing fails", () => {
+    const secret = "sk-live-unroll-secret-1234567890";
+    const configYaml = `name: Test Agent
+version: 1.0.0
+models:
+  - name: model
+    model: modelname
+    provider: openai
+    apiKey: "${secret}
+`;
+
+    expect(() => parseAssistantUnrolled(configYaml)).toThrow();
+    const output = loggedText();
+    expect(output).toContain("Failed to parse unrolled assistant");
+    expect(output).not.toContain(secret);
+    expect(output).not.toContain(configYaml);
+    expect(output).not.toContain("apiKey");
+  });
+
+  it("does not log secret values echoed by Zod enum validation errors", () => {
+    const apiKey = "sk-live-api-key-secret-abcdef";
+    const enumSecret = "sk-live-enum-secret-987654";
+    const configYaml = `name: Test Agent
+version: 1.0.0
+models:
+  - name: model
+    model: modelname
+    provider: openai
+    apiKey: ${apiKey}
+    roles:
+      - ${enumSecret}
+`;
+
+    let thrown: unknown;
+    try {
+      parseAssistantUnrolled(configYaml);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    const output = loggedText();
+    expect(output).toContain("Failed to parse unrolled assistant");
+    expect(output).toContain("models.0.roles.0");
+    expect(output).not.toContain(apiKey);
+    expect(output).not.toContain(enumSecret);
+    expect(output).not.toContain(configYaml);
+    expect((thrown as Error).message).not.toContain(apiKey);
+    expect((thrown as Error).message).not.toContain(enumSecret);
   });
 });
