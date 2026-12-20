@@ -474,6 +474,75 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * rather than failing the whole resume: the rest of the transcript is
  * still the user's conversation.
  */
+function applyFieldEdits(
+  target: Record<string, unknown>,
+  removedFields: unknown,
+  fields: unknown,
+): void {
+  if (Array.isArray(removedFields)) {
+    for (const key of removedFields) {
+      if (typeof key === "string") delete target[key];
+    }
+  }
+  if (isRecord(fields)) {
+    for (const [key, value] of Object.entries(fields)) {
+      target[key] = value;
+    }
+  }
+}
+
+function applyToolCallStatePatches(
+  states: ToolCallState[],
+  patches: unknown,
+): void {
+  if (!Array.isArray(patches)) return;
+  for (const patch of patches) {
+    if (!isRecord(patch) || typeof patch.toolCallId !== "string") {
+      continue;
+    }
+    const index = states.findIndex(
+      (state) => state.toolCallId === patch.toolCallId,
+    );
+    if (index < 0) continue;
+    const merged: Record<string, unknown> = { ...states[index] };
+    applyFieldEdits(merged, patch.removedFields, patch.fields);
+    states[index] = merged as unknown as ToolCallState;
+  }
+}
+
+function applyToolCallStates(states: ToolCallState[], incoming: unknown): void {
+  if (!Array.isArray(incoming)) return;
+  for (const state of incoming) {
+    if (!isRecord(state) || typeof state.toolCallId !== "string") {
+      continue;
+    }
+    const index = states.findIndex(
+      (candidate) => candidate.toolCallId === state.toolCallId,
+    );
+    if (index >= 0) states[index] = state as unknown as ToolCallState;
+    else states.push(state as unknown as ToolCallState);
+  }
+}
+
+function applyToolCallStateOrder(
+  states: ToolCallState[],
+  order: unknown,
+): ToolCallState[] {
+  if (!Array.isArray(order)) return states;
+  const byId = new Map(states.map((state) => [state.toolCallId, state]));
+  const ordered: ToolCallState[] = [];
+  for (const id of order) {
+    const state = byId.get(id);
+    if (state) {
+      ordered.push(state);
+      byId.delete(id);
+    }
+  }
+  // Anything the order does not name keeps its relative place at the end.
+  ordered.push(...byId.values());
+  return ordered;
+}
+
 function applyMessagePatch(
   item: ChatHistoryItem,
   record: SessionMessagePatchRecord,
@@ -481,81 +550,26 @@ function applyMessagePatch(
   if (record.item) return record.item;
 
   const next: Record<string, unknown> = { ...(item as object) };
-  if (Array.isArray(record.removedFields)) {
-    for (const key of record.removedFields) {
-      if (typeof key === "string") delete next[key];
-    }
-  }
-  if (isRecord(record.fields)) {
-    for (const [key, value] of Object.entries(record.fields)) {
-      next[key] = value;
-    }
-  }
+  applyFieldEdits(next, record.removedFields, record.fields);
 
   const hasStatePatch =
     record.toolCallStates !== undefined ||
     record.toolCallStatePatches !== undefined ||
     record.removedToolCallIds !== undefined ||
     record.toolCallStateOrder !== undefined;
-  if (hasStatePatch) {
-    let states: ToolCallState[] = Array.isArray(next.toolCallStates)
-      ? [...(next.toolCallStates as ToolCallState[])]
-      : [];
-    if (Array.isArray(record.removedToolCallIds)) {
-      const removed = new Set(record.removedToolCallIds);
-      states = states.filter((state) => !removed.has(state.toolCallId));
-    }
-    if (Array.isArray(record.toolCallStatePatches)) {
-      for (const patch of record.toolCallStatePatches) {
-        if (!isRecord(patch) || typeof patch.toolCallId !== "string") {
-          continue;
-        }
-        const index = states.findIndex(
-          (state) => state.toolCallId === patch.toolCallId,
-        );
-        if (index < 0) continue;
-        const merged: Record<string, unknown> = { ...states[index] };
-        if (Array.isArray(patch.removedFields)) {
-          for (const key of patch.removedFields) {
-            if (typeof key === "string") delete merged[key];
-          }
-        }
-        if (isRecord(patch.fields)) {
-          for (const [key, value] of Object.entries(patch.fields)) {
-            merged[key] = value;
-          }
-        }
-        states[index] = merged as unknown as ToolCallState;
-      }
-    }
-    if (Array.isArray(record.toolCallStates)) {
-      for (const state of record.toolCallStates) {
-        if (!isRecord(state) || typeof state.toolCallId !== "string") {
-          continue;
-        }
-        const index = states.findIndex(
-          (candidate) => candidate.toolCallId === state.toolCallId,
-        );
-        if (index >= 0) states[index] = state as unknown as ToolCallState;
-        else states.push(state as unknown as ToolCallState);
-      }
-    }
-    if (Array.isArray(record.toolCallStateOrder)) {
-      const byId = new Map(states.map((state) => [state.toolCallId, state]));
-      const ordered: ToolCallState[] = [];
-      for (const id of record.toolCallStateOrder) {
-        const state = byId.get(id);
-        if (state) {
-          ordered.push(state);
-          byId.delete(id);
-        }
-      }
-      // Anything the order does not name keeps its relative place at the end.
-      ordered.push(...byId.values());
-      states = ordered;
-    }
-    next.toolCallStates = states;
+  if (!hasStatePatch) return next as unknown as ChatHistoryItem;
+
+  let states: ToolCallState[] = Array.isArray(next.toolCallStates)
+    ? [...(next.toolCallStates as ToolCallState[])]
+    : [];
+  if (Array.isArray(record.removedToolCallIds)) {
+    const removed = new Set(record.removedToolCallIds);
+    states = states.filter((state) => !removed.has(state.toolCallId));
   }
+  applyToolCallStatePatches(states, record.toolCallStatePatches);
+  applyToolCallStates(states, record.toolCallStates);
+  states = applyToolCallStateOrder(states, record.toolCallStateOrder);
+  next.toolCallStates = states;
 
   return next as unknown as ChatHistoryItem;
 }
@@ -1201,14 +1215,14 @@ export class SessionStore {
    */
   flushPending(sessionId?: string): void {
     const ids =
-      sessionId !== undefined
-        ? [sessionId]
-        : [
+      sessionId === undefined
+        ? [
             ...new Set([
               ...this.pendingSyncs.keys(),
               ...this.pendingMeta.keys(),
             ]),
-          ];
+          ]
+        : [sessionId];
     for (const id of ids) {
       const pending = this.pendingSyncs.get(id);
       if (pending) {
