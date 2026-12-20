@@ -22,11 +22,59 @@ export type DefaultWindow = "ide" | "agent";
 /** Settings key in the unified settings schema (`ui.defaultWindow`). */
 export const DEFAULT_WINDOW_SETTING_KEY = "ui.defaultWindow";
 
-/** VS Code configuration fallback used until the unified settings land. */
+/** VS Code configuration fallback when no unified-settings layer sets it. */
 export const DEFAULT_WINDOW_VSCODE_CONFIG = "tnt.defaultWindow";
 
 export function resolveDefaultWindow(value: unknown): DefaultWindow {
   return value === "agent" ? "agent" : "ide";
+}
+
+/**
+ * Extract `ui.defaultWindow` from one unified-settings file's text.
+ * Accepts the nested form (`{"ui": {"defaultWindow": "agent"}}`) and
+ * the flat dotted key. Returns undefined for missing/malformed files so
+ * a broken settings file never blocks activation.
+ */
+export function defaultWindowFromSettingsText(
+  text: string | undefined,
+): DefaultWindow | undefined {
+  if (!text) {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    return undefined;
+  }
+  const record = parsed as Record<string, unknown>;
+  const ui =
+    typeof record.ui === "object" && record.ui !== null
+      ? (record.ui as Record<string, unknown>)
+      : undefined;
+  const value = ui?.defaultWindow ?? record[DEFAULT_WINDOW_SETTING_KEY];
+  return value === "agent" || value === "ide" ? value : undefined;
+}
+
+/**
+ * Resolve the default window from unified-settings layers (given
+ * lowest precedence first: user, project, local) with the VS Code
+ * configuration as fallback for installs that only set that.
+ */
+export function resolveDefaultWindowFromLayers(
+  layerTextsLowToHigh: (string | undefined)[],
+  vscodeConfigValue: unknown,
+): DefaultWindow {
+  for (let i = layerTextsLowToHigh.length - 1; i >= 0; i--) {
+    const fromLayer = defaultWindowFromSettingsText(layerTextsLowToHigh[i]);
+    if (fromLayer) {
+      return fromLayer;
+    }
+  }
+  return resolveDefaultWindow(vscodeConfigValue);
 }
 
 export type OpenAgentWindowAction =

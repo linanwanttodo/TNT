@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   decideOpenAgentWindow,
   resolveDefaultWindow,
+  resolveDefaultWindowFromLayers,
   SerialQueue,
   SessionOwnership,
 } from "./agentWindowState";
@@ -13,6 +14,50 @@ describe("resolveDefaultWindow", () => {
     expect(resolveDefaultWindow("ide")).toBe("ide");
     expect(resolveDefaultWindow("nonsense")).toBe("ide");
     expect(resolveDefaultWindow("agent")).toBe("agent");
+  });
+});
+
+describe("resolveDefaultWindowFromLayers", () => {
+  it("reads nested and flat unified-settings keys, highest layer wins", () => {
+    expect(
+      resolveDefaultWindowFromLayers(
+        ['{"ui":{"defaultWindow":"agent"}}', undefined, undefined],
+        "ide",
+      ),
+    ).toBe("agent");
+    expect(
+      resolveDefaultWindowFromLayers(
+        [
+          '{"ui":{"defaultWindow":"agent"}}',
+          '{"ui.defaultWindow":"ide"}',
+          undefined,
+        ],
+        "agent",
+      ),
+    ).toBe("ide");
+    expect(
+      resolveDefaultWindowFromLayers(
+        [
+          undefined,
+          '{"ui":{"defaultWindow":"ide"}}',
+          '{"ui":{"defaultWindow":"agent"}}',
+        ],
+        "ide",
+      ),
+    ).toBe("agent");
+  });
+
+  it("falls back to VS Code config and ignores malformed layers", () => {
+    expect(resolveDefaultWindowFromLayers([undefined], "agent")).toBe("agent");
+    expect(
+      resolveDefaultWindowFromLayers(["{not json", '{"ui":{}}'], undefined),
+    ).toBe("ide");
+    expect(
+      resolveDefaultWindowFromLayers(
+        ['{"ui":{"defaultWindow":"nonsense"}}'],
+        "agent",
+      ),
+    ).toBe("agent");
   });
 });
 

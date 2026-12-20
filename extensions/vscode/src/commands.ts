@@ -69,18 +69,12 @@ export { sessionOwnership };
  * both pass the panel-open check and create two panels. */
 const agentWindowQueue = new SerialQueue();
 
-function getFullScreenTab() {
-  const tabs = vscode.window.tabGroups.all.flatMap((tabGroup) => tabGroup.tabs);
-  return tabs.find((tab) =>
-    (tab.input as any)?.viewType?.endsWith("tnt.tntAgentView"),
-  );
-}
-
 function focusGUI() {
-  const fullScreenTab = getFullScreenTab();
-  if (fullScreenTab) {
-    // focus fullscreen
-    fullScreenPanel?.reveal();
+  // The held panel reference is authoritative across windows:
+  // tabGroups only enumerates the current window, so a panel moved to
+  // an auxiliary window would look closed and get duplicated.
+  if (fullScreenPanel) {
+    fullScreenPanel.reveal();
   } else {
     // focus sidebar
     vscode.commands.executeCommand("tnt.tntAgentView.focus");
@@ -89,10 +83,8 @@ function focusGUI() {
 }
 
 function hideGUI() {
-  const fullScreenTab = getFullScreenTab();
-  if (fullScreenTab) {
-    // focus fullscreen
-    fullScreenPanel?.dispose();
+  if (fullScreenPanel) {
+    fullScreenPanel.dispose();
   } else {
     // focus sidebar
     vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
@@ -836,9 +828,10 @@ async function openAgentWindowOnce(
   sidebar: TntAgentWebviewViewProvider,
   extensionContext: vscode.ExtensionContext,
 ): Promise<void> {
-  const existingTab = getFullScreenTab();
   const action = decideOpenAgentWindow({
-    panelOpen: !!(existingTab && fullScreenPanel),
+    // Panel reference, not a tab scan: tabGroups cannot see panels in
+    // auxiliary windows (see focusGUI).
+    panelOpen: !!fullScreenPanel,
     currentSessionId: undefined,
   });
   if (action.kind === "reveal") {
