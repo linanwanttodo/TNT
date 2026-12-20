@@ -335,8 +335,13 @@ data` section (mask values rather than quoting them), a temp-directory exception
   for temporary detached-worktree execution. The schema adds 169 characters,
   moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
+  with the model's context window, matching the context-scaled output caps. The
+  wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
+  `0fd253bd231edcdd`/40812 over the same 50 tools.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `4fcdea23a86d6067` over 50 tools and 40747 characters (name + description + parameter schema, in
+  `0fd253bd231edcdd` over 50 tools and 40812 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
