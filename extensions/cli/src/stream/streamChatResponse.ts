@@ -1,6 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { TurnTimeInjector } from "core/util/timeContext.js";
 
 import { withUserBrief } from "../agent/userBrief.js";
 import { getUserBriefEnabled } from "../agent/userBriefSettings.js";
@@ -123,6 +124,40 @@ export async function streamChatResponse(
    * process-wide services, so a top-level turn is unaffected.
    */
   runOverrides?: StreamRunOverrides,
+) {
+  // A compaction request summarizes its own prefix; it is not the agent turn
+  // the time reminder describes, and must never carry one.
+  const turnTimeInjector = isCompacting
+    ? undefined
+    : (runOverrides?.turnTimeInjector ?? new TurnTimeInjector());
+  turnTimeInjector?.startTurn();
+  try {
+    return await runStreamChatResponse(
+      chatHistory,
+      model,
+      llmApi,
+      abortController,
+      callbacks,
+      isCompacting,
+      turnBudgetLimits,
+      runOverrides,
+      turnTimeInjector,
+    );
+  } finally {
+    turnTimeInjector?.endTurn();
+  }
+}
+
+async function runStreamChatResponse(
+  chatHistory: ChatHistoryItem[],
+  model: ModelConfig,
+  llmApi: BaseLlmApi,
+  abortController: AbortController,
+  callbacks: StreamCallbacks | undefined,
+  isCompacting: boolean,
+  turnBudgetLimits: Partial<TurnBudgetLimits> | undefined,
+  runOverrides: StreamRunOverrides | undefined,
+  turnTimeInjector: TurnTimeInjector | undefined,
 ) {
   logger.debug("streamChatResponse called", {
     model,
@@ -380,6 +415,11 @@ export async function streamChatResponse(
     noteRequestSent();
 
     // Get response from LLM
+    // The time/runtime reminder is evaluated right before this request and
+    // rides only its tail, after compaction and pruning have settled. It is
+    // never written into chatHistory, so persisted state and cached prefixes
+    // stay untouched.
+    const timeReminder = turnTimeInjector?.due();
     const {
       content,
       toolCalls,
@@ -410,6 +450,7 @@ export async function streamChatResponse(
       agentType: runOverrides?.agentType,
       sessionId: runOverrides?.sessionId,
       systemPromptRewritten: advancedPrompt.action === "rewrite",
+      timeReminder: timeReminder?.text,
     });
     noteRequestCompleted(state);
     // What the provider measured for this request is the honest fullness of the

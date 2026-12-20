@@ -28,7 +28,10 @@ import {
 import { logger } from "../utils/logger.js";
 
 import { estimateContentSections } from "./contentSections.js";
-import { composeRequestMessages } from "./requestMessages.js";
+import {
+  appendTailReminder,
+  composeRequestMessages,
+} from "./requestMessages.js";
 import { pruneHistoryToContextLimit } from "./requestPreparation.js";
 import {
   consumeProviderStream,
@@ -79,6 +82,11 @@ interface ProcessStreamingResponseOptions {
   sessionId?: string;
   /** True when this round rewrote the system prompt and rebilled the prefix. */
   systemPromptRewritten?: boolean;
+  /**
+   * A reminder for this request's tail only, such as the current time and
+   * turn runtime. It never enters chatHistory or the persisted transcript.
+   */
+  timeReminder?: string;
 }
 
 // Process a single streaming response and return whether we need to continue
@@ -125,6 +133,7 @@ export async function processStreamingResponse(
     agentType,
     sessionId,
     systemPromptRewritten,
+    timeReminder,
   } = options;
 
   let chatHistory = options.chatHistory;
@@ -155,6 +164,12 @@ export async function processStreamingResponse(
     })),
     environmentContext,
   }) as ChatCompletionMessageParam[];
+  // The reminder is for this request only. Appending a new message leaves
+  // every earlier message (and therefore the cached prefix) byte-identical,
+  // and the history itself is never modified.
+  if (timeReminder) {
+    appendTailReminder(openaiChatHistory, timeReminder);
+  }
   const requestStartTime = Date.now();
   const promptCacheKey =
     engineServices().session?.promptCacheKey() ?? currentPromptCacheKey();
