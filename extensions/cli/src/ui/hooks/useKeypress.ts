@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import {
   useKeypressContext,
@@ -32,7 +32,10 @@ export function useKeypress(
 ) {
   const { subscribe, unsubscribe } = useKeypressContext();
 
-  useEffect(() => {
+  // Subscribe in the layout phase so a key that arrives right after a step
+  // re-render is handled by the new closure, not the one whose frame was just
+  // painted.
+  useLayoutEffect(() => {
     if (!isActive) {
       return;
     }
