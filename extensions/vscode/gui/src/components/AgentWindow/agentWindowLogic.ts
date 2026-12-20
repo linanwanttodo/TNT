@@ -11,10 +11,7 @@ import {
  */
 
 export type SessionRunStatus =
-  | "running"
-  | "completed"
-  | "failed"
-  | "interrupted";
+  "running" | "completed" | "failed" | "interrupted";
 
 export interface SessionRunState {
   status: SessionRunStatus;
@@ -192,8 +189,7 @@ export function groupSessions(
 export function countRunning(
   runStates: Record<string, SessionRunState>,
 ): number {
-  return Object.values(runStates).filter((s) => s.status === "running")
-    .length;
+  return Object.values(runStates).filter((s) => s.status === "running").length;
 }
 
 // ── Tabs ────────────────────────────────────────────────────────────────

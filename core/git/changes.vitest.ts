@@ -197,7 +197,11 @@ describe("git working tree operations (temp repo)", () => {
       expect(fs.existsSync(path.join(repo, "leaf-link.txt"))).toBe(false);
       expect(fs.existsSync(path.join(outside, "victim.txt"))).toBe(true);
     } finally {
-      fs.rmSync(path.join(repo, "link"), { force: true });
+      try {
+        fs.unlinkSync(path.join(repo, "link"));
+      } catch {
+        // Already gone.
+      }
       fs.rmSync(outside, { recursive: true, force: true });
     }
   });

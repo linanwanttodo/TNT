@@ -151,7 +151,6 @@ describe("run status helpers", () => {
 });
 
 describe("change statistics", () => {
-
   function item(
     role: "user" | "assistant",
     toolCallStates?: unknown[],
@@ -165,7 +164,11 @@ describe("change statistics", () => {
   function edit(name: string, parsedArgs: unknown, status = "done") {
     return {
       toolCallId: name,
-      toolCall: { id: name, type: "function", function: { name, arguments: "{}" } },
+      toolCall: {
+        id: name,
+        type: "function",
+        function: { name, arguments: "{}" },
+      },
       status,
       parsedArgs,
     };

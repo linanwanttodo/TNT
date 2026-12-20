@@ -77,7 +77,12 @@ describe("SessionLeaseStore", () => {
     now += 31_000;
     store.acquire("s3", "host-b"); // refreshed after expiry
     expect(store.listLive("host-a").map((l) => l.sessionId)).toEqual(["s3"]);
-    expect(store.listLive().map((l) => l.sessionId).sort()).toEqual(["s3"]);
+    expect(
+      store
+        .listLive()
+        .map((l) => l.sessionId)
+        .sort(),
+    ).toEqual(["s3"]);
   });
 
   it("rejects session ids that would escape the lease directory", () => {

@@ -55,7 +55,9 @@ export default function FilesPanel({
             ← {dir}
           </button>
         ) : (
-          <span>{root ? root.split(/[/\\]/).filter(Boolean).pop() : "Files"}</span>
+          <span>
+            {root ? root.split(/[/\\]/).filter(Boolean).pop() : "Files"}
+          </span>
         )}
       </div>
       {error && <div className="agent-window-error">{error}</div>}

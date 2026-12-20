@@ -4,10 +4,7 @@ import * as path from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { listWorkspaceFiles } from "./listFiles";
-import {
-  resolveAllowedWorkspaceDir,
-  workspaceDirToPath,
-} from "./workspaceDir";
+import { resolveAllowedWorkspaceDir, workspaceDirToPath } from "./workspaceDir";
 
 describe("resolveAllowedWorkspaceDir", () => {
   let root: string;
@@ -28,21 +25,17 @@ describe("resolveAllowedWorkspaceDir", () => {
     expect(resolveAllowedWorkspaceDir(undefined, [uri])).toBe(
       fs.realpathSync(root),
     );
-    expect(resolveAllowedWorkspaceDir(uri, [uri])).toBe(
-      fs.realpathSync(root),
-    );
-    expect(resolveAllowedWorkspaceDir(root, [uri])).toBe(
-      fs.realpathSync(root),
-    );
+    expect(resolveAllowedWorkspaceDir(uri, [uri])).toBe(fs.realpathSync(root));
+    expect(resolveAllowedWorkspaceDir(root, [uri])).toBe(fs.realpathSync(root));
     expect(resolveAllowedWorkspaceDir("", [])).toBe("");
   });
 
   it("refuses a directory that is not an open workspace folder", () => {
     // The webview naming an arbitrary repo must not aim git/fs
     // operations at it, even when it exists on disk.
-    expect(() =>
-      resolveAllowedWorkspaceDir(other, [`file://${root}`]),
-    ).toThrow(/not one of the open workspace folders/);
+    expect(() => resolveAllowedWorkspaceDir(other, [`file://${root}`])).toThrow(
+      /not one of the open workspace folders/,
+    );
     expect(() =>
       resolveAllowedWorkspaceDir(path.join(root, "sub"), [`file://${root}`]),
     ).toThrow(/not one of the open workspace folders/);

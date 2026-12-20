@@ -803,9 +803,7 @@ export default function AgentWindowShell({
           type="button"
           className={rightTab === "changes" ? "is-active" : ""}
           title="Changes"
-          onClick={() =>
-            setRightTab(rightTab === "changes" ? null : "changes")
-          }
+          onClick={() => setRightTab(rightTab === "changes" ? null : "changes")}
         >
           ±
         </button>
@@ -821,9 +819,7 @@ export default function AgentWindowShell({
           type="button"
           className={rightTab === "context" ? "is-active" : ""}
           title="Context"
-          onClick={() =>
-            setRightTab(rightTab === "context" ? null : "context")
-          }
+          onClick={() => setRightTab(rightTab === "context" ? null : "context")}
         >
           <ChatBubbleLeftIcon className="h-4 w-4" />
         </button>

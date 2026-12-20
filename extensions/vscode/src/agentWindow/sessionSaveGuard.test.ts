@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  isStaleHistoryPrefix,
-  isStaleTurnHistory,
-} from "./sessionSaveGuard";
+import { isStaleHistoryPrefix, isStaleTurnHistory } from "./sessionSaveGuard";
 
 const item = (role: string, content: string) => ({
   message: { role, content },

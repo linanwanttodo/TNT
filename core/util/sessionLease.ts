@@ -90,10 +90,7 @@ export class SessionLeaseStore {
   }
 
   /** Current live holder other than `ownerId`, or null. */
-  foreignHolder(
-    sessionId: string,
-    ownerId: string,
-  ): SessionLeaseInfo | null {
+  foreignHolder(sessionId: string, ownerId: string): SessionLeaseInfo | null {
     const lease = this.read(sessionId);
     if (!lease || lease.ownerId === ownerId || !this.isLive(lease)) {
       return null;
@@ -265,11 +262,7 @@ export class SessionLeaseStore {
       } catch {
         continue;
       }
-      if (
-        lease &&
-        this.isLive(lease) &&
-        lease.ownerId !== excludeOwnerId
-      ) {
+      if (lease && this.isLive(lease) && lease.ownerId !== excludeOwnerId) {
         live.push(lease);
       }
     }
