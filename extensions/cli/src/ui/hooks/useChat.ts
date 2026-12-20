@@ -36,6 +36,7 @@ import { beginTurnUsage, endTurnUsage } from "../../stream/usageTelemetry.js";
 import { stopAllBackgroundSubagents } from "../../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
+import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
 import { formatError } from "../../utils/formatError.js";
 import { logger } from "../../utils/logger.js";
 import { composeServedPrompt } from "../../utils/promptNotes.js";
@@ -49,17 +50,17 @@ import {
   handleCompactCommand,
 } from "./useChat.compaction.js";
 import {
-  applyInterrupt,
-  applyRollback,
-  planInterruptedSettle,
-} from "./useChat.interrupt.js";
-import {
   formatMessageWithFiles,
   handleSpecialCommands,
   initChatHistory,
   processSlashCommandResult,
   trackUserMessage,
 } from "./useChat.helpers.js";
+import {
+  applyInterrupt,
+  applyRollback,
+  planInterruptedSettle,
+} from "./useChat.interrupt.js";
 import {
   handleRemoteMessage,
   setupRemotePolling,
@@ -124,6 +125,7 @@ export function useChat({
   onShowModelSelector,
   onShowUpdateSelector,
   onShowThemeSelector,
+  onShowConfigSelector,
   onShowMCPSelector,
   onShowMcpMarketplace,
   onShowPluginsBrowser,
@@ -775,6 +777,7 @@ export function useChat({
       onShowJobsSelector,
       onShowUpdateSelector,
       onShowThemeSelector,
+      onShowConfigSelector,
       onShowExportSelector,
       onClear,
     });
@@ -801,10 +804,62 @@ export function useChat({
           return part.text;
         } else if (part.type === "imageUrl") {
           return "[Image]";
+        } else if (part.type === "attachment") {
+          return part.attachment.kind === "image"
+            ? part.attachment.name
+              ? `[Image: ${part.attachment.name}]`
+              : "[Image]"
+            : part.attachment.name
+              ? `[File: ${part.attachment.name}]`
+              : "[File]";
         }
         return "";
       })
       .join("");
+  };
+
+  /**
+   * A delegated transcript records a finished run, and a missing model has
+   * nothing to answer with; both block a new turn with a system note instead
+   * of silently writing into the conversation or going quiet.
+   */
+  const refuseUnanswerableTurn = (): boolean => {
+    if (isReadOnlySession) {
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          message: { role: "system", content: t("subagent.readOnly") },
+          contextItems: [],
+        },
+      ]);
+      return true;
+    }
+
+    if (!model || !llmApi) {
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          message: { role: "system", content: t("chat.noModelConfigured") },
+          contextItems: [],
+        },
+      ]);
+      return true;
+    }
+
+    return false;
+  };
+
+  /**
+   * Stop clears queued user messages while a scheduled run queued behind the
+   * turn survives and keeps draining.
+   */
+  const clearQueueOnInterrupt = () => {
+    const remaining = messageQueue.clearMessages({ preserveScheduled: true });
+    if (remaining > 0) {
+      turnRunnerService.startDraining((queued, signal) =>
+        runOneTurn(queued, signal, processQueuedMessage),
+      );
+    }
   };
 
   const processMessage = async (
@@ -836,7 +891,25 @@ export function useChat({
     if (handled) return;
 
     // Handle shell mode commands (before slash commands)
-    const bashProcessedMessage = await handleBashModeProcessing(message);
+    const bashProcessedMessage = await handleBashModeProcessing(message, {
+      onToolPermissionRequest: (
+        toolName,
+        toolArgs,
+        requestId,
+        toolCallPreview,
+      ) => {
+        const tool = ALL_BUILT_IN_TOOLS.find(
+          (candidate: any) => candidate.name === toolName,
+        );
+        setActivePermissionRequest({
+          toolName,
+          toolArgs,
+          requestId,
+          toolCallPreview,
+          hasDynamicEvaluation: !!tool?.evaluateToolCallPolicy,
+        });
+      },
+    });
     if (bashProcessedMessage === null) {
       return; // Bash command was handled and no further processing needed
     }
@@ -852,27 +925,7 @@ export function useChat({
     // A delegated transcript records a finished run. Slash commands above still
     // work so the user can leave it, but a new turn would silently write into
     // someone else's conversation.
-    if (isReadOnlySession) {
-      setChatHistory((prev) => [
-        ...prev,
-        {
-          message: { role: "system", content: t("subagent.readOnly") },
-          contextItems: [],
-        },
-      ]);
-      return;
-    }
-
-    // Nothing can answer without a chat model: say so instead of taking the
-    // message and going quiet. The headless path fails the same way, loudly.
-    if (!model || !llmApi) {
-      setChatHistory((prev) => [
-        ...prev,
-        {
-          message: { role: "system", content: t("chat.noModelConfigured") },
-          contextItems: [],
-        },
-      ]);
+    if (refuseUnanswerableTurn()) {
       return;
     }
 
@@ -985,27 +1038,13 @@ export function useChat({
       // neither the queued text nor a fresh stream may follow it. A scheduled
       // run queued behind it still survives and drains next.
       if (compactionController.signal.aborted) {
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         return;
       }
 
       if (pendingInterruptRef.current) {
         pendingInterruptRef.current = false;
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         setQueuedMessages((prev) =>
           prev.filter((msg) => msg !== queuedMessageForDisplay),
         );
@@ -1088,27 +1127,13 @@ export function useChat({
       // trigger it stays unentered, exactly as ESC promises. A scheduled run
       // queued behind it still survives and drains next.
       if (compactionController.signal.aborted) {
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         return;
       }
 
       if (pendingInterruptRef.current) {
         pendingInterruptRef.current = false;
-        const remaining = messageQueue.clearMessages({
-          preserveScheduled: true,
-        });
-        if (remaining > 0) {
-          turnRunnerService.startDraining((queued, signal) =>
-            runOneTurn(queued, signal, processQueuedMessage),
-          );
-        }
+        clearQueueOnInterrupt();
         setQueuedMessages((prev) =>
           prev.filter((msg) => msg !== compactionQueuedMessage),
         );
@@ -1218,11 +1243,7 @@ export function useChat({
         compactionRunning: compactionRunningRef.current || isCompacting,
       },
       {
-        // Clear queued messages the reader typed (including a compaction's
-        // triggering message); a scheduled run queued behind the work
-        // survives and drains when the interrupted operation unwinds.
-        clearQueue: () =>
-          messageQueue.clearMessages({ preserveScheduled: true }),
+        clearQueue: clearQueueOnInterrupt,
         rejectPendingPermission: () => {
           if (activePermissionRequest) {
             interactionBroker.reject(activePermissionRequest.requestId);

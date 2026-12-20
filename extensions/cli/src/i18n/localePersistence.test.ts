@@ -66,7 +66,10 @@ describe("the stored locale", () => {
     setLocale(otherLocale());
 
     const settings = JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf-8"));
-    expect(settings.locale).toBe(getLocale());
+    // Unified settings store the choice under `language`; the legacy
+    // `locale` key is dropped on write.
+    expect(settings.language).toBe(getLocale());
+    expect(settings.locale).toBeUndefined();
     expect(settings.theme).toBe("dark");
     expect(leftoverTemporaryFiles()).toEqual([]);
   });

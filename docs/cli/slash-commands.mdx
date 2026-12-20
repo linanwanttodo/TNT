@@ -29,6 +29,7 @@ language, see [Language](/cli/i18n).
 | Command         | Effect                                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------------------ |
 | `/model`        | switch between the configured models                                                                         |
+| `/config`       | browse and edit settings, or `list`/`get`/`set`/`unset` from the text command                                      |
 | `/think`        | set or show the reasoning depth for this session (`off`, `low`, `medium`, `high`, `xhigh`, `max`, `default`) |
 | `/init`         | create an `AGENTS.md` file                                                                                   |
 | `/language`     | change the interface language                                                                                |
@@ -36,34 +37,42 @@ language, see [Language](/cli/i18n).
 | `/theme`        | pick the UI theme with a live preview                                                                        |
 | `/profile`      | switch the mode of work                                                                                      |
 | `/output-style` | switch the output style                                                                                      |
-| `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list |
+| `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list                    |
 
 ## Capabilities
 
 | Command         | Effect                                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `/mcp`          | manage MCP server connections                                                                              |
+| `/mcp`          | manage MCP servers (`list`, `market`, `search`, `install <name> --yes`, `remove`, `enable`, `disable`)      |
 | `/ide`          | bridge an IDE over MCP: `/ide`, `/ide connect jetbrains`, `/ide tools <server>`, `/ide diagnostics <file>` |
-| `/plugins`      | open the installed, discover and marketplaces panel                                                        |
+| `/plugins`      | plugins panel and actions (`list`, `install <name> --yes`, `uninstall`, `search`, `enable`, `disable`, `marketplace`) |
 | `/worktree`     | list, create and remove managed worktrees (`create [ref]`, `remove <path> [--force]`)                     |
-| `/skills`       | list the available skills                                                                                  |
+| `/skills`       | list skills (`list`, `enable <name>`, `disable <name>`, or a skill name to run it)                          |
+| `/agents`       | list built-in, markdown and plugin agents                                                                   |
 | `/import-skill` | import a skill into `~/.tnt/skills`                                                                        |
 | `/subagents`    | show the sessions delegated from this one                                                                  |
+| `/workflow`     | run a saved workflow with a two-step confirm (`/workflow <name> [jsonArgs]`, `/workflow stop <runId>`)     |
+| `/workflows`    | list running and saved workflows plus recent run history                                                   |
 | `/back`         | return from a delegated session to its parent                                                              |
 | `/parent`       | alias for `/back`                                                                                          |
 | `/jobs`         | list background jobs                                                                                       |
 | `/loop`         | schedule a recurring agent run: `every 20 minutes <prompt>`, a cron expression, or `off`                   |
+| `/meeting`      | open a meeting room of subagent members (`status`, `say`, `review`, `summary`, `stop`)                     |
 | `/cost`         | show context, cache, output and cost for this session                                                      |
+| `/context`      | show this session's context usage breakdown                                                                |
+| `/permissions`  | list and edit permission rules and mode (`list`, `add`, `remove`, `mode`)                                  |
+| `/memory`       | list and inspect memory files (`list`, `show`, `enable`, `disable`)                                        |
+| `/hooks`        | list hooks and toggle them (`list`, `enable <n>`, `disable <n>`)                                           |
 
 ## Context and workspace
 
-| Command        | Effect                                            |
-| -------------- | ------------------------------------------------- |
-| `/compact`     | summarise the history into a compact form         |
-| `/diff`        | show the current diff from the remote environment |
-| `/apply`       | apply that diff to the local working tree         |
-| `/index`       | show or manage the codebase index                 |
-| `/diagnostics` | show language server diagnostics                  |
+| Command        | Effect                                                                      |
+| -------------- | --------------------------------------------------------------------------- |
+| `/compact`     | summarise the history into a compact form                                   |
+| `/diff`        | show the current diff from the remote environment                           |
+| `/apply`       | apply that diff to the local working tree                                   |
+| `/index`       | show or manage the codebase index                                           |
+| `/diagnostics` | show language server diagnostics                                            |
 | `/brief`       | brief each user message with its goal before acting (`on`, `off`, `status`) |
 
 <Note>

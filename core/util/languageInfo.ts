@@ -3,7 +3,7 @@ import { BracketMatchingService } from "./BracketMatchingService";
 import {
   CharacterFilter,
   LineFilter,
-} from "../edit/streamTransforms/lineStream";
+} from "../utils/streamTransforms/lineStream";
 
 export interface LanguageInfo {
   /**

@@ -52,8 +52,16 @@ TUI 用 Ink 渲染这些事件。无头模式打印一次结果或 NDJSON 流。
 通过 SSE 暴露同一组事件。ACP worker 把它们映射为 `session/update` 通知。
 任何界面都不自己执行工具。
 
-VS Code 扩展不属于这四个界面。它是独立宿主，在进程内构造 `core/` 的
-`Core` 并渲染自己的 webview；它不导入 CLI 的循环，也不启动 `tnt serve`。
+VS Code 扩展不属于这四个界面，也不启动 `tnt serve`。它是独立宿主，在进程内
+构造 `core/` 的 `Core` 并渲染自己的 webview；但它的宿主源码
+（`extensions/vscode/src/engine/VsCodeEngineHost.ts`、
+`extensions/vscode/src/commands/managementData.ts`、
+`extensions/vscode/src/plugins/pluginManager.ts`）目前直接从
+`extensions/cli/src` 导入 CLI 的 `session/controller` 回合
+（`startAgentTurn`）、内置工具实现、权限策略、hooks、系统消息拼装、MCP 服务、
+协议事件、配置、插件市场/安装模块、subagent 状态以及 memory/skill 辅助模块。
+该依赖冻结在 `extensions/vscode/src/hostBoundary.test.ts` 中；目标是把这个共享
+agent 内核下沉到 `core/`，让宿主只依赖 `core/`。
 
 ## ACP 为什么每个会话一个 worker
 

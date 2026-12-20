@@ -74,10 +74,7 @@ export function excerptToolOutput(
   budgetChars: number,
 ): ToolOutputExcerpt {
   const totalChars = codePoints(content).length;
-  if (
-    totalChars <= budgetChars ||
-    isToolOutputExcerpt(content, budgetChars)
-  ) {
+  if (totalChars <= budgetChars || isToolOutputExcerpt(content, budgetChars)) {
     return {
       text: content,
       excerpted: false,
@@ -89,10 +86,7 @@ export function excerptToolOutput(
 
   const headBudget = Math.floor(budgetChars * 0.45);
   const tailBudget = Math.floor(budgetChars * 0.25);
-  const keyBudget = Math.max(
-    0,
-    budgetChars - headBudget - tailBudget,
-  );
+  const keyBudget = Math.max(0, budgetChars - headBudget - tailBudget);
 
   const head = takeChars(content, headBudget);
   const tail = takeTailChars(content, tailBudget);

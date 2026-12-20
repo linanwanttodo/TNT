@@ -7,6 +7,7 @@ import {
   AddToChatPayload,
   ApplyState,
   ApplyToFilePayload,
+  AttachmentRef,
   HighlightedCodePayload,
   MessageContent,
   RangeInFileWithContents,
@@ -55,6 +56,14 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
   "edit/addCurrentSelection": [undefined, void];
   "edit/clearDecorations": [undefined, void];
   "session/share": [{ sessionId: string }, void];
+  "attachments/referencePath": [
+    { path: string },
+    { attachment: AttachmentRef },
+  ];
+  "attachments/read": [
+    { ref?: string; path?: string; mime?: string },
+    { dataUrl: string },
+  ];
 };
 
 export type ToWebviewFromIdeProtocol = ToWebviewFromIdeOrCoreProtocol & {

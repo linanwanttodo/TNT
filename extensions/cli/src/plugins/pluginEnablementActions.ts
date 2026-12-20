@@ -2,14 +2,21 @@ import path from "path";
 
 import {
   getUserSettingsPath,
+  readSettingsFile,
   writeSettingsValue,
 } from "../config/settingsFiles.js";
 import { t } from "../i18n/index.js";
 
 import { getPluginSearchRoots, getPluginsDirectory } from "./directories.js";
 import { invalidatePluginCache, loadAllPlugins } from "./loader.js";
-import { discoverInstalledPlugins, type LoadedPlugin } from "./manifest.js";
+import { discoverInstalledPlugins } from "./manifest.js";
 import { loadKnownMarketplaces } from "./marketplaceRegistry.js";
+import {
+  componentsFor,
+  estimatePluginTokens,
+  type PluginComponents,
+  type PluginTokenEstimate,
+} from "./pluginComponents.js";
 import {
   configuredEnabledPlugins,
   ENABLED_PLUGINS_KEY,
@@ -27,6 +34,12 @@ export interface PluginSummary {
   commands: number;
   agents: number;
   mcpServers: number;
+  hooks: number;
+  /** Contribution names read from the plugin's own tree, for detail views. */
+  componentNames: PluginComponents;
+  /** Real file-based context-cost estimate; absent when nothing measurable. */
+  tokenEstimate?: PluginTokenEstimate;
+  author?: string;
 }
 
 export interface PluginContribution {
@@ -62,13 +75,6 @@ function isWithin(root: string, target: string): boolean {
   );
 }
 
-function mcpServerCount(plugin: LoadedPlugin): number {
-  const value = plugin.manifest.mcpServers;
-  if (value === undefined) return 0;
-  if (typeof value === "string") return 1;
-  return Object.keys(value).length;
-}
-
 /**
  * The installed plugins and what each contributes. Disabled plugins are
  * included so the page can show what is installed but not loaded; the
@@ -85,23 +91,33 @@ export function listInstalledPlugins(
     installed.find((plugin) => isWithin(plugin.path, target))?.name ?? "";
 
   const plugins: PluginSummary[] = installed
-    .map((plugin) => ({
-      id: plugin.id,
-      name: plugin.name,
-      version: plugin.version,
-      description: plugin.description,
-      path: plugin.path,
-      enabled: enabledIds.has(plugin.id),
-      skills: loaded.skills.filter((skill) => isWithin(plugin.path, skill.path))
-        .length,
-      commands: loaded.commands.filter((command) =>
-        command.name.startsWith(`${plugin.name}:`),
-      ).length,
-      agents: loaded.agents.filter((agent) =>
-        agent.name.startsWith(`${plugin.name}:`),
-      ).length,
-      mcpServers: mcpServerCount(plugin),
-    }))
+    .map((plugin) => {
+      const componentNames = componentsFor(plugin);
+      return {
+        id: plugin.id,
+        name: plugin.name,
+        version: plugin.version,
+        description: plugin.description,
+        path: plugin.path,
+        enabled: enabledIds.has(plugin.id),
+        // Loaded counts: a disabled plugin contributes nothing right now.
+        // componentNames below still names what it would contribute.
+        skills: loaded.skills.filter((skill) =>
+          isWithin(plugin.path, skill.path),
+        ).length,
+        commands: loaded.commands.filter((command) =>
+          command.name.startsWith(`${plugin.name}:`),
+        ).length,
+        agents: loaded.agents.filter((agent) =>
+          agent.name.startsWith(`${plugin.name}:`),
+        ).length,
+        mcpServers: componentNames.mcpServers.length,
+        hooks: componentNames.hooks.length,
+        componentNames,
+        tokenEstimate: estimatePluginTokens(plugin),
+        author: plugin.manifest.author?.name,
+      };
+    })
     .sort(
       (left, right) =>
         Number(right.enabled) - Number(left.enabled) ||
@@ -173,7 +189,22 @@ export function setPluginEnabled(
     ? [...new Set([...current, target.name])]
     : current.filter((entry) => entry !== target.name && entry !== target.id);
 
-  writeSettingsValue(getUserSettingsPath(), ENABLED_PLUGINS_KEY, next);
+  // Write the compatibility object form. Entries the user explicitly
+  // set to false (and unknown names) survive the rewrite: the map is a
+  // decision record, not just the enabled set.
+  const raw = readSettingsFile(getUserSettingsPath())?.[ENABLED_PLUGINS_KEY];
+  const map: Record<string, boolean> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [id, on] of Object.entries(raw)) {
+      if (typeof on === "boolean") map[id] = on;
+    }
+  }
+  for (const id of next) map[id] = true;
+  if (!enabled) {
+    map[target.name] = false;
+    if (target.id !== target.name) map[target.id] = false;
+  }
+  writeSettingsValue(getUserSettingsPath(), ENABLED_PLUGINS_KEY, map);
   invalidatePluginCache();
   return listInstalledPlugins(cwd);
 }

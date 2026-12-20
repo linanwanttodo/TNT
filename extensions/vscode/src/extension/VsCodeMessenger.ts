@@ -1,7 +1,7 @@
 import { ConfigHandler } from "core/config/ConfigHandler";
 import { DataLogger } from "core/data/log";
 import { EDIT_MODE_STREAM_ID } from "core/edit/constants";
-import type { ModelDescription, Session } from "core";
+import type { ILLM, ModelDescription, Session } from "core";
 import {
   FromCoreProtocol,
   FromWebviewProtocol,
@@ -17,9 +17,22 @@ import {
   WEBVIEW_TO_CORE_PASS_THROUGH,
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
+import {
+  attachmentRefForPath,
+  readAttachment,
+  setAttachmentWorkspaceRoots,
+} from "core/attachments/attachmentStore";
 import * as vscode from "vscode";
 
+import {
+  getActiveSurface,
+  sessionOwnership,
+} from "../agentWindow/agentWindowState";
 import { ApplyManager } from "../apply";
+import {
+  readAttachmentDataUrl,
+  referenceAttachmentPath,
+} from "../attachments/hostAttachments";
 import {
   readFimIdeSettings,
   updateFimIdeSettings,
@@ -32,13 +45,21 @@ import {
   startVsCodeEngineTurn,
   VSCODE_ENGINE_TOOLS,
   type VsCodeEngineTurn,
+  type VsCodeManualCompactionResult,
 } from "../engine/VsCodeEngineHost";
 import {
   executeHostCommand,
   listHostCommands,
+  selectSessionModel,
+  sessionToMarkdown,
   type HostCommandDeps,
 } from "../commands/hostCommands";
+import { listMarkdownSkills } from "core/config/markdown/loadMarkdownSkills";
+import { createManagementService } from "../commands/managementData";
+import { McpManager, PluginManager } from "../plugins/pluginManager";
+import { SessionWorkGate } from "../commands/sessionWorkGate";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
+import { registerSettingsHost } from "../settings/registerSettings";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
 import { handleLLMError } from "../util/errorHandling";
@@ -67,6 +88,14 @@ export class VsCodeMessenger {
   private readonly engineTurns = new EngineTurnRegistry<
     VsCodeEngineTurn | { kind: "compaction" }
   >();
+  /**
+   * Turn/compaction mutual exclusion per session. Both rewrite the
+   * stored history, and whichever saved last would silently win. Each
+   * side acquires synchronously, before its first await: registering a
+   * turn only once it starts left a window (config/model loading) in
+   * which /compact saw no turn and ran concurrently with it.
+   */
+  private readonly sessionWork = new SessionWorkGate();
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -88,13 +117,26 @@ export class VsCodeMessenger {
     this.inProcessMessenger.externalOn(messageType, handler);
   }
 
-  /** The selected chat model as the engine host describes it. */
-  private async loadChatModel(): Promise<ModelDescription> {
+  /**
+   * Resolve a chat model as the engine host describes it. A session-scoped
+   * operation prefers the model the session ran on when it is still
+   * configured; otherwise the currently selected chat model answers.
+   */
+  private async loadChatModel(
+    preferredTitle?: string | null,
+    missingMessage = "No chat model is selected.",
+  ): Promise<ModelDescription> {
     const configHandler = await this.configHandlerPromise;
     const { config } = await configHandler.loadConfig();
-    const llm = config?.selectedModelByRole.chat;
+    const llm = preferredTitle
+      ? selectSessionModel<ILLM>(
+          config?.modelsByRole.chat ?? [],
+          preferredTitle,
+          config?.selectedModelByRole.chat ?? undefined,
+        )
+      : config?.selectedModelByRole.chat;
     if (!llm) {
-      throw new Error("No chat model is selected.");
+      throw new Error(missingMessage);
     }
     return {
       title: llm.title ?? llm.model,
@@ -111,6 +153,29 @@ export class VsCodeMessenger {
       basePlanSystemMessage: llm.basePlanSystemMessage,
       baseChatSystemMessage: llm.baseChatSystemMessage,
     };
+  }
+
+  /** Manual compaction through the shared engine, with host events. */
+  private runEngineCompaction(options: {
+    session: Session;
+    model: ModelDescription;
+    index?: number;
+    instructions?: string;
+    abortController: AbortController;
+  }): Promise<VsCodeManualCompactionResult> {
+    return compactVsCodeEngineHistory({
+      session: options.session,
+      model: options.model,
+      mode: "default",
+      agentMode: "agent",
+      index: options.index,
+      instructions: options.instructions,
+      abortController: options.abortController,
+      workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      emit: (event) => {
+        this.webviewProtocol.send("agent/event", event);
+      },
+    });
   }
 
   onWebviewOrCore<T extends keyof ToIdeFromWebviewOrCoreProtocol>(
@@ -158,7 +223,58 @@ export class VsCodeMessenger {
       vscode.commands.executeCommand("tnt.viewLogs");
     });
 
-    this.onWebview("plugins/list", () => listInstalledPlugins());
+    this.onWebview("plugins/list", () =>
+      listInstalledPlugins(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath),
+    );
+
+    // Plugin/MCP management against the shared CLI files. After a
+    // mutating action the config reloads so contributions (commands,
+    // skills, MCP servers) refresh in the pane without a window reload.
+    const reloadAfterManage = async (mutated: boolean) => {
+      if (!mutated) {
+        return;
+      }
+      const configHandler = await this.configHandlerPromise;
+      await configHandler.reloadConfig("Plugin/MCP management change");
+    };
+    this.onWebview("plugins/manage", async (msg) => {
+      const manager = PluginManager.create(
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      );
+      const result = await manager.manage(msg.data);
+      await reloadAfterManage(
+        result.status === "ok" &&
+          msg.data.action !== "search" &&
+          msg.data.action !== "previewInstall",
+      );
+      return result;
+    });
+    this.onWebview("mcp/manage", async (msg) => {
+      const manager = McpManager.create(
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      );
+      const result = await manager.manage(msg.data);
+      await reloadAfterManage(
+        result.status === "ok" &&
+          msg.data.action !== "list" &&
+          msg.data.action !== "search" &&
+          msg.data.action !== "previewInstall",
+      );
+      return result;
+    });
+
+    // Unified settings channel (settings/get|update|reportLocalStorage +
+    // settings/changed push), host-handled like plugins/list.
+    registerSettingsHost({
+      context,
+      onWebview: (messageType, handler) => this.onWebview(messageType, handler),
+      send: (messageType, data) =>
+        this.webviewProtocol.broadcast(messageType, data),
+    });
+
+    this.onWebview("settings/openEditor", async (msg) => {
+      await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
+    });
 
     this.onWebview("commands/list", () => ({
       commands: listHostCommands(),
@@ -184,26 +300,186 @@ export class VsCodeMessenger {
             slashCommandNames: (config.slashCommands ?? []).map(
               (cmd) => cmd.name,
             ),
+            models: (config.modelsByRole.chat ?? []).map((model) => ({
+              title: model.title ?? model.model,
+              model: model.model,
+              provider: model.providerName,
+            })),
+            mcpServers: (config.mcpServerStatuses ?? []).map((server) => ({
+              name: server.name,
+              status: server.status,
+            })),
           };
         },
         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         toolNames: VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
         uiLanguage: vscode.env.language,
         hostVersion: vscode.version,
+        // Metadata index only: loading up to 200 full transcripts here
+        // blocked the host on every /resume, /sessions and /subagents.
+        // parentSessionId/subagentType are mirrored into the index on
+        // save; entries written before that mirroring simply have no
+        // parent link until the session is next saved.
+        listSessions: () =>
+          historyManager.list({ limit: 200 }).map((meta) => ({
+            sessionId: meta.sessionId,
+            title: meta.title,
+            dateCreated: meta.dateCreated,
+            parentSessionId: meta.parentSessionId,
+            subagentType: meta.subagentType,
+          })),
+        listPlugins: () =>
+          listInstalledPlugins(
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+          ),
+        management: createManagementService({
+          cwd:
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+          listSkills: async () => {
+            const view = await listMarkdownSkills(this.ide);
+            return view.skills.map((skill) => ({
+              name: skill.name,
+              description: skill.description,
+              scope: skill.scope,
+              path: skill.uri.startsWith("file:")
+                ? vscode.Uri.parse(skill.uri).fsPath
+                : skill.uri,
+            }));
+          },
+        }),
+        listJobs: () =>
+          [...this.engineTurns.keys()].map((sessionId) => ({
+            id: sessionId,
+            label: "Agent turn",
+            status: "running",
+          })),
+        isTurnRunning: (sessionId) => this.sessionWork.isTurnRunning(sessionId),
+        isCompacting: (sessionId) => this.sessionWork.isCompacting(sessionId),
+        compactSession: async (session, instructions) => {
+          // Acquire both gates synchronously, before the first await, and
+          // refuse rather than queue: sessionWork counts turns that are
+          // still loading config, and engineTurns lets a stop reach the
+          // pending compaction.
+          const releaseCompaction = this.sessionWork.tryAcquireCompaction(
+            session.sessionId,
+          );
+          if (!releaseCompaction) {
+            throw new Error(
+              this.sessionWork.isCompacting(session.sessionId)
+                ? "A compaction is already in progress for this session."
+                : "Cannot compact while a turn is running for this session.",
+            );
+          }
+          const claim = this.engineTurns.begin(session.sessionId);
+          if (!claim) {
+            releaseCompaction();
+            throw new Error(
+              "A turn is already running for this session; stop it before compacting.",
+            );
+          }
+          const abortController = new AbortController();
+          try {
+            // Compact with the session's own model when it is still
+            // configured, not whatever is selected right now.
+            const model = await this.loadChatModel(
+              session.chatModelTitle,
+              "No chat model is selected, so there is nothing to compact with.",
+            );
+            if (claim.interruptRequested) {
+              throw new Error("Compaction was stopped before it started.");
+            }
+            claim.attach({ kind: "compaction" }, () => abortController.abort());
+            const result = await this.runEngineCompaction({
+              session,
+              model,
+              // `/compact <instructions>` really reaches the summarizer
+              // prompt; it used to be accepted and silently dropped.
+              instructions,
+              abortController,
+            });
+            if (abortController.signal.aborted) {
+              throw new Error("Compaction was stopped.");
+            }
+            session.history = result.history;
+            historyManager.save(session);
+            return {
+              historyLength: result.history.length,
+              ...(result.abandoned ? { abandoned: true } : {}),
+            };
+          } finally {
+            this.engineTurns.finish(claim);
+            releaseCompaction();
+          }
+        },
+        exportSession: async (session, format) => {
+          const safeTitle =
+            (session.title || "tnt-session")
+              .replace(/[^\w\- ]+/g, "")
+              .trim()
+              .replace(/\s+/g, "-")
+              .slice(0, 60) || "tnt-session";
+          const uri = await vscode.window.showSaveDialog({
+            defaultUri: vscode.Uri.file(
+              `${safeTitle}.${format === "json" ? "json" : "md"}`,
+            ),
+            filters:
+              format === "json"
+                ? { "Session JSON": ["json"] }
+                : { Markdown: ["md"] },
+          });
+          if (!uri) {
+            return { cancelled: true as const };
+          }
+          const content =
+            format === "json"
+              ? JSON.stringify(
+                  {
+                    version: 1,
+                    exportedAt: new Date().toISOString(),
+                    session,
+                  },
+                  undefined,
+                  2,
+                )
+              : sessionToMarkdown(session);
+          await vscode.workspace.fs.writeFile(
+            uri,
+            Buffer.from(content, "utf8"),
+          );
+          return { path: uri.fsPath };
+        },
       };
       return executeHostCommand(msg.data, deps);
     });
 
     this.onWebview("agent/runTurn", async (msg) => {
-      // Claim the session synchronously, before any await: a stop pressed
-      // while config loads must find this pending turn, and a second turn
-      // for the same session must not overwrite the running one's handle.
-      const claim = this.engineTurns.begin(msg.data.sessionId);
+      const sessionId = msg.data.sessionId;
+      // Single-writer gate: refuse a turn for a session the other
+      // surface is currently displaying, or one this surface only
+      // holds a stale copy of. A turn runs on the displayed session,
+      // so record it as current (this is what protects a fresh
+      // session that was never history/load-ed).
+      const surface = getActiveSurface();
+      sessionOwnership.assertCanWrite(sessionId, surface);
+      // Register before the first await: a stop pressed while config loads
+      // must find this pending turn, /compact must see this turn while the
+      // engine is still loading, and a second turn must not overwrite the
+      // running one's handle. Released in the finally below, after the turn
+      // history has been saved.
+      const releaseTurn = this.sessionWork.tryAcquireTurn(sessionId);
+      if (!releaseTurn) {
+        throw new Error(
+          "Compaction is in progress for this session. Wait for it to finish, then send your message again.",
+        );
+      }
+      const claim = this.engineTurns.begin(sessionId);
       if (!claim) {
+        releaseTurn();
         throw new Error(
           "A turn is already running for this session; stop it before starting another.",
         );
       }
+      sessionOwnership.noteDisplayed(sessionId, surface);
       try {
         const model = await this.loadChatModel();
 
@@ -270,6 +546,7 @@ export class VsCodeMessenger {
         };
       } finally {
         this.engineTurns.finish(claim);
+        releaseTurn();
       }
     });
 
@@ -301,34 +578,44 @@ export class VsCodeMessenger {
     // It claims the session like a turn, so it cannot rewrite history a
     // running turn is reading, and a stop aborts the summary call.
     this.onWebview("conversation/compact", async (msg) => {
+      // Compact rewrites the session file on disk; it must pass the same
+      // single-writer gate as save/runTurn instead of bypassing it.
+      const surface = getActiveSurface();
+      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
+      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
+      const releaseCompaction = this.sessionWork.tryAcquireCompaction(
+        msg.data.sessionId,
+      );
+      if (!releaseCompaction) {
+        throw new Error(
+          this.sessionWork.isCompacting(msg.data.sessionId)
+            ? "A compaction is already in progress for this session."
+            : "Cannot compact while a turn is running for this session; stop it first.",
+        );
+      }
       const claim = this.engineTurns.begin(msg.data.sessionId);
       if (!claim) {
+        releaseCompaction();
         throw new Error(
           "Cannot compact while a turn is running for this session; stop it first.",
         );
       }
       const abortController = new AbortController();
       try {
-        const model = await this.loadChatModel();
         // Unlike a turn, compaction has no history in the request: the
         // persisted session is the input, and a missing one is an error
         // the caller must see, not a silent success.
         const session = historyManager.load(msg.data.sessionId);
+        const model = await this.loadChatModel(session.chatModelTitle);
         if (claim.interruptRequested) {
           throw new Error("Compaction was stopped before it started.");
         }
         claim.attach({ kind: "compaction" }, () => abortController.abort());
-        const result = await compactVsCodeEngineHistory({
+        const result = await this.runEngineCompaction({
           session,
           model,
-          mode: "default",
-          agentMode: "agent",
           index: msg.data.index,
           abortController,
-          workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
-          emit: (event) => {
-            this.webviewProtocol.send("agent/event", event);
-          },
         });
         if (abortController.signal.aborted) {
           throw new Error("Compaction was stopped.");
@@ -341,6 +628,7 @@ export class VsCodeMessenger {
           : undefined;
       } finally {
         this.engineTurns.finish(claim);
+        releaseCompaction();
       }
     });
 
@@ -500,16 +788,107 @@ export class VsCodeMessenger {
       );
     });
 
+    // Attachment host protocol (core/protocol/ideWebview.ts). Errors throw
+    // and surface in the webview as toasts / placeholder degradation.
+    // Hash-less path refs may only read inside the store or a workspace
+    // folder; registering the folders (refreshed per request, so folder
+    // changes apply) also stops the store falling back to this process's
+    // cwd, which is not the user's workspace.
+    const registerAttachmentRoots = () =>
+      setAttachmentWorkspaceRoots(
+        (vscode.workspace.workspaceFolders ?? []).map(
+          (folder) => folder.uri.fsPath,
+        ),
+      );
+    registerAttachmentRoots();
+    const attachmentStore = {
+      attachmentRefForPath: (filePath: string) => {
+        registerAttachmentRoots();
+        return attachmentRefForPath(filePath);
+      },
+      readAttachment: (ref: Parameters<typeof readAttachment>[0]) => {
+        registerAttachmentRoots();
+        return readAttachment(ref);
+      },
+    };
+    this.webviewProtocol.on(
+      "attachments/referencePath",
+      async (msg: Message<{ path: string }>) =>
+        referenceAttachmentPath(msg.data, attachmentStore),
+    );
+    this.webviewProtocol.on(
+      "attachments/read",
+      async (msg: Message<{ ref?: string; path?: string; mime?: string }>) =>
+        readAttachmentDataUrl(msg.data, attachmentStore),
+    );
+
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
     WEBVIEW_TO_CORE_PASS_THROUGH.filter(
       (messageType) => messageType !== "conversation/compact",
     ).forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
-        return await this.inProcessMessenger.externalRequest(
-          messageType,
-          msg.data,
-          msg.messageId,
-        );
+        // Session ownership gate (sidebar vs Agent window share one
+        // session store): display loads claim/transfer unless the
+        // other surface is displaying the session; saves, compacts,
+        // deletes and clears are refused for a session the other
+        // surface currently has open (or this surface only holds a
+        // stale copy of). Without this the ownership registry was
+        // advisory only.
+        const surface = getActiveSurface();
+        let rollbackLoad: (() => void) | undefined;
+        if (messageType === "history/load") {
+          const data = msg.data as { id?: string; purpose?: string };
+          // Fetch-purpose loads (rename/export read a session without
+          // opening it) must not claim "current" — renaming another
+          // session from the history list used to hijack it. Reads
+          // are always safe; the following save is gated instead.
+          if (data?.id && data.purpose !== "fetch") {
+            const claim = sessionOwnership.beginLoad(data.id, surface);
+            if (!claim.ok) {
+              throw new Error(
+                `Session ${data.id} is already open in ` +
+                  `${claim.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
+                  `close it there before opening it here.`,
+              );
+            }
+            rollbackLoad = claim.rollback;
+          }
+        } else if (messageType === "history/save") {
+          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
+          if (sessionId) {
+            sessionOwnership.assertCanWrite(sessionId, surface);
+          }
+        } else if (messageType === "history/delete") {
+          const sessionId = (msg.data as { id?: string })?.id;
+          if (sessionId) {
+            sessionOwnership.assertCanDelete(sessionId, surface);
+          }
+        } else if (messageType === "history/clear") {
+          sessionOwnership.assertCanClear(surface);
+        }
+        let result;
+        try {
+          result = await this.inProcessMessenger.externalRequest(
+            messageType,
+            msg.data,
+            msg.messageId,
+          );
+        } catch (error) {
+          // A failed display load must not leave a ghost current
+          // session behind.
+          rollbackLoad?.();
+          throw error;
+        }
+        if (messageType === "history/load" && result == null) {
+          rollbackLoad?.();
+        }
+        if (messageType === "history/delete") {
+          const sessionId = (msg.data as { id?: string })?.id;
+          if (sessionId) {
+            sessionOwnership.forget(sessionId);
+          }
+        }
+        return result;
       });
     });
 
