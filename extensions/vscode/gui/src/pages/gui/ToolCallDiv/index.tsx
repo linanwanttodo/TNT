@@ -15,7 +15,7 @@ import { TodoToolCard } from "./TodoToolCard";
 import { stripTodoPayload } from "./todoPayload";
 import { ToolCallDisplay } from "./ToolCallDisplay";
 import { ToolPermissionActions } from "./ToolPermissionActions";
-import { getIconByName, getStatusIcon } from "./utils";
+import { getIconByName, getStatusIcon, type ToolGroupThinking } from "./utils";
 
 /**
  * Tools whose card is the point of the call — a todo list the user tracks
@@ -27,6 +27,13 @@ const PINNED_TOOL_NAMES = new Set(["Todo", "AskQuestion"]);
 interface ToolCallDivProps {
   toolCallStates: ToolCallState[];
   historyIndex: number;
+  /**
+   * Per-state history indexes when the group aggregates several history
+   * entries; defaults to `historyIndex` for every call.
+   */
+  historyIndexes?: number[];
+  /** Thinking that leads this run, merged into the summary line. */
+  thinking?: ToolGroupThinking;
 }
 
 function genericOutput(toolCallState: ToolCallState) {
@@ -47,16 +54,29 @@ function genericOutput(toolCallState: ToolCallState) {
 function GroupedToolCalls({
   toolCallStates,
   renderToolCall,
+  thinking,
 }: {
-  toolCallStates: ToolCallState[];
-  renderToolCall: (toolCallState: ToolCallState) => React.ReactNode;
+  toolCallStates: Array<{ state: ToolCallState; index: number }>;
+  renderToolCall: (
+    toolCallState: ToolCallState,
+    index: number,
+  ) => React.ReactNode;
+  thinking?: ToolGroupThinking;
 }) {
   const [open, setOpen] = useState(false);
+  // Permission prompts stay outside the fold; a call waiting on the user
+  // must never hide behind a collapsed summary.
+  const pendingPermission = toolCallStates.filter(
+    ({ state }) =>
+      state.status === "generated" && state.policy === "allowedWithPermission",
+  );
+  const states = toolCallStates.map(({ state }) => state);
   return (
     <div className="agent-tool-group">
       <GroupedToolCallHeader
-        toolCallStates={toolCallStates}
-        editedFiles={collectEditedFilesFromStates(toolCallStates)}
+        toolCallStates={states}
+        editedFiles={collectEditedFilesFromStates(states)}
+        thinking={thinking}
         open={open}
         onToggle={() => setOpen(!open)}
       />
@@ -67,16 +87,21 @@ function GroupedToolCalls({
             : "max-h-0 overflow-hidden opacity-0"
         }`}
       >
-        {toolCallStates.map((toolCallState) => (
-          <div key={toolCallState.toolCallId}>
-            {renderToolCall(toolCallState)}
-            {toolCallState.status === "generated" &&
-              toolCallState.policy === "allowedWithPermission" && (
-                <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
-              )}
+        {thinking?.text?.trim() && (
+          <div className="agent-thinking-content agent-group-thinking">
+            {thinking.text}
           </div>
+        )}
+        {toolCallStates.map(({ state, index }) => (
+          <div key={state.toolCallId}>{renderToolCall(state, index)}</div>
         ))}
       </div>
+      {pendingPermission.map(({ state }) => (
+        <ToolPermissionActions
+          key={state.toolCallId}
+          toolCallId={state.toolCallId}
+        />
+      ))}
     </div>
   );
 }
@@ -84,6 +109,8 @@ function GroupedToolCalls({
 export function ToolCallDiv({
   toolCallStates,
   historyIndex,
+  historyIndexes,
+  thinking,
 }: ToolCallDivProps) {
   const availableTools = useAppSelector(
     (state: RootState) => state.config.config.tools,
@@ -91,13 +118,8 @@ export function ToolCallDiv({
 
   if (!toolCallStates?.length) return null;
 
-  const isStreamingComplete = toolCallStates.every(
-    (toolCall) => toolCall.status !== "generating",
-  );
-
-  const shouldShowGroupedUI = toolCallStates.length > 0 && isStreamingComplete;
-
-  const renderToolCall = (toolCallState: ToolCallState) => {
+  const renderToolCall = (toolCallState: ToolCallState, index: number) => {
+    const stateHistoryIndex = historyIndexes?.[index] ?? historyIndex;
     const tool = availableTools.find(
       (tool) => toolCallState.toolCall.function?.name === tool.function.name,
     );
@@ -125,7 +147,7 @@ export function ToolCallDiv({
           icon={getStatusIcon(toolCallState.status)}
           tool={tool}
           toolCallState={toolCallState}
-          historyIndex={historyIndex}
+          historyIndex={stateHistoryIndex}
         >
           <McpAppRenderer toolCallState={toolCallState} />
         </ToolCallDisplay>
@@ -138,7 +160,7 @@ export function ToolCallDiv({
           tool={tool}
           toolCallState={toolCallState}
           icon={toolCallState.status === "generated" ? ArrowRightIcon : icon}
-          historyIndex={historyIndex}
+          historyIndex={stateHistoryIndex}
         />
       );
     }
@@ -157,7 +179,7 @@ export function ToolCallDiv({
         <div className="flex flex-col">
           <FunctionSpecificToolCallDiv
             toolCallState={toolCallState}
-            historyIndex={historyIndex}
+            historyIndex={stateHistoryIndex}
           />
         </div>
       );
@@ -168,12 +190,12 @@ export function ToolCallDiv({
         icon={getStatusIcon(toolCallState.status)}
         tool={tool}
         toolCallState={toolCallState}
-        historyIndex={historyIndex}
+        historyIndex={stateHistoryIndex}
       >
         {functionName !== BuiltInToolNames.RunTerminalCommand && (
           <FunctionSpecificToolCallDiv
             toolCallState={toolCallState}
-            historyIndex={historyIndex}
+            historyIndex={stateHistoryIndex}
           />
         )}
         {genericOutput(toolCallState)}
@@ -181,9 +203,12 @@ export function ToolCallDiv({
     );
   };
 
-  const renderWithPermission = (toolCallState: ToolCallState) => (
+  const renderWithPermission = (
+    toolCallState: ToolCallState,
+    index: number,
+  ) => (
     <div key={toolCallState.toolCallId}>
-      {renderToolCall(toolCallState)}
+      {renderToolCall(toolCallState, index)}
       {toolCallState.status === "generated" &&
         toolCallState.policy === "allowedWithPermission" && (
           <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
@@ -191,38 +216,44 @@ export function ToolCallDiv({
     </div>
   );
 
-  if (!shouldShowGroupedUI) {
-    return toolCallStates.map(renderWithPermission);
-  }
-
+  // The run always collapses to one aggregate line, including while calls
+  // are still generating or running: the counts in the header are the live
+  // ones, and the per-call rows (path, command, result) sit behind it.
   // Pinned cards (Todo, AskQuestion) stay visible in place; the runs of
   // ordinary calls between them collapse into groups as before.
   const segments: Array<
-    | { kind: "pinned"; state: ToolCallState }
-    | { kind: "group"; states: ToolCallState[] }
+    | { kind: "pinned"; state: ToolCallState; index: number }
+    | { kind: "group"; items: Array<{ state: ToolCallState; index: number }> }
   > = [];
-  for (const toolCallState of toolCallStates) {
+  for (const [index, toolCallState] of toolCallStates.entries()) {
     const name = toolCallState.toolCall.function?.name;
     if (name !== undefined && PINNED_TOOL_NAMES.has(name)) {
-      segments.push({ kind: "pinned", state: toolCallState });
+      segments.push({ kind: "pinned", state: toolCallState, index });
     } else {
       const last = segments[segments.length - 1];
       if (last?.kind === "group") {
-        last.states.push(toolCallState);
+        last.items.push({ state: toolCallState, index });
       } else {
-        segments.push({ kind: "group", states: [toolCallState] });
+        segments.push({
+          kind: "group",
+          items: [{ state: toolCallState, index }],
+        });
       }
     }
   }
 
+  const thinkingGroup = segments.findIndex(
+    (segment) => segment.kind === "group",
+  );
   return segments.map((segment, index) =>
     segment.kind === "pinned" ? (
-      renderWithPermission(segment.state)
+      renderWithPermission(segment.state, segment.index)
     ) : (
       <GroupedToolCalls
         key={`group-${index}`}
-        toolCallStates={segment.states}
+        toolCallStates={segment.items}
         renderToolCall={renderToolCall}
+        thinking={index === thinkingGroup ? thinking : undefined}
       />
     ),
   );
