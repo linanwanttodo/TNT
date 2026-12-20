@@ -1,8 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type {
-  MeetingSnapshot,
-  MemberRunner,
-} from "core/meeting/types";
+import type { MeetingSnapshot, MemberRunner } from "core/meeting/types";
 import { MemoryRouter } from "react-router-dom";
 import { setLanguage } from "../../i18n";
 import MeetingPage from "./index";
@@ -21,8 +18,20 @@ const baseSnapshot: MeetingSnapshot = {
   phase: "idle",
   round: 0,
   members: [
-    { id: "a", name: "架构", role: "architect", status: "idle", roundsSpoken: 0 },
-    { id: "b", name: "评审", role: "reviewer", status: "idle", roundsSpoken: 0 },
+    {
+      id: "a",
+      name: "架构",
+      role: "architect",
+      status: "idle",
+      roundsSpoken: 0,
+    },
+    {
+      id: "b",
+      name: "评审",
+      role: "reviewer",
+      status: "idle",
+      roundsSpoken: 0,
+    },
   ],
   messages: [],
   board: { goal: "议题", findings: [], decisions: [], todos: [] },
@@ -164,7 +173,9 @@ describe("MeetingPage", () => {
 
     // Avatar opens the process drawer with the member's own log.
     fireEvent.click(screen.getAllByTitle("查看架构的过程")[0]);
-    expect(await screen.findByText(/\[tool\] 架构 ran something/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/\[tool\] 架构 ran something/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/s-arch/)).toBeInTheDocument();
   });
 
@@ -203,9 +214,7 @@ describe("MeetingPage", () => {
   it("stop-all aborts the meeting and offers a new one", async () => {
     const runner: MemberRunner = (_member, _prompt, signal) =>
       new Promise((_resolve, reject) => {
-        signal.addEventListener("abort", () =>
-          reject(new Error("aborted")),
-        );
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
       });
     renderPage(runner);
     expect(await screen.findByText(/工作中…/)).toBeInTheDocument();
@@ -218,18 +227,20 @@ describe("MeetingPage", () => {
   it("stopping one member leaves the others working", async () => {
     const runner: MemberRunner = (_member, _prompt, signal) =>
       new Promise((_resolve, reject) => {
-        signal.addEventListener("abort", () =>
-          reject(new Error("aborted")),
-        );
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
       });
     renderPage(runner);
     await screen.findByText(/工作中…/);
 
     fireEvent.click(screen.getByRole("button", { name: "停止架构" }));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "停止架构" })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("button", { name: "停止架构" }),
+      ).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("button", { name: "停止实现" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "停止实现" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("已喊停")).not.toBeInTheDocument();
   });
 });

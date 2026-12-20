@@ -64,7 +64,10 @@ const REPORTS: Record<string, { body: string; process: string }> = {
   },
 };
 
-function bodyFor(member: MeetingMember, prompt: string): { body: string; process: string } {
+function bodyFor(
+  member: MeetingMember,
+  prompt: string,
+): { body: string; process: string } {
   const known = REPORTS[member.id];
   if (prompt.includes("Review the other members")) {
     return {

@@ -10,20 +10,10 @@
  */
 
 export type MeetingPhase =
-  | "idle"
-  | "broadcast"
-  | "report"
-  | "review"
-  | "summary"
-  | "stopped"
-  | "done";
+  "idle" | "broadcast" | "report" | "review" | "summary" | "stopped" | "done";
 
 export type MemberStatus =
-  | "idle"
-  | "working"
-  | "reported"
-  | "failed"
-  | "stopped";
+  "idle" | "working" | "reported" | "failed" | "stopped";
 
 export interface MeetingMember {
   id: string;
