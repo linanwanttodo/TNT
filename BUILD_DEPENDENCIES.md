@@ -24,15 +24,14 @@ wants a credential is therefore inert rather than failing:
 
 ## Gates
 
-| Workflow                     | Trigger                                | Needs                                                              |
-| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| `engine-checks.yml`          | `pull_request` and `push` to `main`    | none - prettier, `core/`, and the npm packages (not the CLI)       |
-| `cli-pr-checks.yml`          | `pull_request` and `push` to `main`    | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` for the `smoke-api` job only |
-| `cla.yaml`                   | `issue_comment`, `pull_request_target` | contributor-assistant action configuration                         |
-| `stale-issue-helper.yaml`    | daily schedule                         | none                                                               |
-| `delete-stale-branches.yaml` | weekday schedule, manual               | `GITHUB_TOKEN` with `contents: write` - it deletes old branches    |
-| `docs-gh-pages.yml`          | push to `main` touching docs, manual   | Pages enabled with "GitHub Actions" as the source                  |
-| `docs-pr-checks.yml`         | `pull_request` touching docs           | none - type-checks and builds the docs site without publishing     |
+| Workflow                     | Trigger                              | Needs                                                              |
+| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `engine-checks.yml`          | `pull_request` and `push` to `main`  | none - prettier, `core/`, and the npm packages (not the CLI)       |
+| `cli-pr-checks.yml`          | `pull_request` and `push` to `main`  | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` for the `smoke-api` job only |
+| `stale-issue-helper.yaml`    | daily schedule                       | none                                                               |
+| `delete-stale-branches.yaml` | weekday schedule, manual             | `GITHUB_TOKEN` with `contents: write` - it deletes old branches    |
+| `docs-gh-pages.yml`          | push to `main` touching docs, manual | Pages enabled with "GitHub Actions" as the source                  |
+| `docs-pr-checks.yml`         | `pull_request` touching docs         | none - type-checks and builds the docs site without publishing     |
 
 Both gates ignore documentation-only commits (`paths-ignore`), and both fire on a
 direct push to `main`: work lands that way here, and a gate that listens only to
@@ -58,12 +57,12 @@ product reads the published versions, and the chains only kept a
 
 ## Secrets
 
-| Secret                                                                                                                                                                                                                       | Purpose                                                  | Read by                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `GITHUB_TOKEN`                                                                                                                                                                                                               | Default per-run token                                    | `cla.yaml`, `delete-stale-branches.yaml`, `docs-gh-pages.yml`, `cli-release.yml`, `vscode-release.yml` |
-| `OPENAI_API_KEY`                                                                                                                                                                                                             | Provider tests in `core/` and the adapters               | `engine-checks.yml`                                                                                    |
-| `ANTHROPIC_API_KEY`                                                                                                                                                                                                          | Anthropic tests, and the CLI `smoke-api` job             | `engine-checks.yml`, `cli-pr-checks.yml`                                                               |
-| `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `VOYAGE_API_KEY`, `RELACE_API_KEY`, `INCEPTION_API_KEY`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_GPT41_API_KEY`, `AZURE_FOUNDRY_CODESTRAL_API_KEY`, `AZURE_FOUNDRY_MISTRAL_SMALL_API_KEY` | Provider-specific tests that skip when the key is absent | `engine-checks.yml`                                                                                    |
+| Secret                                                                                                                                                                                                                       | Purpose                                                  | Read by                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GITHUB_TOKEN`                                                                                                                                                                                                               | Default per-run token                                    | `delete-stale-branches.yaml`, `docs-gh-pages.yml`, `cli-release.yml`, `vscode-release.yml` |
+| `OPENAI_API_KEY`                                                                                                                                                                                                             | Provider tests in `core/` and the adapters               | `engine-checks.yml`                                                                        |
+| `ANTHROPIC_API_KEY`                                                                                                                                                                                                          | Anthropic tests, and the CLI `smoke-api` job             | `engine-checks.yml`, `cli-pr-checks.yml`                                                   |
+| `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `VOYAGE_API_KEY`, `RELACE_API_KEY`, `INCEPTION_API_KEY`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_GPT41_API_KEY`, `AZURE_FOUNDRY_CODESTRAL_API_KEY`, `AZURE_FOUNDRY_MISTRAL_SMALL_API_KEY` | Provider-specific tests that skip when the key is absent | `engine-checks.yml`                                                                        |
 
 ## Local environment
 
