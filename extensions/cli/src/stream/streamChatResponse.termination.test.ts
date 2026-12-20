@@ -267,10 +267,14 @@ describe("streamChatResponse - loop termination", () => {
     expect(handleToolCalls).toHaveBeenCalledWith(
       expect.objectContaining({
         toolCalls: [],
-        chatHistory,
         content: "partial answer",
       }),
     );
+    const passed = vi.mocked(handleToolCalls).mock.calls.at(-1)?.[0];
+    expect(passed?.chatHistory.filter((item) => !item.hidden)).toEqual(
+      chatHistory,
+    );
+    expect(passed?.chatHistory.some((item) => item.hidden)).toBe(true);
   });
 
   it("ends normally when the model stops asking for tools", async () => {

@@ -144,15 +144,20 @@ function messageRole(item: ChatHistoryItem | undefined): string | undefined {
   return item?.message.role;
 }
 
+/** A user-role turn boundary; hidden harness reminders are not user turns. */
+function isUserTurnStart(item: ChatHistoryItem | undefined): boolean {
+  return item?.message.role === "user" && item.hidden !== true;
+}
+
 function findTrailingTurnStart(
   history: ChatHistoryItem[],
   endExclusive: number,
 ): number {
   let start = endExclusive - 1;
-  while (start > 0 && messageRole(history[start]) !== "user") {
+  while (start > 0 && !isUserTurnStart(history[start])) {
     start--;
   }
-  return messageRole(history[start]) === "user" ? start : endExclusive - 1;
+  return isUserTurnStart(history[start]) ? start : endExclusive - 1;
 }
 
 function splitHistoryAtRetainBudget(
@@ -220,7 +225,7 @@ export function dropOldestHistoryTurn(
   }
 
   let end = start + 1;
-  while (end < history.length && messageRole(history[end]) !== "user") {
+  while (end < history.length && !isUserTurnStart(history[end])) {
     end++;
   }
 

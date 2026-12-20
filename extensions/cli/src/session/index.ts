@@ -535,7 +535,7 @@ function hasSessionContent(session: Session): boolean {
   }
 
   const nonSystemMessages = session.history.filter(
-    (item) => item.message.role !== "system",
+    (item) => !item.hidden && item.message.role !== "system",
   );
 
   return nonSystemMessages.length > 0;

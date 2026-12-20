@@ -202,7 +202,7 @@ describe("E2E: Resume Flag", () => {
     const sessionData = await readSession(context);
 
     const userMessages = sessionData.history.filter(
-      (msg: any) => msg.message?.role === "user",
+      (msg: any) => !msg.hidden && msg.message?.role === "user",
     );
     const assistantMessages = sessionData.history.filter(
       (msg: any) => msg.message?.role === "assistant",

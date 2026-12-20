@@ -28,6 +28,7 @@ import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { getRequestTools, handleToolCalls } from "./handleToolCalls.js";
 import { processStreamingResponse } from "./processStreamingResponse.js";
+import { formatTailReminder } from "./requestMessages.js";
 import { prepareRoundRequest } from "./requestPreparation.js";
 import {
   handleAutoContinuation,
@@ -106,6 +107,33 @@ function persistUserBriefToSession(): void {
   } catch (error) {
     logger.debug("User brief was not persisted to the transcript", { error });
   }
+}
+
+/**
+ * Appends a model-only history item through the session service when it is
+ * live, so the item lands in the append-only transcript and survives later
+ * turns and resumes. Bare loops and tests without a service keep it locally.
+ */
+function appendHiddenHistoryItem(
+  chatHistory: ChatHistoryItem[],
+  item: ChatHistoryItem,
+): ChatHistoryItem[] {
+  const chatHistorySvc = engineServices().chatHistory;
+  if (
+    typeof chatHistorySvc?.isReady === "function" &&
+    chatHistorySvc.isReady() &&
+    typeof chatHistorySvc.addHistoryItem === "function"
+  ) {
+    try {
+      chatHistorySvc.addHistoryItem(item);
+      return chatHistorySvc.getHistory();
+    } catch (error) {
+      logger.debug("Hidden history item was not persisted to the session", {
+        error,
+      });
+    }
+  }
+  return [...chatHistory, item];
 }
 
 // Re-exported because the per-request seam is tested through this module.
@@ -410,16 +438,26 @@ async function runStreamChatResponse(
       toolNames: tools.map((t) => t.function.name),
     });
 
+    // The time/runtime reminder joins the history at the tail, never by
+    // rewriting earlier rows. Keeping it in the append-only history is what
+    // makes every later request start with the previous request's exact bytes.
+    const timeReminder = turnTimeInjector?.due();
+    if (timeReminder) {
+      const content = formatTailReminder(timeReminder.text);
+      if (content !== "") {
+        chatHistory = appendHiddenHistoryItem(chatHistory, {
+          message: { role: "user", content },
+          contextItems: [],
+          hidden: true,
+        });
+      }
+    }
+
     // The request is about to go out, which is what the next turn's cache gap is
     // measured from.
     noteRequestSent();
 
     // Get response from LLM
-    // The time/runtime reminder is evaluated right before this request and
-    // rides only its tail, after compaction and pruning have settled. It is
-    // never written into chatHistory, so persisted state and cached prefixes
-    // stay untouched.
-    const timeReminder = turnTimeInjector?.due();
     const {
       content,
       toolCalls,
@@ -450,7 +488,6 @@ async function runStreamChatResponse(
       agentType: runOverrides?.agentType,
       sessionId: runOverrides?.sessionId,
       systemPromptRewritten: advancedPrompt.action === "rewrite",
-      timeReminder: timeReminder?.text,
     });
     noteRequestCompleted(state);
     // What the provider measured for this request is the honest fullness of the
