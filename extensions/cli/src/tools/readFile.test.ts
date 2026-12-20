@@ -178,7 +178,7 @@ describe("Read measured against the cap on what it sends", () => {
     // and that note is counted inside the cap, not appended past it.
     expect(result).toContain("[Truncated:");
     expect(result).toContain(
-      `Continue with start_line=${Number(lastShown) + 1}, end_line=520.`,
+      `Resume with start_line=${Number(lastShown) + 1}, end_line=520.`,
     );
     expect(result.split("\n").at(-3)).toMatch(new RegExp(`^${lastShown}\t`));
   });
