@@ -13,6 +13,7 @@ import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
 import { handleLoop } from "./loop.js";
 import { handleMcp } from "./mcp.js";
+import { handleMeeting } from "./meeting.js";
 import { handleJobs, handleTodos } from "./misc.js";
 import { handleOutputStyle } from "./outputStyle.js";
 import { handlePlugins } from "./plugins.js";
@@ -66,6 +67,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     worktree: handleWorktree,
     "output-style": handleOutputStyle,
     team: handleTeamCommand,
+    meeting: handleMeeting,
     loop: handleLoop,
     ide: (args) => handleIdeCommand(args),
     profile: handleProfile,

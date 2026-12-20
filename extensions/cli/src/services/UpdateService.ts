@@ -672,7 +672,7 @@ export class UpdateService extends BaseService<UpdateServiceState> {
       // So instead of existing, parent will exit when child exits
       // process.exit(0);
       child.on("exit", (code) => {
-        process.exit(code);
+        process.exit(code ?? undefined);
       });
       child.unref();
     } catch (error) {

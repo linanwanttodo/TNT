@@ -10,6 +10,7 @@ import { Chat } from "./pages/gui/Chat";
 import ConfigPage from "./pages/config";
 import Automation from "./pages/automation";
 import HistoryPage from "./pages/history";
+import MeetingPage from "./pages/meeting";
 import Stats from "./pages/stats";
 import { AuthProvider } from "./context/Auth";
 import { IdeMessengerProvider } from "./context/IdeMessenger";
@@ -616,13 +617,15 @@ store.dispatch(
 );
 
 const initialEntry =
-  screen === "history"
-    ? "/history"
-    : screen === "stats"
-      ? "/stats"
-      : screen === "settings" || screen === "general" || params.get("tab")
-        ? `/?tab=${tab}`
-        : "/";
+  screen === "meeting"
+    ? "/meeting"
+    : screen === "history"
+      ? "/history"
+      : screen === "stats"
+        ? "/stats"
+        : screen === "settings" || screen === "general" || params.get("tab")
+          ? `/?tab=${tab}`
+          : "/";
 
 const PreviewDialogs = () => {
   const showDialog = useSelector((state: any) => state.ui.showDialog);
@@ -659,7 +662,9 @@ if (params.get("expand")) {
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <Wrapper>
-      {screen === "automation" ? (
+      {screen === "meeting" ? (
+        <MeetingPage />
+      ) : screen === "automation" ? (
         <Automation />
       ) : screen === "history" ? (
         <HistoryPage />
