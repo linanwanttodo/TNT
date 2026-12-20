@@ -76,6 +76,10 @@ describe("sessionApprovalKey", () => {
       sessionApprovalKey("Read", { filepath: "src/a.ts" }),
     ).toBeUndefined();
     expect(sessionApprovalKey("Bash", { command: "   " })).toBeUndefined();
+    // An alias can be redefined mid-session, so one approval of the line
+    // must not answer for its next expansion.
+    expect(sessionApprovalKey("Bash", { command: "git wipe" })).toBeUndefined();
+    expect(sessionApprovalKey("Bash", { command: "git status" })).toBeDefined();
     expect(sessionApprovalKey("Edit", {})).toBeUndefined();
     expect(sessionApprovalKey("Bash", undefined)).toBeUndefined();
   });
