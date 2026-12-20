@@ -741,7 +741,9 @@ export default function MeetingPage(props: MeetingPageProps) {
               return (
                 <div
                   key={message.id}
-                  className={`meeting-msg${isHost ? " meeting-msg-host" : ""}`}
+                  className={
+                    isHost ? "meeting-msg meeting-msg-host" : "meeting-msg"
+                  }
                 >
                   {author ? (
                     <MemberAvatar

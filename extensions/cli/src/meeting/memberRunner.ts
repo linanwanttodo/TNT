@@ -4,6 +4,7 @@ import type {
   MemberRunner,
 } from "core/meeting/index.js";
 
+import { t } from "../i18n/index.js";
 import { services } from "../services/index.js";
 import type { ModelServiceState } from "../services/types.js";
 import { getSessionUsage } from "../session/index.js";
@@ -63,15 +64,17 @@ export function createNativeMemberRunner(
     signal: AbortSignal,
   ): Promise<MemberRunResult> => {
     if (signal.aborted) {
-      throw new Error(`meeting member ${member.name} stopped before starting`);
+      throw new Error(
+        t("meeting.memberStoppedBeforeStart", { name: member.name }),
+      );
     }
     const agent = deps.resolveAgent(member.role);
     if (!agent) {
-      throw new Error(`unknown meeting member role: ${member.role}`);
+      throw new Error(t("meeting.memberUnknownRole", { role: member.role }));
     }
     const parentSessionId = deps.parentSessionId();
     if (!parentSessionId) {
-      throw new Error("no active session to host the meeting");
+      throw new Error(t("meeting.noActiveSession"));
     }
 
     // The room aborts its own signal; the executor wants a controller.
@@ -107,7 +110,9 @@ export function createNativeMemberRunner(
     try {
       const result = await Promise.race([execution, aborted]);
       if (!result.success) {
-        throw new Error(result.error ?? `member ${member.name} failed`);
+        throw new Error(
+          result.error ?? t("meeting.memberFailed", { name: member.name }),
+        );
       }
       return {
         body: result.response,

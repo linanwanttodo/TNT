@@ -474,8 +474,8 @@ const initialEntry =
       : screen === "stats"
         ? "/stats"
         : screen === "settings" || screen === "general" || params.get("tab")
-        ? `/?tab=${tab}`
-        : "/";
+          ? `/?tab=${tab}`
+          : "/";
 
 const PreviewDialogs = () => {
   const showDialog = useSelector((state: any) => state.ui.showDialog);

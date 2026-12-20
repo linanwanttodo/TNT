@@ -367,7 +367,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "meeting.rolePlaceholder": "Role (e.g. architect)",
     "meeting.addMember": "Add member",
     "meeting.removeMember": "Remove",
-    "meeting.noKernels": "No external kernels configured. Add entries to the tnt.acp.kernels setting; native members work without it.",
+    "meeting.noKernels":
+      "No external kernels configured. Add entries to the tnt.acp.kernels setting; native members work without it.",
     "meeting.kernelMissing": "command not found on PATH",
     "meeting.maxRounds": "Max rounds",
     "meeting.isolate": "Isolate members in git worktrees",
@@ -414,12 +415,15 @@ const DICT: Record<Language, Record<string, string>> = {
     "meeting.stopMember": "Stop {name}",
     "meeting.restart": "New meeting",
     "meeting.inputPlaceholder": "Host message… @ a member to target only them",
-    "meeting.inputHint": "No @ means everyone gets a round. Enter to send, Shift+Enter for a new line.",
+    "meeting.inputHint":
+      "No @ means everyone gets a round. Enter to send, Shift+Enter for a new line.",
     "meeting.send": "Send",
     "meeting.viewProcess": "View {name}'s process",
     "meeting.processTitle": "Member process",
-    "meeting.processNote": "Tool calls and command output stay in the member's own session; only the conclusion body is synced to the room.",
-    "meeting.processEmpty": "No process yet. It appears here after the member finishes a run.",
+    "meeting.processNote":
+      "Tool calls and command output stay in the member's own session; only the conclusion body is synced to the room.",
+    "meeting.processEmpty":
+      "No process yet. It appears here after the member finishes a run.",
     "meeting.session": "Session",
     "meeting.roundsSpoken": "Rounds spoken: {count}",
     "history.previous7Days": "Previous 7 days",
@@ -906,7 +910,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "meeting.rolePlaceholder": "角色（如 architect）",
     "meeting.addMember": "添加成员",
     "meeting.removeMember": "移除",
-    "meeting.noKernels": "尚未配置外部内核。在 tnt.acp.kernels 设置中添加；原生成员不需要它。",
+    "meeting.noKernels":
+      "尚未配置外部内核。在 tnt.acp.kernels 设置中添加；原生成员不需要它。",
     "meeting.kernelMissing": "PATH 中找不到该命令",
     "meeting.maxRounds": "最大轮次",
     "meeting.isolate": "成员隔离在 git worktree 中",
@@ -957,7 +962,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "meeting.send": "发送",
     "meeting.viewProcess": "查看{name}的过程",
     "meeting.processTitle": "成员过程",
-    "meeting.processNote": "工具调用与命令输出只留在成员自己的会话里，房间只同步结论正文。",
+    "meeting.processNote":
+      "工具调用与命令输出只留在成员自己的会话里，房间只同步结论正文。",
     "meeting.processEmpty": "暂无过程，成员完成一轮后显示在这里。",
     "meeting.session": "会话",
     "meeting.roundsSpoken": "已发言 {count} 轮",
