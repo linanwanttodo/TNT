@@ -53,6 +53,162 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
+function validateConstAndEnum(
+  value: unknown,
+  schema: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): void {
+  if ("const" in schema && !deepEqual(value, schema.const)) {
+    errors.push(`${path}: expected const ${JSON.stringify(schema.const)}`);
+  }
+  if (Array.isArray(schema.enum)) {
+    if (!schema.enum.some((candidate) => deepEqual(value, candidate))) {
+      errors.push(
+        `${path}: expected one of ${JSON.stringify(schema.enum)}, got ${JSON.stringify(value)}`,
+      );
+    }
+  }
+}
+
+/** Returns false when the value's type does not match the schema. */
+function validateType(
+  value: unknown,
+  schema: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): boolean {
+  if (typeof schema.type !== "string" && !Array.isArray(schema.type)) {
+    return true;
+  }
+  const types = (
+    Array.isArray(schema.type) ? schema.type : [schema.type]
+  ).filter((t): t is string => typeof t === "string");
+  if (types.length === 0 || types.some((t) => matchesType(value, t))) {
+    return true;
+  }
+  errors.push(
+    `${path}: expected type ${types.join(" | ")}, got ${typeOf(value)}`,
+  );
+  return false;
+}
+
+function validateNumericBounds(
+  value: unknown,
+  schema: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): void {
+  if (typeof value !== "number") {
+    return;
+  }
+  if (typeof schema.minimum === "number" && value < schema.minimum) {
+    errors.push(`${path}: ${value} < minimum ${schema.minimum}`);
+  }
+  if (typeof schema.maximum === "number" && value > schema.maximum) {
+    errors.push(`${path}: ${value} > maximum ${schema.maximum}`);
+  }
+}
+
+function validateStringLength(
+  value: unknown,
+  schema: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): void {
+  if (
+    typeof value === "string" &&
+    typeof schema.minLength === "number" &&
+    value.length < schema.minLength
+  ) {
+    errors.push(`${path}: string shorter than minLength ${schema.minLength}`);
+  }
+}
+
+function validateArrayItems(
+  value: unknown,
+  schema: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): void {
+  if (!Array.isArray(value)) {
+    return;
+  }
+  if (typeof schema.minItems === "number" && value.length < schema.minItems) {
+    errors.push(`${path}: fewer than minItems ${schema.minItems}`);
+  }
+  if (typeof schema.maxItems === "number" && value.length > schema.maxItems) {
+    errors.push(`${path}: more than maxItems ${schema.maxItems}`);
+  }
+  if (schema.items !== undefined) {
+    value.forEach((item, i) => {
+      errors.push(
+        ...validateAgainstSchema(item, schema.items, `${path}[${i}]`),
+      );
+    });
+  }
+}
+
+function validateAdditionalProperties(
+  value: Record<string, unknown>,
+  schema: Record<string, unknown>,
+  properties: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): void {
+  if (schema.additionalProperties === false) {
+    for (const key of Object.keys(value)) {
+      if (!Object.prototype.hasOwnProperty.call(properties, key)) {
+        errors.push(`${path}: additional property "${key}" not allowed`);
+      }
+    }
+    return;
+  }
+  if (isPlainObject(schema.additionalProperties)) {
+    for (const key of Object.keys(value)) {
+      if (!Object.prototype.hasOwnProperty.call(properties, key)) {
+        errors.push(
+          ...validateAgainstSchema(
+            value[key],
+            schema.additionalProperties,
+            `${path}.${key}`,
+          ),
+        );
+      }
+    }
+  }
+}
+
+function validateObjectProperties(
+  value: unknown,
+  schema: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): void {
+  if (!isPlainObject(value)) {
+    return;
+  }
+  const properties = isPlainObject(schema.properties) ? schema.properties : {};
+  if (Array.isArray(schema.required)) {
+    for (const key of schema.required) {
+      if (
+        typeof key === "string" &&
+        !Object.prototype.hasOwnProperty.call(value, key)
+      ) {
+        errors.push(`${path}: missing required property "${key}"`);
+      }
+    }
+  }
+  for (const [key, propSchema] of Object.entries(properties)) {
+    if (Object.prototype.hasOwnProperty.call(value, key)) {
+      errors.push(
+        ...validateAgainstSchema(value[key], propSchema, `${path}.${key}`),
+      );
+    }
+  }
+  validateAdditionalProperties(value, schema, properties, path, errors);
+}
+
 /**
  * Validate `value` against `schema`; returns human-readable error strings
  * with JSON-path-ish locations. An empty array means valid.
@@ -73,102 +229,15 @@ export function validateAgainstSchema(
   }
 
   const errors: string[] = [];
-
-  if ("const" in schema && !deepEqual(value, schema.const)) {
-    errors.push(`${path}: expected const ${JSON.stringify(schema.const)}`);
+  validateConstAndEnum(value, schema, path, errors);
+  if (!validateType(value, schema, path, errors)) {
+    // Further keyword checks would only add noise on a type mismatch.
+    return errors;
   }
-  if (Array.isArray(schema.enum)) {
-    if (!schema.enum.some((candidate) => deepEqual(value, candidate))) {
-      errors.push(
-        `${path}: expected one of ${JSON.stringify(schema.enum)}, got ${JSON.stringify(value)}`,
-      );
-    }
-  }
-  if (typeof schema.type === "string" || Array.isArray(schema.type)) {
-    const types = (
-      Array.isArray(schema.type) ? schema.type : [schema.type]
-    ).filter((t): t is string => typeof t === "string");
-    if (types.length > 0 && !types.some((t) => matchesType(value, t))) {
-      errors.push(
-        `${path}: expected type ${types.join(" | ")}, got ${typeOf(value)}`,
-      );
-      // Further keyword checks would only add noise on a type mismatch.
-      return errors;
-    }
-  }
-
-  if (typeof value === "number") {
-    if (typeof schema.minimum === "number" && value < schema.minimum) {
-      errors.push(`${path}: ${value} < minimum ${schema.minimum}`);
-    }
-    if (typeof schema.maximum === "number" && value > schema.maximum) {
-      errors.push(`${path}: ${value} > maximum ${schema.maximum}`);
-    }
-  }
-  if (typeof value === "string" && typeof schema.minLength === "number") {
-    if (value.length < schema.minLength) {
-      errors.push(`${path}: string shorter than minLength ${schema.minLength}`);
-    }
-  }
-
-  if (Array.isArray(value)) {
-    if (typeof schema.minItems === "number" && value.length < schema.minItems) {
-      errors.push(`${path}: fewer than minItems ${schema.minItems}`);
-    }
-    if (typeof schema.maxItems === "number" && value.length > schema.maxItems) {
-      errors.push(`${path}: more than maxItems ${schema.maxItems}`);
-    }
-    if (schema.items !== undefined) {
-      value.forEach((item, i) => {
-        errors.push(
-          ...validateAgainstSchema(item, schema.items, `${path}[${i}]`),
-        );
-      });
-    }
-  }
-
-  if (isPlainObject(value)) {
-    const properties = isPlainObject(schema.properties)
-      ? schema.properties
-      : {};
-    if (Array.isArray(schema.required)) {
-      for (const key of schema.required) {
-        if (
-          typeof key === "string" &&
-          !Object.prototype.hasOwnProperty.call(value, key)
-        ) {
-          errors.push(`${path}: missing required property "${key}"`);
-        }
-      }
-    }
-    for (const [key, propSchema] of Object.entries(properties)) {
-      if (Object.prototype.hasOwnProperty.call(value, key)) {
-        errors.push(
-          ...validateAgainstSchema(value[key], propSchema, `${path}.${key}`),
-        );
-      }
-    }
-    if (schema.additionalProperties === false) {
-      for (const key of Object.keys(value)) {
-        if (!Object.prototype.hasOwnProperty.call(properties, key)) {
-          errors.push(`${path}: additional property "${key}" not allowed`);
-        }
-      }
-    } else if (isPlainObject(schema.additionalProperties)) {
-      for (const key of Object.keys(value)) {
-        if (!Object.prototype.hasOwnProperty.call(properties, key)) {
-          errors.push(
-            ...validateAgainstSchema(
-              value[key],
-              schema.additionalProperties,
-              `${path}.${key}`,
-            ),
-          );
-        }
-      }
-    }
-  }
-
+  validateNumericBounds(value, schema, path, errors);
+  validateStringLength(value, schema, path, errors);
+  validateArrayItems(value, schema, path, errors);
+  validateObjectProperties(value, schema, path, errors);
   return errors;
 }
 

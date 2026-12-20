@@ -340,13 +340,18 @@ data` section (mask values rather than quoting them), a temp-directory exception
   for temporary detached-worktree execution. The schema adds 169 characters,
   moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
+  with the model's context window, matching the context-scaled output caps. The
+  wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
+  `0fd253bd231edcdd`/40812 over the same 50 tools.
+
 - **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
   (dynamic workflow scripts over the core runtime; offered only to a run that
   may still delegate). The definition adds 3256 characters, moving the digest
   to `68a3396bc4c2b227`/44003 over 51 tools. Delegating sessions cold-start
   once; children at their depth limit never bill it. Re-measured
   2026-12-19 after a later tool-definition change landed without
-  updating the guard: current digest `a20bfbd868f8f1e8`/44055 over the
+  updating the guard: the digest was `a20bfbd868f8f1e8`/44055 over the
   same 51 tools.
 
 - **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
@@ -365,16 +370,12 @@ data` section (mask values rather than quoting them), a temp-directory exception
   `22ff2e4c36f3fdd4`/44715 over the same 51 tools. Delegating sessions
   cold-start once.
 
-- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
-  with the model's context window, matching the context-scaled output caps. The
-  wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
-  `0fd253bd231edcdd`/40812 over the same 50 tools.
-
 - **Prefix changelog, 2026-12-20:** Code Mode's opt-in `Code` tool joined the
   registry (read-only script composition over the workflow sandbox). Its
   definition adds 1527 characters (name, description and parameters) over the
-  same tool list; together with `Read`'s 65 characters above, the merged static
-  digests move to `46435a124c6faab5`/46359 over 52 tools. `Code` is only
+  same tool list; together with `Read`'s 65 characters and the workflow fixes
+  above, the merged static digests move to `46435a124c6faab5`/46359 over 52
+  tools. `Code` is only
   advertised behind `codeMode` / `TNT_CODE_MODE`, but it is part of the static
   registry digest like every built-in. Delegating sessions cold-start once.
 
