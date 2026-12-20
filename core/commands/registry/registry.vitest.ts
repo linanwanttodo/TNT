@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 39 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(39);
+  it("covers the 40 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(40);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(39);
+    ).toBe(40);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
@@ -155,7 +155,7 @@ describe("builtin descriptors", () => {
     }
   });
 
-  it("carries subcommands for think, mcp, team and language", () => {
+  it("carries subcommands for think, mcp, team, meeting and language", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
@@ -183,6 +183,16 @@ describe("builtin descriptors", () => {
       "off",
       "create",
     ]);
+    expect(byName.get("meeting")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "status",
+      "say",
+      "review",
+      "summary",
+      "stop",
+    ]);
+    expect(byName.get("meeting")?.subcommands?.[0].descriptionKey).toBe(
+      "meeting.sub.status",
+    );
     // Locale labels are the host's to fill in.
     expect(byName.get("language")?.subcommands).toEqual([
       { name: "en" },

@@ -65,12 +65,18 @@ Linux 下 Wayland 优先用 `wl-paste`，X11 用 `xclip`（需已安装）；都
 
 ## 主题
 
-`/theme` 可以从内置配色里选一个并实时预览：`auto` 跟随终端自身的明暗背景，`dark`、
-`tencent-dark`、`tencent-light`、`light` 是固定配色。也可以用 `TNT_THEME` 或
-`config.yaml` 里的 `theme:` 指定同一个选择。
+`/theme` 打开带实时预览的选择器。选项有 `auto`（跟随终端自身背景；检测不到时
+用深色）、`dark`、`light`、`dark-colorblind`、`light-colorblind`、`dark-ansi`、
+`light-ansi` 和“新建自定义主题…”。在选择器里，上/下键预览高亮项，`Ctrl+T` 切换
+预览中的语法高亮，回车选中并保存，Esc 取消。选择“新建自定义主题…”会把当前预览的
+配色写入 `~/.tnt/themes/custom.json` 并选中它。选择结果会保存为项目
+`.tnt/settings.json` 中的 `theme`。
 
-自己的主题是一个 JSON 文件，放在 `~/.tnt/themes/<名字>.json`，用 `TNT_THEME=<名字>`
-选中：
+启动时 `TNT_THEME` 优先，其次是 `settings.json` 文件中已保存的 `theme` 设置，都没有
+时为 `auto`。也接受 `tencent-dark` 和 `tencent-light` 这两个名称。
+
+自己的主题是一个 JSON 文件，放在 `~/.tnt/themes/<名字>.json`（设置了
+`TNT_GLOBAL_DIR` 时位于其下），用 `TNT_THEME=<名字>` 或 `theme` 设置选中：
 
 ```json title="~/.tnt/themes/night.json"
 {
@@ -80,9 +86,12 @@ Linux 下 Wayland 优先用 `wl-paste`，X11 用 `xclip`（需已安装）；都
 }
 ```
 
-只有你写了名的 token 会变，其余继承深色配色，所以只想换强调色的文件只有两行。配色里
-没有的键、或不是字符串的值会被忽略并保留内置颜色——写错一个键不会让面板变空白。不是
-JSON 的文件同样被忽略；名字对应不到文件时回落到 `dark`。
+颜色可以写成顶层标量 token（例如 `accent`、`user`、`permission`、`suggestion`），
+也可以写在 `text`、`status`、`border`、`syntax`、`tool` 和 `diff` 分组里。只有你
+写了名的 token 会变，其余继承深色配色，所以只想换强调色的文件只有两行。配色里没有
+的键、或不是非空字符串的值会被忽略并保留内置颜色——写错一个键不会让面板变空白。不是
+JSON 的文件同样被忽略；名字对应不到文件时回落到 `dark`。内置主题名始终使用内置配色，
+即使同名文件存在。
 
 ## 命令面板
 
@@ -114,6 +123,12 @@ JSON 的文件同样被忽略；名字对应不到文件时回落到 `dark`。
 | `Ctrl+L`              | 清屏                                     |
 | `Ctrl+C`              | 清空输入，按两次退出                     |
 | `Ctrl+D`              | 退出                                     |
+
+## 自定义按键
+
+自定义按键尚未接线：交互界面始终使用内置按键匹配器，响应上表的按键，也没有
+`/hotkeys` 命令。源码里有一个未被使用的 `~/.tnt/keybindings.json` 解析器，但
+没有任何生产代码加载它，因此目前创建该文件不会生效。
 
 <Tip>
   `/exit` 和连续两次 `Ctrl+C` 会离开会话。会话在运行过程中保存，因此 `tnt
