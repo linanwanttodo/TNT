@@ -335,12 +335,14 @@ export const subagentTool = async (
 
       const background = shouldDispatchInBackground(args, dispatchable);
       if (background) {
-        const abortController = linkedAbortController(context?.signal);
+        // No linked controller: a background run outlives this turn, so the
+        // turn's signal must not end it. It registers under the session
+        // instead, where an explicit stop (requestStop / interrupt /
+        // TaskStop) can still reach it in a later turn.
         const dispatched = await dispatchSubAgent({
           agent,
           prompt: brief.prompt,
           parentSessionId,
-          abortController,
           onOutputUpdate,
           teamRunId,
           ...runtimeConfig,

@@ -152,14 +152,25 @@ interface OllamaTool {
 }
 
 // Ollama accepts low/medium/high/max (or a plain boolean when no level is
-// configured). xhigh has no equivalent and clamps to max.
+// configured). xhigh has no equivalent and maps to max, minimal to low,
+// and off/none disables thinking; any other configured level travels
+// verbatim for the server to judge.
 function ollamaThinkLevel(
-  effort: ReasoningEffort | undefined,
-): true | "low" | "medium" | "high" | "max" {
+  effort: ReasoningEffort | string | undefined,
+): boolean | string {
   if (!effort) {
     return true;
   }
-  return effort === "xhigh" ? "max" : effort;
+  if (effort === "off" || effort === "none") {
+    return false;
+  }
+  if (effort === "xhigh") {
+    return "max";
+  }
+  if (effort === "minimal") {
+    return "low";
+  }
+  return effort;
 }
 
 class Ollama extends BaseLLM implements ModelInstaller {

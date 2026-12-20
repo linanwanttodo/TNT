@@ -260,6 +260,17 @@ function withEvictionAttribution(
  * Returns the possibly shortened history, how many turns were dropped, and
  * the token budget the provider call must carry as `max_tokens`.
  */
+/**
+ * Smallest output budget worth sending a request with. Below it the reply
+ * is truncated before it can say anything useful, and presenting that as a
+ * completed round is a false finish: the history is pruned (compaction has
+ * already had its chance in round preparation) and, if even that cannot
+ * free the floor, the request fails loudly instead. A model explicitly
+ * configured below the floor keeps its configured cap - that is the
+ * operator's choice, not a squeeze artifact.
+ */
+export const MIN_VIABLE_OUTPUT_TOKENS = 1024;
+
 export function pruneHistoryToContextLimit(options: {
   chatHistory: ChatHistoryItem[];
   model: ModelConfig;
@@ -310,6 +321,14 @@ export function pruneHistoryToContextLimit(options: {
   const historyTokens = itemTokens.reduce((sum, n) => sum + n, 0);
   const contextLimit = getModelContextLimit(model);
   const configuredMaxTokens = getModelMaxTokens(model);
+  // Only a configuration at or above the floor can be squeezed below it.
+  // An explicitly small cap is the operator's choice, and length recovery
+  // handles its truncations; forcing the full small cap to always fit
+  // would prune history to defend a budget nobody asked to defend.
+  const outputFloor =
+    configuredMaxTokens >= MIN_VIABLE_OUTPUT_TOKENS
+      ? MIN_VIABLE_OUTPUT_TOKENS
+      : 1;
   const totalWith = (tokens: number) => {
     const reservedForOutput = calculateMaxOutputTokens(
       contextLimit,
@@ -320,7 +339,7 @@ export function pruneHistoryToContextLimit(options: {
     return {
       reservedForOutput,
       isValid:
-        reservedForOutput > 0 &&
+        reservedForOutput >= outputFloor &&
         tokens + reservedForOutput + SAFETY_BUFFER <= contextLimit,
       maxTokens: reservedForOutput,
     };
@@ -369,7 +388,13 @@ export function pruneHistoryToContextLimit(options: {
   if (!validation.isValid) {
     throw new Error(
       t("stream.contextValidationFailed", {
-        error: "the pruned history still exceeds the context limit",
+        error:
+          validation.reservedForOutput < outputFloor
+            ? `only ${validation.reservedForOutput} output tokens remain in ` +
+              `the ${contextLimit}-token window, below the ${outputFloor}-token ` +
+              `minimum for a usable reply; compact or start a new session ` +
+              `instead of sending a request that can only truncate`
+            : "the pruned history still exceeds the context limit",
       }),
     );
   }

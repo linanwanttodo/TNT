@@ -34,7 +34,7 @@ import {
   ResponseUsage,
 } from "openai/resources/responses/responses.js";
 
-import { resolveCachePolicy } from "./cachePolicy.js";
+import { cacheTtlLabel, resolveCachePolicy } from "./cachePolicy.js";
 
 const RESPONSES_MODEL_REGEX = /^(?:gpt-[5-9]|gpt-\d{2,}|o[0-9])/i;
 
@@ -431,7 +431,7 @@ export function toResponsesParams(
   if (cachePolicy.mode === "explicit") {
     (responsesParams as any).prompt_cache_options = {
       mode: "explicit",
-      ttl: cachePolicy.retention === "long" ? "12h" : "30m",
+      ttl: cacheTtlLabel(cachePolicy.ttlMs),
     };
     markResponseCacheBreakpoints(input);
   }

@@ -282,12 +282,13 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose
   // attachment reference vanished between selection and send; the catch
-  // turns it into the inline "Image not attached" note.
-  ui: 12,
-  // 12: the public URL guard's refusal throws moved to
+  // turns it into the inline "Image not attached" note. 13: compaction
+  // cancellation throws its own internal abort error.
+  ui: 13,
+  // 12: the public URL guard's six refusal throws moved to
   // core/util/publicHttpUrl.ts with the guard itself; the two retry-wait
-  // abort gates in exponentialBackoff.ts throw the same `Request aborted`
-  // marker the rest of that module uses, which tests assert by text; utils
+  // abort gates in exponentialBackoff.ts raise internal "Request aborted"
+  // errors like the rest of that module, which tests assert by text; utils
   // still may not import the table.
   utils: 12,
 };

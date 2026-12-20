@@ -162,7 +162,10 @@ const FROZEN_LEDGER: Record<string, number> = {
   // ledger comments that named the deleted tree with them; the app-server
   // host followed and took one more. What is left is product tokens and
   // English uses of the verb.
-  "extensions/cli": 57,
+  // 59: context-dynamics adds the length-recovery prompt's English "Continue"
+  // and the `shouldContinue` continuation signal. What is left is product
+  // tokens and English uses of the verb.
+  "extensions/cli": 59,
   // 102: the restored VS Code extension keeps the host plumbing's protocol
   // names, the config schema copy and the GUI's legacy message names; its
   // generated webview bundle is not counted.
