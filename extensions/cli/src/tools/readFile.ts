@@ -4,7 +4,10 @@ import * as path from "path";
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
-import { parseEnvNumber } from "../utils/truncateOutput.js";
+import {
+  envOrScaledOutputChars,
+  parseEnvNumber,
+} from "../utils/truncateOutput.js";
 
 import { markFileAsSeen } from "./fileState.js";
 import { formatToolArgument } from "./formatters.js";
@@ -24,10 +27,11 @@ import {
 const DEFAULT_READ_FILE_MAX_CHARS = 25000;
 const DEFAULT_READ_FILE_MAX_LINES = 5000;
 
-function getReadFileMaxChars(): number {
-  return parseEnvNumber(
+function getReadFileMaxChars(contextWindow?: number): number {
+  return envOrScaledOutputChars(
     process.env.TNT_READ_FILE_MAX_OUTPUT_CHARS,
     DEFAULT_READ_FILE_MAX_CHARS,
+    contextWindow,
   );
 }
 
@@ -283,7 +287,7 @@ export const readFileTool: Tool = {
   name: "Read",
   displayName: "Read",
   description: `Read the contents of a file at the specified path, with each line numbered.
-One call returns at most ${DEFAULT_READ_FILE_MAX_LINES} lines or ${DEFAULT_READ_FILE_MAX_CHARS} characters; a larger file is refused rather than cut, so pass start_line and end_line (or offset and limit) to read the section you need instead of guessing at the whole file. When a section is cut by the size limit the result says how many lines were omitted and which line to continue from.
+One call returns at most ${DEFAULT_READ_FILE_MAX_LINES} lines or about ${DEFAULT_READ_FILE_MAX_CHARS} characters (the character cap scales with the model's context window); a larger file is refused rather than cut, so pass start_line and end_line (or offset and limit) to read the section you need instead of guessing at the whole file. When a section is cut by the size limit the result says how many lines were omitted and which line to continue from.
 Image files (png, jpg, jpeg, webp, gif) are returned as image content so a vision model can look at them; start_line and end_line apply to text only.
 Do not read a file back just to confirm an edit landed: the edit would have failed if it did not apply, and the file's state is tracked for you.`,
   parameters: {
@@ -407,7 +411,7 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
       // Divide limits by parallel tool call count to avoid context overflow
       const parallelCount = context?.parallelToolCallCount ?? 1;
       const baseMaxLines = getReadFileMaxLines();
-      const baseMaxChars = getReadFileMaxChars();
+      const baseMaxChars = getReadFileMaxChars(context?.contextWindow);
       const maxLines = Math.floor(baseMaxLines / parallelCount);
       const maxChars = Math.floor(baseMaxChars / parallelCount);
       const allLines = content.split("\n");

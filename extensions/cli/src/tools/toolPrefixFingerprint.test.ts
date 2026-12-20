@@ -92,9 +92,15 @@ import { sortToolsByName } from "./stableOrder.js";
  * 2026-11-27: `Subagent` gained `isolation: "worktree"` so delegated filesystem
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
+ *
+ * 2026-12-19: `Read` now says its character cap scales with the model's context
+ * window, matching the context-scaled output caps. The wording adds 65
+ * characters, moving the digest from 4fcdea23a86d6067/40747 to
+ * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
+ * prefix, so the cold start is paid once on the next request.
  */
-const PREFIX_FINGERPRINT = "4fcdea23a86d6067";
-const PREFIX_CHARACTERS = 40_747;
+const PREFIX_FINGERPRINT = "0fd253bd231edcdd";
+const PREFIX_CHARACTERS = 40_812;
 const PREFIX_TOOLS = 50;
 
 const ARCHITECTURE_DOC = path.resolve(
