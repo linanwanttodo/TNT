@@ -1669,17 +1669,18 @@ const zhCN: Record<TranslationKey, string> = {
   "schedule.notFound": "没有 id 为 {id} 的定时任务",
   "schedule.removed": "已移除 {id}",
   "schedule.noRuns": "暂无运行记录。",
-  "schedule.runLine": "{startedAt}  {taskName}  {status}  ({trigger}){error}",
-  "schedule.runError": "  {error}",
+  "schedule.runLine":
+    "{startedAt}  {taskName}  {status}  （触发：{trigger}）{error}",
+  "schedule.runError": "  错误：{error}",
   "schedule.lockHeld":
     "另一个调度器宿主已持有锁（VS Code 或另一个守护进程）。正在退出。",
   "schedule.daemonStarted":
     "tnt schedule daemon 正在运行。只有本进程（或 VS Code）存活时任务才会触发。按 Ctrl+C 停止。",
-  "schedule.daemonRun": "[{finishedAt}] {taskName}: {status}",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}：{status}",
   "schedule.usage":
     "用法：tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
-  "schedule.taskLine": "{marker} {name}  [{id}]",
-  "schedule.triggerCron": 'cron "{cron}" ({timeZone})',
+  "schedule.taskLine": "{marker} {name}  【{id}】",
+  "schedule.triggerCron": '定时规则 "{cron}"（{timeZone}）',
   "schedule.triggerEvery": "每 {minutes} 分钟",
   "schedule.taskDetails":
     "    {trigger} · 错过: {missedPolicy} · 模式: {permissionMode}{model}",

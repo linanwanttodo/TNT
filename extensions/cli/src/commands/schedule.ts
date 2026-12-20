@@ -203,7 +203,7 @@ async function runDaemon(store: ScheduledStore): Promise<void> {
     onRunFinished: (record: RunRecord) =>
       console.log(
         t("schedule.daemonRun", {
-          finishedAt: record.finishedAt,
+          finishedAt: record.finishedAt ?? "-",
           taskName: record.taskName,
           status: record.status,
         }),
