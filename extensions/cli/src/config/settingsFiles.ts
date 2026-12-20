@@ -32,6 +32,7 @@ export function getSettingsFilePaths(
     homeDir: home,
     globalDir: globalDir(home),
     cwd,
+    sep: path.sep,
   }).map((layer) => layer.path);
 }
 
@@ -112,6 +113,7 @@ function mergedSettings(
     homeDir: homeDir ?? os.homedir(),
     globalDir: globalDir(homeDir),
     cwd,
+    sep: path.sep,
   });
   const effective = new Set(getEffectiveSettingsFilePaths(cwd, homeDir));
   const layers = descriptors
