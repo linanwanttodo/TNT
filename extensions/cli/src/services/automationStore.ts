@@ -92,6 +92,28 @@ export function markAutomationFailed(
   return automation;
 }
 
+/**
+ * What a turn event means for the schedule that fired it. An interrupt is
+ * the reader stopping the current turn, not the schedule failing: it must
+ * neither count toward the failure streak nor move the next occurrence, or
+ * pressing Esc would quietly reschedule (and eventually look like it
+ * cancelled) a run the reader never asked to stop.
+ */
+export function automationOutcomeForTurnEvent(
+  eventType: string,
+): "succeeded" | "failed" | "interrupted" | null {
+  switch (eventType) {
+    case "turn.completed":
+      return "succeeded";
+    case "turn.failed":
+      return "failed";
+    case "turn.interrupted":
+      return "interrupted";
+    default:
+      return null;
+  }
+}
+
 /** A scheduled turn succeeded: clear the failure streak. */
 export function markAutomationSucceeded(id: string): void {
   const file = readFile();

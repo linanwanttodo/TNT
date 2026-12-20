@@ -93,14 +93,20 @@ import { sortToolsByName } from "./stableOrder.js";
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
  *
+ * 2026-12-19: `Read` now says its character cap scales with the model's context
+ * window, matching the context-scaled output caps. The wording adds 65
+ * characters, moving the digest from 4fcdea23a86d6067/40747 to
+ * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
+ * prefix, so the cold start is paid once on the next request.
+ *
  * 2026-12-19: `Skills` gained an optional `group` argument and dropped the
  * required `skill_name`, so a folded skill catalog group can be expanded and a
- * chosen skill read through the same tool. The schema adds 191 characters,
- * moving the digest from 4fcdea23a86d6067/40747 to 7d2b0a3cfe7469f2/40938 over
- * the same 50 tools.
+ * chosen skill read through the same tool. The schema adds 191 characters on
+ * top of the Read wording, moving the digest from 0fd253bd231edcdd/40812 to
+ * 88166b524146f062/41003 over the same 50 tools.
  */
-const PREFIX_FINGERPRINT = "7d2b0a3cfe7469f2";
-const PREFIX_CHARACTERS = 40_938;
+const PREFIX_FINGERPRINT = "88166b524146f062";
+const PREFIX_CHARACTERS = 41_003;
 const PREFIX_TOOLS = 50;
 
 const ARCHITECTURE_DOC = path.resolve(

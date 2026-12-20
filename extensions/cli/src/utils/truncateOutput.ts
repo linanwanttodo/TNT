@@ -20,6 +20,50 @@ export function parseEnvNumber(
   return parsed;
 }
 
+/** The window the fixed character caps were tuned against. */
+export const REFERENCE_CONTEXT_WINDOW = 200_000;
+
+/**
+ * A character cap scaled to the model's context window. The caps were tuned
+ * as a share of a 200k window: on an 8k local model one 25k-character result
+ * is most of the window, and on a 1M model the same cap throws away output
+ * the window could have carried. Scaling is linear between a floor (a result
+ * too small to act on helps nobody) and a ceiling (every character kept is
+ * re-paid on each later request, however large the window). An unknown or
+ * invalid window keeps the tuned default.
+ */
+export function scaledOutputChars(
+  defaultChars: number,
+  contextWindow?: number,
+): number {
+  if (
+    contextWindow === undefined ||
+    !Number.isFinite(contextWindow) ||
+    contextWindow <= 0
+  ) {
+    return defaultChars;
+  }
+  const scaled = Math.floor(
+    (defaultChars * contextWindow) / REFERENCE_CONTEXT_WINDOW,
+  );
+  const floor = Math.min(2_000, defaultChars);
+  const ceiling = defaultChars * 4;
+  return Math.min(ceiling, Math.max(floor, scaled));
+}
+
+/**
+ * The cap a tool actually uses: an explicit environment override is the
+ * operator's number and is never scaled; otherwise the default scales with
+ * the window.
+ */
+export function envOrScaledOutputChars(
+  envVar: string | undefined,
+  defaultChars: number,
+  contextWindow?: number,
+): number {
+  return parseEnvNumber(envVar, scaledOutputChars(defaultChars, contextWindow));
+}
+
 export interface TruncationResult {
   output: string;
   wasTruncated: boolean;

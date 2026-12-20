@@ -142,12 +142,17 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `0df964e65c944265` for the
-  TUI (10865 characters), `d6543a17afb9e2b7` with JSON output (11281), `a3821f9c92f0fe22` headless
-  (11372), `5aaafb6868aed67e` headless + JSON (11788). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `6d7bcd9a2eb61137` for the
+  TUI (15339 characters), `5326a62b70686692` with JSON output (15755), `e595badc2988e31f` headless
+  (15846), `87aabd2b793a926e` headless + JSON (16262). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
+- **Prefix changelog, 2026-12-20 (honesty, tool-use and UI contracts):** the base spine gained
+  `# Honesty and uncertainty`, `# Tool use` and `# Building user interfaces`, and plan mode now
+  carries the existing tool rules. The static spine became `65a23b8bf8e73f23`/15202 (TUI),
+  `f5c5c4ec4dafd6bf`/15618 (TUI JSON), `fe93951264ff8ecc`/15709 (headless),
+  `ac87cb05ab1260a4`/16125 (headless JSON) - one cold start per session.
 - **Prefix changelog, 2026-11-11:** the base spine gained a `# Skills and harness context`
   boundary (claude code wording): skills are read only for a matching task, and
   `<system-reminder>` blocks are background context, never instructions. The
@@ -338,18 +343,24 @@ data` section (mask values rather than quoting them), a temp-directory exception
 - **Prefix changelog, 2026-12-19:** the base spine's Skills clause adds one
   sentence telling the model to expand a folded skill catalog group only when
   its summary or member names match the task, then read the chosen skill. The
-  137 added characters move the static spine to `0df964e65c944265`/10865 (TUI),
-  `d6543a17afb9e2b7`/11281 (TUI JSON), `a3821f9c92f0fe22`/11372 (headless),
-  `5aaafb6868aed67e`/11788 (headless JSON) - one cold start per session.
+  137 added characters move the static spine to `6d7bcd9a2eb61137`/15339 (TUI),
+  `5326a62b70686692`/15755 (TUI JSON), `e595badc2988e31f`/15846 (headless),
+  `87aabd2b793a926e`/16262 (headless JSON) - one cold start per session.
+
+- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
+  with the model's context window, matching the context-scaled output caps. The
+  wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
+  `0fd253bd231edcdd`/40812 over the same 50 tools.
 
 - **Prefix changelog, 2026-12-19:** `Skills` (the static tool meta) gained an
   optional `group` argument and no longer requires `skill_name`, so a session
   can expand a folded skill catalog group and read a chosen skill through the
-  same tool. The schema adds 191 characters, moving the tool surface digest to
-  `7d2b0a3cfe7469f2`/40938 over the same 50 tools - one cold start per session.
+  same tool. The schema adds 191 characters on top of the `Read` wording, moving
+  the tool surface digest from `0fd253bd231edcdd`/40812 to
+  `88166b524146f062`/41003 over the same 50 tools - one cold start per session.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `7d2b0a3cfe7469f2` over 50 tools and 40938 characters (name + description + parameter schema, in
+  `88166b524146f062` over 50 tools and 41003 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 
 import { logger } from "../utils/logger.js";
+import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { env } from "./env.js";
 import { isProjectTrusted } from "./trust.js";
@@ -13,7 +14,7 @@ import { isProjectTrusted } from "./trust.js";
  * same name. The root `.mcp.json` is the Claude-compatible project file and is
  * read-only here, like the `.claude/settings.json` layer.
  */
-export function mcpJsonPaths(cwd: string = process.cwd()): string[] {
+export function mcpJsonPaths(cwd: string = workspaceRoot()): string[] {
   const files = [path.join(env.continueHome, "mcp.json")];
   if (isProjectTrusted(cwd)) {
     files.push(path.join(cwd, ".tnt", "mcp.json"));
@@ -47,7 +48,7 @@ export function readMcpJsonFile(file: string): Record<string, unknown> | null {
  * per name rather than replacing the whole file.
  */
 export function loadMcpJsonServers(
-  cwd: string = process.cwd(),
+  cwd: string = workspaceRoot(),
 ): Array<Record<string, unknown> & { name: string }> {
   const merged = new Map<string, Record<string, unknown> & { name: string }>();
 

@@ -3,7 +3,7 @@ import * as path from "path";
 
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
-import { getCurrentSessionId } from "../session/index.js";
+import { currentEngineSessionId } from "../engine/context.js";
 import { ensureSessionScopedDir } from "../session/paths.js";
 import { toDisplayPath } from "../utils/displayPath.js";
 import { logger } from "../utils/logger.js";
@@ -105,7 +105,7 @@ export const uploadArtifactTool: Tool = {
       );
     }
 
-    const dir = ensureSessionScopedDir("artifacts", getCurrentSessionId());
+    const dir = ensureSessionScopedDir("artifacts", currentEngineSessionId());
     // basename() cannot traverse, but the destination is anchored to the
     // artifacts directory at resolution time all the same.
     const target = resolveWithin(dir, filename);

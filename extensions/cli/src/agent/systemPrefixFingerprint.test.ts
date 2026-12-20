@@ -48,26 +48,27 @@ vi.mock("../utils/memoryState.js", () => ({
  * change cannot be committed without a line saying so.
  */
 // 2026-12-19: the Skills clause gained a sentence about expanding a folded
-// catalog group in the same tool; 137 characters moved all four shapes.
+// catalog group in the same tool; 137 characters moved all four shapes on top
+// of main's honesty, tool-use and UI contracts.
 const FROZEN_SPINE = [
-  { label: "tui", names: "base", chars: 10865, digest: "0df964e65c944265" },
+  { label: "tui", names: "base", chars: 15339, digest: "6d7bcd9a2eb61137" },
   {
     label: "tui-json",
     names: "base,jsonOutput",
-    chars: 11281,
-    digest: "d6543a17afb9e2b7",
+    chars: 15755,
+    digest: "5326a62b70686692",
   },
   {
     label: "headless",
     names: "base,headless",
-    chars: 11372,
-    digest: "a3821f9c92f0fe22",
+    chars: 15846,
+    digest: "e595badc2988e31f",
   },
   {
     label: "headless-json",
     names: "base,headless,jsonOutput",
-    chars: 11788,
-    digest: "5aaafb6868aed67e",
+    chars: 16262,
+    digest: "87aabd2b793a926e",
   },
 ];
 

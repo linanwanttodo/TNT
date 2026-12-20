@@ -17,6 +17,7 @@ import {
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
 import {
+  envOrScaledOutputChars,
   parseEnvNumber,
   truncateOutputFromStart,
 } from "../utils/truncateOutput.js";
@@ -25,9 +26,9 @@ import { workspaceRoot } from "../utils/workspaceScope.js";
 import { getTerminalRunner } from "./terminalRunner.js";
 import { Tool, ToolRunContext } from "./types.js";
 
-// Output truncation defaults. 30k chars ≈ 7.5k tokens: every byte past this
-// rides in every later request of the session, so the cap is deliberately
-// tighter than the reference clients' bash limit (Claude Code uses 30k too).
+// Output truncation defaults, tuned for a 200k window and scaled to the
+// model's window at run time. 30k chars is about 7.5k tokens: every byte
+// past this rides in every later request of the session.
 const DEFAULT_BASH_MAX_CHARS = 30000;
 const DEFAULT_BASH_MAX_LINES = 1000;
 
@@ -53,10 +54,11 @@ export function isRunningInWsl(): boolean {
   }
 }
 
-function getBashMaxChars(): number {
-  return parseEnvNumber(
+function getBashMaxChars(contextWindow?: number): number {
+  return envOrScaledOutputChars(
     process.env.TNT_BASH_MAX_OUTPUT_CHARS,
     DEFAULT_BASH_MAX_CHARS,
+    contextWindow,
   );
 }
 
@@ -232,7 +234,7 @@ WHAT COMES BACK:
   ): Promise<string> => {
     // Divide limits by parallel tool call count to avoid context overflow
     const parallelCount = context?.parallelToolCallCount ?? 1;
-    const baseMaxChars = getBashMaxChars();
+    const baseMaxChars = getBashMaxChars(context?.contextWindow);
     const baseMaxLines = getBashMaxLines();
     const maxChars = Math.floor(baseMaxChars / parallelCount);
     const maxLines = Math.floor(baseMaxLines / parallelCount);
