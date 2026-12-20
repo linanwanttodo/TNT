@@ -1319,7 +1319,9 @@ export class SessionStore {
     try {
       return write();
     } finally {
-      this.releaseLease(sessionId);
+      // A transient lease only serializes this write; it is not a session
+      // switch, so it must not force deferred state or throttled meta out.
+      this.releaseLeaseLock(sessionId);
     }
   }
 
@@ -1327,6 +1329,10 @@ export class SessionStore {
     // Releasing the lease is the session-switch boundary: deferred state
     // and a throttled meta land before another process may take over.
     this.flushPending(sessionId);
+    this.releaseLeaseLock(sessionId);
+  }
+
+  private releaseLeaseLock(sessionId: string): void {
     const holder = this.leases.get(sessionId);
     if (!holder) return;
     this.leases.delete(sessionId);
@@ -1439,10 +1445,12 @@ export class SessionStore {
 
   private syncInternal(session: Session, force: boolean): void {
     assertSessionId(session.sessionId);
-    this.withWriteLease(session.sessionId, () => this.syncLocked(session));
+    this.withWriteLease(session.sessionId, () =>
+      this.syncLocked(session, force),
+    );
   }
 
-  private syncLocked(session: Session): void {
+  private syncLocked(session: Session, force: boolean): void {
     const previous = this.bound.get(session.sessionId);
     if (!previous) {
       const loaded = this.load(session.sessionId);
