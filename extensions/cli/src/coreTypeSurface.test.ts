@@ -35,7 +35,10 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    expect(lines.length).toBeLessThanOrEqual(2_379);
+    // Measured 2026-12-20: merging main after the command-registry round,
+    // the phase-2 command vocabulary, and the session metadata mirrors grew
+    // the file to 2384 lines.
+    expect(lines.length).toBeLessThanOrEqual(2_384);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
