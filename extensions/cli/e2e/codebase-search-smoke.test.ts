@@ -316,6 +316,7 @@ models:
   - name: chat
     provider: openai
     model: gpt-4
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("default"))}
     apiBase: ${mockServer.url}
     roles:

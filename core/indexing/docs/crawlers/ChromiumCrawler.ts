@@ -109,6 +109,10 @@ export class ChromiumCrawler {
     if (visitedLinks.has(urlStr)) {
       return;
     }
+    // Hard cap: the link-group accounting below is approximate, this is not.
+    if (this.curCrawlCount >= this.maxRequestsPerCrawl) {
+      return;
+    }
 
     await this.gotoPageAndHandleRedirects(page, urlStr);
 

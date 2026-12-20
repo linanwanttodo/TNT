@@ -18,10 +18,9 @@ function bigContent(tokens: number): string {
 }
 
 /**
- * A two-message prune (a user message followed by its assistant reply) is the
- * shape pruneLastMessage produces when the second-to-last item is a plain
- * user message: the last assistant turn is left dangling without its prompt,
- * so both go. The loop must subtract both item counts, not just the last.
+ * Pruning drops the oldest turns first and never the newest user
+ * instruction: dropping from the tail left the model answering stale
+ * context with no sign the latest request had been removed.
  */
 describe("pruneHistoryToContextLimit", () => {
   const model: ModelConfig = {
@@ -50,6 +49,22 @@ describe("pruneHistoryToContextLimit", () => {
       },
     ] as unknown as ChatHistoryItem[];
   }
+
+  it("drops oldest turns and keeps the newest instruction", () => {
+    const items = history();
+    const newest = items[items.length - 2];
+    const { chatHistory, maxTokens, prunedTurns } = pruneHistoryToContextLimit({
+      chatHistory: items,
+      model,
+      systemMessage: "",
+      systemMessageUpdates: [],
+    });
+
+    expect(chatHistory.length).toBe(4);
+    expect(prunedTurns).toBe(1);
+    expect(chatHistory).toContain(newest);
+    expect(maxTokens).toBeGreaterThan(0);
+  });
 
   it("removes enough on a two-message prune to fit without over-pruning", () => {
     const { chatHistory, maxTokens } = pruneHistoryToContextLimit({
