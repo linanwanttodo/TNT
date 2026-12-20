@@ -142,9 +142,9 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `65a23b8bf8e73f23` for the
-  TUI (15202 characters), `f5c5c4ec4dafd6bf` with JSON output (15618), `fe93951264ff8ecc` headless
-  (15709), `ac87cb05ab1260a4` headless + JSON (16125). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `6d7bcd9a2eb61137` for the
+  TUI (15339 characters), `5326a62b70686692` with JSON output (15755), `e595badc2988e31f` headless
+  (15846), `87aabd2b793a926e` headless + JSON (16262). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
@@ -354,12 +354,27 @@ data` section (mask values rather than quoting them), a temp-directory exception
   updating the guard: the surface became `a20bfbd868f8f1e8`/44055 over the same
   51 tools.
 
+- **Prefix changelog, 2026-12-19:** the base spine's Skills clause adds one
+  sentence telling the model to expand a folded skill catalog group only when
+  its summary or member names match the task, then read the chosen skill. The
+  137 added characters move the static spine to `6d7bcd9a2eb61137`/15339 (TUI),
+  `5326a62b70686692`/15755 (TUI JSON), `e595badc2988e31f`/15846 (headless),
+  `87aabd2b793a926e`/16262 (headless JSON) - one cold start per session.
+
 - **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
   with the model's context window, matching the context-scaled output caps. The
   wording adds 65 characters, moving the merged digest from
   `a20bfbd868f8f1e8`/44055 to `5f40b401ddad43fa`/44120 over the same 51 tools.
   It sits in every session's prefix, so the cold start is paid once on the next
   request.
+
+- **Prefix changelog, 2026-12-19:** `Skills` (the static tool meta) gained an
+  optional `group` argument and no longer requires `skill_name`, so a session
+  can expand a folded skill catalog group and read a chosen skill through the
+  same tool. The schema adds 191 characters on top of the merged `Read` and
+  `Workflow` surface, moving the tool surface digest from
+  `5f40b401ddad43fa`/44120 to `c64601a3d17dff5d`/44311 over the same 51 tools -
+  one cold start per session.
 
 - **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
   script from the roster (`workflow/teamScript.ts`) and runs it on the core
@@ -380,14 +395,14 @@ data` section (mask values rather than quoting them), a temp-directory exception
 - **Prefix changelog, 2026-12-20:** Code Mode's opt-in `Code` tool joined the
   registry (read-only script composition over the workflow sandbox). Its
   definition adds 1527 characters (name, description and parameters) over the
-  same tool list; together with `Read`'s 65 characters and the workflow fixes
-  above, the merged static digests move to `46435a124c6faab5`/46359 over 52
-  tools. `Code` is only
-  advertised behind `codeMode` / `TNT_CODE_MODE`, but it is part of the static
-  registry digest like every built-in. Delegating sessions cold-start once.
+  same tool list; together with `Read`'s 65 characters, the workflow fixes,
+  and main's `Skills` schema (+191 characters), the merged static digests move
+  to `f8806d94f7b18873`/46550 over 52 tools. `Code` is only advertised behind
+  `codeMode` / `TNT_CODE_MODE`, but it is part of the static registry digest
+  like every built-in. Delegating sessions cold-start once.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `46435a124c6faab5` over 52 tools and 46359 characters (name + description + parameter schema, in
+  `f8806d94f7b18873` over 52 tools and 46550 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

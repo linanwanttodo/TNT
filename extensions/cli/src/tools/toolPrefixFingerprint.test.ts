@@ -120,6 +120,12 @@ import { sortToolsByName } from "./stableOrder.js";
  * depth limit never bills it, which is also what makes nested workflows
  * impossible.
  *
+ * 2026-12-19: `Skills` gained an optional `group` argument and dropped the
+ * required `skill_name`, so a folded skill catalog group can be expanded and a
+ * chosen skill read through the same tool. The schema adds 191 characters on
+ * top of the merged Read and Workflow surface, moving the digest from
+ * 5f40b401ddad43fa/44120 to c64601a3d17dff5d/44311 over the same 51 tools.
+ *
  * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
  * roster instead of dispatching the lead to orchestrate turn by turn, and
  * its description says so (mode semantics are structural, member intercom
@@ -136,10 +142,12 @@ import { sortToolsByName } from "./stableOrder.js";
  * script composition over the workflow sandbox). Its definition adds 1527
  * characters (1340 of description, 180 of schema, the name and separators).
  * The tool is only advertised behind codeMode / TNT_CODE_MODE, but it is part
- * of the static registry digest like every built-in.
+ * of the static registry digest like every built-in. Merged 2026-12-20 with
+ * main's `Skills` group schema (+191) on top of the prior merged surface:
+ * the combined digest is f8806d94f7b18873/46550 over 52 tools.
  */
-const PREFIX_FINGERPRINT = "46435a124c6faab5";
-const PREFIX_CHARACTERS = 46_359;
+const PREFIX_FINGERPRINT = "f8806d94f7b18873";
+const PREFIX_CHARACTERS = 46_550;
 const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(

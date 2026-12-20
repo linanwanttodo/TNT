@@ -183,6 +183,29 @@ export function recordPluginInstallation(
   saveInstalledPlugins(file);
 }
 
+/**
+ * Restore one id's installation records to a previous snapshot (or remove
+ * the id when the snapshot is undefined). Install rollback uses this so it
+ * undoes only the record its own attempt wrote, instead of deleting every
+ * record the id ever had — including an older version still in use.
+ */
+export function restorePluginInstallations(
+  id: string,
+  entries: PluginInstallationEntry[] | undefined,
+): void {
+  if (!isPluginId(id)) {
+    throw new MarketplaceRegistryError(t("plugins.notAPluginId", { id }));
+  }
+  const file = loadInstalledPlugins();
+  if (entries === undefined) {
+    if (!(id in file.plugins)) return;
+    delete file.plugins[id];
+  } else {
+    file.plugins[id] = entries.map((entry) => ({ ...entry }));
+  }
+  saveInstalledPlugins(file);
+}
+
 export function removePluginInstallation(id: string): number {
   const file = loadInstalledPlugins();
   const removed = file.plugins[id];
