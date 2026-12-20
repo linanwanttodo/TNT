@@ -4,6 +4,7 @@ import path from "path";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
 import { env } from "../config/env.js";
+import { t } from "../i18n/index.js";
 
 /**
  * A curated set of MCP servers offered by `/mcp market`. Entries are written
@@ -134,15 +135,14 @@ export function installMarketplaceServer(
       parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
     } catch (error) {
       throw new Error(
-        `Refusing to overwrite malformed ${file}: ${
-          error instanceof Error ? error.message : String(error)
-        }. Fix the JSON and retry; the file was left untouched.`,
+        t("mcp.overwriteMalformed", {
+          file,
+          reason: error instanceof Error ? error.message : String(error),
+        }),
       );
     }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error(
-        `Refusing to overwrite ${file}: expected a JSON object. The file was left untouched.`,
-      );
+      throw new Error(t("mcp.overwriteNotObject", { file }));
     }
     document = parsed as Record<string, unknown>;
     if (
@@ -151,9 +151,7 @@ export function installMarketplaceServer(
         document.mcpServers === null ||
         Array.isArray(document.mcpServers))
     ) {
-      throw new Error(
-        `Refusing to overwrite ${file}: "mcpServers" is not an object. The file was left untouched.`,
-      );
+      throw new Error(t("mcp.overwriteServersNotObject", { file }));
     }
   }
 
@@ -221,7 +219,7 @@ export function installResolvedServer(
   // Validate before touching the file: a rejected install must not leave a
   // half-written entry behind (the write itself is atomic).
   if (!server.name.trim()) {
-    throw new Error("Server has no name to install under");
+    throw new Error(t("mcp.serverMissingName"));
   }
   if (!server.command && !server.url) {
     throw new Error(`Server ${server.name} has no installable transport`);
@@ -229,7 +227,7 @@ export function installResolvedServer(
   if (server.url) {
     const parsed = new URL(server.url);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error(`Server ${server.name} has a non-http remote URL`);
+      throw new Error(t("mcp.serverNonHttpUrl", { name: server.name }));
     }
   }
   return installMarketplaceServer(
@@ -303,7 +301,9 @@ export function resolveRegistryServer(
   const name = (entry.name ?? "").replace(/^npm\//, "");
   if (!isValidRegistryServerName(name)) {
     throw new Error(
-      `Registry entry has an invalid server name: ${JSON.stringify(entry.name ?? "")}`,
+      t("mcp.invalidRegistryName", {
+        name: JSON.stringify(entry.name ?? ""),
+      }),
     );
   }
   const pkg = (entry.packages ?? []).find(
@@ -323,7 +323,10 @@ export function resolveRegistryServer(
         !VERSION_PATTERN.test(identifierVersion))
     ) {
       throw new Error(
-        `Registry entry ${name} has an invalid npm identifier: ${JSON.stringify(pkg.identifier)}`,
+        t("mcp.invalidNpmIdentifier", {
+          name,
+          identifier: JSON.stringify(pkg.identifier),
+        }),
       );
     }
     const version = pkg.version ?? identifierVersion ?? entry.version;

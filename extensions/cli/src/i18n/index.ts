@@ -1067,6 +1067,18 @@ const en = {
   "mcp.marketAdded": "Added {name} to {path}. Restart tnt to connect it.",
   "mcp.marketNeedsEnv": "Set {keys} in {path} before the server can connect.",
   "mcp.marketFailed": "Could not add {name}: {message}",
+  "mcp.overwriteMalformed":
+    "Refusing to overwrite malformed {file}: {reason}. Fix the JSON and retry; the file was left untouched.",
+  "mcp.overwriteNotObject":
+    "Refusing to overwrite {file}: expected a JSON object. The file was left untouched.",
+  "mcp.overwriteServersNotObject":
+    'Refusing to overwrite {file}: "mcpServers" is not an object. The file was left untouched.',
+  "mcp.serverMissingName": "Server has no name to install under",
+  "mcp.serverNonHttpUrl": "Server {name} has a non-http remote URL",
+  "mcp.invalidRegistryName":
+    "Registry entry has an invalid server name: {name}",
+  "mcp.invalidNpmIdentifier":
+    "Registry entry {name} has an invalid npm identifier: {identifier}",
   "mcp.legacyConfigServers":
     "Warning: mcpServers in config.yaml is deprecated; move the server definitions to ~/.tnt/mcp.json.",
   "settings.untrustedProject":
@@ -2142,6 +2154,16 @@ const zhCN: Record<TranslationKey, string> = {
   "mcp.marketAdded": "已将 {name} 添加到 {path}。重启 tnt 后连接。",
   "mcp.marketNeedsEnv": "连接前请在 {path} 中填写 {keys}。",
   "mcp.marketFailed": "添加 {name} 失败：{message}",
+  "mcp.overwriteMalformed":
+    "拒绝覆盖格式错误的 {file}：{reason}。请修复 JSON 后重试；该文件未被修改。",
+  "mcp.overwriteNotObject": "拒绝覆盖 {file}：需要 JSON 对象。该文件未被修改。",
+  "mcp.overwriteServersNotObject":
+    '拒绝覆盖 {file}："mcpServers" 不是对象。该文件未被修改。',
+  "mcp.serverMissingName": "服务器缺少可安装的名称",
+  "mcp.serverNonHttpUrl": "服务器 {name} 的远程 URL 不是 http/https",
+  "mcp.invalidRegistryName": "注册表条目的服务器名称无效：{name}",
+  "mcp.invalidNpmIdentifier":
+    "注册表条目 {name} 的 npm 标识符无效：{identifier}",
   "mcp.legacyConfigServers":
     "警告：config.yaml 中的 mcpServers 已弃用；请把 server 定义迁移到用户目录下的 mcp.json。",
   "settings.untrustedProject":
