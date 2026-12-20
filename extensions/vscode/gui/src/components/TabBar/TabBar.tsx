@@ -4,6 +4,7 @@ import {
   Cog6ToothIcon,
   MagnifyingGlassIcon,
   PlusIcon,
+  UsersIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -22,7 +23,7 @@ import {
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
 import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
-import { CONFIG_ROUTES } from "../../util/navigation";
+import { CONFIG_ROUTES, ROUTES } from "../../util/navigation";
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const { t } = useTranslation();
@@ -221,6 +222,13 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           title={t("tabs.history")}
         >
           <ClockIcon className="h-4 w-4" />
+        </button>
+        <button
+          className="agent-icon-btn"
+          onClick={() => navigate(ROUTES.MEETING)}
+          title={t("tabs.meeting")}
+        >
+          <UsersIcon className="h-4 w-4" />
         </button>
         <button
           className="agent-icon-btn"
