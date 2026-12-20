@@ -39,6 +39,11 @@ export interface TeamDefinition {
 }
 
 /**
+ * Rosters double as the workflow role-template library: a workflow script
+ * dispatches any member by name via `agentType`, and the member's
+ * restriction/deniedTools/model resolve through the same dispatch chain.
+ * The lead-and-intercom team run is the legacy surface, frozen as-is.
+ *
  * Team rosters are markdown files under `teams/<team-name>/<member>.md` in the
  * project's `.tnt` directory and the user's global directory. The project copy
  * of a member wins over the global one; both win over the defaults compiled

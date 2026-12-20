@@ -183,4 +183,25 @@ describe("MemoizedMessage formatMessageContentForDisplay", () => {
 
     expect(frame).toContain('{"someObject":"data"}');
   });
+
+  it("displays attachment parts as placeholders", () => {
+    const messageParts = [
+      { type: "text", text: "see " },
+      {
+        type: "attachment",
+        attachment: {
+          kind: "image",
+          ref: "abc",
+          mime: "image/png",
+          size: 10,
+          name: "shot.png",
+        },
+      },
+    ] as unknown as MessagePart[];
+    const frame = frameOf(
+      <MemoizedMessage item={createTestHistoryItem(messageParts)} index={1} />,
+    );
+    expect(frame).toContain("see [Image: shot.png]");
+    expect(frame).not.toContain("abc");
+  });
 });
