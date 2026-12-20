@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import "./styles/theme-tokens.css";
 import "./styles/agent-pane.css";
 import "./index.css";
+import AgentWindowShell from "./components/AgentWindow/AgentWindowShell";
 import { Chat } from "./pages/gui/Chat";
 import ConfigPage from "./pages/config";
 import Automation from "./pages/automation";
@@ -249,7 +250,27 @@ mock.responseHandlers = {
   "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }) as any,
   "commands/execute": async (input: any) =>
     executeMockSystemCommand(input, mock.mockCommandState) as any,
-  "history/list": async () => [] as any,
+  "history/list": async () =>
+    [
+      {
+        sessionId: "preview-1",
+        title: "Refactor auth middleware",
+        dateCreated: new Date().toISOString(),
+        workspaceDirectory: "/home/user/project",
+      },
+      {
+        sessionId: "preview-2",
+        title: "Fix flaky workflow test",
+        dateCreated: new Date(Date.now() - 86400000).toISOString(),
+        workspaceDirectory: "/home/user/project",
+      },
+      {
+        sessionId: "preview-3",
+        title: "New Agent",
+        dateCreated: new Date(Date.now() - 2 * 86400000).toISOString(),
+        workspaceDirectory: "/home/user/project",
+      },
+    ] as any,
   "scheduled/list": async () =>
     [
       {
@@ -553,6 +574,12 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <PreviewDialogs />
           <ConfigPage />
         </>
+      ) : params.get("surface") === "agent" ? (
+        <div style={{ height: "100vh" }}>
+          <AgentWindowShell>
+            <Chat />
+          </AgentWindowShell>
+        </div>
       ) : (
         <Chat />
       )}
