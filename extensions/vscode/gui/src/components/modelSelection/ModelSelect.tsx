@@ -9,7 +9,6 @@ import {
 } from "@heroicons/react/24/outline";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/Auth";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { translate } from "../../i18n";
@@ -27,7 +26,7 @@ import {
   getLocalStorage,
   setLocalStorage,
 } from "../../util/localStorage";
-import { CONFIG_ROUTES } from "../../util/navigation";
+import { useOpenSettings } from "../../util/navigation";
 import { KernelIcon } from "../icons/AgentAvatar";
 import { Divider } from "../ui/Divider";
 import {
@@ -162,7 +161,7 @@ function ConfigOptionControl({
 
 function ModelSelect() {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
+  const openSettings = useOpenSettings();
   const ideMessenger = useContext(IdeMessengerContext);
 
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
@@ -443,7 +442,16 @@ function ModelSelect() {
   function onClickConfigureModels(e: React.MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
-    navigate(CONFIG_ROUTES.MODELS);
+
+    if (buttonRef.current) {
+      buttonRef.current.classList.add("hidden");
+      setTimeout(() => {
+        buttonRef.current?.classList.remove("hidden");
+      });
+    }
+
+    setPanelOpen(false);
+    openSettings("models");
   }
 
   const hasNoModels = (allModels?.length ?? 0) === 0;
