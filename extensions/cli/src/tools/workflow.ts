@@ -7,13 +7,12 @@ import {
 } from "core/workflow/index.js";
 
 import { t } from "../i18n/index.js";
-import { readSavedWorkflow } from "../workflow/saved.js";
-import { formatWorkflowPlan } from "../workflow/plan.js";
 import { hostWorkflowDispatch } from "../workflow/host.js";
+import { formatWorkflowPlan } from "../workflow/plan.js";
 import { startWorkflowRun } from "../workflow/runs.js";
+import { readSavedWorkflow } from "../workflow/saved.js";
 
 import { resolveAgentState } from "./subagent.js";
-
 import type { Tool, ToolRunContext } from "./types.js";
 
 /**
@@ -218,9 +217,7 @@ export const workflowTool = async (): Promise<Tool> => ({
       createHash("sha256").update(input.script).digest("hex") !==
         args.confirmedScriptHash
     ) {
-      throw new Error(
-        "The saved workflow changed after it was approved; review the updated script and confirm again before running it.",
-      );
+      throw new Error(t("workflow.scriptChanged"));
     }
     const record = startWorkflowRun({
       script: input.script,

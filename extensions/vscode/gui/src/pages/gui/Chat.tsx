@@ -520,11 +520,14 @@ export function Chat() {
                   </Fragment>
                 );
               })}
-          <WorkflowStream />
           {!isEmpty &&
             localCommandMessages
               .filter((msg) => msg.anchor >= visibleHistory.length)
               .map(renderLocalCommandMessage)}
+          {/* Workflow confirm/run cards + local completion notices live in
+              the conversation stream; notices are GUI-only and never enter
+              session history / model context. */}
+          <WorkflowStream />
         </section>
       </div>
 

@@ -61,8 +61,8 @@ export function createEngineSubagentTurn(
     } as Session;
 
     let usage: SubagentTurnResult["usage"];
-    let turn: ReturnType<typeof startVsCodeEngineTurn> | undefined;
-    turn = startVsCodeEngineTurn({
+    let turn: Awaited<ReturnType<typeof startVsCodeEngineTurn>> | undefined;
+    turn = await startVsCodeEngineTurn({
       session,
       model,
       mode: "default",
