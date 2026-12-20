@@ -428,7 +428,8 @@ export class RetrievalService {
   async embeddingModels(): Promise<string[]> {
     const { config } = await this.configHandler.loadConfig();
     return (config?.modelsByRole.embed ?? []).map(
-      (model) => model.title ?? model.model,
+      (model: { title?: string; model?: string }) =>
+        model.title ?? model.model ?? "",
     );
   }
 
