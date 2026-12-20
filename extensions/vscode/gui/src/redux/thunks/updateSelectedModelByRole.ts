@@ -28,9 +28,9 @@ export const updateSelectedModelByRole = createAsyncThunk<
     const model =
       modelTitle === null
         ? null
-        : state.config.config.modelsByRole[role]?.find(
+        : (state.config.config.modelsByRole[role]?.find(
             (m) => m.title === modelTitle,
-          ) ?? null;
+          ) ?? null);
 
     if (modelTitle !== null && !model) {
       console.error(
