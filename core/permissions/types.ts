@@ -9,12 +9,7 @@
 export type PermissionPolicy = "allow" | "ask" | "exclude";
 
 export type PermissionMode =
-  | "default"
-  | "acceptEdits"
-  | "plan"
-  | "auto"
-  | "bypassPermissions"
-  | "dontAsk";
+  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions" | "dontAsk";
 
 /** Every value `--permission-mode` and settings `defaultMode` accept. */
 export const PERMISSION_MODES: readonly PermissionMode[] = [
@@ -170,11 +165,7 @@ export interface PermissionCheckResult {
  * surface can tell "the user said no" from "nobody answered".
  */
 export type PermissionDecision =
-  | "once"
-  | "session"
-  | "always"
-  | "deny"
-  | "denyStop";
+  "once" | "session" | "always" | "deny" | "denyStop";
 
 export interface PermissionRequestResult {
   approved: boolean;

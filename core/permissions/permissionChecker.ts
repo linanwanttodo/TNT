@@ -658,7 +658,6 @@ export function checkToolPermission(
   // tool inherits the allowance.
   if (
     toolCall.name === "Read" &&
-    basePermission !== "exclude" &&
     isWithinAttachmentsDir(
       toolCall.arguments?.filepath ?? toolCall.arguments?.file_path,
       boundary,

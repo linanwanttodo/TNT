@@ -285,7 +285,9 @@ export async function classifyAutoAction(
     const content = response?.choices?.[0]?.message?.content;
     const verdict = typeof content === "string" ? parseVerdict(content) : null;
     if (!verdict) {
-      (context.logger ?? defaultLogger).warn("Auto mode classifier returned no usable verdict");
+      (context.logger ?? defaultLogger).warn(
+        "Auto mode classifier returned no usable verdict",
+      );
       return {
         outcome: "unavailable",
         reason: "The auto mode classifier returned no usable verdict.",
@@ -293,7 +295,9 @@ export async function classifyAutoAction(
     }
     return verdict;
   } catch (error) {
-    (context.logger ?? defaultLogger).warn("Auto mode classifier failed", { error });
+    (context.logger ?? defaultLogger).warn("Auto mode classifier failed", {
+      error,
+    });
     return {
       outcome: "unavailable",
       reason: "The auto mode classifier is unavailable.",

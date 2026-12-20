@@ -26,7 +26,6 @@ describe("ToolPermissionService", () => {
 
   describe("State Management", () => {
     test("should initialize with default state", async () => {
-
       const state = await service.initialize();
 
       expect(state.currentMode).toBe("auto");
@@ -55,7 +54,6 @@ describe("ToolPermissionService", () => {
     });
 
     test("should initialize with specific mode", async () => {
-
       const state = await service.initialize({ mode: "plan" });
 
       expect(state.currentMode).toBe("plan");
@@ -70,7 +68,6 @@ describe("ToolPermissionService", () => {
 
   describe("initializeSync()", () => {
     test("should work synchronously for immediate availability", () => {
-
       const state = service.initializeSync({ allow: ["Tool1"] });
 
       expect(state).toBeDefined();
@@ -81,7 +78,6 @@ describe("ToolPermissionService", () => {
     });
 
     test("should handle empty overrides", () => {
-
       const state = service.initializeSync({
         allow: [],
         ask: [],
@@ -144,8 +140,7 @@ describe("ToolPermissionService", () => {
   });
 
   describe("switchMode()", () => {
-    beforeEach(() => {
-    });
+    beforeEach(() => {});
 
     test("should switch from normal to plan mode", () => {
       service.initializeSync({ mode: "default" });
@@ -344,7 +339,6 @@ describe("ToolPermissionService", () => {
       expect(headless.isHeadless).toBe(true);
     });
 
-
     test("should apply plan mode policies in headless plan mode", () => {
       const state = service.initializeSync({
         isHeadless: true,
@@ -381,7 +375,6 @@ describe("ToolPermissionService", () => {
     });
 
     test("headless flag is carried in state", () => {
-
       const headlessState = service.initializeSync({ isHeadless: true });
       expect(headlessState.isHeadless).toBe(true);
 
