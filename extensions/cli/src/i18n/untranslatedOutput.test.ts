@@ -260,9 +260,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // returning an empty list, so a refused key and a silent vendor differ.
   config: 3,
   mcp: 1,
-  // 4: meeting's internal refusals - a member without a kernel, a member
-  // stopped before starting, an unknown role, and no active session to host.
-  meeting: 4,
+  // 1: meeting's remaining refusal for a member without a kernel; the
+  // runner's refusals go through t().
+  meeting: 1,
   // 10: the plugin enablement actions moved out of the web-UI services into
   // plugins/ with their raw throws; the marketplace paths still go through t().
   plugins: 10,
