@@ -113,9 +113,15 @@ import { sortToolsByName } from "./stableOrder.js";
  * characters on top of the workflow branch's 44055/51-tool surface, moving the
  * merged digest to 5f40b401ddad43fa/44120 over the same 51 tools. It sits in
  * every session's prefix, so the cold start is paid once on the next request.
+ *
+ * 2026-12-19: `Skills` gained an optional `group` argument and dropped the
+ * required `skill_name`, so a folded skill catalog group can be expanded and a
+ * chosen skill read through the same tool. The schema adds 191 characters on
+ * top of the merged Read and Workflow surface, moving the digest from
+ * 5f40b401ddad43fa/44120 to c64601a3d17dff5d/44311 over the same 51 tools.
  */
-const PREFIX_FINGERPRINT = "5f40b401ddad43fa";
-const PREFIX_CHARACTERS = 44_120;
+const PREFIX_FINGERPRINT = "c64601a3d17dff5d";
+const PREFIX_CHARACTERS = 44_311;
 const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(

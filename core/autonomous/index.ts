@@ -1,4 +1,19 @@
 export {
+  AutonomousHeartbeatRunner,
+  buildAutonomousWakeContext,
+  buildAutonomousWakePrompt,
+  DEFAULT_HEARTBEAT_RUNNER_INTERVAL_MS,
+  isRateLimitedError,
+  MAX_WAKE_REPORTS,
+  type AutonomousHeartbeatContext,
+  type AutonomousHeartbeatGoalOutcome,
+  type AutonomousHeartbeatOutcomeKind,
+  type AutonomousHeartbeatRunnerOptions,
+  type AutonomousHeartbeatTickResult,
+  type AutonomousRunResult,
+  type AutonomousWakeContextInput,
+} from "./heartbeat.js";
+export {
   AutonomousGoalStore,
   MAX_STORED_REPORTS,
   type AutonomousGoalStoreOptions,

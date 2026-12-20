@@ -47,25 +47,28 @@ vi.mock("../utils/memoryState.js", () => ({
  * `ARCHITECTURE-tnt.md`, which this file reads as text: an intentional prefix
  * change cannot be committed without a line saying so.
  */
+// 2026-12-19: the Skills clause gained a sentence about expanding a folded
+// catalog group in the same tool; 137 characters moved all four shapes on top
+// of main's honesty, tool-use and UI contracts.
 const FROZEN_SPINE = [
-  { label: "tui", names: "base", chars: 15202, digest: "65a23b8bf8e73f23" },
+  { label: "tui", names: "base", chars: 15339, digest: "6d7bcd9a2eb61137" },
   {
     label: "tui-json",
     names: "base,jsonOutput",
-    chars: 15618,
-    digest: "f5c5c4ec4dafd6bf",
+    chars: 15755,
+    digest: "5326a62b70686692",
   },
   {
     label: "headless",
     names: "base,headless",
-    chars: 15709,
-    digest: "fe93951264ff8ecc",
+    chars: 15846,
+    digest: "e595badc2988e31f",
   },
   {
     label: "headless-json",
     names: "base,headless,jsonOutput",
-    chars: 16125,
-    digest: "ac87cb05ab1260a4",
+    chars: 16262,
+    digest: "87aabd2b793a926e",
   },
 ];
 
