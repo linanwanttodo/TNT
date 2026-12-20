@@ -98,6 +98,25 @@ export function getFileExtensionFromBasename(basename: string) {
   return (parts.slice(-1)[0] ?? "").toLowerCase();
 }
 
+/**
+ * Whether `uri` is the same as, or nested under, one of the candidate
+ * directories. Like findUriInDirs, but tolerates scheme-less relative URIs
+ * (unit tests and older IDE adapters pass plain directory paths).
+ */
+export function isUriWithinDirs(
+  uri: string,
+  dirUriCandidates: string[],
+): boolean {
+  try {
+    return findUriInDirs(uri, dirUriCandidates).foundInDir !== null;
+  } catch {
+    return dirUriCandidates.some((dir) => {
+      const base = dir.endsWith("/") ? dir : `${dir}/`;
+      return uri === dir || uri === base || uri.startsWith(base);
+    });
+  }
+}
+
 /*
   Returns the file extension of a URI
 */

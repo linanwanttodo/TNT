@@ -36,7 +36,7 @@ language, see [Language](/cli/i18n).
 | `/theme`        | pick the UI theme with a live preview                                                                        |
 | `/profile`      | switch the mode of work                                                                                      |
 | `/output-style` | switch the output style                                                                                      |
-| `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list |
+| `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list                    |
 
 ## Capabilities
 
@@ -56,6 +56,7 @@ language, see [Language](/cli/i18n).
 | `/parent`       | alias for `/back`                                                                                          |
 | `/jobs`         | list background jobs                                                                                       |
 | `/loop`         | schedule a recurring agent run: `every 20 minutes <prompt>`, a cron expression, or `off`                   |
+| `/meeting`      | open a meeting room of subagent members (`status`, `say`, `review`, `summary`, `stop`)                     |
 | `/cost`         | show context, cache, output and cost for this session                                                      |
 | `/context`      | show this session's context usage breakdown                                                                |
 | `/permissions`  | list and edit permission rules and mode (`list`, `add`, `remove`, `mode`)                                  |
@@ -65,13 +66,13 @@ language, see [Language](/cli/i18n).
 
 ## Context and workspace
 
-| Command        | Effect                                            |
-| -------------- | ------------------------------------------------- |
-| `/compact`     | summarise the history into a compact form         |
-| `/diff`        | show the current diff from the remote environment |
-| `/apply`       | apply that diff to the local working tree         |
-| `/index`       | show or manage the codebase index                 |
-| `/diagnostics` | show language server diagnostics                  |
+| Command        | Effect                                                                      |
+| -------------- | --------------------------------------------------------------------------- |
+| `/compact`     | summarise the history into a compact form                                   |
+| `/diff`        | show the current diff from the remote environment                           |
+| `/apply`       | apply that diff to the local working tree                                   |
+| `/index`       | show or manage the codebase index                                           |
+| `/diagnostics` | show language server diagnostics                                            |
 | `/brief`       | brief each user message with its goal before acting (`on`, `off`, `status`) |
 
 <Note>

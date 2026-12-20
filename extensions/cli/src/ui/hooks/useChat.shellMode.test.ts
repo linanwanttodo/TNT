@@ -23,9 +23,36 @@ vi.mock("../../services/index.js", () => ({
   },
 }));
 
+const { permissionState, firePreToolUseMock } = vi.hoisted(() => ({
+  permissionState: {
+    policies: [{ tool: "Bash", permission: "allow" }],
+  } as { policies: Array<{ tool: string; permission: string }> },
+  firePreToolUseMock: vi.fn(),
+}));
+
+vi.mock("../../engine/context.js", () => ({
+  engineServices: () => ({
+    toolPermissions: {
+      getState: () => ({ permissions: permissionState }),
+      isHeadless: () => false,
+    },
+  }),
+}));
+
+vi.mock("../../hooks/fireHook.js", () => ({
+  firePreToolUse: firePreToolUseMock,
+  firePermissionRequest: vi.fn(async () => ({
+    blocked: false,
+    results: [],
+  })),
+  fireNotification: vi.fn(async () => ({ blocked: false, results: [] })),
+}));
+
 describe("handleBashModeProcessing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    permissionState.policies = [{ tool: "Bash", permission: "allow" }];
+    firePreToolUseMock.mockResolvedValue({ blocked: false, results: [] });
   });
 
   it("should detect bash mode when message starts with !", async () => {
@@ -114,6 +141,40 @@ describe("handleBashModeProcessing", () => {
     expect(result).toBe("!"); // Pass through unchanged for empty command
     expect(mockRun).not.toHaveBeenCalled();
     expect(services.chatHistory.addAssistantMessage).not.toHaveBeenCalled();
+  });
+
+  it("should block a command refused by a PreToolUse hook", async () => {
+    const mockRun = vi.mocked(runTerminalCommandTool.run);
+    firePreToolUseMock.mockResolvedValue({
+      blocked: true,
+      blockReason: "blocked by hook",
+      results: [],
+    });
+
+    const result = await handleBashModeProcessing("!rm -rf x");
+
+    expect(result).toBe(null);
+    expect(mockRun).not.toHaveBeenCalled();
+    expect(services.chatHistory.addToolResult).toHaveBeenCalledWith(
+      expect.any(String),
+      "blocked by hook",
+      "canceled",
+    );
+  });
+
+  it("should refuse a command excluded by the permission policy", async () => {
+    const mockRun = vi.mocked(runTerminalCommandTool.run);
+    permissionState.policies = [{ tool: "Bash", permission: "exclude" }];
+
+    const result = await handleBashModeProcessing("!ls -la");
+
+    expect(result).toBe(null);
+    expect(mockRun).not.toHaveBeenCalled();
+    expect(services.chatHistory.addToolResult).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringMatching(/blocked by security policy/i),
+      "canceled",
+    );
   });
 
   it("should handle bash command with leading whitespace", async () => {
