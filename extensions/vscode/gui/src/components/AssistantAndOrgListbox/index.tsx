@@ -11,7 +11,6 @@ import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { setSelectedProfile } from "../../redux/slices/profilesSlice";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
 import { cn } from "../../util/cn";
-import { CONFIG_ROUTES } from "../../util/navigation";
 import {
   Button,
   Listbox,
@@ -49,7 +48,7 @@ export function AssistantAndOrgListbox({
   }
 
   function onConfigsConfig() {
-    navigate(CONFIG_ROUTES.CONFIGS);
+    ideMessenger.post("settings/openEditor", { tab: "models" });
     close();
   }
 

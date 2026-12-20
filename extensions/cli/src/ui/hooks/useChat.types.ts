@@ -23,6 +23,7 @@ export interface UseChatProps {
   onShowPluginsBrowser?: () => void;
   onShowUpdateSelector: () => void;
   onShowThemeSelector?: () => void;
+  onShowConfigSelector?: () => void;
   onShowModelSelector?: () => void;
   onShowSessionSelector?: () => void;
   onShowSubagentsSelector?: () => void;

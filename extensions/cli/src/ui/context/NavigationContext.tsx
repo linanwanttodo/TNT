@@ -26,6 +26,7 @@ export type NavigationScreen =
   | "teamTasks" // Shared task list for the active team run
   | "export" // Export session selector
   | "theme" // Theme picker with live preview
+  | "config" // Settings browser/editor
   | "palette"; // Ctrl+P command palette
 
 interface NavigationState {
