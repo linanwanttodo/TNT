@@ -1,3 +1,5 @@
+import { isConfigDefinedGitSegment } from "./gitAlias.js";
+
 /**
  * A `Bash(...)` rule grants a shape of command, and the shape has to survive the
  * two ways a single call can hide more than one command: another command after a
@@ -75,9 +77,28 @@ const NEVER_BY_SHAPE: string[][] = [
  */
 export function isCommandRiskyAlone(segment: string): boolean {
   const words = segment.trim().split(/[\s\t]+/);
-  return NEVER_BY_SHAPE.some((entry) =>
-    entry.every((word, index) => words[index] === word),
-  );
+  if (
+    NEVER_BY_SHAPE.some((entry) =>
+      entry.every((word, index) => words[index] === word),
+    )
+  ) {
+    return true;
+  }
+  // An alias or external git subcommand is the same shape problem with the
+  // expansion kept in config: `Bash(git*)` written for `git status` would
+  // also cover `git wipe` on a machine where that alias cleans the tree.
+  return isConfigDefinedGitSegment(segment);
+}
+
+/**
+ * True when any segment is a git call whose effect config decides. Unlike
+ * the table above, an exact rule does not settle these either: the line the
+ * user read does not contain the expansion, and the config behind it can
+ * change after the rule is written.
+ */
+export function hasConfigDefinedGitCommand(command: unknown): boolean {
+  if (typeof command !== "string") return false;
+  return commandSegments(command).some(isConfigDefinedGitSegment);
 }
 
 function globToRegExp(pattern: string): RegExp {

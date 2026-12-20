@@ -353,6 +353,9 @@ export class BackgroundJobService {
     );
     await Promise.all(
       entries.map(async ([id, entry]) => {
+        // Claim the entry first so cancelJob does not cancel it a second
+        // time; this path waits for the owner, the single-job path does not.
+        this.polled.delete(id);
         try {
           await entry.job.cancel?.();
         } catch {
@@ -413,25 +416,37 @@ export class BackgroundJobService {
   }
 
   /**
-   * Cancel a job. With `sessionId`, only the owning session may cancel;
-   * a foreign job is left running and reported as not found. Unscoped
-   * is for the human's jobs UI and teardown paths.
+   * Stop one job, and only that job. With `sessionId`, only the owning
+   * session may cancel; a foreign job is left running and reported as not
+   * found. Unscoped is for the human's jobs UI and teardown paths.
+   *
+   * A polled job's process belongs to its owner (an editor terminal), so
+   * stopping it means calling the owner's cancel, not just relabelling the
+   * row: the earlier form marked the job cancelled while the terminal kept
+   * running. A job that already finished keeps its outcome instead of being
+   * rewritten as cancelled.
    */
   cancelJob(jobId: string, sessionId?: string): boolean {
     const job = this.jobs.get(jobId);
-    const jobProcess = this.processes.get(jobId);
-
     if (!job) return false;
     if (sessionId !== undefined && job.sessionId !== sessionId) {
       return false;
     }
+    if (job.status !== "running" && job.status !== "pending") return false;
 
+    const jobProcess = this.processes.get(jobId);
     if (jobProcess) {
       terminateJob(jobProcess, true);
       this.processes.delete(jobId);
     }
 
-    this.polled.delete(jobId);
+    const polled = this.polled.get(jobId);
+    if (polled) {
+      this.polled.delete(jobId);
+      const cancelled = polled.job.cancel?.();
+      if (cancelled) void cancelled.catch(() => {});
+    }
+
     job.status = "cancelled";
     job.endTime = new Date();
     this.notify();

@@ -18,7 +18,12 @@ import {
   getSessionsTrashDir,
   getTranscriptPath,
 } from "./paths.js";
-import { SessionLeaseError, SessionStoreError, sessionStore } from "./store.js";
+import {
+  SessionLeaseError,
+  SessionStore,
+  SessionStoreError,
+  sessionStore,
+} from "./store.js";
 import { Transcript } from "./transcript.js";
 
 let previousGlobalDir: string | undefined;
@@ -310,6 +315,109 @@ describe("SessionStore", () => {
     sessionStore.acquireLease(session.sessionId);
     sessionStore.releaseLease(session.sessionId);
     expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("refuses a lease held by another writer in the same process", () => {
+    // A worker beside its supervisor shares the pid; only the writer id
+    // tells the two apart, and stealing on pid equality is a double-write.
+    const session = makeSession([user("leased")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const other = new SessionStore();
+    other.acquireLease(session.sessionId);
+    try {
+      expect(() => sessionStore.acquireLease(session.sessionId)).toThrow(
+        SessionLeaseError,
+      );
+      expect(sessionStore.isLeasedByAnotherProcess(session.sessionId)).toBe(
+        true,
+      );
+      expect(() =>
+        sessionStore.sync({ ...session, history: [user("mine")] }),
+      ).toThrow(SessionLeaseError);
+    } finally {
+      other.releaseLease(session.sessionId);
+    }
+  });
+
+  it("does not steal a fresh unreadable lock, but clears old debris", () => {
+    const session = makeSession([user("leased")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const lock = getSessionLeasePath(session.sessionId);
+
+    // Half-written claim: the holder may be between create and write.
+    fs.writeFileSync(lock, '{"pid":');
+    expect(() => sessionStore.acquireLease(session.sessionId)).toThrow(
+      SessionLeaseError,
+    );
+
+    const longAgo = new Date(Date.now() - 10 * 60_000);
+    fs.utimesSync(lock, longAgo, longAgo);
+    sessionStore.acquireLease(session.sessionId);
+    sessionStore.releaseLease(session.sessionId);
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("refuses to write after its lease was displaced", () => {
+    const session = makeSession([user("before")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    sessionStore.acquireLease(session.sessionId);
+    const lock = getSessionLeasePath(session.sessionId);
+    // Another writer now owns the claim on disk.
+    fs.writeFileSync(
+      lock,
+      JSON.stringify({
+        pid: process.pid,
+        writerId: "displacer",
+        startedAt: new Date().toISOString(),
+      }),
+    );
+    const before = fs.readFileSync(
+      getTranscriptPath(session.sessionId),
+      "utf8",
+    );
+    expect(() =>
+      sessionStore.sync({
+        ...session,
+        history: [user("before"), user("after")],
+      }),
+    ).toThrow(SessionLeaseError);
+    expect(fs.readFileSync(getTranscriptPath(session.sessionId), "utf8")).toBe(
+      before,
+    );
+  });
+
+  it("refuses a save diffed against a stale snapshot", () => {
+    const session = makeSession([user("one")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const loaded = sessionStore.load(session.sessionId)!.session;
+
+    // Another writer appends behind this store's bound snapshot.
+    const other = new SessionStore();
+    const theirs = other.load(session.sessionId)!.session;
+    other.sync({ ...theirs, history: [user("one"), user("theirs")] });
+
+    expect(() =>
+      sessionStore.sync({ ...loaded, history: [user("one"), user("mine")] }),
+    ).toThrow(SessionStoreError);
+    // Their record is the one that survives; nothing was replayed over it.
+    const reloaded = new SessionStore().load(session.sessionId)!.session;
+    expect(contents(reloaded)).toEqual(["one", "theirs"]);
+  });
+
+  it("holds the lease only for a detached write", () => {
+    const session = makeSession([user("one")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const lock = getSessionLeasePath(session.sessionId);
+    expect(fs.existsSync(lock)).toBe(false);
+
+    const loaded = sessionStore.load(session.sessionId)!.session;
+    sessionStore.sync({ ...loaded, history: [user("one"), user("two")] });
+    // Released again: a detached update must not squat on the session.
+    expect(fs.existsSync(lock)).toBe(false);
+    expect(contents(sessionStore.load(session.sessionId)!.session)).toEqual([
+      "one",
+      "two",
+    ]);
   });
 
   it("hides a session another live process is writing from a resume list", () => {
