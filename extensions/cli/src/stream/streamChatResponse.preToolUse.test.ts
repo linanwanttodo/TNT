@@ -112,6 +112,7 @@ describe("PreToolUse decisions at execution time", () => {
         toolCallId: "call_1",
       }),
       expect.any(Number),
+      expect.objectContaining({ signal: undefined }),
     );
     expect(run).toHaveBeenCalledWith(
       { normalizedPath: "/rewritten.txt" },
@@ -261,6 +262,7 @@ describe("PreToolUse ask escalates to the prompt", () => {
         toolCallId: "call_1",
       }),
       expect.any(Number),
+      expect.objectContaining({ signal: undefined }),
     );
     expect(hasRejection).toBe(true);
     expect(chatHistoryEntries[0]?.status).toBe("canceled");
@@ -399,6 +401,7 @@ describe("a write outside the workspace escalates", () => {
         toolCallId: "call_1",
       }),
       expect.any(Number),
+      expect.objectContaining({ signal: undefined }),
     );
     expect(executeToolCall).toHaveBeenCalled();
     expect(chatHistoryEntries[0]?.status).toBe("done");
@@ -546,6 +549,7 @@ describe("a PreToolUse allow does not override the rules layer", () => {
     expect(requestPermission).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Bash", toolCallId: "call_1" }),
       expect.any(Number),
+      expect.objectContaining({ signal: undefined }),
     );
     expect(executeToolCall).toHaveBeenCalled();
     expect(chatHistoryEntries[0]?.status).toBe("done");
