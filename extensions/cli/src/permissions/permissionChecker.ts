@@ -243,6 +243,23 @@ function narrowedAllowNotice(command: unknown): string {
 }
 
 /**
+ * The reason attached to the result. A narrowing always explains itself; a
+ * config-defined git call that fell to the default "ask" because a shape rule
+ * deliberately refuses to cover it still owes the human that reason, so the
+ * prompt says why the rule did not answer for the alias.
+ */
+function resultReason(
+  command: unknown,
+  basePermission: PermissionPolicy,
+  narrowed: PermissionPolicy,
+): string | undefined {
+  if (narrowed !== basePermission) return narrowedAllowNotice(command);
+  return narrowed === "ask" && hasConfigDefinedGitCommand(command)
+    ? GIT_ALIAS_ALLOW_NOTICE
+    : undefined;
+}
+
+/**
  * A read-only tool has no write to ask about, so its own
  * `allowedWithPermission` says this call leaves what the tool can prove safe.
  * An allow rule for the tool then becomes an ask; the bypass rule remains the
@@ -420,10 +437,11 @@ export function checkToolPermission(
     return {
       permission: narrowed,
       matchedPolicy,
-      reason:
-        narrowed === basePermission
-          ? undefined
-          : narrowedAllowNotice(toolCall.arguments?.command),
+      reason: resultReason(
+        toolCall.arguments?.command,
+        basePermission,
+        narrowed,
+      ),
     };
   }
 
@@ -436,9 +454,6 @@ export function checkToolPermission(
   return {
     permission: narrowed,
     matchedPolicy,
-    reason:
-      narrowed === basePermission
-        ? undefined
-        : narrowedAllowNotice(toolCall.arguments?.command),
+    reason: resultReason(toolCall.arguments?.command, basePermission, narrowed),
   };
 }
