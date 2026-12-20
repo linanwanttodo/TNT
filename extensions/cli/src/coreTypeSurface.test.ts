@@ -16,7 +16,8 @@ import { describe, expect, it } from "vitest";
  * moves the number in the same commit, which is the one moment anyone looks at
  * how large this surface has become. Measured 2026-12-19: the skill catalog
  * added two optional fields to Skill (2340 -> 2345). Measured 2026-12-20: the
- * shared command registry added its re-export and exports (2345 -> 2360).
+ * shared command registry added its re-export and exports (2345 -> 2360), and
+ * merging main with the skill catalog's group fields took it to 2368.
  */
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -37,7 +38,10 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    expect(lines.length).toBeLessThanOrEqual(2_360);
+    // Measured 2026-12-20: merging main after the command-registry round and
+    // adding the phase-2 command vocabulary grew the file to 2363 lines; the
+    // skill catalog's group fields took it to 2368.
+    expect(lines.length).toBeLessThanOrEqual(2_368);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
