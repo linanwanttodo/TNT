@@ -417,6 +417,83 @@ describe("migration audit #15 regressions", () => {
     expect(second.plaintextSecretModels).toEqual(["m"]);
     expect(second.migratedKeys).toContain("models");
   });
+
+  it("one bad field degrades with a warning instead of failing migration (I7)", () => {
+    write(
+      path.join(globalDir, "config.yaml"),
+      "models:\n  - name: m1\n    provider: openai\n",
+    );
+    write(
+      path.join(globalDir, "settings.json"),
+      JSON.stringify({ ui: { fontSize: "big" }, language: "en" }),
+    );
+    const report = migrateUnifiedSettings({ globalDir, cwd });
+    expect(report.status).toBe("migrated");
+    expect(report.warnings.join("\n")).toContain("ui.fontSize");
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(globalDir, "settings.json"), "utf-8"),
+    );
+    // Migrated values survive; the bad field is left for the loader to
+    // drop per-field, not rolled back with everything else.
+    expect(settings.models).toEqual([{ name: "m1", provider: "openai" }]);
+    expect(settings.language).toBe("en");
+  });
+
+  it("failed marker retries after a source file changes (I7)", () => {
+    write(
+      path.join(globalDir, "config.yaml"),
+      "models:\n  - name: m1\n    provider: openai\n",
+    );
+    // Simulate a previous failure parked in the marker.
+    const marker = path.join(
+      globalDir,
+      ".migrations",
+      "unified-settings-v1.json",
+    );
+    write(
+      marker,
+      JSON.stringify({
+        version: 1,
+        status: "failed",
+        at: new Date(Date.now() - 60_000).toISOString(),
+        error: "boom",
+      }),
+    );
+    // Source changed after the failure: automatic retry, no manual
+    // marker deletion needed.
+    const report = migrateUnifiedSettings({ globalDir, cwd });
+    expect(report.status).toBe("migrated");
+    expect(report.warnings.join("\n")).toContain("retrying");
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(globalDir, "settings.json"), "utf-8"),
+    );
+    expect(settings.models).toEqual([{ name: "m1", provider: "openai" }]);
+  });
+
+  it("failed marker with no source change stays parked (I7)", () => {
+    write(
+      path.join(globalDir, "config.yaml"),
+      "models:\n  - name: m1\n    provider: openai\n",
+    );
+    const marker = path.join(
+      globalDir,
+      ".migrations",
+      "unified-settings-v1.json",
+    );
+    write(
+      marker,
+      JSON.stringify({
+        version: 1,
+        status: "failed",
+        at: new Date(Date.now() + 60_000).toISOString(),
+        error: "boom",
+      }),
+    );
+    const report = migrateUnifiedSettings({ globalDir, cwd });
+    expect(report.status).toBe("already");
+    expect(report.warnings.join("\n")).toContain("retries automatically");
+    expect(fs.existsSync(path.join(globalDir, "settings.json"))).toBe(false);
+  });
 });
 
 describe("mergeGuiLocalStoragePrefs", () => {

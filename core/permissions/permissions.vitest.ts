@@ -706,27 +706,24 @@ describe("audit #16: settingsRules Always on malformed settings", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("preserves existing allow entries including bare-string form", async () => {
+  it("refuses a non-array allow list and preserves the file (external audit I8)", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-perm-keep-"));
     const globalDir = path.join(root, "global");
     const cwd = path.join(root, "project");
     fs.mkdirSync(globalDir, { recursive: true });
     fs.mkdirSync(cwd, { recursive: true });
     const file = path.join(globalDir, "settings.json");
-    fs.writeFileSync(
-      file,
-      JSON.stringify({
-        language: "en",
-        permissions: { allow: "Read", deny: ["Bash(rm*)"] },
-      }),
-    );
+    const original = JSON.stringify({
+      language: "en",
+      permissions: { allow: "Read", deny: ["Bash(rm*)"] },
+    });
+    fs.writeFileSync(file, original);
     const service = new SettingsService({ globalDir, cwd });
     const repo = new SettingsRuleRepository({ service, globalDir });
-    await repo.appendAllowRule("Bash(ls*)");
-    const saved = JSON.parse(fs.readFileSync(file, "utf-8"));
-    expect(saved.language).toBe("en");
-    expect(saved.permissions.allow).toEqual(["Read", "Bash(ls*)"]);
-    expect(saved.permissions.deny).toEqual(["Bash(rm*)"]);
+    await expect(repo.appendAllowRule("Bash(ls*)")).rejects.toThrow(
+      /not an array of strings/,
+    );
+    expect(fs.readFileSync(file, "utf-8")).toBe(original);
     fs.rmSync(root, { recursive: true, force: true });
   });
 });
