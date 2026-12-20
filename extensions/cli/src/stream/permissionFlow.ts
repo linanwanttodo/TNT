@@ -73,14 +73,21 @@ export async function requestUserPermission(
   toolCall: PreprocessedToolCall,
   callbacks?: StreamCallbacks,
   note?: string,
-  permissionManager: ToolPermissionManager = engineServices()
-    .permissionManager ?? toolPermissionManager,
-  timeoutMs = DEFAULT_PERMISSION_TIMEOUT_MS,
-  signal?: AbortSignal,
+  options?: {
+    permissionManager?: ToolPermissionManager;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+  },
 ): Promise<boolean> {
   if (!callbacks?.onToolPermissionRequest) {
     return false;
   }
+  const permissionManager =
+    options?.permissionManager ??
+    engineServices().permissionManager ??
+    toolPermissionManager;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
+  const signal = options?.signal;
 
   const basePreview = toolCall.preprocessResult?.preview;
   const toolCallRequest: ToolCallRequest = {
@@ -252,6 +259,60 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+interface PermissionApprovalResult {
+  approved: boolean;
+  denialReason?: "user" | "policy";
+  message?: string;
+  /** A hook's rewritten input, already judged by the rules layer. */
+  updatedArguments?: unknown;
+}
+
+/**
+ * Turns a PermissionRequest hook's answer into a decision, or undefined when
+ * the hook left the ask for the normal session/auto/prompt path below.
+ */
+function applyHookPermissionDecision(
+  hookResult: Awaited<ReturnType<typeof firePermissionRequest>>,
+  permissions: ToolPermissions,
+  toolCall: PreprocessedToolCall,
+): PermissionApprovalResult | undefined {
+  const decision = hookResult.permissionRequestDecision;
+  if (decision?.behavior === "allow") {
+    // A rewrite is not a bypass: the rules layer judges the input that will
+    // actually execute, so a hook cannot smuggle a refused call past a deny
+    // or an exclude by allowing the call it replaced. An "ask" verdict needs
+    // no second prompt: the hook's allow is the answer to the ask.
+    if (isPlainObject(decision.updatedInput)) {
+      const rewrittenCheck = checkToolPermission(
+        { ...toolCall, arguments: decision.updatedInput },
+        permissions,
+      );
+      if (rewrittenCheck.permission === "exclude") {
+        return {
+          approved: false,
+          denialReason: "policy",
+          message: rewrittenCheck.reason,
+        };
+      }
+      return {
+        approved: true,
+        updatedArguments: decision.updatedInput,
+      };
+    }
+    return { approved: true };
+  }
+  if (decision?.behavior === "deny") {
+    return { approved: false, denialReason: "policy" };
+  }
+  // A hook that exits 2 fails closed: refusing is safer than treating an
+  // ambiguous block as permission, and headless runs have no prompt to fall
+  // through to.
+  if (hookResult.blocked) {
+    return { approved: false, denialReason: "policy" };
+  }
+  return undefined;
+}
+
 // Helper function to check if tool permission is needed
 export async function checkToolPermissionApproval(
   permissions: ToolPermissions,
@@ -273,13 +334,7 @@ export async function checkToolPermissionApproval(
     /** Aborts when the user stops the turn; settles any pending prompt. */
     signal?: AbortSignal;
   },
-): Promise<{
-  approved: boolean;
-  denialReason?: "user" | "policy";
-  message?: string;
-  /** A hook's rewritten input, already judged by the rules layer. */
-  updatedArguments?: unknown;
-}> {
+): Promise<PermissionApprovalResult> {
   const hookAskReason = options?.hookAskReason;
   const hookAllowSkipPrompt = options?.hookAllowSkipPrompt === true;
   const autoContext = options?.autoContext;
@@ -327,39 +382,13 @@ export async function checkToolPermissionApproval(
       toolCall.arguments,
       options?.signal,
     );
-    const decision = hookResult.permissionRequestDecision;
-    if (decision?.behavior === "allow") {
-      // A rewrite is not a bypass: the rules layer judges the input that will
-      // actually execute, so a hook cannot smuggle a refused call past a deny
-      // or an exclude by allowing the call it replaced. An "ask" verdict needs
-      // no second prompt: the hook's allow is the answer to the ask.
-      if (isPlainObject(decision.updatedInput)) {
-        const rewrittenCheck = checkToolPermission(
-          { ...toolCall, arguments: decision.updatedInput },
-          permissions,
-        );
-        if (rewrittenCheck.permission === "exclude") {
-          return {
-            approved: false,
-            denialReason: "policy",
-            message: rewrittenCheck.reason,
-          };
-        }
-        return {
-          approved: true,
-          updatedArguments: decision.updatedInput,
-        };
-      }
-      return { approved: true };
-    }
-    if (decision?.behavior === "deny") {
-      return { approved: false, denialReason: "policy" };
-    }
-    // A hook that exits 2 fails closed: refusing is safer than treating an
-    // ambiguous block as permission, and headless runs have no prompt to fall
-    // through to.
-    if (hookResult.blocked) {
-      return { approved: false, denialReason: "policy" };
+    const hookOutcome = applyHookPermissionDecision(
+      hookResult,
+      permissions,
+      toolCall,
+    );
+    if (hookOutcome) {
+      return hookOutcome;
     }
 
     // Answered once in this session is enough for this exact call; a hook still
@@ -417,9 +446,7 @@ export async function checkToolPermissionApproval(
       // The prompt says why it opened: a hook's reason first, else the policy
       // that escalated this particular call rather than the tool in general.
       hookAskReason ?? permissionCheck.reason,
-      undefined,
-      undefined,
-      options?.signal,
+      { signal: options?.signal },
     );
     return userApproved
       ? { approved: true }

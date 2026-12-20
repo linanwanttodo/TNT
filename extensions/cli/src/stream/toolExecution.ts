@@ -52,16 +52,13 @@ function repairAndValidateCall(
  * PreToolUse rewrite, so the input that executes is the one the rules layer
  * judged.
  */
-async function applyApprovedUpdatedArguments(
-  effectiveCall: PreprocessedToolCall,
+async function applyRewrittenCallArguments(
+  call: PreprocessedToolCall,
   updatedArguments: unknown,
   tool: Tool,
 ): Promise<PreprocessedToolCall> {
-  if (updatedArguments === undefined) {
-    return effectiveCall;
-  }
   const rewritten: PreprocessedToolCall = {
-    ...effectiveCall,
+    ...call,
     arguments: updatedArguments,
     argumentsStr: JSON.stringify(updatedArguments),
     preprocessResult: undefined,
@@ -71,6 +68,17 @@ async function applyApprovedUpdatedArguments(
     rewritten.preprocessResult = await tool.preprocess(rewritten.arguments);
   }
   return rewritten;
+}
+
+async function applyApprovedUpdatedArguments(
+  effectiveCall: PreprocessedToolCall,
+  updatedArguments: unknown,
+  tool: Tool,
+): Promise<PreprocessedToolCall> {
+  if (updatedArguments === undefined) {
+    return effectiveCall;
+  }
+  return applyRewrittenCallArguments(effectiveCall, updatedArguments, tool);
 }
 
 export async function preprocessStreamedToolCalls(
@@ -259,18 +267,11 @@ async function approveAndDispatchCall(options: {
 
     let effectiveCall = call;
     if (preHook.updatedInput) {
-      effectiveCall = {
-        ...call,
-        arguments: preHook.updatedInput,
-        argumentsStr: JSON.stringify(preHook.updatedInput),
-        preprocessResult: undefined,
-      };
-      repairAndValidateCall(effectiveCall, call.tool);
-      if (call.tool.preprocess) {
-        effectiveCall.preprocessResult = await call.tool.preprocess(
-          effectiveCall.arguments,
-        );
-      }
+      effectiveCall = await applyRewrittenCallArguments(
+        call,
+        preHook.updatedInput,
+        call.tool,
+      );
     }
 
     // Check tool permissions using helper

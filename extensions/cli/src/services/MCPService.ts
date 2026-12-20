@@ -23,6 +23,8 @@ import {
   constructStdioTransport,
 } from "./mcpTransports.js";
 import {
+  abortableDelay,
+  buildMcpRemoteArgs,
   isAuthError,
   isTransient,
   mcpRequestOptions,
@@ -47,25 +49,6 @@ export const EMPTY_MCP_STATE: MCPServiceState = {
   tools: [],
   prompts: [],
 };
-
-/** A wait that ends when the caller stops, not when its timer does. */
-function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
-  if (!signal) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 export class MCPService
   extends BaseService<MCPServiceState>
@@ -642,33 +625,11 @@ export class MCPService
       } catch (error: unknown) {
         // If token refresh didn't work and it's a 401, fall back to mcp-remote
         if (isAuthError(error) && !this.isHeadless) {
-          // Build mcp-remote args with Supabase-specific OAuth scopes if needed
-          const mcpRemoteArgs = ["-y", "mcp-remote", serverConfig.url];
-
-          // Detect Supabase MCP and add custom OAuth scopes
-          if (serverConfig.url.includes("mcp.supabase.com")) {
-            const supabaseScopes = [
-              "organizations:read",
-              "projects:read",
-              "database:read",
-              "analytics:read",
-              "secrets:read",
-              "edge_functions:read",
-              "environment:read",
-              "storage:read",
-            ].join(" ");
-
-            mcpRemoteArgs.push(
-              "--static-oauth-client-metadata",
-              JSON.stringify({ scope: supabaseScopes }),
-            );
-          }
-
           const transport = constructStdioTransport(
             {
               name: serverConfig.name,
               command: "npx",
-              args: mcpRemoteArgs,
+              args: buildMcpRemoteArgs(serverConfig.url),
             },
             connection,
           );

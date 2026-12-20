@@ -251,7 +251,7 @@ export async function dispatchApprovedCall(options: {
       effectiveCall.arguments,
       call.id,
       errorMessage,
-      signal?.aborted,
+      { isInterrupt: signal?.aborted },
     );
     const content = withHookContext(
       streakNotice

@@ -48,10 +48,7 @@ function truncateToolResultContent(content: string): string | undefined {
   // stated. The excerpt is deterministic and idempotent, so re-running
   // compaction over the same history never rewrites an already-trimmed
   // result - that rewrite would invalidate the cached request prefix.
-  const excerpt = excerptToolOutput(
-    content,
-    DEFAULT_TOOL_RESULT_EXCERPT_CHARS,
-  );
+  const excerpt = excerptToolOutput(content, DEFAULT_TOOL_RESULT_EXCERPT_CHARS);
   if (!excerpt.excerpted) {
     // A legacy head/tail excerpt is already within budget; leave it as is
     // rather than reshaping history that earlier requests already sent.

@@ -56,14 +56,14 @@ export function compactionBudgetForWindow(
   return resolveDynamicCompactionBudget(contextWindow, {
     reserveTokens:
       effective.reserveTokens ??
-      (effective.compactRatio !== undefined
-        ? Math.round(contextWindow * (1 - effective.compactRatio))
-        : undefined),
+      (effective.compactRatio === undefined
+        ? undefined
+        : Math.round(contextWindow * (1 - effective.compactRatio))),
     keepRecentTokens:
       effective.keepRecentTokens ??
-      (effective.retainRatio !== undefined
-        ? Math.round(contextWindow * effective.retainRatio)
-        : undefined),
+      (effective.retainRatio === undefined
+        ? undefined
+        : Math.round(contextWindow * effective.retainRatio)),
     ceilingTokens:
       optionalEnvNumber(env.TNT_COMPACT_CEILING) ??
       effective.compactCeilingTokens,

@@ -59,8 +59,7 @@ export class OpenRouterApi extends OpenAIApi {
     applyAnthropicCachingToOpenRouterBody(
       modifiedBody as unknown as ChatCompletionCreateParams,
       (this.config as OpenRouterConfig).cachingStrategy ?? "systemAndTools",
-      cachePolicy.mode === "explicit" &&
-        cachePolicy.ttlMs >= 60 * 60 * 1000
+      cachePolicy.mode === "explicit" && cachePolicy.ttlMs >= 60 * 60 * 1000
         ? "1h"
         : undefined,
     );

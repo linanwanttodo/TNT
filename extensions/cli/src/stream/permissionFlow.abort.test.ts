@@ -24,9 +24,11 @@ describe("permission prompt and turn stop", () => {
       askCall(),
       { onToolPermissionRequest: vi.fn() },
       undefined,
-      manager,
-      300_000,
-      controller.signal,
+      {
+        permissionManager: manager,
+        timeoutMs: 300_000,
+        signal: controller.signal,
+      },
     );
     expect(manager.getPendingRequestIds()).toHaveLength(1);
 
@@ -46,9 +48,11 @@ describe("permission prompt and turn stop", () => {
         askCall(),
         { onToolPermissionRequest: vi.fn() },
         undefined,
-        manager,
-        300_000,
-        controller.signal,
+        {
+          permissionManager: manager,
+          timeoutMs: 300_000,
+          signal: controller.signal,
+        },
       ),
     ).resolves.toBe(false);
     expect(manager.getPendingRequestIds()).toHaveLength(0);
