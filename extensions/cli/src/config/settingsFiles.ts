@@ -10,6 +10,7 @@ import {
   readSettingsFileSafe,
   writeSettingsFileValue,
 } from "core/settings/service.js";
+import { writeFileAtomically } from "core/util/atomicWrite.js";
 
 import { t } from "../i18n/index.js";
 import { getPluginSettingsBase } from "../plugins/pluginSettings.js";
