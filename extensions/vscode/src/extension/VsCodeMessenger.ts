@@ -243,7 +243,7 @@ export class VsCodeMessenger {
             const llm = selectSessionModel(
               config?.modelsByRole.chat ?? [],
               session.chatModelTitle,
-              config?.selectedModelByRole.chat,
+              config?.selectedModelByRole.chat ?? undefined,
             );
             if (!llm) {
               throw new Error(
