@@ -340,25 +340,36 @@ data` section (mask values rather than quoting them), a temp-directory exception
   for temporary detached-worktree execution. The schema adds 169 characters,
   moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
+  (dynamic workflow scripts over the core runtime; offered only to a run that
+  may still delegate). The definition adds 3256 characters, moving the digest
+  from `4fcdea23a86d6067`/40747 to `68a3396bc4c2b227`/44003 over 51 tools.
+  Delegating sessions cold-start once; children at their depth limit never bill
+  it. Re-measured 2026-12-19 after a later tool-definition change landed without
+  updating the guard: the surface became `a20bfbd868f8f1e8`/44055 over the same
+  51 tools.
+
 - **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
   with the model's context window, matching the context-scaled output caps. The
-  wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
-  `0fd253bd231edcdd`/40812 over the same 50 tools.
+  wording adds 65 characters, moving the merged digest from
+  `a20bfbd868f8f1e8`/44055 to `5f40b401ddad43fa`/44120 over the same 51 tools.
+  It sits in every session's prefix, so the cold start is paid once on the next
+  request.
 
 - **Prefix changelog, 2026-12-20:** `Peer` joined the delegation surface:
   same-model replicas explore in parallel, synchronize conclusions through a
   capped board, and a lead replica synthesizes. One new definition adds 2016
-  characters, moving the digest to `aa0a206893cbb97d`/42828 over 51 tools.
-  Delegating sessions cold-start once.
+  characters, moving the digest from `5f40b401ddad43fa`/44120 to
+  `9e5a6a90c4eca451`/46136 over 52 tools. Delegating sessions cold-start once.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `aa0a206893cbb97d` over 51 tools and 42828 characters (name + description + parameter schema, in
+  `9e5a6a90c4eca451` over 52 tools and 46136 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 51 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  All 52 are in `ALL_BUILT_IN_TOOLS`: the four the request
   assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is
