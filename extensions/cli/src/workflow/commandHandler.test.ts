@@ -1,0 +1,155 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  clearPendingConfirmationsForTest,
+  handleWorkflowCommand,
+  handleWorkflowsCommand,
+} from "./commandHandler.js";
+import { clearWorkflowRunsForTest, listWorkflowRuns } from "./runs.js";
+import type { SavedWorkflowDirs } from "./saved.js";
+
+let root: string;
+let dirs: SavedWorkflowDirs;
+let runsDir: string;
+
+const SCRIPT = [
+  'export const meta = { name: "audit", description: "Audit things", phases: ["scan", "report"] };',
+  'phase("scan");',
+  'const out = await agent("scan it", { label: "scanner" });',
+  "return out;",
+].join("\n");
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-workflow-cmd-"));
+  dirs = {
+    projectDir: path.join(root, "project"),
+    globalDirPath: path.join(root, "global"),
+  };
+  runsDir = path.join(root, "runs");
+  fs.mkdirSync(dirs.projectDir, { recursive: true });
+  fs.writeFileSync(path.join(dirs.projectDir, "audit.ts"), SCRIPT, "utf8");
+  clearWorkflowRunsForTest();
+  clearPendingConfirmationsForTest();
+});
+
+afterEach(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+function deps(dispatch = vi.fn(async () => ({ text: "found it" }))) {
+  return {
+    dirs,
+    runsDir,
+    dispatch: dispatch as never,
+    skipPrune: true,
+  };
+}
+
+describe("/workflows", () => {
+  it("lists saved workflows and history", async () => {
+    const output = handleWorkflowsCommand(deps());
+    expect(output).toContain("Running: none");
+    expect(output).toContain("audit (project) — Audit things [scan → report]");
+  });
+});
+
+describe("/workflow", () => {
+  it("shows a plan first and runs only after the one-time confirm", async () => {
+    const dispatch = vi.fn(async () => ({ text: "found it" }));
+    const plan = handleWorkflowCommand(
+      ["audit", '{"depth":2}'],
+      deps(dispatch),
+    );
+    expect(plan).toContain("Workflow: audit");
+    expect(plan).toContain("Phases: scan → report");
+    expect(plan).toContain("Concurrency: 8");
+    expect(dispatch).not.toHaveBeenCalled();
+
+    const token = plan.match(/\/workflow confirm (\S+)/)?.[1];
+    expect(token).toBeTruthy();
+    const started = handleWorkflowCommand(
+      ["confirm", token as string],
+      deps(dispatch),
+    );
+    expect(started).toContain("started in the background");
+
+    const record = listWorkflowRuns()[0];
+    const result = await record.promise;
+    expect(result.status).toBe("completed");
+    expect(result.result).toBe("found it");
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    // The ledger landed on disk and /workflows can read it back.
+    expect(fs.existsSync(path.join(runsDir, `${record.runId}.jsonl`))).toBe(
+      true,
+    );
+    expect(handleWorkflowsCommand(deps(dispatch))).toContain("History:");
+
+    // The token is one-time.
+    const again = handleWorkflowCommand(
+      ["confirm", token as string],
+      deps(dispatch),
+    );
+    expect(again).toContain("unknown or expired");
+  });
+
+  it("expires confirmations", () => {
+    let now = 1_000_000;
+    const plan = handleWorkflowCommand(["audit"], {
+      ...deps(),
+      now: () => now,
+    });
+    const token = plan.match(/\/workflow confirm (\S+)/)?.[1] as string;
+    now += 6 * 60 * 1000;
+    const output = handleWorkflowCommand(["confirm", token], {
+      ...deps(),
+      now: () => now,
+    });
+    expect(output).toContain("unknown or expired");
+  });
+
+  it("stops a running workflow", async () => {
+    const dispatch = vi.fn(
+      (_req: unknown, signal: AbortSignal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    );
+    const plan = handleWorkflowCommand(["audit"], deps(dispatch as never));
+    const token = plan.match(/\/workflow confirm (\S+)/)?.[1] as string;
+    handleWorkflowCommand(["confirm", token], deps(dispatch as never));
+    const record = listWorkflowRuns()[0];
+    expect(record.status).toBe("running");
+
+    expect(handleWorkflowCommand(["stop", record.runId], deps())).toContain(
+      "Stopping",
+    );
+    const result = await record.promise;
+    expect(result.status).toBe("cancelled");
+    expect(handleWorkflowCommand(["stop", record.runId], deps())).toContain(
+      "No running workflow",
+    );
+  });
+
+  it("never executes free text; it guides toward the Workflow tool", () => {
+    const dispatch = vi.fn(async () => ({ text: "x" }));
+    const output = handleWorkflowCommand(
+      ["audit", "the", "whole", "repo", "for", "bugs"],
+      deps(dispatch),
+    );
+    expect(output).toContain("Not running");
+    expect(output).toContain("Use the Workflow tool to:");
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(listWorkflowRuns()).toEqual([]);
+  });
+
+  it("rejects unparsable JSON args", () => {
+    expect(handleWorkflowCommand(["audit", "{nope"], deps())).toContain(
+      "Could not parse JSON args",
+    );
+  });
+});
