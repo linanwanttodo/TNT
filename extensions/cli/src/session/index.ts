@@ -627,12 +627,20 @@ export function createSession(
       },
     },
   };
-  sessionStore.ensureSession(session, {
-    source: options.source,
-    persistEmpty: options.persistEmpty,
-  });
-  SessionManager.getInstance().setSession(session);
+  // The lease comes first when one is requested: creating the transcript
+  // and only then discovering another process owns the id would leave a
+  // live session object pointing at a transcript this process may not write.
   if (options.lease) acquireActiveLease(session.sessionId);
+  try {
+    sessionStore.ensureSession(session, {
+      source: options.source,
+      persistEmpty: options.persistEmpty,
+    });
+  } catch (error) {
+    if (options.lease) releaseActiveLease();
+    throw error;
+  }
+  SessionManager.getInstance().setSession(session);
   return session;
 }
 

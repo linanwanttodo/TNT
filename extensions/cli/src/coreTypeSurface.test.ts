@@ -35,9 +35,10 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    // Measured 2026-12-20: ACP kernel persistence added the optional
-    // `acpKernelId` field and its doc comment to `Session` (2,340 -> 2,346).
-    expect(lines.length).toBeLessThanOrEqual(2_346);
+    // Measured 2026-12-20: the shared command registry raised the cap to
+    // 2,355; ACP kernel persistence then added the optional `acpKernelId`
+    // field and its doc comment to `Session` (2,355 -> 2,360).
+    expect(lines.length).toBeLessThanOrEqual(2_360);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
@@ -47,10 +48,16 @@ describe("the public type surface the CLI compiles against", () => {
     // ledger added one interface and one type alias for the per-agent rows and
     // the compaction reduction buckets (134 -> 135, 54 -> 55). Measured
     // 2026-11-26: team intercom added one interface (135 -> 136).
+    // Measured 2026-12-20: the shared command registry moved its vocabulary to
+    // core and core re-exported it here (one `export type { ... } from` line),
+    // and the types the registry and its hosts import from this file are now
+    // exported (DiffChar, McpUiState, ToolCallState, Reasoning,
+    // StreamDiffLinesPayload): 138 -> 142 interfaces, 56 -> 58 type aliases
+    // (the re-export line itself starts with `export type `).
     // The kinds are pinned separately so a rewrite that swaps an interface for
     // a class moves a number instead of passing silently.
-    expect(declarations("interface")).toBe(138);
-    expect(declarations("type")).toBe(56);
+    expect(declarations("interface")).toBe(142);
+    expect(declarations("type")).toBe(58);
     expect(declarations("class")).toBe(3);
     expect(declarations("enum")).toBe(2);
   });
