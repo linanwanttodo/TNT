@@ -1,12 +1,19 @@
 import { randomUUID } from "crypto";
 import * as fs from "fs";
-import * as path from "path";
 
 import { BaseSessionMetadata, Session } from "../index.js";
+import {
+  externalizeHistoryAttachments,
+  rehydrateEditorStateAttachments,
+} from "../attachments/materialize.js";
+// Side effect: registers the node attachment store as materialize's
+// backend (inert if this module is ever bundled for the browser).
+import "../attachments/attachmentStore.js";
 import { ListHistoryOptions } from "../protocol/core.js";
 
 import { NEW_SESSION_TITLE } from "./constants.js";
 import { writeFileAtomically } from "./atomicWrite.js";
+import { withSessionsListLock } from "./sessionsListLock.js";
 import {
   getSessionFilePath,
   getSessionsFolderPath,
@@ -24,8 +31,112 @@ function safeParseArray<T>(
   }
 }
 
+/** Coalesce sessions.json index writes within this window. */
+export const SESSIONS_LIST_DEBOUNCE_MS = 500;
+
 export class HistoryManager {
+  /**
+   * Pending sessions.json index updates, keyed by session id. The session
+   * file itself is always written synchronously in `save` (that is the
+   * copy that must survive a crash); the index is metadata and was
+   * previously re-read, re-serialized and rewritten in full on every
+   * save. Updates are now coalesced in memory and flushed at most once
+   * per debounce window.
+   *
+   * Only the rows this process touched are kept pending — never a full
+   * snapshot of the index. A snapshot taken at save time and written
+   * 500ms later silently overwrote rows other windows/CLI processes had
+   * added in between, orphaning their session files. Flushing instead
+   * re-reads the index from disk under a cross-process lock and merges
+   * just these rows into whatever is current.
+   *
+   * `list`/`delete` flush first so callers never observe a stale index,
+   * and a process-exit hook flushes synchronously so a clean shutdown
+   * inside the window does not lose the update either.
+   */
+  private pendingIndexUpdates = new Map<string, BaseSessionMetadata>();
+  private sessionsListTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    // Clean shutdown inside the debounce window (extension host exit,
+    // CLI gracefulExit -> process.exit) must not drop the pending index
+    // update. `exit` handlers may only do synchronous work, which the
+    // flush is. A hard kill can still lose it; the session file itself
+    // is already on disk by then.
+    process.once("exit", () => {
+      try {
+        this.flushSessionsList();
+      } catch {
+        // Nothing useful can be done while exiting.
+      }
+    });
+  }
+
+  /** Write any pending sessions.json update immediately. */
+  flushSessionsList(): void {
+    if (this.sessionsListTimer) {
+      clearTimeout(this.sessionsListTimer);
+      this.sessionsListTimer = null;
+    }
+    if (this.pendingIndexUpdates.size === 0) {
+      return;
+    }
+    const updates = this.pendingIndexUpdates;
+    this.pendingIndexUpdates = new Map();
+    try {
+      withSessionsListLock(getSessionsListPath(), () => {
+        const sessionsList = readSessionsListFromDisk();
+        for (const update of updates.values()) {
+          const existing = sessionsList.find(
+            (entry) => entry.sessionId === update.sessionId,
+          );
+          if (existing) {
+            existing.title = update.title;
+            existing.workspaceDirectory = update.workspaceDirectory;
+            existing.messageCount = update.messageCount;
+            // Mirror the fields list views filter on, so /resume and
+            // /subagents read only this index instead of loading every
+            // transcript to find parent/subagent links.
+            existing.parentSessionId = update.parentSessionId;
+            existing.subagentType = update.subagentType;
+            existing.chatModelTitle = update.chatModelTitle;
+          } else {
+            sessionsList.push(update);
+          }
+        }
+        writeJsonAtomically(getSessionsListPath(), sessionsList);
+      });
+    } catch (error) {
+      // Keep the updates pending so a later flush can retry instead of
+      // silently dropping index rows (newer updates for the same session
+      // win over the restored ones).
+      for (const [id, update] of updates) {
+        if (!this.pendingIndexUpdates.has(id)) {
+          this.pendingIndexUpdates.set(id, update);
+        }
+      }
+      throw error;
+    }
+  }
+
+  private scheduleSessionsListWrite(update: BaseSessionMetadata): void {
+    this.pendingIndexUpdates.set(update.sessionId, update);
+    if (this.sessionsListTimer) {
+      return;
+    }
+    this.sessionsListTimer = setTimeout(() => {
+      this.sessionsListTimer = null;
+      try {
+        this.flushSessionsList();
+      } catch (error) {
+        console.error("Error flushing sessions.json index:", error);
+      }
+    }, SESSIONS_LIST_DEBOUNCE_MS);
+    this.sessionsListTimer.unref?.();
+  }
+
   list(options: ListHistoryOptions): BaseSessionMetadata[] {
+    this.flushSessionsList();
     const filepath = getSessionsListPath();
     if (!fs.existsSync(filepath)) {
       return [];
@@ -61,48 +172,40 @@ export class HistoryManager {
   }
 
   delete(sessionId: string) {
-    // Delete a session
+    // Land any debounced index update first so it cannot resurrect the
+    // row this delete is about to remove.
+    this.flushSessionsList();
     const sessionFile = getSessionFilePath(sessionId);
     if (!fs.existsSync(sessionFile)) {
       throw new Error(`Session file ${sessionFile} does not exist`);
     }
-    fs.unlinkSync(sessionFile);
-
-    // Read and update the sessions list under the cross-process lock:
-    // another window/CLI flushing its own index update concurrently
-    // must not lose (or resurrect) rows.
-    withSessionsListLock(() => {
-      const sessionsListFile = getSessionsListPath();
-      const sessionsListRaw = fs.readFileSync(sessionsListFile, "utf-8");
-      let sessionsList =
-        safeParseArray<BaseSessionMetadata>(
-          sessionsListRaw,
-          "Error parsing sessions.json",
-        ) ?? [];
-
-      sessionsList = sessionsList.filter(
+    // Unlink + index row removal under the same cross-process lock the
+    // flush merge uses, re-reading the index inside the lock, so a
+    // concurrent writer's rows are preserved.
+    withSessionsListLock(getSessionsListPath(), () => {
+      fs.unlinkSync(sessionFile);
+      const sessionsList = readSessionsListFromDisk().filter(
         (session) => session.sessionId !== sessionId,
       );
-
-      writeJsonAtomically(sessionsListFile, sessionsList);
+      writeJsonAtomically(getSessionsListPath(), sessionsList);
     });
   }
 
   /**
-   * Update the rail flags (pinned / archived) stored in sessions.json.
-   * The session file itself is untouched; archiving is a soft delete.
+   * Update the rail flags (pinned / archived / unread) stored in
+   * sessions.json. The session file itself is untouched; archiving is a
+   * soft delete.
    */
   setFlags(
     sessionId: string,
     flags: { pinned?: boolean; archived?: boolean; unread?: boolean },
   ): BaseSessionMetadata {
-    return withSessionsListLock(() => {
-      const sessionsListFile = getSessionsListPath();
-      const sessionsList =
-        safeParseArray<BaseSessionMetadata>(
-          fs.readFileSync(sessionsListFile, "utf-8"),
-          "Error parsing sessions.json",
-        ) ?? [];
+    // Land any debounced index update first so this read-modify-write
+    // operates on the latest rows, then serialize under the same
+    // cross-process lock the debounced flush uses.
+    this.flushSessionsList();
+    return withSessionsListLock(getSessionsListPath(), () => {
+      const sessionsList = readSessionsListFromDisk();
       const metadata = sessionsList.find((s) => s.sessionId === sessionId);
       if (!metadata) {
         throw new Error(`Session ${sessionId} not found in sessions list`);
@@ -116,7 +219,7 @@ export class HistoryManager {
       if (flags.unread !== undefined) {
         metadata.unread = flags.unread;
       }
-      writeJsonAtomically(sessionsListFile, sessionsList);
+      writeJsonAtomically(getSessionsListPath(), sessionsList);
       return metadata;
     });
   }
@@ -173,9 +276,12 @@ export class HistoryManager {
   }
 
   clearAll() {
-    withSessionsListLock(() => {
-      fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
-    });
+    if (this.sessionsListTimer) {
+      clearTimeout(this.sessionsListTimer);
+      this.sessionsListTimer = null;
+    }
+    this.pendingIndexUpdates.clear();
+    fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
   }
 
   /** Whether a session file is actually persisted for this id. */
@@ -191,6 +297,16 @@ export class HistoryManager {
       }
       const session: Session = JSON.parse(fs.readFileSync(sessionFile, "utf8"));
       session.sessionId = sessionId;
+      // Editor thumbnails need data URLs again; message attachment parts
+      // stay as refs until send time. Old sessions with inline base64 are
+      // untouched by this and keep working.
+      try {
+        if (Array.isArray(session.history)) {
+          session.history = rehydrateEditorStateAttachments(session.history);
+        }
+      } catch (e) {
+        console.warn(`Failed to rehydrate editor attachments: ${e}`);
+      }
       return session;
     } catch (e) {
       console.log(`Error loading session: ${e}`);
@@ -240,11 +356,22 @@ export class HistoryManager {
     // Save the main session json file
     // Explicitely rewriting here to influence the written key order in the file!
     // e.g. id at the top, history next, etc.
+    // Move inline base64 images into the attachment store for the written
+    // copy only; the caller's session object is not modified. If storing
+    // fails, save the session as-is rather than losing the conversation.
+    let historyToWrite = mergedSession.history;
+    try {
+      historyToWrite = externalizeHistoryAttachments(mergedSession.history);
+    } catch (e) {
+      console.warn(
+        `Failed to externalize attachments, saving session inline: ${e}`,
+      );
+    }
     const orderedSession: Session = {
       sessionId: mergedSession.sessionId,
       title: mergedSession.title,
       workspaceDirectory: mergedSession.workspaceDirectory,
-      history: mergedSession.history,
+      history: historyToWrite,
     };
     if (mergedSession.mode) {
       orderedSession.mode = mergedSession.mode;
@@ -270,13 +397,33 @@ export class HistoryManager {
 
     writeJsonAtomically(sessionFilePath, orderedSession);
 
-    // Read and update the sessions list under the cross-process lock,
-    // re-reading inside it so rows other windows/CLI processes added
-    // since this save began are preserved.
+    // Update the sessions list index (debounced; see pendingIndexUpdates).
+    // The current index is parsed here only to surface a corrupt
+    // sessions.json to the caller exactly as before; the pending update
+    // carries just this session's row, and the flush re-reads and merges
+    // under lock, so rows written by other processes meanwhile survive.
     const sessionsListFilePath = getSessionsListPath();
     try {
-      withSessionsListLock(() => {
-        this.updateSessionsListIndex(session, sessionsListFilePath);
+      const sessionsList = readSessionsListFromDisk();
+      const existing = sessionsList.find(
+        (entry) => entry.sessionId === session.sessionId,
+      );
+      const pendingExisting = this.pendingIndexUpdates.get(session.sessionId);
+      const messageCount = session.history.filter(
+        (item) => item.message.role === "assistant",
+      ).length;
+      this.scheduleSessionsListWrite({
+        sessionId: session.sessionId,
+        title: session.title,
+        dateCreated:
+          existing?.dateCreated ??
+          pendingExisting?.dateCreated ??
+          String(Date.now()),
+        workspaceDirectory: session.workspaceDirectory,
+        messageCount,
+        parentSessionId: session.parentSessionId,
+        subagentType: session.subagentType,
+        chatModelTitle: session.chatModelTitle,
       });
     } catch (error) {
       if (error instanceof SyntaxError) {
@@ -289,118 +436,18 @@ export class HistoryManager {
       );
     }
   }
-
-  private updateSessionsListIndex(
-    session: Session,
-    sessionsListFilePath: string,
-  ): void {
-    const rawSessionsList = fs.readFileSync(sessionsListFilePath, "utf-8");
-
-    let sessionsList: BaseSessionMetadata[];
-    try {
-      sessionsList = JSON.parse(rawSessionsList);
-    } catch (e) {
-      if (rawSessionsList.trim() === "") {
-        writeJsonAtomically(sessionsListFilePath, []);
-        sessionsList = [];
-      } else {
-        throw e;
-      }
-    }
-
-    let found = false;
-    const messageCount = session.history.filter(
-      (item) => item.message.role === "assistant",
-    ).length;
-    for (const sessionMetadata of sessionsList) {
-      if (sessionMetadata.sessionId === session.sessionId) {
-        sessionMetadata.title = session.title;
-        sessionMetadata.workspaceDirectory = session.workspaceDirectory;
-        sessionMetadata.messageCount = messageCount;
-        found = true;
-        break;
-      }
-    }
-
-    if (!found) {
-      const sessionMetadata: BaseSessionMetadata = {
-        sessionId: session.sessionId,
-        title: session.title,
-        dateCreated: String(Date.now()),
-        workspaceDirectory: session.workspaceDirectory,
-        messageCount,
-      };
-      sessionsList.push(sessionMetadata);
-    }
-
-    writeJsonAtomically(sessionsListFilePath, sessionsList);
-  }
 }
 
-/**
- * Cross-process lock around sessions.json read-modify-write, via an
- * O_EXCL lock file beside the index. Several windows and CLI processes
- * share one global directory; without this, two index updates
- * interleaving their read/modify/write drop each other's rows even
- * though each write is atomic. Every sessions.json mutation in this
- * module (save index update, setFlags, delete, fork via save,
- * clearAll) goes through here. The critical section is a small
- * synchronous read+atomic rename, so spinning briefly is fine. A lock
- * older than the stale threshold is treated as abandoned by a crashed
- * holder and broken.
- */
-const SESSIONS_LOCK_TIMEOUT_MS = 5_000;
-const SESSIONS_LOCK_STALE_MS = 30_000;
-
-function withSessionsListLock<T>(fn: () => T): T {
-  const lockPath = `${getSessionsListPath()}.lock`;
-  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-  const token = `${process.pid}:${randomUUID()}`;
-  const deadline = Date.now() + SESSIONS_LOCK_TIMEOUT_MS;
-  for (;;) {
-    try {
-      const fd = fs.openSync(lockPath, "wx");
-      try {
-        fs.writeSync(fd, token);
-      } finally {
-        fs.closeSync(fd);
-      }
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
-        throw error;
-      }
-      try {
-        const stat = fs.statSync(lockPath);
-        if (Date.now() - stat.mtimeMs > SESSIONS_LOCK_STALE_MS) {
-          fs.unlinkSync(lockPath);
-          continue;
-        }
-      } catch {
-        continue; // Holder released it; retry the create.
-      }
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `Timed out waiting for the sessions.json lock (${lockPath})`,
-        );
-      }
-      // Synchronous sleep: the whole index path is synchronous.
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
+function readSessionsListFromDisk(): BaseSessionMetadata[] {
+  const filepath = getSessionsListPath();
+  if (!fs.existsSync(filepath)) {
+    return [];
   }
-  try {
-    return fn();
-  } finally {
-    try {
-      // Only remove the lock if it is still ours (it may have been
-      // broken as stale and re-acquired by someone else).
-      if (fs.readFileSync(lockPath, "utf-8") === token) {
-        fs.unlinkSync(lockPath);
-      }
-    } catch {
-      // Already gone; nothing to release.
-    }
+  const raw = fs.readFileSync(filepath, "utf-8");
+  if (raw.trim() === "") {
+    return [];
   }
+  return JSON.parse(raw) as BaseSessionMetadata[];
 }
 
 function writeJsonAtomically(filePath: string, data: unknown): void {

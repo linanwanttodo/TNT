@@ -269,6 +269,28 @@ const en = {
   "tools.unknownAgentTypeWithList":
     "Unknown agent type: {name}. Available agents: {agents}",
   "tools.unknownAgentType": "Unknown agent type: {name}",
+  "workflow.invalidName":
+    'Invalid workflow name "{name}": use letters, digits, ".", "_" or "-", starting with a letter or digit.',
+  "workflow.metaNameMismatch":
+    'Workflow meta.name "{metaName}" does not match the file name "{name}.ts"; rename one of them.',
+  "workflow.noSessionModel":
+    "No session model is configured for workflow agents.",
+  "workflow.unknownAgentType":
+    'Unknown workflow agentType "{name}". Available agents: {agents}.',
+  "workflow.unknownModel":
+    'Unknown workflow model "{name}": no configured model matches that name or id.',
+  "workflow.noActiveSession":
+    "No active session to dispatch workflow agents from.",
+  "workflow.unsupportedIsolation":
+    'Unsupported workflow isolation "{isolation}": only "worktree" is available.',
+  "workflow.agentFailed": "Workflow agent failed.",
+  "workflow.needsScript":
+    "Workflow needs a script, or the name of a saved workflow.",
+  "workflow.noSaved":
+    'No saved workflow named "{name}" in .tnt/workflows or ~/.tnt/workflows.',
+  "workflow.positiveNumber": "Workflow {field} must be a positive number.",
+  "workflow.scriptChanged":
+    "The saved workflow changed after it was approved; review the updated script and confirm again before running it.",
   "tools.noActiveParentSession": "No active parent session.",
   "tools.noActiveSession": "No active session found",
   "tools.summonTeamNoActiveTeam":
@@ -376,6 +398,8 @@ const en = {
   "cmd.cost": "Show context, cache, output and cost for this session",
   "cmd.sessions": "Show all chat sessions",
   "cmd.subagents": "Show sessions delegated from the current one",
+  "cmd.workflow": "Run a saved workflow, or stop a running one",
+  "cmd.workflows": "List workflow runs and saved workflows",
   "cmd.back": "Return from a delegated session to its parent",
   "cmd.parent": "Alias for /back",
   "cmd.todos": "List this session's todo items",
@@ -663,6 +687,34 @@ const en = {
   "checks.rejected": "✗  Rejected: {name}",
   "checks.rejectFailed": "✗  Failed to reject {name}: {message}",
   "checks.noPendingReject": "No pending suggestions to reject.",
+  "schedule.empty":
+    'No scheduled tasks. Add one: tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "Created scheduled task (permission mode: {mode}):",
+  "schedule.hostNote":
+    "\nNote: tasks only fire while a host is running (VS Code extension, or `tnt schedule daemon`). There is no cloud scheduler.",
+  "schedule.notFound": "No scheduled task with id {id}",
+  "schedule.removed": "Removed {id}",
+  "schedule.noRuns": "No runs yet.",
+  "schedule.runLine": "{startedAt}  {taskName}  {status}  ({trigger}){error}",
+  "schedule.runError": "  {error}",
+  "schedule.lockHeld":
+    "Another scheduler host already holds the lock (VS Code or another daemon). Exiting.",
+  "schedule.daemonStarted":
+    "tnt schedule daemon running. Tasks fire only while this process (or VS Code) is alive. Ctrl+C to stop.",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}: {status}",
+  "schedule.usage":
+    "Usage: tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  [{id}]",
+  "schedule.triggerCron": 'cron "{cron}" ({timeZone})',
+  "schedule.triggerEvery": "every {minutes}m",
+  "schedule.taskDetails":
+    "    {trigger} · missed: {missedPolicy} · mode: {permissionMode}{model}",
+  "schedule.taskModel": " · model: {model}",
+  "schedule.taskWorkspace": "    workspace: {workspace}",
+  "schedule.taskTimes": "    next: {next}  last: {last}",
+  "schedule.taskPrompt": "    prompt: {prompt}",
+  "schedule.runSummary": "{status} (exit {exitCode}) in {duration}s",
+  "schedule.runSummaryUnknown": "{status} (exit {exitCode}) in ?s",
   "chat.compacting": "Compacting chat history...",
   "chat.compacted": "Chat history compacted successfully.",
   "chat.compactionSkipped": "Continuing without compaction...",
@@ -947,6 +999,16 @@ const en = {
     "Warning: permissions.yaml is deprecated; its rules are read once, and new rules are written to settings.json.",
   "settings.invalidDefaultMode":
     'Error: Invalid defaultMode "{value}" in settings.json. Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
+  "settings.invalidFieldWarning":
+    "Warning: ignoring invalid settings field {key} in {path}: {message}",
+  "settings.restrictivePermissionClosed":
+    " Permission rules from settings are failing closed (ask) until this is fixed.",
+  "settings.malformedFileRefuse":
+    "Refusing to overwrite malformed settings file: {path}. Fix the JSON and retry; the original file was left unchanged.",
+  "settings.permissionsNotObject":
+    "Refusing to modify permissions in {path}: it is not an object. Fix it by hand; the original file was left unchanged.",
+  "settings.permissionsAllowNotArray":
+    "Refusing to modify permissions.allow in {path}: it is not an array of strings. Fix it by hand; the original file was left unchanged.",
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1269,6 +1331,25 @@ const zhCN: Record<TranslationKey, string> = {
   "tools.unknownAgentTypeWithList":
     "未知的智能体类型：{name}。可用智能体：{agents}",
   "tools.unknownAgentType": "未知的智能体类型：{name}",
+  "workflow.invalidName":
+    '无效的 workflow 名称 "{name}"：只能用字母、数字、"."、"_"、"-"，且以字母或数字开头。',
+  "workflow.metaNameMismatch":
+    'Workflow meta.name "{metaName}" 与文件名 "{name}.ts" 不一致；请改名其一。',
+  "workflow.noSessionModel": "未配置会话模型，无法派发 workflow 智能体。",
+  "workflow.unknownAgentType":
+    '未知的 workflow agentType "{name}"。可用智能体：{agents}。',
+  "workflow.unknownModel":
+    '未知的 workflow 模型 "{name}"：没有配置的模型与该名称或 id 匹配。',
+  "workflow.noActiveSession": "没有活动会话，无法派发 workflow 智能体。",
+  "workflow.unsupportedIsolation":
+    '不支持的 workflow isolation "{isolation}"：只支持 "worktree"。',
+  "workflow.agentFailed": "Workflow 智能体失败。",
+  "workflow.needsScript": "Workflow 需要 script，或已保存 workflow 的名称。",
+  "workflow.noSaved":
+    '.tnt/workflows 与 ~/.tnt/workflows 中都没有名为 "{name}" 的已保存 workflow。',
+  "workflow.positiveNumber": "Workflow {field} 必须是正数。",
+  "workflow.scriptChanged":
+    "已保存的 workflow 在批准后发生了变化；请重新检查更新后的脚本并再次确认后再运行。",
   "tools.noActiveParentSession": "当前没有活动父会话。",
   "tools.noActiveSession": "未找到活动会话",
   "tools.summonTeamNoActiveTeam":
@@ -1365,6 +1446,8 @@ const zhCN: Record<TranslationKey, string> = {
   "cmd.cost": "显示本会话的上下文、缓存、输出与费用",
   "cmd.sessions": "显示全部会话",
   "cmd.subagents": "显示由当前会话派生的子代理会话",
+  "cmd.workflow": "运行已保存的 workflow，或停止运行中的一个",
+  "cmd.workflows": "列出 workflow 运行与已保存的 workflow",
   "cmd.back": "从子代理会话返回其父会话",
   "cmd.parent": "/back 的别名",
   "cmd.todos": "列出当前会话的待办项",
@@ -1633,6 +1716,35 @@ const zhCN: Record<TranslationKey, string> = {
   "checks.rejected": "✗  已拒绝：{name}",
   "checks.rejectFailed": "✗  拒绝 {name} 失败：{message}",
   "checks.noPendingReject": "没有待拒绝的建议。",
+  "schedule.empty":
+    '暂无定时任务。添加一个：tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "已创建定时任务（权限模式：{mode}）：",
+  "schedule.hostNote":
+    "\n注意：只有在宿主进程运行时任务才会触发（VS Code 扩展，或 `tnt schedule daemon`）。没有云端调度器。",
+  "schedule.notFound": "没有 id 为 {id} 的定时任务",
+  "schedule.removed": "已移除 {id}",
+  "schedule.noRuns": "暂无运行记录。",
+  "schedule.runLine":
+    "{startedAt}  {taskName}  {status}  （触发：{trigger}）{error}",
+  "schedule.runError": "  错误：{error}",
+  "schedule.lockHeld":
+    "另一个调度器宿主已持有锁（VS Code 或另一个守护进程）。正在退出。",
+  "schedule.daemonStarted":
+    "tnt schedule daemon 正在运行。只有本进程（或 VS Code）存活时任务才会触发。按 Ctrl+C 停止。",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}：{status}",
+  "schedule.usage":
+    "用法：tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  【{id}】",
+  "schedule.triggerCron": '定时规则 "{cron}"（{timeZone}）',
+  "schedule.triggerEvery": "每 {minutes} 分钟",
+  "schedule.taskDetails":
+    "    {trigger} · 错过: {missedPolicy} · 模式: {permissionMode}{model}",
+  "schedule.taskModel": " · 模型: {model}",
+  "schedule.taskWorkspace": "    工作区: {workspace}",
+  "schedule.taskTimes": "    下次: {next}  上次: {last}",
+  "schedule.taskPrompt": "    提示词: {prompt}",
+  "schedule.runSummary": "{status}（退出码 {exitCode}），耗时 {duration} 秒",
+  "schedule.runSummaryUnknown": "{status}（退出码 {exitCode}），耗时未知",
   "chat.compacting": "正在压缩对话历史...",
   "chat.compacted": "对话历史已压缩完成。",
   "chat.compactionSkipped": "未压缩，继续执行...",
@@ -1894,6 +2006,16 @@ const zhCN: Record<TranslationKey, string> = {
     "警告：permissions.yaml 已弃用；其规则只会被读取一次，新规则写入 settings.json。",
   "settings.invalidDefaultMode":
     '错误：settings.json 中的 defaultMode "{value}" 无效。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
+  "settings.invalidFieldWarning":
+    "警告：忽略 {path} 中无效的设置字段 {key}：{message}",
+  "settings.restrictivePermissionClosed":
+    " 在修复之前，设置中的权限规则将按失败关闭（ask）处理。",
+  "settings.malformedFileRefuse":
+    "拒绝覆盖格式错误的设置文件：{path}。请修复 JSON 后重试；原文件未作修改。",
+  "settings.permissionsNotObject":
+    "拒绝修改 {path} 中的 permissions：它不是对象。请手动修复；原文件未作修改。",
+  "settings.permissionsAllowNotArray":
+    "拒绝修改 {path} 中的 permissions.allow：它不是字符串数组。请手动修复；原文件未作修改。",
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":
@@ -2029,8 +2151,17 @@ function readStoredLocale(): Locale | undefined {
       return undefined;
     }
     const parsed = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
-    const stored = parsed?.locale;
-    return LOCALES.includes(stored) ? stored : undefined;
+    // `language` is the unified (compatibility) field; `locale` is the
+    // legacy spelling read for the compatibility window. GUI values arrive
+    // as "zh"/"en" and normalize to the CLI's locale ids.
+    const stored = parsed?.language ?? parsed?.locale;
+    if (typeof stored !== "string") return undefined;
+    const normalized = stored.toLowerCase().startsWith("zh")
+      ? "zh-CN"
+      : stored.toLowerCase().startsWith("en")
+        ? "en"
+        : undefined;
+    return normalized && LOCALES.includes(normalized) ? normalized : undefined;
   } catch {
     return undefined;
   }
@@ -2046,9 +2177,10 @@ function writeStoredLocale(locale: Locale): void {
     if (fs.existsSync(settingsPath())) {
       existing = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
     }
+    const { locale: _legacyLocale, ...rest } = existing;
     writeFileAtomically(
       settingsPath(),
-      JSON.stringify({ ...existing, locale }, null, 2),
+      JSON.stringify({ ...rest, language: locale }, null, 2),
     );
   } catch {
     // A home directory that cannot be written should not stop the CLI from
