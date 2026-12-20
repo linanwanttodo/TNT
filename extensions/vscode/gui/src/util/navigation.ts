@@ -10,6 +10,7 @@ export const ROUTES = {
   THEME: "/theme",
   STATS: "/stats",
   MEETING: "/meeting",
+  AUTOMATION: "/automation",
   // EXAMPLE_ROUTE_WITH_PARAMS: (params: ParamsType) => `/route/${params}`,
 };
 

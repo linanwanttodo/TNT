@@ -80,6 +80,18 @@ worktree；它适合隔离检查或实验，不是把改动应用到主 checkout
 运行 `/team tasks` 可打开交互式任务列表：Up/Down 导航，Enter 查看详情，Left/Right
 选择成员，Space 领取，`c` 完成，`r` 刷新，Esc 返回。
 
+## Workflow
+
+确定性的多阶段或大扇出工作，主 agent 可写编排脚本用 `Workflow` 工具运行：
+`agent()` 调用派发子代理（默认并发 8、单 run 上限 200 个，可设美元/token
+预算封顶），中间结果只留在脚本变量里，只有最终综合回到对话。运行前先确认
+计划（名称、阶段、并发、预算）。专家团名册同时是角色模板库：
+`agent(prompt, { agentType: "<成员>" })` 按该成员的 restriction 与
+deniedTools 运行。已保存脚本放在 `.tnt/workflows/<name>.ts`（项目）或
+`~/.tnt/workflows/<name>.ts`（全局）；`/workflow <name>` 两步确认后运行，
+`/workflows` 列出运行与历史。专家团运行保留给 lead 主导的工作，新的编排
+优先用 workflow。
+
 ## 缓存行为
 
 子智能体继承父会话的 prompt 缓存键，因此共享前缀会从缓存读取，而不是重新付费。
