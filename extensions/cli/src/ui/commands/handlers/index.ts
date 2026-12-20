@@ -4,8 +4,8 @@ import { handleInfoSlashCommand } from "../../../startup/infoScreen.js";
 import type { CommandHandler } from "../types.js";
 
 import { handleBrief } from "./brief.js";
-import { handleConfig } from "./config.js";
 import { handleIndex } from "./codebaseIndex.js";
+import { handleConfig } from "./config.js";
 import { handleCost } from "./cost.js";
 import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
