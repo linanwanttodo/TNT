@@ -237,7 +237,7 @@ describe("the copy the rest of the CLI prints", () => {
  * - diagnostics: the `Error reading/list/searching` prefixes in `tools`, the
  *   `Failed to fetch diff/state: <status>` throws in the remote hooks, the storage and
  *   artifact `... failed ():` lines, `HTTP <status> from <url>`, `Client for <name> not
- *   available` / `Connection <name> not found` (internal state), and the three
+ *   available` / `Connection <name> not found` (internal state), and the five
  *   `Request aborted` markers in `utils/exponentialBackoff.ts`, which a test asserts by text;
  * - control flow that never reaches a reader: `Exiting due to validation errors`, and
  *   `Rule file not found`, which its own `catch` immediately re-throws as a read failure;
@@ -277,7 +277,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy.
   ui: 11,
-  utils: 16,
+  // 18, not 16: the two retry-wait abort gates in exponentialBackoff.ts throw
+  // the same `Request aborted` marker the rest of that module uses, which
+  // tests assert by text; utils still may not import the table.
+  utils: 18,
 };
 
 /**
