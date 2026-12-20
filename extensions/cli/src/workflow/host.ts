@@ -7,6 +7,7 @@ import type {
 
 import { createLlmApi } from "../config/index.js";
 import { t } from "../i18n/index.js";
+import { getDefaultToolPolicies } from "../permissions/defaultPolicies.js";
 import { services } from "../services/index.js";
 import { ModelService } from "../services/ModelService.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
@@ -19,7 +20,6 @@ import {
   resolveDispatchableAgent,
   type DispatchableAgent,
 } from "../subagent/get-agents.js";
-import { getDefaultToolPolicies } from "../permissions/defaultPolicies.js";
 import { WRITE_TOOL_NAMES } from "../subagent/runContext.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
@@ -261,9 +261,9 @@ export function createWorkflowDispatch(
     // schema must reach the model: without it the agent answers in
     // prose and the run fails validation it never knew about.
     const prompt =
-      req.schema !== undefined
-        ? `${req.prompt}\n\n---\nYour final answer must be a single JSON value (no prose, no markdown fences) conforming to this JSON Schema:\n${JSON.stringify(req.schema, null, 2)}`
-        : req.prompt;
+      req.schema === undefined
+        ? req.prompt
+        : `${req.prompt}\n\n---\nYour final answer must be a single JSON value (no prose, no markdown fences) conforming to this JSON Schema:\n${JSON.stringify(req.schema, null, 2)}`;
     const brief = composeSubagentBrief({
       memberName: req.agentType ?? "general-purpose",
       description: req.label,
