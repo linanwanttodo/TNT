@@ -79,10 +79,7 @@ export interface WorkflowLimits {
 }
 
 export type WorkflowRunStatus =
-  | "completed"
-  | "cancelled"
-  | "failed"
-  | "rejected";
+  "completed" | "cancelled" | "failed" | "rejected";
 
 /**
  * Timeline events. Every event is delivered to `onEvent` and to the ledger

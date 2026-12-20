@@ -23,7 +23,7 @@ import {
   startTeamMemberRun,
   updateSubagentSession,
 } from "../session/index.js";
-import { loadTeams } from "../team/loader.js";
+import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { escapeEvents } from "../utils/cli.js";
 import { loadMarkdownSkills } from "../utils/loadMarkdownSkills.js";
 import { logger } from "../utils/logger.js";
@@ -551,6 +551,55 @@ function buildScopedSystemMessage(
   return workspaceRoot ? runInWorkspaceScope(workspaceRoot, build) : build();
 }
 
+function initialChatHistory(
+  prompt: string,
+  initialHistory: ChatHistoryItem[] | undefined,
+): ChatHistoryItem[] {
+  if (initialHistory) {
+    return initialHistory.map((item) => ({
+      ...item,
+      message: { ...item.message },
+      contextItems: [...(item.contextItems ?? [])],
+    }));
+  }
+  return [
+    {
+      message: {
+        role: "user",
+        content: prompt,
+      },
+      contextItems: [],
+    },
+  ] as ChatHistoryItem[];
+}
+
+function resolveActiveTeam(
+  activeTeamName: string | undefined,
+): TeamDefinition | undefined {
+  if (!activeTeamName) {
+    return undefined;
+  }
+  return loadTeams(currentWorkspaceRoot()).find(
+    (team) => team.name === activeTeamName,
+  );
+}
+
+function isCancelledFailure(signal: AbortSignal, error: unknown): boolean {
+  return (
+    signal.aborted ||
+    /cancelled by the user/i.test(
+      error instanceof Error ? error.message : String(error),
+    )
+  );
+}
+
+function failureMessage(cancelled: boolean, error: unknown): string {
+  if (cancelled) {
+    return CANCELLED_NOTICE;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 /**
  * Execute a subagent in a child session
  */
@@ -628,21 +677,7 @@ export async function executeSubAgent(
       throw new Error(t("subagent.modelUnavailable"));
     }
 
-    chatHistory = initialHistory
-      ? initialHistory.map((item) => ({
-          ...item,
-          message: { ...item.message },
-          contextItems: [...(item.contextItems ?? [])],
-        }))
-      : ([
-          {
-            message: {
-              role: "user",
-              content: prompt,
-            },
-            contextItems: [],
-          },
-        ] as ChatHistoryItem[]);
+    chatHistory = initialChatHistory(prompt, initialHistory);
 
     const { resolvedParent, maxDelegationDepth } = resolveParentAndDepth(
       options,
@@ -692,11 +727,7 @@ export async function executeSubAgent(
     );
 
     const activeTeamName = getSessionActiveTeam();
-    const activeTeam = activeTeamName
-      ? loadTeams(currentWorkspaceRoot()).find(
-          (team) => team.name === activeTeamName,
-        )
-      : undefined;
+    const activeTeam = resolveActiveTeam(activeTeamName);
     const dispatchable = resolveDispatchableAgent(
       agentType,
       subAgent,
@@ -923,11 +954,7 @@ export async function executeSubAgent(
         ...(usage ? { usage } : {}),
       };
     }
-    const cancelled =
-      abortController.signal.aborted ||
-      /cancelled by the user/i.test(
-        error instanceof Error ? error.message : String(error),
-      );
+    const cancelled = isCancelledFailure(abortController.signal, error);
     const usage = recordChildFailure({
       error,
       agentName: agentType,
@@ -945,11 +972,7 @@ export async function executeSubAgent(
     return {
       success: false,
       response: "",
-      error: cancelled
-        ? CANCELLED_NOTICE
-        : error instanceof Error
-          ? error.message
-          : String(error),
+      error: failureMessage(cancelled, error),
       ...(usage ? { usage } : {}),
     };
   } finally {
