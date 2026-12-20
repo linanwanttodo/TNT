@@ -78,6 +78,13 @@ export function JobsSelector({ onCancel }: JobsSelectorProps) {
       return;
     }
 
+    // Stop the selected job from the list, without opening its details:
+    // one job, never the rest, and never the schedules behind them.
+    if (input === "x" && jobs[selectedIndex]) {
+      backgroundJobService.cancelJob(jobs[selectedIndex].id);
+      setJobs(backgroundJobService.getAllJobs());
+      return;
+    }
     // Navigate up and down the job list
     if (key.upArrow) {
       setSelectedIndex((prev) => (prev > 0 ? prev - 1 : jobs.length - 1));
@@ -188,9 +195,7 @@ export function JobsSelector({ onCancel }: JobsSelectorProps) {
       <Text color={theme.accent} bold>
         Background Jobs ({jobs.length})
       </Text>
-      <Text color={theme.text.secondary}>
-        ↑/↓ to navigate, Enter to view details, Esc to exit
-      </Text>
+      <Text color={theme.text.secondary}>{t("jobs.listNavHint")}</Text>
       <Text> </Text>
 
       {jobs.map((job, index) => {
