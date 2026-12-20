@@ -1,6 +1,8 @@
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { localPathOrUriToPath } from "core/util/pathToUri.js";
 
+import { scaledOutputChars } from "../utils/truncateOutput.js";
+
 import { Tool, ToolRunContext } from "./types.js";
 
 const DEFAULT_RESULT_COUNT = 8;
@@ -71,8 +73,11 @@ export const codebaseSearchTool: Tool = {
     }
 
     const limit = Math.max(
-      2000,
-      Math.floor(MAX_TOTAL_CHARS / (context?.parallelToolCallCount ?? 1)),
+      1000,
+      Math.floor(
+        scaledOutputChars(MAX_TOTAL_CHARS, context?.contextWindow) /
+          (context?.parallelToolCallCount ?? 1),
+      ),
     );
     const sections: string[] = [];
     let used = 0;

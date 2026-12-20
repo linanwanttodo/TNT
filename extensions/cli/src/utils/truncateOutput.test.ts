@@ -1,5 +1,7 @@
 import {
+  envOrScaledOutputChars,
   parseEnvNumber,
+  scaledOutputChars,
   truncateByLinesAndChars,
   truncateLinesByCount,
   truncateOutputFromEnd,
@@ -425,5 +427,35 @@ describe("truncateByLinesAndChars", () => {
     const result = truncateByLinesAndChars(input, 50, 100000, "file content");
 
     expect(result.output).toContain("of file content");
+  });
+});
+
+describe("scaledOutputChars", () => {
+  it("keeps the tuned default at the reference window", () => {
+    expect(scaledOutputChars(25_000, 200_000)).toBe(25_000);
+    expect(scaledOutputChars(25_000, undefined)).toBe(25_000);
+    expect(scaledOutputChars(25_000, 0)).toBe(25_000);
+    expect(scaledOutputChars(25_000, Number.NaN)).toBe(25_000);
+  });
+
+  it("shrinks for a small window, down to a usable floor", () => {
+    // An 8k local model: one default-sized result would be most of it.
+    expect(scaledOutputChars(25_000, 8_192)).toBe(2_000);
+    expect(scaledOutputChars(50_000, 32_000)).toBe(8_000);
+    expect(scaledOutputChars(12_000, 100_000)).toBe(6_000);
+  });
+
+  it("grows for a large window, up to a ceiling", () => {
+    expect(scaledOutputChars(25_000, 400_000)).toBe(50_000);
+    // 1M would scale to 125k; kept output is re-paid every request, so the
+    // ceiling stops at four times the tuned default.
+    expect(scaledOutputChars(25_000, 1_000_000)).toBe(100_000);
+  });
+
+  it("never scales an explicit environment override", () => {
+    expect(envOrScaledOutputChars("12345", 25_000, 8_192)).toBe(12_345);
+    expect(envOrScaledOutputChars("12345", 25_000, 1_000_000)).toBe(12_345);
+    expect(envOrScaledOutputChars(undefined, 25_000, 400_000)).toBe(50_000);
+    expect(envOrScaledOutputChars("junk", 25_000, 400_000)).toBe(50_000);
   });
 });
