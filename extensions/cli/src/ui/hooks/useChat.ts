@@ -36,6 +36,7 @@ import { beginTurnUsage, endTurnUsage } from "../../stream/usageTelemetry.js";
 import { stopAllBackgroundSubagents } from "../../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
+import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
 import { formatError } from "../../utils/formatError.js";
 import { logger } from "../../utils/logger.js";
 import { composeServedPrompt } from "../../utils/promptNotes.js";
@@ -801,6 +802,14 @@ export function useChat({
           return part.text;
         } else if (part.type === "imageUrl") {
           return "[Image]";
+        } else if (part.type === "attachment") {
+          return part.attachment.kind === "image"
+            ? part.attachment.name
+              ? `[Image: ${part.attachment.name}]`
+              : "[Image]"
+            : part.attachment.name
+              ? `[File: ${part.attachment.name}]`
+              : "[File]";
         }
         return "";
       })
@@ -880,7 +889,25 @@ export function useChat({
     if (handled) return;
 
     // Handle shell mode commands (before slash commands)
-    const bashProcessedMessage = await handleBashModeProcessing(message);
+    const bashProcessedMessage = await handleBashModeProcessing(message, {
+      onToolPermissionRequest: (
+        toolName,
+        toolArgs,
+        requestId,
+        toolCallPreview,
+      ) => {
+        const tool = ALL_BUILT_IN_TOOLS.find(
+          (candidate: any) => candidate.name === toolName,
+        );
+        setActivePermissionRequest({
+          toolName,
+          toolArgs,
+          requestId,
+          toolCallPreview,
+          hasDynamicEvaluation: !!tool?.evaluateToolCallPolicy,
+        });
+      },
+    });
     if (bashProcessedMessage === null) {
       return; // Bash command was handled and no further processing needed
     }
