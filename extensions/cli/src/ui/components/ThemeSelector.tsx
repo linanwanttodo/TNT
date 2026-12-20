@@ -5,7 +5,7 @@ import { Box, Text, useInput, useStdout } from "ink";
 import React, { useEffect, useRef, useState } from "react";
 
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   readSettingsString,
   writeSettingsValue,
 } from "../../config/settingsFiles.js";
@@ -158,7 +158,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
         syntax: { ...currentTheme.syntax },
       };
       fs.writeFileSync(file, JSON.stringify(palette, null, 2));
-      writeSettingsValue(getProjectSettingsPath(), "theme", "custom");
+      writeSettingsValue(getUserSettingsPath(), "ui.theme", "custom");
       onSelect("custom" as ThemeName);
     } catch {
       onSelect(THEME_OPTIONS[selectedIndexRef.current]?.themeName ?? "dark");
@@ -305,7 +305,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
 
 /** Persists a theme choice the way the picker commits it. */
 export function persistThemeChoice(themeName: ThemeName | "auto"): void {
-  writeSettingsValue(getProjectSettingsPath(), "theme", themeName);
+  writeSettingsValue(getUserSettingsPath(), "ui.theme", themeName);
 }
 
 /** The theme choice the picker should highlight as saved. */

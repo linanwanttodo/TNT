@@ -3,7 +3,7 @@ import path from "path";
 import chalk from "chalk";
 
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   readSettingsString,
   writeSettingsValue,
 } from "../../../config/settingsFiles.js";
@@ -20,8 +20,8 @@ import type { SlashCommandResult } from "../types.js";
  * Lists, selects, clears or persists the session output style. Selection is
  * stored on the session rather than in the plugin, so a resumed conversation
  * keeps the tone the user picked and clearing it restores the plugin default;
- * `save` writes the choice into the project settings file so it becomes the
- * default for the project without hand-editing JSON.
+ * `save` writes the choice into the user settings file so it becomes the
+ * default across projects without hand-editing JSON.
  */
 export function handleOutputStyle(args: string[] = []): SlashCommandResult {
   const styles = loadAllPlugins().outputStyles;
@@ -82,7 +82,7 @@ function saveOutputStyle(
     return { output: t("outputStyle.unknown", { name }) };
   }
 
-  const filePath = getProjectSettingsPath();
+  const filePath = getUserSettingsPath();
   try {
     writeSettingsValue(filePath, "outputStyle", match.name);
   } catch (error) {
