@@ -3,7 +3,7 @@ import * as path from "path";
 import untildify from "untildify";
 import { IDE } from "..";
 import { resolveRelativePathInDir } from "./ideUtils";
-import { findUriInDirs } from "./uri";
+import { findUriInDirs, isUriWithinDirs } from "./uri";
 
 export interface ResolvedPath {
   uri: string;
@@ -75,8 +75,7 @@ export async function resolveInputPath(
     // Relative resolution must not turn a traversal (`../..`) into a path
     // that is then labelled as being inside the workspace.
     const workspaceDirs = await ide.getWorkspaceDirs();
-    const isWithinWorkspace =
-      findUriInDirs(workspaceUri, workspaceDirs).foundInDir !== null;
+    const isWithinWorkspace = isUriWithinDirs(workspaceUri, workspaceDirs);
     return {
       uri: workspaceUri,
       displayPath: expandedPath,
