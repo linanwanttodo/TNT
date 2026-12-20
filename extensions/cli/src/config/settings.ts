@@ -8,7 +8,7 @@ import {
   DEFAULT_CACHE_TTL_MS,
   parseCacheTtlMs,
   type CacheRetention,
-} from "@tnt/openai-adapters/dist/apis/cachePolicy.js";
+} from "@tnt/openai-adapters";
 import {
   DEFAULT_CONTEXT_LENGTH,
   DEFAULT_OLLAMA_CONTEXT_LENGTH,

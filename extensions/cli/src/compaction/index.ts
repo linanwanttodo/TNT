@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
-import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
 import {
   resolveDynamicCompactionBudget,
   type DynamicCompactionBudget,
 } from "core/util/autoCompaction.js";
+import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
 import { compactToolCallOutputs } from "core/util/toolResultCompaction.js";
 import { encode } from "gpt-tokenizer";
 import { ChatCompletionTool } from "openai/resources.mjs";

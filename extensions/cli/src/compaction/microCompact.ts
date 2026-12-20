@@ -1,6 +1,6 @@
 import * as fs from "fs";
 
-import { resolveCachePolicy } from "@tnt/openai-adapters/dist/apis/cachePolicy.js";
+import { resolveCachePolicy } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 
 import { getSessionFilePath } from "../session/index.js";
