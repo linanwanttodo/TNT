@@ -64,6 +64,8 @@ const GATED_TOOLS: Record<string, string> = {
   Status: "--id names an agent",
   ReportFailure: "--id names an agent",
   UploadArtifact: "the beta upload flag",
+  // Code Mode is opt-in through settings (`codeMode: true`) or TNT_CODE_MODE=1.
+  Code: "the Code Mode opt-in switch",
   // Subagent/team dispatch is native now: all four dispatch tools ship with
   // delegation, and none is gated on an active roster.
 };
@@ -79,6 +81,7 @@ interface RunConfig {
   agent?: boolean;
   betaSubagent?: boolean;
   betaUpload?: boolean;
+  codeMode?: boolean;
   canDelegate?: boolean;
   team?: boolean;
 }
@@ -88,6 +91,11 @@ async function offered(config: RunConfig): Promise<string[]> {
     ? [...originalArgv, "--id", "test-agent"]
     : [...originalArgv];
   setBetaUploadArtifactToolEnabled(config.betaUpload === true);
+  if (config.codeMode) {
+    process.env.TNT_CODE_MODE = "1";
+  } else {
+    delete process.env.TNT_CODE_MODE;
+  }
   setSessionActiveTeam(config.team === true ? "dev" : undefined);
   const tools = await getAllAvailableTools(
     config.headless === true,
@@ -103,6 +111,7 @@ const SHIPPED_CONFIGS: RunConfig[] = [
   { betaSubagent: true },
   { betaSubagent: true, team: true },
   { agent: true, betaUpload: true },
+  { codeMode: true },
 ];
 
 async function offeredByConfigs(configs: RunConfig[]): Promise<Set<string>> {
@@ -128,6 +137,7 @@ describe("the composed tool surface is a partition", () => {
 
   afterEach(() => {
     process.argv = [...originalArgv];
+    delete process.env.TNT_CODE_MODE;
     setBetaUploadArtifactToolEnabled(false);
     setSessionActiveTeam(undefined);
   });
@@ -168,6 +178,9 @@ describe("the composed tool surface is a partition", () => {
 
     const upload = new Set(await offered({ betaUpload: true }));
     expect(upload.has("UploadArtifact")).toBe(true);
+
+    const codeMode = new Set(await offered({ codeMode: true }));
+    expect(codeMode.has("Code")).toBe(true);
 
     // Team tools ship alongside the subagent ones: a roster is a larger
     // dispatch pool, not a mode the user has to switch on first.

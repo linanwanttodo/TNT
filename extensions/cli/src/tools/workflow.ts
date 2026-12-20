@@ -128,11 +128,10 @@ export function resolveWorkflowToolInput(raw: WorkflowToolArgs): {
     typeof raw.name === "string" && raw.name.trim()
       ? raw.name.trim()
       : undefined;
-  let script =
-    typeof raw.script === "string" && raw.script.trim()
-      ? raw.script
-      : undefined;
-  if (!script) {
+  let script: string;
+  if (typeof raw.script === "string" && raw.script.trim()) {
+    script = raw.script;
+  } else {
     if (!name) {
       throw new Error(t("workflow.needsScript"));
     }

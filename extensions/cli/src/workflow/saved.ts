@@ -43,16 +43,21 @@ function localize<T>(run: () => T): T {
     return run();
   } catch (error) {
     if (error instanceof SavedWorkflowError) {
-      if (error.code === "invalidName") {
+      const failure = error as {
+        code?: string;
+        workflowName?: string;
+        metaName?: string;
+      };
+      if (failure.code === "invalidName") {
         throw new Error(
-          t("workflow.invalidName", { name: error.workflowName }),
+          t("workflow.invalidName", { name: failure.workflowName ?? "" }),
         );
       }
-      if (error.code === "metaNameMismatch") {
+      if (failure.code === "metaNameMismatch") {
         throw new Error(
           t("workflow.metaNameMismatch", {
-            metaName: error.metaName ?? "",
-            name: error.workflowName,
+            metaName: failure.metaName ?? "",
+            name: failure.workflowName ?? "",
           }),
         );
       }
