@@ -279,7 +279,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy.
   ui: 11,
-  utils: 16,
+  // 10, not 16: the public URL guard's refusal throws moved to
+  // core/util/publicHttpUrl.ts with the guard itself.
+  utils: 10,
 };
 
 /**
