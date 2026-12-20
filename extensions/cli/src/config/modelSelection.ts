@@ -1,9 +1,9 @@
 import fs from "fs";
 import path from "path";
 
+import { SettingsService } from "core/settings/service.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
-import { SettingsService } from "core/settings/service.js";
 import YAML from "yaml";
 
 import { t } from "../i18n/index.js";

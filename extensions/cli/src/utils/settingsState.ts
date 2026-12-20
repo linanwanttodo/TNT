@@ -5,6 +5,7 @@ import { migrateUnifiedSettings } from "core/settings/migration.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
 import { globalDir } from "../config/globalDir.js";
+import { t } from "../i18n/index.js";
 
 /**
  * S4: the scattered *-state.json files are retired. Their toggles live in
@@ -64,9 +65,7 @@ export function writeSettingsSection(key: string, value: unknown): void {
   if (settings === null) {
     // Malformed settings.json: preserve it for manual repair instead of
     // clobbering every other setting with this one toggle.
-    console.error(
-      `Refusing to overwrite malformed settings file: ${settingsFile()}`,
-    );
+    console.error(t("settings.malformedFileRefuse", { path: settingsFile() }));
     return;
   }
   settings[key] = value;

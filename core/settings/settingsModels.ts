@@ -57,10 +57,20 @@ function convertCapabilities(
   return undefined;
 }
 
+export type SettingsModelWarning =
+  | { kind: "invalidModelField"; message: string }
+  | { kind: "missingProviderModel"; name: string; message: string }
+  | { kind: "missingSecretApiKey"; name: string; message: string };
+
 export interface SettingsModelsMergeResult {
   config: AssistantUnrolled;
   /** Human-readable, secret-free problems (skipped or keyless models). */
   warnings: string[];
+  /**
+   * Typed forms of `warnings`, so hosts can localize the copy while core
+   * stays i18n-free.
+   */
+  warningDetails: SettingsModelWarning[];
   /** settings.model, when set: the cross-surface default chat model. */
   defaultModelName?: string;
   /** Names that came from settings (for selection/serialization logic). */
@@ -81,7 +91,7 @@ export async function mergeSettingsModelsIntoConfig(
     isProjectTrusted?: (cwd: string) => boolean;
   },
 ): Promise<SettingsModelsMergeResult> {
-  const warnings: string[] = [];
+  const warningDetails: SettingsModelWarning[] = [];
   let settings: TntSettings;
   let service: SettingsService;
   try {
@@ -99,13 +109,19 @@ export async function mergeSettingsModelsIntoConfig(
     settings = loaded.settings;
     for (const error of loaded.errors) {
       if (error.key.startsWith("models")) {
-        warnings.push(
-          `Ignoring invalid settings model field ${error.key}: ${error.message}`,
-        );
+        warningDetails.push({
+          kind: "invalidModelField",
+          message: `Ignoring invalid settings model field ${error.key}: ${error.message}`,
+        });
       }
     }
   } catch {
-    return { config, warnings, settingsModelNames: [] };
+    return {
+      config,
+      warnings: warningDetails.map((warning) => warning.message),
+      warningDetails,
+      settingsModelNames: [],
+    };
   }
 
   const entries = settings.models ?? [];
@@ -114,7 +130,13 @@ export async function mergeSettingsModelsIntoConfig(
       ? settings.model
       : undefined;
   if (entries.length === 0) {
-    return { config, warnings, defaultModelName, settingsModelNames: [] };
+    return {
+      config,
+      warnings: warningDetails.map((warning) => warning.message),
+      warningDetails,
+      defaultModelName,
+      settingsModelNames: [],
+    };
   }
 
   const models: (ModelConfig | null)[] = [...(config.models ?? [])];
@@ -124,7 +146,7 @@ export async function mergeSettingsModelsIntoConfig(
       service,
       settings,
       entry,
-      warnings,
+      warningDetails,
     );
     if (!converted) continue;
     settingsModelNames.push(converted.name);
@@ -134,7 +156,8 @@ export async function mergeSettingsModelsIntoConfig(
   }
   return {
     config: { ...config, models },
-    warnings,
+    warnings: warningDetails.map((warning) => warning.message),
+    warningDetails,
     defaultModelName,
     settingsModelNames,
   };
@@ -144,12 +167,14 @@ async function convertSettingsModel(
   service: SettingsService,
   settings: TntSettings,
   entry: SettingsModel,
-  warnings: string[],
+  warningDetails: SettingsModelWarning[],
 ): Promise<ModelConfig | null> {
   if (!entry.provider || !entry.model) {
-    warnings.push(
-      `Settings model "${entry.name}" has no provider/model and was skipped.`,
-    );
+    warningDetails.push({
+      kind: "missingProviderModel",
+      name: entry.name,
+      message: `Settings model "${entry.name}" has no provider/model and was skipped.`,
+    });
     return null;
   }
   const providerEntry = settings.providers?.[entry.provider];
@@ -158,10 +183,13 @@ async function convertSettingsModel(
     apiKey === undefined &&
     (isSecretRef(entry.apiKey) || isSecretRef(providerEntry?.apiKey))
   ) {
-    warnings.push(
-      `Settings model "${entry.name}" references a $secret apiKey that is not in the shared secret store; ` +
+    warningDetails.push({
+      kind: "missingSecretApiKey",
+      name: entry.name,
+      message:
+        `Settings model "${entry.name}" references a $secret apiKey that is not in the shared secret store; ` +
         "the model is listed but has no key until the secret is saved again from the settings page.",
-    );
+    });
   }
   const roles = (entry.roles ?? []).filter((role) => MODEL_ROLES.has(role));
   const completionOptions = isRecord(entry.completionOptions)
