@@ -155,7 +155,7 @@ describe("builtin descriptors", () => {
     }
   });
 
-  it("carries subcommands for think, mcp, team and language", () => {
+  it("carries subcommands for think, mcp, team, meeting and language", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
@@ -183,6 +183,16 @@ describe("builtin descriptors", () => {
       "off",
       "create",
     ]);
+    expect(byName.get("meeting")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "status",
+      "say",
+      "review",
+      "summary",
+      "stop",
+    ]);
+    expect(byName.get("meeting")?.subcommands?.[0].descriptionKey).toBe(
+      "meeting.sub.status",
+    );
     // Locale labels are the host's to fill in.
     expect(byName.get("language")?.subcommands).toEqual([
       { name: "en" },
