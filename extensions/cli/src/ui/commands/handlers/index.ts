@@ -29,6 +29,7 @@ import { handleExport, handleImport } from "./sessionTransfer.js";
 import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
+import { handleWorkflow, handleWorkflows } from "./workflow.js";
 import { handleWorktree } from "./worktree.js";
 
 /**
@@ -83,6 +84,8 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     "import-skill": (args) => handleImportSkill(args),
     sessions: handleSessions,
     subagents: handleSubagents,
+    workflow: (args) => handleWorkflow(args),
+    workflows: () => handleWorkflows(),
     back: handleBackToParent,
     parent: handleBackToParent,
     export: handleExport,

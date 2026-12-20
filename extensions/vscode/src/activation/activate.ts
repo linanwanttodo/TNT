@@ -1,4 +1,7 @@
 import { getTntRcPath, getTsConfigPath } from "core/util/paths";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { VsCodeExtension } from "../extension/VsCodeExtension";
@@ -32,6 +35,37 @@ export async function activateExtension(context: vscode.ExtensionContext) {
   setupSelectionHints(context);
 
   const vscodeExtension = new VsCodeExtension(context);
+
+  // ui.defaultWindow from the unified settings layers (user < project
+  // < local), with the VS Code configuration as fallback: open the
+  // Agent window on startup when it resolves to "agent".
+  const { resolveDefaultWindowFromLayers } =
+    await import("../agentWindow/agentWindowState");
+  const readSettingsText = (filePath: string): string | undefined => {
+    try {
+      return fs.readFileSync(filePath, "utf8");
+    } catch {
+      return undefined;
+    }
+  };
+  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const defaultWindow = resolveDefaultWindowFromLayers(
+    [
+      readSettingsText(path.join(os.homedir(), ".tnt", "settings.json")),
+      workspaceRoot
+        ? readSettingsText(path.join(workspaceRoot, ".tnt", "settings.json"))
+        : undefined,
+      workspaceRoot
+        ? readSettingsText(
+            path.join(workspaceRoot, ".tnt", "settings.local.json"),
+          )
+        : undefined,
+    ],
+    vscode.workspace.getConfiguration("tnt").get("defaultWindow"),
+  );
+  if (defaultWindow === "agent") {
+    void vscode.commands.executeCommand("tnt.openAgentWindow");
+  }
 
   // Load TNT configuration
   if (!context.globalState.get("hasBeenInstalled")) {

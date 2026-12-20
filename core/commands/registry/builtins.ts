@@ -80,6 +80,8 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("cost", "cmd.cost"),
   builtin("sessions", "cmd.sessions"),
   builtin("subagents", "cmd.subagents"),
+  builtin("workflow", "cmd.workflow"),
+  builtin("workflows", "cmd.workflows"),
   builtin("back", "cmd.back"),
   builtin("parent", "cmd.parent"),
   builtin("todos", "cmd.todos"),

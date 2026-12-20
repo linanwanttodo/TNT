@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/Auth";
 import { translate } from "../../i18n";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { setModelPickerMounted } from "../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
 import {
@@ -91,6 +92,29 @@ function ModelSelect() {
   const config = useAppSelector((state) => state.config.config);
   const isConfigLoading = useAppSelector((state) => state.config.loading);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const modelPickerOpenRequests = useAppSelector(
+    (state) => state.ui.modelPickerOpenRequests,
+  );
+  const seenPickerRequests = useRef(modelPickerOpenRequests);
+
+  // `/model` with no argument: open this picker programmatically. The
+  // headlessui Listbox opens on button click, so a synthetic click is
+  // the supported path; the counter makes repeat requests re-open it.
+  useEffect(() => {
+    if (modelPickerOpenRequests > seenPickerRequests.current) {
+      seenPickerRequests.current = modelPickerOpenRequests;
+      buttonRef.current?.click();
+    }
+  }, [modelPickerOpenRequests]);
+
+  // Register mount so /model can tell the user when no picker is
+  // visible instead of dropping the request silently.
+  useEffect(() => {
+    dispatch(setModelPickerMounted(true));
+    return () => {
+      dispatch(setModelPickerMounted(false));
+    };
+  }, [dispatch]);
   const [options, setOptions] = useState<Option[]>([]);
   const [sortedOptions, setSortedOptions] = useState<Option[]>([]);
   const [modelQuery, setModelQuery] = useState("");
@@ -235,10 +259,10 @@ function ModelSelect() {
     >
       <div className="relative flex">
         <ListboxButton
+          variant="agent"
           data-testid="model-select-button"
           ref={buttonRef}
           className="agent-pill agent-model-pill"
-          style={{ borderRadius: 10 }}
         >
           <span className="agent-pill-label">
             {modelSelectTitle(selectedModel) || translate("model.select")}
@@ -252,6 +276,7 @@ function ModelSelect() {
           />
         </ListboxButton>
         <ListboxOptions
+          variant="agent"
           className="agent-popover agent-model-popover"
           style={{
             flexDirection: "row",
@@ -321,6 +346,7 @@ function ModelSelect() {
                       key={option.value}
                       value={option.value}
                       disabled={option.apiKey === ""}
+                      variant="agent"
                       className="agent-menu-item"
                       data-active={panelModel?.value === option.value}
                       onMouseEnter={() => setPanelModel(option)}
