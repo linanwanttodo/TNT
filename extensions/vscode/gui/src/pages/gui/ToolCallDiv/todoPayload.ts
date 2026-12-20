@@ -41,9 +41,7 @@ function isTodoItem(value: unknown): value is TodoItem {
  * there is no marker or the payload does not match the documented shape;
  * callers degrade to showing the stripped text instead of crashing.
  */
-export function parseTodoPayload(
-  content: unknown,
-): TodoDetails | undefined {
+export function parseTodoPayload(content: unknown): TodoDetails | undefined {
   if (typeof content !== "string") {
     return undefined;
   }

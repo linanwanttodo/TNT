@@ -1,10 +1,12 @@
-import { textRun } from "../../test-utils/toolText.js";
 
 import fs from "fs";
 import os from "os";
 import path from "path";
 
 import { afterEach, beforeEach } from "vitest";
+
+import { textRun } from "../../test-utils/toolText.js";
+import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import {
@@ -13,7 +15,6 @@ import {
   resolveBashTimeoutMs,
   runTerminalCommandTool,
 } from "./runTerminalCommand.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 const runText = textRun(runTerminalCommandTool);
 

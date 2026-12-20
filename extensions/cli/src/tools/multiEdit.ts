@@ -16,12 +16,12 @@ import {
   editTool,
   validateAndResolveFilePath,
 } from "./edit.js";
-import { changedSinceSeen } from "./fileState.js";
-import { formatToolError } from "./toolOutput.js";
 import { rebaseMultiEdit, type RebaseEditOperation } from "./editRebase.js";
+import { changedSinceSeen } from "./fileState.js";
 import { markFileAsSeen } from "./fileState.js";
 import { readFileTool } from "./readFile.js";
 import { MARKER_FILE_EDITED } from "./resultMarkers.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool } from "./types.js";
 import {
   readWorkspaceTextFile,

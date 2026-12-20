@@ -258,10 +258,7 @@ type SessionState = {
    * because the persisted history that replaces the live projection does
    * not carry them.
    */
-  toolCallTimings?: Record<
-    string,
-    { startedAt?: number; finishedAt?: number }
-  >;
+  toolCallTimings?: Record<string, { startedAt?: number; finishedAt?: number }>;
 };
 
 export const INITIAL_SESSION_STATE: SessionState = {

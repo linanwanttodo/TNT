@@ -36,7 +36,9 @@ const PAYLOAD = JSON.stringify({
 
 describe("todo payload parsing", () => {
   it("parses the tnt-todo payload after the human text", () => {
-    const details = parseTodoPayload(`Current todo list:\n[x] #1: 读代码\n\ntnt-todo:${PAYLOAD}`);
+    const details = parseTodoPayload(
+      `Current todo list:\n[x] #1: 读代码\n\ntnt-todo:${PAYLOAD}`,
+    );
     expect(details?.action).toBe("toggle");
     expect(details?.todos).toHaveLength(3);
     expect(details?.nextId).toBe(4);
@@ -46,9 +48,7 @@ describe("todo payload parsing", () => {
     expect(parseTodoPayload("tnt-todo:{not json")).toBeUndefined();
     expect(parseTodoPayload('tnt-todo:{"action":"list"}')).toBeUndefined();
     expect(
-      parseTodoPayload(
-        'tnt-todo:{"action":"bogus","todos":[],"nextId":1}',
-      ),
+      parseTodoPayload('tnt-todo:{"action":"bogus","todos":[],"nextId":1}'),
     ).toBeUndefined();
     expect(
       parseTodoPayload(
@@ -62,7 +62,9 @@ describe("todo payload parsing", () => {
   it("takes the latest parseable payload and strips the marker tail", () => {
     const older = `a\n\ntnt-todo:${JSON.stringify({ action: "add", todos: [], nextId: 1 })}`;
     const newer = `b\n\ntnt-todo:${PAYLOAD}`;
-    expect(latestTodoDetails([older, "tnt-todo:{broken", newer])?.todos).toHaveLength(3);
+    expect(
+      latestTodoDetails([older, "tnt-todo:{broken", newer])?.todos,
+    ).toHaveLength(3);
     expect(stripTodoPayload(newer)).toBe("b");
     expect(stripTodoPayload("plain")).toBe("plain");
   });
@@ -70,19 +72,25 @@ describe("todo payload parsing", () => {
 
 describe("TodoToolCard", () => {
   it("renders the checklist with progress and done state", () => {
-    render(<TodoToolCard toolCallState={todoState(`done\n\ntnt-todo:${PAYLOAD}`)} />);
+    render(
+      <TodoToolCard toolCallState={todoState(`done\n\ntnt-todo:${PAYLOAD}`)} />,
+    );
     expect(screen.getByText("1/3")).toBeTruthy();
     expect(screen.getByText("读代码")).toBeTruthy();
     expect(screen.getByText("写卡片")).toBeTruthy();
     const doneItem = screen.getByText("读代码").closest("li");
     expect(doneItem?.getAttribute("data-done")).toBe("true");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
+      "1",
+    );
     // The raw payload never reaches the transcript.
     expect(screen.queryByText(/tnt-todo/)).toBeNull();
   });
 
   it("collapses and expands from the header", () => {
-    render(<TodoToolCard toolCallState={todoState(`x\n\ntnt-todo:${PAYLOAD}`)} />);
+    render(
+      <TodoToolCard toolCallState={todoState(`x\n\ntnt-todo:${PAYLOAD}`)} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /collapse todo/i }));
     expect(screen.queryByText("写卡片")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /expand todo/i }));
@@ -113,7 +121,9 @@ describe("TodoToolCard", () => {
       nextId: 1,
       error: "#9 not found",
     });
-    render(<TodoToolCard toolCallState={todoState(`x\n\ntnt-todo:${payload}`)} />);
+    render(
+      <TodoToolCard toolCallState={todoState(`x\n\ntnt-todo:${payload}`)} />,
+    );
     expect(screen.getByText("0/0")).toBeTruthy();
     expect(screen.getByText("#9 not found")).toBeTruthy();
   });

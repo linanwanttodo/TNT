@@ -6,11 +6,11 @@ import type { ToolPermissionManager } from "../permissions/permissionManager.js"
 import type { AgentEvent } from "../protocol/events.js";
 import type { ChatHistoryService } from "../services/ChatHistoryService.js";
 import { services } from "../services/index.js";
-import { getCurrentSessionId } from "../session/index.js";
 import type { ModelService } from "../services/ModelService.js";
 import type { QuizAnswer, QuizQuestion } from "../services/QuizService.js";
 import type { SystemMessageService } from "../services/SystemMessageService.js";
 import type { ToolPermissionService } from "../services/ToolPermissionService.js";
+import { getCurrentSessionId } from "../session/index.js";
 
 /**
  * Where AskQuestion sends its questions. The CLI fallback is the process-wide

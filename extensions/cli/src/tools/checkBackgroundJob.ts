@@ -5,7 +5,6 @@ import {
   backgroundJobService,
   type BackgroundJob,
 } from "../services/BackgroundJobService.js";
-
 import { truncateOutputFromStart } from "../utils/truncateOutput.js";
 
 import { inlineToolResultMaxChars, spillToolOutput } from "./toolOutput.js";
