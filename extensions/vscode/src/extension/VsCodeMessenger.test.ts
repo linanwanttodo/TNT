@@ -62,6 +62,9 @@ vi.mock("../diff/vertical/manager", () => ({
 }));
 vi.mock("../engine/VsCodeEngineHost", () => ({
   startVsCodeEngineTurn: vi.fn(),
+  llmApiFor: vi.fn(),
+  modelConfigFor: vi.fn(),
+  VSCODE_ENGINE_TOOLS: [],
 }));
 vi.mock("../composer/composerSideCalls", () => ({
   transcribeSegment: async () => ({ text: "" }),
@@ -86,6 +89,15 @@ vi.mock("../composer/composerSideCalls", () => ({
 }));
 vi.mock("../plugins/registerPluginContributions", () => ({
   listInstalledPlugins: async () => [],
+}));
+vi.mock("../settings/registerSettings", () => ({
+  registerSettingsHost: vi.fn(),
+}));
+vi.mock("../commands/hostCommands", () => ({
+  listHostCommands: () => [],
+  executeHostCommand: vi.fn(),
+  selectSessionModel: vi.fn(),
+  sessionToMarkdown: vi.fn(),
 }));
 vi.mock("../quickEdit/AddCurrentSelection", () => ({
   addCurrentSelectionToEdit: async () => {},

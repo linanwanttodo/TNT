@@ -1,24 +1,29 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { excerptToolOutput } from "core/util/toolOutputExcerpt.js";
+
 import { logger } from "../utils/logger.js";
-import { parseEnvNumber } from "../utils/truncateOutput.js";
+import { pruneOldest } from "../utils/pruneOldest.js";
+import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
 
 /**
  * How much of a tool result the model is given inline. A search, an MCP server
  * or a build log can return far more, and every character of it is re-paid on
  * every later request. Past the limit the whole result goes to the session's
- * tool-results directory and the model gets the head plus the path, so the rest
- * stays reachable instead of being cut off.
+ * tool-results directory and the model gets an excerpt (head, key lines
+ * from the middle, tail) plus the path, so the rest stays reachable
+ * instead of being cut off, and an error buried mid-log is not lost.
  */
 const DEFAULT_MAX_INLINE_CHARS = 25_000;
 const PREVIEW_CHARS = 2_000;
 const MAX_STORED_PER_SESSION = 50;
 
-export function maxInlineToolResultChars(): number {
-  return parseEnvNumber(
+export function maxInlineToolResultChars(contextWindow?: number): number {
+  return envOrScaledOutputChars(
     process.env.TNT_MAX_TOOL_RESULT_CHARS,
     DEFAULT_MAX_INLINE_CHARS,
+    contextWindow,
   );
 }
 
@@ -30,28 +35,16 @@ function safeFileName(callId: string): string {
  * Keep the newest results only. A long run can produce hundreds of oversized
  * calls, and nothing else prunes this directory.
  */
-function pruneOldest(dir: string): void {
-  const files = fs
-    .readdirSync(dir)
-    .map((file) => ({
-      file,
-      mtimeMs: fs.statSync(path.join(dir, file)).mtimeMs,
-    }))
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-  for (const { file } of files.slice(MAX_STORED_PER_SESSION)) {
-    try {
-      fs.rmSync(path.join(dir, file), { force: true });
-    } catch {}
-  }
-}
 
 export async function spillOversizedToolResult(options: {
   toolName: string;
   callId: string;
   content: string;
+  /** The model's context window; the inline cap scales against it. */
+  contextWindow?: number;
 }): Promise<string> {
   const { content, toolName, callId } = options;
-  const limit = maxInlineToolResultChars();
+  const limit = maxInlineToolResultChars(options.contextWindow);
   if (content.length <= limit) {
     return content;
   }
@@ -67,7 +60,7 @@ export async function spillOversizedToolResult(options: {
     fs.writeFileSync(candidate, content, "utf-8");
     // Only a finished write is worth pointing the model at.
     storedPath = candidate;
-    pruneOldest(dir);
+    pruneOldest(dir, MAX_STORED_PER_SESSION);
   } catch (error) {
     logger.warn("Could not store oversized tool result", {
       toolName,
@@ -78,10 +71,13 @@ export async function spillOversizedToolResult(options: {
   // With nowhere to point the model at, the inline part has to stay within the
   // budget that made this a spill in the first place, or the "shortened" result
   // would be longer than the result itself.
-  const preview = content.slice(0, storedPath ? PREVIEW_CHARS : limit);
+  const preview = excerptToolOutput(
+    content,
+    storedPath ? Math.min(PREVIEW_CHARS, limit) : limit,
+  ).text;
   const tail = storedPath
     ? `Full output of ${toolName} (${content.length.toLocaleString()} characters) saved to ${storedPath}. Read or search that file for the part you need.`
-    : `${toolName} returned ${content.length.toLocaleString()} characters and the excess could not be saved.`;
+    : `${toolName} returned ${content.length.toLocaleString()} characters and the excess could not be saved; only the excerpt above is available.`;
 
   return `${preview}\n\n[... ${tail}]`;
 }

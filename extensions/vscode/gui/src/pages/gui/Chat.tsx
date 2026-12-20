@@ -2,6 +2,12 @@ import { Editor, JSONContent } from "@tiptap/react";
 import { ChatHistoryItem, InputModifiers } from "core";
 import { renderChatMessage } from "core/util/messageContent";
 import {
+  segmentToolEntries,
+  type ToolSegmentEntry,
+  type TranscriptBlock,
+} from "core/util/toolAggregation";
+import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -15,6 +21,7 @@ import { useFindWidget } from "../../components/find/FindWidget";
 import ThinkingBlockPeek from "../../components/mainInput/belowMainInput/ThinkingBlockPeek";
 import { ContextItemsPeek } from "../../components/mainInput/belowMainInput/ContextItemsPeek";
 import { RulesPeek } from "../../components/mainInput/belowMainInput/RulesPeek";
+import { MessageAttachmentParts } from "../../components/AttachmentPartView";
 import TntInputBox from "../../components/mainInput/TntInputBox";
 import StyledMarkdownPreview from "../../components/StyledMarkdownPreview";
 import {
@@ -33,13 +40,19 @@ import {
 import {
   cancelToolCall,
   ChatHistoryItemWithMessageId,
+  LocalCommandMessage,
   newSession,
   updateToolCallOutput,
 } from "../../redux/slices/sessionSlice";
+import {
+  editorPlainText,
+  parseSystemCommandInput,
+} from "../../util/systemCommands";
 import { streamEditThunk } from "../../redux/thunks/edit";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
 import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
 import { ToolCallDiv } from "./ToolCallDiv";
+import type { ToolGroupThinking } from "./ToolCallDiv/utils";
 import ResponseActions from "../../components/StepContainer/ResponseActions";
 
 import { useStore } from "react-redux";
@@ -51,6 +64,7 @@ import { collectEditedFiles } from "../../util/collectEditedFiles";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
+import { messageTextOnly } from "../../util/attachments";
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
@@ -101,6 +115,46 @@ function isEndOfTurn(history: ChatHistoryItem[], index: number): boolean {
   return true;
 }
 
+/** The thinking riding on one history item, for the aggregate line. */
+function thinkingOf(item: ChatHistoryItem): ToolGroupThinking | undefined {
+  const reasoning = item.reasoning;
+  if (reasoning?.text?.trim()) {
+    const active = !!reasoning.active && !reasoning.endAt;
+    return {
+      text: reasoning.text,
+      hasThinking: true,
+      thinkingActive: active,
+      thinkingStartAt: active ? reasoning.startAt : null,
+      thinkingMs:
+        reasoning.endAt && reasoning.endAt > reasoning.startAt
+          ? reasoning.endAt - reasoning.startAt
+          : null,
+    };
+  }
+  if (item.message.role === "thinking") {
+    const text = renderChatMessage(item.message);
+    if (text.trim() || item.message.redactedThinking) {
+      return { text, hasThinking: true, thinkingMs: null };
+    }
+  }
+  return undefined;
+}
+
+function segmentEntryOf(item: ChatHistoryItem): ToolSegmentEntry {
+  const thinking = thinkingOf(item);
+  return {
+    role: item.message.role,
+    hasText:
+      item.message.role === "assistant" || item.message.role === "user"
+        ? renderChatMessage(item.message).trim() !== ""
+        : false,
+    hasThinking: !!thinking,
+    thinkingMs: thinking?.thinkingMs ?? null,
+    thinkingStartAt: thinking?.thinkingStartAt ?? null,
+    toolCount: item.toolCallStates?.length ?? 0,
+  };
+}
+
 function continueGeneration() {
   window.postMessage(
     {
@@ -148,10 +202,34 @@ export function Chat() {
   const stepsDivRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const history = useAppSelector((state) => state.session.history);
+  const localCommandMessages = useAppSelector(
+    (state) => state.session.localCommandMessages,
+  );
   const visibleHistory = useMemo(
     () => history.filter((item) => item.message.role !== "system"),
     [history],
   );
+  // Consecutive text-free tool steps (with an optional leading thought)
+  // collapse into one aggregate line rendered at the segment's first entry;
+  // the entries it absorbs render nothing of their own.
+  const toolSegments = useMemo(() => {
+    const heads = new Map<
+      number,
+      Extract<TranscriptBlock, { type: "segment" }>
+    >();
+    const absorbed = new Set<number>();
+    for (const block of segmentToolEntries(
+      visibleHistory.map(segmentEntryOf),
+    )) {
+      if (block.type === "segment") {
+        heads.set(block.indexes[0], block);
+        for (const index of block.indexes.slice(1)) {
+          absorbed.add(index);
+        }
+      }
+    }
+    return { heads, absorbed };
+  }, [visibleHistory]);
   const turnEditedFiles = useMemo(() => {
     const byTurnEnd = new Map<number, ReturnType<typeof collectEditedFiles>>();
     let turnStart = 0;
@@ -251,7 +329,24 @@ export function Chat() {
         ? (selectedModelByRole.edit ?? selectedModelByRole.chat)
         : selectedModelByRole.chat;
 
-      if (!model) {
+      if (!model && !isCurrentlyInEdit) {
+        // System slash commands run in the host and need no model; let
+        // them through to the send path, which intercepts them. When the
+        // descriptor list has not loaded yet, slash input goes through
+        // and the send path fetches it before deciding.
+        const plainText = editorPlainText(editorState);
+        const isSystemCommand =
+          plainText !== undefined &&
+          (parseSystemCommandInput(
+            plainText.trim(),
+            stateSnapshot.commands.descriptors,
+          ) !== undefined ||
+            (!stateSnapshot.commands.loaded &&
+              plainText.trimStart().startsWith("/")));
+        if (!isSystemCommand) {
+          return;
+        }
+      } else if (!model) {
         return;
       }
 
@@ -326,8 +421,46 @@ export function Chat() {
     (item: ChatHistoryItemWithMessageId, index: number) => {
       const { message, contextItems, appliedRules, toolCallStates } = item;
 
+      if (toolSegments.absorbed.has(index)) {
+        return null;
+      }
+
+      const segment = toolSegments.heads.get(index);
+      if (segment) {
+        const states = segment.indexes.flatMap(
+          (entryIndex) => visibleHistory[entryIndex]?.toolCallStates ?? [],
+        );
+        const historyIndexes = segment.indexes.flatMap((entryIndex) =>
+          (visibleHistory[entryIndex]?.toolCallStates ?? []).map(
+            () => entryIndex,
+          ),
+        );
+        const thinkingText = segment.indexes
+          .map((entryIndex) => thinkingOf(visibleHistory[entryIndex])?.text)
+          .filter((text) => text?.trim())
+          .join("\n\n");
+        return (
+          <div className="agent-message agent-message-assistant">
+            <ToolCallDiv
+              toolCallStates={states}
+              historyIndex={index}
+              historyIndexes={historyIndexes}
+              thinking={{
+                text: thinkingText || undefined,
+                hasThinking: segment.hasThinking,
+                thinkingMs: segment.thinkingMs,
+                thinkingStartAt: segment.thinkingStartAt,
+                thinkingActive: segment.thinkingStartAt != null,
+              }}
+            />
+          </div>
+        );
+      }
+
       if (message.role === "user") {
-        const text = renderChatMessage(message);
+        // Text only: attachment/image parts render below as
+        // thumbnails/chips (renderChatMessage would inline placeholders).
+        const text = messageTextOnly(message.content);
         return (
           <div className="agent-message agent-message-user">
             {(appliedRules?.length ?? 0) > 0 && (
@@ -346,6 +479,10 @@ export function Chat() {
                 itemIndex={index}
               />
             )}
+            {/* Image/attachment parts are stripped from the markdown text;
+                render them as thumbnails/placeholders so history (including
+                attachment-only messages) stays visible. */}
+            <MessageAttachmentParts content={message.content} />
           </div>
         );
       }
@@ -361,6 +498,7 @@ export function Chat() {
               <ToolCallDiv
                 toolCallStates={toolCallStates}
                 historyIndex={index}
+                thinking={thinkingOf(item)}
               />
             )}
 
@@ -368,6 +506,7 @@ export function Chat() {
               index={index}
               isLast={index === history.length - 1}
               item={item}
+              hideReasoning={!!toolCallStates?.length}
             />
           </div>
         );
@@ -403,10 +542,32 @@ export function Chat() {
         </div>
       );
     },
-    [isLastUserInput, history, stepsOpen, isStreaming],
+    [
+      isLastUserInput,
+      history,
+      stepsOpen,
+      isStreaming,
+      visibleHistory,
+      toolSegments,
+    ],
   );
 
-  const isEmpty = history.length === 0;
+  const renderLocalCommandMessage = useCallback(
+    (msg: LocalCommandMessage) => (
+      <div
+        key={msg.id}
+        className="agent-message agent-message-assistant"
+        data-local-command-message={msg.error ? "error" : "message"}
+      >
+        <div className={msg.error ? "text-error" : undefined}>
+          <StyledMarkdownPreview isRenderingInStepContainer source={msg.text} />
+        </div>
+      </div>
+    ),
+    [],
+  );
+
+  const isEmpty = history.length === 0 && localCommandMessages.length === 0;
 
   return (
     <div className="agent-shell" data-empty={isEmpty}>
@@ -436,43 +597,49 @@ export function Chat() {
                   messageTimestamps?.[item.message.id],
                 );
                 return (
-                  <div
-                    key={item.message.id}
-                    className={isAssistant ? "agent-turn" : undefined}
-                  >
-                    <ErrorBoundary
-                      FallbackComponent={fallbackRender}
-                      onReset={() => {
-                        dispatch(newSession());
-                      }}
-                    >
-                      {renderChatHistoryItem(item, index)}
-                    </ErrorBoundary>
-                    {editedFiles && !(isStreaming && isLastVisible) && (
-                      <EditedFilesCard files={editedFiles} />
-                    )}
-                    {showsActions && (
-                      <div className="agent-message-actions-row">
-                        <ResponseActions
-                          isTruncated={isTruncatedResponse(
-                            renderChatMessage(item.message),
+                  <Fragment key={item.message.id}>
+                    {localCommandMessages
+                      .filter((msg) => msg.anchor === index)
+                      .map(renderLocalCommandMessage)}
+                    <div className={isAssistant ? "agent-turn" : undefined}>
+                      <ErrorBoundary
+                        FallbackComponent={fallbackRender}
+                        onReset={() => {
+                          dispatch(newSession());
+                        }}
+                      >
+                        {renderChatHistoryItem(item, index)}
+                      </ErrorBoundary>
+                      {editedFiles && !(isStreaming && isLastVisible) && (
+                        <EditedFilesCard files={editedFiles} />
+                      )}
+                      {showsActions && (
+                        <div className="agent-message-actions-row">
+                          <ResponseActions
+                            isTruncated={isTruncatedResponse(
+                              renderChatMessage(item.message),
+                            )}
+                            onContinueGeneration={continueGeneration}
+                            index={index}
+                            item={item}
+                            isLast={isLastVisible}
+                          />
+                          {timestamp && (
+                            <span className="agent-message-time">
+                              {timestamp}
+                            </span>
                           )}
-                          onContinueGeneration={continueGeneration}
-                          index={index}
-                          item={item}
-                          isLast={isLastVisible}
-                        />
-                        {timestamp && (
-                          <span className="agent-message-time">
-                            {timestamp}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {isLastVisible && <InlineErrorMessage />}
-                  </div>
+                        </div>
+                      )}
+                      {isLastVisible && <InlineErrorMessage />}
+                    </div>
+                  </Fragment>
                 );
               })}
+          {!isEmpty &&
+            localCommandMessages
+              .filter((msg) => msg.anchor >= visibleHistory.length)
+              .map(renderLocalCommandMessage)}
         </section>
       </div>
 

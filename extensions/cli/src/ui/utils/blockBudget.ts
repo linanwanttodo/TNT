@@ -1,10 +1,10 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
-import * as path from "path";
 
 import { getBlockOverflowDir } from "../../session/index.js";
 import { logger } from "../../utils/logger.js";
 import { resolveWithin } from "../../utils/pathGuard.js";
+import { pruneOldest } from "../../utils/pruneOldest.js";
 
 /**
  * The tallest a single block of text may stand in the transcript, whatever the
@@ -55,21 +55,6 @@ function overflowFileName(toolName: string, text: string): string {
   return `${slug}-${digest}.txt`;
 }
 
-function pruneOldest(dir: string): void {
-  const files = fs
-    .readdirSync(dir)
-    .map((file) => ({
-      file,
-      mtimeMs: fs.statSync(path.join(dir, file)).mtimeMs,
-    }))
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-  for (const { file } of files.slice(MAX_KEPT_PER_SESSION)) {
-    try {
-      fs.rmSync(path.join(dir, file), { force: true });
-    } catch {}
-  }
-}
-
 /**
  * Save what a block could not show and return the notice that replaces it:
  * `[+3 lines → /home/you/.tnt/block-overflow/<session>/Bash-1a2b….txt]`.
@@ -98,7 +83,7 @@ export function blockOverflowNotice(input: {
     const candidate = resolveWithin(dir, overflowFileName(toolName, text));
     if (!fs.existsSync(candidate)) {
       fs.writeFileSync(candidate, `${text}\n`, "utf-8");
-      pruneOldest(dir);
+      pruneOldest(dir, MAX_KEPT_PER_SESSION);
     }
     return `[+${overflow.length} lines → ${candidate}]`;
   } catch (error) {
