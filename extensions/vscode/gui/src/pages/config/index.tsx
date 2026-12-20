@@ -19,18 +19,21 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "agents", labelKey: "settings.nav.agents", tab: "agents" },
   { id: "models", labelKey: "settings.nav.models", tab: "models" },
-  { id: "rules", labelKey: "settings.nav.rules", tab: "rules" },
-  { id: "tools", labelKey: "settings.nav.tools", tab: "tools" },
+  {
+    id: "permissions",
+    labelKey: "settings.nav.permissions",
+    tab: "permissions",
+  },
   { id: "plugins", labelKey: "settings.nav.plugins", tab: "plugins" },
   { id: "mcp", labelKey: "settings.nav.mcp", tab: "mcp" },
-  { id: "configs", labelKey: "settings.nav.configs", tab: "configs" },
-  { id: "indexing", labelKey: "settings.nav.indexing", tab: "indexing" },
+  { id: "appearance", labelKey: "settings.nav.appearance", tab: "appearance" },
+  { id: "tools", labelKey: "settings.nav.tools", tab: "tools" },
+  { id: "rules", labelKey: "settings.nav.rules", tab: "rules" },
   {
-    id: "general",
-    labelKey: "settings.nav.general",
-    tab: "settings",
+    id: "advanced",
+    labelKey: "settings.nav.advanced",
+    tab: "advanced",
     dividerAbove: true,
   },
   { id: "help", labelKey: "settings.nav.help", tab: "help" },
@@ -48,7 +51,7 @@ function ConfigPage() {
   const ideMessenger = useContext(IdeMessengerContext);
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState("");
-  const activeTab = searchParams.get("tab") || "agents";
+  const activeTab = searchParams.get("tab") || "models";
 
   const allTabs = getAllTabs();
   const visibleNavItems = useMemo(
@@ -72,14 +75,18 @@ function ConfigPage() {
   return (
     <div className="agent-settings-shell">
       <aside className="agent-settings-nav">
-        <button
-          type="button"
-          className="agent-settings-back"
-          onClick={() => navigate("/")}
-        >
-          <ArrowLeftIcon className="h-3.5 w-3.5" />
-          {t("settings.back")}
-        </button>
+        {!(window as { tntInitialRoute?: string }).tntInitialRoute?.startsWith(
+          "/config",
+        ) && (
+          <button
+            type="button"
+            className="agent-settings-back"
+            onClick={() => navigate("/")}
+          >
+            <ArrowLeftIcon className="h-3.5 w-3.5" />
+            {t("settings.back")}
+          </button>
+        )}
 
         <label className="agent-settings-search">
           <MagnifyingGlassIcon className="h-3.5 w-3.5" />
