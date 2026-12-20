@@ -17,9 +17,22 @@ import {
   WEBVIEW_TO_CORE_PASS_THROUGH,
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
+import {
+  attachmentRefForPath,
+  readAttachment,
+  setAttachmentWorkspaceRoots,
+} from "core/attachments/attachmentStore";
 import * as vscode from "vscode";
 
+import {
+  getActiveSurface,
+  sessionOwnership,
+} from "../agentWindow/agentWindowState";
 import { ApplyManager } from "../apply";
+import {
+  readAttachmentDataUrl,
+  referenceAttachmentPath,
+} from "../attachments/hostAttachments";
 import {
   readFimIdeSettings,
   updateFimIdeSettings,
@@ -43,6 +56,7 @@ import {
 } from "../commands/hostCommands";
 import { SessionWorkGate } from "../commands/sessionWorkGate";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
+import { registerSettingsHost } from "../settings/registerSettings";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
 import { handleLLMError } from "../util/errorHandling";
@@ -137,6 +151,14 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("plugins/list", () => listInstalledPlugins());
+
+    // Unified settings channel (settings/get|update|reportLocalStorage +
+    // settings/changed push), host-handled like plugins/list.
+    registerSettingsHost({
+      context,
+      onWebview: (messageType, handler) => this.onWebview(messageType, handler),
+      send: (messageType, data) => this.webviewProtocol.send(messageType, data),
+    });
 
     this.onWebview("commands/list", () => ({
       commands: listHostCommands(),
@@ -297,6 +319,13 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/runTurn", async (msg) => {
+      // Single-writer gate: refuse a turn for a session the other
+      // surface is currently displaying, or one this surface only
+      // holds a stale copy of. A turn runs on the displayed session,
+      // so record it as current (this is what protects a fresh
+      // session that was never history/load-ed).
+      const surface = getActiveSurface();
+      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
       // Register before the first await: /compact must see this turn
       // while config/model are still loading, not only once the turn
       // object exists (that gap let compaction and a turn rewrite the
@@ -308,6 +337,7 @@ export class VsCodeMessenger {
           "Compaction is in progress for this session. Wait for it to finish, then send your message again.",
         );
       }
+      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
       try {
         const configHandler = await this.configHandlerPromise;
         const { config } = await configHandler.loadConfig();
@@ -574,14 +604,113 @@ export class VsCodeMessenger {
       );
     });
 
+    // Attachment host protocol (core/protocol/ideWebview.ts). Errors throw
+    // and surface in the webview as toasts / placeholder degradation.
+    // Hash-less path refs may only read inside the store or a workspace
+    // folder; registering the folders (refreshed per request, so folder
+    // changes apply) also stops the store falling back to this process's
+    // cwd, which is not the user's workspace.
+    const registerAttachmentRoots = () =>
+      setAttachmentWorkspaceRoots(
+        (vscode.workspace.workspaceFolders ?? []).map(
+          (folder) => folder.uri.fsPath,
+        ),
+      );
+    registerAttachmentRoots();
+    const attachmentStore = {
+      attachmentRefForPath: (filePath: string) => {
+        registerAttachmentRoots();
+        return attachmentRefForPath(filePath);
+      },
+      readAttachment: (ref: Parameters<typeof readAttachment>[0]) => {
+        registerAttachmentRoots();
+        return readAttachment(ref);
+      },
+    };
+    this.webviewProtocol.on(
+      "attachments/referencePath",
+      async (msg: Message<{ path: string }>) =>
+        referenceAttachmentPath(msg.data, attachmentStore),
+    );
+    this.webviewProtocol.on(
+      "attachments/read",
+      async (msg: Message<{ ref?: string; path?: string; mime?: string }>) =>
+        readAttachmentDataUrl(msg.data, attachmentStore),
+    );
+
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
     WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
-        return await this.inProcessMessenger.externalRequest(
-          messageType,
-          msg.data,
-          msg.messageId,
-        );
+        // Session ownership gate (sidebar vs Agent window share one
+        // session store): display loads claim/transfer unless the
+        // other surface is displaying the session; saves, compacts,
+        // deletes and clears are refused for a session the other
+        // surface currently has open (or this surface only holds a
+        // stale copy of). Without this the ownership registry was
+        // advisory only.
+        const surface = getActiveSurface();
+        let rollbackLoad: (() => void) | undefined;
+        if (messageType === "history/load") {
+          const data = msg.data as { id?: string; purpose?: string };
+          // Fetch-purpose loads (rename/export read a session without
+          // opening it) must not claim "current" — renaming another
+          // session from the history list used to hijack it. Reads
+          // are always safe; the following save is gated instead.
+          if (data?.id && data.purpose !== "fetch") {
+            const claim = sessionOwnership.beginLoad(data.id, surface);
+            if (!claim.ok) {
+              throw new Error(
+                `Session ${data.id} is already open in ` +
+                  `${claim.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
+                  `close it there before opening it here.`,
+              );
+            }
+            rollbackLoad = claim.rollback;
+          }
+        } else if (messageType === "history/save") {
+          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
+          if (sessionId) {
+            sessionOwnership.assertCanWrite(sessionId, surface);
+          }
+        } else if (messageType === "conversation/compact") {
+          // Compact rewrites the session file in core; it must pass
+          // the same gate as save/runTurn instead of bypassing it.
+          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
+          if (sessionId) {
+            sessionOwnership.assertCanWrite(sessionId, surface);
+            sessionOwnership.noteDisplayed(sessionId, surface);
+          }
+        } else if (messageType === "history/delete") {
+          const sessionId = (msg.data as { id?: string })?.id;
+          if (sessionId) {
+            sessionOwnership.assertCanDelete(sessionId, surface);
+          }
+        } else if (messageType === "history/clear") {
+          sessionOwnership.assertCanClear(surface);
+        }
+        let result;
+        try {
+          result = await this.inProcessMessenger.externalRequest(
+            messageType,
+            msg.data,
+            msg.messageId,
+          );
+        } catch (error) {
+          // A failed display load must not leave a ghost current
+          // session behind.
+          rollbackLoad?.();
+          throw error;
+        }
+        if (messageType === "history/load" && result == null) {
+          rollbackLoad?.();
+        }
+        if (messageType === "history/delete") {
+          const sessionId = (msg.data as { id?: string })?.id;
+          if (sessionId) {
+            sessionOwnership.forget(sessionId);
+          }
+        }
+        return result;
       });
     });
 
