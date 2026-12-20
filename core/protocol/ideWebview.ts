@@ -7,6 +7,7 @@ import {
   AddToChatPayload,
   ApplyState,
   ApplyToFilePayload,
+  AttachmentRef,
   HighlightedCodePayload,
   MessageContent,
   RangeInFileWithContents,
@@ -64,6 +65,14 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
   "vscode/openEditorWindow": [undefined, void];
   /** Agent window right rail: open/focus a VS Code terminal. */
   "vscode/openTerminal": [undefined, void];
+  "attachments/referencePath": [
+    { path: string },
+    { attachment: AttachmentRef },
+  ];
+  "attachments/read": [
+    { ref?: string; path?: string; mime?: string },
+    { dataUrl: string },
+  ];
 };
 
 export type ToWebviewFromIdeProtocol = ToWebviewFromIdeOrCoreProtocol & {

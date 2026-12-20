@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatMessage, Tool } from "../index.js";
 import { BuiltInToolNames } from "../tools/builtIn.js";
-import { TOOL_RESULT_TRUNCATION_MARKER } from "../util/toolResultCompaction.js";
+import { TOOL_OUTPUT_EXCERPT_MARKER_PATTERN } from "../util/toolOutputExcerpt.js";
 import { compileChatMessages } from "./countTokens.js";
 
 function makeTool(name: string, description: string, uri?: string): Tool {
@@ -129,7 +129,7 @@ describe("compileChatMessages token breakdown", () => {
       result.compiledChatMessages.some(
         (message) =>
           message.role === "tool" &&
-          message.content.includes(TOOL_RESULT_TRUNCATION_MARKER),
+          TOOL_OUTPUT_EXCERPT_MARKER_PATTERN.test(message.content),
       ),
     ).toBe(true);
   });
