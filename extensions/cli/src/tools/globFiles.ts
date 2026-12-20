@@ -172,7 +172,7 @@ export const globFilesTool: Tool = {
             `!${excluded}`,
           ]),
           ...deniedGlobs.flatMap((denied) => ["--glob", `!${denied}`]),
-          root,
+          ".",
         ],
         {
           maxBuffer: 10 * 1024 * 1024,
@@ -180,11 +180,19 @@ export const globFilesTool: Tool = {
           // to the path argument, so searching from anywhere else silently found
           // nothing: `path: "extensions/cli"` with `src/**/*.ts` answered "no
           // files match" while the files were there. Anchor at the directory the
-          // caller named, and the pattern means what it says against it.
+          // caller named, and the pattern means what it says against it. Search
+          // "." rather than the absolute root so ripgrep matches globs against
+          // relative path segments on every platform; results are resolved back
+          // to absolute paths below.
           cwd: root,
         },
       );
-      listed = stdout;
+      listed = stdout
+        .split("\n")
+        .map((line) => line.replace(/\r$/, ""))
+        .filter(Boolean)
+        .map((line) => path.resolve(root, line))
+        .join("\n");
     } catch (error) {
       const failure = error as {
         code?: number;

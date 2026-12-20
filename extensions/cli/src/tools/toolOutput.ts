@@ -159,7 +159,7 @@ export function defaultSearchExcludes(
   searchPath: string,
   filePattern?: string,
 ): string[] {
-  const segments = searchPath.split(path.sep);
+  const segments = searchPath.split(/[\\/]+/).filter(Boolean);
   const excludes: string[] = [];
   if (
     !segments.includes("node_modules") &&
