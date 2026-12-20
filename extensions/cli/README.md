@@ -120,6 +120,7 @@ tnt ls --json
 - `tnt ls`: List recent sessions with TUI selector to choose one to resume
 - `tnt checks [action] [pr-url]`: Run or inspect the checks for a pull request
 - `tnt review`: Run AI reviews on your changes (`--base`, `--format`, `--fix` and others)
+- `tnt schedule <action> [args...]`: Manage local scheduled tasks (`list`, `add`, `remove`, `enable`, `disable`, `run`, `history`, `daemon`). Tasks only fire while a host runs, such as the VS Code extension or `tnt schedule daemon`.
 - `tnt plugin <install|uninstall|list|search|enable|disable>`: Manage plugins from the shell (same actions as `/plugins`; install shows its source and asks first, `--yes` confirms)
 - `tnt serve` (hidden): Start the HTTP server with /state, /events, /message, /permission, /pause, /diff and /exit endpoints. It binds loopback only by default; a non-loopback `--host` requires `--token`.
 
