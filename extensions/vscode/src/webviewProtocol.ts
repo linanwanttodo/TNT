@@ -7,6 +7,10 @@ import { IMessenger } from "../../../core/protocol/messenger";
 
 import type { TntSurface } from "./agentWindow/agentWindowState";
 import { handleLLMError } from "./util/errorHandling";
+import {
+  summarizeWebviewMessageForLog,
+  webviewErrorLogLine,
+} from "./util/redactForLog";
 
 /**
  * A webview message with its sending surface stamped by the host.
@@ -27,14 +31,26 @@ export class VsCodeWebviewProtocol implements IMessenger<
     ((message: Message) => any)[]
   >();
 
-  send(messageType: string, data: any, messageId?: string): string {
+  send(
+    messageType: string,
+    data: any,
+    messageId?: string,
+    target?: vscode.Webview,
+  ): string {
     const id = messageId ?? uuidv4();
-    this.webview?.postMessage({
+    (target ?? this.webview)?.postMessage({
       messageType,
       data,
       messageId: id,
     });
     return id;
+  }
+
+  /** Push to every attached webview (sidebar + editor settings panel). */
+  broadcast(messageType: string, data: any): void {
+    for (const webview of this.webviews.values()) {
+      void webview.postMessage({ messageType, data, messageId: uuidv4() });
+    }
   }
 
   on<T extends keyof FromWebviewProtocol>(
@@ -52,6 +68,9 @@ export class VsCodeWebviewProtocol implements IMessenger<
   _webview?: vscode.Webview;
   _webviewListener?: vscode.Disposable;
   private _surface: TntSurface = "sidebar";
+  /** Attached webviews by role: "primary" (sidebar/agent window), "settings". */
+  private readonly webviews = new Map<string, vscode.Webview>();
+  private readonly webviewListeners = new Map<string, vscode.Disposable>();
 
   get webview(): vscode.Webview | undefined {
     return this._webview;
@@ -63,28 +82,40 @@ export class VsCodeWebviewProtocol implements IMessenger<
   }
 
   set webview(webView: vscode.Webview) {
-    this.attach(webView, this._surface);
+    this.attach(webView, "primary", this._surface);
   }
 
   /**
-   * Attaches the protocol to a surface's webview. Only the attached
-   * webview's listener is live, and it stamps every message with
-   * `surface` captured here, so handlers gate on the actual sender
-   * instead of a process-global "active surface" guess.
+   * Attaches the protocol to a webview by role. The primary role also sets
+   * the active surface (`surface`) and stamps every message from that
+   * webview with the surface captured here, so handlers gate on the actual
+   * sender instead of a process-global "active surface" guess.
    */
-  attach(webView: vscode.Webview, surface: TntSurface): void {
-    this._webview = webView;
-    this._surface = surface;
-    this._webviewListener?.dispose();
+  attach(
+    webView: vscode.Webview,
+    role = "primary",
+    surface?: TntSurface,
+  ): void {
+    if (role === "primary") {
+      this._webview = webView;
+      if (surface) this._surface = surface;
+    }
+    this.webviews.set(role, webView);
+    this.webviewListeners.get(role)?.dispose();
 
+    const senderSurface = surface ?? this._surface;
     const handleMessage = async (rawMsg: Message): Promise<void> => {
-      const msg: SurfaceMessage = { ...rawMsg, senderSurface: surface };
+      const msg: SurfaceMessage = { ...rawMsg, senderSurface };
       if (!("messageType" in msg) || !("messageId" in msg)) {
-        throw new Error(`Invalid webview protocol msg: ${JSON.stringify(msg)}`);
+        // Never embed the message itself: it may carry a plaintext
+        // secret (external audit I15).
+        throw new Error(
+          `Invalid webview protocol msg: ${summarizeWebviewMessageForLog(msg)}`,
+        );
       }
 
       const respond = (message: any) =>
-        this.send(msg.messageType, message, msg.messageId);
+        this.send(msg.messageType, message, msg.messageId, webView);
 
       const handlers =
         this.listeners.get(msg.messageType as keyof FromWebviewProtocol) || [];
@@ -121,14 +152,14 @@ export class VsCodeWebviewProtocol implements IMessenger<
           let message = e.message;
           respond({ done: true, error: message, status: "error" });
 
-          const stringified = JSON.stringify({ msg }, null, 2);
-          console.error(
-            `Error handling webview message: ${stringified}\n\n${e}`,
-          );
+          // Log type + request id only, with the error text scrubbed:
+          // the full message can carry a plaintext secret value
+          // (settings/saveModelSecret and friends, external audit I15).
+          console.error(webviewErrorLogLine(msg, e));
 
           if (
-            stringified.includes("llm/streamChat") ||
-            stringified.includes("chatDescriber/describe")
+            msg.messageType === "llm/streamChat" ||
+            msg.messageType === "chatDescriber/describe"
           ) {
             return;
           }
@@ -146,7 +177,19 @@ export class VsCodeWebviewProtocol implements IMessenger<
       }
     };
 
-    this._webviewListener = this._webview.onDidReceiveMessage(handleMessage);
+    const listener = webView.onDidReceiveMessage(handleMessage);
+    this.webviewListeners.set(role, listener);
+    if (role === "primary") this._webviewListener = listener;
+  }
+
+  detach(role: string): void {
+    this.webviewListeners.get(role)?.dispose();
+    this.webviewListeners.delete(role);
+    this.webviews.delete(role);
+  }
+
+  webviewFor(role: string): vscode.Webview | undefined {
+    return this.webviews.get(role);
   }
 
   constructor() {}
@@ -167,6 +210,7 @@ export class VsCodeWebviewProtocol implements IMessenger<
     messageType: T,
     data: ToWebviewProtocol[T][0],
     retry: boolean = true,
+    role?: string,
   ): Promise<ToWebviewProtocol[T][1]> {
     const messageId = uuidv4();
     return new Promise(async (resolve) => {
@@ -183,10 +227,11 @@ export class VsCodeWebviewProtocol implements IMessenger<
         }
       }
 
-      this.send(messageType, data, messageId);
+      const target = role ? this.webviews.get(role) : this.webview;
+      this.send(messageType, data, messageId, target);
 
-      if (this.webview) {
-        const disposable = this.webview.onDidReceiveMessage(
+      if (target) {
+        const disposable = target.onDidReceiveMessage(
           (msg: Message<ToWebviewProtocol[T][1]>) => {
             if (msg.messageId === messageId) {
               resolve(msg.data);
