@@ -9,6 +9,7 @@ import ConfigPage from "./pages/config";
 import ErrorPage from "./pages/error";
 import Chat from "./pages/gui";
 import History from "./pages/history";
+import MeetingPage from "./pages/meeting";
 import Stats from "./pages/stats";
 import ThemePage from "./styles/ThemePage";
 import { ROUTES } from "./util/navigation";
@@ -30,6 +31,10 @@ const router = createMemoryRouter([
       {
         path: "/history",
         element: <History />,
+      },
+      {
+        path: ROUTES.MEETING,
+        element: <MeetingPage />,
       },
       {
         path: ROUTES.STATS,

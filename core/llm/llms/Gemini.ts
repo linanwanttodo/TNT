@@ -256,6 +256,12 @@ class Gemini extends BaseLLM {
         },
       };
     }
+    if (part.type === "attachment") {
+      // Materialized to text/imageUrl before sending; never inline a ref.
+      return {
+        text: `[${part.attachment.kind === "image" ? "Image" : "File"}: ${part.attachment.path ?? part.attachment.name ?? part.attachment.ref ?? "attachment"}]`,
+      };
+    }
     const url = part.imageUrl?.url;
     if (url) {
       const match = url.match(/^data:([^;,]+)?(;base64)?,(.*)$/s);

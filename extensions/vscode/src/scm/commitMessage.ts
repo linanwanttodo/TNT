@@ -170,7 +170,7 @@ export function buildCommitMessagePrompt(
 
 /** Minimal model shape needed for resolution; the real type is richer. */
 export interface CommitModelCandidate {
-  title: string;
+  title?: string;
   model?: string;
 }
 
