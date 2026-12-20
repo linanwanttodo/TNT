@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ModelServiceState } from "../services/types.js";
 import type { TeamDefinition } from "../team/loader.js";
-
 import { resolveAgentState } from "../tools/subagent.js";
 
 import { createWorkflowDispatch } from "./host.js";
