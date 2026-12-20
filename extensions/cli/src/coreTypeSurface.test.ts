@@ -14,7 +14,11 @@ import { describe, expect, it } from "vitest";
  * That is the shape a ratchet is for: the numbers below are a decision, not a
  * measurement to keep up with. A round that needs another export adds one and
  * moves the number in the same commit, which is the one moment anyone looks at
- * how large this surface has become.
+ * how large this surface has become. Measured 2026-12-19: the skill catalog
+ * added two optional fields to Skill (2340 -> 2345). Measured 2026-12-20: the
+ * shared command registry added its re-export and exports (2345 -> 2360), and
+ * merging main with the skill catalog's group fields took it to 2368; merging
+ * main's later attachment surface on top took it to 2389.
  */
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -36,9 +40,10 @@ describe("the public type surface the CLI compiles against", () => {
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
-    // adding the phase-2 command vocabulary, the session metadata mirrors,
-    // and the workflow and meeting vocabulary grew the file to 2394 lines.
-    expect(lines.length).toBeLessThanOrEqual(2_394);
+    // the phase-2 command vocabulary, the session metadata mirrors, and the
+    // workflow and meeting vocabulary grew the file to 2394 lines; the skill
+    // catalog's group fields and the autonomous heartbeat brought it to 2399.
+    expect(lines.length).toBeLessThanOrEqual(2_399);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
