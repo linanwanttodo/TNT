@@ -171,14 +171,12 @@ describe("parseSystemCommandInput", () => {
   });
 
   it("does not execute path-shaped input like /title/foo", () => {
-    expect(
-      parseSystemCommandInput("/title/foo", descriptors),
-    ).toBeUndefined();
+    expect(parseSystemCommandInput("/title/foo", descriptors)).toBeUndefined();
     expect(parseSystemCommandInput("/help/foo", descriptors)).toBeUndefined();
     // Whitespace still separates a real argument that starts with /.
-    expect(parseSystemCommandInput("/title /foo", descriptors)?.args).toEqual(
-      ["/foo"],
-    );
+    expect(parseSystemCommandInput("/title /foo", descriptors)?.args).toEqual([
+      "/foo",
+    ]);
   });
 
   it("marks known builtins the host does not offer as unavailable", () => {

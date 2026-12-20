@@ -1,4 +1,8 @@
-import type { CommandDescriptor, CommandSource, CommandSurface } from "./types.js";
+import type {
+  CommandDescriptor,
+  CommandSource,
+  CommandSurface,
+} from "./types.js";
 
 /** One source's commands, in the order they should claim their names. */
 export interface CommandContribution {
