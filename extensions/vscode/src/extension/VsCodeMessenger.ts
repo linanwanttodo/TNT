@@ -20,12 +20,22 @@ import { stripImages } from "core/util/messageContent";
 import * as vscode from "vscode";
 
 import { ApplyManager } from "../apply";
+import {
+  readFimIdeSettings,
+  updateFimIdeSettings,
+} from "../autocomplete/fimVsCodeSettings";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
 import {
   startVsCodeEngineTurn,
+  VSCODE_ENGINE_TOOLS,
   type VsCodeEngineTurn,
 } from "../engine/VsCodeEngineHost";
+import {
+  executeHostCommand,
+  listHostCommands,
+  type HostCommandDeps,
+} from "../commands/hostCommands";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
@@ -114,6 +124,40 @@ export class VsCodeMessenger {
 
     this.onWebview("plugins/list", () => listInstalledPlugins());
 
+    this.onWebview("commands/list", () => ({
+      commands: listHostCommands(),
+    }));
+
+    this.onWebview("commands/execute", async (msg) => {
+      const deps: HostCommandDeps = {
+        loadSession: (sessionId) => historyManager.load(sessionId),
+        saveSession: (session) => historyManager.save(session),
+        sessionExists: (sessionId) => historyManager.exists(sessionId),
+        getConfigSummary: async () => {
+          const configHandler = await this.configHandlerPromise;
+          const { config } = await configHandler.loadConfig();
+          if (!config) {
+            return undefined;
+          }
+          const llm = config.selectedModelByRole.chat;
+          return {
+            modelTitle: llm?.title ?? llm?.model,
+            model: llm?.model,
+            provider: llm?.providerName,
+            contextLength: llm?.contextLength,
+            slashCommandNames: (config.slashCommands ?? []).map(
+              (cmd) => cmd.name,
+            ),
+          };
+        },
+        workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        toolNames: VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
+        uiLanguage: vscode.env.language,
+        hostVersion: vscode.version,
+      };
+      return executeHostCommand(msg.data, deps);
+    });
+
     this.onWebview("agent/runTurn", async (msg) => {
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();
@@ -151,7 +195,7 @@ export class VsCodeMessenger {
       session.chatModelTitle = model.title;
       session.mode = msg.data.agentMode as Session["mode"];
 
-      const turn = startVsCodeEngineTurn({
+      const turn = await startVsCodeEngineTurn({
         session,
         model,
         mode: msg.data.mode as PermissionMode,
@@ -393,6 +437,12 @@ export class VsCodeMessenger {
 
     this.onWebviewOrCore("getIdeSettings", async (msg) => {
       return ide.getIdeSettings();
+    });
+    this.onWebview("fim/getSettings", async () => {
+      return readFimIdeSettings();
+    });
+    this.onWebview("fim/updateSettings", async (msg) => {
+      return updateFimIdeSettings(msg.data ?? {});
     });
     this.onWebviewOrCore("getDiff", async (msg) => {
       return ide.getDiff(msg.data.includeUnstaged);
