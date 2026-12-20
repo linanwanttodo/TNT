@@ -47,13 +47,33 @@ function convert(api: AnthropicApi, body: unknown = request) {
 }
 
 describe("Anthropic cache retention", () => {
-  it("keeps breakpoints on the provider default when retention is unset", () => {
+  it("extends breakpoints to one hour by default", () => {
     vi.stubEnv("TNT_CACHE_RETENTION", "");
     const markers = collectMarkers(convert(makeApi()));
 
     expect(markers.length).toBeGreaterThan(0);
     for (const marker of markers) {
+      expect(marker).toEqual({ type: "ephemeral", ttl: "1h" });
+    }
+  });
+
+  it("keeps the five-minute provider default in short mode", () => {
+    vi.stubEnv("TNT_CACHE_RETENTION", "short");
+    const markers = collectMarkers(convert(makeApi()));
+
+    expect(markers.length).toBeGreaterThan(0);
+    for (const marker of markers) {
       expect(marker.type).toBe("ephemeral");
+      expect(marker).not.toHaveProperty("ttl");
+    }
+  });
+
+  it("honors a configured TTL below the one-hour step", () => {
+    vi.stubEnv("TNT_CACHE_TTL", "30m");
+    const markers = collectMarkers(convert(makeApi()));
+
+    expect(markers.length).toBeGreaterThan(0);
+    for (const marker of markers) {
       expect(marker).not.toHaveProperty("ttl");
     }
   });

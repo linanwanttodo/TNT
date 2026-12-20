@@ -76,10 +76,12 @@ describe("permission-prompt notifications", () => {
       false,
     );
 
+    // No stop signal is set in this flow, so the forwarded signal is undefined.
     expect(fireHooks.fireNotification).toHaveBeenCalledWith(
       expect.stringContaining("Bash"),
       "permission_prompt",
       "Bash",
+      undefined,
     );
     expect(result.approved).toBe(false);
   });
