@@ -12,7 +12,11 @@ import HistoryPage from "./pages/history";
 import Stats from "./pages/stats";
 import { AuthProvider } from "./context/Auth";
 import { IdeMessengerProvider } from "./context/IdeMessenger";
-import { MockIdeMessenger } from "./context/MockIdeMessenger";
+import {
+  executeMockSystemCommand,
+  MOCK_SYSTEM_COMMANDS,
+  MockIdeMessenger,
+} from "./context/MockIdeMessenger";
 import { MainEditorProvider } from "./components/mainInput/TipTapEditor";
 import TextDialog from "./components/dialogs";
 import { setupStore } from "./redux/store";
@@ -42,6 +46,17 @@ const secondModel = {
   contextLength: 128000,
   configurationStatus: "valid",
   roles: ["chat", "edit", "apply", "summarize"],
+};
+
+const fimModel = {
+  model: "qwen2.5-coder-1.5b",
+  provider: "ollama",
+  underlyingProviderName: "ollama",
+  title: "qwen2.5-coder-1.5b",
+  apiBase: "http://localhost:11434",
+  contextLength: 32768,
+  configurationStatus: "valid",
+  roles: ["autocomplete"],
 };
 
 class PreviewIdeMessenger extends MockIdeMessenger {
@@ -77,6 +92,7 @@ store.dispatch(
         edit: [model as any, secondModel as any],
         apply: [model as any, secondModel as any],
         summarize: [model as any, secondModel as any],
+        autocomplete: [fimModel as any],
       },
       selectedModelByRole: {
         ...EMPTY_CONFIG.selectedModelByRole,
@@ -84,6 +100,7 @@ store.dispatch(
         edit: model as any,
         apply: model as any,
         summarize: model as any,
+        autocomplete: fimModel as any,
       },
     },
     errors: [],
@@ -170,8 +187,21 @@ const previewGit: any = {
   ],
 };
 
+let previewFimSettings = {
+  enabled: true,
+  modelTitle: "qwen2.5-coder-1.5b",
+  debounceDelayMs: 200 as number | null,
+  maxPromptTokens: 2048 as number | null,
+  prefixPercentage: 0.3 as number | null,
+};
+
 mock.responseHandlers = {
   ...mock.responseHandlers,
+  "fim/getSettings": async () => ({ ...previewFimSettings }) as any,
+  "fim/updateSettings": async (patch: any) => {
+    previewFimSettings = { ...previewFimSettings, ...patch };
+    return { ...previewFimSettings } as any;
+  },
   "config/getSerializedProfileInfo": async () =>
     ({
       profileId: "local",
@@ -286,8 +316,12 @@ mock.responseHandlers = {
   "config/openProfile": async () => undefined as any,
   "config/refreshProfiles": async () => undefined as any,
   "plugins/list": async () => ({ plugins: [] }) as any,
-  "history/list": async () =>
-    previewSessions.map((s) => ({ ...s })) as any,
+  // System slash commands, mirroring the host's Phase 1 set so the
+  // preview dropdown and send path behave like the real pane.
+  "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }) as any,
+  "commands/execute": async (input: any) =>
+    executeMockSystemCommand(input, mock.mockCommandState) as any,
+  "history/list": async () => previewSessions.map((s) => ({ ...s })) as any,
   "history/setFlags": async ({ id, ...flags }: any) => {
     const found = previewSessions.find((s) => s.sessionId === id);
     if (found) {
@@ -325,8 +359,7 @@ mock.responseHandlers = {
     } as any;
   },
   "history/save": async () => undefined as any,
-  "git/changes": async () =>
-    JSON.parse(JSON.stringify(previewGit)) as any,
+  "git/changes": async () => JSON.parse(JSON.stringify(previewGit)) as any,
   "git/stage": async ({ path }: any) => {
     const file = previewGit.files.find((f: any) => f.path === path);
     if (file) {
