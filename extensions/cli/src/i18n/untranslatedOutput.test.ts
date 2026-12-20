@@ -260,13 +260,18 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // returning an empty list, so a refused key and a silent vendor differ.
   config: 3,
   mcp: 1,
+  // 4: meeting's internal refusals - a member without a kernel, a member
+  // stopped before starting, an unknown role, and no active session to host.
+  meeting: 4,
   // 10: the plugin enablement actions moved out of the web-UI services into
   // plugins/ with their raw throws; the marketplace paths still go through t().
   plugins: 10,
   // 6: the web-UI native adapters are deleted with the frontend; what is
   // left are the config-adjacent refusals that were always here.
   services: 6,
-  session: 6,
+  // 8, not 6: the session store's lease rewrite added two CONFLICT
+  // diagnostics when another writer changed the transcript under a save.
+  session: 8,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
   subagent: 1,
