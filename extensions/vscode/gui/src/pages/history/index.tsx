@@ -19,7 +19,14 @@ export default function HistoryPage() {
         onTitleClick={() => navigate("/")}
         title={t("history.pageTitle")}
       />
-      <div className="flex items-center justify-end px-3 pt-2">
+      <div className="flex items-center justify-between gap-2 px-3 pt-2">
+        <button
+          type="button"
+          className="border-command-border cursor-pointer rounded-md border border-solid bg-transparent px-3 py-1 text-inherit hover:brightness-125"
+          onClick={() => navigate(ROUTES.AUTOMATION)}
+        >
+          ⏰ Automation (scheduled tasks)
+        </button>
         <button
           type="button"
           className="border-command-border cursor-pointer rounded-md border border-solid bg-transparent px-3 py-1 text-inherit hover:brightness-125"

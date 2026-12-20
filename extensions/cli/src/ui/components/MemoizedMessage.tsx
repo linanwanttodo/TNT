@@ -119,13 +119,104 @@ function itemBottomMargin(input: {
   return input.hasTools && !input.hasContent && !input.hasReasoning ? 0 : 1;
 }
 
+function userTurnText(item: ChatHistoryItem): string {
+  return (
+    (item as { userText?: string }).userText ??
+    splitServedPrompt(formatMessageContentForDisplay(item.message.content))
+      .userText
+  );
+}
+
+function buildToolThinking(
+  reasoning: ChatHistoryItem["reasoning"],
+  hasTools: boolean,
+  reasoningText: string,
+) {
+  if (!hasTools || !reasoningText) {
+    return undefined;
+  }
+  const streaming = reasoning?.active === true && !reasoning?.endAt;
+  return {
+    text: reasoningText,
+    hasThinking: true,
+    thinkingActive: streaming,
+    thinkingStartAt: streaming ? reasoning?.startAt : null,
+    thinkingMs:
+      reasoning?.endAt && reasoning.endAt > reasoning.startAt
+        ? reasoning.endAt - reasoning.startAt
+        : null,
+  };
+}
+
+function buildMessageDisplay(item: ChatHistoryItem) {
+  const { message, toolCallStates } = item;
+  const isUser = message.role === "user";
+  const isAssistant = message.role === "assistant";
+  const userText = isUser ? userTurnText(item) : undefined;
+  // The transcript stores what the model was served, which may lead with
+  // hook notes; surfaces show what the user typed. The item's userText is
+  // that text when the composer recorded it, and the marker split is the
+  // fallback for items stored before the field existed.
+  const rawFormattedContent = sanitizeTerminalText(
+    userText ?? formatMessageContentForDisplay(message.content),
+  );
+  const { thinking: extractedThought, cleanedText: cleanedBody } = isAssistant
+    ? extractThinkingContent(rawFormattedContent)
+    : { thinking: undefined, cleanedText: rawFormattedContent };
+
+  const reasoningText = sanitizeTerminalText(
+    (item as any).reasoning?.text ||
+      (message as any).reasoning ||
+      extractedThought ||
+      "",
+  );
+
+  const formattedContent = isAssistant
+    ? cleanedBody.trim()
+    : rawFormattedContent;
+  // Clicking the band hands back what was typed, never the served prompt.
+  const userEditSource = isUser ? (userText ?? "") : "";
+  const hasContent = formattedContent.length > 0;
+  const hasTools = !!(toolCallStates && toolCallStates.length > 0);
+  // With tools on the step, the thought merges into the aggregate line
+  // (`Thought for …, ran N shell commands`) instead of standing alone.
+  const toolThinking = buildToolThinking(
+    item.reasoning,
+    hasTools,
+    reasoningText,
+  );
+  const isStreaming = isAssistant && !hasContent && !hasTools && !reasoningText;
+  const thinkingStreaming =
+    ("isStreaming" in message && message.isStreaming === true) ||
+    item.reasoning?.active === true;
+  const thinkingMarginBottom = hasContent || hasTools ? 1 : 0;
+  const bottomMargin = itemBottomMargin({
+    hasTools,
+    hasContent,
+    hasReasoning: reasoningText !== "",
+  });
+
+  return {
+    isUser,
+    formattedContent,
+    userEditSource,
+    reasoningText,
+    toolThinking,
+    isStreaming,
+    thinkingStreaming,
+    thinkingMarginBottom,
+    bottomMargin,
+    hasContent,
+    hasTools,
+  };
+}
+
 export const MemoizedMessage = memo<MemoizedMessageProps>(
   ({ item, index }) => {
     const theme = useTheme();
     const { message, toolCallStates, conversationSummary } = item;
     const isUser = message.role === "user";
     const isSystem = message.role === "system";
-    const isAssistant = message.role === "assistant";
 
     // Handle system messages
     if (isSystem) {
@@ -148,76 +239,31 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
       return <CompactionBoundary key={index} />;
     }
 
-    // The transcript stores what the model was served, which may lead with
-    // hook notes; surfaces show what the user typed. The item's userText is
-    // that text when the composer recorded it, and the marker split is the
-    // fallback for items stored before the field existed.
-    const rawFormattedContent = sanitizeTerminalText(
-      isUser
-        ? ((item as { userText?: string }).userText ??
-            splitServedPrompt(formatMessageContentForDisplay(message.content))
-              .userText)
-        : formatMessageContentForDisplay(message.content),
-    );
-    const { thinking: extractedThought, cleanedText: cleanedBody } = isAssistant
-      ? extractThinkingContent(rawFormattedContent)
-      : { thinking: undefined, cleanedText: rawFormattedContent };
-
-    const reasoningText = sanitizeTerminalText(
-      (item as any).reasoning?.text ||
-        (message as any).reasoning ||
-        extractedThought ||
-        "",
-    );
-
-    const formattedContent = isAssistant
-      ? cleanedBody.trim()
-      : rawFormattedContent;
-    // Clicking the band hands back what was typed, never the served prompt.
-    const userEditSource = isUser
-      ? ((item as { userText?: string }).userText ??
-        splitServedPrompt(formatMessageContentForDisplay(message.content))
-          .userText)
-      : "";
-    const hasContent = formattedContent.length > 0;
-    const hasTools = !!(toolCallStates && toolCallStates.length > 0);
-    const isStreaming =
-      isAssistant && !hasContent && !hasTools && !reasoningText;
+    const view = buildMessageDisplay(item);
 
     return (
-      <Box
-        key={index}
-        flexDirection="column"
-        marginBottom={itemBottomMargin({
-          hasTools,
-          hasContent,
-          hasReasoning: reasoningText !== "",
-        })}
-      >
-        {reasoningText ? (
-          <Box marginBottom={hasContent || hasTools ? 1 : 0}>
+      <Box key={index} flexDirection="column" marginBottom={view.bottomMargin}>
+        {view.reasoningText && !view.toolThinking ? (
+          <Box marginBottom={view.thinkingMarginBottom}>
             <ThinkingMessage
-              thought={reasoningText}
-              isStreaming={
-                ("isStreaming" in message && message.isStreaming === true) ||
-                item.reasoning?.active === true
-              }
+              thought={view.reasoningText}
+              isStreaming={view.thinkingStreaming}
             />
           </Box>
         ) : null}
 
-        {(hasContent || isUser || isStreaming) &&
+        {(view.hasContent || isUser || view.isStreaming) &&
           (isUser ? (
             // The user's turn keeps the composer surface colour on that row
             // only, with the `>` pointer and the raw text. Clicking it hands
             // the text back to the composer for editing, the same gesture the
             // session selector uses to recall a queued message.
-            <ClickableUserTurn text={userEditSource}>
+            <ClickableUserTurn text={view.userEditSource}>
               <Box flexDirection="row" paddingX={1}>
                 <Text color={theme.text.subtle}>{" > "}</Text>
                 <Box flexGrow={1}>
                   <Text wrap="wrap" color={theme.text.primary}>
-                    {formattedContent}
+                    {view.formattedContent}
                   </Text>
                 </Box>
               </Box>
@@ -225,10 +271,10 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
           ) : (
             <Box paddingLeft={1}>
               <MarkdownRenderer
-                content={formattedContent}
+                content={view.formattedContent}
                 theme={theme.syntax}
               />
-              {isStreaming && (
+              {view.isStreaming && (
                 <Text color={theme.text.secondary} dimColor>
                   ▋
                 </Text>
@@ -236,7 +282,12 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
             </Box>
           ))}
 
-        {hasTools && <ToolGroupDisplay toolStates={toolCallStates} />}
+        {view.hasTools && (
+          <ToolGroupDisplay
+            toolStates={toolCallStates ?? []}
+            thinking={view.toolThinking}
+          />
+        )}
       </Box>
     );
   },
@@ -260,6 +311,7 @@ export const MemoizedMessage = memo<MemoizedMessageProps>(
       ("isStreaming" in prevMessage && prevMessage.isStreaming) ===
         ("isStreaming" in nextMessage && nextMessage.isStreaming) &&
       prevProps.item.reasoning?.active === nextProps.item.reasoning?.active &&
+      prevProps.item.reasoning?.endAt === nextProps.item.reasoning?.endAt &&
       prevReasoning === nextReasoning &&
       toolStateSignature(prevToolStates) ===
         toolStateSignature(nextToolStates) &&

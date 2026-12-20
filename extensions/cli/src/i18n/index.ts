@@ -663,6 +663,34 @@ const en = {
   "checks.rejected": "✗  Rejected: {name}",
   "checks.rejectFailed": "✗  Failed to reject {name}: {message}",
   "checks.noPendingReject": "No pending suggestions to reject.",
+  "schedule.empty":
+    'No scheduled tasks. Add one: tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "Created scheduled task (permission mode: {mode}):",
+  "schedule.hostNote":
+    "\nNote: tasks only fire while a host is running (VS Code extension, or `tnt schedule daemon`). There is no cloud scheduler.",
+  "schedule.notFound": "No scheduled task with id {id}",
+  "schedule.removed": "Removed {id}",
+  "schedule.noRuns": "No runs yet.",
+  "schedule.runLine": "{startedAt}  {taskName}  {status}  ({trigger}){error}",
+  "schedule.runError": "  {error}",
+  "schedule.lockHeld":
+    "Another scheduler host already holds the lock (VS Code or another daemon). Exiting.",
+  "schedule.daemonStarted":
+    "tnt schedule daemon running. Tasks fire only while this process (or VS Code) is alive. Ctrl+C to stop.",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}: {status}",
+  "schedule.usage":
+    "Usage: tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  [{id}]",
+  "schedule.triggerCron": 'cron "{cron}" ({timeZone})',
+  "schedule.triggerEvery": "every {minutes}m",
+  "schedule.taskDetails":
+    "    {trigger} · missed: {missedPolicy} · mode: {permissionMode}{model}",
+  "schedule.taskModel": " · model: {model}",
+  "schedule.taskWorkspace": "    workspace: {workspace}",
+  "schedule.taskTimes": "    next: {next}  last: {last}",
+  "schedule.taskPrompt": "    prompt: {prompt}",
+  "schedule.runSummary": "{status} (exit {exitCode}) in {duration}s",
+  "schedule.runSummaryUnknown": "{status} (exit {exitCode}) in ?s",
   "chat.compacting": "Compacting chat history...",
   "chat.compacted": "Chat history compacted successfully.",
   "chat.compactionSkipped": "Continuing without compaction...",
@@ -1668,6 +1696,35 @@ const zhCN: Record<TranslationKey, string> = {
   "checks.rejected": "✗  已拒绝：{name}",
   "checks.rejectFailed": "✗  拒绝 {name} 失败：{message}",
   "checks.noPendingReject": "没有待拒绝的建议。",
+  "schedule.empty":
+    '暂无定时任务。添加一个：tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "已创建定时任务（权限模式：{mode}）：",
+  "schedule.hostNote":
+    "\n注意：只有在宿主进程运行时任务才会触发（VS Code 扩展，或 `tnt schedule daemon`）。没有云端调度器。",
+  "schedule.notFound": "没有 id 为 {id} 的定时任务",
+  "schedule.removed": "已移除 {id}",
+  "schedule.noRuns": "暂无运行记录。",
+  "schedule.runLine":
+    "{startedAt}  {taskName}  {status}  （触发：{trigger}）{error}",
+  "schedule.runError": "  错误：{error}",
+  "schedule.lockHeld":
+    "另一个调度器宿主已持有锁（VS Code 或另一个守护进程）。正在退出。",
+  "schedule.daemonStarted":
+    "tnt schedule daemon 正在运行。只有本进程（或 VS Code）存活时任务才会触发。按 Ctrl+C 停止。",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}：{status}",
+  "schedule.usage":
+    "用法：tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  【{id}】",
+  "schedule.triggerCron": '定时规则 "{cron}"（{timeZone}）',
+  "schedule.triggerEvery": "每 {minutes} 分钟",
+  "schedule.taskDetails":
+    "    {trigger} · 错过: {missedPolicy} · 模式: {permissionMode}{model}",
+  "schedule.taskModel": " · 模型: {model}",
+  "schedule.taskWorkspace": "    工作区: {workspace}",
+  "schedule.taskTimes": "    下次: {next}  上次: {last}",
+  "schedule.taskPrompt": "    提示词: {prompt}",
+  "schedule.runSummary": "{status}（退出码 {exitCode}），耗时 {duration} 秒",
+  "schedule.runSummaryUnknown": "{status}（退出码 {exitCode}），耗时未知",
   "chat.compacting": "正在压缩对话历史...",
   "chat.compacted": "对话历史已压缩完成。",
   "chat.compactionSkipped": "未压缩，继续执行...",
