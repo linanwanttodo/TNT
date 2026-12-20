@@ -7,8 +7,8 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
 
 import { markFileAsSeen } from "./fileState.js";
-import { formatToolError } from "./toolOutput.js";
 import { formatToolArgument } from "./formatters.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolResult, ToolRunContext } from "./types.js";
 import {
   isWorkspaceFileServiceActive,

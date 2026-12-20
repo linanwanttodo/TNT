@@ -21,14 +21,17 @@ export const answerQuestion = createAsyncThunk<
   void,
   { requestId: string; payload: AskAnswerPayload },
   ThunkApiType
->("chat/answerQuestion", async ({ requestId, payload }, { dispatch, extra, getState }) => {
-  await extra.ideMessenger.request("agent/questionResponse", {
-    sessionId: getState().session.id,
-    requestId,
-    answer: payload.answer,
-    isCustomAnswer: payload.isCustomAnswer,
-    answers: payload.answers,
-    ...(payload.cancelled ? { cancelled: true } : {}),
-  });
-  dispatch(clearPendingQuestion({ requestId }));
-});
+>(
+  "chat/answerQuestion",
+  async ({ requestId, payload }, { dispatch, extra, getState }) => {
+    await extra.ideMessenger.request("agent/questionResponse", {
+      sessionId: getState().session.id,
+      requestId,
+      answer: payload.answer,
+      isCustomAnswer: payload.isCustomAnswer,
+      answers: payload.answers,
+      ...(payload.cancelled ? { cancelled: true } : {}),
+    });
+    dispatch(clearPendingQuestion({ requestId }));
+  },
+);

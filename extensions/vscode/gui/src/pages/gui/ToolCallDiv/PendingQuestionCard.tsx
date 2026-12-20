@@ -36,7 +36,12 @@ export function PendingQuestionCard() {
         submitting={submittingRequestId === pending.requestId}
         onSubmit={send}
         onCancel={() =>
-          send({ answer: "", isCustomAnswer: false, answers: [], cancelled: true })
+          send({
+            answer: "",
+            isCustomAnswer: false,
+            answers: [],
+            cancelled: true,
+          })
         }
       />
     </div>

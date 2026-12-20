@@ -20,9 +20,9 @@ import {
   sortSearchLines,
   spillToolOutput,
 } from "./toolOutput.js";
+import { Tool } from "./types.js";
 
 export { defaultSearchExcludes, sortSearchLines } from "./toolOutput.js";
-import { Tool } from "./types.js";
 
 const execFilePromise = util.promisify(child_process.execFile);
 
@@ -84,6 +84,19 @@ export function resetRipgrepProbeCache(): void {
  * service when one is running. A bare test process has no service; that is
  * no rules, not a failure.
  */
+/** Runs the available search backend and returns both output streams. */
+async function runSearchBackend(
+  pattern: string,
+  searchPath: string,
+  filePattern: string | undefined,
+): Promise<{ stdout: string; stderr: string }> {
+  const deniedGlobs = await deniedSearchGlobs();
+  const runner = (await checkIfRipgrepIsInstalled())
+    ? searchWithRipgrep
+    : searchWithGrepOrFindstr;
+  return runner(pattern, searchPath, filePattern, deniedGlobs);
+}
+
 async function deniedSearchGlobs(): Promise<string[]> {
   try {
     return policySearchIgnorePatterns(
@@ -328,26 +341,11 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
     let stdout = "",
       stderr = "";
     try {
-      const deniedGlobs = await deniedSearchGlobs();
-      if (await checkIfRipgrepIsInstalled()) {
-        const results = await searchWithRipgrep(
-          args.pattern,
-          searchPath,
-          args.file_pattern,
-          deniedGlobs,
-        );
-        stdout = results.stdout;
-        stderr = results.stderr;
-      } else {
-        const results = await searchWithGrepOrFindstr(
-          args.pattern,
-          searchPath,
-          args.file_pattern,
-          deniedGlobs,
-        );
-        stdout = results.stdout;
-        stderr = results.stderr;
-      }
+      ({ stdout, stderr } = await runSearchBackend(
+        args.pattern,
+        searchPath,
+        args.file_pattern,
+      ));
 
       // A warning (the .gitignore fallback) rides along with the results
       // instead of replacing them: returning raw stdout here used to bypass

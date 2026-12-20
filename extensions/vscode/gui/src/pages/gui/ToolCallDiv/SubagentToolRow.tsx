@@ -44,8 +44,7 @@ export function SubagentToolRow({
     (state) => state.session.toolCallTimings?.[toolCallState.toolCallId],
   );
   const isRunning =
-    toolCallState.status === "calling" ||
-    toolCallState.status === "generating";
+    toolCallState.status === "calling" || toolCallState.status === "generating";
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {

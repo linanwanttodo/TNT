@@ -42,7 +42,11 @@ describe("Todo / AskQuestion / Subagent tool cards", () => {
       // Host extension for a question set, alongside the legacy fields.
       questions: [
         { question: "用哪个方案？", options: ["方案 A", "方案 B"] },
-        { question: "包含哪些？", options: ["测试", "文档"], multiSelect: true },
+        {
+          question: "包含哪些？",
+          options: ["测试", "文档"],
+          multiSelect: true,
+        },
       ],
     });
 

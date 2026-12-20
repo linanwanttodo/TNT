@@ -1,7 +1,4 @@
-import {
-  CheckIcon,
-  QuestionMarkCircleIcon,
-} from "@heroicons/react/24/outline";
+import { CheckIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 import { ToolCallState } from "core";
 import { useState } from "react";
 import { useTranslation } from "../../../i18n";
@@ -27,7 +24,11 @@ function draftAnswer(
 ): AskAnswerItem | undefined {
   const custom = draft.custom.trim();
   if (custom) {
-    return { question: question.question, answer: custom, isCustomAnswer: true };
+    return {
+      question: question.question,
+      answer: custom,
+      isCustomAnswer: true,
+    };
   }
   if (draft.selected.length > 0) {
     return {
@@ -85,9 +86,7 @@ export function AskQuestionCard({
       draftAnswer(question, nextDrafts[index] ?? { selected: [], custom: "" }),
     );
     if (resolved.every((answer) => answer !== undefined)) {
-      onSubmit(
-        buildAskAnswerPayload(questions, resolved as AskAnswerItem[]),
-      );
+      onSubmit(buildAskAnswerPayload(questions, resolved as AskAnswerItem[]));
     }
   };
 

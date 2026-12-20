@@ -26,8 +26,7 @@ function asStringArray(value: unknown): string[] | undefined {
     return undefined;
   }
   const strings = value.filter(
-    (entry): entry is string =>
-      typeof entry === "string" && entry.length > 0,
+    (entry): entry is string => typeof entry === "string" && entry.length > 0,
   );
   return strings.length > 0 ? strings : undefined;
 }
@@ -66,9 +65,7 @@ function normalizeItem(value: unknown): AskQuestionItem | undefined {
  * Accepts tool-call args and host question-request payloads alike.
  * Unusable entries are dropped rather than rendered as fake controls.
  */
-export function normalizeAskQuestions(
-  source: unknown,
-): AskQuestionItem[] {
+export function normalizeAskQuestions(source: unknown): AskQuestionItem[] {
   if (typeof source !== "object" || source === null) {
     return [];
   }

@@ -11,7 +11,9 @@ describe("normalizeAskQuestions", () => {
         options: ["A", "B"],
         defaultAnswer: "A",
       }),
-    ).toEqual([{ question: "用哪个方案？", options: ["A", "B"], defaultAnswer: "A" }]);
+    ).toEqual([
+      { question: "用哪个方案？", options: ["A", "B"], defaultAnswer: "A" },
+    ]);
   });
 
   it("reads the questions set and drops unusable entries", () => {
@@ -36,7 +38,9 @@ describe("AskQuestionCard", () => {
     const onSubmit = vi.fn();
     render(
       <AskQuestionCard
-        questions={[{ question: "用哪个方案？", options: ["方案 A", "方案 B"] }]}
+        questions={[
+          { question: "用哪个方案？", options: ["方案 A", "方案 B"] },
+        ]}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
       />,
@@ -68,7 +72,11 @@ describe("AskQuestionCard", () => {
       answer: "都不用，自己写",
       isCustomAnswer: true,
       answers: [
-        { question: "用哪个方案？", answer: "都不用，自己写", isCustomAnswer: true },
+        {
+          question: "用哪个方案？",
+          answer: "都不用，自己写",
+          isCustomAnswer: true,
+        },
       ],
     });
   });
@@ -193,10 +201,16 @@ describe("AskQuestionHistoryCard", () => {
     );
     expect(screen.getByText("用哪个方案？")).toBeTruthy();
     expect(
-      screen.getByText("方案 B").closest(".agent-ask-option")?.getAttribute("data-marked"),
+      screen
+        .getByText("方案 B")
+        .closest(".agent-ask-option")
+        ?.getAttribute("data-marked"),
     ).toBe("true");
     expect(
-      screen.getByText("方案 A").closest(".agent-ask-option")?.getAttribute("data-marked"),
+      screen
+        .getByText("方案 A")
+        .closest(".agent-ask-option")
+        ?.getAttribute("data-marked"),
     ).toBe("false");
     expect(screen.getByText(/User selected option 2/)).toBeTruthy();
   });
