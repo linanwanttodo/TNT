@@ -376,7 +376,7 @@ accumulated in `src/session/index.ts`, and rendered next to the hit ratio in
 point: compaction spending that erases cache reuse is not a saving.
 
 The cost line is a claim about money, so a model with no entry in
-`core/llm/utils/calculateRequestCost.ts` contributes nothing to the total and is
+`core/util/calculateRequestCost.ts` contributes nothing to the total and is
 counted instead (`SessionUsage.unpricedRequests`): the line reads
 `Cost $1.5000 (+2 unpriced)`, and it appears even when the whole session was
 unpriced, where a lone `$0.0000` would have read as free. The old fallback billed
