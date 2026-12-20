@@ -24,18 +24,15 @@ export interface SettingsLoadErrorLike {
 }
 
 /** Structural subset of core's SettingsService (sync or async both fit). */
+export interface SettingsPayloadLike {
+  settings: Record<string, unknown>;
+  errors?: (string | SettingsLoadErrorLike)[];
+  sources?: Record<string, unknown>;
+  layerInfos?: unknown[];
+}
+
 export interface SettingsServiceLike {
-  load():
-    | {
-        settings: Record<string, unknown>;
-        errors?: (string | SettingsLoadErrorLike)[];
-        layers?: unknown;
-      }
-    | Promise<{
-        settings: Record<string, unknown>;
-        errors?: (string | SettingsLoadErrorLike)[];
-        layers?: unknown;
-      }>;
+  load(): SettingsPayloadLike | Promise<SettingsPayloadLike>;
   get(): Record<string, unknown> | Promise<Record<string, unknown>>;
   writeValue(
     key: string,
@@ -43,8 +40,41 @@ export interface SettingsServiceLike {
     opts?: { layer?: SettingsWriteLayer; channel?: "gui" | "internal" },
   ): void | Promise<void>;
   watch(
-    cb: (settings: Record<string, unknown>, changedKeys: string[]) => void,
+    cb: (
+      settings: Record<string, unknown>,
+      changedKeys: string[],
+      sources?: Record<string, unknown>,
+    ) => void,
   ): () => void;
+  /**
+   * Dedicated model channels (core SettingsService): validate first,
+   * then commit only the target entry. Optional so older test doubles
+   * still type-check; handlers throw a clear error when absent.
+   */
+  prepareModelSecret?(modelName: string):
+    | {
+        secretName: string;
+        layer: SettingsWriteLayer;
+        alreadySecretRef: boolean;
+      }
+    | Promise<{
+        secretName: string;
+        layer: SettingsWriteLayer;
+        alreadySecretRef: boolean;
+      }>;
+  commitModelSecret?(
+    modelName: string,
+    secretName: string,
+  ): void | Promise<void>;
+  prepareAddModel?(
+    model: ToCoreFromWebviewProtocol["settings/addModel"][0]["model"],
+  ):
+    | { entry: Record<string, unknown>; secretName: string }
+    | Promise<{ entry: Record<string, unknown>; secretName: string }>;
+  commitAddModel?(
+    model: ToCoreFromWebviewProtocol["settings/addModel"][0]["model"],
+    secretName?: string,
+  ): void | Promise<void>;
 }
 
 export type ReportLocalStoragePayload =
@@ -74,7 +104,14 @@ export interface SettingsHandlersDeps {
   broadcast?: (
     settings: Record<string, unknown>,
     changedKeys: string[],
+    sources?: Record<string, unknown>,
+    layers?: unknown[],
+    errors?: string[],
   ) => void;
+  /** Store a secret host-side; value must never be returned to webview. */
+  setSecret?: (name: string, value: string) => Promise<void> | void;
+  /** Roll back a just-stored secret when the settings commit fails. */
+  deleteSecret?: (name: string) => Promise<void> | void;
   log?: (message: string, error?: unknown) => void;
 }
 
@@ -86,6 +123,26 @@ export interface SettingsHandlers {
   reportLocalStorage(
     data: ReportLocalStoragePayload,
   ): Promise<ToCoreFromWebviewProtocol["settings/reportLocalStorage"][1]>;
+  setSecret(
+    data: ToCoreFromWebviewProtocol["settings/setSecret"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/setSecret"][1]>;
+  saveModelSecret(
+    data: ToCoreFromWebviewProtocol["settings/saveModelSecret"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/saveModelSecret"][1]>;
+  addModel(
+    data: ToCoreFromWebviewProtocol["settings/addModel"][0],
+  ): Promise<ToCoreFromWebviewProtocol["settings/addModel"][1]>;
+}
+
+/**
+ * Back-compat alias: plaintext apiKeys become `{ $plaintext: true }`
+ * markers (never the value), env/secret-shaped strings are masked.
+ * Prefer redactSettingsForWebview in new code.
+ */
+export function maskPlaintextKeys(
+  settings: Record<string, unknown>,
+): Record<string, unknown> {
+  return redactSettingsForWebview(settings);
 }
 
 function formatLoadErrors(
@@ -249,6 +306,11 @@ export function redactSettingsForWebview(
   ): unknown => {
     if (typeof node === "string") {
       if (node.length === 0) return node;
+      if (!ctx.inEnv && /^apiKey$/i.test(key)) {
+        // Typed marker, not a fake key: the GUI shows "plaintext, move to
+        // secret" and must never write this back.
+        return { $plaintext: true };
+      }
       if (
         ctx.inEnv ||
         ctx.underSecret ||
@@ -306,15 +368,39 @@ export function createSettingsHandlers(
     }
   }
 
+  async function payload(changedKeys: string[]) {
+    const loaded = await service.load();
+    const redacted = redactSettingsForWebview(loaded.settings);
+    const formatted = formatLoadErrors(loaded.errors);
+    // Load errors ride the broadcast too: a corrupt settings file must
+    // be visible in the UI, not only in the return value of the call
+    // that happened to trigger the push (re-audit #20).
+    broadcast?.(
+      redacted,
+      changedKeys,
+      loaded.sources,
+      loaded.layerInfos,
+      formatted,
+    );
+    return {
+      settings: redacted,
+      sources: loaded.sources as never,
+      layers: loaded.layerInfos as never,
+      ...(formatted ? { errors: formatted } : {}),
+    };
+  }
+
   return {
     async getSettings() {
       await awaitReady();
-      const { settings, errors } = await service.load();
-      const formatted = formatLoadErrors(errors);
-      const redacted = redactSettingsForWebview(settings);
-      return formatted
-        ? { settings: redacted, errors: formatted }
-        : { settings: redacted };
+      const loaded = await service.load();
+      const formatted = formatLoadErrors(loaded.errors);
+      return {
+        settings: redactSettingsForWebview(loaded.settings),
+        sources: loaded.sources as never,
+        layers: loaded.layerInfos as never,
+        ...(formatted ? { errors: formatted } : {}),
+      };
     },
 
     async updateSettings(data) {
@@ -323,7 +409,8 @@ export function createSettingsHandlers(
       // GUI-channel allowlist (audit #15): rejects __proto__ paths,
       // permissions.allow/hooks/env/models/... and plaintext keys in
       // project/local layers before anything is written. The service
-      // re-checks with channel:"gui" as defense in depth.
+      // re-checks with channel:"gui" as defense in depth. Model/secret
+      // writes go through the dedicated validated handlers below.
       assertSettingsWriteAllowed({
         key: data.key,
         value: data.value,
@@ -334,13 +421,22 @@ export function createSettingsHandlers(
         layer,
         channel: "gui",
       });
-      const { settings, errors } = await service.load();
-      const redacted = redactSettingsForWebview(settings);
-      broadcast?.(redacted, [data.key]);
-      const formatted = formatLoadErrors(errors);
-      return formatted
-        ? { settings: redacted, errors: formatted }
-        : { settings: redacted };
+      const loaded = await service.load();
+      const redacted = redactSettingsForWebview(loaded.settings);
+      const formatted = formatLoadErrors(loaded.errors);
+      broadcast?.(
+        redacted,
+        [data.key],
+        loaded.sources,
+        loaded.layerInfos,
+        formatted,
+      );
+      return {
+        settings: redacted,
+        sources: loaded.sources as never,
+        layers: loaded.layerInfos as never,
+        ...(formatted ? { errors: formatted } : {}),
+      };
     },
 
     async reportLocalStorage(data) {
@@ -351,11 +447,114 @@ export function createSettingsHandlers(
       });
       // The merge writes the settings file directly; reload so the mirror
       // (and the service cache) reflects it immediately.
-      const { settings } = await service.load();
+      const loaded = await service.load();
       if (result.applied.length > 0) {
-        broadcast?.(redactSettingsForWebview(settings), result.applied);
+        broadcast?.(
+          redactSettingsForWebview(loaded.settings),
+          result.applied,
+          loaded.sources,
+          loaded.layerInfos,
+          formatLoadErrors(loaded.errors),
+        );
       }
       return result;
+    },
+
+    async setSecret(data) {
+      await awaitReady();
+      if (!deps.setSecret) throw new Error("Secret storage is unavailable");
+      const name = data.name.trim();
+      if (!name || !data.value)
+        throw new Error("Secret name and value are required");
+      await deps.setSecret(name, data.value);
+      return { stored: true as const };
+    },
+
+    async saveModelSecret(data) {
+      await awaitReady();
+      const modelName = data.modelName?.trim();
+      if (!modelName || !data.value) {
+        throw new Error("Model name and API key are required");
+      }
+      if (
+        !deps.setSecret ||
+        !service.prepareModelSecret ||
+        !service.commitModelSecret
+      ) {
+        throw new Error("Model secret storage is unavailable");
+      }
+      // Validate (model exists in a writable layer, file parses) BEFORE
+      // storing anything, so a bad target never leaves a half-save.
+      const prepared = await service.prepareModelSecret(modelName);
+      await deps.setSecret(prepared.secretName, data.value);
+      try {
+        await service.commitModelSecret(modelName, prepared.secretName);
+      } catch (error) {
+        // Roll back the orphan secret unless the model already pointed
+        // at this name (then the new value is the intended update).
+        let rollbackNote = "";
+        if (!prepared.alreadySecretRef && deps.deleteSecret) {
+          try {
+            await deps.deleteSecret(prepared.secretName);
+            rollbackNote = " The stored secret was rolled back.";
+          } catch {
+            rollbackNote =
+              " Rolling back the stored secret also failed; it is not referenced by any model.";
+          }
+        }
+        throw new Error(
+          `API key was not saved for model "${modelName}": ${
+            error instanceof Error ? error.message : String(error)
+          }.${rollbackNote}`,
+        );
+      }
+      return {
+        ...(await payload(["models"])),
+        secretName: prepared.secretName,
+      };
+    },
+
+    async addModel(data) {
+      await awaitReady();
+      if (!service.prepareAddModel || !service.commitAddModel) {
+        throw new Error("Adding models is unavailable");
+      }
+      const apiKey = data.apiKey?.trim() ? data.apiKey : undefined;
+      if (apiKey && !deps.setSecret) {
+        throw new Error("Secret storage is unavailable");
+      }
+      // Full validation + duplicate check before storing the secret.
+      const prepared = await service.prepareAddModel(data.model);
+      if (apiKey) {
+        await deps.setSecret!(prepared.secretName, apiKey);
+      }
+      try {
+        await service.commitAddModel(
+          data.model,
+          apiKey ? prepared.secretName : undefined,
+        );
+      } catch (error) {
+        let rollbackNote = "";
+        if (apiKey && deps.deleteSecret) {
+          try {
+            await deps.deleteSecret(prepared.secretName);
+            rollbackNote = " The stored secret was rolled back.";
+          } catch {
+            rollbackNote =
+              " Rolling back the stored secret also failed; it is not referenced by any model.";
+          }
+        }
+        throw new Error(
+          `Model was not added: ${
+            error instanceof Error ? error.message : String(error)
+          }.${rollbackNote}`,
+        );
+      }
+      return {
+        ...(await payload(["models"])),
+        modelName: String(prepared.entry.name),
+        ...(apiKey ? { secretName: prepared.secretName } : {}),
+      };
     },
   };
 }

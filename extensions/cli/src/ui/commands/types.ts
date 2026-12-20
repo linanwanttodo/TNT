@@ -47,6 +47,7 @@ export interface SlashCommandResult {
   openJobsSelector?: boolean;
   openExportSelector?: boolean;
   openThemeSelector?: boolean;
+  openConfigSelector?: boolean;
   compact?: boolean;
   diffContent?: string;
 }
