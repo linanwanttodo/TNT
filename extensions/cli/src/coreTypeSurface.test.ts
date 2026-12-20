@@ -37,8 +37,9 @@ describe("the public type surface the CLI compiles against", () => {
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
     // the phase-2 command vocabulary, and the session metadata mirrors grew
-    // the file to 2384 lines.
-    expect(lines.length).toBeLessThanOrEqual(2_384);
+    // the file to 2384 lines. Measured 2026-12-21: the hidden marker on
+    // ChatHistoryItem for append-only harness reminders grew it to 2390.
+    expect(lines.length).toBeLessThanOrEqual(2_390);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
