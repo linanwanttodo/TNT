@@ -2,7 +2,8 @@ import { MinusSmallIcon } from "@heroicons/react/24/outline";
 import { useTranslation } from "../../i18n";
 import { useAppSelector } from "../../redux/hooks";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
-import { getLocalStorage } from "../../util/localStorage";
+import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
+import { useSettingsMirror } from "../../util/settingsMirror";
 
 function trimDecimal(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
@@ -113,7 +114,11 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
   const breakdown = useAppSelector((state) => state.session.tokenBreakdown);
   const selectedModel = useAppSelector(selectSelectedChatModel);
 
-  if (getLocalStorage("agentSettingsPrefs")?.usageSummary === "never") {
+  const settingsMirror = useSettingsMirror();
+  if (
+    (settingsMirror.settings.ui as Record<string, unknown> | undefined)
+      ?.usageSummary === "never"
+  ) {
     return null;
   }
 
