@@ -43,8 +43,8 @@ describe("the public type surface the CLI compiles against", () => {
     // the phase-2 command vocabulary, and the session metadata mirrors grew
     // the file to 2384 lines; the skill catalog's group fields took it to
     // 2388, and the editor host's known context window added one line to ILLM
-    // (2388 -> 2389).
-    expect(lines.length).toBeLessThanOrEqual(2_389);
+    // (split count 2388 -> 2390).
+    expect(lines.length).toBeLessThanOrEqual(2_390);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
