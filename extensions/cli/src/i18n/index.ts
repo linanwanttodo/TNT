@@ -702,6 +702,34 @@ const en = {
   "checks.rejected": "✗  Rejected: {name}",
   "checks.rejectFailed": "✗  Failed to reject {name}: {message}",
   "checks.noPendingReject": "No pending suggestions to reject.",
+  "schedule.empty":
+    'No scheduled tasks. Add one: tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "Created scheduled task (permission mode: {mode}):",
+  "schedule.hostNote":
+    "\nNote: tasks only fire while a host is running (VS Code extension, or `tnt schedule daemon`). There is no cloud scheduler.",
+  "schedule.notFound": "No scheduled task with id {id}",
+  "schedule.removed": "Removed {id}",
+  "schedule.noRuns": "No runs yet.",
+  "schedule.runLine": "{startedAt}  {taskName}  {status}  ({trigger}){error}",
+  "schedule.runError": "  {error}",
+  "schedule.lockHeld":
+    "Another scheduler host already holds the lock (VS Code or another daemon). Exiting.",
+  "schedule.daemonStarted":
+    "tnt schedule daemon running. Tasks fire only while this process (or VS Code) is alive. Ctrl+C to stop.",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}: {status}",
+  "schedule.usage":
+    "Usage: tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  [{id}]",
+  "schedule.triggerCron": 'cron "{cron}" ({timeZone})',
+  "schedule.triggerEvery": "every {minutes}m",
+  "schedule.taskDetails":
+    "    {trigger} · missed: {missedPolicy} · mode: {permissionMode}{model}",
+  "schedule.taskModel": " · model: {model}",
+  "schedule.taskWorkspace": "    workspace: {workspace}",
+  "schedule.taskTimes": "    next: {next}  last: {last}",
+  "schedule.taskPrompt": "    prompt: {prompt}",
+  "schedule.runSummary": "{status} (exit {exitCode}) in {duration}s",
+  "schedule.runSummaryUnknown": "{status} (exit {exitCode}) in ?s",
   "chat.compacting": "Compacting chat history...",
   "chat.compacted": "Chat history compacted successfully.",
   "chat.compactionSkipped": "Continuing without compaction...",
@@ -986,6 +1014,16 @@ const en = {
     "Warning: permissions.yaml is deprecated; its rules are read once, and new rules are written to settings.json.",
   "settings.invalidDefaultMode":
     'Error: Invalid defaultMode "{value}" in settings.json. Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
+  "settings.invalidFieldWarning":
+    "Warning: ignoring invalid settings field {key} in {path}: {message}",
+  "settings.restrictivePermissionClosed":
+    " Permission rules from settings are failing closed (ask) until this is fixed.",
+  "settings.malformedFileRefuse":
+    "Refusing to overwrite malformed settings file: {path}. Fix the JSON and retry; the original file was left unchanged.",
+  "settings.permissionsNotObject":
+    "Refusing to modify permissions in {path}: it is not an object. Fix it by hand; the original file was left unchanged.",
+  "settings.permissionsAllowNotArray":
+    "Refusing to modify permissions.allow in {path}: it is not an array of strings. Fix it by hand; the original file was left unchanged.",
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1708,6 +1746,35 @@ const zhCN: Record<TranslationKey, string> = {
   "checks.rejected": "✗  已拒绝：{name}",
   "checks.rejectFailed": "✗  拒绝 {name} 失败：{message}",
   "checks.noPendingReject": "没有待拒绝的建议。",
+  "schedule.empty":
+    '暂无定时任务。添加一个：tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "已创建定时任务（权限模式：{mode}）：",
+  "schedule.hostNote":
+    "\n注意：只有在宿主进程运行时任务才会触发（VS Code 扩展，或 `tnt schedule daemon`）。没有云端调度器。",
+  "schedule.notFound": "没有 id 为 {id} 的定时任务",
+  "schedule.removed": "已移除 {id}",
+  "schedule.noRuns": "暂无运行记录。",
+  "schedule.runLine":
+    "{startedAt}  {taskName}  {status}  （触发：{trigger}）{error}",
+  "schedule.runError": "  错误：{error}",
+  "schedule.lockHeld":
+    "另一个调度器宿主已持有锁（VS Code 或另一个守护进程）。正在退出。",
+  "schedule.daemonStarted":
+    "tnt schedule daemon 正在运行。只有本进程（或 VS Code）存活时任务才会触发。按 Ctrl+C 停止。",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}：{status}",
+  "schedule.usage":
+    "用法：tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  【{id}】",
+  "schedule.triggerCron": '定时规则 "{cron}"（{timeZone}）',
+  "schedule.triggerEvery": "每 {minutes} 分钟",
+  "schedule.taskDetails":
+    "    {trigger} · 错过: {missedPolicy} · 模式: {permissionMode}{model}",
+  "schedule.taskModel": " · 模型: {model}",
+  "schedule.taskWorkspace": "    工作区: {workspace}",
+  "schedule.taskTimes": "    下次: {next}  上次: {last}",
+  "schedule.taskPrompt": "    提示词: {prompt}",
+  "schedule.runSummary": "{status}（退出码 {exitCode}），耗时 {duration} 秒",
+  "schedule.runSummaryUnknown": "{status}（退出码 {exitCode}），耗时未知",
   "chat.compacting": "正在压缩对话历史...",
   "chat.compacted": "对话历史已压缩完成。",
   "chat.compactionSkipped": "未压缩，继续执行...",
@@ -1969,6 +2036,16 @@ const zhCN: Record<TranslationKey, string> = {
     "警告：permissions.yaml 已弃用；其规则只会被读取一次，新规则写入 settings.json。",
   "settings.invalidDefaultMode":
     '错误：settings.json 中的 defaultMode "{value}" 无效。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
+  "settings.invalidFieldWarning":
+    "警告：忽略 {path} 中无效的设置字段 {key}：{message}",
+  "settings.restrictivePermissionClosed":
+    " 在修复之前，设置中的权限规则将按失败关闭（ask）处理。",
+  "settings.malformedFileRefuse":
+    "拒绝覆盖格式错误的设置文件：{path}。请修复 JSON 后重试；原文件未作修改。",
+  "settings.permissionsNotObject":
+    "拒绝修改 {path} 中的 permissions：它不是对象。请手动修复；原文件未作修改。",
+  "settings.permissionsAllowNotArray":
+    "拒绝修改 {path} 中的 permissions.allow：它不是字符串数组。请手动修复；原文件未作修改。",
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":
@@ -2104,8 +2181,17 @@ function readStoredLocale(): Locale | undefined {
       return undefined;
     }
     const parsed = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
-    const stored = parsed?.locale;
-    return LOCALES.includes(stored) ? stored : undefined;
+    // `language` is the unified (compatibility) field; `locale` is the
+    // legacy spelling read for the compatibility window. GUI values arrive
+    // as "zh"/"en" and normalize to the CLI's locale ids.
+    const stored = parsed?.language ?? parsed?.locale;
+    if (typeof stored !== "string") return undefined;
+    const normalized = stored.toLowerCase().startsWith("zh")
+      ? "zh-CN"
+      : stored.toLowerCase().startsWith("en")
+        ? "en"
+        : undefined;
+    return normalized && LOCALES.includes(normalized) ? normalized : undefined;
   } catch {
     return undefined;
   }
@@ -2121,9 +2207,10 @@ function writeStoredLocale(locale: Locale): void {
     if (fs.existsSync(settingsPath())) {
       existing = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
     }
+    const { locale: _legacyLocale, ...rest } = existing;
     writeFileAtomically(
       settingsPath(),
-      JSON.stringify({ ...existing, locale }, null, 2),
+      JSON.stringify({ ...rest, language: locale }, null, 2),
     );
   } catch {
     // A home directory that cannot be written should not stop the CLI from

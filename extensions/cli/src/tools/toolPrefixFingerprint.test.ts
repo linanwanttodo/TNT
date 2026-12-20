@@ -111,11 +111,10 @@ import { sortToolsByName } from "./stableOrder.js";
  * its description says so (mode semantics are structural, member intercom
  * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
  * the run first). Deliberate wording change: 712 more characters move the
- * digest from 68a3396bc4c2b227/44003 to 22ff2e4c36f3fdd4/44715 over the
- * same 51 tools. It sits in
- * every delegating session's prefix, so the cold start is paid once on the
- * next request. Merged 2026-12-20 with main's `Read` wording (+65): the
- * combined surface is 100e558fdb34ac95/44832 over 51 tools.
+ * digest over the 51-tool surface. Merged 2026-12-20 with main's `Read`
+ * wording (+65) and the Workflow entry: the combined static surface is
+ * 100e558fdb34ac95/44832 over 51 tools. It sits in every delegating
+ * session's prefix, so the cold start is paid once on the next request.
  */
 const PREFIX_FINGERPRINT = "100e558fdb34ac95";
 const PREFIX_CHARACTERS = 44_832;

@@ -366,9 +366,9 @@ data` section (mask values rather than quoting them), a temp-directory exception
   budget go through the workflow limits (`TNT_TEAM_CONCURRENCY`,
   `TNT_TEAM_BUDGET_USD`, `TNT_TEAM_BUDGET_TOKENS`), and
   `TNT_TEAM_LEGACY=1` restores the legacy lead-driven dispatch. The reworded
-  definition adds 712 characters, moving the digest to
-  `22ff2e4c36f3fdd4`/44715 over the same 51 tools. Delegating sessions
-  cold-start once.
+  definition adds 712 characters over the 51-tool surface (combined with
+  main's `Read` wording, the static surface is `100e558fdb34ac95`/44832 over
+  the same 51 tools). Delegating sessions cold-start once.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
   `100e558fdb34ac95` over 51 tools and 44832 characters (name + description + parameter schema, in
