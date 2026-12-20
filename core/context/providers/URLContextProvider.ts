@@ -6,6 +6,7 @@ import {
   FetchFunction,
 } from "../../index.js";
 import { fetchFavicon } from "../../util/fetchFavicon";
+import { assertPublicHttpUrl, fetchPublicUrl } from "../../util/publicHttpUrl";
 
 class URLContextProvider extends BaseContextProvider {
   static description: ContextProviderDescription = {
@@ -29,9 +30,13 @@ export async function getUrlContextItems(
   query: string,
   fetchFn: FetchFunction,
 ): Promise<ContextItem[]> {
-  const url = new URL(query);
-  const icon = await fetchFavicon(url, fetchFn);
-  const resp = await fetchFn(url);
+  const url = await assertPublicHttpUrl(query);
+  // Every request made for this context item (favicon discovery, icons, page
+  // body) goes through the same public-URL guard, including redirect hops.
+  const guardedFetch: FetchFunction = (target, init) =>
+    fetchPublicUrl(target, init, fetchFn);
+  const icon = await fetchFavicon(url, guardedFetch);
+  const resp = await guardedFetch(url);
 
   // Check if the response is not OK
   if (!resp.ok) {
