@@ -9,6 +9,7 @@ import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
 import { DESTRUCTIVE_COMMAND_NOTICE } from "./destructiveCommands.js";
 import {
   DANGEROUS_ALLOW_NOTICE,
+  GIT_ALIAS_ALLOW_NOTICE,
   DOCUMENT_ONLY_MODE_DENIAL,
   TOOL_NARROWED_ALLOW_NOTICE,
   checkToolPermission,
@@ -990,6 +991,43 @@ describe("dangerous allow prefixes", () => {
 
     expect(result.permission).toBe("ask");
     expect(result.matchedPolicy?.tool).toBe("Bash(python3*)");
+  });
+
+  it("narrows a config-defined git call behind any allow", () => {
+    // Neither the blanket allow, a git shape rule, nor the exact line
+    // contains what the alias expands to.
+    for (const policies of [
+      blanketAllow,
+      { policies: [{ tool: "Bash(git*)", permission: "allow" as const }] },
+      {
+        policies: [{ tool: "Bash(git wipe)", permission: "allow" as const }],
+      },
+    ]) {
+      const result = checkToolPermission(
+        { name: "Bash", arguments: { command: "git wipe" } },
+        policies,
+      );
+      expect(result.permission).toBe("ask");
+      expect(result.reason).toBe(GIT_ALIAS_ALLOW_NOTICE);
+    }
+    // The built-in spelling stays allowed, and the explicit bypass is the
+    // one override that still answers for an alias.
+    expect(
+      checkToolPermission(
+        { name: "Bash", arguments: { command: "git status" } },
+        blanketAllow,
+      ).permission,
+    ).toBe("allow");
+    expect(
+      checkToolPermission(
+        { name: "Bash", arguments: { command: "git wipe" } },
+        {
+          policies: [
+            { tool: "*", permission: "allow", allowUnsafeCalls: true },
+          ],
+        },
+      ).permission,
+    ).toBe("allow");
   });
 
   it("keeps a plain command behind the same allow", () => {

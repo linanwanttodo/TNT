@@ -776,12 +776,12 @@ interface McpUiResourceContents extends TextResourceContents {
   };
 }
 
-interface McpUiState {
+export interface McpUiState {
   content: McpUiResourceContents;
 }
 
 // Will exist only on "assistant" messages with tool calls
-interface ToolCallState {
+export interface ToolCallState {
   toolCallId: string;
   toolCall: ToolCall;
   status: ToolStatus;
@@ -796,7 +796,7 @@ interface ToolCallState {
   permissionRequestId?: string;
 }
 
-interface Reasoning {
+export interface Reasoning {
   active: boolean;
   text: string;
   startAt: number;
@@ -1046,7 +1046,7 @@ export interface DiffLine extends DiffObject {
   line: string;
 }
 
-interface DiffChar extends DiffObject {
+export interface DiffChar extends DiffObject {
   char: string;
   oldIndex?: number; // Character index assuming a flattened line string.
   newIndex?: number;
@@ -1273,6 +1273,21 @@ export interface SlashCommandDescWithSource extends SlashCommandDescription {
   mcpServerName?: string;
   mcpArgs?: MCPPromptArgs;
 }
+
+/*
+ * The shared slash-command registry vocabulary (core/commands/registry).
+ * Type-only re-export: this file carries no runtime, so hosts import the
+ * descriptors and registry functions from the leaf module
+ * `core/commands/registry` instead of through here.
+ */
+export type {
+  CommandDescriptor,
+  CommandKind,
+  CommandResult,
+  CommandSource,
+  CommandSubcommand,
+  CommandSurface,
+} from "./commands/registry/types";
 
 // Config
 
@@ -1836,7 +1851,7 @@ interface StreamDiffLinesOptionsApply extends StreamDiffLinesOptionsBase {
   newCode: string;
 }
 
-type StreamDiffLinesPayload =
+export type StreamDiffLinesPayload =
   StreamDiffLinesOptionsApply | StreamDiffLinesOptionsEdit;
 
 export interface HighlightedCodePayload {
