@@ -4,8 +4,6 @@ import path from "path";
 
 import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
 
-import { logger } from "../utils/logger.js";
-
 import {
   addSettingsPolicyRule,
   loadPermissionPoliciesFromSettings,
