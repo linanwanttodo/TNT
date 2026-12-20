@@ -36,6 +36,10 @@ const en = {
   "subagent.depthOverflow":
     "Delegation depth overflowed: parent was at {depth}.",
   "subagent.modelUnavailable": "Model or LLM API not available",
+  "power.lowBatteryWarning":
+    "Battery low ({percent}%): concurrency is limited and heavy tasks are paused. Plug in to restore normal limits.",
+  "power.criticalBatteryWarning":
+    "Battery critical ({percent}%): autonomous goals are paused and concurrency is limited. Plug in now.",
   "stream.contextLengthExceededAfterCompactions":
     "Context length exceeded after {count} compactions: {reason}",
   "stream.providerRefusedRequest": "the provider refused the request",
@@ -1172,6 +1176,10 @@ const zhCN: Record<TranslationKey, string> = {
   "permissions.invalidToolPattern": "无效的工具匹配模式：{pattern}",
   "subagent.depthOverflow": "委派层级溢出：父级深度为 {depth}。",
   "subagent.modelUnavailable": "模型或 LLM API 不可用",
+  "power.lowBatteryWarning":
+    "电量低（{percent}%）：并发已受限，重任务已暂停。请接通电源以恢复正常限制。",
+  "power.criticalBatteryWarning":
+    "电量严重不足（{percent}%）：自主目标已暂停，并发已受限。请立即接通电源。",
   "stream.contextLengthExceededAfterCompactions":
     "经过 {count} 次压缩后仍超出上下文长度：{reason}",
   "stream.providerRefusedRequest": "服务提供方拒绝了该请求",
