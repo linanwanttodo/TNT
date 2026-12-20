@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import type { PowerState } from "core/util/powerState.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   acquireGlobalSlotForDispatch,
@@ -234,7 +233,7 @@ describe("power policy sampling and dynamic caps", () => {
   it("lets active slots finish when the cap drops below them", async () => {
     resetTeamMemberLimiter(6);
     let state: PowerState = AC_POWER;
-    let now = 0;
+    const now = 0;
     configurePowerPolicyRuntime({
       getPowerState: async () => state,
       now: () => now,
