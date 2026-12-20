@@ -141,7 +141,7 @@ describe("plugin slash handler", () => {
       `directory:${marketDir}`,
     ]);
 
-    const installed = await handlePlugins(["install", "formatter"]);
+    const installed = await handlePlugins(["install", "formatter", "--yes"]);
 
     expect(installed.output).toContain("Installed formatter@local");
     const listed = await handlePlugins(["--text"]);
@@ -165,7 +165,7 @@ describe("plugin slash handler", () => {
       `directory:${second}`,
     ]);
 
-    const ambiguous = await handlePlugins(["install", "formatter"]);
+    const ambiguous = await handlePlugins(["install", "formatter", "--yes"]);
 
     expect(ambiguous.output).toContain("Name the marketplace");
     expect(ambiguous.output).toContain("local");
@@ -181,7 +181,7 @@ describe("plugin slash handler", () => {
       `directory:${marketDir}`,
     ]);
 
-    const missing = await handlePlugins(["install", "ghost@local"]);
+    const missing = await handlePlugins(["install", "ghost@local", "--yes"]);
 
     expect(missing.output).toContain("Could not install ghost@local");
   });
@@ -194,7 +194,7 @@ describe("plugin slash handler", () => {
       "local",
       `directory:${marketDir}`,
     ]);
-    await handlePlugins(["install", "formatter"]);
+    await handlePlugins(["install", "formatter", "--yes"]);
 
     const removed = await handlePlugins(["uninstall", "formatter@local"]);
 
@@ -204,7 +204,7 @@ describe("plugin slash handler", () => {
   });
 
   it("falls back to the official marketplace when installing with none registered", async () => {
-    const result = await handlePlugins(["install", "formatter"]);
+    const result = await handlePlugins(["install", "formatter", "--yes"]);
 
     // The official catalogue is auto-added; the install then fails on the
     // name, not on the missing marketplace.
@@ -224,5 +224,48 @@ describe("plugin slash handler", () => {
     const result = await handlePlugins(["--text"]);
 
     expect(result.output).toContain("1 marketplace(s) registered");
+  });
+
+  it("discloses the install source and installs nothing without --yes", async () => {
+    writeManifest(marketDir);
+    await handlePlugins([
+      "marketplace",
+      "add",
+      "local",
+      `directory:${marketDir}`,
+    ]);
+
+    const gated = await handlePlugins(["install", "formatter"]);
+
+    expect(gated.output).toContain("formatter@local");
+    expect(gated.output).toContain("Marketplace source:");
+    expect(gated.output).toContain("Plugin source: ./plugins/formatter");
+    expect(gated.output).toContain("--yes");
+    const listed = await handlePlugins(["list"]);
+    expect(listed.output).toContain("No plugins installed");
+  });
+
+  it("enables and disables an installed plugin, and errors on unknown ones", async () => {
+    writeManifest(marketDir);
+    await handlePlugins([
+      "marketplace",
+      "add",
+      "local",
+      `directory:${marketDir}`,
+    ]);
+    await handlePlugins(["install", "formatter", "--yes"]);
+
+    const disabled = await handlePlugins(["disable", "formatter"]);
+    expect(disabled.output).toContain("Disabled formatter@local");
+    const listed = await handlePlugins(["list"]);
+    expect(listed.output).toContain("formatter");
+    expect(listed.output).toContain("disabled");
+
+    const enabled = await handlePlugins(["enable", "formatter@local"]);
+    expect(enabled.output).toContain("Enabled formatter@local");
+    expect((await handlePlugins(["list"])).output).toContain("enabled");
+
+    const unknown = await handlePlugins(["disable", "ghost"]);
+    expect(unknown.output).toContain("Could not change plugin ghost");
   });
 });

@@ -114,14 +114,18 @@ import { sortToolsByName } from "./stableOrder.js";
  * merged digest to 5f40b401ddad43fa/44120 over the same 51 tools. It sits in
  * every session's prefix, so the cold start is paid once on the next request.
  *
+ * 2026-12-19: `Skills` gained an optional `group` argument and dropped the
+ * required `skill_name`, so a folded skill catalog group can be expanded and a
+ * chosen skill read through the same tool. The schema adds 191 characters on
+ * top of the merged Read and Workflow surface, moving the digest from
+ * 5f40b401ddad43fa/44120 to c64601a3d17dff5d/44311 over the same 51 tools.
  * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
  * in parallel, synchronize conclusions through a capped board, and a lead
  * replica synthesizes. One new definition adds 2016 characters, moving the
- * digest from 5f40b401ddad43fa/44120 to 9e5a6a90c4eca451/46136 over 52 tools.
- * It is offered with delegation, so delegating sessions cold-start once.
+ * combined digest to b90e057097188dee/46327 over 52 tools.
  */
-const PREFIX_FINGERPRINT = "9e5a6a90c4eca451";
-const PREFIX_CHARACTERS = 46_136;
+const PREFIX_FINGERPRINT = "b90e057097188dee";
+const PREFIX_CHARACTERS = 46_327;
 const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(
