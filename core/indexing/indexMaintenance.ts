@@ -318,7 +318,9 @@ async function maybeVacuum(
   const freelist = freelistRow?.freelist_count ?? 0;
   const freelistRatio = pageCount > 0 ? freelist / pageCount : 0;
   const vacuumOverdue =
-    lastVacuumAt == null || now - lastVacuumAt >= INDEX_MAINTENANCE_INTERVAL_MS;
+    lastVacuumAt === null ||
+    lastVacuumAt === undefined ||
+    now - lastVacuumAt >= INDEX_MAINTENANCE_INTERVAL_MS;
   if (!vacuumOverdue && freelistRatio < VACUUM_FREELIST_RATIO) {
     return false;
   }

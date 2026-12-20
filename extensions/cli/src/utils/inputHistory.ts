@@ -106,25 +106,38 @@ export class InputHistory {
    * line order), and a repeated text keeps only its newest occurrence -
    * the same dedup the in-memory list applies on submit.
    */
+  private readLegacyEntries(): InputHistoryEntry[] {
+    try {
+      if (!fs.existsSync(this.legacyFile)) return [];
+      const parsed: unknown = JSON.parse(
+        fs.readFileSync(this.legacyFile, "utf8"),
+      );
+      if (!Array.isArray(parsed)) return [];
+      // The legacy array is newest first; walk it oldest first so
+      // sequence numbers follow write order.
+      return [...parsed].reverse().filter(isEntry);
+    } catch {
+      // A damaged legacy file must not hide the log's entries.
+      return [];
+    }
+  }
+
+  private parseLogEntry(line: string): InputHistoryEntry | null {
+    try {
+      const parsed: unknown = JSON.parse(line);
+      return isEntry(parsed) ? parsed : null;
+    } catch {
+      // A torn final line from a crash mid-append; skip it alone.
+      return null;
+    }
+  }
+
   private readMergedFromDisk(): InputHistoryEntry[] {
     const sequenced: Array<{ entry: InputHistoryEntry; seq: number }> = [];
     let seq = 0;
 
-    try {
-      if (fs.existsSync(this.legacyFile)) {
-        const parsed: unknown = JSON.parse(
-          fs.readFileSync(this.legacyFile, "utf8"),
-        );
-        if (Array.isArray(parsed)) {
-          // The legacy array is newest first; walk it oldest first so
-          // sequence numbers follow write order.
-          for (const entry of [...parsed].reverse()) {
-            if (isEntry(entry)) sequenced.push({ entry, seq: seq++ });
-          }
-        }
-      }
-    } catch {
-      // A damaged legacy file must not hide the log's entries.
+    for (const entry of this.readLegacyEntries()) {
+      sequenced.push({ entry, seq: seq++ });
     }
 
     this.logLineCount = 0;
@@ -133,16 +146,11 @@ export class InputHistory {
       if (fs.existsSync(this.historyFile)) {
         const raw = fs.readFileSync(this.historyFile, "utf8");
         this.logEndsWithNewline = raw.length === 0 || raw.endsWith("\n");
-        const lines = raw.split("\n");
-        for (const line of lines) {
+        for (const line of raw.split("\n")) {
           if (!line.trim()) continue;
           this.logLineCount += 1;
-          try {
-            const parsed: unknown = JSON.parse(line);
-            if (isEntry(parsed)) sequenced.push({ entry: parsed, seq: seq++ });
-          } catch {
-            // A torn final line from a crash mid-append; skip it alone.
-          }
+          const entry = this.parseLogEntry(line);
+          if (entry) sequenced.push({ entry, seq: seq++ });
         }
       }
     } catch {
