@@ -15,6 +15,11 @@ import { loadKnownMarketplaces } from "../plugins/marketplaceRegistry.js";
 import { PluginDetailsView } from "./PluginDetailsView.js";
 import { usePluginActions } from "./pluginsBrowserActions.js";
 import {
+  BROWSER_TABS as TABS,
+  handleListKey,
+  type BrowserTab,
+} from "./pluginsBrowserKeys.js";
+import {
   discoverRowsFor,
   errorRowsFor,
   installedRowsFor,
@@ -33,18 +38,7 @@ import {
 import { symbols } from "./symbols.js";
 import { useTheme } from "./theme/tokens.js";
 
-// Discover / Installed / Marketplaces / Errors first, matching the
-// reference panel. TNT has no built-in plugin concept, so no Built-in
-// tab; Services/Stats are TNT extras kept after the shared four.
-const TABS = [
-  "discover",
-  "installed",
-  "marketplaces",
-  "errors",
-  "services",
-  "stats",
-] as const;
-type Tab = (typeof TABS)[number];
+type Tab = BrowserTab;
 
 /** Rows visible at once; the selection scrolls inside this window. */
 const MAX_VISIBLE_ROWS = 10;
@@ -313,92 +307,23 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
     }
   };
 
-  const handleListKey = (input: string, key: Key) => {
-    if (addingMarketplace) {
-      if (key.escape) {
-        setAddingMarketplace(false);
-        setMarketplaceSource("");
-        return;
-      }
-      if (key.return) {
-        void addMarketplaceSource(marketplaceSource).then((added) => {
-          if (added) {
-            setAddingMarketplace(false);
-            setMarketplaceSource("");
-          }
-        });
-        return;
-      }
-      if (key.backspace || key.delete) {
-        setMarketplaceSource((prev) => Array.from(prev).slice(0, -1).join(""));
-        return;
-      }
-      if (!key.ctrl && !key.meta && input) {
-        setMarketplaceSource((prev) => prev + input);
-      }
-      return;
-    }
-    if (key.escape || (key.ctrl && input === "c")) {
-      onCancel();
-      return;
-    }
-    // Left/right switch tabs the way the reference panel does; Tab cycles.
-    if (key.leftArrow) {
-      cycleTab(-1);
-      return;
-    }
-    if (key.rightArrow) {
-      cycleTab(1);
-      return;
-    }
-    if (key.tab) {
-      cycleTab(1);
-      return;
-    }
-    if (key.upArrow) {
-      setSelected((prev) => Math.max(prev - 1, 0));
-      return;
-    }
-    if (key.downArrow) {
-      setSelected((prev) => Math.min(prev + 1, Math.max(rows.length - 1, 0)));
-      return;
-    }
-    if (key.return) {
-      const row = rows[selected];
-      if (row === undefined) return;
-      if (tab === "marketplaces") {
-        if (row.kind === "add-marketplace") {
-          setAddingMarketplace(true);
-          return;
-        }
-        void refreshMarketplaceRow(row);
-        return;
-      }
-      if (tab === "services" || tab === "errors" || tab === "stats") {
-        return;
-      }
-      setDetail({ name: row.name, marketplace: row.marketplace });
-      return;
-    }
-    if (
-      tab === "marketplaces" &&
-      query === "" &&
-      (input === "d" || input === "x")
-    ) {
-      const row = rows[selected];
-      if (row && row.kind !== "add-marketplace") {
-        removeMarketplaceRow(row);
-      }
-      return;
-    }
-    if (key.backspace || key.delete) {
-      setQuery((prev) => Array.from(prev).slice(0, -1).join(""));
-      return;
-    }
-    if (!key.ctrl && !key.meta && input && input.trim() !== "") {
-      setQuery((prev) => prev + input);
-      setSelected(0);
-    }
+  const listKeyContext = {
+    addingMarketplace,
+    marketplaceSource,
+    query,
+    rows,
+    selected,
+    tab,
+    onCancel,
+    cycleTab,
+    setAddingMarketplace,
+    setMarketplaceSource,
+    addMarketplaceSource,
+    setSelected,
+    setQuery,
+    setDetail,
+    refreshMarketplaceRow,
+    removeMarketplaceRow,
   };
 
   useInput((input, key) => {
@@ -406,7 +331,7 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
       handleDetailKey(input, key);
       return;
     }
-    handleListKey(input, key);
+    handleListKey(input, key, listKeyContext);
   });
 
   if (detail !== null) {
