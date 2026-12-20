@@ -337,7 +337,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "tabs.meeting": "Meeting",
     "meeting.title": "Meeting room",
     "meeting.mockBadge": "Mock members",
-    "meeting.mockNote": "Member reports are simulated locally; real member sessions are not connected yet.",
+    "meeting.mockNote":
+      "Member reports are simulated locally; real member sessions are not connected yet.",
     "meeting.back": "Back to chat",
     "meeting.board": "Board",
     "meeting.goal": "Goal",
@@ -370,12 +371,15 @@ const DICT: Record<Language, Record<string, string>> = {
     "meeting.stopMember": "Stop {name}",
     "meeting.restart": "New meeting",
     "meeting.inputPlaceholder": "Host message… @ a member to target only them",
-    "meeting.inputHint": "No @ means everyone gets a round. Enter to send, Shift+Enter for a new line.",
+    "meeting.inputHint":
+      "No @ means everyone gets a round. Enter to send, Shift+Enter for a new line.",
     "meeting.send": "Send",
     "meeting.viewProcess": "View {name}'s process",
     "meeting.processTitle": "Member process",
-    "meeting.processNote": "Tool calls and command output stay in the member's own session; only the conclusion body is synced to the room.",
-    "meeting.processEmpty": "No process yet. It appears here after the member finishes a run.",
+    "meeting.processNote":
+      "Tool calls and command output stay in the member's own session; only the conclusion body is synced to the room.",
+    "meeting.processEmpty":
+      "No process yet. It appears here after the member finishes a run.",
     "meeting.session": "Session",
     "meeting.roundsSpoken": "Rounds spoken: {count}",
     "history.previous7Days": "Previous 7 days",
@@ -862,7 +866,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "meeting.send": "发送",
     "meeting.viewProcess": "查看{name}的过程",
     "meeting.processTitle": "成员过程",
-    "meeting.processNote": "工具调用与命令输出只留在成员自己的会话里，房间只同步结论正文。",
+    "meeting.processNote":
+      "工具调用与命令输出只留在成员自己的会话里，房间只同步结论正文。",
     "meeting.processEmpty": "暂无过程，成员完成一轮后显示在这里。",
     "meeting.session": "会话",
     "meeting.roundsSpoken": "已发言 {count} 轮",

@@ -61,7 +61,12 @@ export class MeetingRoom {
       status: "idle",
       roundsSpoken: 0,
     }));
-    this.board = { goal: options.topic, findings: [], decisions: [], todos: [] };
+    this.board = {
+      goal: options.topic,
+      findings: [],
+      decisions: [],
+      todos: [],
+    };
     this.budget = {
       maxRounds: options.maxRounds ?? 6,
       maxUsd: options.maxUsd,
@@ -102,7 +107,11 @@ export class MeetingRoom {
     this.emit({ type: "phase", phase, round: this.round });
   }
 
-  private post(authorId: string, body: string, phase = this.phase): MeetingMessage {
+  private post(
+    authorId: string,
+    body: string,
+    phase = this.phase,
+  ): MeetingMessage {
     const message: MeetingMessage = {
       id: nextId("msg"),
       round: this.round,
@@ -139,7 +148,8 @@ export class MeetingRoom {
         changed = true;
       }
     }
-    if (changed) this.emit({ type: "board", board: structuredClone(this.board) });
+    if (changed)
+      this.emit({ type: "board", board: structuredClone(this.board) });
   }
 
   private budgetExhausted(): string | undefined {
@@ -177,7 +187,8 @@ export class MeetingRoom {
         const author =
           m.authorId === "host"
             ? "Host"
-            : (this.members.find((x) => x.id === m.authorId)?.name ?? m.authorId);
+            : (this.members.find((x) => x.id === m.authorId)?.name ??
+              m.authorId);
         return `[round ${m.round} ${m.phase}] ${author}: ${m.body}`;
       })
       .join("\n\n");
@@ -215,7 +226,8 @@ export class MeetingRoom {
             const prior = this.processLogs.get(member.id) ?? "";
             this.processLogs.set(member.id, prior + result.processLog);
           }
-          if (result.usage?.tokens) this.budget.spentTokens += result.usage.tokens;
+          if (result.usage?.tokens)
+            this.budget.spentTokens += result.usage.tokens;
           if (result.usage?.usd) this.budget.spentUsd += result.usage.usd;
           this.emit({ type: "budget", budget: structuredClone(this.budget) });
           if (controller.signal.aborted || this.stopped) {

@@ -222,16 +222,13 @@ export default function MeetingPage(props: MeetingPageProps) {
           </div>
           <div className="meeting-meta">
             <span className="meeting-chip">{t(`meeting.phase.${phase}`)}</span>
-            <span>
-              {t("meeting.round", { round, max: budget.maxRounds })}
-            </span>
+            <span>{t("meeting.round", { round, max: budget.maxRounds })}</span>
             <span>
               {t("meeting.budget", {
                 tokens: formatTokens(budget.spentTokens),
                 usd: budget.spentUsd.toFixed(3),
               })}
-              {budgetCap &&
-                ` (${t("meeting.budgetCap", { cap: budgetCap })})`}
+              {budgetCap && ` (${t("meeting.budgetCap", { cap: budgetCap })})`}
             </span>
             {isMock && (
               <span
@@ -359,7 +356,7 @@ export default function MeetingPage(props: MeetingPageProps) {
               return (
                 <div
                   key={message.id}
-                  className={`meeting-msg${isHost ? " meeting-msg-host" : ""}`}
+                  className={`meeting-msg${isHost ? "meeting-msg-host" : ""}`}
                 >
                   {author ? (
                     <MemberAvatar
@@ -466,9 +463,7 @@ export default function MeetingPage(props: MeetingPageProps) {
                   if (candidates && candidates.length > 0) {
                     if (event.key === "ArrowDown") {
                       event.preventDefault();
-                      setMentionIndex(
-                        (idx) => (idx + 1) % candidates.length,
-                      );
+                      setMentionIndex((idx) => (idx + 1) % candidates.length);
                       return;
                     }
                     if (event.key === "ArrowUp") {
@@ -589,9 +584,7 @@ export default function MeetingPage(props: MeetingPageProps) {
             {processLog ? (
               <pre className="meeting-process">{processLog}</pre>
             ) : (
-              <p className="meeting-drawer-note">
-                {t("meeting.processEmpty")}
-              </p>
+              <p className="meeting-drawer-note">{t("meeting.processEmpty")}</p>
             )}
           </div>
         </div>
