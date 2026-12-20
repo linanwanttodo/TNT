@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { setAttachmentStoreBackend } from "../attachments/materialize";
 import {
+  toChatBody,
   toResponsesInput,
   isItemType,
   fromChatCompletionChunk,
@@ -873,6 +875,58 @@ describe("openaiTypeConverters", () => {
       const msg = fromChatCompletionChunk(chunk) as any;
       expect(msg?.toolCalls?.[0]?.index).toBe(1);
       expect(msg?.toolCalls?.[0]?.function?.arguments).toBe('{"target":"B"}');
+    });
+  });
+
+  describe("attachment inlineImages passthrough", () => {
+    const messages = [
+      {
+        role: "user",
+        content: [
+          {
+            type: "attachment",
+            attachment: {
+              kind: "image",
+              path: "/tmp/shot.png",
+              mime: "image/png",
+              size: 10,
+            },
+          },
+        ],
+      },
+    ] as unknown as ChatMessage[];
+
+    it("toChatBody and toResponsesInput inline when told to", () => {
+      setAttachmentStoreBackend({
+        filePathIfExists: () => "/tmp/shot.png",
+        readAsDataUrl: () => "data:image/png;base64,AAAA",
+        putDataUrl: () => null,
+      });
+      try {
+        const byPath = toChatBody(messages, { model: "m" } as never);
+        expect(JSON.stringify(byPath.messages)).toContain(
+          "[Image: /tmp/shot.png]",
+        );
+        const inlined = toChatBody(messages, { model: "m" } as never, {
+          inlineImages: true,
+        });
+        expect(JSON.stringify(inlined.messages)).toContain(
+          "data:image/png;base64,AAAA",
+        );
+
+        const responsesByPath = toResponsesInput(messages);
+        expect(JSON.stringify(responsesByPath)).toContain(
+          "[Image: /tmp/shot.png]",
+        );
+        const responsesInlined = toResponsesInput(messages, {
+          inlineImages: true,
+        });
+        expect(JSON.stringify(responsesInlined)).toContain(
+          "data:image/png;base64,AAAA",
+        );
+      } finally {
+        setAttachmentStoreBackend(null);
+      }
     });
   });
 });
