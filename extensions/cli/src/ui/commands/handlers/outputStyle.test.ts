@@ -14,6 +14,7 @@ import { handleOutputStyle } from "./outputStyle.js";
 let pluginsDir: string;
 let homeDir: string;
 let previousOverride: string | undefined;
+let previousGlobalDir: string | undefined;
 
 function writePlugin(styles: { file: string; body: string }[]): void {
   const root = path.join(pluginsDir, "cache", "acme", "voice", "1.0.0");
@@ -30,11 +31,13 @@ function writePlugin(styles: { file: string; body: string }[]): void {
 
 beforeEach(() => {
   previousOverride = process.env.TNT_PLUGINS_DIR;
+  previousGlobalDir = process.env.TNT_GLOBAL_DIR;
   pluginsDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-style-picker-"));
   process.env.TNT_PLUGINS_DIR = pluginsDir;
   // The settings lookup reads the home directory; a temp one keeps these
   // tests from seeing (or writing) a real user's settings.
   homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-style-home-"));
+  process.env.TNT_GLOBAL_DIR = path.join(homeDir, ".tnt");
   vi.spyOn(os, "homedir").mockReturnValue(homeDir);
   setSessionOutputStyle(undefined);
 });
@@ -47,9 +50,18 @@ afterEach(() => {
   } else {
     process.env.TNT_PLUGINS_DIR = previousOverride;
   }
+  if (previousGlobalDir === undefined) {
+    delete process.env.TNT_GLOBAL_DIR;
+  } else {
+    process.env.TNT_GLOBAL_DIR = previousGlobalDir;
+  }
   fs.rmSync(pluginsDir, { recursive: true, force: true });
   fs.rmSync(homeDir, { recursive: true, force: true });
 });
+
+function userSettingsPath(): string {
+  return path.join(homeDir, ".tnt", "settings.json");
+}
 
 /** Runs the handler inside a disposable workspace directory. */
 function inWorkspace(run: (workspace: string) => void): void {
@@ -123,16 +135,16 @@ describe("the output style picker", () => {
     expect(result.output).toContain("set to");
   });
 
-  it("saves a named style as the project default, keeping other keys", () => {
+  it("saves a named style as the user default, keeping other keys", () => {
     writePlugin([{ file: "terse.md", body: "Answer in one line." }]);
+    const settingsPath = userSettingsPath();
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
 
-    inWorkspace((workspace) => {
-      fs.mkdirSync(path.join(workspace, ".tnt"), { recursive: true });
-      const settingsPath = path.join(workspace, ".tnt", "settings.json");
-      fs.writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
-
+    inWorkspace(() => {
       const result = handleOutputStyle(["save", "voice:terse"]);
 
+      // Saving lands in the user settings file, not a project file.
       expect(result.output).toContain(".tnt/settings.json");
       const written = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
       expect(written.outputStyle).toBe("voice:terse");
@@ -145,13 +157,11 @@ describe("the output style picker", () => {
     writePlugin([{ file: "terse.md", body: "Answer in one line." }]);
     handleOutputStyle(["voice:terse"]);
 
-    inWorkspace((workspace) => {
+    inWorkspace(() => {
       const result = handleOutputStyle(["save"]);
 
       expect(result.output).toContain(".tnt/settings.json");
-      const written = JSON.parse(
-        fs.readFileSync(path.join(workspace, ".tnt", "settings.json"), "utf-8"),
-      );
+      const written = JSON.parse(fs.readFileSync(userSettingsPath(), "utf-8"));
       expect(written.outputStyle).toBe("voice:terse");
     });
   });

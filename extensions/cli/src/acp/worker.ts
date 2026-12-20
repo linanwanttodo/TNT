@@ -234,7 +234,10 @@ async function ensureBooted(state: WorkerState): Promise<void> {
   // ask, so both are reset before the first turn.
   await services.chatHistory.initialize(undefined, false);
 
-  const defaultMode = (loadSettings().defaultMode ??
+  // The unified settings merge always projects a `defaultMode` (defaulting to
+  // "auto" for the TUI). ACP keeps its historical Manual default unless the
+  // user explicitly configured permissions.defaultMode.
+  const defaultMode = (loadSettings().permissions?.defaultMode ??
     "default") as PermissionMode;
   state.mode = MODE_IDS.has(defaultMode) ? defaultMode : "default";
   services.toolPermissions.initializeSync(
