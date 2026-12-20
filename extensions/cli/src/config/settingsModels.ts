@@ -2,6 +2,7 @@ import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
 import { SettingsService } from "core/settings/service.js";
 import type { SettingsModel } from "core/settings/schema.js";
 
+import { t } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 
 import { env } from "./env.js";
@@ -104,9 +105,7 @@ async function convertSettingsModel(
       "Skipping settings model without provider/model; it cannot run",
       { name: entry.name },
     );
-    console.warn(
-      `Warning: settings model "${entry.name}" has no provider/model and was skipped.`,
-    );
+    console.warn(t("settings.modelMissingProviderModel", { name: entry.name }));
     return null;
   }
   const providerEntry = settings.providers?.[entry.provider];
@@ -115,11 +114,7 @@ async function convertSettingsModel(
     apiKey === undefined &&
     (isSecretRef(entry.apiKey) || isSecretRef(providerEntry?.apiKey))
   ) {
-    console.warn(
-      `Warning: settings model "${entry.name}" uses a $secret apiKey stored in the editor's secret storage, ` +
-        "which the CLI cannot read. The model is listed but has no key in the CLI; " +
-        'use {"$env": "NAME"} or a plaintext apiKey in the user settings layer for CLI use.',
-    );
+    console.warn(t("settings.modelSecretApiKey", { name: entry.name }));
   }
   const roles = (entry.roles ?? []).filter((role) => MODEL_ROLES.has(role));
   const completionOptions = isRecord(entry.completionOptions)
