@@ -1,4 +1,5 @@
 import { CompletionProvider } from "core/autocomplete/CompletionProvider";
+import { pickFimModel } from "core/autocomplete/fimSettings";
 import { processSingleLineCompletion } from "core/autocomplete/util/processSingleLineCompletion";
 import {
   type AutocompleteInput,
@@ -20,6 +21,7 @@ import { NextEditProvider } from "core/nextEdit/NextEditProvider";
 import { NextEditOutcome } from "core/nextEdit/types";
 import { JumpManager } from "../activation/JumpManager";
 import { NextEditWindowManager } from "../activation/NextEditWindowManager";
+import { getFimHostSettings, readFimIdeSettings } from "./fimVsCodeSettings";
 import { GhostTextAcceptanceTracker } from "./GhostTextAcceptanceTracker";
 import { getDefinitionsFromLsp } from "./lsp";
 import { RecentlyEditedTracker } from "./recentlyEdited";
@@ -27,6 +29,7 @@ import { RecentlyVisitedRangesService } from "./RecentlyVisitedRangesService";
 import {
   StatusBarStatus,
   getStatusBarStatus,
+  setFimModelStatus,
   setupStatusBar,
   stopStatusBarLoading,
 } from "./statusBar";
@@ -84,13 +87,7 @@ export class TntCompletionProvider
     this.usingFullFileDiff = usingFullFileDiff;
     this.recentlyEditedTracker = new RecentlyEditedTracker(ide.ideUtils);
 
-    async function getAutocompleteModel() {
-      const { config } = await configHandler.loadConfig();
-      if (!config) {
-        return;
-      }
-      return config.selectedModelByRole.autocomplete ?? undefined;
-    }
+    const getAutocompleteModel = () => this.resolveAutocompleteModel();
 
     this.completionProvider = new CompletionProvider(
       this.configHandler,
@@ -98,6 +95,8 @@ export class TntCompletionProvider
       getAutocompleteModel,
       this.onError.bind(this),
       getDefinitionsFromLsp,
+      // 宿主 fim.* 设置经可选回调注入 core，优先级见 fimSettings.ts。
+      () => getFimHostSettings(),
     );
 
     // Logging service must be created first.
@@ -119,6 +118,72 @@ export class TntCompletionProvider
   }
 
   _lastShownCompletion: AutocompleteOutcome | NextEditOutcome | undefined;
+
+  /** 上次已提示过的 models.fim 错误，避免每次按键都弹窗。 */
+  private lastFimModelError: string | undefined = undefined;
+
+  /**
+   * 按 tnt.models.fim 选择补全模型：先在 autocomplete 角色候选中按
+   * title 匹配，再在全部已配置模型中匹配；填了却找不到时明确报错
+   * 并更新状态栏，不静默回退到角色模型。未填时跟随角色所选模型。
+   */
+  private async resolveAutocompleteModel() {
+    const { config } = await this.configHandler.loadConfig();
+    if (!config) {
+      setFimModelStatus({
+        available: false,
+        reason: "模型配置尚未加载完成。",
+      });
+      return undefined;
+    }
+
+    const allModels = [
+      ...(((config as { models?: unknown }).models as
+        { title?: string }[] | undefined) ?? []),
+      ...Object.values(config.modelsByRole ?? {}).flat(),
+    ] as typeof config.modelsByRole.autocomplete;
+
+    const result = pickFimModel({
+      modelTitle: readFimIdeSettings().modelTitle,
+      autocompleteModels: config.modelsByRole.autocomplete,
+      allModels,
+      selectedAutocompleteModel:
+        config.selectedModelByRole.autocomplete ?? undefined,
+    });
+
+    if (result.error) {
+      setFimModelStatus({ available: false, reason: result.error });
+      if (this.lastFimModelError !== result.error) {
+        this.lastFimModelError = result.error;
+        console.warn(result.error);
+        void vscode.window.showWarningMessage(result.error);
+      }
+      return undefined;
+    }
+
+    this.lastFimModelError = undefined;
+    setFimModelStatus(
+      result.model
+        ? { available: true, modelTitle: result.model.title }
+        : {
+            available: false,
+            reason: "尚未为 autocomplete 角色选择补全模型。",
+          },
+    );
+    return result.model;
+  }
+
+  /**
+   * 配置变化后刷新状态栏的补全模型可用状态（不发补全请求）。
+   * 启用开关关闭时仍记录可用性，状态栏优先显示禁用态。
+   */
+  public async refreshFimModelStatus(): Promise<void> {
+    try {
+      await this.resolveAutocompleteModel();
+    } catch (e) {
+      console.warn("Failed to refresh FIM model status:", e);
+    }
+  }
 
   private async getRerankModel() {
     const { config } = await this.configHandler.loadConfig();

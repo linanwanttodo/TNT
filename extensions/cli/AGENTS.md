@@ -83,7 +83,7 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
 | `index.ts`, `dev.ts`                                                                                    | CLI entry points (bundled build and the tsx dev runner)                                             |
 | `acp/`                                                                                                  | Agent Client Protocol supervisor, per-session worker, update/permission bridges                     |
 | `agent/`                                                                                                | System prompt assembly                                                                              |
-| `commands/`                                                                                             | argv subcommands: `ls`, `serve`, `checks`, `review`, `plugin`                                                 |
+| `commands/`                                                                                             | argv subcommands: `ls`, `serve`, `checks`, `review`, `plugin`                                       |
 | `compaction/`                                                                                           | History compaction and prefix preservation                                                          |
 | `config/`                                                                                               | Assistant and configuration loading, env, provider setup, rules, CLI flag parsing, shared constants |
 | `platform/`                                                                                             | TNT platform API client                                                                             |

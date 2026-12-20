@@ -16,7 +16,7 @@ export const readFileTool: Tool = {
   function: {
     name: BuiltInToolNames.ReadFile,
     description:
-      "Use this tool if you need to view the contents of an existing file.",
+      "View the contents of an existing file. Read a file before editing it or making claims about it; do not guess at contents from the file name or from similar files. Large files may be truncated, in which case read the missing range before concluding.",
     parameters: {
       type: "object",
       required: ["filepath"],
