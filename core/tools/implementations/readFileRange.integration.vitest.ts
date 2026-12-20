@@ -9,6 +9,7 @@ vi.mock("../../util/ideUtils", () => ({
 
 vi.mock("../../util/uri", () => ({
   getUriPathBasename: vi.fn(),
+  isUriWithinDirs: vi.fn(() => true),
   findUriInDirs: vi.fn(() => ({
     uri: "file:///workspace/test.txt",
     relativePathOrBasename: "test.txt",
