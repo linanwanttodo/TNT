@@ -15,6 +15,7 @@ import { createFilter } from "redux-persist-transform-filter";
 import autoMergeLevel2 from "redux-persist/lib/stateReconciler/autoMergeLevel2";
 import storage from "redux-persist/lib/storage";
 import { IdeMessenger, IIdeMessenger } from "../context/IdeMessenger";
+import commandsReducer from "./slices/commandsSlice";
 import configReducer from "./slices/configSlice";
 import editModeStateReducer from "./slices/editState";
 import indexingReducer from "./slices/indexingSlice";
@@ -33,6 +34,7 @@ const rootReducer = combineReducers({
   tabs: tabsReducer,
   profiles: profilesReducer,
   workflow: workflowReducer,
+  commands: commandsReducer,
 });
 
 const saveSubsetFilters = [
@@ -65,6 +67,8 @@ const saveSubsetFilters = [
   createFilter("profiles", ["preferencesByProfileId", "selectedProfileId"]),
   // Workflow runs are host-owned live state; never persist them.
   createFilter("workflow", []),
+  // System command descriptors are re-fetched from the host each load.
+  createFilter("commands", []),
 ];
 
 const migrations: MigrationManifest = {
