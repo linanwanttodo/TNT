@@ -605,9 +605,7 @@ describe("processEditorContent attachments", () => {
   test("tnt-attachment:// image src becomes an attachment part (top level)", () => {
     const result = processEditorContent({
       type: "doc",
-      content: [
-        { type: "image", attrs: { src: `tnt-attachment://${hash}` } },
-      ],
+      content: [{ type: "image", attrs: { src: `tnt-attachment://${hash}` } }],
     });
     expect(result.parts).toEqual([
       {

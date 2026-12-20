@@ -35,7 +35,7 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    expect(lines.length).toBeLessThanOrEqual(2_340);
+    expect(lines.length).toBeLessThanOrEqual(2_364);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
@@ -45,10 +45,13 @@ describe("the public type surface the CLI compiles against", () => {
     // ledger added one interface and one type alias for the per-agent rows and
     // the compaction reduction buckets (134 -> 135, 54 -> 55). Measured
     // 2026-11-26: team intercom added one interface (135 -> 136).
+    // Measured 2026-12-20: content-addressed attachments added AttachmentRef
+    // (one interface) and AttachmentMessagePart (one type alias) to the
+    // message-part union: 138 -> 139 interfaces, 56 -> 57 type aliases.
     // The kinds are pinned separately so a rewrite that swaps an interface for
     // a class moves a number instead of passing silently.
-    expect(declarations("interface")).toBe(138);
-    expect(declarations("type")).toBe(56);
+    expect(declarations("interface")).toBe(139);
+    expect(declarations("type")).toBe(57);
     expect(declarations("class")).toBe(3);
     expect(declarations("enum")).toBe(2);
   });

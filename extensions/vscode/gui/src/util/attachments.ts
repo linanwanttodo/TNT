@@ -1,8 +1,4 @@
-import type {
-  AttachmentMessagePart,
-  AttachmentRef,
-  MessagePart,
-} from "core";
+import type { AttachmentMessagePart, AttachmentRef, MessagePart } from "core";
 import type { IIdeMessenger } from "../context/IdeMessenger";
 
 export type { AttachmentMessagePart, AttachmentRef };
@@ -25,9 +21,7 @@ export interface AttachmentsReadResponse {
   dataUrl: string;
 }
 
-export function isAttachmentPart(
-  part: unknown,
-): part is AttachmentMessagePart {
+export function isAttachmentPart(part: unknown): part is AttachmentMessagePart {
   return (
     typeof part === "object" &&
     part !== null &&
@@ -56,9 +50,7 @@ function basename(path: string): string {
 }
 
 /** Human-readable placeholder, e.g. "[Image: shot.png · 120.0 KB]". */
-export function attachmentPlaceholderLabel(
-  attachment: AttachmentRef,
-): string {
+export function attachmentPlaceholderLabel(attachment: AttachmentRef): string {
   const name =
     attachment.name ??
     (attachment.path ? basename(attachment.path) : undefined) ??
