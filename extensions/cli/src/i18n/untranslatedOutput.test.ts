@@ -267,8 +267,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // left are the config-adjacent refusals that were always here.
   services: 6,
   // 6 for the existing session-store refusals, plus 2 for the retention
-  // option validation in `pruneSubagentSessions` (developer diagnostics).
-  session: 8,
+  // option validation in `pruneSubagentSessions` (developer diagnostics),
+  // plus 2 for the lease rewrite's CONFLICT diagnostics when another writer
+  // changed the transcript under a save.
+  session: 10,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
   // +1: `createBudgetTracker` rejects non-positive budget options.
