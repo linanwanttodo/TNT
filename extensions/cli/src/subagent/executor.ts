@@ -52,6 +52,7 @@ import {
 } from "./depth.js";
 import {
   acquireGlobalSlotForDispatch,
+  applyPowerPolicyBeforeDispatch,
   currentDispatchScope,
   runInDispatchScope,
 } from "./dispatchScope.js";
@@ -955,6 +956,11 @@ export async function executeSubAgent(
       }
     };
     escapeEvents.on("user-escape", escapeHandler);
+
+    // Sample battery state once per cache window for outermost dispatches
+    // and apply its concurrency caps to both limiters before queueing.
+    // Nested dispatches inherit the caps already applied.
+    await applyPowerPolicyBeforeDispatch(parentContext);
 
     // The global ceiling bounds outermost dispatches process-wide — ordinary
     // subagents and each parallel workflow `agent()` alike. A nested
