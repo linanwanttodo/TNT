@@ -64,6 +64,10 @@ afterEach(() => {
   } else {
     fs.writeFileSync(listPath, listBefore);
   }
+  // The files above were removed behind the store's back; drop the in-memory
+  // session and its lease too, or the next test writes under a lease whose
+  // lock file no longer exists and is refused as displaced.
+  startNewSession([]);
 });
 
 describe("delegated session persistence", () => {

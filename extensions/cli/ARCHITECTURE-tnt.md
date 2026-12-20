@@ -348,11 +348,18 @@ data` section (mask values rather than quoting them), a temp-directory exception
 - **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
   (dynamic workflow scripts over the core runtime; offered only to a run that
   may still delegate). The definition adds 3256 characters, moving the digest
-  to `68a3396bc4c2b227`/44003 over 51 tools. Delegating sessions cold-start
-  once; children at their depth limit never bill it. Re-measured
-  2026-12-19 after a later tool-definition change landed without
-  updating the guard: the digest was `a20bfbd868f8f1e8`/44055 over the
-  same 51 tools.
+  from `4fcdea23a86d6067`/40747 to `68a3396bc4c2b227`/44003 over 51 tools.
+  Delegating sessions cold-start once; children at their depth limit never bill
+  it. Re-measured 2026-12-19 after a later tool-definition change landed without
+  updating the guard: the surface became `a20bfbd868f8f1e8`/44055 over the same
+  51 tools.
+
+- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
+  with the model's context window, matching the context-scaled output caps. The
+  wording adds 65 characters, moving the merged digest from
+  `a20bfbd868f8f1e8`/44055 to `5f40b401ddad43fa`/44120 over the same 51 tools.
+  It sits in every session's prefix, so the cold start is paid once on the next
+  request.
 
 - **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
   script from the roster (`workflow/teamScript.ts`) and runs it on the core

@@ -17,6 +17,7 @@ import {
   WebviewSingleProtocolMessage,
 } from "core/protocol/util";
 import { IIdeMessenger } from "./IdeMessenger";
+import { getSettingsMirror } from "../util/settingsMirror";
 
 type MockResponses = Partial<{
   [K in keyof FromWebviewProtocol]: FromWebviewProtocol[K][1];
@@ -70,6 +71,7 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           embed: [],
           subagent: [],
           search: [],
+          commitMessage: [],
         },
         selectedModelByRole: {
           chat: null,
@@ -81,6 +83,7 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           embed: null,
           subagent: null,
           search: null,
+          commitMessage: null,
         },
         rules: [],
       },
@@ -128,6 +131,61 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
 };
 
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
+  "settings/get": async () => {
+    const mirror = getSettingsMirror();
+    return {
+      settings: mirror.settings,
+      sources: mirror.sources,
+      layers: mirror.layers,
+      ...(mirror.errors.length > 0 ? { errors: mirror.errors } : {}),
+    };
+  },
+  "settings/update": async () => {
+    const mirror = getSettingsMirror();
+    return {
+      settings: mirror.settings,
+      sources: mirror.sources,
+      layers: mirror.layers,
+      ...(mirror.errors.length > 0 ? { errors: mirror.errors } : {}),
+    };
+  },
+  "settings/reportLocalStorage": async () => ({ applied: [], ignored: [] }),
+  "settings/setSecret": async () => ({ stored: true as const }),
+  "settings/saveModelSecret": async ({ modelName }) => {
+    const mirror = getSettingsMirror();
+    const models = (
+      Array.isArray(mirror.settings.models) ? mirror.settings.models : []
+    ).map((entry: any) =>
+      entry?.name === modelName
+        ? {
+            ...entry,
+            apiKey: { $secret: `model:${encodeURIComponent(modelName)}` },
+          }
+        : entry,
+    );
+    return {
+      settings: { ...mirror.settings, models },
+      sources: mirror.sources,
+      layers: mirror.layers,
+      secretName: `model:${encodeURIComponent(modelName)}`,
+    };
+  },
+  "settings/addModel": async ({ model, apiKey }) => {
+    const mirror = getSettingsMirror();
+    const secretName = `model:${encodeURIComponent(model.name)}`;
+    const models = [
+      ...(Array.isArray(mirror.settings.models) ? mirror.settings.models : []),
+      { ...model, ...(apiKey ? { apiKey: { $secret: secretName } } : {}) },
+    ];
+    return {
+      settings: { ...mirror.settings, models },
+      sources: mirror.sources,
+      layers: mirror.layers,
+      modelName: model.name,
+      ...(apiKey ? { secretName } : {}),
+    };
+  },
+  "settings/openEditor": async () => undefined,
   "fim/updateSettings": async (patch) => ({
     enabled: true,
     modelTitle: "",
@@ -137,6 +195,25 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
     ...patch,
   }),
   "permissions/setMode": async () => undefined,
+  // Attachment host protocol (loose channel until core/protocol adds these
+  // message types; keys are cast because they are not in FromWebviewProtocol
+  // yet).
+  ...({
+    "attachments/referencePath": async ({ path }: { path: string }) => ({
+      attachment: {
+        kind: /\.(png|jpe?g|gif|webp|svg)$/i.test(path) ? "image" : "file",
+        path,
+        mime: "application/octet-stream",
+        size: 0,
+        name: path.split(/[\\/]/).pop(),
+      },
+    }),
+    "attachments/read": async () => ({
+      // 1x1 transparent PNG placeholder for preview/tests.
+      dataUrl:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+    }),
+  } as unknown as MockResponseHandlers),
   "agent/runTurn": async ({ history }) => ({
     turnId: "mock-turn",
     history,
@@ -152,7 +229,7 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
 };
 
 /**
- * The Phase 1 system commands, mirroring what the VS Code host returns
+ * The system commands, mirroring what the VS Code host returns
  * from `commands/list`, so tests and the preview exercise the same
  * dropdown and send-path behaviour as the real pane.
  */
@@ -217,6 +294,68 @@ export const MOCK_SYSTEM_COMMANDS: CommandDescriptor[] = [
     source: "builtin",
     argsHint: "[en | zh-CN]",
     subcommands: [{ name: "en" }, { name: "zh-CN" }],
+  },
+  // Phase 2 host-action commands.
+  {
+    name: "model",
+    descriptionKey: "cmd.model",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[model name]",
+  },
+  {
+    name: "resume",
+    descriptionKey: "cmd.resume",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[session title or id]",
+  },
+  {
+    name: "sessions",
+    descriptionKey: "cmd.sessions",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "compact",
+    descriptionKey: "cmd.compact",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[instructions]",
+  },
+  {
+    name: "plugins",
+    descriptionKey: "cmd.plugins",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[list]",
+  },
+  {
+    name: "mcp",
+    descriptionKey: "cmd.mcp",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[list]",
+  },
+  {
+    name: "subagents",
+    descriptionKey: "cmd.subagents",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[session id]",
+  },
+  {
+    name: "jobs",
+    descriptionKey: "cmd.jobs",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "export",
+    descriptionKey: "cmd.export",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[json | markdown]",
   },
 ];
 
@@ -324,6 +463,52 @@ export function executeMockSystemCommand(
       );
     case "todos":
       return message("No todos in this session yet.");
+    case "model":
+      return joined
+        ? {
+            type: "stateChange",
+            change: { kind: "model", modelTitle: joined },
+          }
+        : {
+            type: "hostAction",
+            action: { kind: "openPicker", picker: "model" },
+          };
+    case "resume":
+      return joined
+        ? { type: "sessionOp", op: "load", sessionId: joined }
+        : {
+            type: "hostAction",
+            action: { kind: "openPicker", picker: "session" },
+          };
+    case "sessions":
+      return message("**Sessions**\n\n- **Mock session** `mock-session`");
+    case "compact":
+      return {
+        type: "stateChange",
+        change: {
+          kind: "compacted",
+          sessionId: input.sessionId,
+          historyLength: 1,
+          message: "Conversation compacted (mock).",
+        },
+      };
+    case "plugins":
+      return args[0] === "list"
+        ? message("No plugins installed.")
+        : {
+            type: "hostAction",
+            action: { kind: "openConfig", tab: "plugins" },
+          };
+    case "mcp":
+      return args[0] === "list"
+        ? message("No MCP servers configured.")
+        : { type: "hostAction", action: { kind: "openConfig", tab: "mcp" } };
+    case "subagents":
+      return message("This session has no subagent sessions yet.");
+    case "jobs":
+      return message("No background work is running in this pane.");
+    case "export":
+      return message("Session exported to `/tmp/mock-session.json` (json).");
     default: {
       // Known builtins the pane does not offer error locally, exactly
       // like the real host; only unknown names are ordinary text.

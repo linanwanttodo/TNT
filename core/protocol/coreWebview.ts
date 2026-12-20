@@ -30,12 +30,81 @@ export interface AgentTurnRequest {
   toolGroups?: Record<string, string>;
 }
 
+export interface SettingsSourceView {
+  scope: "user" | "project" | "local";
+  kind: string;
+  path: string;
+  readonly: boolean;
+}
+export interface SettingsLayerView extends SettingsSourceView {
+  exists: boolean;
+}
+export interface SettingsAddModelInput {
+  name: string;
+  provider: string;
+  model: string;
+  apiBase?: string;
+  contextLength?: number;
+  roles?: string[];
+}
+
+export interface SettingsPayload {
+  settings: Record<string, unknown>;
+  sources?: Record<string, SettingsSourceView>;
+  layers?: SettingsLayerView[];
+  errors?: string[];
+}
+
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   didChangeSelectedProfile: [{ id: string }, void];
   "permissions/setMode": [{ mode: ExecutionPermissionMode }, void];
   "plugins/list": [
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
+  ];
+  /**
+   * Unified settings (single source of truth, core/settings). Handled
+   * directly by the IDE host like `plugins/list` — deliberately NOT in the
+   * webview→core pass-through list, because the host owns the
+   * SettingsService (secret store + file watching) and pushes
+   * `settings/changed` itself.
+   */
+  "settings/get": [undefined, SettingsPayload];
+  "settings/update": [
+    { key: string; value: unknown; layer?: "user" | "project" | "local" },
+    SettingsPayload,
+  ];
+  /** Store a secret value host-side; the value is never echoed back. */
+  "settings/setSecret": [{ name: string; value: string }, { stored: true }];
+  /**
+   * Dedicated controlled model channels (audit #15/#20): the generic
+   * settings/update allowlist forbids `models`, so saving a model secret
+   * or adding a model goes through these host-validated handlers. The
+   * apiKey value is stored in secret storage and referenced as
+   * `{ $secret: "model:<name>" }`; it is never echoed back.
+   */
+  "settings/saveModelSecret": [
+    { modelName: string; value: string },
+    SettingsPayload & { secretName: string },
+  ];
+  "settings/addModel": [
+    { model: SettingsAddModelInput; apiKey?: string },
+    SettingsPayload & { modelName: string; secretName?: string },
+  ];
+  /** Ask the host to open settings in an editor tab (singleton panel). */
+  "settings/openEditor": [{ tab?: string } | undefined, void];
+  /**
+   * One-time migration report of GUI localStorage preferences. The host
+   * merges them into settings (existing settings values win); on ack the
+   * GUI clears the legacy keys and never reports again.
+   */
+  "settings/reportLocalStorage": [
+    {
+      language?: string;
+      fontSize?: number;
+      agentSettingsPrefs?: Record<string, unknown>;
+    },
+    { applied: string[]; ignored: string[] },
   ];
   /**
    * System slash commands the host can execute on this surface, as plain
@@ -72,4 +141,9 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];
+  /**
+   * Pushed by the IDE host when the settings files change on disk (or via
+   * `settings/update`), carrying the full merged settings mirror.
+   */
+  "settings/changed": [SettingsPayload & { changedKeys: string[] }, void];
 };

@@ -163,8 +163,9 @@ describe("DataLogger", () => {
 
   describe("logLocalData", () => {
     it("should actually write data to the local file", async () => {
-      // Call the method to log data locally
+      // Call the method to log data locally (batched; flush to land it)
       await dataLogger.logLocalData(TEST_EVENT);
+      await dataLogger.flushLocalWrites();
 
       // Verify the file was created
       const filepath = getDevDataFilePath(TEST_EVENT.name, SCHEMA);
@@ -177,9 +178,10 @@ describe("DataLogger", () => {
       expect(fileContent).toContain('"eventName":"tokensGenerated"');
     });
 
-    it("should write agent interaction data to local file", async () => {
-      // Call the method to log data locally
+    it("should write agent interaction data to local file without code text", async () => {
+      // Call the method to log data locally (batched; flush to land it)
       await dataLogger.logLocalData(TEST_AGENT_INTERACTION_EVENT);
+      await dataLogger.flushLocalWrites();
 
       // Verify the file was created
       const filepath = getDevDataFilePath(
@@ -188,12 +190,53 @@ describe("DataLogger", () => {
       );
       expect(fs.existsSync(filepath)).toBe(true);
 
-      // Read file contents and verify
+      // Local files use the noCode schema: metadata lands, full
+      // prompt/completion text does not.
       const fileContent = fs.readFileSync(filepath, "utf8");
       expect(fileContent).toContain('"eventName":"chatInteraction"');
-      expect(fileContent).toContain('"prompt":"Hello, world!"');
-      expect(fileContent).toContain('"completion":"Hello, world!"');
+      expect(fileContent).not.toContain('"prompt"');
+      expect(fileContent).not.toContain('"completion"');
       expect(fileContent).toContain('"tools":["test-tool1"]');
+    });
+
+    it("should not write local data when telemetry is opted out", async () => {
+      const filepath = getDevDataFilePath(TEST_EVENT.name, SCHEMA);
+      const before = fs.existsSync(filepath)
+        ? fs.readFileSync(filepath, "utf8")
+        : null;
+
+      dataLogger.core!.configHandler.loadConfig = vi
+        .fn()
+        .mockResolvedValue({ config: { allowAnonymousTelemetry: false } });
+      // No opt-out cache to bypass: the flip applies to the next event.
+      await dataLogger.logLocalData(TEST_EVENT);
+      await dataLogger.flushLocalWrites();
+
+      const after = fs.existsSync(filepath)
+        ? fs.readFileSync(filepath, "utf8")
+        : null;
+      expect(after).toBe(before);
+    });
+
+    it("skips the local write with a warning when no noCode schema exists instead of falling back to all", async () => {
+      // quickEdit has no 0.2.0 schema at either level; the old code fell
+      // back from noCode to "all" silently when only "all" existed.
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await dataLogger.logLocalData({
+          name: "quickEdit",
+          data: {},
+        } as never);
+        await dataLogger.flushLocalWrites();
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining('no "noCode" schema'),
+        );
+        expect(
+          fs.existsSync(getDevDataFilePath("quickEdit" as never, SCHEMA)),
+        ).toBe(false);
+      } finally {
+        warn.mockRestore();
+      }
     });
   });
 

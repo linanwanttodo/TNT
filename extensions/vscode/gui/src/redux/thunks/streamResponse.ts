@@ -99,6 +99,18 @@ export const streamResponseThunk = createAsyncThunk<
         }
 
         const state = getState();
+        // A compaction in flight is rewriting this session's stored
+        // history; starting a turn now would race that write (the host
+        // refuses too, but failing here keeps the history untouched).
+        if (state.commands.compactingSessionIds.includes(state.session.id)) {
+          dispatch(
+            addLocalCommandMessage({
+              text: "Compaction is in progress for this session. Wait for it to finish, then send your message again.",
+              error: true,
+            }),
+          );
+          return;
+        }
         const selectedChatModel = selectSelectedChatModel(state);
         const inputIndex = index ?? state.session.history.length; // Either given index or concat to end
 

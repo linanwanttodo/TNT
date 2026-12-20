@@ -10,6 +10,7 @@ import {
   createSession,
   getCurrentSession,
   getSessionHistoryGeneration,
+  getSessionPersistenceSnapshot,
   hasSession,
   listSessions,
   listSubagentSessions,
@@ -227,6 +228,39 @@ describe("SessionManager", () => {
       updateSessionTitle("My New Title");
 
       expect(session.title).toBe("My New Title");
+    });
+  });
+
+  describe("getSessionPersistenceSnapshot", () => {
+    it("does not duplicate user content into editorState", () => {
+      const imageContent = [
+        { type: "text", text: "look" },
+        {
+          type: "imageUrl",
+          imageUrl: { url: "data:image/png;base64,AAAA" },
+        },
+      ] as unknown as ChatHistoryItem["message"]["content"];
+      const session = {
+        sessionId: "s1",
+        title: "t",
+        workspaceDirectory: "/tmp",
+        history: [
+          {
+            message: { role: "user", content: imageContent },
+            contextItems: [],
+          },
+          {
+            message: { role: "system", content: "sys" },
+            contextItems: [],
+          },
+        ],
+      } as unknown as Session;
+
+      const snapshot = getSessionPersistenceSnapshot(session);
+
+      expect(snapshot.history).toHaveLength(1);
+      expect(snapshot.history[0].editorState).toBeUndefined();
+      expect(JSON.stringify(snapshot).match(/base64,AAAA/g)).toHaveLength(1);
     });
   });
 

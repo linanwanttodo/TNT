@@ -4,14 +4,16 @@ import {
   Cog6ToothIcon,
   MagnifyingGlassIcon,
   PlusIcon,
+  UsersIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { groupSessionsByDate } from "../History/util";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { newSession } from "../../redux/slices/sessionSlice";
+import { setHistoryPopoverMounted } from "../../redux/slices/uiSlice";
 import {
   addTab,
   handleSessionChange,
@@ -21,13 +23,14 @@ import {
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
 import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
-import { CONFIG_ROUTES } from "../../util/navigation";
+import { ROUTES, useOpenSettings } from "../../util/navigation";
 import { WorkflowEntryButton } from "../workflow/WorkflowStream";
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const { t } = useTranslation();
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
+  const openSettings = useOpenSettings();
   const currentSessionId = useSelector((state: RootState) => state.session.id);
   const currentSessionTitle = useSelector(
     (state: RootState) => state.session.title,
@@ -40,7 +43,37 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     (state: RootState) => state.session.allSessionMetadata,
   );
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [closeError, setCloseError] = useState<string | undefined>(undefined);
   const [historyQuery, setHistoryQuery] = useState("");
+  const historySearchRef = useRef<HTMLInputElement>(null);
+  const historyPopoverOpenRequests = useSelector(
+    (state: RootState) => state.ui.historyPopoverOpenRequests,
+  );
+  const seenHistoryRequests = useRef(historyPopoverOpenRequests);
+
+  // `/resume` with no argument opens this popover and focuses its search,
+  // matching the CLI session selector's type-to-filter behaviour.
+  useEffect(() => {
+    if (historyPopoverOpenRequests > seenHistoryRequests.current) {
+      seenHistoryRequests.current = historyPopoverOpenRequests;
+      setHistoryOpen(true);
+    }
+  }, [historyPopoverOpenRequests]);
+
+  // Register mount so /resume can tell the user when no history
+  // popover is visible instead of dropping the request silently.
+  useEffect(() => {
+    dispatch(setHistoryPopoverMounted(true));
+    return () => {
+      dispatch(setHistoryPopoverMounted(false));
+    };
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (historyOpen) {
+      historySearchRef.current?.focus();
+    }
+  }, [historyOpen]);
 
   const generateId = useCallback(() => {
     return Date.now().toString(36) + Math.random().toString(36).substring(2);
@@ -86,6 +119,14 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const handleTabClick = async (id: string) => {
     const targetTab = tabs.find((tab) => tab.id === id);
     if (!targetTab) return;
+    // Clicking the tab that is already showing must not reload its session:
+    // a reload races any in-flight stream and re-saves the current history.
+    if (
+      targetTab.isActive ||
+      (targetTab.sessionId && targetTab.sessionId === currentSessionId)
+    ) {
+      return;
+    }
     if (targetTab.sessionId) {
       await dispatch(
         loadSession({
@@ -113,6 +154,22 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           ),
         );
       } else {
+        // Closing the last tab discards the current view, so persist the
+        // session first and keep the tab when saving fails.
+        if (hasHistory) {
+          try {
+            await dispatch(
+              saveCurrentSession({
+                openNewSession: false,
+                generateTitle: true,
+              }),
+            ).unwrap();
+          } catch {
+            setCloseError(t("tabs.saveFailed"));
+            return;
+          }
+        }
+        setCloseError(undefined);
         dispatch(setTabs([]));
         dispatch(newSession());
       }
@@ -125,7 +182,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
 
   return (
     <div ref={ref} className="agent-navbar">
-      {visibleTabs.length > 1 && (
+      {visibleTabs.length > 0 && (
         <div className="agent-navbar-tabs">
           {visibleTabs.map((tab) => (
             <div
@@ -147,6 +204,11 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           ))}
         </div>
       )}
+      {closeError && (
+        <div className="agent-tab-error" role="alert">
+          {closeError}
+        </div>
+      )}
       <div className="agent-navbar-actions">
         <button
           className="agent-icon-btn"
@@ -166,7 +228,14 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         <WorkflowEntryButton />
         <button
           className="agent-icon-btn"
-          onClick={() => navigate(CONFIG_ROUTES.SETTINGS)}
+          onClick={() => navigate(ROUTES.MEETING)}
+          title={t("tabs.meeting")}
+        >
+          <UsersIcon className="h-4 w-4" />
+        </button>
+        <button
+          className="agent-icon-btn"
+          onClick={() => openSettings("appearance")}
           title={t("tabs.settings")}
         >
           <Cog6ToothIcon className="h-4 w-4" />
@@ -180,13 +249,13 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           <label className="agent-search-row">
             <MagnifyingGlassIcon className="h-3.5 w-3.5" />
             <input
+              ref={historySearchRef}
               placeholder={t("tabs.searchAgents")}
               value={historyQuery}
               onChange={(event) => setHistoryQuery(event.target.value)}
               onKeyDown={(event) => event.stopPropagation()}
             />
           </label>
-          <div className="agent-menu-sep" />
           {groupSessionsByDate(
             allSessionMetadata.filter((session) =>
               session.title.toLowerCase().includes(historyQuery.toLowerCase()),
@@ -202,12 +271,14 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
                     type="button"
                     className="agent-menu-item agent-history-row"
                     onClick={async () => {
-                      await dispatch(
-                        loadSession({
-                          sessionId: session.sessionId,
-                          saveCurrentSession: hasHistory,
-                        }),
-                      );
+                      if (!isCurrent) {
+                        await dispatch(
+                          loadSession({
+                            sessionId: session.sessionId,
+                            saveCurrentSession: hasHistory,
+                          }),
+                        );
+                      }
                       setHistoryOpen(false);
                     }}
                   >
