@@ -108,7 +108,15 @@ async function handleMcpEdit(
 ): Promise<SlashCommandResult> {
   const name = (rawName ?? "").trim();
   if (name === "") {
-    return { output: t(`mcp.${action}Usage`) };
+    return {
+      output: t(
+        action === "remove"
+          ? "mcp.removeUsage"
+          : action === "enable"
+            ? "mcp.enableUsage"
+            : "mcp.disableUsage",
+      ),
+    };
   }
   const { removeMcpServer, setMcpServerDisabled } =
     await import("../../../config/mcpConfig.js");
