@@ -20,21 +20,30 @@ context policy:
 | Kept verbatim after compaction | 16 percent of the input capacity, at most 32k tokens |
 | Headroom reserved for output | 64 tokens |
 
-The 90 percent trigger follows Cursor: the remaining ten percent covers this
-turn's reply, the content the check has not seen yet, and the measurement's own
-lag. There is no fixed absolute cap - a model's declared window is the budget.
-Operators who need to bound the working set on very large windows can set
-`TNT_COMPACT_CEILING` / `TNT_COMPACT_RETAIN`.
+The 90 percent trigger is a ratio, not a fixed cap: the remaining ten percent
+covers this turn's reply, the content the check has not seen yet, and the
+measurement's own lag. By default there is no absolute cap - a model's declared
+window is the budget. Two optional environment variables put token bounds back
+on it:
+
+| Variable | Effect |
+| --- | --- |
+| `TNT_COMPACT_CEILING` | absolute token ceiling on the compaction trigger; a smaller value compacts earlier, a larger one lets the working set grow, but never past the 90 percent ratio |
+| `TNT_COMPACT_RETAIN` | absolute token ceiling on the tail kept verbatim; replaces the built-in 32k ceiling, and the 16 percent ratio bound wins when it is smaller |
+
+Both accept positive integers only; an unset or invalid value leaves the
+corresponding default in place (`TNT_COMPACT_CEILING` unset means no absolute
+cap, `TNT_COMPACT_RETAIN` unset means 32k).
 
 Compaction summarises the older part of the conversation, keeps the recent part
 verbatim, and records a boundary in the transcript so it is visible where the
 summary replaced the original messages. The context indicator resets afterwards.
 The summary is model context, not chat output: the terminal draws a one-line
-boundary rule and the web view draws a timeline node, and the summary body is
-never printed into the conversation. After three consecutive compactions that
-do not actually shrink the history - which is what a trigger below the fixed
-prefix causes - the session stops auto-compacting and logs why, instead of
-paying for a summarization call every round.
+boundary rule and the summary body is never printed into the conversation.
+After three consecutive compactions that do not actually shrink the history -
+which is what a trigger below the fixed prefix causes - the session stops
+auto-compacting and logs why, instead of paying for a summarization call every
+round.
 
 `/compact` performs the same operation on demand, which is useful before a long
 task rather than in the middle of one.

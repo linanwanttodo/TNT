@@ -95,7 +95,7 @@ describe("compactConversation", () => {
     expect(saved.history[0].conversationSummary).toBeUndefined();
   });
 
-  it("asks for a text-only structured summary like Claude Code", async () => {
+  it("asks for a text-only structured handoff brief", async () => {
     const { model, captured } = modelReturning("summary");
     const history: ChatHistoryItem[] = [
       { message: { role: "user", content: "first" }, contextItems: [] },
@@ -112,9 +112,12 @@ describe("compactConversation", () => {
 
     const prompt = String(captured[0][captured[0].length - 1].content);
     expect(prompt).toContain("Respond with TEXT ONLY");
-    expect(prompt).toContain("wrap your analysis in <analysis> tags");
-    expect(prompt).toContain("1. Primary Request and Intent");
-    expect(prompt).toContain("9. Optional Next Step");
+    expect(prompt).toContain("1. Goal:");
+    expect(prompt).toContain("3. Done:");
+    expect(prompt).toContain("5. Pending:");
+    expect(prompt).toContain("10. Resume point:");
+    expect(prompt).toContain("Preserve exact identifiers verbatim");
+    expect(prompt).toContain("Distinguish what was verified");
   });
 
   it("keeps only the summary block when the model returns analysis", async () => {

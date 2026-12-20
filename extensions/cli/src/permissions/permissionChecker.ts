@@ -4,7 +4,10 @@ import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
 import { parseApplyPatch } from "../tools/applyPatch.js";
 import type { Tool } from "../tools/types.js";
 
-import { bashCommandMatches } from "./bashCommandRule.js";
+import {
+  bashCommandMatches,
+  hasConfigDefinedGitCommand,
+} from "./bashCommandRule.js";
 import { hasDangerousAllowPrefix } from "./dangerousCommandPrefixes.js";
 import {
   DESTRUCTIVE_COMMAND_NOTICE,
@@ -19,7 +22,11 @@ import {
   ToolPermissionPolicy,
   ToolPermissions,
 } from "./types.js";
-import { isWithinWorkspace, workspaceRoot } from "./workspacePath.js";
+import {
+  isWithinAttachmentsDir,
+  isWithinWorkspace,
+  workspaceRoot,
+} from "./workspacePath.js";
 
 /**
  * The message the model reads when a read-only mode refuses a command. It
@@ -42,6 +49,14 @@ export const DOCUMENT_ONLY_MODE_DENIAL =
  * another program. The rule approved the command shape, and the program decides
  * what happens next, so the human stays in front of this one call.
  */
+/**
+ * The message the model reads when an allow rule matched a git call whose
+ * expansion lives in config. Neither a shape rule nor an exact line contains
+ * what the alias or external subcommand runs, so the human reads this call.
+ */
+export const GIT_ALIAS_ALLOW_NOTICE =
+  "This git subcommand is defined by config (an alias or an external git program), so an allow rule cannot answer for what it expands to. Approve this call to run it, or use the built-in subcommand it stands for.";
+
 export const DANGEROUS_ALLOW_NOTICE =
   "This command starts a program that can run arbitrary code, so an allow rule for its first word cannot answer for what it does. Approve this call to run it, or narrow the rule to the exact command.";
 
@@ -216,6 +231,9 @@ function narrowDangerousAllow(
   if (isDestructiveCommand(toolCall.arguments?.command)) {
     return "ask";
   }
+  if (hasConfigDefinedGitCommand(toolCall.arguments?.command)) {
+    return "ask";
+  }
   return hasDangerousAllowPrefix(toolCall.arguments?.command)
     ? "ask"
     : permission;
@@ -223,9 +241,26 @@ function narrowDangerousAllow(
 
 /** The notice that explains why an allow was narrowed. */
 function narrowedAllowNotice(command: unknown): string {
-  return isDestructiveCommand(command)
-    ? DESTRUCTIVE_COMMAND_NOTICE
-    : DANGEROUS_ALLOW_NOTICE;
+  if (isDestructiveCommand(command)) return DESTRUCTIVE_COMMAND_NOTICE;
+  if (hasConfigDefinedGitCommand(command)) return GIT_ALIAS_ALLOW_NOTICE;
+  return DANGEROUS_ALLOW_NOTICE;
+}
+
+/**
+ * The reason attached to the result. A narrowing always explains itself; a
+ * config-defined git call that fell to the default "ask" because a shape rule
+ * deliberately refuses to cover it still owes the human that reason, so the
+ * prompt says why the rule did not answer for the alias.
+ */
+function resultReason(
+  command: unknown,
+  basePermission: PermissionPolicy,
+  narrowed: PermissionPolicy,
+): string | undefined {
+  if (narrowed !== basePermission) return narrowedAllowNotice(command);
+  return narrowed === "ask" && hasConfigDefinedGitCommand(command)
+    ? GIT_ALIAS_ALLOW_NOTICE
+    : undefined;
 }
 
 /**
@@ -277,6 +312,21 @@ export function checkToolPermission(
       matchedPolicy = policy;
       break;
     }
+  }
+
+  // The attachment store is read back by design: a pasted image reaches the
+  // model as `[Image: <path>]` under ~/.tnt/attachments and the model Reads
+  // it. That read never prompts, even under a user rule that asks for Read
+  // generally - but an explicit exclude of Read still wins, and no other
+  // tool inherits the allowance.
+  if (
+    toolCall.name === "Read" &&
+    basePermission !== "exclude" &&
+    isWithinAttachmentsDir(
+      toolCall.arguments?.filepath ?? toolCall.arguments?.file_path,
+    )
+  ) {
+    return { permission: "allow", matchedPolicy };
   }
 
   // A documentation-only policy narrows "allow" to the files a planning
@@ -406,10 +456,11 @@ export function checkToolPermission(
     return {
       permission: narrowed,
       matchedPolicy,
-      reason:
-        narrowed === basePermission
-          ? undefined
-          : narrowedAllowNotice(toolCall.arguments?.command),
+      reason: resultReason(
+        toolCall.arguments?.command,
+        basePermission,
+        narrowed,
+      ),
     };
   }
 
@@ -422,6 +473,6 @@ export function checkToolPermission(
   return {
     permission: narrowed,
     matchedPolicy,
-    reason: narrowed === basePermission ? undefined : DANGEROUS_ALLOW_NOTICE,
+    reason: resultReason(toolCall.arguments?.command, basePermission, narrowed),
   };
 }

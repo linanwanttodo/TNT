@@ -136,6 +136,8 @@ const en = {
   "automations.listTitle": "Scheduled runs:",
   "automations.paused": "paused",
   "automations.retrying": "retrying (attempt {attempt}) at {at}",
+  "automations.stopHint":
+    "Stopping the current turn does not stop these schedules. Use /loop off <id> to stop one.",
   "services.cannotEnterWorktree": "Cannot enter {path}: {message}",
   "services.pluginNotInstalled": "Plugin not installed: {name}",
   "plugins.manifestNotObject": "Marketplace manifest must be an object",
@@ -267,6 +269,28 @@ const en = {
   "tools.unknownAgentTypeWithList":
     "Unknown agent type: {name}. Available agents: {agents}",
   "tools.unknownAgentType": "Unknown agent type: {name}",
+  "workflow.invalidName":
+    'Invalid workflow name "{name}": use letters, digits, ".", "_" or "-", starting with a letter or digit.',
+  "workflow.metaNameMismatch":
+    'Workflow meta.name "{metaName}" does not match the file name "{name}.ts"; rename one of them.',
+  "workflow.noSessionModel":
+    "No session model is configured for workflow agents.",
+  "workflow.unknownAgentType":
+    'Unknown workflow agentType "{name}". Available agents: {agents}.',
+  "workflow.unknownModel":
+    'Unknown workflow model "{name}": no configured model matches that name or id.',
+  "workflow.noActiveSession":
+    "No active session to dispatch workflow agents from.",
+  "workflow.unsupportedIsolation":
+    'Unsupported workflow isolation "{isolation}": only "worktree" is available.',
+  "workflow.agentFailed": "Workflow agent failed.",
+  "workflow.needsScript":
+    "Workflow needs a script, or the name of a saved workflow.",
+  "workflow.noSaved":
+    'No saved workflow named "{name}" in .tnt/workflows or ~/.tnt/workflows.',
+  "workflow.positiveNumber": "Workflow {field} must be a positive number.",
+  "workflow.scriptChanged":
+    "The saved workflow changed after it was approved; review the updated script and confirm again before running it.",
   "tools.noActiveParentSession": "No active parent session.",
   "tools.noActiveSession": "No active session found",
   "tools.summonTeamNoActiveTeam":
@@ -374,6 +398,8 @@ const en = {
   "cmd.cost": "Show context, cache, output and cost for this session",
   "cmd.sessions": "Show all chat sessions",
   "cmd.subagents": "Show sessions delegated from the current one",
+  "cmd.workflow": "Run a saved workflow, or stop a running one",
+  "cmd.workflows": "List workflow runs and saved workflows",
   "cmd.back": "Return from a delegated session to its parent",
   "cmd.parent": "Alias for /back",
   "cmd.todos": "List this session's todo items",
@@ -384,7 +410,8 @@ const en = {
   "cmd.diff": "Show the current diff from the remote environment",
   "cmd.apply": "Apply the current diff to the local working tree",
   "files.noMatches": "No matching files found",
-  "interrupted.notice": "Interrupted · partial reply kept",
+  "interrupted.notice":
+    "Interrupted · partial reply kept · scheduled runs and background jobs keep running",
   "action.thinking": "Thinking…",
   "action.background": "ctrl+b to background",
   "action.compacting": "Compacting history",
@@ -660,6 +687,34 @@ const en = {
   "checks.rejected": "✗  Rejected: {name}",
   "checks.rejectFailed": "✗  Failed to reject {name}: {message}",
   "checks.noPendingReject": "No pending suggestions to reject.",
+  "schedule.empty":
+    'No scheduled tasks. Add one: tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "Created scheduled task (permission mode: {mode}):",
+  "schedule.hostNote":
+    "\nNote: tasks only fire while a host is running (VS Code extension, or `tnt schedule daemon`). There is no cloud scheduler.",
+  "schedule.notFound": "No scheduled task with id {id}",
+  "schedule.removed": "Removed {id}",
+  "schedule.noRuns": "No runs yet.",
+  "schedule.runLine": "{startedAt}  {taskName}  {status}  ({trigger}){error}",
+  "schedule.runError": "  {error}",
+  "schedule.lockHeld":
+    "Another scheduler host already holds the lock (VS Code or another daemon). Exiting.",
+  "schedule.daemonStarted":
+    "tnt schedule daemon running. Tasks fire only while this process (or VS Code) is alive. Ctrl+C to stop.",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}: {status}",
+  "schedule.usage":
+    "Usage: tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  [{id}]",
+  "schedule.triggerCron": 'cron "{cron}" ({timeZone})',
+  "schedule.triggerEvery": "every {minutes}m",
+  "schedule.taskDetails":
+    "    {trigger} · missed: {missedPolicy} · mode: {permissionMode}{model}",
+  "schedule.taskModel": " · model: {model}",
+  "schedule.taskWorkspace": "    workspace: {workspace}",
+  "schedule.taskTimes": "    next: {next}  last: {last}",
+  "schedule.taskPrompt": "    prompt: {prompt}",
+  "schedule.runSummary": "{status} (exit {exitCode}) in {duration}s",
+  "schedule.runSummaryUnknown": "{status} (exit {exitCode}) in ?s",
   "chat.compacting": "Compacting chat history...",
   "chat.compacted": "Chat history compacted successfully.",
   "chat.compactionSkipped": "Continuing without compaction...",
@@ -726,6 +781,41 @@ const en = {
     "Team {name} scaffolded at {path}. Edit the lead prompt, add member files, then /team {name}.",
   "team.createFailed": "Could not write {path}: {message}",
   "team.goalActive": "Session goal (optional context): {goal}.",
+  "cmd.meeting":
+    "Meeting room of subagent members: /meeting <topic> [--members a,b] [--rounds N] [--budget USD] [--wait], /meeting status|say|review|summary|stop",
+  "meeting.usage":
+    "Usage: /meeting <topic> [--members explore,verification] [--rounds 6] [--budget 2] [--tokens 200000] [--wait] | /meeting say <text> | /meeting review | /meeting summary | /meeting status | /meeting stop [member]",
+  "meeting.invalidArgs": "Invalid /meeting arguments: {detail}",
+  "meeting.started":
+    'Meeting opened on "{topic}" with {members} (round limit {rounds}). Members work in parallel; only their conclusion bodies enter the room.',
+  "meeting.hint":
+    "Reports land in the background: /meeting status prints new ones, /meeting stop ends the meeting.",
+  "meeting.alreadyRunning":
+    "A meeting round is already running. /meeting status to watch it, /meeting stop to end it.",
+  "meeting.unknownRole":
+    "Unknown member role(s): {roles}. Built-in roles: {available} (configured, markdown, plugin and team agents also work by name).",
+  "meeting.noMeeting": "No meeting is open. Open one with /meeting <topic>.",
+  "meeting.busy":
+    "The current round is still running. /meeting status to watch it, /meeting stop to end it.",
+  "meeting.roundStarted": "Round started.",
+  "meeting.statusHeader":
+    'Meeting "{topic}" - {phase}, round {round}/{maxRounds}',
+  "meeting.budgetLine": "Spent so far: {tokens} tokens, ${usd}.",
+  "meeting.boardHeader": "Board:",
+  "meeting.noNewReports": "No new reports yet.",
+  "meeting.stopped": "Meeting stopped; in-flight members were aborted.",
+  "meeting.memberStopped": "Stopped {name}; the meeting continues.",
+  "meeting.unknownMember": "No member named {name} in this meeting.",
+  "meeting.memberStoppedBeforeStart":
+    "meeting member {name} stopped before starting",
+  "meeting.memberUnknownRole": "unknown meeting member role: {role}",
+  "meeting.noActiveSession": "no active session to host the meeting",
+  "meeting.memberFailed": "member {name} failed",
+  "meeting.sub.status": "Member states and unprinted reports",
+  "meeting.sub.say": "Interject; @name targets one member",
+  "meeting.sub.review": "Cross-review round",
+  "meeting.sub.summary": "Summary round, ends the meeting",
+  "meeting.sub.stop": "Stop the meeting, or one member",
   "agent.goalAlignmentLine":
     "Current session goal: {goal}. Align your work and decisions with this goal; confirm before acting on anything outside it.",
   "agent.receptionistDiscipline":
@@ -944,6 +1034,16 @@ const en = {
     "Warning: permissions.yaml is deprecated; its rules are read once, and new rules are written to settings.json.",
   "settings.invalidDefaultMode":
     'Error: Invalid defaultMode "{value}" in settings.json. Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
+  "settings.invalidFieldWarning":
+    "Warning: ignoring invalid settings field {key} in {path}: {message}",
+  "settings.restrictivePermissionClosed":
+    " Permission rules from settings are failing closed (ask) until this is fixed.",
+  "settings.malformedFileRefuse":
+    "Refusing to overwrite malformed settings file: {path}. Fix the JSON and retry; the original file was left unchanged.",
+  "settings.permissionsNotObject":
+    "Refusing to modify permissions in {path}: it is not an object. Fix it by hand; the original file was left unchanged.",
+  "settings.permissionsAllowNotArray":
+    "Refusing to modify permissions.allow in {path}: it is not an array of strings. Fix it by hand; the original file was left unchanged.",
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1002,7 +1102,10 @@ const en = {
   "debug.average": "Average: ",
   "jobs.none": "No background jobs",
   "jobs.backHint": "Press Esc to go back",
-  "jobs.listHint": "Press Esc/b to go back, x to cancel job",
+  "jobs.listHint": "Press Esc/b to go back, x to stop this job only",
+  "jobs.listNavHint":
+    "↑/↓ to navigate, Enter to view details, x to stop the selected job only, Esc to exit",
+  "jobs.viewOrStop": "/jobs to view or stop one",
   "jobs.status": "Status:",
   "jobs.duration": "Duration:",
   "jobs.command": "Command:",
@@ -1155,6 +1258,8 @@ const zhCN: Record<TranslationKey, string> = {
   "automations.listTitle": "定时任务：",
   "automations.paused": "已暂停",
   "automations.retrying": "重试中（第 {attempt} 次）{at}",
+  "automations.stopHint":
+    "停止当前回合不会停止这些定时任务；用 /loop off <id> 停止某一个。",
   "services.cannotEnterWorktree": "无法进入 {path}：{message}",
   "services.pluginNotInstalled": "插件未安装：{name}",
   "plugins.manifestNotObject": "插件市场清单必须是一个对象",
@@ -1261,6 +1366,25 @@ const zhCN: Record<TranslationKey, string> = {
   "tools.unknownAgentTypeWithList":
     "未知的智能体类型：{name}。可用智能体：{agents}",
   "tools.unknownAgentType": "未知的智能体类型：{name}",
+  "workflow.invalidName":
+    '无效的 workflow 名称 "{name}"：只能用字母、数字、"."、"_"、"-"，且以字母或数字开头。',
+  "workflow.metaNameMismatch":
+    'Workflow meta.name "{metaName}" 与文件名 "{name}.ts" 不一致；请改名其一。',
+  "workflow.noSessionModel": "未配置会话模型，无法派发 workflow 智能体。",
+  "workflow.unknownAgentType":
+    '未知的 workflow agentType "{name}"。可用智能体：{agents}。',
+  "workflow.unknownModel":
+    '未知的 workflow 模型 "{name}"：没有配置的模型与该名称或 id 匹配。',
+  "workflow.noActiveSession": "没有活动会话，无法派发 workflow 智能体。",
+  "workflow.unsupportedIsolation":
+    '不支持的 workflow isolation "{isolation}"：只支持 "worktree"。',
+  "workflow.agentFailed": "Workflow 智能体失败。",
+  "workflow.needsScript": "Workflow 需要 script，或已保存 workflow 的名称。",
+  "workflow.noSaved":
+    '.tnt/workflows 与 ~/.tnt/workflows 中都没有名为 "{name}" 的已保存 workflow。',
+  "workflow.positiveNumber": "Workflow {field} 必须是正数。",
+  "workflow.scriptChanged":
+    "已保存的 workflow 在批准后发生了变化；请重新检查更新后的脚本并再次确认后再运行。",
   "tools.noActiveParentSession": "当前没有活动父会话。",
   "tools.noActiveSession": "未找到活动会话",
   "tools.summonTeamNoActiveTeam":
@@ -1357,6 +1481,8 @@ const zhCN: Record<TranslationKey, string> = {
   "cmd.cost": "显示本会话的上下文、缓存、输出与费用",
   "cmd.sessions": "显示全部会话",
   "cmd.subagents": "显示由当前会话派生的子代理会话",
+  "cmd.workflow": "运行已保存的 workflow，或停止运行中的一个",
+  "cmd.workflows": "列出 workflow 运行与已保存的 workflow",
   "cmd.back": "从子代理会话返回其父会话",
   "cmd.parent": "/back 的别名",
   "cmd.todos": "列出当前会话的待办项",
@@ -1367,7 +1493,7 @@ const zhCN: Record<TranslationKey, string> = {
   "cmd.diff": "显示远端环境的当前 diff",
   "cmd.apply": "把当前 diff 应用到本地工作区",
   "files.noMatches": "没有匹配的文件",
-  "interrupted.notice": "已中断 · 部分回复已保留",
+  "interrupted.notice": "已中断 · 部分回复已保留 · 定时任务与后台任务继续运行",
   "action.thinking": "思考中…",
   "action.background": "ctrl+b 放到后台",
   "action.compacting": "正在压缩历史",
@@ -1625,6 +1751,35 @@ const zhCN: Record<TranslationKey, string> = {
   "checks.rejected": "✗  已拒绝：{name}",
   "checks.rejectFailed": "✗  拒绝 {name} 失败：{message}",
   "checks.noPendingReject": "没有待拒绝的建议。",
+  "schedule.empty":
+    '暂无定时任务。添加一个：tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "已创建定时任务（权限模式：{mode}）：",
+  "schedule.hostNote":
+    "\n注意：只有在宿主进程运行时任务才会触发（VS Code 扩展，或 `tnt schedule daemon`）。没有云端调度器。",
+  "schedule.notFound": "没有 id 为 {id} 的定时任务",
+  "schedule.removed": "已移除 {id}",
+  "schedule.noRuns": "暂无运行记录。",
+  "schedule.runLine":
+    "{startedAt}  {taskName}  {status}  （触发：{trigger}）{error}",
+  "schedule.runError": "  错误：{error}",
+  "schedule.lockHeld":
+    "另一个调度器宿主已持有锁（VS Code 或另一个守护进程）。正在退出。",
+  "schedule.daemonStarted":
+    "tnt schedule daemon 正在运行。只有本进程（或 VS Code）存活时任务才会触发。按 Ctrl+C 停止。",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}：{status}",
+  "schedule.usage":
+    "用法：tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  【{id}】",
+  "schedule.triggerCron": '定时规则 "{cron}"（{timeZone}）',
+  "schedule.triggerEvery": "每 {minutes} 分钟",
+  "schedule.taskDetails":
+    "    {trigger} · 错过: {missedPolicy} · 模式: {permissionMode}{model}",
+  "schedule.taskModel": " · 模型: {model}",
+  "schedule.taskWorkspace": "    工作区: {workspace}",
+  "schedule.taskTimes": "    下次: {next}  上次: {last}",
+  "schedule.taskPrompt": "    提示词: {prompt}",
+  "schedule.runSummary": "{status}（退出码 {exitCode}），耗时 {duration} 秒",
+  "schedule.runSummaryUnknown": "{status}（退出码 {exitCode}），耗时未知",
   "chat.compacting": "正在压缩对话历史...",
   "chat.compacted": "对话历史已压缩完成。",
   "chat.compactionSkipped": "未压缩，继续执行...",
@@ -1689,6 +1844,38 @@ const zhCN: Record<TranslationKey, string> = {
     "团队 {name} 已在 {path} 生成模板。编辑领队提示词、添加成员文件，然后 /team {name} 激活。",
   "team.createFailed": "无法写入 {path}：{message}",
   "team.goalActive": "会话目标（可选上下文）：{goal}。",
+  "cmd.meeting":
+    "子代理成员组会：/meeting <议题> [--members a,b] [--rounds N] [--budget USD] [--wait]，/meeting status|say|review|summary|stop",
+  "meeting.usage":
+    "用法：/meeting <议题> [--members explore,verification] [--rounds 6] [--budget 2] [--tokens 200000] [--wait] | /meeting say <发言> | /meeting review | /meeting summary | /meeting status | /meeting stop [成员]",
+  "meeting.invalidArgs": "/meeting 参数无效：{detail}",
+  "meeting.started":
+    "会议已开启，议题「{topic}」，成员 {members}（轮次上限 {rounds}）。成员并行工作，只有结论正文进会议室。",
+  "meeting.hint":
+    "汇报在后台陆续到达：/meeting status 打印新汇报，/meeting stop 结束会议。",
+  "meeting.alreadyRunning":
+    "已有一轮会议在运行。/meeting status 查看，/meeting stop 结束。",
+  "meeting.unknownRole":
+    "未知成员角色：{roles}。内置角色：{available}（已配置、markdown、插件与团队 agent 也可按名加入）。",
+  "meeting.noMeeting": "当前没有会议。用 /meeting <议题> 开会。",
+  "meeting.busy": "本轮还在运行。/meeting status 查看，/meeting stop 结束。",
+  "meeting.roundStarted": "新一轮已开始。",
+  "meeting.statusHeader": "会议「{topic}」- {phase}，第 {round}/{maxRounds} 轮",
+  "meeting.budgetLine": "已花费：{tokens} tokens，${usd}。",
+  "meeting.boardHeader": "议题板：",
+  "meeting.noNewReports": "暂无新汇报。",
+  "meeting.stopped": "会议已停止，运行中的成员已中止。",
+  "meeting.memberStopped": "已停止 {name}，会议继续。",
+  "meeting.unknownMember": "本会议没有名为 {name} 的成员。",
+  "meeting.memberStoppedBeforeStart": "会议成员 {name} 在开始前已停止",
+  "meeting.memberUnknownRole": "未知的会议成员角色：{role}",
+  "meeting.noActiveSession": "没有可主持会议的活动会话",
+  "meeting.memberFailed": "成员 {name} 执行失败",
+  "meeting.sub.status": "成员状态与未打印的汇报",
+  "meeting.sub.say": "主持人插话；@成员 只点名该成员",
+  "meeting.sub.review": "交叉评审轮",
+  "meeting.sub.summary": "汇总轮，结束会议",
+  "meeting.sub.stop": "停止会议，或只停一位成员",
   "agent.goalAlignmentLine":
     "当前会话目标：{goal}。你的工作与决策对齐此目标；目标外的事项先确认再动。",
   "agent.receptionistDiscipline":
@@ -1886,6 +2073,16 @@ const zhCN: Record<TranslationKey, string> = {
     "警告：permissions.yaml 已弃用；其规则只会被读取一次，新规则写入 settings.json。",
   "settings.invalidDefaultMode":
     '错误：settings.json 中的 defaultMode "{value}" 无效。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
+  "settings.invalidFieldWarning":
+    "警告：忽略 {path} 中无效的设置字段 {key}：{message}",
+  "settings.restrictivePermissionClosed":
+    " 在修复之前，设置中的权限规则将按失败关闭（ask）处理。",
+  "settings.malformedFileRefuse":
+    "拒绝覆盖格式错误的设置文件：{path}。请修复 JSON 后重试；原文件未作修改。",
+  "settings.permissionsNotObject":
+    "拒绝修改 {path} 中的 permissions：它不是对象。请手动修复；原文件未作修改。",
+  "settings.permissionsAllowNotArray":
+    "拒绝修改 {path} 中的 permissions.allow：它不是字符串数组。请手动修复；原文件未作修改。",
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":
@@ -1937,7 +2134,10 @@ const zhCN: Record<TranslationKey, string> = {
   "debug.average": "平均：",
   "jobs.none": "没有后台任务",
   "jobs.backHint": "按 Esc 返回",
-  "jobs.listHint": "按 Esc/b 返回，按 x 取消任务",
+  "jobs.listHint": "按 Esc/b 返回，按 x 只停止这一个任务",
+  "jobs.listNavHint":
+    "↑/↓ 选择，Enter 查看详情，按 x 只停止选中的任务，Esc 退出",
+  "jobs.viewOrStop": "/jobs 查看或停止某一个",
   "jobs.status": "状态：",
   "jobs.duration": "耗时：",
   "jobs.command": "命令：",
@@ -2018,8 +2218,17 @@ function readStoredLocale(): Locale | undefined {
       return undefined;
     }
     const parsed = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
-    const stored = parsed?.locale;
-    return LOCALES.includes(stored) ? stored : undefined;
+    // `language` is the unified (compatibility) field; `locale` is the
+    // legacy spelling read for the compatibility window. GUI values arrive
+    // as "zh"/"en" and normalize to the CLI's locale ids.
+    const stored = parsed?.language ?? parsed?.locale;
+    if (typeof stored !== "string") return undefined;
+    const normalized = stored.toLowerCase().startsWith("zh")
+      ? "zh-CN"
+      : stored.toLowerCase().startsWith("en")
+        ? "en"
+        : undefined;
+    return normalized && LOCALES.includes(normalized) ? normalized : undefined;
   } catch {
     return undefined;
   }
@@ -2035,9 +2244,10 @@ function writeStoredLocale(locale: Locale): void {
     if (fs.existsSync(settingsPath())) {
       existing = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
     }
+    const { locale: _legacyLocale, ...rest } = existing;
     writeFileAtomically(
       settingsPath(),
-      JSON.stringify({ ...existing, locale }, null, 2),
+      JSON.stringify({ ...rest, language: locale }, null, 2),
     );
   } catch {
     // A home directory that cannot be written should not stop the CLI from

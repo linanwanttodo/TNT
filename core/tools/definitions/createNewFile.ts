@@ -16,7 +16,7 @@ export const createNewFileTool: Tool = {
   function: {
     name: BuiltInToolNames.CreateNewFile,
     description:
-      "Create a new file. Only use this when a file doesn't exist and should be created",
+      "Create a new file with the given contents. Only use this when the file does not exist yet; check first when unsure, and use the edit tools for existing files so unrelated content is preserved.",
     parameters: {
       type: "object",
       required: ["filepath", "contents"],

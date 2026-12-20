@@ -1,6 +1,7 @@
 import { IDE } from "..";
 
 import {
+  isUriWithinDirs,
   joinEncodedUriPathSegmentToUri,
   joinPathsToUri,
   pathToUriPathSegment,
@@ -19,6 +20,12 @@ export async function resolveRelativePathInDir(
   const dirs = dirUriCandidates ?? (await ide.getWorkspaceDirs());
   for (const dirUri of dirs) {
     const fullUri = joinPathsToUri(dirUri, path);
+    // A relative path such as `../../etc/passwd` can escape the workspace
+    // once URI resolution collapses dot segments. Only candidates still
+    // inside the directory that produced them are valid.
+    if (!isUriWithinDirs(fullUri, [dirUri])) {
+      continue;
+    }
     if (await ide.fileExists(fullUri)) {
       return fullUri;
     }
