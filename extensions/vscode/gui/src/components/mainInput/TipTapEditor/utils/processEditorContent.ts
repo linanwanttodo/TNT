@@ -10,7 +10,8 @@ import {
 } from "core";
 import { ctxItemToRifWithContents } from "core/commands/util";
 import { getUriDescription } from "core/util/uri";
-import { CodeBlock, Mention, PromptBlock } from "../extensions";
+import { attachmentRefFromUri } from "../../../../util/attachments";
+import { Attachment, CodeBlock, Mention, PromptBlock } from "../extensions";
 import { GetContextRequest } from "./types";
 
 interface MentionAttrs {
@@ -48,6 +49,37 @@ function codeBlockToPart(
   return {
     type: "text",
     text: `\n\`\`\`${extension} ${relativePathOrBasename} (${rif.range.start.line + 1}-${rif.range.end.line + 1})\n${contextItem.content}\n\`\`\`\n`,
+  };
+}
+
+/**
+ * Editor image node -> message part. A `tnt-attachment://<hash>` src (old
+ * message whose editorState was externalized on save and not restored to a
+ * data URL) becomes an attachment part; data/http URLs stay imageUrl parts
+ * (core externalizes data URLs on save).
+ */
+function imageNodeToPart(src: unknown): MessagePart {
+  if (typeof src === "string") {
+    const attachment = attachmentRefFromUri(src);
+    if (attachment) {
+      return {
+        type: "attachment",
+        attachment,
+      };
+    }
+  }
+  return { type: "imageUrl", imageUrl: { url: src as string } };
+}
+
+function attachmentNodeToPart(attrs: any): MessagePart | undefined {
+  const attachment = attrs?.attachment;
+  if (!attachment || typeof attachment !== "object") {
+    console.warn("attachment node has no attachment attribute");
+    return undefined;
+  }
+  return {
+    type: "attachment",
+    attachment,
   };
 }
 
@@ -90,11 +122,16 @@ function resolveParagraph(
       }
       case Image.name:
         flushText();
-        parts.push({
-          type: "imageUrl",
-          imageUrl: { url: child.attrs?.src },
-        });
+        parts.push(imageNodeToPart(child.attrs?.src));
         break;
+      case Attachment.name: {
+        const part = attachmentNodeToPart(child.attrs);
+        if (part) {
+          flushText();
+          parts.push(part);
+        }
+        break;
+      }
       default:
         console.warn("Unexpected child type", child.type);
     }
@@ -148,11 +185,15 @@ export function processEditorContent(editorState: JSONContent) {
         break;
       }
       case Image.name:
-        parts.push({
-          type: "imageUrl",
-          imageUrl: { url: p.attrs?.src },
-        });
+        parts.push(imageNodeToPart(p.attrs?.src));
         break;
+      case Attachment.name: {
+        const part = attachmentNodeToPart(p.attrs);
+        if (part) {
+          parts.push(part);
+        }
+        break;
+      }
       default: {
         console.warn("Unexpected content type", p.type);
       }

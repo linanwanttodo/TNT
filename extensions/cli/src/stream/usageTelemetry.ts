@@ -1,6 +1,6 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { Usage } from "core/index.js";
-import { calculateRequestCost } from "core/llm/utils/calculateRequestCost.js";
+import { calculateRequestCost } from "core/util/calculateRequestCost.js";
 import type { ChatCompletionTool } from "openai/resources.mjs";
 
 import {

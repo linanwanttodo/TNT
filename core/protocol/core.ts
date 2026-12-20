@@ -71,7 +71,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   // History
   "history/list": [ListHistoryOptions, BaseSessionMetadata[]];
   "history/delete": [{ id: string }, void];
-  "history/load": [{ id: string }, Session];
+  // `purpose: "fetch"` reads a session without opening it (rename,
+  // export); hosts that track which surface displays which session
+  // must not treat a fetch as claiming the session. Default: display.
+  "history/load": [{ id: string; purpose?: "display" | "fetch" }, Session];
   "history/save": [Session, void];
   "history/share": [{ id: string; outputDir?: string }, void];
   "history/clear": [undefined, void];

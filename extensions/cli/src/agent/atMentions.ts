@@ -1,7 +1,13 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import type { ContextItemWithId } from "core/index.js";
+import { attachmentRefForPath } from "core/attachments/attachmentStore.js";
+import type {
+  AttachmentRef,
+  ContextItemWithId,
+  MessageContent,
+  MessagePart,
+} from "core/index.js";
 
 import { markFileAsSeen } from "../tools/fileState.js";
 import { toDisplayPath } from "../utils/displayPath.js";
@@ -22,8 +28,42 @@ const MAX_LISTING_ENTRIES = 1_000;
 /** Trailing prose punctuation is not part of a path; a line spec is. */
 const TRAILING_PUNCTUATION = /[.,;:!?)"'\]]+$/;
 
+const IMAGE_EXTENSIONS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".bmp",
+]);
+
+/** An image file is referenced, never read into a context item as text. */
+export function isImageFilePath(filePath: string): boolean {
+  return IMAGE_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
+/** Append attachment references to a message without touching its text. */
+export function contentWithAttachments(
+  content: MessageContent,
+  attachments: AttachmentRef[],
+): MessageContent {
+  if (attachments.length === 0) {
+    return content;
+  }
+  const parts: MessagePart[] = attachments.map((attachment) => ({
+    type: "attachment" as const,
+    attachment,
+  }));
+  if (typeof content === "string") {
+    return content ? [{ type: "text", text: content }, ...parts] : parts;
+  }
+  return [...content, ...parts];
+}
+
 export interface ExpandedMentions {
   contextItems: ContextItemWithId[];
+  /** Image mentions, as path references rather than copied bytes. */
+  attachments: AttachmentRef[];
   /**
    * Mentions that were not attached, each with the reason. They stay in the
    * prompt text so the model can act on them (search, or read a range) instead
@@ -88,7 +128,11 @@ export function expandMentions(
   cwd: string = currentWorkspaceRoot(),
   alreadyAttached: ContextItemWithId[] = [],
 ): ExpandedMentions {
-  const result: ExpandedMentions = { contextItems: [], notes: [] };
+  const result: ExpandedMentions = {
+    contextItems: [],
+    attachments: [],
+    notes: [],
+  };
   const attached = new Set(
     alreadyAttached.map((item) => {
       const value = item.uri?.value ?? item.name;
@@ -152,6 +196,24 @@ export function expandMentions(
           absolute,
         ),
       );
+      continue;
+    }
+
+    if (!range && isImageFilePath(absolute)) {
+      // Reference the file in place: no copy into the attachment store and
+      // no binary garbage in a context item.
+      try {
+        const ref = attachmentRefForPath(absolute);
+        if (ref) {
+          result.attachments.push(ref);
+          continue;
+        }
+        result.notes.push(`@${token}: image could not be attached`);
+      } catch (error) {
+        result.notes.push(
+          `@${token}: image not attached, ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       continue;
     }
 
