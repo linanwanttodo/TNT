@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { trustProject } from "../config/trust.js";
+
 // The session module owns the goal and the active team; this suite controls
 // both and leaves every other export of the module intact.
 const sessionState = vi.hoisted(() => ({
@@ -59,6 +61,8 @@ function writeProjectSetting(key: string, value: unknown): void {
     join(dir, "settings.json"),
     `${JSON.stringify({ [key]: value }, null, 2)}\n`,
   );
+  // Scalar reads only apply project layers once the project is trusted.
+  trustProject(projectDir);
 }
 
 const GOAL = "让 /goal 命令的输出带上下文";

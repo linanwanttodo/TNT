@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { migrateUnifiedSettings } from "core/settings/migration.js";
 import type {
   SettingsModel,
   SettingsPermissions,
@@ -10,7 +10,7 @@ import type {
 import { validateSettingsLayer } from "core/settings/schema.js";
 import { applySettingsEnv } from "core/settings/secrets.js";
 import { SettingsService } from "core/settings/service.js";
-import { migrateUnifiedSettings } from "core/settings/migration.js";
+import { writeFileAtomically } from "core/util/atomicWrite.js";
 import YAML from "yaml";
 
 import { t } from "../i18n/index.js";
@@ -263,12 +263,15 @@ export function loadPermissionPoliciesFromSettings(
     if (warnedPermissionLoadErrors.has(fingerprint)) continue;
     warnedPermissionLoadErrors.add(fingerprint);
     logger.error("Invalid settings field affecting permissions", error);
-    console.warn(
-      `Warning: ignoring invalid settings field ${error.key || "(file)"} in ${error.path}: ${error.message}` +
-        (isRestrictivePermissionError(error.key)
-          ? " Permission rules from settings are failing closed (ask) until this is fixed."
-          : ""),
-    );
+    let warning = t("settings.invalidFieldWarning", {
+      key: error.key || "(file)",
+      path: error.path,
+      message: error.message,
+    });
+    if (isRestrictivePermissionError(error.key)) {
+      warning += t("settings.restrictivePermissionClosed");
+    }
+    console.warn(warning);
   }
   if (restrictiveErrors.length > 0) {
     return [
@@ -307,9 +310,7 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
     if (fs.existsSync(file)) {
       const parsed = readSettingsFile(file);
       if (parsed === null) {
-        throw new Error(
-          `Refusing to overwrite malformed settings file: ${file}. Fix the JSON and retry; the original file was left unchanged.`,
-        );
+        throw new Error(t("settings.malformedFileRefuse", { path: file }));
       }
       settings = parsed as TntSettings;
     }
@@ -319,9 +320,7 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
         settings.permissions === null ||
         Array.isArray(settings.permissions))
     ) {
-      throw new Error(
-        `Refusing to modify permissions in ${file}: it is not an object. Fix it by hand; the original file was left unchanged.`,
-      );
+      throw new Error(t("settings.permissionsNotObject", { path: file }));
     }
     const rawAllow: unknown = settings.permissions?.allow;
     if (
@@ -329,9 +328,7 @@ export async function addSettingsPolicyRule(rule: string): Promise<void> {
       (!Array.isArray(rawAllow) ||
         rawAllow.some((entry) => typeof entry !== "string"))
     ) {
-      throw new Error(
-        `Refusing to modify permissions.allow in ${file}: it is not an array of strings. Fix it by hand; the original file was left unchanged.`,
-      );
+      throw new Error(t("settings.permissionsAllowNotArray", { path: file }));
     }
     const allow = (rawAllow as string[] | undefined) ?? [];
     if (allow.includes(rule)) return;
