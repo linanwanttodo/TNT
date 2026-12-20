@@ -35,10 +35,13 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    // Measured 2026-12-20: the shared command registry raised the cap to
-    // 2,355; ACP kernel persistence then added the optional `acpKernelId`
-    // field and its doc comment to `Session` (2,355 -> 2,361).
-    expect(lines.length).toBeLessThanOrEqual(2_361);
+    // Measured 2026-12-20: the shared command registry and phase-2 command
+    // vocabulary took the file to 2,363 lines; ACP kernel persistence added
+    // the optional `acpKernelId` field and its doc comment to `Session`
+    // vocababulary took the file to 2,363 lines; ACP kernel persistence added
+    // the optional `acpKernelId` field and its doc comment to `Session`
+    // (2,363 -> 2,369).
+    expect(lines.length).toBeLessThanOrEqual(2_369);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
