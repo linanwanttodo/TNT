@@ -51,6 +51,7 @@ import { todoTool } from "./todo.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
 import { viewDiffTool } from "./viewDiff.js";
 import { webSearchTool } from "./webSearch.js";
+import { WORKFLOW_TOOL_META } from "./workflow.js";
 import { writeChecklistTool } from "./writeChecklist.js";
 import { writeFileTool } from "./writeFile.js";
 
@@ -105,6 +106,7 @@ export const ALL_BUILT_IN_TOOLS = [
   uploadArtifactTool,
   viewDiffTool,
   webSearchTool,
+  WORKFLOW_TOOL_META,
   writeChecklistTool,
   writeFileTool,
 ];

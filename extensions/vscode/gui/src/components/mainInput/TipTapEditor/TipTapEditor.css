@@ -7,6 +7,15 @@
   transition: background-color 0.2s ease-in-out;
 }
 
+.attachment-chip {
+  background-color: var(--vscode-badge-background, #bfe2b6);
+  color: var(--vscode-badge-foreground, --vscode-foreground, #000);
+  border-radius: 3px;
+  font-size: 0.9em;
+  padding: 0.05em 0.15em;
+  white-space: nowrap;
+}
+
 .command-suggestion {
   background-color: var(--vscode-badge-background, #bfe2b6);
   color: var(--vscode-badge-foreground, --vscode-foreground, #000);

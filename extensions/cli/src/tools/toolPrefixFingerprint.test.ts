@@ -93,21 +93,36 @@ import { sortToolsByName } from "./stableOrder.js";
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
  *
+ * 2026-12-19: `Workflow` joined the registry (dynamic workflow scripts over
+ * the core runtime). The definition adds 3256 characters, moving the digest
+ * to 68a3396bc4c2b227/44003 over 51 tools. It is offered only to a run that
+ * may still delegate, so delegating sessions cold-start once; a child at its
+ * depth limit never bills it, which is also what makes nested workflows
+ * impossible.
+ *
+ * 2026-12-19: re-measured after the workflow branch landed: the digest
+ * on record (68a3396bc4c2b227/44003) no longer matched the tool table
+ * actually billed (a tool definition changed after the Workflow entry
+ * was recorded without updating this guard, leaving CI red). Updated to
+ * the measured a20bfbd868f8f1e8/44055 over the same 51 tools; no tool
+ * text changes in this commit, so no new cold start beyond what the
+ * already-landed definitions caused.
+ *
  * 2026-12-19: `Read` now says its character cap scales with the model's context
  * window, matching the context-scaled output caps. The wording adds 65
- * characters, moving the digest from 4fcdea23a86d6067/40747 to
- * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
- * prefix, so the cold start is paid once on the next request.
+ * characters on top of the workflow branch's 44055/51-tool surface, moving the
+ * merged digest to 5f40b401ddad43fa/44120 over the same 51 tools. It sits in
+ * every session's prefix, so the cold start is paid once on the next request.
  *
  * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
  * in parallel, synchronize conclusions through a capped board, and a lead
  * replica synthesizes. One new definition adds 2016 characters, moving the
- * digest from 0fd253bd231edcdd/40812 to aa0a206893cbb97d/42828 over 51 tools.
+ * digest from 5f40b401ddad43fa/44120 to 9e5a6a90c4eca451/46136 over 52 tools.
  * It is offered with delegation, so delegating sessions cold-start once.
  */
-const PREFIX_FINGERPRINT = "aa0a206893cbb97d";
-const PREFIX_CHARACTERS = 42_828;
-const PREFIX_TOOLS = 51;
+const PREFIX_FINGERPRINT = "9e5a6a90c4eca451";
+const PREFIX_CHARACTERS = 46_136;
+const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

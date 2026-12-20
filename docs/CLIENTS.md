@@ -20,14 +20,26 @@ extension - and ACP lets a third-party editor drive the CLI over stdio.
 - **One engine.** `core/` owns provider streaming, configuration loading,
   codebase indexing, autocomplete, next edit, edit and diff primitives, MCP, and
   the messenger protocol in `core/protocol`.
-- **Two hosts, one dependency.** Both hosts consume `core` as a `file:`
+- **Two hosts, one engine dependency.** Both hosts consume `core` as a `file:`
   dependency in their own `package.json`. A host implements the `IDE` interface
   and its native UI; it does not implement model calls, context assembly,
   indexing or the engine state machine.
+- **Current cross-host reuse (A1).** The shared agent kernel is not entirely in
+  `core/` yet, so `extensions/vscode` currently imports CLI engine modules
+  directly by relative path: `session/controller` (`startAgentTurn`), the
+  built-in tools under `tools/`, `permissions/`, `hooks/`, `agent/systemMessage`
+  and `agent/systemMessageSections`, `engine/context`, `protocol/events`,
+  `services/MCPService`, `config/mcpConfig`, `compaction/manual`,
+  `plugins/loader` and `utils/workspaceScope`. The exact module/importer ledger
+  is frozen in `extensions/vscode/src/hostBoundary.test.ts`; it may only shrink
+  as the shared kernel moves into `core/`. The CLI does not import
+  `extensions/vscode`.
 - **The VS Code host** instantiates `Core` in-process in
   `extensions/vscode/src/extension/VsCodeExtension.ts`, with `VsCodeIde` as the
   editor implementation, and renders the React GUI in `extensions/vscode/gui`
-  inside a webview.
+  inside a webview. Its engine host (`VsCodeEngineHost.ts`) composes the
+  built-in tool list and starts turns through the CLI `session/controller`
+  import above until that code moves to `core/`.
 - **The CLI host** adds the terminal turn loop in
   `extensions/cli/src/stream/streamChatResponse.ts` and the surfaces that
   present it: the Ink TUI, headless `-p`, `tnt serve` and ACP.
@@ -38,13 +50,13 @@ extension - and ACP lets a third-party editor drive the CLI over stdio.
 
 ## Hosts in this repository
 
-| Host              | Entry point                            | Engine wiring                                                                    | UI / transport                                                                      |
-| ----------------- | -------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| VS Code extension | `extensions/vscode/src/extension.ts`   | `VsCodeExtension` constructs `Core` with an `InProcessMessenger` and `VsCodeIde` | React webview from `extensions/vscode/gui`, loaded by `TntAgentWebviewViewProvider` |
-| CLI TUI           | `extensions/cli/src/index.ts`          | `session/controller.ts` calls `streamChatResponse.ts`                            | Ink                                                                                 |
-| Headless `-p`     | `extensions/cli/src/index.ts`          | same controller and loop                                                         | stdout, plain text or NDJSON                                                        |
-| `tnt serve`       | `extensions/cli/src/commands/serve.ts` | same controller and loop                                                         | HTTP plus server-sent events                                                        |
-| ACP               | `tnt --acp`                            | supervisor, one worker process per session                                       | Agent Client Protocol v1 over stdio                                                 |
+| Host              | Entry point                            | Engine wiring                                                                                                                                      | UI / transport                                                                      |
+| ----------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| VS Code extension | `extensions/vscode/src/extension.ts`   | `VsCodeExtension` constructs `Core` with an `InProcessMessenger` and `VsCodeIde`; `VsCodeEngineHost` reuses CLI tools/controller/permissions/hooks | React webview from `extensions/vscode/gui`, loaded by `TntAgentWebviewViewProvider` |
+| CLI TUI           | `extensions/cli/src/index.ts`          | `session/controller.ts` calls `streamChatResponse.ts`                                                                                              | Ink                                                                                 |
+| Headless `-p`     | `extensions/cli/src/index.ts`          | same controller and loop                                                                                                                           | stdout, plain text or NDJSON                                                        |
+| `tnt serve`       | `extensions/cli/src/commands/serve.ts` | same controller and loop                                                                                                                           | HTTP plus server-sent events                                                        |
+| ACP               | `tnt --acp`                            | supervisor, one worker process per session                                                                                                         | Agent Client Protocol v1 over stdio                                                 |
 
 ## The VS Code extension
 
@@ -136,14 +148,16 @@ the host.
 
 There are two protocols because there are two hosts:
 
-| Protocol                                                    | Owner        | Used by                                |
-| ----------------------------------------------------------- | ------------ | -------------------------------------- |
-| Core messenger contract in `core/protocol`                  | the engine   | VS Code webview and the extension host |
-| CLI agent events in `extensions/cli/src/protocol/events.ts` | the CLI host | TUI, headless, `tnt serve` and ACP     |
+| Protocol                                                    | Owner        | Used by                                                         |
+| ----------------------------------------------------------- | ------------ | --------------------------------------------------------------- |
+| Core messenger contract in `core/protocol`                  | the engine   | VS Code webview and the extension host                          |
+| CLI agent events in `extensions/cli/src/protocol/events.ts` | the CLI host | TUI, headless, `tnt serve`, ACP, and currently the VS Code host |
 
 Do not translate one into the other inside a host. A host renders its own
 protocol; the engine contract stays behind the `IDE` interface or the CLI
-controller.
+controller. The VS Code engine host currently consumes `AgentEvent` from the
+CLI events contract; the target is to move that contract into `core/` with the
+rest of the shared kernel.
 
 ## Adding a host
 
@@ -162,8 +176,11 @@ A new host should:
 
 - Do not reintroduce a shared browser UI or an `app-server` daemon. The VS Code
   extension is a native host with an in-process engine.
-- Do not import `extensions/cli` from `extensions/vscode` or the reverse. Shared
-  code belongs in `core/` or `packages/`.
+- Do not add imports from `extensions/cli` into `extensions/vscode`, or from
+  `extensions/vscode` into `extensions/cli`. The existing VS Code -> CLI
+  imports are frozen debt in `extensions/vscode/src/hostBoundary.test.ts` and
+  may only shrink as shared engine code moves into `core/` or `packages/`; new
+  shared code belongs there.
 - Do not give a host its own session model or transcript writer. Session state
   belongs to the engine path the host already uses.
 - Do not put secrets in webview or browser storage; use the host credential
