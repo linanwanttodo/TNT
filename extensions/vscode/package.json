@@ -139,7 +139,10 @@
         },
         "tnt.defaultWindow": {
           "type": "string",
-          "enum": ["ide", "agent"],
+          "enum": [
+            "ide",
+            "agent"
+          ],
           "enumDescriptions": [
             "Start in the IDE window; open the Agent window on demand",
             "Open the Agent window automatically on startup"
