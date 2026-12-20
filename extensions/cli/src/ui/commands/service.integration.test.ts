@@ -26,8 +26,19 @@ describe("Slash Commands Integration", () => {
       expect(commandNames).toContain("clear");
       expect(commandNames).toContain("exit");
       expect(commandNames).toContain("model");
-      // There is one configuration and no switcher, so the command is gone.
-      expect(commandNames).toContain("config"); // S3 settings panel, not a profile switcher
+      // /config opens the settings panel and exposes list/get/set/unset;
+      // the hub-era switcher is gone.
+      expect(commandNames).toContain("config");
+      for (const name of [
+        "context",
+        "permissions",
+        "memory",
+        "hooks",
+        "skills",
+        "agents",
+      ]) {
+        expect(commandNames).toContain(name);
+      }
     });
 
     it("should include assistant prompt commands", async () => {
