@@ -3,7 +3,11 @@
  */
 
 import type { ChatCompletionChunk } from "openai/resources/index";
-import { chatChunk, chatChunkFromDelta, usageChatChunk } from "./util.js";
+import {
+  chatChunk,
+  chatChunkFromDelta,
+  finishReasonFromProvider,
+} from "./util.js";
 
 export type VercelStreamPart =
   | { type: "text-start"; id: string }
@@ -193,8 +197,12 @@ export function convertVercelStreamPart(
               }
             : undefined;
 
-        return usageChatChunk({
+        // The finish reason rides with the usage: "length" is a truncation
+        // the caller recovers from, and a usage-only chunk dropped it.
+        return chatChunk({
+          content: null,
           model,
+          finish_reason: finishReasonFromProvider(part.finishReason) ?? "stop",
           usage: {
             prompt_tokens: inputTokens,
             completion_tokens: outputTokens,
@@ -205,7 +213,11 @@ export function convertVercelStreamPart(
           },
         });
       }
-      return null;
+      return chatChunk({
+        content: null,
+        model,
+        finish_reason: finishReasonFromProvider(part.finishReason) ?? "stop",
+      });
 
     case "error":
       throw part.error;

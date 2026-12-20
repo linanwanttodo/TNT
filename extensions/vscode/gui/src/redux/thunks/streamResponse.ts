@@ -12,6 +12,7 @@ import { selectSelectedChatModel } from "../slices/configSlice";
 import {
   addLocalCommandMessage,
   resetNextCodeBlockToApplyIndex,
+  setEngineTurnActive,
   submitEditorAndInitAtIndex,
   updateHistoryItemAtIndex,
 } from "../slices/sessionSlice";
@@ -123,6 +124,11 @@ export const streamResponseThunk = createAsyncThunk<
             editorState: effectiveEditorState,
           }),
         );
+        // The turn is pending from here, while editor content resolves: a
+        // stop in that window must enter the stopping state (which
+        // streamNormalInput checks before sending) instead of settling a
+        // UI whose turn then starts anyway.
+        dispatch(setEngineTurnActive(true));
 
         dispatch(resetNextCodeBlockToApplyIndex());
 
