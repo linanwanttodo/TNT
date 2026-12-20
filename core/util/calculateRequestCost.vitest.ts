@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Usage } from "../..";
+import type { Usage } from "..";
 
 import { calculateRequestCost, CostBreakdown } from "./calculateRequestCost";
 

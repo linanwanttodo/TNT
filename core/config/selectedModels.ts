@@ -29,6 +29,7 @@ export function rectifySelectedModelsFromGlobalContext(
     "embed",
     "rerank",
     "chat",
+    "commitMessage",
   ];
 
   for (const role of roles) {
@@ -54,7 +55,14 @@ export function rectifySelectedModelsFromGlobalContext(
       }
     }
 
-    if (!newModel && continueConfig.modelsByRole[role].length > 0) {
+    // The commit-message role is opt-in: without an explicit selection it
+    // stays null so generation falls back to the selected chat model
+    // (and says so) instead of silently using the first listed model.
+    if (
+      !newModel &&
+      role !== "commitMessage" &&
+      continueConfig.modelsByRole[role].length > 0
+    ) {
       newModel = continueConfig.modelsByRole[role][0];
     }
 

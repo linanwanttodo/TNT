@@ -950,7 +950,7 @@ await server.connect(new StdioServerTransport());
     expect(harness.permissionRequests).toBe(0);
   }, 60_000);
 
-  it("accepts an image prompt and sends it as image content", async () => {
+  it("accepts an image prompt, stores an attachment and sends its path", async () => {
     const requests: any[] = [];
     mockServer = await setupMockLLMTest(context, {
       customHandler: (req, res) => {
@@ -1003,15 +1003,23 @@ await server.connect(new StdioServerTransport());
       ?.filter((message: any) => message.role === "user")
       .at(-1);
     expect(Array.isArray(userMessage?.content)).toBe(true);
+    // With a Read tool on the request, an image attachment travels as a
+    // path reference the model can open instead of inlining base64; the
+    // bytes live once in the content-addressed store.
     expect(
-      userMessage.content.some(
-        (part: any) =>
-          part.type === "image_url" &&
-          String(part.image_url?.url).startsWith(
-            "data:image/png;base64,aGVsbG8=",
-          ),
-      ),
-    ).toBe(true);
+      userMessage.content.some((part: any) => part.type === "image_url"),
+    ).toBe(false);
+    const imageRef = userMessage.content.find(
+      (part: any) =>
+        part.type === "text" &&
+        typeof part.text === "string" &&
+        part.text.startsWith("[Image: ") &&
+        part.text.endsWith(".png]"),
+    );
+    expect(imageRef).toBeDefined();
+    const attachmentPath = imageRef.text.slice("[Image: ".length, -1);
+    expect(attachmentPath).toContain(`${path.sep}attachments${path.sep}`);
+    expect(await fs.readFile(attachmentPath, "utf8")).toBe("hello");
 
     await harness.ctx.request(acp.methods.agent.session.close, {
       sessionId: sessionId(harness),

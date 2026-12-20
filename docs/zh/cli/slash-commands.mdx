@@ -28,6 +28,7 @@ description: "输入框中以斜杠开头的所有功能。"
 | 命令            | 作用                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------- |
 | `/model`        | 在已配置的模型之间切换                                                                    |
+| `/config`       | 浏览与编辑设置                                                                            |
 | `/think`        | 设置或查看本次会话的推理深度（`off`、`low`、`medium`、`high`、`xhigh`、`max`、`default`） |
 | `/init`         | 创建 `AGENTS.md` 文件                                                                     |
 | `/language`     | 切换界面语言                                                                              |
@@ -35,7 +36,7 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/theme`        | 选择界面主题（实时预览）                                                                  |
 | `/profile`      | 切换工作模式                                                                              |
 | `/output-style` | 切换输出风格                                                                              |
-| `/team`         | 列出或激活专家团；`/team tasks` 打开当前运行的交互式任务列表                          |
+| `/team`         | 列出或激活专家团；`/team tasks` 打开当前运行的交互式任务列表                              |
 
 ## 能力
 
@@ -44,25 +45,28 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/mcp`          | 管理 MCP 服务器连接                                                                                   |
 | `/ide`          | 通过 MCP 桥接 IDE：`/ide`、`/ide connect jetbrains`、`/ide tools <server>`、`/ide diagnostics <文件>` |
 | `/plugins`      | 打开已安装、发现和市场面板                                                                            |
-| `/worktree`     | 列出、创建和移除受管 worktree（`create [分支名]`、`remove <路径> [--force]`）                        |
+| `/worktree`     | 列出、创建和移除受管 worktree（`create [分支名]`、`remove <路径> [--force]`）                         |
 | `/skills`       | 列出可用技能                                                                                          |
 | `/import-skill` | 把技能导入 `~/.tnt/skills`                                                                            |
 | `/subagents`    | 显示从当前会话委派的会话                                                                              |
+| `/workflow`     | 两步确认运行已保存的 workflow（`/workflow <name> [jsonArgs]`、`/workflow stop <runId>`）              |
+| `/workflows`    | 列出运行中与已保存的 workflow 及最近运行历史                                                          |
 | `/back`         | 从委派会话返回父会话                                                                                  |
 | `/parent`       | `/back` 的别名                                                                                        |
 | `/jobs`         | 列出后台任务                                                                                          |
 | `/loop`         | 定时重复执行提示词（`every 20 minutes <提示词>`、cron 表达式，或 `off`）                              |
+| `/meeting`      | 召开子代理成员会议（`status`、`say`、`review`、`summary`、`stop`）                                    |
 | `/cost`         | 显示本会话的上下文、缓存、输出与费用                                                                  |
 
 ## 上下文和工作区
 
-| 命令           | 作用                        |
-| -------------- | --------------------------- |
-| `/compact`     | 把历史总结成紧凑形式        |
-| `/diff`        | 显示来自远程环境的当前 diff |
-| `/apply`       | 把该 diff 应用到本地工作树  |
-| `/index`       | 查看或管理代码库索引        |
-| `/diagnostics` | 显示语言服务器诊断          |
+| 命令           | 作用                                                        |
+| -------------- | ----------------------------------------------------------- |
+| `/compact`     | 把历史总结成紧凑形式                                        |
+| `/diff`        | 显示来自远程环境的当前 diff                                 |
+| `/apply`       | 把该 diff 应用到本地工作树                                  |
+| `/index`       | 查看或管理代码库索引                                        |
+| `/diagnostics` | 显示语言服务器诊断                                          |
 | `/brief`       | 在行动前为每条用户消息生成目标简报（`on`、`off`、`status`） |
 
 <Note>

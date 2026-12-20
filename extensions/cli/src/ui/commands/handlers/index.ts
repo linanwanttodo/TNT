@@ -4,8 +4,8 @@ import { handleInfoSlashCommand } from "../../../startup/infoScreen.js";
 import type { CommandHandler } from "../types.js";
 
 import { handleBrief } from "./brief.js";
-import { handleConfig } from "./config.js";
 import { handleIndex } from "./codebaseIndex.js";
+import { handleConfig } from "./config.js";
 import { handleCost } from "./cost.js";
 import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
@@ -13,6 +13,7 @@ import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
 import { handleLoop } from "./loop.js";
 import { handleMcp } from "./mcp.js";
+import { handleMeeting } from "./meeting.js";
 import { handleJobs, handleTodos } from "./misc.js";
 import { handleOutputStyle } from "./outputStyle.js";
 import { handlePlugins } from "./plugins.js";
@@ -29,6 +30,7 @@ import { handleExport, handleImport } from "./sessionTransfer.js";
 import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
+import { handleWorkflow, handleWorkflows } from "./workflow.js";
 import { handleWorktree } from "./worktree.js";
 
 /**
@@ -65,6 +67,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     worktree: handleWorktree,
     "output-style": handleOutputStyle,
     team: handleTeamCommand,
+    meeting: handleMeeting,
     loop: handleLoop,
     ide: (args) => handleIdeCommand(args),
     profile: handleProfile,
@@ -83,6 +86,8 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     "import-skill": (args) => handleImportSkill(args),
     sessions: handleSessions,
     subagents: handleSubagents,
+    workflow: (args) => handleWorkflow(args),
+    workflows: () => handleWorkflows(),
     back: handleBackToParent,
     parent: handleBackToParent,
     export: handleExport,

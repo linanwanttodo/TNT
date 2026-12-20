@@ -78,6 +78,9 @@ function countContentTokens(
       if (part.type === "imageUrl") {
         tokenCount += 1024; // Rough estimate for image tokens
       }
+      if (part.type === "attachment" && part.attachment?.kind === "image") {
+        tokenCount += 1024; // Same estimate as an inline image
+      }
       if (part.type === "audio") {
         tokenCount += 1024; // Rough estimate for audio tokens
       }

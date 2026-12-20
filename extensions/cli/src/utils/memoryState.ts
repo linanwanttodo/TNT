@@ -1,4 +1,7 @@
-import { readSettingsSection, writeSettingsSection } from "./settingsState.js";
+import {
+  readSettingsSection,
+  writeSettingsSection,
+} from "../config/settingsState.js";
 
 /**
  * The operator's "use workspace memory" choice, stored as memory.enabled in
