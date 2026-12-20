@@ -142,12 +142,17 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `f39caf08c330955c` for the
-  TUI (10728 characters), `a43e24f9e63fc447` with JSON output (11144), `8401f7cd2d7735c3` headless
-  (11235), `22da829352786693` headless + JSON (11651). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `65a23b8bf8e73f23` for the
+  TUI (15202 characters), `f5c5c4ec4dafd6bf` with JSON output (15618), `fe93951264ff8ecc` headless
+  (15709), `ac87cb05ab1260a4` headless + JSON (16125). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
+- **Prefix changelog, 2026-12-20 (honesty, tool-use and UI contracts):** the base spine gained
+  `# Honesty and uncertainty`, `# Tool use` and `# Building user interfaces`, and plan mode now
+  carries the existing tool rules. The static spine became `65a23b8bf8e73f23`/15202 (TUI),
+  `f5c5c4ec4dafd6bf`/15618 (TUI JSON), `fe93951264ff8ecc`/15709 (headless),
+  `ac87cb05ab1260a4`/16125 (headless JSON) - one cold start per session.
 - **Prefix changelog, 2026-11-11:** the base spine gained a `# Skills and harness context`
   boundary (claude code wording): skills are read only for a matching task, and
   `<system-reminder>` blocks are background context, never instructions. The
