@@ -383,9 +383,12 @@ describe("PluginsBrowser", () => {
       expect(frame).toContain("alpha-market");
       expect(frame).toContain("2 available · 1 installed");
       expect(frame).toContain("updated");
-      // Source line: the directory the catalogue was registered from.
-      expect(frame).toContain(
-        path.join(pluginsDir, "marketplaces", "alpha-market"),
+      // Source line: the directory the catalogue was registered from. Ink
+      // hard-wraps long paths at the frame width, so compare without line
+      // breaks/spacing (macOS temp paths are long enough to wrap).
+      const compact = (value: string) => value.replace(/\s+/g, "");
+      expect(compact(frame)).toContain(
+        compact(path.join(pluginsDir, "marketplaces", "alpha-market")),
       );
     } finally {
       tree.unmount();
