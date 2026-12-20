@@ -90,13 +90,14 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "git/stage": [{ workspaceDirectory?: string; path: string }, void];
   "git/unstage": [{ workspaceDirectory?: string; path: string }, void];
   "git/revert": [{ workspaceDirectory?: string; path: string }, void];
-  "git/checkoutBranch": [
-    { workspaceDirectory?: string; branch: string },
-    void,
-  ];
+  "git/checkoutBranch": [{ workspaceDirectory?: string; branch: string }, void];
   "workspace/listFiles": [
     { workspaceDirectory?: string; dir?: string },
-    { root: string | null; entries: { name: string; path: string; isDirectory: boolean }[]; error?: string },
+    {
+      root: string | null;
+      entries: { name: string; path: string; isDirectory: boolean }[];
+      error?: string;
+    },
   ];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
