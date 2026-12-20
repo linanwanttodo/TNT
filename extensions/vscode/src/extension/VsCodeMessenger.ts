@@ -177,7 +177,16 @@ export class VsCodeMessenger {
     const composerDeps = async (): Promise<ComposerSideCallDeps> => {
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();
-      return { selectedModelByRole: config?.selectedModelByRole ?? {} };
+      const selected = config?.selectedModelByRole;
+      return {
+        selectedModelByRole: {
+          chat: selected?.chat ?? undefined,
+          autocomplete: selected?.autocomplete ?? undefined,
+          summarize: selected?.summarize ?? undefined,
+          apply: selected?.apply ?? undefined,
+          edit: selected?.edit ?? undefined,
+        },
+      };
     };
 
     this.onWebview("composer/transcribe", async (msg) =>
