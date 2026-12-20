@@ -485,7 +485,7 @@ class Anthropic extends BaseLLM {
       // marker and the last two user turns this stays within the
       // four-breakpoint cap.
       const last = args.tools.length - 1;
-      args.tools = args.tools.map((tool: AnthropicTool, index: number) =>
+      args.tools = args.tools.map((tool, index) =>
         index === last
           ? { ...tool, cache_control: { type: "ephemeral" as const } }
           : tool,
