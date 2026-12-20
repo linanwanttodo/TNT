@@ -156,13 +156,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
  * surface offers it on its own.
  */
 export const REMOTE_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
-  "exit",
-  "diff",
-  "apply",
-].map((name) => ({
-  name,
-  descriptionKey: `cmd.${name}`,
-  kind: "system",
-  source: "remote",
-  surfaces: ["cli"],
-}));
+  builtin("exit", "cmd.exit", { source: "remote", surfaces: ["cli"] }),
+  builtin("diff", "cmd.diff", { source: "remote", surfaces: ["cli"] }),
+  builtin("apply", "cmd.apply", { source: "remote", surfaces: ["cli"] }),
+];
