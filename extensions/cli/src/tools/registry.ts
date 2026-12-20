@@ -58,6 +58,7 @@ import type { Tool } from "./types.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
 import { viewDiffTool } from "./viewDiff.js";
 import { webSearchTool } from "./webSearch.js";
+import { workflowTool } from "./workflow.js";
 import { writeChecklistTool } from "./writeChecklist.js";
 import { writeFileTool } from "./writeFile.js";
 
@@ -196,6 +197,9 @@ export async function getAllAvailableTools(
     tools.push(await listSubagentsTool());
     tools.push(await assignTeamModelTool());
     tools.push(await summonTeamTool());
+    // Same delegation gate as Subagent: a run at its depth limit must not
+    // start a workflow, which is what makes nested workflows impossible.
+    tools.push(await workflowTool());
     tools.push(taskOutputTool, taskStopTool);
   }
 

@@ -35,6 +35,10 @@ function createReplacer() {
   const seen = new Set();
 
   return (key: string, value: any) => {
+    if (key && isSensitiveLogKey(key) && value !== undefined) {
+      return "[REDACTED]";
+    }
+
     // Handle circular references
     if (typeof value === "object" && value !== null) {
       if (seen.has(value)) {
@@ -47,11 +51,11 @@ function createReplacer() {
     if (value instanceof Error) {
       const errorObj: any = {
         name: value.name,
-        message: value.message,
-        stack: value.stack,
+        message: redactSensitiveText(value.message),
+        stack: value.stack ? redactSensitiveText(value.stack) : undefined,
       };
       if (value.cause) {
-        errorObj.cause = value.cause;
+        errorObj.cause = redactSensitiveValue(value.cause);
       }
       return errorObj;
     }
@@ -66,14 +70,84 @@ function createReplacer() {
       return "[undefined]";
     }
 
+    if (typeof value === "string") {
+      return redactSensitiveText(value);
+    }
+
     return value;
   };
+}
+
+const SENSITIVE_LOG_KEY =
+  /(?:api[_-]?key|authorization|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token|[_-]?token(?:$|[_-])|secret|password|passwd|cookie|credential|private[_-]?key)/i;
+
+const SENSITIVE_TEXT_PATTERNS: Array<[RegExp, string]> = [
+  [/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [REDACTED]"],
+  [/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]"],
+  [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, "[REDACTED]"],
+  [/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED]"],
+  [
+    /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
+    "[REDACTED]",
+  ],
+  [
+    /([?&](?:api[_-]?key|key|token|access_token|secret)=)[^&\s"'#]+/gi,
+    "$1[REDACTED]",
+  ],
+];
+
+/** Whether a metadata key names a credential that must not be logged. */
+export function isSensitiveLogKey(key: string): boolean {
+  return SENSITIVE_LOG_KEY.test(key);
+}
+
+/** Masks credential-shaped text while leaving ordinary log content readable. */
+export function redactSensitiveText(value: string): string {
+  let redacted = value;
+  for (const [pattern, replacement] of SENSITIVE_TEXT_PATTERNS) {
+    redacted = redacted.replace(pattern, replacement);
+  }
+  return redacted;
+}
+
+/** Deep-copies an arbitrary log value with sensitive keys and text masked. */
+export function redactSensitiveValue(
+  value: unknown,
+  seen = new WeakSet<object>(),
+): unknown {
+  if (typeof value === "string") {
+    return redactSensitiveText(value);
+  }
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: redactSensitiveText(value.message),
+      stack: value.stack ? redactSensitiveText(value.stack) : undefined,
+    };
+  }
+  if (seen.has(value)) {
+    return "[Circular]";
+  }
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitiveValue(item, seen));
+  }
+  const redacted: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    redacted[key] = isSensitiveLogKey(key)
+      ? "[REDACTED]"
+      : redactSensitiveValue(entry, seen);
+  }
+  return redacted;
 }
 
 // Custom format for log output
 const logFormat = printf(
   ({ level, message, timestamp, stack, ...metadata }) => {
-    let msg = `${timestamp} [${SESSION_ID}] [${level}]: ${message}`;
+    let msg = `${timestamp} [${SESSION_ID}] [${level}]: ${redactSensitiveText(String(message))}`;
 
     // Add metadata if present
     if (Object.keys(metadata).length > 0) {
@@ -81,13 +155,13 @@ const logFormat = printf(
         msg += ` ${JSON.stringify(metadata, createReplacer())}`;
       } catch (err) {
         // Fallback if stringify still fails somehow
-        msg += ` [Failed to stringify metadata: ${err}]`;
+        msg += ` [Failed to stringify metadata: ${redactSensitiveText(String(err))}]`;
       }
     }
 
     // Add stack trace for errors
     if (stack) {
-      msg += `\n${stack}`;
+      msg += `\n${redactSensitiveText(String(stack))}`;
     }
 
     return msg;

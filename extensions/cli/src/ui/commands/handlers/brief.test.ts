@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetUserBriefOverride } from "../../../agent/userBriefSettings.js";
 import {
-  getProjectSettingsPath,
+  getUserSettingsPath,
   writeSettingsValue,
 } from "../../../config/settingsFiles.js";
 
@@ -19,7 +19,7 @@ const history: ChatHistoryItem[] = convertToUnifiedHistory([
 ]);
 
 vi.mock("../../../config/settingsFiles.js", () => ({
-  getProjectSettingsPath: vi.fn(() => "/tmp/project/.tnt/settings.json"),
+  getUserSettingsPath: vi.fn(() => "/tmp/project/.tnt/settings.json"),
   readSettingsBoolean: vi.fn(() => undefined),
   writeSettingsValue: vi.fn(),
 }));
@@ -47,7 +47,7 @@ describe("the /brief toggle", () => {
 
     expect(result.output).toContain("Brief on");
     expect(writeSettingsValue).toHaveBeenCalledWith(
-      getProjectSettingsPath(),
+      getUserSettingsPath(),
       "userBrief",
       true,
     );
@@ -58,7 +58,7 @@ describe("the /brief toggle", () => {
 
     expect(result.output).toContain("Brief off");
     expect(writeSettingsValue).toHaveBeenCalledWith(
-      getProjectSettingsPath(),
+      getUserSettingsPath(),
       "userBrief",
       false,
     );
