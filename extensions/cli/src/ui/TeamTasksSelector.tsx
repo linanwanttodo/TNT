@@ -1,6 +1,12 @@
 import type { TeamTaskView } from "core/index.js";
-import { Box, Text, useInput } from "ink";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Box, Text, useInput, type Key } from "ink";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   getCurrentTeamRunId,
@@ -80,7 +86,7 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
     [runId, selected, canUpdate, busy, owner, refresh],
   );
 
-  useInput((input, key) => {
+  const handleInput = (input: string, key: Key) => {
     if (busy) return;
     if (key.escape || (key.ctrl && input === "c")) {
       if (detail) setDetail(false);
@@ -128,7 +134,17 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
       return;
     }
     if (key.return) setDetail(true);
-  });
+  };
+  // Ink re-subscribes its input listener on every render when the callback
+  // identity changes, so a key written right after a re-render can reach the
+  // previous render's closure (slow CI runners missed "b" after Enter). Keep
+  // the subscription stable and dispatch through the latest handler.
+  const inputRef = useRef(handleInput);
+  inputRef.current = handleInput;
+  const dispatchInput = useCallback((input: string, key: Key) => {
+    inputRef.current(input, key);
+  }, []);
+  useInput(dispatchInput);
 
   const summary = useMemo(() => {
     const completed = tasks.filter(
