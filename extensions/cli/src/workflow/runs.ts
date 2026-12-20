@@ -78,7 +78,9 @@ function describeEvent(event: WorkflowEvent): string {
     case "run_finished":
       return `run ${event.status}`;
     default:
-      return event.type;
+      // The switch covers the whole union; keep the fallback readable if a
+      // host emits a newer event type than this build knows.
+      return (event as { type: string }).type;
   }
 }
 
