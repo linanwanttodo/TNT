@@ -260,7 +260,10 @@ function normalizePathPattern(pattern: string): string {
 function staticPrefixSegments(pattern: string): string[] {
   const segments: string[] = [];
   for (const segment of pattern.split("/")) {
-    if (segment === "" || /[*?]/.test(segment)) break;
+    // A leading empty segment is the root marker of an absolute pattern;
+    // it is not one of the literal segments the prefix names.
+    if (segment === "") continue;
+    if (/[*?]/.test(segment)) break;
     segments.push(segment);
   }
   return segments;
@@ -358,6 +361,91 @@ export interface MatchesArgumentsContext {
   patchPaths?: (patch: string) => string[];
 }
 
+function resolveArgumentValue(
+  args: Record<string, any>,
+  key: string,
+): { value: any; sourceKey: string } {
+  // Path rules were written against both spellings over the years; the
+  // argument the tool actually received answers for either key.
+  const alias =
+    key === "file_path"
+      ? "filepath"
+      : key === "filepath"
+        ? "file_path"
+        : undefined;
+  let value = args[key] ?? (alias ? args[alias] : undefined);
+  let sourceKey =
+    args[key] !== undefined
+      ? key
+      : alias && args[alias] !== undefined
+        ? alias
+        : key;
+  if (value === undefined && key === "pattern") {
+    // Scoped "always" rules for tools without a known argument key are
+    // stored under `pattern` (see generatePolicyRule); the value the
+    // user approved may live under any of the usual argument names.
+    for (const name of [
+      "filepath",
+      "file_path",
+      "path",
+      "dirpath",
+      "url",
+      "query",
+    ]) {
+      if (args[name] !== undefined) {
+        value = args[name];
+        sourceKey = name;
+        break;
+      }
+    }
+  }
+  return { value, sourceKey };
+}
+
+function isPatchArgumentsRule(
+  key: string,
+  pattern: unknown,
+  args: Record<string, any>,
+  context: MatchesArgumentsContext,
+): pattern is string {
+  return (
+    typeof pattern === "string" &&
+    (key === "patch" ||
+      (key === "pattern" &&
+        (context.toolName === "ApplyPatch" || typeof args.patch === "string")))
+  );
+}
+
+function matchesPatchArguments(
+  args: Record<string, any>,
+  pattern: string,
+  permission: PermissionPolicy | undefined,
+  context: MatchesArgumentsContext,
+  boundary: WorkspaceBoundary,
+): boolean {
+  if (typeof args.patch !== "string") return false;
+  const paths = resolvePatchPaths(args.patch, context.patchPaths);
+  if (paths.length === 0) {
+    return permission !== "allow";
+  }
+  return permission === "allow"
+    ? paths.every((file) => pathRuleMatches(file, pattern, boundary))
+    : paths.some((file) => pathRuleMatches(file, pattern, boundary));
+}
+
+function matchesArgumentPattern(argValue: unknown, pattern: unknown): boolean {
+  if (
+    typeof pattern === "string" &&
+    (pattern.includes("*") || pattern.includes("?"))
+  ) {
+    const stringValue = String(argValue ?? "");
+    const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    const regexPattern = escaped.replace(/\*/g, ".*").replace(/\?/g, ".");
+    return new RegExp(`^${regexPattern}$`).test(stringValue);
+  }
+  return argValue === pattern;
+}
+
 /**
  * Checks if tool call arguments match the specified patterns.
  * Supports glob patterns with * and ? wildcards. Path patterns match
@@ -375,40 +463,10 @@ export function matchesArguments(
   const boundary = context.boundary ?? defaultWorkspaceBoundary;
 
   for (const [key, pattern] of Object.entries(patterns)) {
-    // Path rules were written against both spellings over the years; the
-    // argument the tool actually received answers for either key.
-    const alias =
-      key === "file_path"
-        ? "filepath"
-        : key === "filepath"
-          ? "file_path"
-          : undefined;
-    let argValue = args[key] ?? (alias ? args[alias] : undefined);
-    let argSourceKey =
-      args[key] !== undefined
-        ? key
-        : alias && args[alias] !== undefined
-          ? alias
-          : key;
-    if (argValue === undefined && key === "pattern") {
-      // Scoped "always" rules for tools without a known argument key are
-      // stored under `pattern` (see generatePolicyRule); the value the
-      // user approved may live under any of the usual argument names.
-      for (const name of [
-        "filepath",
-        "file_path",
-        "path",
-        "dirpath",
-        "url",
-        "query",
-      ]) {
-        if (args[name] !== undefined) {
-          argValue = args[name];
-          argSourceKey = name;
-          break;
-        }
-      }
-    }
+    const { value: argValue, sourceKey: argSourceKey } = resolveArgumentValue(
+      args,
+      key,
+    );
 
     // A legacy policy that decomposed a Bash shape rule into a command
     // glob still gets segment-level matching, never whole-string glob:
@@ -433,24 +491,12 @@ export function matchesArguments(
     // never satisfies an allow, and a restrictive rule fires rather
     // than guess the patch is harmless. No patch argument at all is
     // a listing probe, which no scoped rule matches.
-    const isPatchRule =
-      typeof pattern === "string" &&
-      (key === "patch" ||
-        (key === "pattern" &&
-          (context.toolName === "ApplyPatch" ||
-            typeof args.patch === "string")));
-    if (isPatchRule) {
-      if (typeof args.patch !== "string") return false;
-      const paths = resolvePatchPaths(args.patch, context.patchPaths);
-      if (paths.length === 0) {
-        if (permission === "allow") return false;
-        continue;
+    if (isPatchArgumentsRule(key, pattern, args, context)) {
+      if (
+        !matchesPatchArguments(args, pattern, permission, context, boundary)
+      ) {
+        return false;
       }
-      const matches =
-        permission === "allow"
-          ? paths.every((file) => pathRuleMatches(file, pattern, boundary))
-          : paths.some((file) => pathRuleMatches(file, pattern, boundary));
-      if (!matches) return false;
       continue;
     }
 
@@ -466,29 +512,7 @@ export function matchesArguments(
       continue;
     }
 
-    // Handle glob patterns with wildcards (only for string patterns)
-    if (
-      typeof pattern === "string" &&
-      (pattern.includes("*") || pattern.includes("?"))
-    ) {
-      // Convert argValue to string for pattern matching
-      const stringValue = String(argValue ?? "");
-
-      // Escape all regex metacharacters except * and ?
-      const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-      // Convert * and ? to their regex equivalents
-      const regexPattern = escaped.replace(/\*/g, ".*").replace(/\?/g, ".");
-      const regex = new RegExp(`^${regexPattern}$`);
-
-      if (!regex.test(stringValue)) {
-        return false;
-      }
-    } else {
-      // Exact match for non-glob patterns (preserve original behavior)
-      if (argValue !== pattern) {
-        return false;
-      }
-    }
+    if (!matchesArgumentPattern(argValue, pattern)) return false;
   }
 
   return true;
@@ -601,6 +625,67 @@ function narrowReadOnlyAllow(
 }
 
 /**
+ * A documentation-only policy narrows "allow" to the files a planning
+ * session may touch. A tool listing probe carries no path, and refusing
+ * there would drop the tool from the request, so only a real call is judged.
+ */
+function documentOnlyVerdict(
+  matchedPolicy: ToolPermissionPolicy | undefined,
+  toolCall: ToolCallRequest,
+  patchPaths?: (patch: string) => string[],
+): PermissionCheckResult | undefined {
+  if (!matchedPolicy?.docsOnly) return undefined;
+  const targets = writtenPaths(toolCall.arguments, patchPaths);
+  const hasArguments =
+    typeof toolCall.arguments === "object" &&
+    toolCall.arguments !== null &&
+    Object.keys(toolCall.arguments).length > 0;
+
+  // A real call must name a documentation file. An argument shape that
+  // carries no recognisable path is refused rather than assumed harmless.
+  const nonDocument = targets.filter((file) => !isDocumentPath(file));
+  if (hasArguments && (targets.length === 0 || nonDocument.length > 0)) {
+    return {
+      permission: "exclude",
+      matchedPolicy,
+      reason: DOCUMENT_ONLY_MODE_DENIAL,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * A write that lands outside the workspace is not the same decision as one
+ * inside it, so an allow policy does not get to make it alone: the call is
+ * escalated to the human, and a run with no human refuses. Only a real call is
+ * judged, because the tool listing probe carries no path and escalating there
+ * would drop the write tools from the request entirely.
+ */
+function workspaceOnlyVerdict(
+  matchedPolicy: ToolPermissionPolicy | undefined,
+  toolCall: ToolCallRequest,
+  boundary: WorkspaceBoundary,
+  patchPaths?: (patch: string) => string[],
+): PermissionCheckResult | undefined {
+  if (!matchedPolicy?.workspaceOnly) return undefined;
+  const targets = writtenPaths(toolCall.arguments, patchPaths);
+  const hasArguments =
+    typeof toolCall.arguments === "object" &&
+    toolCall.arguments !== null &&
+    Object.keys(toolCall.arguments).length > 0;
+
+  const outside = targets.filter((file) => !boundary.isWithin(file));
+  if (hasArguments && (targets.length === 0 || outside.length > 0)) {
+    return {
+      permission: "ask",
+      matchedPolicy,
+      reason: outsideWorkspaceNotice(outside[0], boundary),
+    };
+  }
+  return undefined;
+}
+
+/**
  * Evaluates a tool call request against a set of permission policies.
  * Returns the permission for the first matching policy.
  */
@@ -669,46 +754,25 @@ export function checkToolPermission(
   // A documentation-only policy narrows "allow" to the files a planning
   // session may touch. A tool listing probe carries no path, and refusing
   // there would drop the tool from the request, so only a real call is judged.
-  if (matchedPolicy?.docsOnly) {
-    const targets = writtenPaths(toolCall.arguments, context.patchPaths);
-    const hasArguments =
-      typeof toolCall.arguments === "object" &&
-      toolCall.arguments !== null &&
-      Object.keys(toolCall.arguments).length > 0;
-
-    // A real call must name a documentation file. An argument shape that
-    // carries no recognisable path is refused rather than assumed harmless.
-    const nonDocument = targets.filter((file) => !isDocumentPath(file));
-    if (hasArguments && (targets.length === 0 || nonDocument.length > 0)) {
-      return {
-        permission: "exclude",
-        matchedPolicy,
-        reason: DOCUMENT_ONLY_MODE_DENIAL,
-      };
-    }
-  }
+  const documentVerdict = documentOnlyVerdict(
+    matchedPolicy,
+    toolCall,
+    context.patchPaths,
+  );
+  if (documentVerdict) return documentVerdict;
 
   // A write that lands outside the workspace is not the same decision as one
   // inside it, so an allow policy does not get to make it alone: the call is
   // escalated to the human, and a run with no human refuses. Only a real call is
   // judged, because the tool listing probe carries no path and escalating there
   // would drop the write tools from the request entirely.
-  if (matchedPolicy?.workspaceOnly) {
-    const targets = writtenPaths(toolCall.arguments, context.patchPaths);
-    const hasArguments =
-      typeof toolCall.arguments === "object" &&
-      toolCall.arguments !== null &&
-      Object.keys(toolCall.arguments).length > 0;
-
-    const outside = targets.filter((file) => !boundary.isWithin(file));
-    if (hasArguments && (targets.length === 0 || outside.length > 0)) {
-      return {
-        permission: "ask",
-        matchedPolicy,
-        reason: outsideWorkspaceNotice(outside[0], boundary),
-      };
-    }
-  }
+  const workspaceVerdict = workspaceOnlyVerdict(
+    matchedPolicy,
+    toolCall,
+    boundary,
+    context.patchPaths,
+  );
+  if (workspaceVerdict) return workspaceVerdict;
 
   // Check if tool has dynamic policy evaluation
   const tool = context.catalog?.(toolCall.name);

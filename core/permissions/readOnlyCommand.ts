@@ -363,128 +363,179 @@ export function hasWriteOrExecFlag(
  * outside print/global/occurrence/case (`s///e`, `s///w` execute/write).
  * A false positive costs a denial the model can reword.
  */
+interface SedScriptCursor {
+  index: number;
+}
+
+function skipSedWhitespace(script: string, cursor: SedScriptCursor): void {
+  while (
+    cursor.index < script.length &&
+    (script[cursor.index] === " " || script[cursor.index] === "\t")
+  ) {
+    cursor.index += 1;
+  }
+}
+
+function parseSedDelimited(
+  script: string,
+  cursor: SedScriptCursor,
+  delimiter: string,
+): boolean {
+  cursor.index += 1;
+  while (cursor.index < script.length) {
+    if (script[cursor.index] === "\\") {
+      cursor.index += 2;
+      continue;
+    }
+    if (script[cursor.index] === delimiter) {
+      cursor.index += 1;
+      return true;
+    }
+    if (script[cursor.index] === "\n") return false;
+    cursor.index += 1;
+  }
+  return false;
+}
+
+function parseSedAddress(script: string, cursor: SedScriptCursor): boolean {
+  skipSedWhitespace(script, cursor);
+  const atDigit = () =>
+    cursor.index < script.length && /[0-9]/.test(script[cursor.index]);
+  if (atDigit()) {
+    while (atDigit()) cursor.index += 1;
+    if (script[cursor.index] === "~") {
+      // first~step address
+      cursor.index += 1;
+      if (!atDigit()) return false;
+      while (atDigit()) cursor.index += 1;
+    }
+    return true;
+  }
+  if (script[cursor.index] === "$") {
+    cursor.index += 1;
+    return true;
+  }
+  if (script[cursor.index] === "/") {
+    if (!parseSedDelimited(script, cursor, "/")) return false;
+    while (cursor.index < script.length && "IM".includes(script[cursor.index]))
+      cursor.index += 1; // GNU addr modifiers
+    return true;
+  }
+  if (
+    script[cursor.index] === "\\" &&
+    cursor.index + 1 < script.length &&
+    !/[A-Za-z0-9]/.test(script[cursor.index + 1])
+  ) {
+    // \cregexc address form
+    const delimiter = script[cursor.index + 1];
+    cursor.index += 1;
+    if (!parseSedDelimited(script, cursor, delimiter)) return false;
+    while (cursor.index < script.length && "IM".includes(script[cursor.index]))
+      cursor.index += 1;
+    return true;
+  }
+  return false;
+}
+
+/** Parse one sed command after its address/negation, from the command letter. */
+function parseSedCommand(script: string, cursor: SedScriptCursor): boolean {
+  const command = script[cursor.index];
+  cursor.index += 1;
+  if ("pd=nNhHgGx".includes(command)) {
+    // print/delete/pattern-and-hold-space shuffling only
+    return true;
+  }
+  if (command === "q" || command === "Q" || command === "l") {
+    while (cursor.index < script.length && /[0-9]/.test(script[cursor.index]))
+      cursor.index += 1; // exit code / width
+    return true;
+  }
+  if (command === "s" || command === "y") {
+    const delimiter = script[cursor.index];
+    if (!delimiter || /[A-Za-z0-9\\ \t]/.test(delimiter)) return false;
+    if (!parseSedDelimited(script, cursor, delimiter)) return false;
+    if (!parseSedDelimited(script, cursor, delimiter)) return false;
+    if (command === "s") {
+      // Only occurrence/print/global/case flags; e and w reject via
+      // the separator check in the caller.
+      while (
+        cursor.index < script.length &&
+        /[0-9gpimMI]/.test(script[cursor.index])
+      ) {
+        cursor.index += 1;
+      }
+    }
+    return true;
+  }
+  if ("btT".includes(command)) {
+    skipSedWhitespace(script, cursor);
+    while (
+      cursor.index < script.length &&
+      /[A-Za-z0-9_]/.test(script[cursor.index])
+    ) {
+      cursor.index += 1;
+    }
+    return true;
+  }
+  return false;
+}
+
 function isReadOnlySedScript(script: string): boolean {
-  let i = 0;
+  const cursor: SedScriptCursor = { index: 0 };
   const n = script.length;
-  const skipWs = () => {
-    while (i < n && (script[i] === " " || script[i] === "\t")) i += 1;
-  };
-  // Consume a delimited body; script[i] is the opening delimiter.
-  const parseDelimited = (delimiter: string): boolean => {
-    i += 1;
-    while (i < n) {
-      if (script[i] === "\\") {
-        i += 2;
-        continue;
-      }
-      if (script[i] === delimiter) {
-        i += 1;
-        return true;
-      }
-      if (script[i] === "\n") return false;
-      i += 1;
-    }
-    return false;
-  };
-  const parseAddress = (): boolean => {
-    skipWs();
-    if (i < n && /[0-9]/.test(script[i])) {
-      while (i < n && /[0-9]/.test(script[i])) i += 1;
-      if (script[i] === "~") {
-        // first~step address
-        i += 1;
-        if (!(i < n && /[0-9]/.test(script[i]))) return false;
-        while (i < n && /[0-9]/.test(script[i])) i += 1;
-      }
-      return true;
-    }
-    if (script[i] === "$") {
-      i += 1;
-      return true;
-    }
-    if (script[i] === "/") {
-      if (!parseDelimited("/")) return false;
-      while (i < n && "IM".includes(script[i])) i += 1; // GNU addr modifiers
-      return true;
-    }
-    if (script[i] === "\\" && i + 1 < n && !/[A-Za-z0-9]/.test(script[i + 1])) {
-      // \cregexc address form
-      const delimiter = script[i + 1];
-      i += 1;
-      if (!parseDelimited(delimiter)) return false;
-      while (i < n && "IM".includes(script[i])) i += 1;
-      return true;
-    }
-    return false;
-  };
 
   for (;;) {
-    skipWs();
-    if (i >= n) return true;
-    const character = script[i];
+    skipSedWhitespace(script, cursor);
+    if (cursor.index >= n) return true;
+    const character = script[cursor.index];
     if (character === ";" || character === "\n" || character === "}") {
-      i += 1;
+      cursor.index += 1;
       continue;
     }
     if (character === "#") {
-      while (i < n && script[i] !== "\n") i += 1;
+      while (cursor.index < n && script[cursor.index] !== "\n")
+        cursor.index += 1;
       continue;
     }
     if (character === ":") {
       // Label definition; no address may precede it (checked by caller
       // shape: an address would have consumed into the command slot).
-      i += 1;
-      skipWs();
-      while (i < n && /[A-Za-z0-9_]/.test(script[i])) i += 1;
+      cursor.index += 1;
+      skipSedWhitespace(script, cursor);
+      while (cursor.index < n && /[A-Za-z0-9_]/.test(script[cursor.index]))
+        cursor.index += 1;
     } else {
-      if (parseAddress()) {
-        skipWs();
-        if (script[i] === ",") {
-          i += 1;
-          skipWs();
-          if (script[i] === "+" || script[i] === "~") {
-            i += 1;
-            if (!(i < n && /[0-9]/.test(script[i]))) return false;
-            while (i < n && /[0-9]/.test(script[i])) i += 1;
-          } else if (!parseAddress()) {
+      if (parseSedAddress(script, cursor)) {
+        skipSedWhitespace(script, cursor);
+        if (script[cursor.index] === ",") {
+          cursor.index += 1;
+          skipSedWhitespace(script, cursor);
+          if (script[cursor.index] === "+" || script[cursor.index] === "~") {
+            cursor.index += 1;
+            if (!(cursor.index < n && /[0-9]/.test(script[cursor.index])))
+              return false;
+            while (cursor.index < n && /[0-9]/.test(script[cursor.index]))
+              cursor.index += 1;
+          } else if (!parseSedAddress(script, cursor)) {
             return false;
           }
         }
-        skipWs();
-        if (script[i] === "!") {
-          i += 1;
-          skipWs();
+        skipSedWhitespace(script, cursor);
+        if (script[cursor.index] === "!") {
+          cursor.index += 1;
+          skipSedWhitespace(script, cursor);
         }
       }
-      if (i >= n) return false; // dangling address
-      const command = script[i];
-      i += 1;
-      if (command === "{") {
+      if (cursor.index >= n) return false; // dangling address
+      if (script[cursor.index] === "{") {
+        cursor.index += 1;
         continue; // group body is validated command by command
       }
-      if ("pd=nNhHgGx".includes(command)) {
-        // print/delete/pattern-and-hold-space shuffling only
-      } else if (command === "q" || command === "Q" || command === "l") {
-        while (i < n && /[0-9]/.test(script[i])) i += 1; // exit code / width
-      } else if (command === "s" || command === "y") {
-        const delimiter = script[i];
-        if (!delimiter || /[A-Za-z0-9\\ \t]/.test(delimiter)) return false;
-        if (!parseDelimited(delimiter)) return false;
-        if (!parseDelimited(delimiter)) return false;
-        if (command === "s") {
-          // Only occurrence/print/global/case flags; e and w reject via
-          // the separator check below.
-          while (i < n && /[0-9gpimMI]/.test(script[i])) i += 1;
-        }
-      } else if ("btT".includes(command)) {
-        skipWs();
-        while (i < n && /[A-Za-z0-9_]/.test(script[i])) i += 1;
-      } else {
-        return false;
-      }
+      if (!parseSedCommand(script, cursor)) return false;
     }
-    skipWs();
-    if (i < n && !";}\n#".includes(script[i])) return false;
+    skipSedWhitespace(script, cursor);
+    if (cursor.index < n && !";}\n#".includes(script[cursor.index]))
+      return false;
   }
 }
 

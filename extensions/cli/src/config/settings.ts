@@ -1,6 +1,11 @@
 import fs from "fs";
 import path from "path";
 
+import {
+  SettingsRuleRepository,
+  settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
+} from "core/permissions/settingsRules.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
 import { migrateUnifiedSettings } from "core/settings/migration.js";
 import type {
   SettingsModel,
@@ -10,11 +15,6 @@ import type {
 import { validateSettingsLayer } from "core/settings/schema.js";
 import { applySettingsEnv } from "core/settings/secrets.js";
 import { SettingsService } from "core/settings/service.js";
-import {
-  SettingsRuleRepository,
-  settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
-} from "core/permissions/settingsRules.js";
-import type { ToolPermissionPolicy } from "core/permissions/types.js";
 import YAML from "yaml";
 
 import { t } from "../i18n/index.js";

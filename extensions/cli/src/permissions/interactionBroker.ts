@@ -1,6 +1,6 @@
-import { quizService, type QuizItemAnswer } from "../services/QuizService.js";
-
 import type { PermissionDecision } from "core/permissions/types.js";
+
+import { quizService, type QuizItemAnswer } from "../services/QuizService.js";
 
 import { toolPermissionManager } from "./permissionManager.js";
 

@@ -24,6 +24,7 @@ vi.mock("../../session/index.js", () => ({
     completionTokens: 1200,
     promptTokensDetails: { cachedTokens: 18000 },
   })),
+  getCurrentSessionId: vi.fn(() => "status-bar-session"),
 }));
 
 vi.mock("../hooks/useTerminalSize.js", () => ({

@@ -175,6 +175,26 @@ export async function preprocessStreamedToolCalls(
   return { preprocessedCalls, errorChatEntries };
 }
 
+/** Apply a PreToolUse hook rewrite, revalidating and re-preprocessing it. */
+async function applyPreToolUseUpdatedInput(
+  call: PreprocessedToolCall,
+  updatedInput: Record<string, unknown>,
+): Promise<PreprocessedToolCall> {
+  const effectiveCall: PreprocessedToolCall = {
+    ...call,
+    arguments: updatedInput,
+    argumentsStr: JSON.stringify(updatedInput),
+    preprocessResult: undefined,
+  };
+  repairAndValidateCall(effectiveCall, call.tool);
+  if (call.tool.preprocess) {
+    effectiveCall.preprocessResult = await call.tool.preprocess(
+      effectiveCall.arguments,
+    );
+  }
+  return effectiveCall;
+}
+
 /**
  * Resolves one call's permission phase and dispatches it when approved.
  *
@@ -260,18 +280,10 @@ async function approveAndDispatchCall(options: {
 
     let effectiveCall = call;
     if (preHook.updatedInput) {
-      effectiveCall = {
-        ...call,
-        arguments: preHook.updatedInput,
-        argumentsStr: JSON.stringify(preHook.updatedInput),
-        preprocessResult: undefined,
-      };
-      repairAndValidateCall(effectiveCall, call.tool);
-      if (call.tool.preprocess) {
-        effectiveCall.preprocessResult = await call.tool.preprocess(
-          effectiveCall.arguments,
-        );
-      }
+      effectiveCall = await applyPreToolUseUpdatedInput(
+        call,
+        preHook.updatedInput,
+      );
     }
 
     // Check tool permissions using helper
