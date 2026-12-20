@@ -12,6 +12,7 @@ import {
 } from "../tools/index.js";
 import { repairToolInput } from "../tools/inputRepair.js";
 import { MARKER_PERMISSION_DENIED } from "../tools/resultMarkers.js";
+import { withoutDelegationTools } from "../tools/selection/deferral.js";
 import { planToolCalls } from "../tools/specs/planner.js";
 import { PreprocessedToolCall, ToolCall } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
@@ -89,8 +90,11 @@ export async function preprocessStreamedToolCalls(
   // and rebuilding it per call re-ran the capability probes and MCP snapshot.
   const engine = engineServices();
   const availableTools: Tool[] = toolCalls.length
-    ? ((engine.tools as unknown as Tool[]) ??
-      (await getAllAvailableTools(isHeadless, canDelegate)))
+    ? withoutDelegationTools(
+        (engine.tools as unknown as Tool[]) ??
+          (await getAllAvailableTools(isHeadless, canDelegate)),
+        canDelegate,
+      )
     : [];
 
   // Process each tool call
