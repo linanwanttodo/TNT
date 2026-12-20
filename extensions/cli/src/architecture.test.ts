@@ -42,6 +42,14 @@ const KNOWN_MUTUAL_COUPLING = [
   "config <-> services",
   "config <-> startup",
   "config <-> utils",
+  // The engine's service-port boundary (`engine/context.ts`) names the hook
+  // and permission types and falls back to the CLI session for hosted runs;
+  // hooks, permissions and session in turn read the active host ports through
+  // `engineServices()`. Measured 2026-12-20 when the IDE host gained the
+  // hooks, permission-mode and session-id ports.
+  "engine <-> hooks",
+  "engine <-> permissions",
+  "engine <-> session",
   "hooks <-> plugins",
   "hooks <-> services",
   "permissions <-> services",
