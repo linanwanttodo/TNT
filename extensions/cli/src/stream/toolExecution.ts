@@ -53,16 +53,13 @@ function repairAndValidateCall(
  * PreToolUse rewrite, so the input that executes is the one the rules layer
  * judged.
  */
-async function applyApprovedUpdatedArguments(
-  effectiveCall: PreprocessedToolCall,
+async function applyRewrittenCallArguments(
+  call: PreprocessedToolCall,
   updatedArguments: unknown,
   tool: Tool,
 ): Promise<PreprocessedToolCall> {
-  if (updatedArguments === undefined) {
-    return effectiveCall;
-  }
   const rewritten: PreprocessedToolCall = {
-    ...effectiveCall,
+    ...call,
     arguments: updatedArguments,
     argumentsStr: JSON.stringify(updatedArguments),
     preprocessResult: undefined,
@@ -72,6 +69,17 @@ async function applyApprovedUpdatedArguments(
     rewritten.preprocessResult = await tool.preprocess(rewritten.arguments);
   }
   return rewritten;
+}
+
+async function applyApprovedUpdatedArguments(
+  effectiveCall: PreprocessedToolCall,
+  updatedArguments: unknown,
+  tool: Tool,
+): Promise<PreprocessedToolCall> {
+  if (updatedArguments === undefined) {
+    return effectiveCall;
+  }
+  return applyRewrittenCallArguments(effectiveCall, updatedArguments, tool);
 }
 
 export async function preprocessStreamedToolCalls(
@@ -175,6 +183,30 @@ export async function preprocessStreamedToolCalls(
   return { preprocessedCalls, errorChatEntries };
 }
 
+function recordCanceledCall(options: {
+  index: number;
+  call: PreprocessedToolCall;
+  callbacks?: StreamCallbacks;
+  entriesByIndex: Map<number, ToolResultWithStatus>;
+  message: string;
+}): void {
+  const { index, call, callbacks, entriesByIndex, message } = options;
+  entriesByIndex.set(index, {
+    role: "tool",
+    tool_call_id: call.id,
+    content: message,
+    status: "canceled",
+  });
+  callbacks?.onToolResult?.(message, call.name, "canceled", call.id);
+  noteToolUpdate(callbacks, call.name, "canceled", {
+    toolCallId: call.id,
+    result: message,
+  });
+  try {
+    engineServices().chatHistory.addToolResult(call.id, message, "canceled");
+  } catch {}
+}
+
 /**
  * Resolves one call's permission phase and dispatches it when approved.
  *
@@ -241,42 +273,23 @@ async function approveAndDispatchCall(options: {
     );
 
     if (preHook.blocked) {
-      const blockMessage = preHook.blockReason ?? `Hook blocked ${call.name}`;
-      entriesByIndex.set(index, {
-        role: "tool",
-        tool_call_id: call.id,
-        content: blockMessage,
-        status: "canceled",
+      recordCanceledCall({
+        index,
+        call,
+        callbacks,
+        entriesByIndex,
+        message: preHook.blockReason ?? `Hook blocked ${call.name}`,
       });
-      callbacks?.onToolResult?.(blockMessage, call.name, "canceled", call.id);
-      noteToolUpdate(callbacks, call.name, "canceled", {
-        toolCallId: call.id,
-        result: blockMessage,
-      });
-      try {
-        engineServices().chatHistory.addToolResult(
-          call.id,
-          blockMessage,
-          "canceled",
-        );
-      } catch {}
       return false;
     }
 
     let effectiveCall = call;
     if (preHook.updatedInput) {
-      effectiveCall = {
-        ...call,
-        arguments: preHook.updatedInput,
-        argumentsStr: JSON.stringify(preHook.updatedInput),
-        preprocessResult: undefined,
-      };
-      repairAndValidateCall(effectiveCall, call.tool);
-      if (call.tool.preprocess) {
-        effectiveCall.preprocessResult = await call.tool.preprocess(
-          effectiveCall.arguments,
-        );
-      }
+      effectiveCall = await applyRewrittenCallArguments(
+        call,
+        preHook.updatedInput,
+        call.tool,
+      );
     }
 
     // Check tool permissions using helper
@@ -311,32 +324,13 @@ async function approveAndDispatchCall(options: {
         (denialReason === "policy"
           ? `Command blocked by security policy`
           : MARKER_PERMISSION_DENIED);
-
-      const deniedEntry: ToolResultWithStatus = {
-        role: "tool",
-        tool_call_id: call.id,
-        content: deniedMessage,
-        status: "canceled",
-      };
-      entriesByIndex.set(index, deniedEntry);
-      callbacks?.onToolResult?.(
-        String(deniedEntry.content),
-        call.name,
-        "canceled",
-        call.id,
-      );
-      noteToolUpdate(callbacks, call.name, "canceled", {
-        toolCallId: call.id,
-        result: String(deniedEntry.content),
+      recordCanceledCall({
+        index,
+        call,
+        callbacks,
+        entriesByIndex,
+        message: deniedMessage,
       });
-      // Immediate service update for UI feedback
-      try {
-        engineServices().chatHistory.addToolResult(
-          call.id,
-          String(deniedEntry.content),
-          "canceled",
-        );
-      } catch {}
       return true;
     }
 

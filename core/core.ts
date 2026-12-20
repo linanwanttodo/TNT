@@ -19,6 +19,7 @@ import { fetchModels } from "./llm/fetchModels";
 import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
+import { scheduledStore, startScheduledHost } from "./scheduled/host";
 import { callTool } from "./tools/callTool";
 import {
   deniedByPermissionMode,
@@ -75,6 +76,7 @@ import { performAuth, removeMCPAuth } from "./context/mcp/MCPOauth";
 import { myersDiff } from "./diff/myers";
 import { ApplyAbortManager } from "./edit/applyAbortManager";
 import { streamDiffLines } from "./edit/streamDiffLines";
+import { SaveReindexDebouncer } from "./indexing/saveDebounce";
 import { shouldIgnore } from "./indexing/shouldIgnore";
 import { walkDirCache } from "./indexing/walkDir";
 import { LLMLogger } from "./llm/logger";
@@ -100,6 +102,10 @@ export class Core {
   llmLogger = new LLMLogger();
 
   private permissionMode?: ExecutionPermissionMode;
+  // Save-triggered re-indexing is debounced per file (800ms): autosave
+  // otherwise turns every typing pause into a delete+insert round.
+  private saveReindexDebouncer = new SaveReindexDebouncer();
+  private ignoreFileReindexTimer: ReturnType<typeof setTimeout> | null = null;
   private messageAbortControllers = new Map<string, AbortController>();
   private addMessageAbortController(id: string): AbortController {
     const controller = new AbortController();
@@ -335,6 +341,35 @@ export class Core {
     on("history/clear", (msg) => {
       historyManager.clearAll();
     });
+
+    // Local scheduled tasks. Starting the host scheduler here means
+    // tasks fire while the editor is open; the lock keeps multiple
+    // windows from double-firing. Notifications are toasts only and
+    // never enter model context.
+    {
+      const scheduler = startScheduledHost("editor", (record) => {
+        if (record.status === "running") return;
+        void this.ide.showToast(
+          record.status === "succeeded" ? "info" : "error",
+          `Scheduled task "${record.taskName}": ${record.status}`,
+        );
+      });
+      on("scheduled/list", () => scheduledStore().list());
+      on("scheduled/upsert", (msg) => scheduledStore().upsert(msg.data));
+      on("scheduled/delete", (msg) => {
+        scheduledStore().remove(msg.data.id);
+      });
+      on("scheduled/runNow", async (msg) => {
+        const task = scheduledStore()
+          .list()
+          .find((t) => t.id === msg.data.id);
+        if (!task) throw new Error(`no scheduled task ${msg.data.id}`);
+        return scheduler.runTask(task, "manual");
+      });
+      on("scheduled/history", (msg) =>
+        scheduledStore().history(msg.data?.limit ?? 100, msg.data?.taskId),
+      );
+    }
 
     on("devdata/log", async (msg) => {
       void DataLogger.getInstance().logDevData(msg.data);
@@ -1322,19 +1357,38 @@ export class Core {
             "Local config-related file updated",
           );
         } else if (uri.endsWith(".tntignore") || uri.endsWith(".gitignore")) {
-          // Reindex the workspaces
-          this.invoke("index/forceReIndex", {
-            shouldClearIndexes: true,
-          });
-        } else {
-          const { config } = await this.configHandler.loadConfig();
-          if (config && !config.disableIndexing) {
-            // Reindex the file
-            const ignore = await shouldIgnore(uri, this.ide);
-            if (!ignore) {
-              await this.codeBaseIndexer.refreshCodebaseIndexFiles([uri]);
-            }
+          // Ignore-rule edits used to clear every index (index.sqlite +
+          // the whole lancedb dir, docs vectors included) and rebuild
+          // from scratch — the single largest write in the product,
+          // triggered by saving a text file. An incremental refresh is
+          // enough: the walk re-applies the new rules and markComplete
+          // drops entries that are no longer visible. Debounced so a
+          // burst of saves (or autosave) coalesces into one refresh.
+          // Clearing remains available via the explicit force-reindex
+          // command.
+          if (this.ignoreFileReindexTimer) {
+            clearTimeout(this.ignoreFileReindexTimer);
           }
+          this.ignoreFileReindexTimer = setTimeout(() => {
+            this.ignoreFileReindexTimer = null;
+            this.invoke("index/forceReIndex", {
+              shouldClearIndexes: false,
+            });
+          }, 800);
+          this.ignoreFileReindexTimer.unref?.();
+        } else {
+          // Reindex the file, debounced per URI: repeated saves of the
+          // same file within 800ms collapse into one run, which re-checks
+          // config/ignore state at fire time.
+          this.saveReindexDebouncer.schedule(uri, async () => {
+            const { config } = await this.configHandler.loadConfig();
+            if (config && !config.disableIndexing) {
+              const ignore = await shouldIgnore(uri, this.ide);
+              if (!ignore) {
+                await this.codeBaseIndexer.refreshCodebaseIndexFiles([uri]);
+              }
+            }
+          });
         }
       }
     }

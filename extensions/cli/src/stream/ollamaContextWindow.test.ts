@@ -102,12 +102,12 @@ describe("applyOllamaContextWindow", () => {
  * without a contextLength used to inherit.
  */
 describe("context budgeting on the discovered window", () => {
-  it("prunes against the real window, which the 200k cloud default would not", () => {
+  it("prunes against the real window, which a large cloud window would not", () => {
     // ~20k tokens of history: past a 16384-token window once the output
-    // reservation is subtracted, comfortably inside a cloud model's 200k.
+    // reservation is subtracted, comfortably inside a large cloud model's 128k.
     const history = historyOfTokens(20_000);
     const discovered = ollamaModel({ contextLength: 16384 });
-    const cloud = ollamaModel({ provider: "openai", model: "gpt-4" });
+    const cloud = ollamaModel({ provider: "openai", model: "gpt-4o" });
 
     const pruned = pruneHistoryToContextLimit({
       chatHistory: history,

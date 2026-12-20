@@ -301,7 +301,7 @@ describe("VsCodeEngineHost", () => {
       persist: (next) => persisted.push(next),
     });
     await turn.controller.done;
-    // persist runs in a finally chained off controller.done
+    // persist runs in a promise chained off controller.done
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.usage?.promptTokens).toBe(10);
     expect(session.usage?.completionTokens).toBe(2);

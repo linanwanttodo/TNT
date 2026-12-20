@@ -540,6 +540,14 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
+  /**
+   * Delegation/model fields mirrored from the session on save, so list
+   * views (/resume, /subagents) can filter without loading every
+   * transcript. Absent on entries written before these were mirrored.
+   */
+  parentSessionId?: string;
+  subagentType?: string;
+  chatModelTitle?: string | null;
 }
 
 export interface RangeInFile {
@@ -595,7 +603,28 @@ export type AudioMessagePart = {
   audio: { data: string; format: "wav" | "mp3" };
 };
 
-export type MessagePart = TextMessagePart | ImageMessagePart | AudioMessagePart;
+/**
+ * A reference to attachment bytes kept outside the session: either `ref`
+ * (sha256 hash in the content-addressed store ~/.tnt/attachments) or `path`
+ * (a file referenced in place). Materialized back to inline content only
+ * when a message is sent.
+ */
+export interface AttachmentRef {
+  kind: "image" | "file";
+  ref?: string;
+  path?: string;
+  mime: string;
+  size: number;
+  name?: string;
+}
+
+export type AttachmentMessagePart = {
+  type: "attachment";
+  attachment: AttachmentRef;
+};
+
+export type MessagePart =
+  TextMessagePart | ImageMessagePart | AudioMessagePart | AttachmentMessagePart;
 
 export type MessageContent = string | MessagePart[];
 
@@ -2268,6 +2297,11 @@ export interface Skill {
   content: string;
   files: string[];
   license?: string;
+  // Catalog group: explicit frontmatter group, the contributing plugin, or
+  // the install scope. Used to fold the skills catalog when many are
+  // installed; see config/markdown/skillCatalog.
+  group?: string;
+  groupDescription?: string;
   // Absolute uri of the skill's SKILL.md, filled in during loading
   uri?: string;
 }

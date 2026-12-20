@@ -20,6 +20,7 @@ import { services } from "../services/index.js";
 import { runAgentTurn } from "../session/controller.js";
 import { updateSessionTitle } from "../session/index.js";
 import { StreamCallbacks } from "../stream/streamChatResponse.types.js";
+import { stopAllBackgroundSubagents } from "../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
 import { formatError } from "../utils/formatError.js";
 import { getGitDiffSnapshot } from "../utils/git.js";
@@ -107,9 +108,11 @@ export async function prepareServedPrompt(
   blocked: boolean;
   blockReason?: string;
 }> {
-  const promptHook = await fireUserPromptSubmit(message, context?.signal).catch(
-    () => null,
-  );
+  const promptHook = await (
+    context?.signal
+      ? fireUserPromptSubmit(message, context.signal)
+      : fireUserPromptSubmit(message)
+  ).catch(() => null);
   if (promptHook?.blocked) {
     return {
       text: message,
@@ -345,6 +348,40 @@ export interface ServerState {
   serverRunning: boolean;
   pendingPermission: PendingPermission | null;
   systemMessage?: string;
+}
+
+/**
+ * Pause the served run: background subagents outlive turns so pausing ends
+ * them even between turns, then any in-flight processing is aborted and the
+ * reply body returned.
+ */
+export function pauseServedRun(state: ServerState): {
+  success: boolean;
+  message: string;
+} {
+  state.lastActivity = Date.now();
+
+  // Background runs outlive turns; pausing ends them even between turns.
+  const stoppedBackground = stopAllBackgroundSubagents();
+  if (!state.isProcessing) {
+    return {
+      success: stoppedBackground > 0,
+      message:
+        stoppedBackground > 0
+          ? `Stopped ${stoppedBackground} background run(s)`
+          : "No active processing to pause",
+    };
+  }
+
+  // Abort the current processing
+  if (state.currentAbortController) {
+    state.currentAbortController.abort();
+  }
+
+  // Set isProcessing to false
+  state.isProcessing = false;
+
+  return { success: true, message: "Agent run paused" };
 }
 
 /**

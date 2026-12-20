@@ -178,6 +178,96 @@ describe("the session writer", () => {
     ]);
   });
 
+  it("debounces sessions.json index writes but flushes before listing", () => {
+    const session = sessionWith(4);
+    historyManager.flushSessionsList();
+    const indexBefore = fs.readFileSync(
+      path.join(sessionDir, "sessions.json"),
+      "utf-8",
+    );
+
+    historyManager.save(session as never);
+    historyManager.save({ ...session, title: "Renamed" } as never);
+
+    // Session file is written synchronously; the index is not yet.
+    expect(fs.existsSync(writePathFor(session))).toBe(true);
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toBe(indexBefore);
+
+    const listed = historyManager.list({});
+    expect(
+      listed.find((entry) => entry.sessionId === session.sessionId)?.title,
+    ).toBe("Renamed");
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toContain("Renamed");
+  });
+  it("merges into the on-disk index instead of overwriting rows other processes added during the debounce window", () => {
+    const session = sessionWith(5);
+    historyManager.flushSessionsList();
+    historyManager.save(session as never);
+
+    // Another window/CLI writes its own row while our update is still
+    // debounced. The old full-snapshot flush erased this row, orphaning
+    // that session file.
+    const indexPath = path.join(sessionDir, "sessions.json");
+    const external = {
+      sessionId: "external-process-session",
+      title: "From another window",
+      dateCreated: "1",
+      workspaceDirectory: process.cwd(),
+      messageCount: 2,
+    };
+    const onDisk = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
+    onDisk.push(external);
+    fs.writeFileSync(indexPath, JSON.stringify(onDisk));
+
+    historyManager.flushSessionsList();
+
+    const merged = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
+    expect(
+      merged.find((e: any) => e.sessionId === "external-process-session"),
+    ).toEqual(external);
+    expect(
+      merged.find((e: any) => e.sessionId === session.sessionId)?.title,
+    ).toBe(session.title);
+    // The lock file is released after the merge.
+    expect(fs.existsSync(`${indexPath}.lock`)).toBe(false);
+  });
+
+  it("mirrors parent/subagent/model into the metadata index", () => {
+    const session = {
+      ...sessionWith(4),
+      parentSessionId: "parent-9",
+      subagentType: "Explore",
+      chatModelTitle: "DeepSeek Flash",
+    };
+    historyManager.save(session as never);
+
+    // List views filter on these without loading the transcript.
+    const meta = historyManager
+      .list({})
+      .find((entry) => entry.sessionId === session.sessionId);
+    expect(meta?.parentSessionId).toBe("parent-9");
+    expect(meta?.subagentType).toBe("Explore");
+    expect(meta?.chatModelTitle).toBe("DeepSeek Flash");
+    expect(historyManager.exists(session.sessionId)).toBe(true);
+    expect(historyManager.exists("no-such-session")).toBe(false);
+
+    // A later save without the link clears the mirrored fields.
+    historyManager.save({
+      ...session,
+      parentSessionId: undefined,
+      subagentType: undefined,
+    } as never);
+    const updated = historyManager
+      .list({})
+      .find((entry) => entry.sessionId === session.sessionId);
+    expect(updated?.parentSessionId).toBeUndefined();
+    expect(updated?.subagentType).toBeUndefined();
+  });
+
   it("keeps persisted fields a partial save does not carry", () => {
     // The GUI save (e.g. on /clear) only carries the fields its state
     // holds. It used to erase everything the engine/host had persisted

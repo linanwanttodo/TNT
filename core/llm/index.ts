@@ -31,6 +31,13 @@ import {
   ToolOverride,
   Usage,
 } from "../index.js";
+import {
+  materializeMessages,
+  shouldInlineImages,
+} from "../attachments/materialize.js";
+// Side effect: registers the node attachment store as materialize's
+// backend (inert if this module is ever bundled for the browser).
+import "../attachments/attachmentStore.js";
 import { isAbortError } from "../util/isAbortError.js";
 import { isLemonadeInstalled } from "../util/lemonadeHelper.js";
 import { Logger } from "../util/Logger.js";
@@ -240,15 +247,18 @@ export abstract class BaseLLM implements ILLM {
     this.completionOptions = {
       ...options.completionOptions,
       model: options.model || "gpt-4",
-      // The user's cap wins, then the catalogue cap as declared, then a
-      // window-scaled default for an unknown model. The declared cap is
-      // not quartered and the unknown default is not 4k: both silently
-      // truncated long answers on models that could produce them, and
-      // the per-request budget already reserves only what fits.
+      // The user's cap wins, then the catalogue cap bounded by a quarter of
+      // the window so the prompt still fits (gpt-4 declares 8192 output on an
+      // 8192 window; taking that literally leaves raw complete with zero
+      // prompt budget), then a window-scaled default for an unknown model.
       maxTokens:
         options.completionOptions?.maxTokens ??
-        llmInfo?.maxCompletionTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+        (llmInfo?.maxCompletionTokens
+          ? Math.min(
+              llmInfo.maxCompletionTokens,
+              Math.floor(this.contextLength / 4),
+            )
+          : defaultMaxOutputTokens(this.contextLength)),
     };
     this.requestOptions = options.requestOptions;
     this.promptTemplates = {
@@ -768,8 +778,7 @@ export abstract class BaseLLM implements ILLM {
       completionOptions.model,
       this.contextLength,
       _prompt,
-      completionOptions.maxTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+      completionOptions.maxTokens ?? defaultMaxOutputTokens(this.contextLength),
     );
 
     if (!raw) {
@@ -902,8 +911,7 @@ export abstract class BaseLLM implements ILLM {
       completionOptions.model,
       this.contextLength,
       _prompt,
-      completionOptions.maxTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+      completionOptions.maxTokens ?? defaultMaxOutputTokens(this.contextLength),
     );
 
     if (!raw) {
@@ -1010,7 +1018,8 @@ export abstract class BaseLLM implements ILLM {
       modelName: completionOptions.model,
       msgs: message,
       knownContextLength: this._contextLength,
-      maxTokens: completionOptions.maxTokens ??
+      maxTokens:
+        completionOptions.maxTokens ??
         defaultMaxOutputTokens(this.contextLength),
       supportsImages: this.supportsImages(),
       tools: options.tools,
@@ -1190,14 +1199,27 @@ export abstract class BaseLLM implements ILLM {
         modelName: completionOptions.model,
         msgs: _messages,
         knownContextLength: this._contextLength,
-        maxTokens: completionOptions.maxTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+        maxTokens:
+          completionOptions.maxTokens ??
+          defaultMaxOutputTokens(this.contextLength),
         supportsImages: this.supportsImages(),
         tools: optionsWithOverrides.tools,
       });
 
       messages = compiledChatMessages;
     }
+
+    // Attachments are referenced by path for the model to Read (pi-style),
+    // after pruning and before templating/formatting/providers see the
+    // messages. Only when no Read tool is offered (pure chat / tool-less
+    // model) are images inlined as base64; images over the Read tool's
+    // 3 MB cap inline automatically inside materializeMessages. When the
+    // model cannot see images at all, the path reference is kept as text.
+    const inlineImages = shouldInlineImages(
+      optionsWithOverrides.tools,
+      this.supportsImages(),
+    );
+    messages = materializeMessages(messages, { inlineImages });
 
     const messagesCopy = [...messages]; // templateMessages may modify messages.
 
@@ -1249,6 +1271,10 @@ export abstract class BaseLLM implements ILLM {
             includeReasoningEffortField:
               this.supportsReasoningEffort(completionOptions.model) ||
               completionOptions.reasoningEffort !== undefined,
+            inlineImages: shouldInlineImages(
+              completionOptions.tools,
+              this.supportsImages(),
+            ),
           });
           body = this.modifyChatBody(body);
 
