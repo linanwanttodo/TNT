@@ -105,6 +105,13 @@ export interface CompactionOptions {
   toolResultsCompacted?: boolean;
   /** Required whenever the history is long enough to need a summary. */
   summarize?: SummarizeHistory;
+  /**
+   * User instructions for this compaction (`/compact <instructions>`),
+   * appended to the summarizer prompt. Surfaces that accept the
+   * argument must pass it here; accepting and dropping it would make
+   * the argument a silent no-op.
+   */
+  instructions?: string;
 }
 
 const COMPACTION_PROMPT = `Write a handoff brief that lets a fresh assistant continue this work without rereading the conversation. This brief replaces the transcript above it, so anything you leave out is lost.
@@ -125,6 +132,26 @@ Write the brief as plain text. No preamble and no closing commentary.`;
 // it is appended to, and an undercount here is a request that overflows after
 // the history was already trimmed to fit.
 const COMPACTION_PROMPT_TOKENS = encode(COMPACTION_PROMPT).length;
+
+/**
+ * The summarizer prompt for one compaction: the fixed brief structure,
+ * plus the user's own instructions when they gave any
+ * (`/compact <instructions>`). The structure stays authoritative —
+ * instructions steer emphasis, they do not replace the handoff format
+ * the next assistant relies on.
+ */
+function compactionPrompt(instructions?: string): string {
+  const trimmed = instructions?.trim();
+  if (!trimmed) {
+    return COMPACTION_PROMPT;
+  }
+  return (
+    `${COMPACTION_PROMPT}\n\n` +
+    "The user gave these instructions for this compaction. Follow them " +
+    "where they do not conflict with the structure above:\n" +
+    trimmed
+  );
+}
 
 function messageRole(item: ChatHistoryItem | undefined): string | undefined {
   return item?.message.role;
@@ -223,6 +250,7 @@ function reduceSummaryHistoryToHalf(
   requestHistory: ChatHistoryItem[],
   targetTokens: number,
   model: ModelConfig,
+  prompt: string,
 ): { summarizedHistory: ChatHistoryItem[]; requestHistory: ChatHistoryItem[] } {
   let reducedHistory = summarizedHistory;
   let reducedRequest = requestHistory;
@@ -232,10 +260,7 @@ function reduceSummaryHistoryToHalf(
       break;
     }
     reducedHistory = nextHistory;
-    reducedRequest = buildSummaryRequest(
-      reducedHistory,
-      COMPACTION_PROMPT,
-    ).history;
+    reducedRequest = buildSummaryRequest(reducedHistory, prompt).history;
   }
   return { summarizedHistory: reducedHistory, requestHistory: reducedRequest };
 }
@@ -248,6 +273,7 @@ async function generateCompactionSummary(
   controller: AbortController,
   callbacks: CompactionCallbacks | undefined,
   summarize: SummarizeHistory,
+  prompt: string,
 ): Promise<SummaryGenerationResult> {
   let currentHistory = summarizedHistory;
   let currentRequest = requestHistory;
@@ -284,6 +310,7 @@ async function generateCompactionSummary(
         currentRequest,
         Math.floor(currentTokens / 2),
         model,
+        prompt,
       );
       if (
         reduced.summarizedHistory.length === currentHistory.length ||
@@ -322,7 +349,9 @@ export async function compactChatHistory(
     systemMessageTokens = 0,
     toolResultsCompacted = false,
     summarize,
+    instructions,
   } = options || {};
+  const prompt = compactionPrompt(instructions);
 
   const historyToUse = toolResultsCompacted
     ? chatHistory
@@ -338,7 +367,7 @@ export async function compactChatHistory(
   let historyToSummarize = summaryHistory;
   let historyForCompaction = buildSummaryRequest(
     historyToSummarize,
-    COMPACTION_PROMPT,
+    prompt,
   ).history;
 
   // Check if system message is already in the history to avoid double-counting
@@ -355,7 +384,11 @@ export async function compactChatHistory(
     contextLimit -
     maxTokens -
     systemMessageReservation -
-    COMPACTION_PROMPT_TOKENS;
+    // The prompt actually sent, instructions included: reserving only
+    // the fixed prompt's tokens would overflow by the instructions.
+    (prompt === COMPACTION_PROMPT
+      ? COMPACTION_PROMPT_TOKENS
+      : encode(prompt).length);
 
   while (
     countChatHistoryTokens(historyForCompaction, model) > availableForInput &&
@@ -378,7 +411,7 @@ export async function compactChatHistory(
     historyToSummarize = prunedHistory;
     historyForCompaction = buildSummaryRequest(
       historyToSummarize,
-      COMPACTION_PROMPT,
+      prompt,
     ).history;
   }
 
@@ -401,6 +434,7 @@ export async function compactChatHistory(
       controller,
       callbacks,
       summarize,
+      prompt,
     );
     const compactionContent = summary.content;
 
