@@ -14,6 +14,11 @@ vi.mock("../team/loader.js", async (importOriginal) => {
   return { ...actual, loadTeams: vi.fn(() => teamsValue.value) };
 });
 
+import {
+  ACCEPT_EDITS_MODE_POLICIES,
+  getDefaultToolPolicies,
+  PLAN_MODE_POLICIES,
+} from "../permissions/defaultPolicies.js";
 import { services } from "../services/index.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import type { ModelServiceState } from "../services/types.js";
@@ -26,11 +31,6 @@ import {
   setSessionActiveTeam,
   setSessionTeamModelOverride,
 } from "../session/index.js";
-import {
-  ACCEPT_EDITS_MODE_POLICIES,
-  getDefaultToolPolicies,
-  PLAN_MODE_POLICIES,
-} from "../permissions/defaultPolicies.js";
 import { resolveDispatchableAgent } from "../subagent/get-agents.js";
 import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
 import type { TeamDefinition } from "../team/loader.js";
