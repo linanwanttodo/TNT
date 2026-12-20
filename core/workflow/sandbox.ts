@@ -1325,14 +1325,27 @@ export function executeWorkflowScript(
           return;
         }
         case "error": {
-          const error = new Error(
+          const rawMessage =
             typeof message.message === "string"
               ? message.message.slice(0, 4000)
-              : "workflow script failed",
+              : "workflow script failed";
+          // A vm timeout for the first synchronous segment means the
+          // worker's thread was blocked past syncTimeoutMs and was
+          // terminated, the same outcome the host watchdog reports.
+          const vmTimedOut = /^Script execution timed out after \d+ms$/.test(
+            rawMessage,
           );
-          if (typeof message.name === "string" && message.name) {
-            error.name = message.name;
-          }
+          const error = new Error(
+            vmTimedOut
+              ? `workflow script blocked its thread for over ${syncTimeoutMs}ms ` +
+                  "(synchronous infinite loop?) and was terminated"
+              : rawMessage,
+          );
+          error.name = vmTimedOut
+            ? "WorkflowScriptTimeoutError"
+            : typeof message.name === "string" && message.name
+              ? message.name
+              : "Error";
           fail(error);
           return;
         }

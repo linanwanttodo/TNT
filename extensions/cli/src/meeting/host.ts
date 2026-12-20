@@ -133,10 +133,10 @@ export class MeetingHost {
             ...kernelErrors,
           ].join("\n");
         }
-      } else if (!this.deps.roleIsDispatchable(spec)) {
-        unknownRoles.push(spec);
-      } else {
+      } else if (this.deps.roleIsDispatchable(spec)) {
         specs.push({ kind: "native", role: spec });
+      } else {
+        unknownRoles.push(spec);
       }
     }
     if (unknownRoles.length > 0) {
