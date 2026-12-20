@@ -35,7 +35,9 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    expect(lines.length).toBeLessThanOrEqual(2_340);
+    // Measured 2026-12-20: ACP kernel persistence added the optional
+    // `acpKernelId` field and its doc comment to `Session` (2,340 -> 2,346).
+    expect(lines.length).toBeLessThanOrEqual(2_346);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
