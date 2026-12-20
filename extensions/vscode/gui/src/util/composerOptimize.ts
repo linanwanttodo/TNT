@@ -168,4 +168,3 @@ export function rebuildDraft(
   }
   return { type: "doc", content: blocks };
 }
-

@@ -50,8 +50,8 @@ import { useKeypress, type Key } from "./hooks/useKeypress.js";
 import { useLocale } from "./hooks/useLocale.js";
 import { useServices } from "./hooks/useService.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
-import { useVoiceInput } from "./hooks/useVoiceInput.js";
 import { handleControlKeys } from "./hooks/useUserInput.js";
+import { useVoiceInput } from "./hooks/useVoiceInput.js";
 import { filterSlashLevel, parseSlashInput } from "./slashCommandParser.js";
 import { SlashCommandUI } from "./SlashCommandUI.js";
 import {

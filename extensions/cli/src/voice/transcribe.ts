@@ -64,57 +64,57 @@ async function defaultLocalDownloaded(model: string): Promise<boolean> {
   }
 }
 
-export async function transcribeWav(
+async function resolveLocalModel(
   deps: VoiceTranscribeDeps,
-  wav: Buffer,
+  env: NodeJS.ProcessEnv,
+): Promise<string | undefined> {
+  const explicit = env.TNT_VOICE_LOCAL_MODEL;
+  const downloaded = deps.localModelDownloaded
+    ? deps.localModelDownloaded(DEFAULT_LOCAL_MODEL)
+    : await defaultLocalDownloaded(DEFAULT_LOCAL_MODEL);
+  return explicit || (downloaded ? DEFAULT_LOCAL_MODEL : undefined);
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(message)), timeoutMs),
+    ),
+  ]);
+}
+
+async function transcribeLocally(
+  deps: VoiceTranscribeDeps,
+  wavBase64: string,
+  model: string,
+  timeoutMs: number,
 ): Promise<{ text?: string; error?: string }> {
-  if (wav.length === 0) {
-    return { text: "" };
-  }
-  const maxBytes = deps.maxBytes ?? MAX_TRANSCRIPTION_BYTES;
-  if (wav.length > maxBytes) {
+  try {
+    const run = deps.localTranscribe ?? defaultLocalTranscribe;
     return {
-      error: `Recording is too large to transcribe (limit ${Math.round(maxBytes / (1024 * 1024))} MB). Record a shorter segment.`,
+      text: await withTimeout(
+        run(wavBase64, model),
+        timeoutMs,
+        `Local transcription timed out after ${timeoutMs}ms`,
+      ),
+    };
+  } catch (e) {
+    return {
+      error: `Local transcription failed: ${e instanceof Error ? e.message : String(e)}`,
     };
   }
-  const timeoutMs = deps.timeoutMs ?? TRANSCRIPTION_TIMEOUT_MS;
-  const env = deps.env ?? process.env;
-  const wavBase64 = wav.toString("base64");
+}
 
-  if (!env.TNT_TRANSCRIPTION_API_BASE) {
-    const explicit = env.TNT_VOICE_LOCAL_MODEL;
-    const downloaded = deps.localModelDownloaded
-      ? deps.localModelDownloaded(DEFAULT_LOCAL_MODEL)
-      : await defaultLocalDownloaded(DEFAULT_LOCAL_MODEL);
-    const model = explicit || (downloaded ? DEFAULT_LOCAL_MODEL : undefined);
-    if (model) {
-      try {
-        const run = deps.localTranscribe ?? defaultLocalTranscribe;
-        return {
-          text: await Promise.race([
-            run(wavBase64, model),
-            new Promise<never>((_, reject) =>
-              setTimeout(
-                () =>
-                  reject(
-                    new Error(
-                      `Local transcription timed out after ${timeoutMs}ms`,
-                    ),
-                  ),
-                timeoutMs,
-              ),
-            ),
-          ]),
-        };
-      } catch (e) {
-        return {
-          error: `Local transcription failed: ${e instanceof Error ? e.message : String(e)}`,
-        };
-      }
-    }
-  }
-
-  const provider = deps.chatModel?.provider?.toLowerCase();
+function resolveApiBase(
+  deps: VoiceTranscribeDeps,
+  env: NodeJS.ProcessEnv,
+  provider: string | undefined,
+): string | undefined {
   const apiBase = (
     env.TNT_TRANSCRIPTION_API_BASE ||
     (provider && OPENAI_COMPATIBLE.has(provider)
@@ -127,31 +127,65 @@ export async function transcribeWav(
       ? "https://api.groq.com/openai/v1"
       : undefined)
   )?.replace(/\/$/, "");
-  // The chat model's key may only be reused when the endpoint is the
-  // chat model's own. An explicit transcription base is a different
-  // origin: sending the chat credential there would leak it to a
-  // third-party/local endpoint the user never gave that key to.
-  const apiKey =
+  return apiBase;
+}
+
+// The chat model's key may only be reused when the endpoint is the
+// chat model's own. An explicit transcription base is a different
+// origin: sending the chat credential there would leak it to a
+// third-party/local endpoint the user never gave that key to.
+function resolveApiKey(
+  deps: VoiceTranscribeDeps,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  return (
     env.TNT_TRANSCRIPTION_API_KEY ||
-    (env.TNT_TRANSCRIPTION_API_BASE ? undefined : deps.chatModel?.apiKey);
-  if (!apiBase) {
-    return { error: VOICE_NOT_CONFIGURED };
-  }
-  const fetchFn = deps.fetchFn ?? fetch;
+    (env.TNT_TRANSCRIPTION_API_BASE ? undefined : deps.chatModel?.apiKey)
+  );
+}
+
+function resolveTranscriptionModel(
+  env: NodeJS.ProcessEnv,
+  provider: string | undefined,
+): string {
+  return (
+    env.TNT_TRANSCRIPTION_MODEL ||
+    (provider === "groq" && !env.TNT_TRANSCRIPTION_API_BASE
+      ? "whisper-large-v3-turbo"
+      : "whisper-1")
+  );
+}
+
+function buildTranscriptionForm(
+  wav: Buffer,
+  env: NodeJS.ProcessEnv,
+  provider: string | undefined,
+): FormData {
   const form = new FormData();
   form.append(
     "file",
     new Blob([new Uint8Array(wav)], { type: "audio/wav" }),
     "voice.wav",
   );
-  form.append(
-    "model",
-    env.TNT_TRANSCRIPTION_MODEL ||
-      (provider === "groq" && !env.TNT_TRANSCRIPTION_API_BASE
-        ? "whisper-large-v3-turbo"
-        : "whisper-1"),
-  );
+  form.append("model", resolveTranscriptionModel(env, provider));
   form.append("response_format", "json");
+  return form;
+}
+
+async function transcribeRemote(
+  deps: VoiceTranscribeDeps,
+  wav: Buffer,
+  env: NodeJS.ProcessEnv,
+  provider: string | undefined,
+  timeoutMs: number,
+): Promise<{ text?: string; error?: string }> {
+  const apiBase = resolveApiBase(deps, env, provider);
+  const apiKey = resolveApiKey(deps, env);
+  if (!apiBase) {
+    return { error: VOICE_NOT_CONFIGURED };
+  }
+  const fetchFn = deps.fetchFn ?? fetch;
+  const form = buildTranscriptionForm(wav, env, provider);
   try {
     const response = await fetchFn(`${apiBase}/audio/transcriptions`, {
       method: "POST",
@@ -171,4 +205,32 @@ export async function transcribeWav(
       error: `Transcription request failed: ${e instanceof Error ? e.message : String(e)}`,
     };
   }
+}
+
+export async function transcribeWav(
+  deps: VoiceTranscribeDeps,
+  wav: Buffer,
+): Promise<{ text?: string; error?: string }> {
+  if (wav.length === 0) {
+    return { text: "" };
+  }
+  const maxBytes = deps.maxBytes ?? MAX_TRANSCRIPTION_BYTES;
+  if (wav.length > maxBytes) {
+    return {
+      error: `Recording is too large to transcribe (limit ${Math.round(maxBytes / (1024 * 1024))} MB). Record a shorter segment.`,
+    };
+  }
+  const timeoutMs = deps.timeoutMs ?? TRANSCRIPTION_TIMEOUT_MS;
+  const env = deps.env ?? process.env;
+  const wavBase64 = wav.toString("base64");
+
+  if (!env.TNT_TRANSCRIPTION_API_BASE) {
+    const model = await resolveLocalModel(deps, env);
+    if (model) {
+      return transcribeLocally(deps, wavBase64, model, timeoutMs);
+    }
+  }
+
+  const provider = deps.chatModel?.provider?.toLowerCase();
+  return transcribeRemote(deps, wav, env, provider, timeoutMs);
 }
