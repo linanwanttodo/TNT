@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useAppSelector } from "../../redux/hooks";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
+import { useCompactConversation } from "../../util/compactConversation";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
 import { useSettingsMirror } from "../../util/settingsMirror";
 
@@ -114,6 +115,16 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
   );
   const breakdown = useAppSelector((state) => state.session.tokenBreakdown);
   const selectedModel = useAppSelector(selectSelectedChatModel);
+  const engineTurnActive = useAppSelector(
+    (state) => state.session.engineTurnActive,
+  );
+  const compactionLoading = useAppSelector((state) =>
+    Object.values(state.session.compactionLoading).some(Boolean),
+  );
+  const compactConversation = useCompactConversation();
+  const [compactError, setCompactError] = useState<string | undefined>(
+    undefined,
+  );
   const [collapsed, setCollapsed] = useState(
     () => getLocalStorage("contextUsageCollapsed") ?? false,
   );
@@ -208,6 +219,30 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
                 }}
               />
             ))}
+          </div>
+          <div className="agent-context-panel-actions">
+            <button
+              type="button"
+              className="agent-context-compact-button"
+              disabled={engineTurnActive || compactionLoading}
+              onClick={() => {
+                setCompactError(undefined);
+                void compactConversation().catch((error: unknown) => {
+                  setCompactError(
+                    error instanceof Error ? error.message : String(error),
+                  );
+                });
+              }}
+            >
+              {compactionLoading
+                ? t("context.compacting")
+                : t("context.compact")}
+            </button>
+            {compactError && (
+              <span className="agent-context-compact-error">
+                {t("context.compactFailed", { error: compactError })}
+              </span>
+            )}
           </div>
           {segments.length > 0 && (
             <div className="agent-context-legend">

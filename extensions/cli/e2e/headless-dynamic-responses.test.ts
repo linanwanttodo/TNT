@@ -139,6 +139,7 @@ models:
   - name: test-gpt-4
     model: gpt-4
     provider: openai
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("one"))}
     apiBase: ${gpt4Server.url}
     roles:
@@ -146,6 +147,7 @@ ${fixtureApiKeyLine("    ", fixtureKey("one"))}
   - name: test-claude
     model: claude-2
     provider: anthropic
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("two"))}
     apiBase: ${claudeServer.url}
 `;

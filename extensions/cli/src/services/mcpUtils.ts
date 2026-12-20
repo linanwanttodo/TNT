@@ -40,18 +40,74 @@ export function mcpRetryDelayMs(): number {
   );
 }
 
+/** A wait that ends when the caller stops, not when its timer does. */
+export function abortableDelay(
+  ms: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!signal) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Extra flags for the mcp-remote fallback: Supabase's hosted MCP server
+ * needs its OAuth scopes declared statically, other servers need none.
+ */
+export function buildMcpRemoteArgs(url: string): string[] {
+  const mcpRemoteArgs = ["-y", "mcp-remote", url];
+
+  // Detect Supabase MCP and add custom OAuth scopes
+  if (url.includes("mcp.supabase.com")) {
+    const supabaseScopes = [
+      "organizations:read",
+      "projects:read",
+      "database:read",
+      "analytics:read",
+      "secrets:read",
+      "edge_functions:read",
+      "environment:read",
+      "storage:read",
+    ].join(" ");
+
+    mcpRemoteArgs.push(
+      "--static-oauth-client-metadata",
+      JSON.stringify({ scope: supabaseScopes }),
+    );
+  }
+
+  return mcpRemoteArgs;
+}
+
 /**
  * The SDK options every client call is given: a generous per-request timeout
  * (the SDK default of 60s cuts off long-running tools mid-flight) and a reset
  * on progress, so a server that keeps reporting work is not killed for it.
  */
-export function mcpRequestOptions(): {
+export function mcpRequestOptions(signal?: AbortSignal): {
   timeout: number;
   resetTimeoutOnProgress: true;
+  signal?: AbortSignal;
 } {
   return {
     timeout: mcpCallTimeoutMs(),
     resetTimeoutOnProgress: true,
+    // The SDK raises AbortError from the in-flight request when this fires,
+    // which is what makes a user stop reach a tool call whose own budget is
+    // ten minutes.
+    ...(signal ? { signal } : {}),
   };
 }
 
