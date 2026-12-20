@@ -354,7 +354,7 @@ export class RetrievalService {
   private async getReranker(): Promise<Reranker | undefined> {
     try {
       const { config } = await this.configHandler.loadConfig();
-      return config?.selectedModelByRole.rerank;
+      return config?.selectedModelByRole.rerank ?? undefined;
     } catch (error) {
       logger.debug("No reranker available", error as Error);
       return undefined;
@@ -428,7 +428,7 @@ export class RetrievalService {
   async embeddingModels(): Promise<string[]> {
     const { config } = await this.configHandler.loadConfig();
     return (config?.modelsByRole.embed ?? []).map(
-      (model: { title: string }) => model.title,
+      (model) => model.title ?? model.model,
     );
   }
 

@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "baseUrl": ".",
+    "lib": ["ESNext", "dom", "dom.iterable", "scripthost"],
+    "jsx": "react",
+    "types": ["mocha", "node"],
+    "noEmit": true
+  },
+  "include": ["src/**/*", "../../core/**/*.ts", "../../core/**/*.d.ts"],
+  "exclude": [
+    "../../core/dist/**/*",
+    "../../core/**/*.test.ts",
+    "../../core/**/*.vitest.ts",
+    "../../core/**/test/**/*",
+    "../../core/**/*.skip.ts",
+    "../../cli/**/node_modules/**/*",
+    "../../cli/**/dist/**/*",
+    "../../cli/**/*.test.ts",
+    "../../cli/**/*.test.tsx",
+    "../../cli/**/*.vitest.ts",
+    "../../cli/**/test-utils/**/*",
+    "../../cli/**/test/**/*"
+  ]
+}

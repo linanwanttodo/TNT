@@ -96,6 +96,69 @@ jobs:
           cd extensions/cli
           npm run lint
 
+  vscode-host-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: extensions/vscode/package-lock.json
+
+      - name: Setup packages
+        uses: ./.github/actions/setup-packages
+      - name: Setup core component
+        uses: ./.github/actions/setup-component
+        with:
+          component: core
+          include-root: true
+
+      - name: Build core
+        run: |
+          cd core
+          npm run build
+
+      - name: Build the SDK that the CLI imports
+        shell: bash
+        env:
+          npm_config_script_shell: bash
+        run: |
+          cd packages/sdk/typescript
+          npm install --no-audit --no-fund
+          cd api
+          npm install --no-audit --no-fund
+          cd ..
+          npm run build
+
+      # The extension's lockfile predates a transitive type-only dependency, so
+      # `npm ci` refuses it; the release workflow installs it the same way.
+      - name: Install extension dependencies
+        run: |
+          cd extensions/vscode
+          npm install --ignore-scripts --no-audit --no-fund
+
+      # The host imports CLI sources, whose bare imports resolve from the CLI's
+      # own node_modules (this is also what the VS Code release package does).
+      - name: Install the CLI dependencies the imported sources resolve
+        run: |
+          cd extensions/cli
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Typecheck the host against the CLI modules it imports
+        run: |
+          cd extensions/vscode
+          npm run tsc:check
+
+      - name: Guard the VS Code -> CLI import ledger
+        run: |
+          cd extensions/vscode
+          npx vitest run src/hostBoundary.test.ts
+
   test:
     strategy:
       matrix:
@@ -346,6 +409,7 @@ jobs:
     timeout-minutes: 10
     needs:
       - lint
+      - vscode-host-checks
       - test
       - smoke-key
       - smoke-api
