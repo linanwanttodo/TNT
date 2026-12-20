@@ -947,6 +947,16 @@ const en = {
     "Warning: permissions.yaml is deprecated; its rules are read once, and new rules are written to settings.json.",
   "settings.invalidDefaultMode":
     'Error: Invalid defaultMode "{value}" in settings.json. Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
+  "settings.invalidFieldWarning":
+    "Warning: ignoring invalid settings field {key} in {path}: {message}",
+  "settings.restrictivePermissionClosed":
+    " Permission rules from settings are failing closed (ask) until this is fixed.",
+  "settings.malformedFileRefuse":
+    "Refusing to overwrite malformed settings file: {path}. Fix the JSON and retry; the original file was left unchanged.",
+  "settings.permissionsNotObject":
+    "Refusing to modify permissions in {path}: it is not an object. Fix it by hand; the original file was left unchanged.",
+  "settings.permissionsAllowNotArray":
+    "Refusing to modify permissions.allow in {path}: it is not an array of strings. Fix it by hand; the original file was left unchanged.",
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1894,6 +1904,16 @@ const zhCN: Record<TranslationKey, string> = {
     "警告：permissions.yaml 已弃用；其规则只会被读取一次，新规则写入 settings.json。",
   "settings.invalidDefaultMode":
     '错误：settings.json 中的 defaultMode "{value}" 无效。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
+  "settings.invalidFieldWarning":
+    "警告：忽略 {path} 中无效的设置字段 {key}：{message}",
+  "settings.restrictivePermissionClosed":
+    " 在修复之前，设置中的权限规则将按失败关闭（ask）处理。",
+  "settings.malformedFileRefuse":
+    "拒绝覆盖格式错误的设置文件：{path}。请修复 JSON 后重试；原文件未作修改。",
+  "settings.permissionsNotObject":
+    "拒绝修改 {path} 中的 permissions：它不是对象。请手动修复；原文件未作修改。",
+  "settings.permissionsAllowNotArray":
+    "拒绝修改 {path} 中的 permissions.allow：它不是字符串数组。请手动修复；原文件未作修改。",
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { migrateUnifiedSettings } from "core/settings/migration.js";
 import type {
   SettingsModel,
   SettingsPermissions,
@@ -9,15 +10,14 @@ import type {
 import { validateSettingsLayer } from "core/settings/schema.js";
 import { applySettingsEnv } from "core/settings/secrets.js";
 import { SettingsService } from "core/settings/service.js";
-import { migrateUnifiedSettings } from "core/settings/migration.js";
-import YAML from "yaml";
-
-import { t } from "../i18n/index.js";
 import {
   SettingsRuleRepository,
   settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
 } from "core/permissions/settingsRules.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import YAML from "yaml";
+
+import { t } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 
 import { env } from "./env.js";
@@ -185,7 +185,8 @@ export function settingsPermissionsToPolicies(
 
 /**
  * The rule repository both surfaces share: layered settings rules with
- * the legacy permissions.yaml fallback, appends to the user layer.
+ * the legacy permissions.yaml fallback, appends to the user layer, and
+ * fail-closed handling of settings load errors.
  */
 export function permissionRuleRepository(
   cwd = process.cwd(),
@@ -196,6 +197,27 @@ export function permissionRuleRepository(
     globalDir: env.continueHome,
     logger,
     onLegacyYaml: () => console.warn(t("settings.legacyPermissions")),
+    onLoadError: (error, restrictive) => {
+      logger.error("Invalid settings field affecting permissions", error);
+      let warning = t("settings.invalidFieldWarning", {
+        key: error.key || "(file)",
+        path: error.path,
+        message: error.message,
+      });
+      if (restrictive) {
+        warning += t("settings.restrictivePermissionClosed");
+      }
+      console.warn(warning);
+    },
+    formatWriteError: (reason, file) => {
+      if (reason === "malformedFile") {
+        return t("settings.malformedFileRefuse", { path: file });
+      }
+      if (reason === "permissionsNotObject") {
+        return t("settings.permissionsNotObject", { path: file });
+      }
+      return t("settings.permissionsAllowNotArray", { path: file });
+    },
   });
 }
 
@@ -203,6 +225,13 @@ export function permissionRuleRepository(
  * The permissions layer seen by the resolver. settings.json wins; when it
  * has no permissions section, permissions.yaml is read once with a
  * deprecation warning and never written again.
+ *
+ * Load errors are never discarded (external audit I8): they are logged,
+ * and when a restrictive rule may have been lost the result fails
+ * closed — settings allow rules are dropped, surviving deny/ask rules
+ * stay, and a trailing ask-everything policy beats the default allows
+ * until the file is fixed. The legacy YAML fallback is not consulted
+ * in that state, so stale allows cannot resurrect underneath.
  */
 export function loadPermissionPoliciesFromSettings(
   cwd = process.cwd(),

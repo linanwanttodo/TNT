@@ -27,13 +27,32 @@ export function trustedProjectsPath(globalDir: string): string {
 /** Legacy multi-profile dirs: project profiles carry models/rules/prompts. */
 const PROJECT_PROFILE_DIRS = ["assistants", "agents", "configs"] as const;
 
+/** True only for a real regular file: never a symlink, directory or FIFO. */
+export function isRegularFile(file: string): boolean {
+  try {
+    return fs.lstatSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
 export function projectProfileFiles(cwd: string): string[] {
   const files: string[] = [];
   for (const dir of PROJECT_PROFILE_DIRS) {
     const profileDir = path.join(cwd, ".tnt", dir);
     try {
+      // A symlinked profile directory points outside the checkout; its
+      // entries are not project profiles and must not be followed.
+      const dirStat = fs.lstatSync(profileDir);
+      if (!dirStat.isDirectory()) continue;
       for (const entry of fs.readdirSync(profileDir)) {
-        if (/\.ya?ml$/i.test(entry)) files.push(path.join(profileDir, entry));
+        if (!/\.ya?ml$/i.test(entry)) continue;
+        const file = path.join(profileDir, entry);
+        // Dangling symlinks, directories named *.yaml and other
+        // non-regular entries are skipped, never read (external audit
+        // I6): a cloned repo must not crash trust computation or
+        // extension activation with a crafted .tnt/agents entry.
+        if (isRegularFile(file)) files.push(file);
       }
     } catch {
       // Directory absent: no profiles there.
@@ -51,7 +70,9 @@ export function projectConfigFiles(cwd: string): string[] {
   // project config change.
   return [
     ...PROJECT_FILES.map((relative) => path.join(cwd, relative)).filter(
-      (file) => fs.existsSync(file),
+      // Regular files only: a directory or dangling symlink named
+      // settings.json is not config and must not crash the hash.
+      (file) => isRegularFile(file),
     ),
     ...projectProfileFiles(cwd),
   ];
@@ -66,7 +87,18 @@ export function projectConfigHash(cwd: string): string | null {
   for (const file of files) {
     hash.update(path.relative(cwd, file));
     hash.update("\0");
-    hash.update(fs.readFileSync(file, "utf-8"));
+    try {
+      hash.update(fs.readFileSync(file, "utf-8"));
+    } catch (error) {
+      // Unreadable (permissions, raced deletion): hash a marker instead
+      // of throwing through activation. The marker can never equal a
+      // grant recorded over readable contents, so trust fails closed.
+      const code =
+        error && typeof error === "object" && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "unreadable";
+      hash.update(`\0unreadable:${code}\0`);
+    }
     hash.update("\0");
   }
   return hash.digest("hex");

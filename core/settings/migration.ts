@@ -8,7 +8,7 @@ import { writeFileAtomically } from "../util/atomicWrite";
 import { normalizeLanguage, normalizeSettingsLayer } from "./merge";
 import { validateSettingsLayer } from "./schema";
 import { readSettingsFileSafe } from "./service";
-import { isProjectExplicitlyTrusted } from "./trust";
+import { isProjectExplicitlyTrusted, isRegularFile } from "./trust";
 
 /**
  * One-time migration into unified settings (design §3.1/§3.2): config.yaml /
@@ -312,6 +312,437 @@ function writeReport(globalDir: string, report: MigrationReport): void {
   }
 }
 
+/** Collect regular profile files under <base>/{assistants,agents,configs}. */
+function collectProfileFiles(base: string): string[] {
+  const found: string[] = [];
+  for (const dir of PROFILE_DIRS) {
+    const profileDir = path.join(base, dir);
+    try {
+      // Symlinked profile dirs and non-regular entries (dangling
+      // links, directories named *.yaml) are never followed or read
+      // (external audit I6).
+      if (!fs.lstatSync(profileDir).isDirectory()) continue;
+      for (const entry of fs.readdirSync(profileDir)) {
+        if (!/\.ya?ml$/i.test(entry)) continue;
+        const file = path.join(profileDir, entry);
+        if (isRegularFile(file)) found.push(file);
+      }
+    } catch {
+      // Directory absent: no profiles there.
+    }
+  }
+  return found.sort();
+}
+
+/** Source files whose mtime decides whether a failed migration retries. */
+function migrationSourceFiles(
+  globalDir: string,
+  cwd: string,
+  fixedSources: string[],
+): string[] {
+  const sourceFiles = [...fixedSources];
+  for (const base of [globalDir, path.join(cwd, ".tnt")]) {
+    for (const dir of PROFILE_DIRS) {
+      try {
+        for (const entry of fs.readdirSync(path.join(base, dir))) {
+          if (/\.ya?ml$/i.test(entry)) {
+            sourceFiles.push(path.join(base, dir, entry));
+          }
+        }
+      } catch {
+        // Absent profile dir: nothing to watch.
+      }
+    }
+  }
+  return sourceFiles;
+}
+
+function retryAfterFailedMarker(
+  priorMarker: Record<string, unknown>,
+  sourceFiles: string[],
+): boolean {
+  const failedAt =
+    typeof priorMarker.at === "string"
+      ? Date.parse(priorMarker.at)
+      : Number.NaN;
+  return (
+    Number.isNaN(failedAt) ||
+    sourceFiles.some((file) => mtimeMs(file) > failedAt)
+  );
+}
+
+function stringEntries(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : [];
+}
+
+/** Surface the persisted first-run report instead of discarding it. */
+function loadPriorReport(
+  globalDir: string,
+  priorMarker: Record<string, unknown>,
+  markerPath: string,
+  report: MigrationReport,
+): void {
+  const priorReport = readSettingsFileSafe(
+    path.join(globalDir, REPORT_RELATIVE),
+  );
+  if (priorReport) {
+    report.migratedKeys = stringEntries(priorReport.migratedKeys);
+    report.dropped = stringEntries(priorReport.dropped);
+    report.warnings = stringEntries(priorReport.warnings);
+    report.plaintextSecretModels = stringEntries(
+      priorReport.plaintextSecretModels,
+    );
+    if (typeof priorReport.backupDir === "string") {
+      report.backupDir = priorReport.backupDir;
+    }
+  }
+  if (priorMarker.status === "failed") {
+    report.warnings.push(
+      `previous migration failed (${String(priorMarker.error ?? "unknown error")}); ` +
+        "fix the reported problem (migration then retries automatically) " +
+        `or delete ${markerPath} to retry now`,
+    );
+  }
+}
+
+function applyProfileTrustGate(
+  report: MigrationReport,
+  cwd: string,
+  globalProfileFiles: string[],
+  projectProfileFiles: string[],
+  projectTrusted: boolean,
+): string[] {
+  if (projectTrusted) {
+    return [...globalProfileFiles, ...projectProfileFiles];
+  }
+  for (const file of projectProfileFiles) {
+    report.dropped.push(
+      `${path.relative(cwd, file)}: skipped, project is not trusted (models/rules/prompts are not promoted to user settings)`,
+    );
+  }
+  if (projectProfileFiles.length > 0) {
+    report.warnings.push(
+      `skipped ${projectProfileFiles.length} untrusted project profile(s) under ${path.join(cwd, ".tnt")}; trust the project and delete the migration marker to migrate them`,
+    );
+  }
+  return globalProfileFiles;
+}
+
+function createMigrationContext(
+  existingRaw: Record<string, unknown> | null,
+  existingNormalized: Record<string, unknown>,
+  report: MigrationReport,
+  settingsNeedsNormalization: boolean,
+): MigrationContext {
+  const ctx: MigrationContext = {
+    target: { ...existingNormalized },
+    migratedKeys: new Set(),
+    dropped: report.dropped,
+    warnings: report.warnings,
+    plaintextSecretModels: report.plaintextSecretModels,
+  };
+  if (settingsNeedsNormalization) {
+    // Alias normalization of the user's own settings (locale -> language,
+    // enabledPlugins array -> object, ...) is an equivalent rewrite.
+    for (const key of Object.keys(existingNormalized)) {
+      if (
+        JSON.stringify(existingRaw?.[key]) !==
+        JSON.stringify(existingNormalized[key])
+      ) {
+        ctx.migratedKeys.add(key);
+      }
+    }
+  }
+  return ctx;
+}
+
+function copyBackupFiles(
+  backupDir: string,
+  backupSources: { source: string; name: string }[],
+): void {
+  fs.mkdirSync(backupDir, { recursive: true });
+  // Backups can contain plaintext apiKeys: owner-only dir and files.
+  chmodQuiet(backupDir, 0o700);
+  for (const { source, name } of backupSources) {
+    try {
+      if (fs.statSync(source).isFile()) {
+        const dest = path.join(backupDir, name);
+        fs.copyFileSync(source, dest);
+        chmodQuiet(dest, 0o600);
+      }
+    } catch {
+      // Absent source: nothing to back up.
+    }
+  }
+}
+
+function migrateConfigFiles(
+  ctx: MigrationContext,
+  report: MigrationReport,
+  globalDir: string,
+  files: readonly (readonly [string, string])[],
+): { configModel?: string; configModelMtime: number } {
+  let configModel: string | undefined;
+  let configModelMtime = 0;
+  for (const [file, label] of files) {
+    if (!fs.existsSync(file)) continue;
+    const parsed =
+      label === "config.yaml" ? readYamlSafe(file) : readSettingsFileSafe(file);
+    if (!parsed) {
+      report.warnings.push(`${label}: could not parse, skipped`);
+      continue;
+    }
+    fillModels(ctx, convertModels(ctx, parsed.models, label));
+    if (isRecord(parsed.providers)) {
+      fillTop(ctx, "providers", parsed.providers);
+      for (const [name, provider] of Object.entries(parsed.providers)) {
+        if (isRecord(provider) && typeof provider.apiKey === "string") {
+          report.plaintextSecretModels.push(`providers.${name}`);
+        }
+      }
+    }
+    if (configModel === undefined && typeof parsed.model === "string") {
+      configModel = parsed.model;
+      configModelMtime = mtimeMs(file);
+    }
+    writeMarkdownEntries(ctx, globalDir, "rules", parsed.rules, label);
+    writeMarkdownEntries(ctx, globalDir, "prompts", parsed.prompts, label);
+    for (const key of Object.keys(parsed)) {
+      if (!["models", "providers", "model", "rules", "prompts"].includes(key)) {
+        report.dropped.push(`${label}: ${key}`);
+      }
+    }
+  }
+  return { configModel, configModelMtime };
+}
+
+function collectModelRoles(
+  ctx: MigrationContext,
+  byProfile: Record<string, unknown>,
+): string | undefined {
+  let chatRoleModel: string | undefined;
+  const modelRoles: Record<string, string> = {};
+  for (const selections of Object.values(byProfile)) {
+    if (!isRecord(selections)) continue;
+    for (const [role, name] of Object.entries(selections)) {
+      if (typeof name !== "string" || !name) continue;
+      if (role === "chat") {
+        chatRoleModel ??= name;
+      } else if (modelRoles[role] === undefined) {
+        modelRoles[role] = name;
+      }
+    }
+  }
+  if (Object.keys(modelRoles).length > 0) {
+    fillTop(ctx, "modelRoles", modelRoles);
+  }
+  return chatRoleModel;
+}
+
+function migrateGlobalContext(
+  ctx: MigrationContext,
+  report: MigrationReport,
+  globalContextPath: string,
+): { cliSelectedModel?: string; chatRoleModel?: string } {
+  if (!fs.existsSync(globalContextPath)) return {};
+  const globalContext = readSettingsFileSafe(globalContextPath);
+  if (!globalContext) {
+    report.warnings.push("globalContext.json: could not parse, skipped");
+    return {};
+  }
+  if (isRecord(globalContext.sharedConfig)) {
+    migrateSharedConfig(ctx, globalContext.sharedConfig);
+  }
+  const cliSelectedModel =
+    typeof globalContext.cliSelectedModel === "string"
+      ? globalContext.cliSelectedModel
+      : undefined;
+  const chatRoleModel = isRecord(globalContext.selectedModelsByProfileId)
+    ? collectModelRoles(ctx, globalContext.selectedModelsByProfileId)
+    : undefined;
+  return { cliSelectedModel, chatRoleModel };
+}
+
+function migrateStateFiles(ctx: MigrationContext, globalDir: string): void {
+  const memoryState = readSettingsFileSafe(
+    path.join(globalDir, "memory-state.json"),
+  );
+  if (memoryState && typeof memoryState.enabled === "boolean") {
+    fillTop(ctx, "memory", { enabled: memoryState.enabled });
+  }
+  for (const [file, key] of [
+    ["commands-state.json", "commands"],
+    ["skills-state.json", "skills"],
+  ] as const) {
+    const state = readSettingsFileSafe(path.join(globalDir, file));
+    if (state && Array.isArray(state.disabled)) {
+      fillTop(ctx, key, {
+        disabled: state.disabled.filter(
+          (entry): entry is string => typeof entry === "string",
+        ),
+      });
+    }
+  }
+  const subagentsState = readSettingsFileSafe(
+    path.join(globalDir, "subagents-state.json"),
+  );
+  if (subagentsState && isRecord(subagentsState.agents)) {
+    fillTop(ctx, "subagents", subagentsState.agents);
+  }
+}
+
+function migrateProfileFile(
+  ctx: MigrationContext,
+  report: MigrationReport,
+  globalDir: string,
+  cwd: string,
+  file: string,
+): void {
+  const parsed = readYamlSafe(file);
+  const label = path.relative(
+    file.startsWith(globalDir) ? globalDir : cwd,
+    file,
+  );
+  if (!parsed) {
+    report.warnings.push(`${label}: could not parse, skipped`);
+    return;
+  }
+  const profileName = path.basename(file, path.extname(file));
+  const models = convertModels(ctx, parsed.models, label);
+  const existingNames = new Set(
+    (Array.isArray(ctx.target.models)
+      ? (ctx.target.models as Record<string, unknown>[])
+      : []
+    ).map((entry) => entry.name),
+  );
+  for (const model of models) {
+    if (existingNames.has(model.name)) {
+      let renamed = `${model.name} (${profileName})`;
+      let suffix = 2;
+      while (existingNames.has(renamed)) {
+        renamed = `${model.name} (${profileName} ${suffix})`;
+        suffix += 1;
+      }
+      report.warnings.push(
+        `${label}: model "${model.name}" already exists, migrated as "${renamed}"`,
+      );
+      // Keep the plaintext report pointing at the final name.
+      const plainIndex = report.plaintextSecretModels.lastIndexOf(
+        model.name as string,
+      );
+      if (plainIndex >= 0) report.plaintextSecretModels[plainIndex] = renamed;
+      model.name = renamed;
+    }
+    existingNames.add(model.name);
+  }
+  fillModels(ctx, models);
+  writeMarkdownEntries(ctx, globalDir, "rules", parsed.rules, label);
+  writeMarkdownEntries(ctx, globalDir, "prompts", parsed.prompts, label);
+  for (const key of Object.keys(parsed)) {
+    if (!["models", "rules", "prompts"].includes(key)) {
+      report.dropped.push(`${label}: ${key}`);
+    }
+  }
+}
+
+function writeMigratedSettings(
+  ctx: MigrationContext,
+  report: MigrationReport,
+  globalDir: string,
+  settingsPath: string,
+): void {
+  const expectedModelCount = Array.isArray(ctx.target.models)
+    ? ctx.target.models.length
+    : 0;
+  fs.mkdirSync(globalDir, { recursive: true });
+  writeFileAtomically(settingsPath, `${JSON.stringify(ctx.target, null, 2)}\n`);
+  try {
+    fs.chmodSync(settingsPath, 0o600);
+  } catch {
+    // Best effort on filesystems without chmod.
+  }
+
+  const reread = readSettingsFileSafe(settingsPath);
+  if (!reread) throw new Error("self-check: settings.json unreadable");
+  const validated = validateSettingsLayer(
+    normalizeSettingsLayer(reread),
+    "user",
+  );
+  // Per-field degradation is not a migration failure (external audit
+  // I7): one bad field (e.g. a pre-existing ui.fontSize string) used
+  // to fail the whole migration, roll back every migrated value and
+  // park a failed marker. The loader already drops bad fields
+  // individually, so keep the migrated values and warn per field.
+  // Only structural damage (unreadable file above) fails the check.
+  for (const error of validated.errors) {
+    report.warnings.push(
+      `self-check: settings field ${error.key || "(root)"} will be ignored when loaded: ${error.message}`,
+    );
+  }
+  const actualModelCount = validated.settings.models?.length ?? 0;
+  if (actualModelCount !== expectedModelCount) {
+    report.warnings.push(
+      `self-check: ${expectedModelCount - actualModelCount} model entr${expectedModelCount - actualModelCount === 1 ? "y" : "ies"} ` +
+        "will be ignored when loaded (see field warnings above)",
+    );
+  }
+}
+
+function hasBaseLegacySources(args: {
+  globalDir: string;
+  configYamlPath: string;
+  configJsonPath: string;
+  configTsPath: string;
+  globalContextPath: string;
+}): boolean {
+  return (
+    fs.existsSync(args.configYamlPath) ||
+    fs.existsSync(args.configJsonPath) ||
+    fs.existsSync(args.configTsPath) ||
+    fs.existsSync(args.globalContextPath) ||
+    STATE_FILES.some((file) => fs.existsSync(path.join(args.globalDir, file)))
+  );
+}
+
+function onlyUntrustedProjectProfiles(args: {
+  projectTrusted: boolean;
+  projectProfileFiles: string[];
+  globalProfileFiles: string[];
+  hasBaseLegacySources: boolean;
+  settingsNeedsNormalization: boolean;
+}): boolean {
+  return (
+    !args.projectTrusted &&
+    args.projectProfileFiles.length > 0 &&
+    !args.hasBaseLegacySources &&
+    args.globalProfileFiles.length === 0 &&
+    !args.settingsNeedsNormalization
+  );
+}
+
+function rollbackSettings(
+  backupDir: string,
+  settingsPath: string,
+  existingRaw: Record<string, unknown> | null,
+): void {
+  try {
+    const backedUp = path.join(backupDir, "settings.json");
+    if (fs.existsSync(backedUp)) {
+      fs.copyFileSync(backedUp, settingsPath);
+    } else if (
+      fs.existsSync(settingsPath) &&
+      fs.statSync(settingsPath).isFile() &&
+      existingRaw === null
+    ) {
+      fs.rmSync(settingsPath, { force: true });
+    }
+  } catch {
+    // Rollback is best-effort; the original error is what matters.
+  }
+}
+
 export function migrateUnifiedSettings(opts: {
   homeDir?: string;
   globalDir: string;
@@ -338,87 +769,53 @@ export function migrateUnifiedSettings(opts: {
   const configTsPath = path.join(globalDir, "config.ts");
   const globalContextPath = path.join(globalDir, "index", "globalContext.json");
 
-  // Idempotency: any prior marker (migrated, nothing or failed) stops a
-  // re-run; a failed migration is retried only after manual marker removal.
+  // Idempotency: a migrated/nothing marker stops a re-run. A failed
+  // marker no longer blocks forever (external audit I7): migration
+  // retries automatically once any source file changed after the
+  // failure (the user fixed the field/file that broke it). With no
+  // source change it stays parked instead of re-backing-up and
+  // re-failing on every launch; deleting the marker forces a retry.
   const priorMarker = readSettingsFileSafe(markerPath);
-  if (priorMarker) {
-    report.status = "already";
-    // Surface the persisted first-run report instead of discarding it.
-    const priorReport = readSettingsFileSafe(
-      path.join(globalDir, REPORT_RELATIVE),
+  let retryAfterFailure = false;
+  if (priorMarker?.status === "failed") {
+    retryAfterFailure = retryAfterFailedMarker(
+      priorMarker,
+      migrationSourceFiles(globalDir, cwd, [
+        settingsPath,
+        configYamlPath,
+        configJsonPath,
+        configTsPath,
+        globalContextPath,
+        ...STATE_FILES.map((file) => path.join(globalDir, file)),
+      ]),
     );
-    if (priorReport) {
-      if (Array.isArray(priorReport.migratedKeys)) {
-        report.migratedKeys = priorReport.migratedKeys.filter(
-          (entry): entry is string => typeof entry === "string",
-        );
-      }
-      if (Array.isArray(priorReport.dropped)) {
-        report.dropped = priorReport.dropped.filter(
-          (entry): entry is string => typeof entry === "string",
-        );
-      }
-      if (Array.isArray(priorReport.warnings)) {
-        report.warnings = priorReport.warnings.filter(
-          (entry): entry is string => typeof entry === "string",
-        );
-      }
-      if (Array.isArray(priorReport.plaintextSecretModels)) {
-        report.plaintextSecretModels = priorReport.plaintextSecretModels.filter(
-          (entry): entry is string => typeof entry === "string",
-        );
-      }
-      if (typeof priorReport.backupDir === "string") {
-        report.backupDir = priorReport.backupDir;
-      }
-    }
-    if (priorMarker.status === "failed") {
+    if (retryAfterFailure) {
       report.warnings.push(
-        `previous migration failed (${String(priorMarker.error ?? "unknown error")}); delete ${markerPath} to retry`,
+        `retrying unified settings migration after a previous failure (${String(priorMarker.error ?? "unknown error")})`,
       );
     }
+  }
+  if (priorMarker && !retryAfterFailure) {
+    report.status = "already";
+    loadPriorReport(globalDir, priorMarker, markerPath, report);
     return report;
   }
 
-  const collectProfiles = (base: string): string[] => {
-    const found: string[] = [];
-    for (const dir of PROFILE_DIRS) {
-      const profileDir = path.join(base, dir);
-      try {
-        for (const entry of fs.readdirSync(profileDir)) {
-          if (/\.ya?ml$/i.test(entry)) {
-            found.push(path.join(profileDir, entry));
-          }
-        }
-      } catch {
-        // Directory absent: no profiles there.
-      }
-    }
-    return found.sort();
-  };
-  const globalProfileFiles = collectProfiles(globalDir);
-  const projectProfileFiles = collectProfiles(path.join(cwd, ".tnt"));
+  const globalProfileFiles = collectProfileFiles(globalDir);
+  const projectProfileFiles = collectProfileFiles(path.join(cwd, ".tnt"));
   // Trust gate (audit #15): a cloned repo's profiles carry models (with
   // apiBase/apiKey), rules and prompts. Promoting them into the user
   // layer requires an explicit trust grant for the current project
   // contents — the vacuous "nothing to trust" case is not consent.
   const projectTrusted =
     opts.isProjectTrusted?.(cwd) ?? isProjectExplicitlyTrusted(cwd, globalDir);
-  const profileFiles = projectTrusted
-    ? [...globalProfileFiles, ...projectProfileFiles]
-    : globalProfileFiles;
-  if (!projectTrusted) {
-    for (const file of projectProfileFiles) {
-      report.dropped.push(
-        `${path.relative(cwd, file)}: skipped, project is not trusted (models/rules/prompts are not promoted to user settings)`,
-      );
-    }
-    if (projectProfileFiles.length > 0) {
-      report.warnings.push(
-        `skipped ${projectProfileFiles.length} untrusted project profile(s) under ${path.join(cwd, ".tnt")}; trust the project and delete the migration marker to migrate them`,
-      );
-    }
-  }
+  const profileFiles = applyProfileTrustGate(
+    report,
+    cwd,
+    globalProfileFiles,
+    projectProfileFiles,
+    projectTrusted,
+  );
 
   const existingRaw = readSettingsFileSafe(settingsPath);
   const existingNormalized = existingRaw
@@ -428,12 +825,15 @@ export function migrateUnifiedSettings(opts: {
     existingRaw !== null &&
     JSON.stringify(existingRaw) !== JSON.stringify(existingNormalized);
 
+  const baseLegacySources = hasBaseLegacySources({
+    globalDir,
+    configYamlPath,
+    configJsonPath,
+    configTsPath,
+    globalContextPath,
+  });
   const hasLegacySource =
-    fs.existsSync(configYamlPath) ||
-    fs.existsSync(configJsonPath) ||
-    fs.existsSync(configTsPath) ||
-    fs.existsSync(globalContextPath) ||
-    STATE_FILES.some((file) => fs.existsSync(path.join(globalDir, file))) ||
+    baseLegacySources ||
     profileFiles.length > 0 ||
     projectProfileFiles.length > 0 ||
     settingsNeedsNormalization;
@@ -450,17 +850,15 @@ export function migrateUnifiedSettings(opts: {
     return report;
   }
 
-  const onlyUntrustedProjectProfiles =
-    !projectTrusted &&
-    projectProfileFiles.length > 0 &&
-    !fs.existsSync(configYamlPath) &&
-    !fs.existsSync(configJsonPath) &&
-    !fs.existsSync(configTsPath) &&
-    !fs.existsSync(globalContextPath) &&
-    !STATE_FILES.some((file) => fs.existsSync(path.join(globalDir, file))) &&
-    globalProfileFiles.length === 0 &&
-    !settingsNeedsNormalization;
-  if (onlyUntrustedProjectProfiles) {
+  if (
+    onlyUntrustedProjectProfiles({
+      projectTrusted,
+      projectProfileFiles,
+      globalProfileFiles,
+      hasBaseLegacySources: baseLegacySources,
+      settingsNeedsNormalization,
+    })
+  ) {
     // Nothing user-owned to migrate and the project profiles are gated:
     // do not create settings.json and do not write the marker, so the
     // migration can still run after the user trusts the project.
@@ -497,41 +895,15 @@ export function migrateUnifiedSettings(opts: {
     })),
   ];
 
-  const ctx: MigrationContext = {
-    target: { ...existingNormalized },
-    migratedKeys: new Set(),
-    dropped: report.dropped,
-    warnings: report.warnings,
-    plaintextSecretModels: report.plaintextSecretModels,
-  };
-  if (settingsNeedsNormalization) {
-    // Alias normalization of the user's own settings (locale -> language,
-    // enabledPlugins array -> object, ...) is an equivalent rewrite.
-    for (const key of Object.keys(existingNormalized)) {
-      if (
-        JSON.stringify(existingRaw?.[key]) !==
-        JSON.stringify(existingNormalized[key])
-      ) {
-        ctx.migratedKeys.add(key);
-      }
-    }
-  }
+  const ctx = createMigrationContext(
+    existingRaw,
+    existingNormalized,
+    report,
+    settingsNeedsNormalization,
+  );
 
   try {
-    fs.mkdirSync(backupDir, { recursive: true });
-    // Backups can contain plaintext apiKeys: owner-only dir and files.
-    chmodQuiet(backupDir, 0o700);
-    for (const { source, name } of backupSources) {
-      try {
-        if (fs.statSync(source).isFile()) {
-          const dest = path.join(backupDir, name);
-          fs.copyFileSync(source, dest);
-          chmodQuiet(dest, 0o600);
-        }
-      } catch {
-        // Absent source: nothing to back up.
-      }
-    }
+    copyBackupFiles(backupDir, backupSources);
     report.backupDir = backupDir;
 
     if (fs.existsSync(configTsPath)) {
@@ -541,80 +913,22 @@ export function migrateUnifiedSettings(opts: {
     }
 
     // --- config.yaml / config.json (same pipeline, yaml wins) -----------
-    let configModel: string | undefined;
-    let configModelMtime = 0;
-    for (const [file, label] of [
-      [configYamlPath, "config.yaml"],
-      [configJsonPath, "config.json"],
-    ] as const) {
-      if (!fs.existsSync(file)) continue;
-      const parsed =
-        label === "config.yaml"
-          ? readYamlSafe(file)
-          : readSettingsFileSafe(file);
-      if (!parsed) {
-        report.warnings.push(`${label}: could not parse, skipped`);
-        continue;
-      }
-      fillModels(ctx, convertModels(ctx, parsed.models, label));
-      if (isRecord(parsed.providers)) {
-        fillTop(ctx, "providers", parsed.providers);
-        for (const [name, provider] of Object.entries(parsed.providers)) {
-          if (isRecord(provider) && typeof provider.apiKey === "string") {
-            report.plaintextSecretModels.push(`providers.${name}`);
-          }
-        }
-      }
-      if (configModel === undefined && typeof parsed.model === "string") {
-        configModel = parsed.model;
-        configModelMtime = mtimeMs(file);
-      }
-      writeMarkdownEntries(ctx, globalDir, "rules", parsed.rules, label);
-      writeMarkdownEntries(ctx, globalDir, "prompts", parsed.prompts, label);
-      for (const key of Object.keys(parsed)) {
-        if (
-          !["models", "providers", "model", "rules", "prompts"].includes(key)
-        ) {
-          report.dropped.push(`${label}: ${key}`);
-        }
-      }
-    }
+    const { configModel, configModelMtime } = migrateConfigFiles(
+      ctx,
+      report,
+      globalDir,
+      [
+        [configYamlPath, "config.yaml"],
+        [configJsonPath, "config.json"],
+      ],
+    );
 
     // --- globalContext ----------------------------------------------------
-    let cliSelectedModel: string | undefined;
-    let chatRoleModel: string | undefined;
-    if (fs.existsSync(globalContextPath)) {
-      const globalContext = readSettingsFileSafe(globalContextPath);
-      if (!globalContext) {
-        report.warnings.push("globalContext.json: could not parse, skipped");
-      } else {
-        if (isRecord(globalContext.sharedConfig)) {
-          migrateSharedConfig(ctx, globalContext.sharedConfig);
-        }
-        if (typeof globalContext.cliSelectedModel === "string") {
-          cliSelectedModel = globalContext.cliSelectedModel;
-        }
-        if (isRecord(globalContext.selectedModelsByProfileId)) {
-          const modelRoles: Record<string, string> = {};
-          for (const selections of Object.values(
-            globalContext.selectedModelsByProfileId,
-          )) {
-            if (!isRecord(selections)) continue;
-            for (const [role, name] of Object.entries(selections)) {
-              if (typeof name !== "string" || !name) continue;
-              if (role === "chat") {
-                chatRoleModel ??= name;
-              } else if (modelRoles[role] === undefined) {
-                modelRoles[role] = name;
-              }
-            }
-          }
-          if (Object.keys(modelRoles).length > 0) {
-            fillTop(ctx, "modelRoles", modelRoles);
-          }
-        }
-      }
-    }
+    const { cliSelectedModel, chatRoleModel } = migrateGlobalContext(
+      ctx,
+      report,
+      globalContextPath,
+    );
 
     // Default model: config `model:` vs cliSelectedModel conflict resolves
     // by file mtime; the GUI chat-role selection is the last fallback.
@@ -629,80 +943,11 @@ export function migrateUnifiedSettings(opts: {
     if (defaultModel) fillTop(ctx, "model", defaultModel);
 
     // --- *-state.json -----------------------------------------------------
-    const memoryState = readSettingsFileSafe(
-      path.join(globalDir, "memory-state.json"),
-    );
-    if (memoryState && typeof memoryState.enabled === "boolean") {
-      fillTop(ctx, "memory", { enabled: memoryState.enabled });
-    }
-    for (const [file, key] of [
-      ["commands-state.json", "commands"],
-      ["skills-state.json", "skills"],
-    ] as const) {
-      const state = readSettingsFileSafe(path.join(globalDir, file));
-      if (state && Array.isArray(state.disabled)) {
-        fillTop(ctx, key, {
-          disabled: state.disabled.filter(
-            (entry): entry is string => typeof entry === "string",
-          ),
-        });
-      }
-    }
-    const subagentsState = readSettingsFileSafe(
-      path.join(globalDir, "subagents-state.json"),
-    );
-    if (subagentsState && isRecord(subagentsState.agents)) {
-      fillTop(ctx, "subagents", subagentsState.agents);
-    }
+    migrateStateFiles(ctx, globalDir);
 
     // --- multi-profile files ----------------------------------------------
     for (const file of profileFiles) {
-      const parsed = readYamlSafe(file);
-      const label = path.relative(
-        file.startsWith(globalDir) ? globalDir : cwd,
-        file,
-      );
-      if (!parsed) {
-        report.warnings.push(`${label}: could not parse, skipped`);
-        continue;
-      }
-      const profileName = path.basename(file, path.extname(file));
-      const models = convertModels(ctx, parsed.models, label);
-      const existingNames = new Set(
-        (Array.isArray(ctx.target.models)
-          ? (ctx.target.models as Record<string, unknown>[])
-          : []
-        ).map((entry) => entry.name),
-      );
-      for (const model of models) {
-        if (existingNames.has(model.name)) {
-          let renamed = `${model.name} (${profileName})`;
-          let suffix = 2;
-          while (existingNames.has(renamed)) {
-            renamed = `${model.name} (${profileName} ${suffix})`;
-            suffix += 1;
-          }
-          report.warnings.push(
-            `${label}: model "${model.name}" already exists, migrated as "${renamed}"`,
-          );
-          // Keep the plaintext report pointing at the final name.
-          const plainIndex = report.plaintextSecretModels.lastIndexOf(
-            model.name as string,
-          );
-          if (plainIndex >= 0)
-            report.plaintextSecretModels[plainIndex] = renamed;
-          model.name = renamed;
-        }
-        existingNames.add(model.name);
-      }
-      fillModels(ctx, models);
-      writeMarkdownEntries(ctx, globalDir, "rules", parsed.rules, label);
-      writeMarkdownEntries(ctx, globalDir, "prompts", parsed.prompts, label);
-      for (const key of Object.keys(parsed)) {
-        if (!["models", "rules", "prompts"].includes(key)) {
-          report.dropped.push(`${label}: ${key}`);
-        }
-      }
+      migrateProfileFile(ctx, report, globalDir, cwd, file);
     }
 
     if (report.plaintextSecretModels.length > 0) {
@@ -712,39 +957,7 @@ export function migrateUnifiedSettings(opts: {
     }
 
     // --- write + self-check -------------------------------------------------
-    const expectedModelCount = Array.isArray(ctx.target.models)
-      ? ctx.target.models.length
-      : 0;
-    fs.mkdirSync(globalDir, { recursive: true });
-    writeFileAtomically(
-      settingsPath,
-      `${JSON.stringify(ctx.target, null, 2)}\n`,
-    );
-    try {
-      fs.chmodSync(settingsPath, 0o600);
-    } catch {
-      // Best effort on filesystems without chmod.
-    }
-
-    const reread = readSettingsFileSafe(settingsPath);
-    if (!reread) throw new Error("self-check: settings.json unreadable");
-    const validated = validateSettingsLayer(
-      normalizeSettingsLayer(reread),
-      "user",
-    );
-    if (validated.errors.length > 0) {
-      throw new Error(
-        `self-check: validation failed: ${validated.errors
-          .map((error) => `${error.key}: ${error.message}`)
-          .join("; ")}`,
-      );
-    }
-    const actualModelCount = validated.settings.models?.length ?? 0;
-    if (actualModelCount !== expectedModelCount) {
-      throw new Error(
-        `self-check: model count ${actualModelCount} != expected ${expectedModelCount}`,
-      );
-    }
+    writeMigratedSettings(ctx, report, globalDir, settingsPath);
 
     report.migratedKeys = [...ctx.migratedKeys].sort();
     report.status = "migrated";
@@ -766,20 +979,7 @@ export function migrateUnifiedSettings(opts: {
     // Markdown rules/prompts already written are kept: they never
     // overwrote anything and are harmless without the migration.
     const message = error instanceof Error ? error.message : String(error);
-    try {
-      const backedUp = path.join(backupDir, "settings.json");
-      if (fs.existsSync(backedUp)) {
-        fs.copyFileSync(backedUp, settingsPath);
-      } else if (
-        fs.existsSync(settingsPath) &&
-        fs.statSync(settingsPath).isFile() &&
-        existingRaw === null
-      ) {
-        fs.rmSync(settingsPath, { force: true });
-      }
-    } catch {
-      // Rollback is best-effort; the original error is what matters.
-    }
+    rollbackSettings(backupDir, settingsPath, existingRaw);
     report.status = "failed";
     report.error = message;
     report.migratedKeys = [...ctx.migratedKeys].sort();

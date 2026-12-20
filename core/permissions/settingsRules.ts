@@ -4,7 +4,11 @@ import path from "path";
 import YAML from "yaml";
 
 import type { SettingsPermissions } from "../settings/schema";
-import { readSettingsFileSafe, SettingsService } from "../settings/service";
+import {
+  readSettingsFileSafe,
+  SettingsService,
+  type SettingsLoadError,
+} from "../settings/service";
 import { writeFileAtomically } from "../util/atomicWrite";
 
 import { withPermissionWriteLock } from "./permissionWriteLock";
@@ -27,6 +31,9 @@ export interface RuleRepository {
   watch?(onChange: () => void): () => void;
 }
 
+export type PermissionWriteErrorReason =
+  "malformedFile" | "permissionsNotObject" | "permissionsAllowNotArray";
+
 export interface SettingsRuleRepositoryOptions {
   service: SettingsService;
   /** Directory holding the user settings layer (`~/.tnt`). */
@@ -34,15 +41,58 @@ export interface SettingsRuleRepositoryOptions {
   logger?: {
     warn(message: string, meta?: unknown): void;
     info?(message: string, meta?: unknown): void;
+    error?(message: string, meta?: unknown): void;
   };
   /** Called once when the legacy permissions.yaml fallback is read. */
   onLegacyYaml?: () => void;
+  /**
+   * Called once per distinct permission-affecting load error. `restrictive`
+   * is true when a deny/ask rule (or the whole file) may have been lost and
+   * the repository is failing closed. Defaults to logging and a warning.
+   */
+  onLoadError?: (error: SettingsLoadError, restrictive: boolean) => void;
+  /** Localized message for a refused settings write; defaults to English. */
+  formatWriteError?: (
+    reason: PermissionWriteErrorReason,
+    file: string,
+  ) => string;
 }
 
 interface PermissionsYamlConfig {
   allow?: string[];
   ask?: string[];
   exclude?: string[];
+}
+
+const warnedPermissionLoadErrors = new Set<string>();
+
+/**
+ * Load errors that can silently weaken a restriction: a whole file that
+ * did not parse, a `permissions` section that was dropped, or a dropped
+ * deny/ask entry. A dropped allow entry is fail-safe and only warned.
+ */
+function isRestrictivePermissionError(key: string): boolean {
+  return (
+    key === "" ||
+    key === "permissions" ||
+    key === "permissions.deny" ||
+    key.startsWith("permissions.deny[") ||
+    key === "permissions.ask" ||
+    key.startsWith("permissions.ask[")
+  );
+}
+
+function defaultWriteErrorMessage(
+  reason: PermissionWriteErrorReason,
+  file: string,
+): string {
+  if (reason === "malformedFile") {
+    return `Refusing to overwrite malformed settings file: ${file}. Fix the JSON and retry; the original file was left unchanged.`;
+  }
+  if (reason === "permissionsNotObject") {
+    return `Refusing to modify permissions in ${file}: it is not an object. Fix it by hand; the original file was left unchanged.`;
+  }
+  return `Refusing to modify permissions.allow in ${file}: it is not an array of strings. Fix it by hand; the original file was left unchanged.`;
 }
 
 /** deny is the compatibility name for what the policy layer calls exclude. */
@@ -74,13 +124,20 @@ export class SettingsRuleRepository implements RuleRepository {
     });
   };
 
+  private writeError(reason: PermissionWriteErrorReason, file: string): Error {
+    const message = this.options.formatWriteError
+      ? this.options.formatWriteError(reason, file)
+      : defaultWriteErrorMessage(reason, file);
+    return new Error(message);
+  }
+
   loadPolicies(): ToolPermissionPolicy[] | null {
     // Highest precedence first: a project-local rule beats a project
     // rule, which beats a user rule for the same tool, while unmentioned
     // tools keep falling through to the lower layers. This is why the
     // repository reads layers instead of the merged union.
     const layered: ToolPermissionPolicy[] = [];
-    const { layers } = this.options.service.load();
+    const { layers, errors } = this.options.service.load();
     for (const { settings } of [...layers].reverse()) {
       if (settings.permissions) {
         layered.push(
@@ -91,6 +148,30 @@ export class SettingsRuleRepository implements RuleRepository {
         );
       }
     }
+
+    // Load errors are never discarded (external audit I8): they are
+    // reported, and when a restrictive rule may have been lost the
+    // result fails closed — settings allow rules are dropped, surviving
+    // deny/ask rules stay, and a trailing ask-everything policy beats the
+    // default allows until the file is fixed. The legacy YAML fallback
+    // is not consulted in that state, so stale allows cannot resurrect
+    // underneath.
+    const restrictiveErrors = errors.filter((error) =>
+      isRestrictivePermissionError(error.key),
+    );
+    for (const error of errors) {
+      if (error.key !== "" && !error.key.startsWith("permissions")) continue;
+      const fingerprint = `${error.path}\0${error.key}\0${error.message}`;
+      if (warnedPermissionLoadErrors.has(fingerprint)) continue;
+      warnedPermissionLoadErrors.add(fingerprint);
+      this.reportLoadError(error, isRestrictivePermissionError(error.key));
+    }
+    if (restrictiveErrors.length > 0) {
+      return [
+        ...layered.filter((policy) => policy.permission !== "allow"),
+        { tool: "*", permission: "ask" },
+      ];
+    }
     if (layered.length > 0) return layered;
 
     const legacy = this.loadLegacyYaml();
@@ -100,6 +181,30 @@ export class SettingsRuleRepository implements RuleRepository {
       this.options.onLegacyYaml?.();
     }
     return ruleListsToPolicies(legacy, this.skipLogger);
+  }
+
+  private reportLoadError(
+    error: SettingsLoadError,
+    restrictive: boolean,
+  ): void {
+    if (this.options.onLoadError) {
+      this.options.onLoadError(error, restrictive);
+      return;
+    }
+    if (this.options.logger?.error) {
+      this.options.logger.error(
+        "Invalid settings field affecting permissions",
+        error,
+      );
+    } else {
+      this.logger.warn("Invalid settings field affecting permissions", error);
+    }
+    console.warn(
+      `Warning: ignoring invalid settings field ${error.key || "(file)"} in ${error.path}: ${error.message}` +
+        (restrictive
+          ? " Permission rules from settings are failing closed (ask) until this is fixed."
+          : ""),
+    );
   }
 
   /**
@@ -120,9 +225,7 @@ export class SettingsRuleRepository implements RuleRepository {
         // Malformed settings.json (audit #16): an "always" append must
         // never reset the file to just the new rule, discarding every
         // other setting. Refuse and preserve the original bytes.
-        throw new Error(
-          `Refusing to overwrite malformed settings file: ${file}. Fix it manually; the rule was not saved.`,
-        );
+        throw this.writeError("malformedFile", file);
       }
       const settings = (parsed ?? {}) as Record<string, any>;
       if (
@@ -131,25 +234,20 @@ export class SettingsRuleRepository implements RuleRepository {
           settings.permissions === null ||
           Array.isArray(settings.permissions))
       ) {
-        throw new Error(
-          `Refusing to overwrite malformed permissions section in ${file}; the rule was not saved.`,
-        );
+        throw this.writeError("permissionsNotObject", file);
       }
-      const rawAllow = settings.permissions?.allow;
-      // Preserve existing entries as written (including a bare-string
-      // allow, which the schema coerces on read); only an unreadable
-      // shape refuses instead of being silently reset to [].
-      const allow: unknown[] = Array.isArray(rawAllow)
-        ? [...rawAllow]
-        : typeof rawAllow === "string"
-          ? [rawAllow]
-          : rawAllow === undefined
-            ? []
-            : (() => {
-                throw new Error(
-                  `Refusing to overwrite malformed permissions.allow in ${file}; the rule was not saved.`,
-                );
-              })();
+      const rawAllow: unknown = settings.permissions?.allow;
+      // external audit I8: an unreadable allow shape is refused rather
+      // than silently reset to [] or coerced, so the shared file is
+      // never rewritten with a guessed meaning.
+      if (
+        rawAllow !== undefined &&
+        (!Array.isArray(rawAllow) ||
+          rawAllow.some((entry) => typeof entry !== "string"))
+      ) {
+        throw this.writeError("permissionsAllowNotArray", file);
+      }
+      const allow: string[] = (rawAllow as string[] | undefined) ?? [];
       if (allow.includes(rule)) return;
       const next = {
         ...settings,
