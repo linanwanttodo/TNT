@@ -250,6 +250,7 @@ export function mockAcpConfigOptions(): AcpConfigOption[] {
       currentValue: false,
     },
   ];
+}
 
 /**
  * The Phase 1 system commands, mirroring what the VS Code host returns

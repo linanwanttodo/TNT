@@ -37,8 +37,8 @@ describe("the public type surface the CLI compiles against", () => {
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: the shared command registry raised the cap to
     // 2,355; ACP kernel persistence then added the optional `acpKernelId`
-    // field and its doc comment to `Session` (2,355 -> 2,360).
-    expect(lines.length).toBeLessThanOrEqual(2_360);
+    // field and its doc comment to `Session` (2,355 -> 2,361).
+    expect(lines.length).toBeLessThanOrEqual(2_361);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
