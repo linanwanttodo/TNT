@@ -35,7 +35,7 @@ const RESOLVE_EXTENSIONS = ["", ".ts", ".tsx", ".d.ts", ".js", ".json"];
 const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "agent/systemMessage": { "src/engine/VsCodeEngineHost.ts": 2 },
   "agent/systemMessageSections": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "compaction/manual": { "src/extension/VsCodeMessenger.ts": 1 },
+  "compaction/index": { "src/engine/VsCodeEngineHost.ts": 1 },
   "config/env": {
     "src/commands/managementData.ts": 1,
     "src/plugins/pluginManager.ts": 1,
@@ -85,7 +85,9 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   },
   "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/controller": { "src/engine/VsCodeEngineHost.ts": 1 },
+  "stream/summarizeWithEngine": { "src/engine/VsCodeEngineHost.ts": 1 },
   "subagent/agentState": { "src/commands/managementData.ts": 1 },
+  "subagent/backgroundRuns": { "src/extension/VsCodeMessenger.ts": 1 },
   "subagent/builtInAgents": { "src/commands/managementData.ts": 1 },
   "subagent/markdownAgents": { "src/commands/managementData.ts": 1 },
   "tools/applyPatch": { "src/engine/VsCodeEngineHost.ts": 1 },

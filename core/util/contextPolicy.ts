@@ -113,3 +113,61 @@ export function calculateMaxOutputTokens(
     ),
   );
 }
+
+export const DEFAULT_CONTEXT_POLICY: ContextPolicy =
+  CONTEXT_POLICY_REGISTRY.default;
+
+/** User-tunable context thresholds; every field is optional. */
+export interface ContextPolicyOverrides {
+  compactRatio?: number;
+  retainRatio?: number;
+  outputHeadroomTokens?: number;
+  compactCeilingTokens?: number;
+  retainCeilingTokens?: number;
+  /** Alias for `retainCeilingTokens`: how much recent tail to keep. */
+  keepRecentTokens?: number;
+}
+
+function validRatio(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isFinite(value) && value > 0 && value < 1
+    ? value
+    : undefined;
+}
+
+function validTokens(
+  value: number | undefined,
+  allowZero = false,
+): number | undefined {
+  return value !== undefined &&
+    Number.isFinite(value) &&
+    (allowZero ? value >= 0 : value > 0)
+    ? Math.floor(value)
+    : undefined;
+}
+
+/**
+ * Merges user overrides onto the default policy, dropping values that
+ * cannot produce a budget (a ratio outside (0, 1), a non-positive
+ * ceiling) instead of letting them throw at compaction time. A typo in
+ * settings must degrade to the default threshold, never wedge a session.
+ */
+export function resolveContextPolicy(
+  overrides: ContextPolicyOverrides = {},
+): ContextPolicy {
+  const compactCeilingTokens = validTokens(overrides.compactCeilingTokens);
+  const retainCeilingTokens =
+    validTokens(overrides.retainCeilingTokens) ??
+    validTokens(overrides.keepRecentTokens) ??
+    DEFAULT_CONTEXT_POLICY.retainCeilingTokens;
+  return {
+    compactRatio:
+      validRatio(overrides.compactRatio) ?? DEFAULT_CONTEXT_POLICY.compactRatio,
+    retainRatio:
+      validRatio(overrides.retainRatio) ?? DEFAULT_CONTEXT_POLICY.retainRatio,
+    outputHeadroomTokens:
+      validTokens(overrides.outputHeadroomTokens, true) ??
+      DEFAULT_CONTEXT_POLICY.outputHeadroomTokens,
+    ...(compactCeilingTokens === undefined ? {} : { compactCeilingTokens }),
+    ...(retainCeilingTokens === undefined ? {} : { retainCeilingTokens }),
+  };
+}

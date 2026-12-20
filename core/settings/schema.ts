@@ -41,6 +41,29 @@ export interface SettingsPermissions {
   [key: string]: unknown;
 }
 
+export type SettingsCacheRetention = "short" | "long" | "none";
+
+/**
+ * Context and prompt-cache tuning. Every field is optional; an unset
+ * field keeps the product default, and an invalid value is dropped
+ * rather than rejecting the whole settings file.
+ */
+export interface SettingsContext {
+  cacheRetention?: SettingsCacheRetention;
+  cacheTtlMs?: number;
+  cacheTtl?: string;
+  compactRatio?: number;
+  retainRatio?: number;
+  compactCeilingTokens?: number;
+  retainCeilingTokens?: number;
+  keepRecentTokens?: number;
+  reserveTokens?: number;
+  reserveOutputTokens?: number;
+  outputHeadroomTokens?: number;
+  defaultContextLength?: number;
+  ollamaContextLength?: number;
+}
+
 export interface SettingsUi {
   theme?: string;
   fontSize?: number;
@@ -59,6 +82,7 @@ export interface TntSettings {
   modelRoles?: Record<string, string>;
   providers?: Record<string, SettingsProvider>;
   permissions?: SettingsPermissions;
+  context?: SettingsContext;
   hooks?: Record<string, unknown[]>;
   disableAllHooks?: boolean;
   env?: Record<string, string>;
@@ -460,6 +484,48 @@ export function validateSettingsLayer(
   });
   checkObject("indexing", { enabled: z.boolean() });
   checkObject("telemetry", { enabled: z.boolean() });
+
+  // --- context: per-field degradation with a known field whitelist -------
+  // Context tuning is numeric/enum only; a foreign key is dropped rather
+  // than kept, so a typo cannot silently ride along as an unknown option.
+  if (settings.context !== undefined) {
+    if (!isRecord(settings.context)) {
+      errors.push({ key: "context", message: "must be an object" });
+      delete settings.context;
+    } else {
+      const value = settings.context;
+      const cleaned: Record<string, unknown> = {};
+      const fields: Record<string, z.ZodTypeAny> = {
+        cacheRetention: z.enum(["short", "long", "none"]),
+        cacheTtl: z
+          .string()
+          .refine(
+            (raw) =>
+              /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?$/i.test(raw.trim()) &&
+              Number(raw.trim().replace(/\s*(ms|s|m|h|d)?$/i, "")) > 0,
+            { message: "must be a positive duration such as 5m or 1h" },
+          ),
+        cacheTtlMs: z.number().finite(),
+        compactRatio: z.number().finite(),
+        retainRatio: z.number().finite(),
+        compactCeilingTokens: z.number().finite(),
+        retainCeilingTokens: z.number().finite(),
+        keepRecentTokens: z.number().finite(),
+        reserveTokens: z.number().finite(),
+        reserveOutputTokens: z.number().finite(),
+        outputHeadroomTokens: z.number().finite(),
+        defaultContextLength: z.number().finite(),
+        ollamaContextLength: z.number().finite(),
+      };
+      for (const [field, schema] of Object.entries(fields)) {
+        if (value[field] === undefined) continue;
+        if (check(`context.${field}`, schema, value[field])) {
+          cleaned[field] = value[field];
+        }
+      }
+      settings.context = cleaned;
+    }
+  }
 
   // subagents: name -> {enabled?, model?, ...}
   if (settings.subagents !== undefined) {

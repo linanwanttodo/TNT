@@ -48,6 +48,7 @@ import {
   finishServedTurn,
   prepareServedPrompt,
   registerDiffRoute,
+  pauseServedRun,
   registerServeTokenGate,
   registerSseEventRoute,
   removePartialAssistantMessage,
@@ -74,6 +75,48 @@ interface ServeOptions extends ExtendedCommandOptions {
   id?: string;
   /** Model rounds allowed per turn before the turn is cut short. */
   maxSteps?: number;
+}
+
+/** Record a prompt the UserPromptSubmit hook refused, as an assistant turn. */
+function recordBlockedServedPrompt(state: ServerState, reason: string): void {
+  logger.info("Served prompt blocked by a UserPromptSubmit hook");
+  try {
+    services.chatHistory.addAssistantMessage(reason);
+  } catch {
+    state.session.history.push({
+      message: { role: "assistant", content: reason },
+      contextItems: [],
+    });
+  }
+}
+
+/** Settle a failed served turn: abort cleanup or error answer + report. */
+async function handleServedTurnError(
+  state: ServerState,
+  error: unknown,
+): Promise<void> {
+  if ((error as { name?: string }).name === "AbortError") {
+    logger.debug("Response interrupted");
+    removePartialAssistantMessage(state.session.history);
+    return;
+  }
+  logger.error(`Error: ${formatError(error)}`);
+  const errorMessage = `Error: ${formatError(error)}`;
+  try {
+    services.chatHistory.addAssistantMessage(errorMessage);
+  } catch {
+    state.session.history.push({
+      message: { role: "assistant", content: errorMessage },
+      contextItems: [],
+    });
+  }
+  try {
+    await reportFailureTool.run({
+      errorMessage: formatError(error),
+    });
+  } catch (reportError) {
+    logger.error(`Failed to report agent failure: ${formatError(reportError)}`);
+  }
 }
 
 // eslint-disable-next-line max-statements
@@ -329,28 +372,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
 
   // POST /pause - Pause the current agent run (like pressing escape in TUI)
   app.post("/pause", async (_req: Request, res: Response) => {
-    state.lastActivity = Date.now();
-
-    // Check if there's anything to pause
-    if (!state.isProcessing) {
-      return res.json({
-        success: false,
-        message: "No active processing to pause",
-      });
-    }
-
-    // Abort the current processing
-    if (state.currentAbortController) {
-      state.currentAbortController.abort();
-    }
-
-    // Set isProcessing to false
-    state.isProcessing = false;
-
-    res.json({
-      success: true,
-      message: "Agent run paused",
-    });
+    res.json(pauseServedRun(state));
   });
 
   // GET /diff - Return git diff against main branch
@@ -473,21 +495,20 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       // A UserPromptSubmit hook may refuse this prompt outright; the answer is
       // recorded as the assistant turn so the waiting client sees why nothing
       // happened, and the queue moves on.
+      state.currentAbortController = new AbortController();
       const prepared = await prepareServedPrompt(userMessage, {
         model: state.model,
+        signal: state.currentAbortController.signal,
       });
+      if (state.currentAbortController.signal.aborted) {
+        state.isProcessing = false;
+        continue;
+      }
       if (prepared.blocked) {
-        const reason =
-          prepared.blockReason ?? "blocked by UserPromptSubmit hook";
-        logger.info("Served prompt blocked by a UserPromptSubmit hook");
-        try {
-          services.chatHistory.addAssistantMessage(reason);
-        } catch {
-          state.session.history.push({
-            message: { role: "assistant", content: reason },
-            contextItems: [],
-          });
-        }
+        recordBlockedServedPrompt(
+          state,
+          prepared.blockReason ?? "blocked by UserPromptSubmit hook",
+        );
         state.isProcessing = false;
         continue;
       }
@@ -511,8 +532,8 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       }
 
       try {
-        // Create new abort controller for this response
-        state.currentAbortController = new AbortController();
+        // The controller created before the prompt hook serves the turn, so
+        // /pause during the hook and during streaming hit the same signal.
 
         // Stream the response with interruption support
         const response = await streamServeResponse(
@@ -554,35 +575,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
           );
         }
       } catch (e: any) {
-        if (e.name === "AbortError") {
-          logger.debug("Response interrupted");
-          removePartialAssistantMessage(state.session.history);
-        } else {
-          logger.error(`Error: ${formatError(e)}`);
-
-          // Add error message via ChatHistoryService
-          const errorMessage = `Error: ${formatError(e)}`;
-          try {
-            services.chatHistory.addAssistantMessage(errorMessage);
-          } catch {
-            state.session.history.push({
-              message: { role: "assistant", content: errorMessage },
-              contextItems: [],
-            });
-          }
-
-          // Report failure to control plane (retries exhausted or non-retryable error)
-          try {
-            await reportFailureTool.run({
-              errorMessage: formatError(e),
-            });
-          } catch (reportError) {
-            logger.error(
-              `Failed to report agent failure: ${formatError(reportError)}`,
-            );
-            // Don't block on reporting failure
-          }
-        }
+        await handleServedTurnError(state, e);
       } finally {
         state.currentAbortController = null;
         state.isProcessing = false;

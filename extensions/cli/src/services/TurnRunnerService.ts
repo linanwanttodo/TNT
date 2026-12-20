@@ -1,4 +1,5 @@
 import { messageQueue, type QueuedMessage } from "../stream/messageQueue.js";
+import { stopAllBackgroundSubagents } from "../subagent/backgroundRuns.js";
 import { logger } from "../utils/logger.js";
 
 export type RunTurn = (
@@ -73,9 +74,28 @@ export class TurnRunnerService {
     };
   }
 
-  /** Aborts the turn in flight and notifies stop listeners; no-op when idle. */
-  requestStop(): void {
+  /**
+   * Aborts the turn in flight, drops queued messages, stops the session's
+   * background subagent runs and notifies stop listeners. Clearing the
+   * queue matters: without it the drain loop picks up the next queued
+   * message with a fresh controller and the agent starts a new turn moments
+   * after the user stopped it.
+   *
+   * Background runs are stopped explicitly here rather than through the
+   * turn's signal: they are registered under their parent session precisely
+   * so this reaches runs dispatched in earlier turns, whose dispatching
+   * signal no longer exists, without a turn ending (or being stopped for
+   * the foreground's sake alone through some other path) silently taking
+   * them with it. A host serving several sessions passes the session it is
+   * stopping; without one, every registered run stops, which is the
+   * single-session process case. Surfaces whose interrupt lives outside
+   * this runner (the TUI) call stopAllBackgroundSubagents directly instead
+   * of requestStop, whose listeners would call them back.
+   */
+  requestStop(sessionId?: string): void {
+    messageQueue.clearMessages();
     this.currentAbortController?.abort();
+    stopAllBackgroundSubagents(sessionId);
     for (const listener of this.stopListeners) {
       listener();
     }
