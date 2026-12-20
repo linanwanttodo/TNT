@@ -23,6 +23,8 @@ import {
   constructStdioTransport,
 } from "./mcpTransports.js";
 import {
+  abortableDelay,
+  buildMcpRemoteArgs,
   isAuthError,
   isTransient,
   mcpRequestOptions,
@@ -264,7 +266,9 @@ export class MCPService
     name: string,
     args: Record<string, any>,
     serverName?: string,
+    signal?: AbortSignal,
   ) {
+    signal?.throwIfAborted();
     for (const connection of this.connections.values()) {
       const owner = connection.config?.name;
       if (!owner) continue;
@@ -279,7 +283,10 @@ export class MCPService
       if (connection.status !== "connected" || !connection.client) {
         // Reclaimed by the idle sweep, or never reached: bring it back rather
         // than advertising a tool and then failing on it.
-        await this.connectServer(connection.config);
+        await this.connectServer(connection.config, signal);
+        // connectServer records its own failure instead of throwing, so an
+        // aborted reconnect would otherwise surface as a missing client.
+        signal?.throwIfAborted();
       }
 
       const live = this.connections.get(owner);
@@ -293,7 +300,7 @@ export class MCPService
           if (!conn?.client) {
             throw new Error(`Client for ${owner} not available`);
           }
-          return await this.callToolWithRetry(conn.client, name, args);
+          return await this.callToolWithRetry(conn.client, name, args, signal);
         });
       } finally {
         const done = this.connections.get(owner);
@@ -320,8 +327,9 @@ export class MCPService
     client: Client,
     name: string,
     args: Record<string, any>,
+    signal?: AbortSignal,
   ) {
-    const options = mcpRequestOptions();
+    const options = mcpRequestOptions(signal);
     try {
       return await client.callTool(
         { name, arguments: args },
@@ -329,14 +337,16 @@ export class MCPService
         options,
       );
     } catch (error) {
-      if (!isTransient(error)) {
+      // A stop is not a blip: retrying would re-issue a call the user just
+      // cancelled, against a signal that is already aborted.
+      if (signal?.aborted || !isTransient(error)) {
         throw error;
       }
       logger.warn("Transient MCP tool failure, retrying once", {
         name,
         error: error instanceof Error ? error.message : String(error),
       });
-      await new Promise((resolve) => setTimeout(resolve, mcpRetryDelayMs()));
+      await abortableDelay(mcpRetryDelayMs(), signal);
       return await client.callTool(
         { name, arguments: args },
         undefined,
@@ -379,12 +389,19 @@ export class MCPService
     await this.connectServer(serverConfig);
   }
 
-  private async connectServer(serverConfig: MCPServerConfig) {
+  private async connectServer(
+    serverConfig: MCPServerConfig,
+    signal?: AbortSignal,
+  ) {
+    // A reconnect keeps the catalog it already advertised until the new
+    // listing lands: a stop that aborts the handshake must not silently
+    // shrink the tool surface the model was told about.
+    const previous = this.connections.get(serverConfig.name);
     const connection: ServerConnection = {
       config: serverConfig,
       client: null,
-      prompts: [],
-      tools: [],
+      prompts: previous?.prompts ?? [],
+      tools: previous?.tools ?? [],
       status: "connecting",
       warnings: [],
       lastUsedAt: Date.now(),
@@ -403,7 +420,11 @@ export class MCPService
         connection.warnings.push(secretsWarning);
       }
 
-      const client = await this.getConnectedClient(serverConfig, connection);
+      const client = await this.getConnectedClient(
+        serverConfig,
+        connection,
+        signal,
+      );
 
       connection.client = client;
       connection.status = "connected";
@@ -424,7 +445,10 @@ export class MCPService
               }
               // Listing a big catalog can outlive the SDK's short default.
               return (
-                await conn.client.listPrompts(undefined, mcpRequestOptions())
+                await conn.client.listPrompts(
+                  undefined,
+                  mcpRequestOptions(signal),
+                )
               ).prompts;
             },
           );
@@ -448,7 +472,10 @@ export class MCPService
                 throw new Error(`Client for ${serverName} not available`);
               }
               return (
-                await conn.client.listTools(undefined, mcpRequestOptions())
+                await conn.client.listTools(
+                  undefined,
+                  mcpRequestOptions(signal),
+                )
               ).tools;
             },
           );
@@ -557,6 +584,7 @@ export class MCPService
   private async getConnectedClient(
     serverConfig: MCPServerConfig,
     connection: ServerConnection,
+    signal?: AbortSignal,
   ): Promise<Client> {
     const client = new Client(
       { name: "tnt-cli-client", version: "1.0.0" },
@@ -566,7 +594,7 @@ export class MCPService
     if ("command" in serverConfig) {
       // STDIO: no need to check type, just if command is present
       const transport = constructStdioTransport(serverConfig, connection);
-      await client.connect(transport, mcpRequestOptions());
+      await client.connect(transport, mcpRequestOptions(signal));
     } else {
       // SSE/HTTP: if type isn't explicit: try http and fall back to sse
       try {
@@ -577,57 +605,35 @@ export class MCPService
           const apiKey = this.apiKeyCache.get(serverConfig.name);
           if (serverConfig.type === "sse") {
             const transport = constructSseTransport(serverConfig, apiKey);
-            await client.connect(transport, mcpRequestOptions());
+            await client.connect(transport, mcpRequestOptions(signal));
           } else if (serverConfig.type === "streamable-http") {
             const transport = constructHttpTransport(serverConfig, apiKey);
-            await client.connect(transport, mcpRequestOptions());
+            await client.connect(transport, mcpRequestOptions(signal));
           } else {
             try {
               const transport = constructHttpTransport(serverConfig, apiKey);
-              await client.connect(transport, mcpRequestOptions());
+              await client.connect(transport, mcpRequestOptions(signal));
             } catch (e) {
               if (isAuthError(e)) {
                 throw e;
               }
               const transport = constructSseTransport(serverConfig, apiKey);
-              await client.connect(transport, mcpRequestOptions());
+              await client.connect(transport, mcpRequestOptions(signal));
             }
           }
         });
       } catch (error: unknown) {
         // If token refresh didn't work and it's a 401, fall back to mcp-remote
         if (isAuthError(error) && !this.isHeadless) {
-          // Build mcp-remote args with Supabase-specific OAuth scopes if needed
-          const mcpRemoteArgs = ["-y", "mcp-remote", serverConfig.url];
-
-          // Detect Supabase MCP and add custom OAuth scopes
-          if (serverConfig.url.includes("mcp.supabase.com")) {
-            const supabaseScopes = [
-              "organizations:read",
-              "projects:read",
-              "database:read",
-              "analytics:read",
-              "secrets:read",
-              "edge_functions:read",
-              "environment:read",
-              "storage:read",
-            ].join(" ");
-
-            mcpRemoteArgs.push(
-              "--static-oauth-client-metadata",
-              JSON.stringify({ scope: supabaseScopes }),
-            );
-          }
-
           const transport = constructStdioTransport(
             {
               name: serverConfig.name,
               command: "npx",
-              args: mcpRemoteArgs,
+              args: buildMcpRemoteArgs(serverConfig.url),
             },
             connection,
           );
-          await client.connect(transport, mcpRequestOptions());
+          await client.connect(transport, mcpRequestOptions(signal));
         } else {
           throw error;
         }

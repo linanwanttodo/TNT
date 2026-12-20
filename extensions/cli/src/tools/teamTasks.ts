@@ -17,7 +17,7 @@ import {
   TASK_LIST_TOOL_META,
   TASK_UPDATE_TOOL_META,
 } from "./teamTaskMeta.js";
-import type { Tool } from "./types.js";
+import type { Tool, ToolRunContext } from "./types.js";
 
 function activeTeam(): string | undefined {
   return getCurrentTeamRunId();
@@ -29,11 +29,14 @@ function noTeam(): string {
 
 export const taskCreateTool: Tool = {
   ...TASK_CREATE_TOOL_META,
-  run: async (args: {
-    subject: string;
-    description?: string;
-    depends_on?: string[];
-  }) => {
+  run: async (
+    args: {
+      subject: string;
+      description?: string;
+      depends_on?: string[];
+    },
+    context?: ToolRunContext,
+  ) => {
     const runId = activeTeam();
     if (!runId) return noTeam();
     const subject = String(args.subject ?? "").trim();
@@ -47,6 +50,7 @@ export const taskCreateTool: Tool = {
       subject,
       description,
       undefined,
+      context?.signal,
     ).catch(() => undefined);
     if (hook?.blocked) {
       return `Task creation blocked: ${hook.blockReason ?? "A task hook refused it."}`;
@@ -85,7 +89,10 @@ export const taskGetTool: Tool = {
 
 export const taskUpdateTool: Tool = {
   ...TASK_UPDATE_TOOL_META,
-  run: async (args: { task_id: string; status: string; owner?: string }) => {
+  run: async (
+    args: { task_id: string; status: string; owner?: string },
+    context?: ToolRunContext,
+  ) => {
     const runId = activeTeam();
     if (!runId) return noTeam();
     const runtime = currentDispatchScope()?.runtime;
@@ -118,6 +125,7 @@ export const taskUpdateTool: Tool = {
         existing.subject,
         existing.description,
         owner,
+        context?.signal,
       ).catch(() => undefined);
       if (hook?.blocked) {
         return `Task completion blocked: ${hook.blockReason ?? "A task hook refused it."}`;
