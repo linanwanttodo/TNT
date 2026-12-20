@@ -68,10 +68,11 @@ export function parseAssistantUnrolled(configYaml: string): AssistantUnrolled {
     const result = assistantUnrolledSchema.parse(parsed);
     return result;
   } catch (e: any) {
-    console.error(
-      `Failed to parse unrolled assistant: ${e.message}\n\n${configYaml}`,
-    );
-    throw new Error(`Failed to parse config: ${formatZodError(e)}`);
+    // Never log the rendered config: it can contain resolved secret values and
+    // raw YAML snippets embedded in parser error messages.
+    const detail = formatZodError(e);
+    console.error(`Failed to parse unrolled assistant: ${detail}`);
+    throw new Error(`Failed to parse config: ${detail}`);
   }
 }
 
@@ -844,14 +845,52 @@ export function mergeOverrides<T extends Record<string, any>>(
   return block;
 }
 
+function formatYamlParseError(error: unknown): string | undefined {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    Array.isArray((error as { linePos?: unknown }).linePos)
+  ) {
+    // The `yaml` package's error message includes the offending source lines,
+    // which may contain rendered secrets. Summarize only the position/code.
+    const linePos = (
+      error as { linePos: Array<{ line?: number; col?: number }> }
+    ).linePos[0];
+    const code = (error as { code?: unknown }).code;
+    const location =
+      linePos &&
+      typeof linePos.line === "number" &&
+      typeof linePos.col === "number"
+        ? ` at line ${linePos.line}, column ${linePos.col}`
+        : "";
+    return `Invalid YAML${location}${typeof code === "string" ? ` (${code})` : ""}`;
+  }
+  return undefined;
+}
+
+function formatZodIssueMessage(issue: any): string {
+  // Some Zod messages echo the received value, which may be a rendered secret.
+  if (issue.code === "invalid_enum_value") {
+    return "Invalid enum value";
+  }
+  if (issue.code === "unrecognized_keys") {
+    return "Unrecognized key(s) in object";
+  }
+  return typeof issue.message === "string" ? issue.message : "Invalid value";
+}
+
 function formatZodError(error: any): string {
-  if (error.errors && Array.isArray(error.errors)) {
+  const yamlError = formatYamlParseError(error);
+  if (yamlError) {
+    return yamlError;
+  }
+  if (error && error.errors && Array.isArray(error.errors)) {
     return error.errors
       .map((e: any) => {
-        const path = e.path.length > 0 ? `${e.path.join(".")}: ` : "";
-        return `${path}${e.message}`;
+        const path = e.path?.length > 0 ? `${e.path.join(".")}: ` : "";
+        return `${path}${formatZodIssueMessage(e)}`;
       })
       .join(", ");
   }
-  return error.message || "Validation failed";
+  return error?.message || "Validation failed";
 }

@@ -5,6 +5,8 @@ import "./startup/init.js";
 
 import { Command, Option } from "commander";
 
+import { registerDoctorCommand } from "./commands/doctorCli.js";
+import { registerPluginCommand } from "./commands/pluginCli.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -571,34 +573,8 @@ program
     await review({ ...options, format: requestedFormat });
   });
 
-// Doctor subcommand
-program
-  .command("doctor")
-  .description(
-    "Report state directory (~/.tnt) disk usage and retention status",
-  )
-  .option(
-    "--clean",
-    "Apply the retention policy: move expired sessions to the trash and prune the trash",
-  )
-  .option("--yes", "Skip the --clean confirmation prompt")
-  .option("--json", "Output in JSON format")
-  .action(
-    async (
-      options: { clean?: boolean; yes?: boolean; json?: boolean },
-      command: { parent?: { opts(): { format?: string } } },
-    ) => {
-      // Same trap as `ls`: `--format` is a root option, so honour
-      // `tnt doctor --format json` instead of silently printing text.
-      const rootFormat = command.parent?.opts().format;
-      const { doctorCommand } = await import("./commands/doctor.js");
-      await doctorCommand({
-        clean: options.clean,
-        yes: options.yes,
-        json: options.json || rootFormat === "json",
-      });
-    },
-  );
+registerDoctorCommand(program);
+registerPluginCommand(program);
 
 // Handle unknown commands
 program.on("command:*", () => {
