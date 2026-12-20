@@ -86,6 +86,11 @@ export class HistoryManager {
     fs.rmSync(getSessionsFolderPath(), { recursive: true, force: true });
   }
 
+  /** Whether a session file is actually persisted for this id. */
+  exists(sessionId: string): boolean {
+    return fs.existsSync(getSessionFilePath(sessionId));
+  }
+
   load(sessionId: string): Session {
     try {
       const sessionFile = getSessionFilePath(sessionId);
@@ -107,38 +112,71 @@ export class HistoryManager {
   }
 
   save(session: Session) {
+    // Merge over the persisted session first. Not every caller knows
+    // every field: the GUI save carries only the fields its state holds
+    // (title/history/mode/goal/...), so writing it verbatim erased the
+    // parentSessionId, usage, delegation depth and everything else the
+    // engine or a host command had persisted. A field the caller omits
+    // means "no opinion, keep what is on disk"; a field present with
+    // value `undefined` means "clear it" (e.g. /goal clear loads the
+    // session, sets goal to undefined and saves).
+    const sessionFilePath = getSessionFilePath(session.sessionId);
+    const merged: Record<string, unknown> = {};
+    if (fs.existsSync(sessionFilePath)) {
+      try {
+        const existing: unknown = JSON.parse(
+          fs.readFileSync(sessionFilePath, "utf8"),
+        );
+        if (existing && typeof existing === "object") {
+          Object.assign(merged, existing);
+        }
+      } catch {
+        // The persisted file is unreadable, so there is nothing to
+        // preserve; overwriting it is the only way the session can be
+        // saved at all, which is what save did before this merge.
+      }
+    }
+    for (const [key, value] of Object.entries(session)) {
+      if (value === undefined) {
+        delete merged[key];
+      } else {
+        merged[key] = value;
+      }
+    }
+    const mergedSession = merged as unknown as Session;
+
     // Save the main session json file
     // Explicitely rewriting here to influence the written key order in the file!
     // e.g. id at the top, history next, etc.
     const orderedSession: Session = {
-      sessionId: session.sessionId,
-      title: session.title,
-      workspaceDirectory: session.workspaceDirectory,
-      history: session.history,
+      sessionId: mergedSession.sessionId,
+      title: mergedSession.title,
+      workspaceDirectory: mergedSession.workspaceDirectory,
+      history: mergedSession.history,
     };
-    if (session.mode) {
-      orderedSession.mode = session.mode;
+    if (mergedSession.mode) {
+      orderedSession.mode = mergedSession.mode;
     }
-    if (session.chatModelTitle !== undefined) {
-      orderedSession.chatModelTitle = session.chatModelTitle;
+    if (mergedSession.chatModelTitle !== undefined) {
+      orderedSession.chatModelTitle = mergedSession.chatModelTitle;
     }
-    if (session.usage !== undefined) {
-      orderedSession.usage = session.usage;
+    if (mergedSession.usage !== undefined) {
+      orderedSession.usage = mergedSession.usage;
     }
 
     // The remaining optional fields - the goal, the output style, the
     // delegation link - are read back from this file (the root list hides
     // children by parentSessionId, a resumed child reads its depth), so
-    // everything else the caller attached is copied too. Writing only the
-    // ordered keys above silently dropped them.
+    // everything else the merged session carries is copied too. Writing
+    // only the ordered keys above silently dropped them.
     const written = orderedSession as unknown as Record<string, unknown>;
-    for (const [key, value] of Object.entries(session)) {
+    for (const [key, value] of Object.entries(mergedSession)) {
       if (value !== undefined && !(key in written)) {
         written[key] = value;
       }
     }
 
-    writeJsonAtomically(getSessionFilePath(session.sessionId), orderedSession);
+    writeJsonAtomically(sessionFilePath, orderedSession);
 
     // Read and update the sessions list
     const sessionsListFilePath = getSessionsListPath();

@@ -111,10 +111,23 @@ import { sortToolsByName } from "./stableOrder.js";
  * next request. Re-measured 2026-12-19 when the workflow fixes merged
  * in: the recorded 22ff2e4c36f3fdd4/44715 was already stale by the same
  * 52 characters as the parent branch; measured c17bad48f61b2ae3/44767.
+ *
+ * 2026-12-19: `Read` now says its character cap scales with the model's context
+ * window, matching the context-scaled output caps. The wording adds 65
+ * characters, moving the digest from 4fcdea23a86d6067/40747 to
+ * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
+ * prefix, so the cold start is paid once on the next request.
+ *
+ * 2026-12-20: Code Mode's opt-in `Code` tool joined the registry (read-only
+ * script composition over the workflow sandbox). Its definition adds 1527
+ * characters (1340 of description, 180 of schema, the name and separators),
+ * and with `Read`'s 65 above the merged digest is 46435a124c6faab5/46359 over
+ * 52 tools. The tool is only advertised behind codeMode / TNT_CODE_MODE, but
+ * it is part of the static registry digest like every built-in.
  */
-const PREFIX_FINGERPRINT = "c17bad48f61b2ae3";
-const PREFIX_CHARACTERS = 44_767;
-const PREFIX_TOOLS = 51;
+const PREFIX_FINGERPRINT = "46435a124c6faab5";
+const PREFIX_CHARACTERS = 46_359;
+const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
