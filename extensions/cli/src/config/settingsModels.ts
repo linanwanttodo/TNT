@@ -1,6 +1,7 @@
 import { AssistantUnrolled } from "@tnt/config-yaml";
 import { mergeSettingsModelsIntoConfig } from "core/settings/settingsModels.js";
 
+import { t } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 
 import { env } from "./env.js";
@@ -25,9 +26,15 @@ export async function mergeSettingsModels(
     cwd,
     isProjectTrusted,
   });
-  for (const warning of result.warnings) {
-    logger.warn(warning);
-    console.warn(`Warning: ${warning}`);
+  for (const warning of result.warningDetails) {
+    logger.warn(warning.message);
+    if (warning.kind === "missingProviderModel") {
+      console.warn(
+        t("settings.modelMissingProviderModel", { name: warning.name }),
+      );
+    } else if (warning.kind === "missingSecretApiKey") {
+      console.warn(t("settings.modelSecretApiKey", { name: warning.name }));
+    }
   }
   return result.config;
 }

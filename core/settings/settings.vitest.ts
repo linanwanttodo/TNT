@@ -672,7 +672,9 @@ describe("settings write policy (audit #15)", () => {
       }),
     ).toThrow(/not a real directory/);
     expect(fs.readdirSync(outside)).toEqual([]);
-    fs.rmSync(path.join(cwd, ".tnt"), { force: true });
+    // unlinkSync removes the link itself on every Node version; rmSync on a
+    // symlink-to-directory throws EISDIR on Node 24.0.0.
+    fs.unlinkSync(path.join(cwd, ".tnt"));
 
     // Dangling symlink target is rejected too, not created through.
     fs.mkdirSync(path.join(cwd, ".tnt"), { recursive: true });
