@@ -42,6 +42,7 @@ import {
   reportLocalStoragePrefs,
   setSettingsMirror,
 } from "../util/settingsMirror";
+import { setLanguage } from "../i18n";
 import { useWebviewListener } from "./useWebviewListener";
 
 function ParallelListeners() {
@@ -316,13 +317,31 @@ function ParallelListeners() {
       });
       const result = await ideMessenger.request("settings/get", undefined);
       if (result.status === "success") {
-        setSettingsMirror(result.content.settings, []);
+        setSettingsMirror(
+          result.content.settings,
+          [],
+          result.content.sources,
+          result.content.layers,
+          result.content.errors ?? [],
+        );
+        const lang = result.content.settings.language;
+        if (typeof lang === "string")
+          setLanguage(lang.startsWith("zh") ? "zh" : "en");
       }
     })();
   }, [ideMessenger]);
 
   useWebviewListener("settings/changed", async (data) => {
-    setSettingsMirror(data.settings, data.changedKeys);
+    setSettingsMirror(
+      data.settings,
+      data.changedKeys,
+      data.sources,
+      data.layers,
+      data.errors ?? [],
+    );
+    const lang = data.settings.language;
+    if (typeof lang === "string")
+      setLanguage(lang.startsWith("zh") ? "zh" : "en");
   });
 
   return <></>;

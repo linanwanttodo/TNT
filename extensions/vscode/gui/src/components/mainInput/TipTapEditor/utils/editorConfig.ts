@@ -23,7 +23,7 @@ import { AppDispatch } from "../../../../redux/store";
 import { exitEdit } from "../../../../redux/thunks/edit";
 import { streamResponseThunk } from "../../../../redux/thunks/streamResponse";
 import { getFontSize, isJetBrains } from "../../../../util";
-import { getLocalStorage } from "../../../../util/localStorage";
+import { uiSubmitWithCtrlEnter } from "../../../../util/settingsMirror";
 import {
   Attachment,
   CodeBlock,
@@ -271,9 +271,9 @@ export function createEditorConfig(options: {
                 return false;
               }
 
-              const submitWithCtrlEnter =
-                getLocalStorage("agentSettingsPrefs")?.submitWithCtrlEnter ??
-                true;
+              // Unified settings mirror (audit #20), read at keypress
+              // time so toggling the switch applies immediately.
+              const submitWithCtrlEnter = uiSubmitWithCtrlEnter();
               if (submitWithCtrlEnter) {
                 return this.editor.commands.first(({ commands }) => [
                   () => commands.newlineInCode(),

@@ -125,6 +125,7 @@ export function useChat({
   onShowModelSelector,
   onShowUpdateSelector,
   onShowThemeSelector,
+  onShowConfigSelector,
   onShowMCPSelector,
   onShowMcpMarketplace,
   onShowPluginsBrowser,
@@ -776,6 +777,7 @@ export function useChat({
       onShowJobsSelector,
       onShowUpdateSelector,
       onShowThemeSelector,
+      onShowConfigSelector,
       onShowExportSelector,
       onClear,
     });

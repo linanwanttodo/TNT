@@ -5,6 +5,7 @@ import { useAppSelector } from "../../redux/hooks";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { useCompactConversation } from "../../util/compactConversation";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
+import { useSettingsMirror } from "../../util/settingsMirror";
 
 function trimDecimal(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
@@ -128,7 +129,11 @@ export function ContextUsagePanel({ onClose }: { onClose?: () => void }) {
     () => getLocalStorage("contextUsageCollapsed") ?? false,
   );
 
-  if (getLocalStorage("agentSettingsPrefs")?.usageSummary === "never") {
+  const settingsMirror = useSettingsMirror();
+  if (
+    (settingsMirror.settings.ui as Record<string, unknown> | undefined)
+      ?.usageSummary === "never"
+  ) {
     return null;
   }
 

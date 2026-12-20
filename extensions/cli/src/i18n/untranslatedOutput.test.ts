@@ -285,9 +285,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // turns it into the inline "Image not attached" note. 13: compaction
   // cancellation throws its own internal abort error.
   ui: 13,
-  // 18: exponential backoff raises two internal "Request aborted" errors when
-  // a retry sleep is cancelled.
-  utils: 18,
+  // 12: the public URL guard moved its six refusal throws into
+  // core/util/publicHttpUrl.ts, and exponential backoff raises two internal
+  // "Request aborted" errors when a retry sleep is cancelled.
+  utils: 12,
 };
 
 /**
