@@ -1,4 +1,9 @@
 import { ChatHistoryItem, ChatMessage, IDE, PromptLog, Session } from "core";
+import { BUILTIN_COMMAND_DESCRIPTORS } from "core/commands/registry/builtins";
+import type {
+  CommandDescriptor,
+  CommandResult,
+} from "core/commands/registry/types";
 import {
   FromWebviewProtocol,
   ToCoreProtocol,
@@ -26,6 +31,13 @@ type MockResponseHandlers = Partial<{
 }>;
 
 const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
+  "fim/getSettings": {
+    enabled: true,
+    modelTitle: "",
+    debounceDelayMs: null,
+    maxPromptTokens: null,
+    prefixPercentage: null,
+  },
   fileExists: true,
   getCurrentFile: {
     isUntitled: false,
@@ -58,6 +70,7 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           embed: [],
           subagent: [],
           search: [],
+          commitMessage: [],
         },
         selectedModelByRole: {
           chat: null,
@@ -69,6 +82,7 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           embed: null,
           subagent: null,
           search: null,
+          commitMessage: null,
         },
         rules: [],
       },
@@ -116,7 +130,37 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
 };
 
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
+  "settings/get": async () => ({ settings: {} }),
+  "settings/update": async () => ({ settings: {} }),
+  "settings/reportLocalStorage": async () => ({ applied: [], ignored: [] }),
+  "fim/updateSettings": async (patch) => ({
+    enabled: true,
+    modelTitle: "",
+    debounceDelayMs: null,
+    maxPromptTokens: null,
+    prefixPercentage: null,
+    ...patch,
+  }),
   "permissions/setMode": async () => undefined,
+  // Attachment host protocol (loose channel until core/protocol adds these
+  // message types; keys are cast because they are not in FromWebviewProtocol
+  // yet).
+  ...({
+    "attachments/referencePath": async ({ path }: { path: string }) => ({
+      attachment: {
+        kind: /\.(png|jpe?g|gif|webp|svg)$/i.test(path) ? "image" : "file",
+        path,
+        mime: "application/octet-stream",
+        size: 0,
+        name: path.split(/[\\/]/).pop(),
+      },
+    }),
+    "attachments/read": async () => ({
+      // 1x1 transparent PNG placeholder for preview/tests.
+      dataUrl:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+    }),
+  } as unknown as MockResponseHandlers),
   "agent/runTurn": async ({ history }) => ({
     turnId: "mock-turn",
     history,
@@ -145,6 +189,309 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   }),
 };
 
+/**
+ * The system commands, mirroring what the VS Code host returns
+ * from `commands/list`, so tests and the preview exercise the same
+ * dropdown and send-path behaviour as the real pane.
+ */
+export const MOCK_SYSTEM_COMMANDS: CommandDescriptor[] = [
+  {
+    name: "help",
+    descriptionKey: "cmd.help",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[command]",
+  },
+  {
+    name: "clear",
+    descriptionKey: "cmd.clear",
+    kind: "system",
+    source: "builtin",
+    immediate: true,
+  },
+  {
+    name: "info",
+    descriptionKey: "cmd.info",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "init",
+    descriptionKey: "cmd.init",
+    kind: "prompt",
+    source: "builtin",
+  },
+  {
+    name: "title",
+    descriptionKey: "cmd.title",
+    kind: "system",
+    source: "builtin",
+    aliases: ["rename"],
+    argsHint: "[new title]",
+  },
+  {
+    name: "goal",
+    descriptionKey: "cmd.goal",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[new goal | clear]",
+  },
+  {
+    name: "cost",
+    descriptionKey: "cmd.cost",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "todos",
+    descriptionKey: "cmd.todos",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "language",
+    descriptionKey: "language.title",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[en | zh-CN]",
+    subcommands: [{ name: "en" }, { name: "zh-CN" }],
+  },
+  // Phase 2 host-action commands.
+  {
+    name: "model",
+    descriptionKey: "cmd.model",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[model name]",
+  },
+  {
+    name: "resume",
+    descriptionKey: "cmd.resume",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[session title or id]",
+  },
+  {
+    name: "sessions",
+    descriptionKey: "cmd.sessions",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "compact",
+    descriptionKey: "cmd.compact",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[instructions]",
+  },
+  {
+    name: "plugins",
+    descriptionKey: "cmd.plugins",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[list]",
+  },
+  {
+    name: "mcp",
+    descriptionKey: "cmd.mcp",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[list]",
+  },
+  {
+    name: "subagents",
+    descriptionKey: "cmd.subagents",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[session id]",
+  },
+  {
+    name: "jobs",
+    descriptionKey: "cmd.jobs",
+    kind: "system",
+    source: "builtin",
+  },
+  {
+    name: "export",
+    descriptionKey: "cmd.export",
+    kind: "system",
+    source: "builtin",
+    argsHint: "[json | markdown]",
+  },
+];
+
+export interface MockCommandState {
+  title: string;
+  goal?: string;
+}
+
+export function executeMockSystemCommand(
+  input: { name: string; args: string[]; sessionId?: string },
+  state: MockCommandState,
+  options: { sessionSaved?: boolean } = {},
+): CommandResult {
+  const name = input.name.replace(/^\//, "").toLowerCase();
+  const args = input.args ?? [];
+  const joined = args.join(" ").trim();
+  const message = (text: string): CommandResult => ({
+    type: "message",
+    text,
+    localOnly: true,
+  });
+
+  // Mirror the host: a title/goal mutation on a never-saved session is
+  // a local error, not a reason to materialise an empty session.
+  if (
+    options.sessionSaved === false &&
+    (name === "title" || name === "rename" || name === "goal") &&
+    joined !== ""
+  ) {
+    return {
+      type: "error",
+      message: `This session has not been saved yet, so /${name} has nothing to change. Send a message first, then run /${name} again.`,
+    };
+  }
+
+  switch (name) {
+    case "help":
+      return message(
+        [
+          "**System commands**",
+          "",
+          ...MOCK_SYSTEM_COMMANDS.map(
+            (cmd) =>
+              `- \`/${cmd.name}${cmd.argsHint ? ` ${cmd.argsHint}` : ""}\``,
+          ),
+        ].join("\n"),
+      );
+    case "clear":
+      return { type: "sessionOp", op: "clear" };
+    case "init":
+      return {
+        type: "prompt",
+        text: "Please analyze this repository and create a comprehensive AGENTS.md file.",
+      };
+    case "title":
+    case "rename":
+      if (!joined) {
+        return message(`Session title: **${state.title}**`);
+      }
+      state.title = joined;
+      return message(`Session title set to **${joined}**.`);
+    case "goal":
+      if (!joined) {
+        return message(
+          state.goal
+            ? `Session goal: **${state.goal}**`
+            : "No goal set for this session. Set one with `/goal <goal>`.",
+        );
+      }
+      if (joined.toLowerCase() === "clear" || joined.toLowerCase() === "none") {
+        state.goal = undefined;
+        return message("Session goal cleared.");
+      }
+      state.goal = joined;
+      return message(`Session goal set to **${joined}**.`);
+    case "language": {
+      const requested = args[0]?.trim().toLowerCase();
+      if (!requested) {
+        return message(
+          "The agent pane display language can be switched with `/language en` or `/language zh-CN`, or in Settings → Agents → Language.",
+        );
+      }
+      if (requested === "en" || requested === "english") {
+        return message("Display language set to English (en).");
+      }
+      if (requested.startsWith("zh") || requested === "中文") {
+        return message("Display language set to 简体中文 (zh-CN).");
+      }
+      return {
+        type: "error",
+        message: `Unknown language "${args[0]}". Choose one of: en, zh-CN.`,
+      };
+    }
+    case "cost":
+      return message("No usage recorded for this session yet.");
+    case "info":
+      return message(
+        [
+          "**Session info**",
+          "",
+          `- Title: ${state.title}`,
+          ...(input.sessionId ? [`- Session: \`${input.sessionId}\``] : []),
+          ...(state.goal ? [`- Goal: ${state.goal}`] : []),
+        ].join("\n"),
+      );
+    case "todos":
+      return message("No todos in this session yet.");
+    case "model":
+      return joined
+        ? {
+            type: "stateChange",
+            change: { kind: "model", modelTitle: joined },
+          }
+        : {
+            type: "hostAction",
+            action: { kind: "openPicker", picker: "model" },
+          };
+    case "resume":
+      return joined
+        ? { type: "sessionOp", op: "load", sessionId: joined }
+        : {
+            type: "hostAction",
+            action: { kind: "openPicker", picker: "session" },
+          };
+    case "sessions":
+      return message("**Sessions**\n\n- **Mock session** `mock-session`");
+    case "compact":
+      return {
+        type: "stateChange",
+        change: {
+          kind: "compacted",
+          sessionId: input.sessionId,
+          historyLength: 1,
+          message: "Conversation compacted (mock).",
+        },
+      };
+    case "plugins":
+      return args[0] === "list"
+        ? message("No plugins installed.")
+        : {
+            type: "hostAction",
+            action: { kind: "openConfig", tab: "plugins" },
+          };
+    case "mcp":
+      return args[0] === "list"
+        ? message("No MCP servers configured.")
+        : { type: "hostAction", action: { kind: "openConfig", tab: "mcp" } };
+    case "subagents":
+      return message("This session has no subagent sessions yet.");
+    case "jobs":
+      return message("No background work is running in this pane.");
+    case "export":
+      return message("Session exported to `/tmp/mock-session.json` (json).");
+    default: {
+      // Known builtins the pane does not offer error locally, exactly
+      // like the real host; only unknown names are ordinary text.
+      const known = BUILTIN_COMMAND_DESCRIPTORS.find(
+        (cmd) =>
+          cmd.name === name ||
+          (cmd.aliases ?? []).some((alias) => alias.toLowerCase() === name),
+      );
+      if (known) {
+        return {
+          type: "error",
+          message:
+            known.surfaces && !known.surfaces.includes("vscode")
+              ? `/${known.name} is only available in the CLI, not in the VS Code pane. Run /help for the commands that are.`
+              : `/${known.name} is not available in the VS Code pane yet. Run /help for the commands that are.`,
+        };
+      }
+      return { type: "none" };
+    }
+  }
+}
+
 const DEFAULT_CHAT_RESPONSE: ChatMessage[] = [
   {
     role: "assistant",
@@ -156,6 +503,7 @@ export class MockIdeMessenger implements IIdeMessenger {
 
   private sessions = new Map<string, Session>();
   private messageSeq = 0;
+  mockCommandState: MockCommandState = { title: "Mock session" };
 
   constructor() {
     this.ide = new MessageIde(
@@ -249,6 +597,13 @@ export class MockIdeMessenger implements IIdeMessenger {
       "agent/runTurn": async ({ sessionId, history }) =>
         this.completeMockTurn(sessionId, history),
       "history/load": async ({ id }) => this.loadMockSession(id),
+      "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }),
+      "commands/execute": async (input) =>
+        executeMockSystemCommand(input, this.mockCommandState, {
+          sessionSaved: input.sessionId
+            ? this.sessions.has(input.sessionId)
+            : false,
+        }),
     };
   }
 
@@ -386,5 +741,6 @@ export class MockIdeMessenger implements IIdeMessenger {
     this.chatResponse = DEFAULT_CHAT_RESPONSE;
     this.chatStreamDelay = 0;
     this.sessions.clear();
+    this.mockCommandState = { title: "Mock session" };
   }
 }

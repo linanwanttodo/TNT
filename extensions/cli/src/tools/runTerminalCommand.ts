@@ -16,7 +16,9 @@ import {
 } from "../telemetry/utils.js";
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
+import { rewriteCommandWithRtk } from "../utils/rtk.js";
 import {
+  envOrScaledOutputChars,
   parseEnvNumber,
   truncateOutputFromStart,
 } from "../utils/truncateOutput.js";
@@ -25,9 +27,9 @@ import { workspaceRoot } from "../utils/workspaceScope.js";
 import { getTerminalRunner } from "./terminalRunner.js";
 import { Tool, ToolRunContext } from "./types.js";
 
-// Output truncation defaults. 30k chars ≈ 7.5k tokens: every byte past this
-// rides in every later request of the session, so the cap is deliberately
-// tighter than the reference clients' bash limit (Claude Code uses 30k too).
+// Output truncation defaults, tuned for a 200k window and scaled to the
+// model's window at run time. 30k chars is about 7.5k tokens: every byte
+// past this rides in every later request of the session.
 const DEFAULT_BASH_MAX_CHARS = 30000;
 const DEFAULT_BASH_MAX_LINES = 1000;
 
@@ -53,10 +55,11 @@ export function isRunningInWsl(): boolean {
   }
 }
 
-function getBashMaxChars(): number {
-  return parseEnvNumber(
+function getBashMaxChars(contextWindow?: number): number {
+  return envOrScaledOutputChars(
     process.env.TNT_BASH_MAX_OUTPUT_CHARS,
     DEFAULT_BASH_MAX_CHARS,
+    contextWindow,
   );
 }
 
@@ -126,11 +129,12 @@ function getShellCommand(command: string): { shell: string; args: string[] } {
   return { shell: userShell, args: ["-l", "-c", command] };
 }
 
-export function runCommandInBackground(command: string): {
+export async function runCommandInBackground(rawCommand: string): Promise<{
   success: boolean;
   jobId?: string;
   error?: string;
-} {
+}> {
+  const command = (await rewriteCommandWithRtk(rawCommand)) ?? rawCommand;
   const job = backgroundJobService.createJob(command);
   if (!job) {
     return {
@@ -221,18 +225,21 @@ WHAT COMES BACK:
     };
   },
   run: async (
-    {
-      command,
-      timeout,
-    }: {
+    args: {
       command: string;
       timeout?: number;
     },
     context?: ToolRunContext,
   ): Promise<string> => {
+    const { timeout } = args;
+    // Route through RTK when installed and it knows a compact equivalent;
+    // unchanged on machines without it. Permission evaluation already ran
+    // on the original command, and the rewrite only prefixes the same
+    // command with the output filter.
+    const command = (await rewriteCommandWithRtk(args.command)) ?? args.command;
     // Divide limits by parallel tool call count to avoid context overflow
     const parallelCount = context?.parallelToolCallCount ?? 1;
-    const baseMaxChars = getBashMaxChars();
+    const baseMaxChars = getBashMaxChars(context?.contextWindow);
     const baseMaxLines = getBashMaxLines();
     const maxChars = Math.floor(baseMaxChars / parallelCount);
     const maxLines = Math.floor(baseMaxLines / parallelCount);

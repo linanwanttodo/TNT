@@ -14,6 +14,17 @@ function assistantIndex(history: ProjectedHistoryItem[]): number {
   return -1;
 }
 
+/**
+ * A thought ends when the model starts answering or calling tools; stamping
+ * `endAt` then (instead of at turn end) keeps the aggregate line's
+ * "Thought for …" honest instead of charging tool time to thinking.
+ */
+function closeReasoning(item: ProjectedHistoryItem, timestamp: number): void {
+  if (item.reasoning && !item.reasoning.endAt) {
+    item.reasoning = { ...item.reasoning, active: false, endAt: timestamp };
+  }
+}
+
 function withAssistant(
   history: ProjectedHistoryItem[],
   update: (item: ProjectedHistoryItem) => void,
@@ -84,6 +95,7 @@ export function projectEngineEvent(
   switch (event.type) {
     case "content.delta":
       return withAssistant(history, (item) => {
+        closeReasoning(item, event.timestamp);
         const content = item.message.content;
         item.message = {
           ...item.message,
@@ -103,6 +115,7 @@ export function projectEngineEvent(
 
     case "tool.started":
       return withAssistant(history, (item) => {
+        closeReasoning(item, event.timestamp);
         upsertToolCall(item, event, (state) => {
           state.status = "generating";
         });
@@ -133,6 +146,7 @@ export function projectEngineEvent(
 
     case "permission.requested":
       return withAssistant(history, (item) => {
+        closeReasoning(item, event.timestamp);
         upsertToolCall(
           item,
           {

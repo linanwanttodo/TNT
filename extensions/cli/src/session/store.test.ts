@@ -14,11 +14,17 @@ import {
   getLegacySessionsListPath,
   getSessionDir,
   getSessionLeasePath,
+  getSessionMetaPath,
   getSessionRoot,
   getSessionsTrashDir,
   getTranscriptPath,
 } from "./paths.js";
-import { SessionLeaseError, SessionStoreError, sessionStore } from "./store.js";
+import {
+  SessionLeaseError,
+  SessionStore,
+  SessionStoreError,
+  sessionStore,
+} from "./store.js";
 import { Transcript } from "./transcript.js";
 
 let previousGlobalDir: string | undefined;
@@ -312,6 +318,109 @@ describe("SessionStore", () => {
     expect(fs.existsSync(lock)).toBe(false);
   });
 
+  it("refuses a lease held by another writer in the same process", () => {
+    // A worker beside its supervisor shares the pid; only the writer id
+    // tells the two apart, and stealing on pid equality is a double-write.
+    const session = makeSession([user("leased")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const other = new SessionStore();
+    other.acquireLease(session.sessionId);
+    try {
+      expect(() => sessionStore.acquireLease(session.sessionId)).toThrow(
+        SessionLeaseError,
+      );
+      expect(sessionStore.isLeasedByAnotherProcess(session.sessionId)).toBe(
+        true,
+      );
+      expect(() =>
+        sessionStore.sync({ ...session, history: [user("mine")] }),
+      ).toThrow(SessionLeaseError);
+    } finally {
+      other.releaseLease(session.sessionId);
+    }
+  });
+
+  it("does not steal a fresh unreadable lock, but clears old debris", () => {
+    const session = makeSession([user("leased")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const lock = getSessionLeasePath(session.sessionId);
+
+    // Half-written claim: the holder may be between create and write.
+    fs.writeFileSync(lock, '{"pid":');
+    expect(() => sessionStore.acquireLease(session.sessionId)).toThrow(
+      SessionLeaseError,
+    );
+
+    const longAgo = new Date(Date.now() - 10 * 60_000);
+    fs.utimesSync(lock, longAgo, longAgo);
+    sessionStore.acquireLease(session.sessionId);
+    sessionStore.releaseLease(session.sessionId);
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("refuses to write after its lease was displaced", () => {
+    const session = makeSession([user("before")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    sessionStore.acquireLease(session.sessionId);
+    const lock = getSessionLeasePath(session.sessionId);
+    // Another writer now owns the claim on disk.
+    fs.writeFileSync(
+      lock,
+      JSON.stringify({
+        pid: process.pid,
+        writerId: "displacer",
+        startedAt: new Date().toISOString(),
+      }),
+    );
+    const before = fs.readFileSync(
+      getTranscriptPath(session.sessionId),
+      "utf8",
+    );
+    expect(() =>
+      sessionStore.sync({
+        ...session,
+        history: [user("before"), user("after")],
+      }),
+    ).toThrow(SessionLeaseError);
+    expect(fs.readFileSync(getTranscriptPath(session.sessionId), "utf8")).toBe(
+      before,
+    );
+  });
+
+  it("refuses a save diffed against a stale snapshot", () => {
+    const session = makeSession([user("one")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const loaded = sessionStore.load(session.sessionId)!.session;
+
+    // Another writer appends behind this store's bound snapshot.
+    const other = new SessionStore();
+    const theirs = other.load(session.sessionId)!.session;
+    other.sync({ ...theirs, history: [user("one"), user("theirs")] });
+
+    expect(() =>
+      sessionStore.sync({ ...loaded, history: [user("one"), user("mine")] }),
+    ).toThrow(SessionStoreError);
+    // Their record is the one that survives; nothing was replayed over it.
+    const reloaded = new SessionStore().load(session.sessionId)!.session;
+    expect(contents(reloaded)).toEqual(["one", "theirs"]);
+  });
+
+  it("holds the lease only for a detached write", () => {
+    const session = makeSession([user("one")]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    const lock = getSessionLeasePath(session.sessionId);
+    expect(fs.existsSync(lock)).toBe(false);
+
+    const loaded = sessionStore.load(session.sessionId)!.session;
+    sessionStore.sync({ ...loaded, history: [user("one"), user("two")] });
+    // Released again: a detached update must not squat on the session.
+    expect(fs.existsSync(lock)).toBe(false);
+    expect(contents(sessionStore.load(session.sessionId)!.session)).toEqual([
+      "one",
+      "two",
+    ]);
+  });
+
   it("hides a session another live process is writing from a resume list", () => {
     const session = makeSession([user("busy")]);
     sessionStore.ensureSession(session, { persistEmpty: true });
@@ -458,5 +567,160 @@ describe("SessionStore", () => {
     expect(sessionStore.getMeta(session.sessionId)?.updatedAt).toBe(
       JSON.parse(before).updatedAt,
     );
+  });
+});
+
+describe("subagent session retention", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const NOW = Date.parse("2026-12-19T00:00:00.000Z");
+
+  /** A persisted session whose meta claims the given age and size. */
+  function agedSession(options: {
+    ageMs: number;
+    sizeBytes?: number;
+    parentSessionId?: string;
+  }): Session {
+    const session = makeSession([user("child work")], {
+      ...(options.parentSessionId
+        ? { parentSessionId: options.parentSessionId, subagentType: "Explore" }
+        : {}),
+    });
+    sessionStore.ensureSession(session, {
+      source: options.parentSessionId ? "subagent" : "cli",
+      persistEmpty: true,
+    });
+    const updatedAt = new Date(NOW - options.ageMs);
+    const metaPath = getSessionMetaPath(session.sessionId);
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    meta.updatedAt = updatedAt.toISOString();
+    meta.dateCreated = updatedAt.toISOString();
+    if (options.sizeBytes !== undefined) {
+      meta.sizeBytes = options.sizeBytes;
+    }
+    fs.writeFileSync(metaPath, JSON.stringify(meta));
+    // The listing rebuilds meta from the transcript when it is newer, so
+    // the transcript carries the same age.
+    fs.utimesSync(getTranscriptPath(session.sessionId), updatedAt, updatedAt);
+    fs.utimesSync(metaPath, updatedAt, updatedAt);
+    return session;
+  }
+
+  function child(ageMs: number, sizeBytes?: number): Session {
+    return agedSession({ ageMs, sizeBytes, parentSessionId: "root-1" });
+  }
+
+  it("prunes finished children past the age bound and keeps the rest", () => {
+    const old = child(100 * DAY);
+    const young = child(10 * DAY);
+    const oldRoot = agedSession({ ageMs: 200 * DAY });
+
+    const dry = sessionStore.pruneSubagentSessions({ now: NOW, dryRun: true });
+    expect(dry.prunedSessionIds).toEqual([old.sessionId]);
+    expect(sessionStore.load(old.sessionId)).not.toBeNull();
+
+    const result = sessionStore.pruneSubagentSessions({ now: NOW });
+    expect(result.prunedSessionIds).toEqual([old.sessionId]);
+    expect(result.scanned).toBe(2);
+    expect(sessionStore.load(old.sessionId)).toBeNull();
+    expect(sessionStore.load(young.sessionId)).not.toBeNull();
+    // Root conversations are never retention-pruned.
+    expect(sessionStore.load(oldRoot.sessionId)).not.toBeNull();
+    // Pruning is the ordinary delete: the transcript survives in the trash.
+    const trash = fs.readdirSync(getSessionsTrashDir());
+    expect(trash.some((name) => name.includes(old.sessionId))).toBe(true);
+  });
+
+  it("keeps a child exactly at the age bound", () => {
+    const boundary = child(90 * DAY);
+    const justPast = child(90 * DAY + 1);
+
+    const result = sessionStore.pruneSubagentSessions({ now: NOW });
+
+    expect(result.prunedSessionIds).toEqual([justPast.sessionId]);
+    expect(sessionStore.load(boundary.sessionId)).not.toBeNull();
+  });
+
+  it("evicts oldest children first until the byte bound holds", () => {
+    const oldest = child(3 * DAY, 600);
+    const middle = child(2 * DAY, 600);
+    const newest = child(1 * DAY, 600);
+
+    const result = sessionStore.pruneSubagentSessions({
+      now: NOW,
+      maxTotalBytes: 1000,
+    });
+
+    expect(result.prunedSessionIds).toEqual([
+      oldest.sessionId,
+      middle.sessionId,
+    ]);
+    expect(result.remainingBytes).toBe(600);
+    expect(sessionStore.load(newest.sessionId)).not.toBeNull();
+  });
+
+  it("keeps children whose total sits exactly at the byte bound", () => {
+    child(1 * DAY, 500);
+    child(2 * DAY, 500);
+
+    const result = sessionStore.pruneSubagentSessions({
+      now: NOW,
+      maxTotalBytes: 1000,
+    });
+
+    expect(result.prunedSessionIds).toEqual([]);
+    expect(result.remainingBytes).toBe(1000);
+  });
+
+  it("never prunes an active child, by age or by bytes", () => {
+    const activeOld = child(100 * DAY, 5000);
+    const finishedOld = child(100 * DAY, 5000);
+
+    const result = sessionStore.pruneSubagentSessions({
+      now: NOW,
+      maxTotalBytes: 1000,
+      activeSessionIds: [activeOld.sessionId],
+    });
+
+    expect(result.prunedSessionIds).toEqual([finishedOld.sessionId]);
+    expect(sessionStore.load(activeOld.sessionId)).not.toBeNull();
+    // The bound cannot be met while the active child holds its bytes; the
+    // result says so instead of deleting around it further.
+    expect(result.remainingBytes).toBe(5000);
+  });
+
+  it("never prunes a child leased by another live process", () => {
+    const leased = child(100 * DAY);
+    fs.writeFileSync(
+      getSessionLeasePath(leased.sessionId),
+      JSON.stringify({
+        pid: process.ppid,
+        writerId: "other-process",
+        startedAt: new Date(NOW).toISOString(),
+      }),
+    );
+
+    const result = sessionStore.pruneSubagentSessions({ now: NOW });
+
+    expect(result.prunedSessionIds).toEqual([]);
+    expect(sessionStore.load(leased.sessionId)).not.toBeNull();
+  });
+
+  it("honours caller-supplied bounds and rejects invalid ones", () => {
+    const week = child(7 * DAY);
+
+    expect(
+      sessionStore.pruneSubagentSessions({ now: NOW, retentionDays: 30 })
+        .prunedSessionIds,
+    ).toEqual([]);
+    expect(
+      sessionStore.pruneSubagentSessions({ now: NOW, retentionDays: 1 })
+        .prunedSessionIds,
+    ).toEqual([week.sessionId]);
+    expect(() =>
+      sessionStore.pruneSubagentSessions({ retentionDays: -1 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      sessionStore.pruneSubagentSessions({ maxTotalBytes: NaN }),
+    ).toThrow(RangeError);
   });
 });

@@ -196,7 +196,13 @@ function listAutomationsOutput(): SlashCommandResult {
       : chalk.dim(t("automations.paused"));
     return `  ${state} ${chalk.cyan(automation.id)} ${chalk.bold(describeSchedule(automation))} · ${next}\n    ${chalk.dim(automation.prompt)}`;
   });
-  return { output: [t("automations.listTitle"), ...lines].join("\n") };
+  return {
+    output: [
+      t("automations.listTitle"),
+      ...lines,
+      chalk.dim(t("automations.stopHint")),
+    ].join("\n"),
+  };
 }
 
 // Re-exported so tests and future callers keep one import site.

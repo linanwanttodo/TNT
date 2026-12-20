@@ -1,3 +1,7 @@
+import type {
+  CommandDescriptor,
+  CommandResult,
+} from "../commands/registry/types.js";
 import type { ChatHistoryItem } from "../index.js";
 import type { ExecutionPermissionMode } from "../tools/executionPermission";
 import type { AgentEvent } from "./agentEvents.js";
@@ -32,6 +36,51 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   "plugins/list": [
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
+  ];
+  /**
+   * Unified settings (single source of truth, core/settings). Handled
+   * directly by the IDE host like `plugins/list` — deliberately NOT in the
+   * webview→core pass-through list, because the host owns the
+   * SettingsService (secret store + file watching) and pushes
+   * `settings/changed` itself.
+   */
+  "settings/get": [
+    undefined,
+    { settings: Record<string, unknown>; errors?: string[] },
+  ];
+  "settings/update": [
+    { key: string; value: unknown; layer?: "user" | "project" | "local" },
+    { settings: Record<string, unknown>; errors?: string[] },
+  ];
+  /**
+   * One-time migration report of GUI localStorage preferences. The host
+   * merges them into settings (existing settings values win); on ack the
+   * GUI clears the legacy keys and never reports again.
+   */
+  "settings/reportLocalStorage": [
+    {
+      language?: string;
+      fontSize?: number;
+      agentSettingsPrefs?: Record<string, unknown>;
+    },
+    { applied: string[]; ignored: string[] },
+  ];
+  /**
+   * System slash commands the host can execute on this surface, as plain
+   * descriptors from the core command registry. The GUI merges these into
+   * its slash dropdown ahead of config prompt commands.
+   */
+  "commands/list": [undefined, { commands: CommandDescriptor[] }];
+  /**
+   * Execute one system slash command in the host. The result is the
+   * registry's discriminated union: `message` renders locally (never enters
+   * model history), `prompt` expands to a normal turn, `sessionOp` asks the
+   * GUI to clear/load a session, and `none` means the input was not a
+   * command at all and should be sent as ordinary text.
+   */
+  "commands/execute": [
+    { name: string; args: string[]; sessionId?: string },
+    CommandResult,
   ];
   /** Runs one engine turn; events stream back as `agent/event`. */
   "agent/runTurn": [
@@ -75,4 +124,12 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];
+  /**
+   * Pushed by the IDE host when the settings files change on disk (or via
+   * `settings/update`), carrying the full merged settings mirror.
+   */
+  "settings/changed": [
+    { settings: Record<string, unknown>; changedKeys: string[] },
+    void,
+  ];
 };
