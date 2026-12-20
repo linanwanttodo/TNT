@@ -663,9 +663,7 @@ describe("buildFsWritePreview", () => {
   it("caps long previews with an explicit truncation marker", () => {
     const preview = buildFsWritePreview({
       oldContent: null,
-      newContent: Array.from({ length: 500 }, (_, i) => `line ${i}`).join(
-        "\n",
-      ),
+      newContent: Array.from({ length: 500 }, (_, i) => `line ${i}`).join("\n"),
       sensitive: false,
     });
     expect(preview.truncated).toBe(true);

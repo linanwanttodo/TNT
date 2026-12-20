@@ -112,16 +112,10 @@ export type AcpWireToolCallContent =
   | { type: "terminal"; terminalId: string };
 
 export type AcpWireToolCallStatus =
-  | "pending"
-  | "in_progress"
-  | "completed"
-  | "failed";
+  "pending" | "in_progress" | "completed" | "failed";
 
 export type AcpWirePermissionOptionKind =
-  | "allow_once"
-  | "allow_always"
-  | "reject_once"
-  | "reject_always";
+  "allow_once" | "allow_always" | "reject_once" | "reject_always";
 
 export interface AcpWirePermissionOption {
   optionId: string;
@@ -145,9 +139,7 @@ export interface AcpWireRequestPermissionParams {
 }
 
 export type AcpWireRequestPermissionResult = {
-  outcome:
-    | { outcome: "cancelled" }
-    | { outcome: "selected"; optionId: string };
+  outcome: { outcome: "cancelled" } | { outcome: "selected"; optionId: string };
 };
 
 /** A `session/update` notification's `update` payload, before mapping. */

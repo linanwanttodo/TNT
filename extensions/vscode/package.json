@@ -144,7 +144,11 @@
           "description": "User-defined external ACP agent kernels (machine scope: workspace settings cannot define kernels). Each entry launches an Agent Client Protocol agent process over stdio.",
           "items": {
             "type": "object",
-            "required": ["id", "name", "command"],
+            "required": [
+              "id",
+              "name",
+              "command"
+            ],
             "properties": {
               "id": {
                 "type": "string",
@@ -160,12 +164,16 @@
               },
               "args": {
                 "type": "array",
-                "items": { "type": "string" },
+                "items": {
+                  "type": "string"
+                },
                 "description": "Arguments passed to the command."
               },
               "env": {
                 "type": "object",
-                "additionalProperties": { "type": "string" },
+                "additionalProperties": {
+                  "type": "string"
+                },
                 "description": "Extra environment variables for the agent process."
               }
             }
@@ -175,7 +183,9 @@
           "type": "array",
           "scope": "machine",
           "default": [],
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Ids of ACP kernels (built-in presets or user kernels) that are disabled in the kernel picker."
         }
       }
