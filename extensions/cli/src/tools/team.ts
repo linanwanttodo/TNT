@@ -552,6 +552,13 @@ async function runLegacySummon(
 }
 
 /**
+ * Team is the legacy orchestration surface, kept for compatibility: the
+ * roster is now primarily a library of role templates that workflow
+ * scripts address by name (`agent(prompt, { agentType: "<member>" })`,
+ * restrictions and deniedTools included), and deterministic fan-out belongs
+ * to the Workflow tool. Lead-driven dispatch and member intercom
+ * (SendMessage briefs) are frozen — maintained, not extended.
+ *
  * SummonTeam: the roster is a preset of role templates, and a summon is a
  * workflow run generated from it (`workflow/teamScript.ts`) — lead plans in
  * auto mode, members dispatch in parallel or serially, lead synthesizes.
@@ -572,6 +579,9 @@ export const summonTeamTool = async (): Promise<Tool> => {
 
   return {
     ...SUMMON_TEAM_TOOL_META,
+    description:
+      SUMMON_TEAM_TOOL_META.description +
+      " For deterministic multi-stage or large fan-out work, prefer the Workflow tool: roster members are available there as agentType role templates, and intermediate results stay out of your context.",
 
     preprocess: async (args: any) => {
       const legacy = isLegacyTeamDispatch();

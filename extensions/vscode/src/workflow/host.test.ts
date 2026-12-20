@@ -135,7 +135,7 @@ describe("VsCodeWorkflowHost", () => {
   it("stop during a run aborts the in-flight dispatch", async () => {
     let dispatchSignal: AbortSignal | undefined;
     const dispatch = vi.fn<WorkflowDispatch>(
-      (_req: never, signal: AbortSignal) =>
+      (_req, signal) =>
         new Promise((_resolve, reject) => {
           dispatchSignal = signal;
           signal.addEventListener("abort", () => reject(new Error("aborted")));

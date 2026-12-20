@@ -276,6 +276,7 @@ export class VsCodeMessenger {
     this.onWebview("settings/openEditor", async (msg) => {
       await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
     });
+
     this.onWebview("commands/list", () => ({
       commands: listHostCommands(),
     }));
@@ -473,26 +474,7 @@ export class VsCodeMessenger {
       }
       sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
       try {
-        const configHandler = await this.configHandlerPromise;
-        const { config } = await configHandler.loadConfig();
-        const llm = config?.selectedModelByRole.chat;
-        if (!llm) {
-          throw new Error("No chat model is selected.");
-        }
-        const model: ModelDescription = {
-          title: llm.title ?? llm.model,
-          provider: llm.providerName,
-          underlyingProviderName: llm.underlyingProviderName,
-          model: llm.model,
-          apiKey: llm.apiKey,
-          apiBase: llm.apiBase,
-          contextLength: llm.contextLength,
-          completionOptions: llm.completionOptions,
-          requestOptions: llm.requestOptions,
-          baseAgentSystemMessage: llm.baseAgentSystemMessage,
-          basePlanSystemMessage: llm.basePlanSystemMessage,
-          baseChatSystemMessage: llm.baseChatSystemMessage,
-        };
+        const model = await this.selectedChatModel();
 
         let session: Session;
         try {

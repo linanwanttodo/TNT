@@ -131,6 +131,11 @@ import { sortToolsByName } from "./stableOrder.js";
  * its description says so (mode semantics are structural, member intercom
  * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
  * the run first). Deliberate wording change: 712 more characters move the
+ * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
+ * roster instead of dispatching the lead to orchestrate turn by turn, and
+ * its description says so (mode semantics are structural, member intercom
+ * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
+ * the run first). Deliberate wording change: 712 more characters move the
  * digest from 68a3396bc4c2b227/44003 to 22ff2e4c36f3fdd4/44715 over the
  * same 51 tools. It sits in
  * every delegating session's prefix, so the cold start is paid once on the
