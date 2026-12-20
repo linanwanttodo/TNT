@@ -96,6 +96,11 @@ export class EngineTurnRegistry<T> {
     return this.entries.has(sessionId);
   }
 
+  /** Session ids with a pending or running operation. */
+  keys(): IterableIterator<string> {
+    return this.entries.keys();
+  }
+
   /**
    * Releases the session, but only for the claim that owns it: a late
    * settle from an earlier operation must not evict a newer claim.

@@ -1038,12 +1038,14 @@ export interface VsCodeManualCompactionResult {
  * Manual compaction on the shared engine: the same summarizer, retain
  * budget and summary checkpoint the engine's automatic compaction uses, run
  * against this host's session and model. `index` bounds the compacted
- * prefix; messages after it are kept verbatim. The caller persists
+ * prefix; messages after it are kept verbatim. `instructions` are appended to
+ * the summarizer prompt (`/compact <instructions>`). The caller persists
  * `result.history`; an aborted signal rejects and nothing is written.
  */
 export async function compactVsCodeEngineHistory(
   options: VsCodeEngineHostOptions & {
     index?: number;
+    instructions?: string;
     abortController?: AbortController;
   },
 ): Promise<VsCodeManualCompactionResult> {
@@ -1065,6 +1067,7 @@ export async function compactVsCodeEngineHistory(
     runWithEngineServices(host.services, () =>
       compactChatHistory(prefix, host.modelConfig, host.llmApi, {
         abortController: options.abortController,
+        instructions: options.instructions,
         summarize: summarizeWithEngine,
       }),
     ),

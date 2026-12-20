@@ -35,7 +35,10 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    expect(lines.length).toBeLessThanOrEqual(2_355);
+    // Measured 2026-12-20: merging main after the command-registry round,
+    // adding the phase-2 command vocabulary, and widening ReasoningEffort to
+    // accept provider-specific levels grew the file to 2373 lines.
+    expect(lines.length).toBeLessThanOrEqual(2_373);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

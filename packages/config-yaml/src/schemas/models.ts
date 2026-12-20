@@ -30,6 +30,7 @@ export const modelRolesSchema = z.enum([
   "summarize",
   "subagent",
   "search",
+  "commitMessage",
 ]);
 export type ModelRole = z.infer<typeof modelRolesSchema>;
 
