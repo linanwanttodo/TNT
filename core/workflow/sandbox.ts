@@ -1103,7 +1103,6 @@ export function executeWorkflowScript(
 
     const worker = new Worker(WORKER_SOURCE, {
       eval: true,
-      name: "tnt-workflow",
       // No inherited secrets or host flags if the vm boundary is ever
       // escaped; the script needs neither.
       env: {},
