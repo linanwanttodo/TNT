@@ -112,6 +112,29 @@ describe("loadAllPlugins", () => {
     expect(loadAllPlugins().plugins.map((p) => p.name)).toContain("late");
   });
 
+  it("picks up an in-place plugin file edit without an explicit invalidation", () => {
+    const root = installPlugin("acme", "edited", "1.0.0");
+    writeJson(path.join(root, ".claude-plugin", "plugin.json"), {
+      name: "edited",
+      version: "1.0.0",
+      description: "Edited in place",
+    });
+    writeFile(path.join(root, "commands", "sync.md"), "first body");
+    expect(
+      loadAllPlugins().commands.find((c) => c.name === "edited:sync")?.content,
+    ).toBe("first body");
+
+    // Same root directory, only a nested file changes - the recursive
+    // fingerprint must notice it without invalidatePluginCache().
+    writeFile(
+      path.join(root, "commands", "sync.md"),
+      "second body edited longer",
+    );
+    expect(
+      loadAllPlugins().commands.find((c) => c.name === "edited:sync")?.content,
+    ).toBe("second body edited longer");
+  });
+
   it("loads manifest, hooks, commands, agents, skills and mcp servers", () => {
     const root = installPlugin("acme", "demo", "1.0.0");
 
