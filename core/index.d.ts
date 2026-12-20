@@ -775,7 +775,7 @@ export interface ToolCallState {
   permissionRequestId?: string;
 }
 
-interface Reasoning {
+export interface Reasoning {
   active: boolean;
   text: string;
   startAt: number;
