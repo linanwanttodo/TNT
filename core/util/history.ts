@@ -86,6 +86,12 @@ export class HistoryManager {
             existing.title = update.title;
             existing.workspaceDirectory = update.workspaceDirectory;
             existing.messageCount = update.messageCount;
+            // Mirror the fields list views filter on, so /resume and
+            // /subagents read only this index instead of loading every
+            // transcript to find parent/subagent links.
+            existing.parentSessionId = update.parentSessionId;
+            existing.subagentType = update.subagentType;
+            existing.chatModelTitle = update.chatModelTitle;
           } else {
             sessionsList.push(update);
           }
@@ -302,6 +308,9 @@ export class HistoryManager {
           String(Date.now()),
         workspaceDirectory: session.workspaceDirectory,
         messageCount,
+        parentSessionId: session.parentSessionId,
+        subagentType: session.subagentType,
+        chatModelTitle: session.chatModelTitle,
       });
     } catch (error) {
       if (error instanceof SyntaxError) {
