@@ -1977,6 +1977,37 @@
   background: var(--tnt-bg-tertiary);
 }
 
+.agent-settings-number-input,
+.agent-settings-select {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tnt-text-primary);
+  font-size: var(--tnt-font-size-sm);
+}
+
+.agent-settings-number-input {
+  width: 110px;
+  text-align: right;
+}
+
+.agent-settings-select {
+  max-width: 220px;
+}
+
+.agent-settings-number-input:focus,
+.agent-settings-select:focus {
+  outline: 1px solid var(--tnt-accent);
+  outline-offset: -1px;
+}
+
+.agent-settings-number-input:disabled,
+.agent-settings-select:disabled {
+  opacity: 0.5;
+}
+
 .agent-switch {
   position: relative;
   width: 30px;
