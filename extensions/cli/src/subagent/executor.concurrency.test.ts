@@ -8,10 +8,16 @@ import {
   getSessionSubagentBudget,
   resetSessionSubagentBudgets,
 } from "./budget.js";
+import {
+  configurePowerPolicyRuntime,
+  resetPowerPolicyRuntime,
+} from "./dispatchScope.js";
 import { executeSubAgent } from "./executor.js";
 import {
   acquireSubagentSlot,
   getActiveSubagentCount,
+  getSubagentConcurrencyLimit,
+  getTeamMemberConcurrencyLimit,
   releaseSubagentSlot,
   resetSubagentLimiter,
 } from "./memberLimiter.js";
@@ -113,6 +119,7 @@ describe("executeSubAgent global concurrency and usage", () => {
   afterEach(() => {
     resetSubagentLimiter(8);
     resetSessionSubagentBudgets();
+    resetPowerPolicyRuntime();
   });
 
   it("holds one global slot for the outermost run and reports usage", async () => {
@@ -183,6 +190,41 @@ describe("executeSubAgent global concurrency and usage", () => {
     // Both the lead and the member booked their spend to the session.
     expect(getSessionSubagentBudget("parent")?.costUsd).toBeCloseTo(1);
     expect(getSessionSubagentBudget("parent")?.tokens).toBe(220);
+  });
+
+  it("applies the low-battery cap to dispatches at executor entry", async () => {
+    resetPowerPolicyRuntime();
+    configurePowerPolicyRuntime({
+      getPowerState: async () => ({
+        percent: 20,
+        charging: false,
+        plugged: false,
+        source: "battery",
+      }),
+      now: () => 0,
+      warn: vi.fn(),
+    });
+    let subagentLimitDuringRun = -1;
+    let memberLimitDuringRun = -1;
+    vi.mocked(streamChatResponse).mockImplementation(
+      async (chatHistory: ChatHistoryItem[]) => {
+        subagentLimitDuringRun = getSubagentConcurrencyLimit();
+        memberLimitDuringRun = getTeamMemberConcurrencyLimit();
+        return answer("done")(chatHistory);
+      },
+    );
+
+    const result = await executeSubAgent({
+      agent,
+      prompt: "low battery task",
+      parentSessionId: "parent",
+      parentContext: parent,
+      abortController: new AbortController(),
+    });
+
+    expect(result.success).toBe(true);
+    expect(subagentLimitDuringRun).toBe(2);
+    expect(memberLimitDuringRun).toBe(2);
   });
 
   it("settles as cancelled when aborted while queued for a slot", async () => {

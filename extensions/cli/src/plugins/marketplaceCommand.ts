@@ -91,7 +91,7 @@ export async function runMarketplaceCommand(
       output: names
         .map((name) => {
           const entry = all[name];
-          const detail = describeSource(entry.source);
+          const detail = describeMarketplaceSource(entry.source);
           return `${name} - ${detail} (updated ${entry.lastUpdated})`;
         })
         .join("\n"),
@@ -106,7 +106,9 @@ export async function runMarketplaceCommand(
       };
     }
     const rawSource = maybeSource ?? nameOrSource;
-    const name = maybeSource ? nameOrSource : suggestedName(rawSource);
+    const name = maybeSource
+      ? nameOrSource
+      : suggestedMarketplaceName(rawSource);
     try {
       const { source } = parseMarketplaceSource(rawSource);
       const result = await addMarketplace(name, source, createDefaultDeps());
@@ -186,7 +188,7 @@ export async function runMarketplaceCommand(
   };
 }
 
-function describeSource(source: MarketplaceSource): string {
+export function describeMarketplaceSource(source: MarketplaceSource): string {
   switch (source.source) {
     case "directory":
       return `directory ${source.path}`;
@@ -203,7 +205,7 @@ function describeSource(source: MarketplaceSource): string {
   }
 }
 
-function suggestedName(rawSource: string): string {
+export function suggestedMarketplaceName(rawSource: string): string {
   const parsed = parseMarketplaceSource(rawSource);
   const value =
     "repo" in parsed.source
