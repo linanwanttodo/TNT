@@ -14,6 +14,163 @@ const SENSITIVE_HEADER_PATTERN =
 const SENSITIVE_QUERY_PATTERN =
   /^(?:api[_-]?key|key|token|access_token|secret)$/i;
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const DEFAULT_MAX_REDIRECTS = 20;
+const CONTENT_HEADER_PATTERN =
+  /^content-(?:length|type|encoding|language|location)$/i;
+const SENSITIVE_REDIRECT_HEADER_PATTERN =
+  /^(?:(?:proxy-)?authorization|(?:www-)?authenticate|cookie2?)$|(?:^|[-_])(?:api[-_]?key|auth(?:orization|entication)?|token|secret|password)(?:$|[-_])/i;
+
+/**
+ * Returns true when two URLs share the same scheme, host, and effective port.
+ * URL.origin normalizes host casing and default ports.
+ */
+export function isSameOriginUrl(from: URL, to: URL): boolean {
+  return from.origin === to.origin;
+}
+
+/**
+ * Resolves and validates a redirect Location against the current request URL.
+ * Only http(s) targets without embedded credentials are allowed.
+ */
+export function resolveRedirectUrl(location: string, baseUrl: URL): URL {
+  let target: URL;
+  try {
+    target = new URL(location, baseUrl);
+  } catch {
+    throw new TypeError(`Invalid redirect URL: ${location}`);
+  }
+
+  if (target.protocol !== "http:" && target.protocol !== "https:") {
+    throw new TypeError(
+      `Unsupported redirect URL protocol: ${target.protocol}`,
+    );
+  }
+
+  if (target.username || target.password) {
+    throw new TypeError("Redirect URL must not contain embedded credentials");
+  }
+
+  return target;
+}
+
+/**
+ * Builds headers for a redirect hop. Host is always dropped so Node derives it
+ * from the target URL, and sensitive headers are dropped whenever the redirect
+ * crosses origins (scheme, host, or port).
+ */
+export function prepareRedirectHeaders(
+  headers: { [key: string]: string },
+  sameOrigin: boolean,
+): { [key: string]: string } {
+  const next: { [key: string]: string } = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (name.toLowerCase() === "host") {
+      continue;
+    }
+    if (!sameOrigin && SENSITIVE_REDIRECT_HEADER_PATTERN.test(name)) {
+      continue;
+    }
+    next[name] = value;
+  }
+  return next;
+}
+
+function omitHeadersMatching(
+  headers: { [key: string]: string },
+  pattern: RegExp,
+): { [key: string]: string } {
+  const next: { [key: string]: string } = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (!pattern.test(name)) {
+      next[name] = value;
+    }
+  }
+  return next;
+}
+
+function shouldChangeRedirectMethod(status: number, method: string): boolean {
+  const upperMethod = method.toUpperCase();
+  return (
+    (status === 303 && upperMethod !== "GET" && upperMethod !== "HEAD") ||
+    ((status === 301 || status === 302) && upperMethod === "POST")
+  );
+}
+
+function isReadableStreamBody(body: BodyInit | null | undefined): boolean {
+  return (
+    body !== null &&
+    body !== undefined &&
+    typeof (body as { pipe?: unknown }).pipe === "function"
+  );
+}
+
+function createRequestAgent(
+  url: URL,
+  agentOptions: { [key: string]: any },
+  requestOptions?: RequestOptions,
+) {
+  const proxy = getProxy(url.protocol, requestOptions);
+  const shouldBypass = shouldBypassProxy(url.hostname, requestOptions);
+  const protocol = url.protocol === "https:" ? https : http;
+  const agent =
+    proxy && !shouldBypass
+      ? protocol === https
+        ? new HttpsProxyAgent(proxy, agentOptions)
+        : new HttpProxyAgent(proxy, agentOptions)
+      : new protocol.Agent(agentOptions);
+  return { agent, proxy, shouldBypass };
+}
+
+function drainResponseBody(response: Response): void {
+  try {
+    const body = response.body as {
+      resume?: () => unknown;
+      destroy?: () => unknown;
+    } | null;
+    if (body && typeof body.resume === "function") {
+      body.resume();
+    } else if (body && typeof body.destroy === "function") {
+      body.destroy();
+    }
+  } catch {
+    // Ignore cleanup failures on redirect responses.
+  }
+}
+
+function discardResponseBody(response: Response): void {
+  try {
+    const body = response.body as {
+      destroy?: () => unknown;
+      resume?: () => unknown;
+    } | null;
+    if (body && typeof body.destroy === "function") {
+      body.destroy();
+    } else if (body && typeof body.resume === "function") {
+      body.resume();
+    }
+  } catch {
+    // Ignore cleanup failures on redirect responses.
+  }
+}
+
+function wrapRedirectedResponse(
+  response: Response,
+  url: URL,
+  redirectCount: number,
+): Response {
+  if (redirectCount === 0) {
+    return response;
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+    url: url.toString(),
+    counter: redirectCount,
+  } as any);
+}
+
 /** Copies headers with credential-bearing values replaced for logging. */
 export function maskSensitiveHeaders(headers: { [key: string]: string }): {
   [key: string]: string;
@@ -147,20 +304,14 @@ export async function fetchwithRequestOptions(
 
   const agentOptions = await getAgentOptions(requestOptions);
 
-  // Get proxy from options or environment variables
-  const proxy = getProxy(url.protocol, requestOptions);
-
-  // Check if should bypass proxy based on requestOptions or NO_PROXY env var
-  const shouldBypass = shouldBypassProxy(url.hostname, requestOptions);
-
-  // Create agent
-  const protocol = url.protocol === "https:" ? https : http;
-  const agent =
-    proxy && !shouldBypass
-      ? protocol === https
-        ? new HttpsProxyAgent(proxy, agentOptions)
-        : new HttpProxyAgent(proxy, agentOptions)
-      : new protocol.Agent(agentOptions);
+  // Resolve proxy and agent configuration for the initial origin.
+  const initialConnection = createRequestAgent(
+    url,
+    agentOptions,
+    requestOptions,
+  );
+  const { proxy, shouldBypass } = initialConnection;
+  let currentAgent: any = initialConnection.agent;
 
   let headers: { [key: string]: string } = {};
 
@@ -213,34 +364,116 @@ export async function fetchwithRequestOptions(
 
   const finalBody = updatedBody ?? init?.body;
   const method = init?.method || "GET";
+  const redirectMode = init?.redirect ?? "follow";
+  const maxRedirects = init?.follow ?? DEFAULT_MAX_REDIRECTS;
 
   // Verbose logging for debugging - log request details
   if (process.env.VERBOSE_FETCH) {
     logRequest(method, url, headers, finalBody, proxy, shouldBypass);
   }
 
-  // fetch the request with the provided options
+  // Follow redirects in this wrapper so header stripping and redirect target
+  // validation do not depend on the underlying fetch implementation.
   try {
-    const resp = await patchedFetch(url, {
-      ...init,
-      body: finalBody,
-      headers: headers,
-      agent: agent,
-    });
+    let response: Response | undefined;
+    let currentUrl = url;
+    let currentHeaders = { ...headers };
+    let currentMethod = method;
+    let currentBody: BodyInit | null | undefined = finalBody;
+    let redirectCount = 0;
+
+    while (true) {
+      const resp = await patchedFetch(currentUrl, {
+        ...init,
+        body: currentBody,
+        headers: currentHeaders,
+        agent: currentAgent,
+        redirect: redirectMode === "follow" ? "manual" : redirectMode,
+      });
+
+      if (redirectMode !== "follow" || !REDIRECT_STATUSES.has(resp.status)) {
+        response = wrapRedirectedResponse(resp, currentUrl, redirectCount);
+        break;
+      }
+
+      const location = resp.headers.get("location");
+      if (location === null) {
+        response = wrapRedirectedResponse(resp, currentUrl, redirectCount);
+        break;
+      }
+
+      if (redirectCount >= maxRedirects) {
+        discardResponseBody(resp);
+        throw new Error(
+          `Maximum redirect reached at: ${currentUrl.toString()}`,
+        );
+      }
+
+      let nextUrl: URL;
+      try {
+        nextUrl = resolveRedirectUrl(location, currentUrl);
+      } catch (error) {
+        discardResponseBody(resp);
+        throw error;
+      }
+
+      const sameOrigin = isSameOriginUrl(currentUrl, nextUrl);
+      const changesMethod = shouldChangeRedirectMethod(
+        resp.status,
+        currentMethod,
+      );
+
+      if (!changesMethod && isReadableStreamBody(currentBody)) {
+        discardResponseBody(resp);
+        throw new TypeError(
+          "Cannot follow redirect with a stream request body",
+        );
+      }
+
+      let nextHeaders = prepareRedirectHeaders(currentHeaders, sameOrigin);
+      let nextMethod = currentMethod;
+      let nextBody = currentBody;
+
+      if (changesMethod) {
+        nextMethod = "GET";
+        nextBody = undefined;
+        nextHeaders = omitHeadersMatching(nextHeaders, CONTENT_HEADER_PATTERN);
+      }
+
+      drainResponseBody(resp);
+
+      if (!sameOrigin) {
+        currentAgent = createRequestAgent(
+          nextUrl,
+          agentOptions,
+          requestOptions,
+        ).agent;
+      }
+
+      redirectCount += 1;
+      currentUrl = nextUrl;
+      currentHeaders = nextHeaders;
+      currentMethod = nextMethod;
+      currentBody = nextBody;
+    }
+
+    if (!response) {
+      throw new Error("Fetch completed without a response");
+    }
 
     // Verbose logging for debugging - log response details
     if (process.env.VERBOSE_FETCH) {
-      await logResponse(resp);
+      await logResponse(response);
     }
 
-    if (!resp.ok) {
-      const requestId = resp.headers.get("x-request-id");
+    if (!response.ok) {
+      const requestId = response.headers.get("x-request-id");
       if (requestId) {
-        console.log(`Request ID: ${requestId}, Status: ${resp.status}`);
+        console.log(`Request ID: ${requestId}, Status: ${response.status}`);
       }
     }
 
-    return resp;
+    return response;
   } catch (error) {
     // Verbose logging for errors
     if (process.env.VERBOSE_FETCH) {
