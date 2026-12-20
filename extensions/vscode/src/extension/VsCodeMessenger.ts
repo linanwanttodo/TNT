@@ -1,7 +1,7 @@
 import { ConfigHandler } from "core/config/ConfigHandler";
 import { DataLogger } from "core/data/log";
 import { EDIT_MODE_STREAM_ID } from "core/edit/constants";
-import type { ModelDescription, Session } from "core";
+import type { ILLM, ModelDescription, Session } from "core";
 import {
   FromCoreProtocol,
   FromWebviewProtocol,
@@ -126,10 +126,10 @@ export class VsCodeMessenger {
     const configHandler = await this.configHandlerPromise;
     const { config } = await configHandler.loadConfig();
     const llm = preferredTitle
-      ? selectSessionModel(
+      ? selectSessionModel<ILLM>(
           config?.modelsByRole.chat ?? [],
           preferredTitle,
-          config?.selectedModelByRole.chat,
+          config?.selectedModelByRole.chat ?? undefined,
         )
       : config?.selectedModelByRole.chat;
     if (!llm) {
@@ -514,6 +514,11 @@ export class VsCodeMessenger {
     // It claims the session like a turn, so it cannot rewrite history a
     // running turn is reading, and a stop aborts the summary call.
     this.onWebview("conversation/compact", async (msg) => {
+      // Compact rewrites the session file on disk; it must pass the same
+      // single-writer gate as save/runTurn instead of bypassing it.
+      const surface = getActiveSurface();
+      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
+      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
       const releaseCompaction = this.sessionWork.tryAcquireCompaction(
         msg.data.sessionId,
       );
@@ -788,14 +793,6 @@ export class VsCodeMessenger {
           const sessionId = (msg.data as { sessionId?: string })?.sessionId;
           if (sessionId) {
             sessionOwnership.assertCanWrite(sessionId, surface);
-          }
-        } else if (messageType === "conversation/compact") {
-          // Compact rewrites the session file in core; it must pass
-          // the same gate as save/runTurn instead of bypassing it.
-          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
-          if (sessionId) {
-            sessionOwnership.assertCanWrite(sessionId, surface);
-            sessionOwnership.noteDisplayed(sessionId, surface);
           }
         } else if (messageType === "history/delete") {
           const sessionId = (msg.data as { id?: string })?.id;

@@ -107,12 +107,9 @@ export function convertMcpToolToInternalTool(
       // the namespace the model was shown.
       context?.signal?.throwIfAborted();
       const mcp = hasEngineServices() ? engineServices().mcp : services.mcp;
-      const result = await mcp?.runTool(
-        mcpTool.name,
-        args,
-        serverName,
-        context?.signal,
-      );
+      const result = context?.signal
+        ? await mcp?.runTool(mcpTool.name, args, serverName, context.signal)
+        : await mcp?.runTool(mcpTool.name, args, serverName);
       return await renderMcpToolResult(result, mcpTool.name, context);
     },
   };
