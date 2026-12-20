@@ -38,8 +38,15 @@ export function parseMarkdownRule(content: string): {
       const frontmatter = YAML.parse(frontmatterStr) || {}; // Handle empty frontmatter
       return { frontmatter, markdown: markdownContent.trim() };
     } catch (e) {
-      // Error parsing frontmatter, treat as markdown only
-      console.warn("Error parsing markdown frontmatter:", e);
+      // Error parsing frontmatter, treat as markdown only. Do not log the raw
+      // YAML parser error: its message can include the frontmatter content.
+      const code =
+        typeof e === "object" && e !== null && "code" in e
+          ? (e as { code?: unknown }).code
+          : undefined;
+      console.warn(
+        `Error parsing markdown frontmatter${typeof code === "string" ? ` (${code})` : ""}`,
+      );
       return { frontmatter: {}, markdown: normalizedContent };
     }
   }
