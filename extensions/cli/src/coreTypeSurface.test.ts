@@ -14,7 +14,8 @@ import { describe, expect, it } from "vitest";
  * That is the shape a ratchet is for: the numbers below are a decision, not a
  * measurement to keep up with. A round that needs another export adds one and
  * moves the number in the same commit, which is the one moment anyone looks at
- * how large this surface has become.
+ * how large this surface has become. Measured 2026-12-19: the skill catalog
+ * added two optional fields to Skill (2340 -> 2345).
  */
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -35,7 +36,7 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    expect(lines.length).toBeLessThanOrEqual(2_340);
+    expect(lines.length).toBeLessThanOrEqual(2_345);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
