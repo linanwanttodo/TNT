@@ -15,6 +15,7 @@ vi.mock("../cache/promptCacheKey.js", () => ({
 
 vi.mock("../session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ sessionId: "s-1", history: [] })),
+  getCurrentSessionId: vi.fn(() => "s-1"),
   getSessionHistoryGeneration: vi.fn(() => 0),
   replaceSessionHistoryIfGeneration: vi.fn(() => true),
 }));

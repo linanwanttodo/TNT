@@ -1,11 +1,10 @@
 import type { ToolStatus } from "core/index.js";
+import type { PermissionEngine } from "core/permissions/engine.js";
 import { ChatCompletionToolMessageParam } from "openai/resources/chat/completions.mjs";
 
 import { engineServices } from "../engine/context.js";
 import { fireNotification, firePermissionRequest } from "../hooks/fireHook.js";
 import { t } from "../i18n/index.js";
-import type { PermissionEngine } from "core/permissions/engine.js";
-
 import {
   AUTO_SAFE_TOOLS,
   classifyAutoAction,
@@ -19,12 +18,19 @@ import {
   toolPermissionManager,
   ToolPermissionManager,
 } from "../permissions/permissionManager.js";
-import { ToolCallRequest, ToolPermissions } from "../permissions/types.js";
+import {
+  PermissionCheckResult,
+  ToolCallRequest,
+  ToolPermissions,
+} from "../permissions/types.js";
 import { MARKER_PERMISSION_DENIED } from "../tools/resultMarkers.js";
 import { PreprocessedToolCall } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
 
-import { StreamCallbacks } from "./streamChatResponse.types.js";
+import {
+  StreamCallbacks,
+  ToolPermissionRequestDetails,
+} from "./streamChatResponse.types.js";
 
 export interface ToolResultWithStatus extends ChatCompletionToolMessageParam {
   status: ToolStatus;
@@ -76,25 +82,34 @@ export function handlePermissionDenied(
   logger.debug(`Tool call rejected (${reason}) - stopping stream`);
 }
 
+/** Optional controls for a user permission prompt. */
+export interface UserPermissionOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+function defaultPermissionManager(): ToolPermissionManager {
+  return (
+    engineServices().permissionManager ??
+    permissionEngine()?.manager ??
+    toolPermissionManager
+  );
+}
+
 // Helper function to request user permission
 export async function requestUserPermission(
   toolCall: PreprocessedToolCall,
   callbacks?: StreamCallbacks,
   note?: string,
-  permissionManager: ToolPermissionManager = engineServices()
-    .permissionManager ??
-    permissionEngine()?.manager ??
-    toolPermissionManager,
-  timeoutMs = DEFAULT_PERMISSION_TIMEOUT_MS,
-  signal?: AbortSignal,
+  permissionManager: ToolPermissionManager = defaultPermissionManager(),
+  options: UserPermissionOptions = {},
 ): Promise<boolean> {
   const result = await requestUserPermissionResult(
     toolCall,
     callbacks,
     note,
     permissionManager,
-    timeoutMs,
-    signal,
+    options,
   );
   return result.approved;
 }
@@ -103,16 +118,14 @@ export async function requestUserPermissionResult(
   toolCall: PreprocessedToolCall,
   callbacks?: StreamCallbacks,
   note?: string,
-  permissionManager: ToolPermissionManager = engineServices()
-    .permissionManager ??
-    permissionEngine()?.manager ??
-    toolPermissionManager,
-  timeoutMs = DEFAULT_PERMISSION_TIMEOUT_MS,
-  signal?: AbortSignal,
+  permissionManager: ToolPermissionManager = defaultPermissionManager(),
+  options: UserPermissionOptions = {},
 ): Promise<PermissionRequestResult> {
   if (!callbacks?.onToolPermissionRequest) {
     return { approved: false };
   }
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
+  const signal = options.signal;
 
   const basePreview = toolCall.preprocessResult?.preview;
   const toolCallRequest: ToolCallRequest = {
@@ -139,14 +152,19 @@ export async function requestUserPermissionResult(
       return;
     }
     requestId = event.requestId;
+    const details: ToolPermissionRequestDetails = {
+      toolCallId: event.toolCall.toolCallId ?? toolCall.id,
+    };
+    if (event.toolCall.escalationReason !== undefined) {
+      details.escalationReason = event.toolCall.escalationReason;
+    }
     // Notify UI about permission request
     callbacks.onToolPermissionRequest!(
       event.toolCall.name,
       event.toolCall.arguments,
       event.requestId,
       event.toolCall.preview,
-      event.toolCall.toolCallId ?? toolCall.id,
-      event.toolCall.escalationReason,
+      details,
     );
   };
 
@@ -290,6 +308,120 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+type PermissionApprovalResult = {
+  approved: boolean;
+  denialReason?: "user" | "policy";
+  message?: string;
+  /** A hook's rewritten input, already judged by the rules layer. */
+  updatedArguments?: unknown;
+  /** The surface refused and asked to stop the turn. */
+  stopStream?: boolean;
+};
+
+function hookAllowVerdict(
+  decision: { updatedInput?: Record<string, unknown> },
+  toolCall: PreprocessedToolCall,
+  permissions: ToolPermissions,
+  engine: PermissionEngine | undefined,
+  callerTable: boolean,
+): PermissionApprovalResult {
+  // A rewrite is not a bypass: the rules layer judges the input that will
+  // actually execute, so a hook cannot smuggle a refused call past a deny
+  // or an exclude by allowing the call it replaced. An "ask" verdict needs
+  // no second prompt: the hook's allow is the answer to the ask.
+  if (!isPlainObject(decision.updatedInput)) {
+    return { approved: true };
+  }
+  const rewrittenCall = {
+    ...toolCall,
+    arguments: decision.updatedInput,
+  };
+  const rewrittenCheck =
+    engine && !callerTable
+      ? engine.check(rewrittenCall)
+      : checkToolPermission(rewrittenCall, permissions);
+  if (rewrittenCheck.permission === "exclude") {
+    return {
+      approved: false,
+      denialReason: "policy",
+      message: rewrittenCheck.reason,
+    };
+  }
+  return {
+    approved: true,
+    updatedArguments: decision.updatedInput,
+  };
+}
+
+function headlessAskRefusal(
+  isHeadless: boolean | undefined,
+  autoActive: boolean,
+  fullAccessApplies: boolean,
+  permissionCheck: PermissionCheckResult,
+): PermissionApprovalResult | undefined {
+  if (!isHeadless || autoActive || fullAccessApplies) return undefined;
+  // "ask" tools are excluded in headless so this is either a policy
+  // evaluation that landed on ask or a hook escalation, and with no human
+  // to answer either one the call is refused.
+  return {
+    approved: false,
+    denialReason: "policy",
+    message: permissionCheck.reason,
+  };
+}
+
+async function autoModeVerdict(
+  toolCall: PreprocessedToolCall,
+  autoContext: { llmApi?: any; model?: any; history?: any[] } | undefined,
+  engine: PermissionEngine | undefined,
+  isHeadless: boolean | undefined,
+): Promise<PermissionApprovalResult | undefined> {
+  const autoDecision = await resolveAutoModeDecision(
+    toolCall,
+    autoContext,
+    engine,
+  );
+  if (autoDecision.kind === "allow") {
+    engine?.denialTracker.noteSuccess();
+    return { approved: true };
+  }
+  if (autoDecision.kind === "deny") {
+    engine?.denialTracker.noteDenial();
+    return {
+      approved: false,
+      denialReason: "policy",
+      message: t("auto.denied", { reason: autoDecision.reason }),
+    };
+  }
+  // "prompt": the circuit breaker tripped or the classifier was
+  // unavailable. Headless has nobody to ask, so it fails closed.
+  if (isHeadless) {
+    engine?.denialTracker.noteDenial();
+    return {
+      approved: false,
+      denialReason: "policy",
+      message: t("auto.denied", { reason: autoDecision.reason }),
+    };
+  }
+  return undefined;
+}
+
+function promptVerdict(
+  promptResult: PermissionRequestResult,
+): PermissionApprovalResult {
+  if (promptResult.approved) return { approved: true };
+  return {
+    approved: false,
+    denialReason: "user",
+    message: promptResult.timedOut
+      ? "Permission request timed out unanswered."
+      : promptResult.aborted
+        ? "Permission request cancelled."
+        : undefined,
+    stopStream: promptResult.stopStream,
+  };
+}
+
 // Helper function to check if tool permission is needed
 export async function checkToolPermissionApproval(
   permissions: ToolPermissions,
@@ -310,15 +442,7 @@ export async function checkToolPermissionApproval(
     autoContext?: { llmApi?: any; model?: any; history?: any[] };
     signal?: AbortSignal;
   },
-): Promise<{
-  approved: boolean;
-  denialReason?: "user" | "policy";
-  message?: string;
-  /** A hook's rewritten input, already judged by the rules layer. */
-  updatedArguments?: unknown;
-  /** The surface refused and asked to stop the turn. */
-  stopStream?: boolean;
-}> {
+): Promise<PermissionApprovalResult> {
   const hookAskReason = options?.hookAskReason;
   const hookAllowSkipPrompt = options?.hookAllowSkipPrompt === true;
   const autoContext = options?.autoContext;
@@ -360,16 +484,13 @@ export async function checkToolPermissionApproval(
     const autoActive =
       engineServices().toolPermissions.getCurrentMode() === "auto";
 
-    if (isHeadless && !autoActive && !fullAccessApplies) {
-      // "ask" tools are excluded in headless so this is either a policy
-      // evaluation that landed on ask or a hook escalation, and with no human
-      // to answer either one the call is refused.
-      return {
-        approved: false,
-        denialReason: "policy",
-        message: permissionCheck.reason,
-      };
-    }
+    const headlessRefusal = headlessAskRefusal(
+      isHeadless,
+      autoActive,
+      fullAccessApplies,
+      permissionCheck,
+    );
+    if (headlessRefusal) return headlessRefusal;
 
     const hookResult = await firePermissionRequest(
       toolCall.name,
@@ -377,32 +498,13 @@ export async function checkToolPermissionApproval(
     );
     const decision = hookResult.permissionRequestDecision;
     if (decision?.behavior === "allow") {
-      // A rewrite is not a bypass: the rules layer judges the input that will
-      // actually execute, so a hook cannot smuggle a refused call past a deny
-      // or an exclude by allowing the call it replaced. An "ask" verdict needs
-      // no second prompt: the hook's allow is the answer to the ask.
-      if (isPlainObject(decision.updatedInput)) {
-        const rewrittenCall = {
-          ...toolCall,
-          arguments: decision.updatedInput,
-        };
-        const rewrittenCheck =
-          engine && !callerTable
-            ? engine.check(rewrittenCall)
-            : checkToolPermission(rewrittenCall, permissions);
-        if (rewrittenCheck.permission === "exclude") {
-          return {
-            approved: false,
-            denialReason: "policy",
-            message: rewrittenCheck.reason,
-          };
-        }
-        return {
-          approved: true,
-          updatedArguments: decision.updatedInput,
-        };
-      }
-      return { approved: true };
+      return hookAllowVerdict(
+        decision,
+        toolCall,
+        permissions,
+        engine,
+        callerTable,
+      );
     }
     if (decision?.behavior === "deny") {
       return { approved: false, denialReason: "policy" };
@@ -425,33 +527,13 @@ export async function checkToolPermissionApproval(
     }
 
     if (autoActive) {
-      const autoDecision = await resolveAutoModeDecision(
+      const autoVerdict = await autoModeVerdict(
         toolCall,
         autoContext,
         engine,
+        isHeadless,
       );
-      if (autoDecision.kind === "allow") {
-        engine?.denialTracker.noteSuccess();
-        return { approved: true };
-      }
-      if (autoDecision.kind === "deny") {
-        engine?.denialTracker.noteDenial();
-        return {
-          approved: false,
-          denialReason: "policy",
-          message: t("auto.denied", { reason: autoDecision.reason }),
-        };
-      }
-      // "prompt": the circuit breaker tripped or the classifier was
-      // unavailable. Headless has nobody to ask, so it fails closed.
-      if (isHeadless) {
-        engine?.denialTracker.noteDenial();
-        return {
-          approved: false,
-          denialReason: "policy",
-          message: t("auto.denied", { reason: autoDecision.reason }),
-        };
-      }
+      if (autoVerdict) return autoVerdict;
     }
 
     // A prompt is about to open; tell notifier hooks (the reference's
@@ -469,21 +551,9 @@ export async function checkToolPermissionApproval(
       // that escalated this particular call rather than the tool in general.
       hookAskReason ?? permissionCheck.reason,
       undefined,
-      undefined,
-      options?.signal,
+      { signal: options?.signal },
     );
-    return promptResult.approved
-      ? { approved: true }
-      : {
-          approved: false,
-          denialReason: "user",
-          message: promptResult.timedOut
-            ? "Permission request timed out unanswered."
-            : promptResult.aborted
-              ? "Permission request cancelled."
-              : undefined,
-          stopStream: promptResult.stopStream,
-        };
+    return promptVerdict(promptResult);
   } else if (permissionCheck.permission === "exclude") {
     // Tool blocked by security policy, or by a mode that only reads. The
     // policy reason is passed through when it explains the refusal.

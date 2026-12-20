@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ChatHistoryItem } from "core/index.js";
-
 import type { PermissionEngine } from "core/permissions/engine.js";
 
 import type { HookEventResult, HookInput } from "../hooks/types.js";

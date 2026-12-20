@@ -106,25 +106,23 @@ export function createAgentEventStream(
       toolArgs,
       requestId,
       preview,
-      toolCallId,
-      escalationReason,
+      details,
     ) => {
       publish({
         type: "permission.requested",
         requestId,
-        toolCallId,
+        toolCallId: details?.toolCallId,
         toolName,
         toolArgs,
         preview,
-        escalationReason,
+        escalationReason: details?.escalationReason,
       });
       inner?.onToolPermissionRequest?.(
         toolName,
         toolArgs,
         requestId,
         preview,
-        toolCallId,
-        escalationReason,
+        details,
       );
     },
 

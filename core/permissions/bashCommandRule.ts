@@ -45,6 +45,81 @@ interface ShellScan {
   unterminated: boolean;
 }
 
+/** Scan a single-quoted body starting just after its opening quote. */
+function scanSingleQuoted(
+  text: string,
+  start: number,
+  scan: ShellScan,
+): number {
+  const end = text.indexOf("'", start);
+  if (end < 0) {
+    scan.unterminated = true;
+    return text.length;
+  }
+  return end + 1;
+}
+
+/**
+ * Scan an ANSI-C quoted body starting just after `$'`. Backslash escapes
+ * inside, so $'\'' is one word and $'\x3e' is a literal `>` character,
+ * not a redirection.
+ */
+function scanAnsiCQuoted(text: string, start: number, scan: ShellScan): number {
+  let i = start;
+  let closed = false;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (text[i] === "'") {
+      closed = true;
+      i += 1;
+      break;
+    }
+    i += 1;
+  }
+  if (!closed) scan.unterminated = true;
+  return i;
+}
+
+/** Scan a double-quoted body starting just after its opening quote. */
+function scanDoubleQuoted(
+  text: string,
+  start: number,
+  scan: ShellScan,
+): number {
+  let i = start;
+  let closed = false;
+  while (i < text.length) {
+    const inner = text[i];
+    if (inner === '"') {
+      closed = true;
+      i += 1;
+      break;
+    }
+    if (
+      inner === "\\" &&
+      i + 1 < text.length &&
+      '$`"\\\n'.includes(text[i + 1])
+    ) {
+      i += 2;
+      continue;
+    }
+    if (inner === "$" && text[i + 1] === "(") {
+      i = scanSubstitution(text, i + 2, scan);
+      continue;
+    }
+    if (inner === "`") {
+      i = scanBacktick(text, i, scan);
+      continue;
+    }
+    i += 1;
+  }
+  if (!closed) scan.unterminated = true;
+  return i;
+}
+
 /**
  * Scan `text` from `start`. With `stopAtParen`, stop at the `)` that
  * closes the substitution the caller opened (nested plain parens from
@@ -86,65 +161,17 @@ function scanRegion(
       continue;
     }
     if (character === "'") {
-      const end = text.indexOf("'", i + 1);
-      if (end < 0) {
-        scan.unterminated = true;
-        return text.length;
-      }
-      i = end + 1;
+      i = scanSingleQuoted(text, i + 1, scan);
       wordStart = false;
       continue;
     }
     if (character === "$" && next === "'") {
-      // ANSI-C quoting: backslash escapes inside, so $'\'' is one word
-      // and $'\x3e' is a literal `>` character, not a redirection.
-      i += 2;
-      let closed = false;
-      while (i < text.length) {
-        if (text[i] === "\\") {
-          i += 2;
-          continue;
-        }
-        if (text[i] === "'") {
-          closed = true;
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      if (!closed) scan.unterminated = true;
+      i = scanAnsiCQuoted(text, i + 2, scan);
       wordStart = false;
       continue;
     }
     if (character === '"' || (character === "$" && next === '"')) {
-      i += character === "$" ? 2 : 1;
-      let closed = false;
-      while (i < text.length) {
-        const inner = text[i];
-        if (inner === '"') {
-          closed = true;
-          i += 1;
-          break;
-        }
-        if (
-          inner === "\\" &&
-          i + 1 < text.length &&
-          '$`"\\\n'.includes(text[i + 1])
-        ) {
-          i += 2;
-          continue;
-        }
-        if (inner === "$" && text[i + 1] === "(") {
-          i = scanSubstitution(text, i + 2, scan);
-          continue;
-        }
-        if (inner === "`") {
-          i = scanBacktick(text, i, scan);
-          continue;
-        }
-        i += 1;
-      }
-      if (!closed) scan.unterminated = true;
+      i = scanDoubleQuoted(text, i + (character === "$" ? 2 : 1), scan);
       wordStart = false;
       continue;
     }
@@ -233,6 +260,103 @@ function scanShell(text: string): ShellScan {
   return scan;
 }
 
+/** Consume a single-quoted string in `command` starting after its quote. */
+function skipSingleQuotedText(command: string, start: number): number {
+  const end = command.indexOf("'", start);
+  return end < 0 ? command.length : end + 1;
+}
+
+/** Consume an ANSI-C quoted string in `command` starting after `$'`. */
+function skipAnsiCQuotedText(command: string, start: number): number {
+  let j = start;
+  while (j < command.length) {
+    if (command[j] === "\\") {
+      j += 2;
+      continue;
+    }
+    if (command[j] === "'") {
+      j += 1;
+      break;
+    }
+    j += 1;
+  }
+  return j;
+}
+
+/** Consume a double-quoted string in `command` starting after its quote. */
+function skipDoubleQuotedText(command: string, start: number): number {
+  let j = start;
+  while (j < command.length) {
+    if (
+      command[j] === "\\" &&
+      j + 1 < command.length &&
+      '$`"\\\n'.includes(command[j + 1])
+    ) {
+      j += 2;
+      continue;
+    }
+    if (command[j] === "$" && command[j + 1] === "(") {
+      // A substitution inside double quotes still runs, and its
+      // separators belong to the inner command, not this line.
+      const scan: ShellScan = {
+        redirection: false,
+        embedded: [],
+        unterminated: false,
+      };
+      const end = scanRegion(command, j + 2, true, scan);
+      j = command[end] === ")" ? end + 1 : end;
+      continue;
+    }
+    if (command[j] === "`") {
+      const scan: ShellScan = {
+        redirection: false,
+        embedded: [],
+        unterminated: false,
+      };
+      j = scanBacktick(command, j, scan);
+      continue;
+    }
+    if (command[j] === '"') {
+      j += 1;
+      break;
+    }
+    j += 1;
+  }
+  return j;
+}
+
+/**
+ * Index just past a top-level command separator at `start`, or undefined
+ * when the character is not one (including `&>`/`>&`/`<&` redirections).
+ */
+function separatorEnd(
+  command: string,
+  start: number,
+  current: string,
+): number | undefined {
+  const character = command[start];
+  const next = command[start + 1];
+  if (character === "&" && next === "&") return start + 2;
+  if (character === "|" && (next === "|" || next === "&")) return start + 2;
+  if (character === ";") {
+    let i = start + 1;
+    // Case terminators (;;, ;&, ;;&) are one boundary.
+    while (command[i] === ";" || command[i] === "&") i += 1;
+    return i;
+  }
+  if (character === "|") return start + 1;
+  if (character === "&") {
+    // `&>` and `>&`/`<&` are redirections, not backgrounding.
+    const previous = current.trimEnd().slice(-1);
+    if (next !== ">" && previous !== ">" && previous !== "<") {
+      return start + 1;
+    }
+    return undefined;
+  }
+  if (character === "\n") return start + 1;
+  return undefined;
+}
+
 /**
  * Split a command line at the operators that start another command
  * (`&&`, `||`, `;`, `&`, `|`, newline), honoring quotes, escapes,
@@ -265,71 +389,26 @@ export function commandSegments(command: string): string[] {
       continue;
     }
     if (character === "'") {
-      const end = command.indexOf("'", i + 1);
-      const stop = end < 0 ? command.length : end + 1;
+      const stop = skipSingleQuotedText(command, i + 1);
       current += command.slice(i, stop);
       i = stop;
       wordStart = false;
       continue;
     }
     if (character === "$" && next === "'") {
-      let j = i + 2;
-      while (j < command.length) {
-        if (command[j] === "\\") {
-          j += 2;
-          continue;
-        }
-        if (command[j] === "'") {
-          j += 1;
-          break;
-        }
-        j += 1;
-      }
-      current += command.slice(i, j);
-      i = j;
+      const stop = skipAnsiCQuotedText(command, i + 2);
+      current += command.slice(i, stop);
+      i = stop;
       wordStart = false;
       continue;
     }
     if (character === '"' || (character === "$" && next === '"')) {
-      let j = i + (character === "$" ? 2 : 1);
-      while (j < command.length) {
-        if (
-          command[j] === "\\" &&
-          j + 1 < command.length &&
-          '$`"\\\n'.includes(command[j + 1])
-        ) {
-          j += 2;
-          continue;
-        }
-        if (command[j] === "$" && command[j + 1] === "(") {
-          // A substitution inside double quotes still runs, and its
-          // separators belong to the inner command, not this line.
-          const scan: ShellScan = {
-            redirection: false,
-            embedded: [],
-            unterminated: false,
-          };
-          const end = scanRegion(command, j + 2, true, scan);
-          j = command[end] === ")" ? end + 1 : end;
-          continue;
-        }
-        if (command[j] === "`") {
-          const scan: ShellScan = {
-            redirection: false,
-            embedded: [],
-            unterminated: false,
-          };
-          j = scanBacktick(command, j, scan);
-          continue;
-        }
-        if (command[j] === '"') {
-          j += 1;
-          break;
-        }
-        j += 1;
-      }
-      current += command.slice(i, j);
-      i = j;
+      const stop = skipDoubleQuotedText(
+        command,
+        i + (character === "$" ? 2 : 1),
+      );
+      current += command.slice(i, stop);
+      i = stop;
       wordStart = false;
       continue;
     }
@@ -376,40 +455,10 @@ export function commandSegments(command: string): string[] {
     }
 
     if (substitutionDepth === 0) {
-      if (character === "&" && next === "&") {
+      const nextIndex = separatorEnd(command, i, current);
+      if (nextIndex !== undefined) {
         flush();
-        i += 2;
-        continue;
-      }
-      if (character === "|" && (next === "|" || next === "&")) {
-        flush();
-        i += 2;
-        continue;
-      }
-      if (character === ";") {
-        flush();
-        i += 1;
-        // Case terminators (;;, ;&, ;;&) are one boundary.
-        while (command[i] === ";" || command[i] === "&") i += 1;
-        continue;
-      }
-      if (character === "|") {
-        flush();
-        i += 1;
-        continue;
-      }
-      if (character === "&") {
-        // `&>` and `>&`/`<&` are redirections, not backgrounding.
-        const previous = current.trimEnd().slice(-1);
-        if (next !== ">" && previous !== ">" && previous !== "<") {
-          flush();
-          i += 1;
-          continue;
-        }
-      }
-      if (character === "\n") {
-        flush();
-        i += 1;
+        i = nextIndex;
         continue;
       }
     }
@@ -1043,6 +1092,40 @@ function normalizeWords(words: readonly string[]): string[] {
   return normalizeWordsDetailed(words).candidates;
 }
 
+/** Normalized candidates for `find`/`fd` execution predicates. */
+function findExecWordCandidates(
+  program: string,
+  rest: readonly string[],
+): string[] {
+  if (program !== "find" && program !== "fd") return [];
+  const execFlags =
+    program === "find"
+      ? ["-exec", "-execdir", "-ok", "-okdir"]
+      : ["-x", "-X", "--exec", "--exec-batch"];
+  const candidates: string[] = [];
+  for (let k = 0; k < rest.length; k += 1) {
+    if (!execFlags.includes(rest[k])) continue;
+    const inner: string[] = [];
+    for (let m = k + 1; m < rest.length; m += 1) {
+      if ([";", "+", "\\"].includes(rest[m])) break;
+      inner.push(rest[m]);
+    }
+    if (inner.length > 0) candidates.push(...normalizeWords(inner));
+  }
+  return candidates;
+}
+
+/** The `$`-stripped spelling of a program word, when variables were used. */
+function strippedVariableProgram(program: string): string | undefined {
+  if (!program.includes("$")) return undefined;
+  // `r${x}m` runs `rm` when x is empty; judge the stripped spelling.
+  const stripped = program
+    .replace(/\$\{[^}]*\}/g, "")
+    .replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, "")
+    .replace(/\$/g, "");
+  return stripped && stripped !== program ? stripped : undefined;
+}
+
 function normalizeWordsDetailed(words: readonly string[]): NormalizedWords {
   const extra: string[] = [];
   const innerTexts: string[] = [];
@@ -1141,31 +1224,10 @@ function normalizeWordsDetailed(words: readonly string[]): NormalizedWords {
     // The applet name is the real program: `busybox rm x`.
     if (rest.length > 0) candidates.push(...normalizeWords(rest));
   }
-  if (program === "find" || program === "fd") {
-    // `find . -exec rm {} +` / `fd -x rm` run the words after the flag.
-    const execFlags =
-      program === "find"
-        ? ["-exec", "-execdir", "-ok", "-okdir"]
-        : ["-x", "-X", "--exec", "--exec-batch"];
-    for (let k = 0; k < rest.length; k += 1) {
-      if (!execFlags.includes(rest[k])) continue;
-      const inner: string[] = [];
-      for (let m = k + 1; m < rest.length; m += 1) {
-        if ([";", "+", "\\"].includes(rest[m])) break;
-        inner.push(rest[m]);
-      }
-      if (inner.length > 0) candidates.push(...normalizeWords(inner));
-    }
-  }
-  if (program.includes("$")) {
-    // `r${x}m` runs `rm` when x is empty; judge the stripped spelling.
-    const stripped = program
-      .replace(/\$\{[^}]*\}/g, "")
-      .replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, "")
-      .replace(/\$/g, "");
-    if (stripped && stripped !== program) {
-      candidates.push([stripped, ...rest].join(" "));
-    }
+  candidates.push(...findExecWordCandidates(program, rest));
+  const stripped = strippedVariableProgram(program);
+  if (stripped) {
+    candidates.push([stripped, ...rest].join(" "));
   }
   return { candidates, innerTexts };
 }

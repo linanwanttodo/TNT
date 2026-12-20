@@ -11,6 +11,12 @@ import {
 } from "../session/reasoningOverride.js";
 import { ToolCallPreview } from "../tools/types.js";
 
+/** Extra per-request fields a surface may need alongside a permission prompt. */
+export interface ToolPermissionRequestDetails {
+  toolCallId?: string;
+  escalationReason?: string;
+}
+
 export interface StreamCallbacks {
   onContent?: (content: string) => void;
   /**
@@ -49,8 +55,7 @@ export interface StreamCallbacks {
     toolArgs: any,
     requestId: string,
     preview?: ToolCallPreview[],
-    toolCallId?: string,
-    escalationReason?: string,
+    details?: ToolPermissionRequestDetails,
   ) => void;
   /** A pending permission prompt settled (answer, timeout or abort). */
   onToolPermissionResolved?: (

@@ -37,6 +37,7 @@ vi.mock("../compaction/index.js", () => ({
 
 vi.mock("../session/index.js", () => ({
   getCurrentSession: vi.fn(() => sessionState.session),
+  getCurrentSessionId: vi.fn(() => "pre-compact-session"),
   getSessionHistoryGeneration: vi.fn(() => sessionState.generation),
   getSessionPromptProfile: vi.fn(() => undefined),
   replaceSessionHistoryIfGeneration: vi.fn((generation, history) => {
