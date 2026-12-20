@@ -370,6 +370,12 @@ export interface SubAgentResult {
    * delegated check reports its finding without the caller re-reading prose.
    */
   verdict?: SubAgentVerdict;
+  /**
+   * The child session this dispatch ran in, where its full process lives.
+   * Hosts that file a report against a member (the meeting room) need the
+   * handle; the usage ledger's per-agent rows are keyed by it too.
+   */
+  childSessionId?: string;
 }
 
 /**
@@ -1180,6 +1186,7 @@ export async function executeSubAgent(
         success: true,
         response,
         verdict: parseVerdict(response),
+        childSessionId,
         ...(usage ? { usage } : {}),
       };
     } finally {
@@ -1225,6 +1232,7 @@ export async function executeSubAgent(
     return {
       success: false,
       response: "",
+      childSessionId,
       error: failureMessage(cancelled, error),
       ...(usage ? { usage } : {}),
     };
