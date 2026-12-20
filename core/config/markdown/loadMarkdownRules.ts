@@ -269,9 +269,7 @@ export async function loadMarkdownRules(ide: IDE): Promise<{
         dirName,
       );
 
-      const mdFiles = markdownFiles.filter((file) =>
-        file.path.endsWith(".md"),
-      );
+      const mdFiles = markdownFiles.filter((file) => file.path.endsWith(".md"));
 
       for (const file of mdFiles) {
         try {
