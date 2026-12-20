@@ -50,7 +50,7 @@ export function createNativeMeetingRunner(
     let usageTokens: number | undefined;
     let failure: string | undefined;
 
-    const turn = startVsCodeEngineTurn({
+    const turn = await startVsCodeEngineTurn({
       session,
       model,
       mode: "default",
