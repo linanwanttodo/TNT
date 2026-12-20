@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useLayoutEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import {
   useKeypressContext,
@@ -31,18 +31,24 @@ export function useKeypress(
   }: { isActive: boolean; priority?: KeypressPriority | boolean },
 ) {
   const { subscribe, unsubscribe } = useKeypressContext();
+  // Dispatch through the latest callback instead of re-subscribing on every
+  // render. Callers pass an inline handler closing over state, so the effect
+  // rebuilt the subscription after each commit; a key written between the
+  // commit and that passive effect was handled by the previous render's
+  // closure - a transition-prefixed Ctrl+U cleared the old step, and text
+  // typed just after Enter was appended to the field the wizard had left.
+  const handlerRef = useRef(onKeypress);
+  handlerRef.current = onKeypress;
 
-  // Subscribe in the layout phase so a key that arrives right after a step
-  // re-render is handled by the new closure, not the one whose frame was just
-  // painted.
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!isActive) {
       return;
     }
 
-    subscribe(onKeypress, priority);
+    const handler: KeypressHandler = (key) => handlerRef.current(key);
+    subscribe(handler, priority);
     return () => {
-      unsubscribe(onKeypress);
+      unsubscribe(handler);
     };
-  }, [isActive, onKeypress, subscribe, unsubscribe, priority]);
+  }, [isActive, subscribe, unsubscribe, priority]);
 }
