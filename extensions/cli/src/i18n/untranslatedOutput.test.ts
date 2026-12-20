@@ -266,10 +266,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 6: the web-UI native adapters are deleted with the frontend; what is
   // left are the config-adjacent refusals that were always here.
   services: 6,
-  // 10, not 6: the session store's lease rewrite added two CONFLICT
-  // diagnostics when another writer changed the transcript under a save,
-  // and the retention option validation in `pruneSubagentSessions` added
-  // two more (developer diagnostics).
+  // 10: the session store's lease rewrite added two CONFLICT diagnostics
+  // when another writer changed the transcript under a save, and the retention
+  // option validation in `pruneSubagentSessions` added two more (developer
+  // diagnostics); the other 6 are the existing session-store refusals.
   session: 10,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
@@ -281,9 +281,13 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   tools: 16,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
-  // not composer copy.
-  ui: 11,
-  utils: 16,
+  // not composer copy. 12: formatMessageWithFiles refuses an image whose
+  // attachment reference vanished between selection and send; the catch
+  // turns it into the inline "Image not attached" note.
+  ui: 12,
+  // 10, not 16: the public URL guard's refusal throws moved to
+  // core/util/publicHttpUrl.ts with the guard itself.
+  utils: 10,
   // 3: generated team-script guards in `workflow/teamScript.ts` (missing
   // lead, empty plan and every-member-failed messages).
   workflow: 3,

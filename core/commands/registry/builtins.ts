@@ -29,6 +29,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("clear", "cmd.clear", { immediate: true }),
   builtin("update", "cmd.update"),
   builtin("theme", "cmd.theme", { surfaces: ["cli"] }),
+  builtin("config", "cmd.config", { surfaces: ["cli"] }),
   builtin("info", "cmd.info"),
   builtin("model", "cmd.model"),
   builtin("brief", "cmd.brief"),
@@ -70,6 +71,15 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
     ],
   }),
   builtin("loop", "cmd.loop"),
+  builtin("meeting", "cmd.meeting", {
+    subcommands: [
+      { name: "status", descriptionKey: "meeting.sub.status" },
+      { name: "say", descriptionKey: "meeting.sub.say" },
+      { name: "review", descriptionKey: "meeting.sub.review" },
+      { name: "summary", descriptionKey: "meeting.sub.summary" },
+      { name: "stop", descriptionKey: "meeting.sub.stop" },
+    ],
+  }),
   builtin("ide", "cmd.ide", { surfaces: ["cli"] }),
   builtin("diagnostics", "cmd.diagnostics"),
   builtin("index", "cmd.index"),

@@ -8,6 +8,7 @@ import { ChatScreenContent } from "../components/ChatScreenContent.js";
 import type { ScreenContentProps } from "../components/ScreenContent.js";
 import { SessionSelectorWithLoading } from "../components/SessionSelectorWithLoading.js";
 import { ThemeSelector } from "../components/ThemeSelector.js";
+import { ConfigSelector } from "../ConfigSelector.js";
 import type { NavigationScreen } from "../context/NavigationContext.js";
 import { DiffViewer } from "../DiffViewer.js";
 import { EditMessageSelector } from "../EditMessageSelector.js";
@@ -55,6 +56,10 @@ export const SCREENS: readonly ScreenDefinition[] = [
         onSelect={props.onSelectTheme ?? (() => {})}
       />
     ),
+  },
+  {
+    id: "config",
+    render: (props) => <ConfigSelector onCancel={props.closeCurrentScreen} />,
   },
   {
     id: "palette",

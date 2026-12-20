@@ -4,7 +4,7 @@ import chalk from "chalk";
 import { ChatHistoryItem, Session } from "core";
 import { ChatDescriber } from "core/util/chatDescriber.js";
 
-import { expandMentions } from "../agent/atMentions.js";
+import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { describeChangedFiles } from "../agent/changedFiles.js";
 import { takeExplorationNote } from "../agent/explorationNote.js";
 import { describeContextBudget } from "../compaction/contextBudget.js";
@@ -549,9 +549,10 @@ async function processMessage(options: ProcessMessageOptions): Promise<{
   // prompt is the user pointing at code, so it is expanded into context here -
   // otherwise `tnt -p "@src/x.ts why does this fail"` leaves the model reading
   // a literal token.
+  const mentions = expandMentions(prompt);
   services.chatHistory.addUserMessage(
-    prompt,
-    expandMentions(prompt).contextItems,
+    contentWithAttachments(prompt, mentions.attachments),
+    mentions.contextItems,
   );
 
   // Get AI response with potential tool usage

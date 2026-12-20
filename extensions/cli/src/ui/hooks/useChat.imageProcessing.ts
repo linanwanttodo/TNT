@@ -1,3 +1,8 @@
+import {
+  AttachmentTooLargeError,
+  putAttachment,
+} from "core/attachments/attachmentStore.js";
+
 import { logger } from "../../utils/logger.js";
 
 /**
@@ -131,28 +136,32 @@ export async function processImagePlaceholder(
       return {
         textContent: textContent.replace(
           placeholder,
-          "[Large image skipped - reduce image size and try again]",
+          `[Large image skipped (${(processedImageBuffer.length / 1024 / 1024).toFixed(1)}MB exceeds the 10MB limit) - reduce image size and try again]`,
         ),
       };
     }
 
-    // Convert processed buffer to base64 data URL asynchronously to avoid blocking
-    logger.debug("Converting processed image to base64...");
-    const base64Image = await new Promise<string>((resolve) => {
-      // Use setImmediate to yield to event loop
-      setImmediate(() => {
-        const result = processedImageBuffer.toString("base64");
-        resolve(result);
-      });
-    });
-
-    // Use correct MIME type based on whether Sharp processing was successful
+    // Store the bytes in the attachment store and carry only a reference in
+    // the message: base64 in the session file is what bloated transcripts.
     const mimeType = isProcessedJpeg
       ? "image/jpeg"
       : detectImageFormat(processedImageBuffer);
-    const dataUrl = `data:${mimeType};base64,${base64Image}`;
+    let attachment;
+    try {
+      attachment = putAttachment(processedImageBuffer, { mime: mimeType });
+    } catch (error) {
+      if (error instanceof AttachmentTooLargeError) {
+        return {
+          textContent: textContent.replace(
+            placeholder,
+            `[Large image skipped (${(processedImageBuffer.length / 1024 / 1024).toFixed(1)}MB exceeds the 10MB limit) - reduce image size and try again]`,
+          ),
+        };
+      }
+      throw error;
+    }
     logger.debug(
-      `Image converted to base64 with MIME type ${mimeType}, dataUrl length: ${dataUrl.length}`,
+      `Image stored as attachment (${mimeType}, ${processedImageBuffer.length} bytes)`,
     );
 
     // Split text around the placeholder
@@ -166,11 +175,7 @@ export async function processImagePlaceholder(
         });
       }
 
-      // Add image part
-      messageParts.push({
-        type: "imageUrl",
-        imageUrl: { url: dataUrl },
-      });
+      messageParts.push({ type: "attachment", attachment });
 
       // Continue with remaining text
       return { textContent: parts.slice(1).join(placeholder) };
@@ -182,7 +187,7 @@ export async function processImagePlaceholder(
     return {
       textContent: textContent.replace(
         placeholder,
-        "[Image processing failed]",
+        `[Image processing failed (${(originalImageBuffer.length / 1024 / 1024).toFixed(1)}MB): ${error instanceof Error ? error.message : String(error)}]`,
       ),
     };
   }

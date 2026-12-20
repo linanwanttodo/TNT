@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 39 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(39);
+  it("covers the 41 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(41);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(39);
+    ).toBe(41);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
@@ -139,23 +139,23 @@ describe("builtin descriptors", () => {
     expect(promptNames).toEqual(["init", "import-skill"]);
   });
 
-  it("marks clear immediate and restricts ide/exit/theme to the CLI", () => {
+  it("marks clear immediate and restricts ide/exit/theme/config to the CLI", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
 
     expect(byName.get("clear")?.immediate).toBe(true);
-    for (const name of ["ide", "exit", "theme"]) {
+    for (const name of ["ide", "exit", "theme", "config"]) {
       expect(byName.get(name)?.surfaces).toEqual(["cli"]);
     }
     for (const command of BUILTIN_COMMAND_DESCRIPTORS) {
-      if (!["ide", "exit", "theme"].includes(command.name)) {
+      if (!["ide", "exit", "theme", "config"].includes(command.name)) {
         expect(command.surfaces).toBeUndefined();
       }
     }
   });
 
-  it("carries subcommands for think, mcp, team and language", () => {
+  it("carries subcommands for think, mcp, team, meeting and language", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
@@ -183,6 +183,16 @@ describe("builtin descriptors", () => {
       "off",
       "create",
     ]);
+    expect(byName.get("meeting")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "status",
+      "say",
+      "review",
+      "summary",
+      "stop",
+    ]);
+    expect(byName.get("meeting")?.subcommands?.[0].descriptionKey).toBe(
+      "meeting.sub.status",
+    );
     // Locale labels are the host's to fill in.
     expect(byName.get("language")?.subcommands).toEqual([
       { name: "en" },
