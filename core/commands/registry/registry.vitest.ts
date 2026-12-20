@@ -139,21 +139,17 @@ describe("builtin descriptors", () => {
     expect(promptNames).toEqual(["init", "import-skill"]);
   });
 
-  it("marks clear immediate and restricts ide/exit/theme/workflow/workflows to the CLI", () => {
+  it("marks clear immediate and restricts ide/exit/theme to the CLI", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
 
     expect(byName.get("clear")?.immediate).toBe(true);
-    for (const name of ["ide", "exit", "theme", "workflow", "workflows"]) {
+    for (const name of ["ide", "exit", "theme"]) {
       expect(byName.get(name)?.surfaces).toEqual(["cli"]);
     }
     for (const command of BUILTIN_COMMAND_DESCRIPTORS) {
-      if (
-        !["ide", "exit", "theme", "workflow", "workflows"].includes(
-          command.name,
-        )
-      ) {
+      if (!["ide", "exit", "theme"].includes(command.name)) {
         expect(command.surfaces).toBeUndefined();
       }
     }

@@ -451,6 +451,61 @@ export function stripWorkflowMeta(script: string): string {
 /* ------------------------------------------------------------------ */
 
 /**
+ * Blank a template literal's text while keeping `${...}` interpolations
+ * (real code) visible. Returns the index just past the literal.
+ */
+function blankTemplateLiteral(
+  source: string,
+  out: string[],
+  start: number,
+  blank: (from: number, to: number) => void,
+): number {
+  let j = start + 1;
+  let segmentStart = start;
+  while (j < source.length) {
+    if (source[j] === "\\") {
+      j += 2;
+      continue;
+    }
+    if (source[j] === "$" && source[j + 1] === "{") {
+      blank(segmentStart, j);
+      // Find the matching close brace, honouring nested strings.
+      let depth = 1;
+      let k = j + 2;
+      while (k < source.length && depth > 0) {
+        const c = source[k];
+        if (c === '"' || c === "'" || c === "`") {
+          const after = skipString(source, k);
+          k = after === -1 ? source.length : after;
+          continue;
+        }
+        if (c === "{") {
+          depth++;
+        } else if (c === "}") {
+          depth--;
+        }
+        k++;
+      }
+      // Recursively blank non-code inside the interpolation.
+      const inner = blankNonCode(source.slice(j + 2, k - 1));
+      for (let m = 0; m < inner.length; m++) {
+        out[j + 2 + m] = inner[m];
+      }
+      j = k;
+      segmentStart = k;
+      continue;
+    }
+    if (source[j] === "`") {
+      j++;
+      break;
+    }
+    j++;
+  }
+  blank(segmentStart, j);
+  return j;
+}
+
+/**
  * Blank out string / template-literal text / comment / regex contents so
  * identifier scanning does not false-positive on prose, while keeping
  * template interpolations (real code) visible.
@@ -495,49 +550,7 @@ function blankNonCode(source: string): string {
     }
     if (ch === "`") {
       // Blank literal segments, keep ${...} code.
-      let j = i + 1;
-      let segmentStart = i;
-      while (j < source.length) {
-        if (source[j] === "\\") {
-          j += 2;
-          continue;
-        }
-        if (source[j] === "$" && source[j + 1] === "{") {
-          blank(segmentStart, j);
-          // Find the matching close brace, honouring nested strings.
-          let depth = 1;
-          let k = j + 2;
-          while (k < source.length && depth > 0) {
-            const c = source[k];
-            if (c === '"' || c === "'" || c === "`") {
-              const after = skipString(source, k);
-              k = after === -1 ? source.length : after;
-              continue;
-            }
-            if (c === "{") {
-              depth++;
-            } else if (c === "}") {
-              depth--;
-            }
-            k++;
-          }
-          // Recursively blank non-code inside the interpolation.
-          const inner = blankNonCode(source.slice(j + 2, k - 1));
-          for (let m = 0; m < inner.length; m++) {
-            out[j + 2 + m] = inner[m];
-          }
-          j = k;
-          segmentStart = k;
-          continue;
-        }
-        if (source[j] === "`") {
-          j++;
-          break;
-        }
-        j++;
-      }
-      blank(segmentStart, j);
-      i = j;
+      i = blankTemplateLiteral(source, out, i, blank);
       lastSignificant = '"';
       continue;
     }
