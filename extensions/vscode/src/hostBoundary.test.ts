@@ -40,12 +40,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "engine/context": { "src/engine/VsCodeEngineHost.ts": 2 },
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "permissions/defaultPolicies": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "permissions/permissionManager": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "permissions/types": {
-    "src/engine/VsCodeEngineHost.ts": 1,
-    "src/extension/VsCodeMessenger.ts": 1,
-  },
   "plugins/loader": { "src/plugins/registerPluginContributions.ts": 1 },
   "protocol/events": {
     "src/engine/VsCodeEngineHost.test.ts": 1,
