@@ -98,9 +98,18 @@ import { sortToolsByName } from "./stableOrder.js";
  * characters, moving the digest from 4fcdea23a86d6067/40747 to
  * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
  * prefix, so the cold start is paid once on the next request.
+ *
+ * 2026-12-20: the IDE tool-expansion batch changed the descriptions and
+ * parameter schemas of `ApplyPatch`, `AskQuestion`, `CheckBackgroundJob`,
+ * `Edit`, `Glob`, `MultiEdit`, `Read`, `Search`, `Bash` and `Todo` (workspace
+ * roots, spill and inline caps, validation, and background-job semantics). The
+ * wording and schema add 1620 characters, moving the digest from
+ * 0fd253bd231edcdd/40812 to 7ed08dc5648193f0/42432 over the same 50 tools.
+ * The CLI and IDE share this surface, so every session cold-starts once on the
+ * next request.
  */
-const PREFIX_FINGERPRINT = "0fd253bd231edcdd";
-const PREFIX_CHARACTERS = 40_812;
+const PREFIX_FINGERPRINT = "7ed08dc5648193f0";
+const PREFIX_CHARACTERS = 42_432;
 const PREFIX_TOOLS = 50;
 
 const ARCHITECTURE_DOC = path.resolve(

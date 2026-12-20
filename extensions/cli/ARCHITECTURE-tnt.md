@@ -345,8 +345,16 @@ data` section (mask values rather than quoting them), a temp-directory exception
   wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
   `0fd253bd231edcdd`/40812 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-20:** the IDE tool-expansion batch changed the
+  descriptions and parameter schemas of `ApplyPatch`, `AskQuestion`,
+  `CheckBackgroundJob`, `Edit`, `Glob`, `MultiEdit`, `Read`, `Search`, `Bash`
+  and `Todo` (workspace roots, spill and inline caps, validation, and
+  background-job semantics). The wording and schema add 1620 characters,
+  moving the digest from `0fd253bd231edcdd`/40812 to
+  `7ed08dc5648193f0`/42432 over the same 50 tools.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `0fd253bd231edcdd` over 50 tools and 40812 characters (name + description + parameter schema, in
+  `7ed08dc5648193f0` over 50 tools and 42432 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
