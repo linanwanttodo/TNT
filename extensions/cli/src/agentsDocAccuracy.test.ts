@@ -201,19 +201,30 @@ describe("the agent-facing document says what this package really does", () => {
   });
 
   it("names only subcommands the parser really registers", () => {
-    // `chat` was documented as an argv subcommand while `src/index.ts` registers ls,
-    // serve (hidden), checks and review: with no subcommand the default action runs the
-    // chat mode and takes its first positional argument as the prompt, so `tnt chat`
-    // sends the word "chat" to the model rather than selecting a mode. The registry is
-    // read from the source that builds it, so a rename or a new subcommand cannot leave
-    // the document behind.
-    const source = fs
-      .readdirSync(path.join(packageRoot, "src"))
-      .filter((file) => file.endsWith(".ts"))
-      .map((file) =>
-        fs.readFileSync(path.join(packageRoot, "src", file), "utf-8"),
-      )
-      .join("\n");
+    // `chat` was documented as an argv subcommand while `src/index.ts` (and
+    // `src/commands/pluginCli.ts`) register ls, serve (hidden), checks, review,
+    // schedule and plugin: with no subcommand the default action runs the chat
+    // mode and takes its first positional argument as the prompt, so `tnt chat`
+    // sends the word "chat" to the model rather than selecting a mode. The
+    // registry is read from the sources that build it, so a rename or a new
+    // subcommand cannot leave the document behind.
+    const source = [
+      ...fs
+        .readdirSync(path.join(packageRoot, "src"))
+        .filter((file) => file.endsWith(".ts"))
+        .map((file) =>
+          fs.readFileSync(path.join(packageRoot, "src", file), "utf-8"),
+        ),
+      ...fs
+        .readdirSync(path.join(packageRoot, "src", "commands"))
+        .filter((file) => file.endsWith(".ts") && !file.includes(".test."))
+        .map((file) =>
+          fs.readFileSync(
+            path.join(packageRoot, "src", "commands", file),
+            "utf-8",
+          ),
+        ),
+    ].join("\n");
     const registered = [
       ...new Set(
         [...source.matchAll(/\.command\(\s*"([a-z][\w-]*)/g)].map((m) => m[1]),
