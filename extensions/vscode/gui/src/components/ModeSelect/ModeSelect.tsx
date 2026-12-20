@@ -1,4 +1,12 @@
-import { CheckIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ClipboardDocumentListIcon,
+  HandRaisedIcon,
+  PencilSquareIcon,
+  ShieldExclamationIcon,
+  SparklesIcon,
+} from "@heroicons/react/24/outline";
 import { useCallback, useContext, useEffect } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
@@ -11,12 +19,22 @@ import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "../ui";
 
 // Mode names stay in English in every locale: "Auto" is a mode name, not the
 // word automatic, and translating them made two entries read as Manual.
-const MODE_OPTIONS: { value: AgentPermissionMode; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "default", label: "Manual" },
-  { value: "acceptEdits", label: "Accept edits" },
-  { value: "plan", label: "Plan" },
-  { value: "bypassPermissions", label: "Bypass permissions" },
+// Icons mirror the visual language of the reference mode menu; the modes
+// themselves are TNT's permission modes, unchanged.
+const MODE_OPTIONS: {
+  value: AgentPermissionMode;
+  label: string;
+  Icon: typeof SparklesIcon;
+}[] = [
+  { value: "auto", label: "Auto", Icon: SparklesIcon },
+  { value: "default", label: "Manual", Icon: HandRaisedIcon },
+  { value: "acceptEdits", label: "Accept edits", Icon: PencilSquareIcon },
+  { value: "plan", label: "Plan", Icon: ClipboardDocumentListIcon },
+  {
+    value: "bypassPermissions",
+    label: "Bypass permissions",
+    Icon: ShieldExclamationIcon,
+  },
 ];
 
 const MODE_CYCLE: AgentPermissionMode[] = [
@@ -77,9 +95,9 @@ export function ModeSelect() {
     <Listbox value={mode} onChange={selectMode}>
       <div className="relative">
         <ListboxButton
+          variant="agent"
           data-testid="mode-select-button"
           className="agent-pill"
-          style={{ borderRadius: 10 }}
         >
           <span className="text-[13px] leading-none" aria-hidden="true">
             ∞
@@ -91,17 +109,21 @@ export function ModeSelect() {
           />
         </ListboxButton>
         <ListboxOptions
+          variant="agent"
           className="agent-popover agent-mode-popover"
-          style={{ minWidth: 0, borderRadius: 10, width: "max-content" }}
         >
           {MODE_OPTIONS.map((option) => (
             <ListboxOption
               key={option.value}
               value={option.value}
+              variant="agent"
               className="agent-menu-item agent-mode-option"
               data-active={mode === option.value}
             >
-              <span>{option.label}</span>
+              <span className="agent-mode-option-icon" aria-hidden="true">
+                <option.Icon className="h-3.5 w-3.5" />
+              </span>
+              <span className="agent-mode-option-label">{option.label}</span>
               {mode === option.value && (
                 <CheckIcon className="agent-mode-check" aria-hidden="true" />
               )}

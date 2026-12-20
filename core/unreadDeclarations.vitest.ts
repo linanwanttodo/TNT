@@ -32,7 +32,6 @@ const UNREAD_DECLARATIONS: string[] = [
   "autocomplete/context/static-context/StaticContextService.ts:end",
   "autocomplete/context/static-context/StaticContextService.ts:name",
   "autocomplete/context/static-context/StaticContextService.ts:start",
-  "autocomplete/filtering/BracketMatchingService.ts:allLines",
   "autocomplete/filtering/test/util.ts:suffix",
   "autocomplete/prefiltering/index.ts:shouldLanguageSpecificPrefilter",
   "autocomplete/snippets/getAllSnippets.ts:getDiffSnippets",
