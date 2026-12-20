@@ -438,6 +438,10 @@ const AtMentionDropdown = forwardRef((props: AtMentionDropdownProps, ref) => {
       }
 
       if (event.key === "Enter" || event.key === "Tab") {
+        if (visibleItems.length === 0) {
+          // Nothing to select; let the editor handle Enter (send).
+          return false;
+        }
         enterHandler();
         event.stopPropagation();
         event.preventDefault();
