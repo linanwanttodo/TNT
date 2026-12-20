@@ -240,15 +240,18 @@ export abstract class BaseLLM implements ILLM {
     this.completionOptions = {
       ...options.completionOptions,
       model: options.model || "gpt-4",
-      // The user's cap wins, then the catalogue cap as declared, then a
-      // window-scaled default for an unknown model. The declared cap is
-      // not quartered and the unknown default is not 4k: both silently
-      // truncated long answers on models that could produce them, and
-      // the per-request budget already reserves only what fits.
+      // The user's cap wins, then the catalogue cap bounded by a quarter of
+      // the window so the prompt still fits (gpt-4 declares 8192 output on an
+      // 8192 window; taking that literally leaves raw complete with zero
+      // prompt budget), then a window-scaled default for an unknown model.
       maxTokens:
         options.completionOptions?.maxTokens ??
-        llmInfo?.maxCompletionTokens ??
-        defaultMaxOutputTokens(this.contextLength),
+        (llmInfo?.maxCompletionTokens
+          ? Math.min(
+              llmInfo.maxCompletionTokens,
+              Math.floor(this.contextLength / 4),
+            )
+          : defaultMaxOutputTokens(this.contextLength)),
     };
     this.requestOptions = options.requestOptions;
     this.promptTemplates = {
