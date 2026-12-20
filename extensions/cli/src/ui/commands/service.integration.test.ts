@@ -26,8 +26,8 @@ describe("Slash Commands Integration", () => {
       expect(commandNames).toContain("clear");
       expect(commandNames).toContain("exit");
       expect(commandNames).toContain("model");
-      // /config is the settings command (get/set), not a config switcher:
-      // the hub-era switcher is gone, the settings surface is real.
+      // /config opens the settings panel and exposes list/get/set/unset;
+      // the hub-era switcher is gone.
       expect(commandNames).toContain("config");
       for (const name of [
         "context",

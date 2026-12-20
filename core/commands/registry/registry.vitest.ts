@@ -139,17 +139,17 @@ describe("builtin descriptors", () => {
     expect(promptNames).toEqual(["init", "import-skill"]);
   });
 
-  it("marks clear immediate and restricts ide/exit/theme to the CLI", () => {
+  it("marks clear immediate and restricts ide/exit/theme/config to the CLI", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
 
     expect(byName.get("clear")?.immediate).toBe(true);
-    for (const name of ["ide", "exit", "theme"]) {
+    for (const name of ["ide", "exit", "theme", "config"]) {
       expect(byName.get(name)?.surfaces).toEqual(["cli"]);
     }
     for (const command of BUILTIN_COMMAND_DESCRIPTORS) {
-      if (!["ide", "exit", "theme"].includes(command.name)) {
+      if (!["ide", "exit", "theme", "config"].includes(command.name)) {
         expect(command.surfaces).toBeUndefined();
       }
     }
@@ -206,11 +206,10 @@ describe("builtin descriptors", () => {
       "meeting.sub.status",
     );
     // Management commands are offered on every surface; only ide/exit/theme
-    // are terminal-only (asserted above).
+    // and the CLI settings panel (/config) are terminal-only (asserted above).
     for (const name of [
       "context",
       "permissions",
-      "config",
       "memory",
       "hooks",
       "skills",
@@ -219,6 +218,7 @@ describe("builtin descriptors", () => {
       expect(byName.get(name)?.surfaces).toBeUndefined();
       expect(byName.get(name)?.descriptionKey).toBe(`cmd.${name}`);
     }
+    expect(byName.get("config")?.descriptionKey).toBe("cmd.config");
     expect(
       byName.get("permissions")?.subcommands?.map((sub) => sub.name),
     ).toEqual(["list", "add", "remove", "mode"]);
