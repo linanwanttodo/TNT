@@ -5,6 +5,7 @@ import type { CommandHandler } from "../types.js";
 
 import { handleBrief } from "./brief.js";
 import { handleIndex } from "./codebaseIndex.js";
+import { handleConfig } from "./config.js";
 import { handleCost } from "./cost.js";
 import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
@@ -51,6 +52,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     brief: (args) => handleBrief(args),
     think: (args) => handleThink(args),
     theme: () => ({ openThemeSelector: true }),
+    config: (args) => handleConfig(args),
     compact: () => {
       return { compact: true };
     },
