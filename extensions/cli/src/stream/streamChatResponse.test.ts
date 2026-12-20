@@ -682,7 +682,7 @@ describe("preprocessStreamedToolCalls", () => {
     expect(preprocessedCalls[0].arguments).toEqual({ filepath: "src/a.ts" });
   });
 
-  it("converts Claude Code's read range without a failed round", async () => {
+  it("accepts Claude Code's read range without a failed round", async () => {
     const toolCalls: ToolCall[] = [
       {
         id: "call_range",
@@ -697,15 +697,17 @@ describe("preprocessStreamedToolCalls", () => {
       await preprocessStreamedToolCalls(true, toolCalls);
 
     expect(errorChatEntries).toHaveLength(0);
+    // Read itself declares offset/limit, so the alias stays in the tool's own
+    // spelling instead of being rewritten to a line range.
     expect(preprocessedCalls[0].arguments).toEqual({
       filepath: "src/a.ts",
-      start_line: 9,
-      end_line: 28,
+      offset: 9,
+      limit: 20,
     });
     expect(preprocessedCalls[0].preprocessResult?.args).toEqual({
       filepath: "src/a.ts",
-      start_line: 9,
-      end_line: 28,
+      offset: 9,
+      limit: 20,
     });
   });
 

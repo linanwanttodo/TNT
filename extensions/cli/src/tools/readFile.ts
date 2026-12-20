@@ -228,7 +228,7 @@ function truncationNote(options: {
   return (
     `\n\n[Truncated: ${omitted.toLocaleString()} line(s) omitted to stay ` +
     `within the ${maxChars.toLocaleString()}-character limit, showing lines ` +
-    `up to ${lastShown} of ${lineCount}. Continue with ` +
+    `up to ${lastShown} of ${lineCount}. Resume with ` +
     `start_line=${lastShown + 1}, end_line=${requestedEnd}.]`
   );
 }
