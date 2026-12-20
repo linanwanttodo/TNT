@@ -266,17 +266,24 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 6: the web-UI native adapters are deleted with the frontend; what is
   // left are the config-adjacent refusals that were always here.
   services: 6,
-  session: 6,
+  // 6 for the existing session-store refusals, plus 2 for the retention
+  // option validation in `pruneSubagentSessions` (developer diagnostics),
+  // plus 2 for the lease rewrite's CONFLICT diagnostics when another writer
+  // changed the transcript under a save.
+  session: 10,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
-  subagent: 1,
-  // 14, not 6: `AskQuestion` validates the new `questions` array field by
+  // +1: `createBudgetTracker` rejects non-positive budget options.
+  subagent: 2,
+  // 15, not 6: `AskQuestion` validates the new `questions` array field by
   // field, and those messages are read by the model, not the composer.
   tools: 15,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
-  // not composer copy.
-  ui: 11,
+  // not composer copy. 12: formatMessageWithFiles refuses an image whose
+  // attachment reference vanished between selection and send; the catch
+  // turns it into the inline "Image not attached" note.
+  ui: 12,
   // 18, not 16: the two retry-wait abort gates in exponentialBackoff.ts throw
   // the same `Request aborted` marker the rest of that module uses, which
   // tests assert by text; utils still may not import the table.

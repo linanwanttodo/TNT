@@ -4,7 +4,10 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { spillOversizedToolResult } from "./toolResultStorage.js";
+import {
+  maxInlineToolResultChars,
+  spillOversizedToolResult,
+} from "./toolResultStorage.js";
 
 let globalDir: string;
 let previousGlobalDir: string | undefined;
@@ -47,6 +50,37 @@ afterEach(() => {
 });
 
 describe("spillOversizedToolResult", () => {
+  it("scales the inline cap with the context window", async () => {
+    delete process.env.TNT_MAX_TOOL_RESULT_CHARS;
+    expect(maxInlineToolResultChars(200_000)).toBe(25_000);
+    expect(maxInlineToolResultChars(8_192)).toBe(2_000);
+    expect(maxInlineToolResultChars(1_000_000)).toBe(100_000);
+    expect(maxInlineToolResultChars(undefined)).toBe(25_000);
+
+    // 10k characters fit a reference window inline but spill on a small one.
+    const content = "a".repeat(10_000);
+    expect(
+      await spillOversizedToolResult({
+        toolName: "Read",
+        callId: "call_window_fit",
+        content,
+        contextWindow: 200_000,
+      }),
+    ).toBe(content);
+    const spilled = await spillOversizedToolResult({
+      toolName: "Read",
+      callId: "call_window_spill",
+      content,
+      contextWindow: 8_192,
+    });
+    expect(spilled.length).toBeLessThan(content.length);
+    expect(spilled).toContain("saved to");
+
+    // An explicit override wins over the window in both directions.
+    process.env.TNT_MAX_TOOL_RESULT_CHARS = "30000";
+    expect(maxInlineToolResultChars(8_192)).toBe(30_000);
+  });
+
   it("hands a result within the limit straight through", async () => {
     const content = "a".repeat(50);
 
@@ -74,6 +108,23 @@ describe("spillOversizedToolResult", () => {
     expect(result).toContain("head marker");
     expect(result).toContain(stored);
     expect(fs.readFileSync(stored, "utf-8")).toBe(content);
+  });
+
+  it("keeps key error lines from the middle in the inline excerpt", async () => {
+    process.env.TNT_MAX_TOOL_RESULT_CHARS = "1000";
+    const filler = "ok case with padding text\n".repeat(300);
+    const content = `$ run tests\n${filler}Error: expected 401 but received 500\n${filler}Tests: 1 failed`;
+
+    const result = await spillOversizedToolResult({
+      toolName: "Bash",
+      callId: "call_error",
+      content,
+    });
+
+    expect(result).toContain("Error: expected 401 but received 500");
+    expect(result).toContain("Tests: 1 failed");
+    expect(result).toMatch(/omitted \d+ chars/);
+    expect(result).toContain("call_error.txt");
   });
 
   it("keeps a path-shaped call id inside the session directory", async () => {

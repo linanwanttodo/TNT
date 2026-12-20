@@ -18,70 +18,64 @@ const estimateTokenCount = (text: string): number => Math.ceil(text.length / 4);
 // Strategy 1: No Caching
 const noCachingStrategy: CachingStrategy = (body) => body;
 
+/**
+ * Marks only the last system block. A breakpoint caches everything before
+ * it, so marking each block spends the four-breakpoint budget on prefixes
+ * that the final marker already covers.
+ */
+function markLastSystemBlock(body: MessageCreateParams): number {
+  if (!body.system || !Array.isArray(body.system) || body.system.length === 0) {
+    return 0;
+  }
+  const last = body.system.length - 1;
+  body.system = body.system.map((item, index) =>
+    index === last
+      ? { ...item, cache_control: { type: "ephemeral" as const } }
+      : item,
+  );
+  return 1;
+}
+
+/** Marks only the last tool definition, for the same reason. */
+function markLastTool(body: MessageCreateParams): number {
+  if (!body.tools || body.tools.length === 0) {
+    return 0;
+  }
+  const last = body.tools.length - 1;
+  body.tools = body.tools.map((tool, index) =>
+    index === last
+      ? { ...tool, cache_control: { type: "ephemeral" as const } }
+      : tool,
+  );
+  return 1;
+}
+
+function cloneMessages(body: MessageCreateParams): void {
+  body.messages = body.messages.map((msg) => ({
+    ...msg,
+    content: Array.isArray(msg.content)
+      ? msg.content.map((block) => ({ ...block }))
+      : msg.content,
+  }));
+}
+
 // Strategy 2: System Messages Only
 const systemOnlyStrategy: CachingStrategy = (body) => {
-  let availableCacheMessages = MAX_CACHING_MESSAGES;
-  if (body.system && Array.isArray(body.system)) {
-    return {
-      ...body,
-      system: body.system.map((item) => {
-        if (availableCacheMessages > 0) {
-          availableCacheMessages -= 1;
-          return {
-            ...item,
-            cache_control: { type: "ephemeral" },
-          };
-        }
-        return item;
-      }),
-    };
-  }
-  return body;
+  const result = { ...body };
+  markLastSystemBlock(result);
+  return result;
 };
 
 // Strategy 3: System and Tools (High Impact)
 const systemAndToolsStrategy: CachingStrategy = (body) => {
   const result = { ...body };
   let availableCacheMessages = MAX_CACHING_MESSAGES;
-
-  // Cache system messages
-  if (result.system && Array.isArray(result.system)) {
-    result.system = result.system.map((item) => {
-      if (availableCacheMessages > 0) {
-        availableCacheMessages -= 1;
-        return {
-          ...item,
-          cache_control: { type: "ephemeral" },
-        };
-      }
-      return item;
-    });
-  }
-
-  // Cache tool definitions
-  if (result.tools && Array.isArray(result.tools) && result.tools.length > 0) {
-    result.tools = result.tools.map((tool, index: number) => {
-      if (index === result.tools!.length - 1 && availableCacheMessages > 0) {
-        availableCacheMessages -= 1;
-        return {
-          ...tool,
-          cache_control: { type: "ephemeral" },
-        };
-      }
-      return tool;
-    });
-  }
+  availableCacheMessages -= markLastSystemBlock(result);
+  availableCacheMessages -= markLastTool(result);
 
   // Cache last two user messages for turn-level caching.
-  // Uses the remaining 2 breakpoints (system=1, last tool=1, 2 user messages=2, total=4).
-  // Clone messages to avoid mutating the original input.
-  result.messages = result.messages.map((msg) => ({
-    ...msg,
-    content: Array.isArray(msg.content)
-      ? msg.content.map((block) => ({ ...block }))
-      : msg.content,
-  }));
-  // What is left after the system blocks and the tool list, or the cap is overshot.
+  // Uses the remaining breakpoints (system=1, last tool=1, 2 user=2).
+  cloneMessages(result);
   addCacheControlToLastTwoUserMessages(
     result.messages,
     Math.min(2, availableCacheMessages),
@@ -94,82 +88,52 @@ const systemAndToolsStrategy: CachingStrategy = (body) => {
 const optimizedStrategy: CachingStrategy = (body) => {
   const result = { ...body };
   let availableCacheMessages = MAX_CACHING_MESSAGES;
+  availableCacheMessages -= markLastSystemBlock(result);
+  availableCacheMessages -= markLastTool(result);
+  cloneMessages(result);
 
-  // Always cache system messages
-  if (result.system && Array.isArray(result.system)) {
-    result.system = result.system.map((item) => {
-      if (availableCacheMessages > 0) {
-        availableCacheMessages -= 1;
-        return {
-          ...item,
-          cache_control: { type: "ephemeral" },
-        };
-      }
-      return item;
-    });
-  }
-
-  // Cache tool definitions
-  if (result.tools && Array.isArray(result.tools) && result.tools.length > 0) {
-    result.tools = result.tools.map((tool, index: number) => {
-      if (index === result.tools!.length - 1 && availableCacheMessages > 0) {
-        availableCacheMessages -= 1;
-        return {
-          ...tool,
-          cache_control: { type: "ephemeral" },
-        };
-      }
-      return tool;
-    });
-  }
-
-  // Cache large messages (>500 tokens)
-  if (result.messages && Array.isArray(result.messages)) {
-    result.messages = result.messages.map((message) => {
-      if (message.content && typeof message.content === "string") {
-        const tokens = estimateTokenCount(message.content);
-        if (tokens > 500 && availableCacheMessages > 0) {
-          availableCacheMessages -= 1;
-          return {
-            ...message,
-            content: [
-              {
-                type: "text",
-                text: message.content,
-                cache_control: { type: "ephemeral" as const },
-              },
-            ],
-          };
-        }
-      } else if (message.content && Array.isArray(message.content)) {
-        // Only add one cache control per message with array content
-        let addedCacheControl = false;
-        const updatedContent = message.content.map((item) => {
-          if (item.type === "text" && item.text) {
-            const tokens = estimateTokenCount(item.text);
-            if (
-              tokens > 500 &&
-              availableCacheMessages > 0 &&
-              !addedCacheControl
-            ) {
-              availableCacheMessages -= 1;
-              addedCacheControl = true;
-              return {
-                ...item,
-                cache_control: { type: "ephemeral" as const },
-              };
-            }
-          }
-          return item;
-        });
-
-        return {
+  // Mark large messages newest-first. The newest large prefix is the one
+  // the next turn re-sends; marking the oldest large messages first (the
+  // previous behaviour) left every recent turn uncached once the budget
+  // was spent early in a long conversation.
+  for (
+    let i = result.messages.length - 1;
+    i >= 0 && availableCacheMessages > 0;
+    i--
+  ) {
+    const message = result.messages[i];
+    if (typeof message.content === "string") {
+      if (estimateTokenCount(message.content) > 500) {
+        result.messages[i] = {
           ...message,
-          content: updatedContent,
+          content: [
+            {
+              type: "text",
+              text: message.content,
+              cache_control: { type: "ephemeral" as const },
+            },
+          ],
         };
+        availableCacheMessages -= 1;
       }
-      return message;
-    });
+    } else if (Array.isArray(message.content)) {
+      // Last large text block: its prefix includes the earlier blocks.
+      for (let j = message.content.length - 1; j >= 0; j--) {
+        const item = message.content[j];
+        if (
+          item.type === "text" &&
+          item.text &&
+          estimateTokenCount(item.text) > 500
+        ) {
+          message.content[j] = {
+            ...item,
+            cache_control: { type: "ephemeral" as const },
+          };
+          availableCacheMessages -= 1;
+          break;
+        }
+      }
+    }
   }
 
   return result;

@@ -12,6 +12,7 @@ import {
 } from "../tools/index.js";
 import { repairToolInput } from "../tools/inputRepair.js";
 import { MARKER_PERMISSION_DENIED } from "../tools/resultMarkers.js";
+import { withoutDelegationTools } from "../tools/selection/deferral.js";
 import { planToolCalls } from "../tools/specs/planner.js";
 import { PreprocessedToolCall, ToolCall } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
@@ -89,8 +90,11 @@ export async function preprocessStreamedToolCalls(
   // and rebuilding it per call re-ran the capability probes and MCP snapshot.
   const engine = engineServices();
   const availableTools: Tool[] = toolCalls.length
-    ? ((engine.tools as unknown as Tool[]) ??
-      (await getAllAvailableTools(isHeadless, canDelegate)))
+    ? withoutDelegationTools(
+        (engine.tools as unknown as Tool[]) ??
+          (await getAllAvailableTools(isHeadless, canDelegate)),
+        canDelegate,
+      )
     : [];
 
   // Process each tool call
@@ -193,6 +197,8 @@ async function approveAndDispatchCall(options: {
     autoContext?: { llmApi?: any; model?: any; history?: any[] };
     /** The run's abort signal, forwarded so a tool can stop when the deadline fires. */
     signal?: AbortSignal;
+    /** The model's context window, for scaling tool output caps. */
+    contextWindow?: number;
   };
   callbacks?: StreamCallbacks;
   isHeadless?: boolean;
@@ -356,6 +362,7 @@ async function approveAndDispatchCall(options: {
       callbacks,
       onToolOutcome,
       signal: execution?.signal,
+      contextWindow: execution?.contextWindow,
     });
     return false;
   } catch (error) {
@@ -421,6 +428,8 @@ export async function executeStreamedToolCalls(
     autoContext?: { llmApi?: any; model?: any; history?: any[] };
     /** The run's abort signal, forwarded so a tool can stop when the deadline fires. */
     signal?: AbortSignal;
+    /** The model's context window, for scaling tool output caps. */
+    contextWindow?: number;
   },
 ): Promise<{
   hasRejection: boolean;

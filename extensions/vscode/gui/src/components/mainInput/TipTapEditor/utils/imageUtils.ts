@@ -1,6 +1,45 @@
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
+import { formatBytes } from "../../../../util/attachments";
 
 const IMAGE_RESOLUTION = 1024;
+
+export const MAX_IMAGE_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+export const SUPPORTED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/gif",
+  "image/svg",
+  "image/svg+xml",
+  "image/webp",
+];
+
+export type ImageFileValidation =
+  | { ok: true }
+  | { ok: false; reason: "unsupported-type" | "too-large"; message: string };
+
+export function isSupportedImageFile(file: File): boolean {
+  return SUPPORTED_IMAGE_TYPES.includes(file.type);
+}
+
+export function validateImageFile(file: File): ImageFileValidation {
+  if (!isSupportedImageFile(file)) {
+    return {
+      ok: false,
+      reason: "unsupported-type",
+      message: `Unsupported image type${file.type ? ` "${file.type}"` : ""} for "${file.name}". Supported formats: JPG, PNG, GIF, SVG, WebP.`,
+    };
+  }
+  if (file.size >= MAX_IMAGE_FILE_SIZE_BYTES) {
+    return {
+      ok: false,
+      reason: "too-large",
+      message: `Image "${file.name}" is ${formatBytes(file.size)}, which exceeds the 10 MB limit. Please resize or compress it first.`,
+    };
+  }
+  return { ok: true };
+}
 
 export function getDataUrlForFile(
   file: File,
@@ -32,42 +71,50 @@ export async function handleImageFile(
   ideMessenger: IIdeMessenger,
   file: File,
 ): Promise<[HTMLImageElement, string] | undefined> {
-  let filesize = file.size / 1024 / 1024; // filesize in MB
-  // check image type and size
-  if (
-    [
-      "image/jpeg",
-      "image/jpg",
-      "image/png",
-      "image/gif",
-      "image/svg",
-      "image/webp",
-    ].includes(file.type) &&
-    filesize < 10
-  ) {
-    // check dimensions
-    let _URL = window.URL || window.webkitURL;
-    let img = new window.Image();
-    img.src = _URL.createObjectURL(file);
-
-    return await new Promise((resolve) => {
-      img.onload = function () {
-        const dataUrl = getDataUrlForFile(file, img);
-        if (!dataUrl) {
-          return;
-        }
-
-        let image = new window.Image();
-        image.src = dataUrl;
-        image.onload = function () {
-          resolve([image, dataUrl]);
-        };
-      };
-    });
-  } else {
-    ideMessenger.post("showToast", [
-      "error",
-      "Images need to be in jpg or png format and less than 10MB in size.",
-    ]);
+  const validation = validateImageFile(file);
+  if (!validation.ok) {
+    ideMessenger.post("showToast", ["error", validation.message]);
+    return undefined;
   }
+
+  const _URL = window.URL || window.webkitURL;
+  const objectUrl = _URL.createObjectURL(file);
+  const img = new window.Image();
+  img.src = objectUrl;
+
+  return await new Promise((resolve) => {
+    img.onload = function () {
+      _URL.revokeObjectURL(objectUrl);
+      const dataUrl = getDataUrlForFile(file, img);
+      if (!dataUrl) {
+        ideMessenger.post("showToast", [
+          "error",
+          `Could not process image "${file.name}".`,
+        ]);
+        resolve(undefined);
+        return;
+      }
+
+      const image = new window.Image();
+      image.src = dataUrl;
+      image.onload = function () {
+        resolve([image, dataUrl]);
+      };
+      image.onerror = function () {
+        ideMessenger.post("showToast", [
+          "error",
+          `Could not process image "${file.name}".`,
+        ]);
+        resolve(undefined);
+      };
+    };
+    img.onerror = function () {
+      _URL.revokeObjectURL(objectUrl);
+      ideMessenger.post("showToast", [
+        "error",
+        `Could not read image "${file.name}". The file may be corrupted or in an unsupported format.`,
+      ]);
+      resolve(undefined);
+    };
+  });
 }
