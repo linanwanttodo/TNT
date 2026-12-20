@@ -20,7 +20,15 @@ import { describe, expect, it } from "vitest";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 const DICTIONARY = path.join(here, "index.ts");
-const SCAN_DIRS = ["src", "e2e", "test-utils"];
+// The shared command descriptors live in core now and carry the CLI i18n key
+// names verbatim (`cmd.help`, `thought.level.off`, ...), so the scan has to
+// read them too or every key they resolve would look dead.
+const SCAN_DIRS = [
+  "src",
+  "e2e",
+  "test-utils",
+  path.resolve(packageRoot, "..", "..", "core", "commands", "registry"),
+];
 
 const DYNAMIC_KEY_PREFIXES: string[] = ["profile.desc."];
 
@@ -45,7 +53,7 @@ function sourceText(): string {
     }
   };
   for (const dir of SCAN_DIRS) {
-    const root = path.join(packageRoot, dir);
+    const root = path.isAbsolute(dir) ? dir : path.join(packageRoot, dir);
     if (fs.existsSync(root)) {
       walk(root);
     }

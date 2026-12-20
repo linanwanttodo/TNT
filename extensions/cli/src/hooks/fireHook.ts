@@ -13,6 +13,7 @@
  * signal of the run that just stopped.
  */
 
+import { engineServices, hasEngineServices } from "../engine/context.js";
 import { services } from "../services/index.js";
 import { getCurrentSession, getSessionFilePath } from "../session/index.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
@@ -119,6 +120,12 @@ function getCommonFields(): {
   cwd: string;
   permission_mode?: string;
 } {
+  const hosted = hasEngineServices()
+    ? engineServices().hooks?.commonFields?.()
+    : undefined;
+  if (hosted) {
+    return hosted;
+  }
   try {
     const session = getCurrentSession();
     const permissionMode = services.toolPermissions?.isReady()
@@ -142,9 +149,13 @@ function getCommonFields(): {
   }
 }
 
+function hooksPort() {
+  return hasEngineServices() ? engineServices().hooks : services.hooks;
+}
+
 function isHookServiceReady(): boolean {
   try {
-    return services.hooks?.isReady() ?? false;
+    return hooksPort()?.isReady() ?? false;
   } catch {
     return false;
   }
@@ -170,7 +181,7 @@ export async function firePreToolUse(
     tool_use_id: toolUseId,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function firePostToolUse(
@@ -191,7 +202,7 @@ export async function firePostToolUse(
     tool_use_id: toolUseId,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function firePostToolUseFailure(
@@ -213,7 +224,7 @@ export async function firePostToolUseFailure(
     is_interrupt: options?.isInterrupt,
   };
 
-  return services.hooks.fireEvent(input, options?.signal);
+  return hooksPort()!.fireEvent(input, options?.signal);
 }
 
 export async function firePermissionRequest(
@@ -230,7 +241,7 @@ export async function firePermissionRequest(
     tool_input: toolInput,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +262,7 @@ export async function fireSubagentStart(
     agent_type: agentType,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function fireSubagentStop(
@@ -274,7 +285,7 @@ export async function fireSubagentStop(
     last_assistant_message: lastAssistantMessage,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function fireTaskCreated(
@@ -293,7 +304,7 @@ export async function fireTaskCreated(
     ...(description ? { task_description: description } : {}),
     ...(teammateName ? { teammate_name: teammateName } : {}),
   };
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function fireTaskCompleted(
@@ -312,7 +323,7 @@ export async function fireTaskCompleted(
     ...(description ? { task_description: description } : {}),
     ...(teammateName ? { teammate_name: teammateName } : {}),
   };
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function fireTeammateIdle(
@@ -329,7 +340,7 @@ export async function fireTeammateIdle(
       ? { last_assistant_message: lastAssistantMessage }
       : {}),
   };
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -349,7 +360,7 @@ export async function fireUserPromptSubmit(
   };
 
   return withCappedContext(
-    await services.hooks.fireEvent(input, signal),
+    await hooksPort()!.fireEvent(input, signal),
     MAX_PROMPT_HOOK_CONTEXT_CHARS,
   );
 }
@@ -382,7 +393,7 @@ export async function fireSessionStart(
     model,
   };
 
-  const result = await services.hooks.fireEvent(input, signal);
+  const result = await hooksPort()!.fireEvent(input, signal);
   if (result.additionalContext) {
     pendingSessionContext = capHookContext(
       compactSkillReminder(result.additionalContext),
@@ -403,7 +414,7 @@ export async function fireSessionEnd(
     reason,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function fireStop(
@@ -421,7 +432,7 @@ export async function fireStop(
     last_assistant_message: lastAssistantMessage,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -444,7 +455,7 @@ export async function fireNotification(
     notification_type: notificationType,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -465,7 +476,7 @@ export async function firePreCompact(
     custom_instructions: customInstructions,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -486,7 +497,7 @@ export async function fireConfigChange(
     file_path: filePath,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -505,7 +516,7 @@ export async function fireWorktreeCreate(
     name,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }
 
 export async function fireWorktreeRemove(
@@ -520,5 +531,5 @@ export async function fireWorktreeRemove(
     worktree_path: worktreePath,
   };
 
-  return services.hooks.fireEvent(input, signal);
+  return hooksPort()!.fireEvent(input, signal);
 }

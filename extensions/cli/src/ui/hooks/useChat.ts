@@ -702,10 +702,19 @@ export function useChat({
       //
       // An interrupted turn is the one exception: the reader pressed ESC to
       // stop, and a message they typed while the turn ran ("继续啊") must not
-      // start a fresh turn seconds later on its own. Reference CLIs drop the
-      // queue on interrupt; the composer keeps the text for a manual resend.
+      // start a fresh turn seconds later on its own. The queue drops those,
+      // but a scheduled run that fired behind the turn is not cancelled by
+      // stopping it: it stays queued and drains next. Background jobs and
+      // the schedules themselves are likewise untouched by an interrupt.
       if (controller.signal.aborted) {
-        messageQueue.clearMessages();
+        const remaining = messageQueue.clearMessages({
+          preserveScheduled: true,
+        });
+        if (remaining > 0) {
+          turnRunnerService.startDraining((queued, signal) =>
+            runOneTurn(queued, signal, processQueuedMessage),
+          );
+        }
         return;
       }
       turnRunnerService.startDraining((queued, signal) =>
@@ -984,15 +993,30 @@ export function useChat({
       }
 
       // An interrupted compaction is a stop: the reader cancelled the turn, so
-      // neither the queued text nor a fresh stream may follow it.
+      // neither the queued text nor a fresh stream may follow it. A scheduled
+      // run queued behind it still survives and drains next.
       if (compactionController.signal.aborted) {
-        messageQueue.clearMessages();
+        const remaining = messageQueue.clearMessages({
+          preserveScheduled: true,
+        });
+        if (remaining > 0) {
+          turnRunnerService.startDraining((queued, signal) =>
+            runOneTurn(queued, signal, processQueuedMessage),
+          );
+        }
         return;
       }
 
       if (pendingInterruptRef.current) {
         pendingInterruptRef.current = false;
-        messageQueue.clearMessages();
+        const remaining = messageQueue.clearMessages({
+          preserveScheduled: true,
+        });
+        if (remaining > 0) {
+          turnRunnerService.startDraining((queued, signal) =>
+            runOneTurn(queued, signal, processQueuedMessage),
+          );
+        }
         setQueuedMessages((prev) =>
           prev.filter((msg) => msg !== queuedMessageForDisplay),
         );
@@ -1072,15 +1096,30 @@ export function useChat({
       }
 
       // An interrupted compaction is a stop: the message the reader typed to
-      // trigger it stays unentered, exactly as ESC promises.
+      // trigger it stays unentered, exactly as ESC promises. A scheduled run
+      // queued behind it still survives and drains next.
       if (compactionController.signal.aborted) {
-        messageQueue.clearMessages();
+        const remaining = messageQueue.clearMessages({
+          preserveScheduled: true,
+        });
+        if (remaining > 0) {
+          turnRunnerService.startDraining((queued, signal) =>
+            runOneTurn(queued, signal, processQueuedMessage),
+          );
+        }
         return;
       }
 
       if (pendingInterruptRef.current) {
         pendingInterruptRef.current = false;
-        messageQueue.clearMessages();
+        const remaining = messageQueue.clearMessages({
+          preserveScheduled: true,
+        });
+        if (remaining > 0) {
+          turnRunnerService.startDraining((queued, signal) =>
+            runOneTurn(queued, signal, processQueuedMessage),
+          );
+        }
         setQueuedMessages((prev) =>
           prev.filter((msg) => msg !== compactionQueuedMessage),
         );
@@ -1190,7 +1229,16 @@ export function useChat({
         compactionRunning: compactionRunningRef.current || isCompacting,
       },
       {
-        clearQueue: () => messageQueue.clearMessages(),
+        clearQueue: () => {
+          const remaining = messageQueue.clearMessages({
+            preserveScheduled: true,
+          });
+          if (remaining > 0) {
+            turnRunnerService.startDraining((queued, signal) =>
+              runOneTurn(queued, signal, processQueuedMessage),
+            );
+          }
+        },
         rejectPendingPermission: () => {
           if (activePermissionRequest) {
             interactionBroker.reject(activePermissionRequest.requestId);

@@ -78,6 +78,8 @@ export async function dispatchApprovedCall(options: {
   ) => string | undefined;
   /** The run's abort signal: a tool that honours it stops when the deadline fires. */
   signal?: AbortSignal;
+  /** The model's context window, for scaling tool output caps. */
+  contextWindow?: number;
 }): Promise<void> {
   const {
     index,
@@ -90,6 +92,7 @@ export async function dispatchApprovedCall(options: {
     callbacks,
     onToolOutcome,
     signal,
+    contextWindow,
   } = options;
 
   // A stop that lands while earlier calls in the batch are still running
@@ -137,6 +140,7 @@ export async function dispatchApprovedCall(options: {
         return executeToolCall(effectiveCall, {
           parallelToolCallCount: parallelCount,
           signal,
+          contextWindow,
         });
       },
       { signal },
@@ -149,6 +153,7 @@ export async function dispatchApprovedCall(options: {
       toolName: effectiveCall.name,
       callId: call.id,
       content: resultText,
+      contextWindow,
     });
     // The post hook runs before the result is published so its context
     // can join the answer the model reads; the UI sees the call a hook's
