@@ -289,6 +289,8 @@ const en = {
   "workflow.noSaved":
     'No saved workflow named "{name}" in .tnt/workflows or ~/.tnt/workflows.',
   "workflow.positiveNumber": "Workflow {field} must be a positive number.",
+  "workflow.scriptChanged":
+    "The saved workflow changed after it was approved; review the updated script and confirm again before running it.",
   "tools.noActiveParentSession": "No active parent session.",
   "tools.noActiveSession": "No active session found",
   "tools.summonTeamNoActiveTeam":
@@ -1323,6 +1325,8 @@ const zhCN: Record<TranslationKey, string> = {
   "workflow.noSaved":
     '.tnt/workflows 与 ~/.tnt/workflows 中都没有名为 "{name}" 的已保存 workflow。',
   "workflow.positiveNumber": "Workflow {field} 必须是正数。",
+  "workflow.scriptChanged":
+    "已保存的 workflow 在批准后发生了变化；请重新检查更新后的脚本并再次确认后再运行。",
   "tools.noActiveParentSession": "当前没有活动父会话。",
   "tools.noActiveSession": "未找到活动会话",
   "tools.summonTeamNoActiveTeam":

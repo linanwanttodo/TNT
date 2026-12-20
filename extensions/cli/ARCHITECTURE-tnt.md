@@ -347,9 +347,12 @@ data` section (mask values rather than quoting them), a temp-directory exception
 
 - **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
   (dynamic workflow scripts over the core runtime; offered only to a run that
-  may still delegate). The definition adds 3256 characters over the same base
-  tools; delegating sessions cold-start once and children at their depth limit
-  never bill it.
+  may still delegate). The definition adds 3256 characters, moving the digest
+  to `68a3396bc4c2b227`/44003 over 51 tools. Delegating sessions cold-start
+  once; children at their depth limit never bill it. Re-measured
+  2026-12-19 after a later tool-definition change landed without
+  updating the guard: the digest was `a20bfbd868f8f1e8`/44055 over the
+  same 51 tools.
 
 - **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
   script from the roster (`workflow/teamScript.ts`) and runs it on the core
@@ -363,15 +366,18 @@ data` section (mask values rather than quoting them), a temp-directory exception
   budget go through the workflow limits (`TNT_TEAM_CONCURRENCY`,
   `TNT_TEAM_BUDGET_USD`, `TNT_TEAM_BUDGET_TOKENS`), and
   `TNT_TEAM_LEGACY=1` restores the legacy lead-driven dispatch. The reworded
-  definition adds 712 characters over the same tools. Delegating sessions
+  definition adds 712 characters, moving the digest to
+  `22ff2e4c36f3fdd4`/44715 over the same 51 tools. Delegating sessions
   cold-start once.
 
-- **Prefix changelog, 2026-12-19:** `Code` joined the built-in surface behind
-  the Code Mode opt-in switch (`codeMode: true` / `TNT_CODE_MODE=1`). The pilot
-  definition adds 1527 characters over the same base tools, and sessions that
-  never opt in keep billing the same request bytes as before. Combined with
-  `Workflow` and `SummonTeam` the digested surface is `46435a124c6faab5`/46359
-  over 52 tools.
+- **Prefix changelog, 2026-12-20:** Code Mode's opt-in `Code` tool joined the
+  registry (read-only script composition over the workflow sandbox). Its
+  definition adds 1527 characters (name, description and parameters) over the
+  same tool list; together with `Read`'s 65 characters and the workflow fixes
+  above, the merged static digests move to `46435a124c6faab5`/46359 over 52
+  tools. `Code` is only
+  advertised behind `codeMode` / `TNT_CODE_MODE`, but it is part of the static
+  registry digest like every built-in. Delegating sessions cold-start once.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
   `46435a124c6faab5` over 52 tools and 46359 characters (name + description + parameter schema, in

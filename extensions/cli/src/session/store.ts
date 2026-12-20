@@ -42,12 +42,6 @@ import {
 const TRASH_KEEP_COUNT = 50;
 
 /**
- * How long an unreadable lock file is treated as a claim still being
- * written rather than debris a crashed holder left behind.
- */
-const LEASE_CLAIM_GRACE_MS = 30_000;
-
-/**
  * How long a finished child (subagent) session is kept, and how much disk
  * all child sessions may hold between them. Delegation manufactures child
  * transcripts far faster than the user manufactures conversations — a
@@ -84,6 +78,12 @@ export interface SubagentRetentionResult {
   /** Bytes the surviving child sessions hold after the prune. */
   remainingBytes: number;
 }
+
+/**
+ * How long an unreadable lock file is treated as a claim still being
+ * written rather than debris a crashed holder left behind.
+ */
+const LEASE_CLAIM_GRACE_MS = 30_000;
 
 /**
  * The persisted form of one session.
