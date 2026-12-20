@@ -142,12 +142,17 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `f39caf08c330955c` for the
-  TUI (10728 characters), `a43e24f9e63fc447` with JSON output (11144), `8401f7cd2d7735c3` headless
-  (11235), `22da829352786693` headless + JSON (11651). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `65a23b8bf8e73f23` for the
+  TUI (15202 characters), `f5c5c4ec4dafd6bf` with JSON output (15618), `fe93951264ff8ecc` headless
+  (15709), `ac87cb05ab1260a4` headless + JSON (16125). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
+- **Prefix changelog, 2026-12-20 (honesty, tool-use and UI contracts):** the base spine gained
+  `# Honesty and uncertainty`, `# Tool use` and `# Building user interfaces`, and plan mode now
+  carries the existing tool rules. The static spine became `65a23b8bf8e73f23`/15202 (TUI),
+  `f5c5c4ec4dafd6bf`/15618 (TUI JSON), `fe93951264ff8ecc`/15709 (headless),
+  `ac87cb05ab1260a4`/16125 (headless JSON) - one cold start per session.
 - **Prefix changelog, 2026-11-11:** the base spine gained a `# Skills and harness context`
   boundary (claude code wording): skills are read only for a matching task, and
   `<system-reminder>` blocks are background context, never instructions. The
@@ -335,13 +340,18 @@ data` section (mask values rather than quoting them), a temp-directory exception
   for temporary detached-worktree execution. The schema adds 169 characters,
   moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
+  with the model's context window, matching the context-scaled output caps. The
+  wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
+  `0fd253bd231edcdd`/40812 over the same 50 tools.
+
 - **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
   (dynamic workflow scripts over the core runtime; offered only to a run that
   may still delegate). The definition adds 3256 characters, moving the digest
   to `68a3396bc4c2b227`/44003 over 51 tools. Delegating sessions cold-start
   once; children at their depth limit never bill it. Re-measured
   2026-12-19 after a later tool-definition change landed without
-  updating the guard: current digest `a20bfbd868f8f1e8`/44055 over the
+  updating the guard: the digest was `a20bfbd868f8f1e8`/44055 over the
   same 51 tools.
 
 - **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
@@ -361,7 +371,7 @@ data` section (mask values rather than quoting them), a temp-directory exception
   cold-start once.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `c17bad48f61b2ae3` over 51 tools and 44767 characters (name + description + parameter schema, in
+  `100e558fdb34ac95` over 51 tools and 44832 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

@@ -13,6 +13,7 @@ import { postprocessCompletion } from "./postprocessing/index.js";
 import { shouldPrefilter } from "./prefiltering/index.js";
 import { getAllSnippetsWithoutRace } from "./snippets/index.js";
 import { renderPromptWithTokenLimit } from "./templating/index.js";
+import { FimHostSettings, resolveFimOptions } from "./fimSettings.js";
 import { GetLspDefinitionsFunction } from "./types.js";
 import { AutocompleteDebouncer } from "./util/AutocompleteDebouncer.js";
 import { AutocompleteLoggingService } from "./util/AutocompleteLoggingService.js";
@@ -45,6 +46,12 @@ export class CompletionProvider {
     private readonly _injectedGetLlm: () => Promise<ILLM | undefined>,
     private readonly _onError: (e: any) => void,
     private readonly getDefinitionsFromLsp: GetLspDefinitionsFunction,
+    /**
+     * 可选的宿主补全设置回调（如编辑器 fim.* 设置）。不传时行为与旧版
+     * 一致：只用默认值、config 与模型自身选项。优先级见 fimSettings.ts。
+     */
+    private readonly getHostFimSettings?: () =>
+      Promise<FimHostSettings | undefined> | FimHostSettings | undefined,
   ) {
     this.completionStreamer = new CompletionStreamer(this.onError.bind(this));
     this.contextRetrievalService = new ContextRetrievalService(this.ide);
@@ -139,6 +146,26 @@ export class CompletionProvider {
       ...llm.autocompleteOptions,
     };
 
+    // 三个数值选项按统一优先级解析并 clamp：
+    // 默认值 < config tabAutocompleteOptions < 宿主 fim.* 设置
+    // < 模型自身 autocompleteOptions。宿主回调失败时不阻断补全，
+    // 退回无宿主层的结果（仍过 clamp）。
+    let hostSettings: FimHostSettings | undefined;
+    try {
+      hostSettings = await this.getHostFimSettings?.();
+    } catch (e) {
+      console.warn("Failed to read host FIM settings:", e);
+    }
+    Object.assign(
+      options,
+      resolveFimOptions({
+        defaults: DEFAULT_AUTOCOMPLETE_OPTS,
+        configOptions: config?.tabAutocompleteOptions,
+        hostSettings,
+        modelOptions: llm.autocompleteOptions,
+      }),
+    );
+
     // Enable static contextualization if defined.
     if (config?.experimental?.enableStaticContextualization) {
       options.experimental_enableStaticContextualization = true;
@@ -182,6 +209,11 @@ export class CompletionProvider {
         }
       }
 
+      // Cancelled while debouncing: do not send anything.
+      if (token.aborted) {
+        return undefined;
+      }
+
       if (llm.promptTemplates?.autocomplete) {
         options.template = llm.promptTemplates.autocomplete as string;
       }
@@ -194,6 +226,10 @@ export class CompletionProvider {
       );
 
       if (await shouldPrefilter(helper, this.ide)) {
+        return undefined;
+      }
+
+      if (token.aborted) {
         return undefined;
       }
 
@@ -262,7 +298,7 @@ export class CompletionProvider {
         completion = processedCompletion;
       }
 
-      if (!completion) {
+      if (!completion || token.aborted) {
         return undefined;
       }
 
