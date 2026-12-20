@@ -16,6 +16,7 @@ import {
   LLMOptions,
   Tool,
 } from "../../index.js";
+import { shouldInlineImages } from "../../attachments/materialize.js";
 import { renderChatMessage } from "../../util/messageContent.js";
 import { BaseLLM } from "../index.js";
 import {
@@ -301,6 +302,7 @@ class OpenAI extends BaseLLM {
       includeReasoningDetailsField: this.supportsReasoningDetailsField,
       includeReasoningContentField: this.supportsReasoningContentField,
       includeReasoningEffortField: this.supportsReasoningEffort(options.model),
+      inlineImages: shouldInlineImages(options.tools, this.supportsImages()),
     });
 
     finalOptions.stop = options.stop?.slice(0, this.getMaxStopWords());
@@ -359,7 +361,9 @@ class OpenAI extends BaseLLM {
     // Specialized conversion for Responses API (strongly typed body)
     const model = options.model;
 
-    const input = toResponsesInput(messages);
+    const input = toResponsesInput(messages, {
+      inlineImages: shouldInlineImages(options.tools, this.supportsImages()),
+    });
 
     const body: ResponseCreateParamsBase = {
       model,

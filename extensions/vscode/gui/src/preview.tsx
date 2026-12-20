@@ -5,8 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 import "./styles/theme-tokens.css";
 import "./styles/agent-pane.css";
 import "./index.css";
+import AgentWindowShell from "./components/AgentWindow/AgentWindowShell";
 import { Chat } from "./pages/gui/Chat";
 import ConfigPage from "./pages/config";
+import Automation from "./pages/automation";
 import HistoryPage from "./pages/history";
 import MeetingPage from "./pages/meeting";
 import Stats from "./pages/stats";
@@ -180,6 +182,7 @@ store.dispatch(
         edit: [model as any, secondModel as any],
         apply: [model as any, secondModel as any],
         summarize: [model as any, secondModel as any],
+        commitMessage: [model as any, secondModel as any],
         autocomplete: [fimModel as any],
       },
       selectedModelByRole: {
@@ -296,6 +299,7 @@ mock.responseHandlers = {
       "rerank",
       "subagent",
       "search",
+      "commitMessage",
     ] as const;
     let match = null;
     for (const r of roles) {
@@ -326,12 +330,73 @@ mock.responseHandlers = {
   "config/openProfile": async () => undefined as any,
   "config/refreshProfiles": async () => undefined as any,
   "plugins/list": async () => ({ plugins: [] }) as any,
-  // System slash commands, mirroring the host's Phase 1 set so the
+  "settings/get": async () => ({ settings: {} }) as any,
+  "settings/update": async () => ({ settings: {} }) as any,
+  "settings/reportLocalStorage": async () =>
+    ({ applied: [], ignored: [] }) as any,
+  // System slash commands, mirroring the host's command set so the
   // preview dropdown and send path behave like the real pane.
   "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }) as any,
   "commands/execute": async (input: any) =>
     executeMockSystemCommand(input, mock.mockCommandState) as any,
-  "history/list": async () => [] as any,
+  "history/list": async () =>
+    [
+      {
+        sessionId: "preview-1",
+        title: "Refactor auth middleware",
+        dateCreated: new Date().toISOString(),
+        workspaceDirectory: "/home/user/project",
+      },
+      {
+        sessionId: "preview-2",
+        title: "Fix flaky workflow test",
+        dateCreated: new Date(Date.now() - 86400000).toISOString(),
+        workspaceDirectory: "/home/user/project",
+      },
+      {
+        sessionId: "preview-3",
+        title: "New Agent",
+        dateCreated: new Date(Date.now() - 2 * 86400000).toISOString(),
+        workspaceDirectory: "/home/user/project",
+      },
+    ] as any,
+  "scheduled/list": async () =>
+    [
+      {
+        id: "task-1",
+        name: "Daily review",
+        prompt: "Review yesterday's commits and summarize risks",
+        workspace: "/home/user/project",
+        permissionMode: "auto",
+        enabled: true,
+        cron: "0 9 * * mon-fri",
+        timeZone: "Asia/Shanghai",
+        missedPolicy: "skip",
+        nextRunAt: "2026-12-21T01:00:00.000Z",
+        lastRunAt: "2026-12-19T01:00:00.000Z",
+      },
+      {
+        id: "task-2",
+        name: "Dependency check",
+        prompt: "Check for outdated dependencies",
+        workspace: "/home/user/project",
+        permissionMode: "plan",
+        enabled: false,
+        intervalMinutes: 1440,
+        timeZone: "Asia/Shanghai",
+        missedPolicy: "run-once",
+      },
+    ] as any,
+  "scheduled/history": async () =>
+    [
+      {
+        taskId: "task-1",
+        taskName: "Daily review",
+        startedAt: "2026-12-19T01:00:00.000Z",
+        status: "succeeded",
+        trigger: "schedule",
+      },
+    ] as any,
   "docs/getIndexedPages": async () => [] as any,
   "stats/getTokensPerDay": async () =>
     [
@@ -446,6 +511,83 @@ if (screen !== "empty") {
     } as any),
   );
 }
+// Tool aggregation: consecutive text-free tool steps with a leading thought
+// collapse into one line, split by the assistant text in between.
+if (screen === "tool-aggregation") {
+  const toolState = (
+    id: string,
+    name: string,
+    status: string,
+    parsedArgs: Record<string, unknown>,
+  ) => ({
+    toolCallId: id,
+    toolCall: {
+      id,
+      type: "function",
+      function: { name, arguments: JSON.stringify(parsedArgs) },
+    },
+    status,
+    parsedArgs,
+    output: [{ name: "Tool Result", description: "", content: `${id} output` }],
+  });
+  const shellRun = Array.from({ length: 20 }, (_, i) =>
+    toolState(`sh${i}`, "run_terminal_command", i === 19 ? "errored" : "done", {
+      command: `git log --oneline -${i + 1}`,
+    }),
+  );
+  store.dispatch(
+    sessionSlice.actions.newSession({
+      sessionId: "preview-tool-aggregation",
+      title: "工具聚合",
+      history: [
+        historyItem("user", "帮我摸清这个仓库的分支和 PR 情况", "u1"),
+        historyItem(
+          "assistant",
+          "I'll first orient myself in the repo: branches, remotes, and PR metadata.",
+          "a1",
+        ),
+        {
+          ...historyItem("assistant", "", "a2"),
+          reasoning: {
+            text: "先看分支与远端，再逐个核对 PR 元数据。",
+            active: false,
+            startAt: Date.now() - 216_000,
+            endAt: Date.now(),
+          },
+          toolCallStates: [
+            toolState("r1", "read_file", "done", { filepath: "README.md" }),
+            toolState("l1", "ls", "done", { dirPath: "extensions" }),
+          ],
+        },
+        {
+          ...historyItem("assistant", "", "a3"),
+          toolCallStates: shellRun,
+        },
+        historyItem("assistant", "Advising using group/one", "a4"),
+        {
+          ...historyItem("assistant", "", "a5"),
+          reasoning: {
+            text: "再搜一下聚合相关的现有实现。",
+            active: false,
+            startAt: Date.now() - 131_000,
+            endAt: Date.now(),
+          },
+          toolCallStates: [
+            toolState("g1", "grep_search", "done", { query: "toolCallStates" }),
+            ...Array.from({ length: 8 }, (_, i) =>
+              toolState(`s${i}`, "run_terminal_command", "done", {
+                command: `grep -rn pattern${i} src`,
+              }),
+            ),
+          ],
+        },
+        historyItem("assistant", "摸清了，结论如下。", "a6"),
+      ],
+      mode: "agent",
+    } as any),
+  );
+}
+
 store.dispatch(
   sessionSlice.actions.setMessageTimestamp({
     id: "m2",
@@ -502,11 +644,20 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => (
   </MemoryRouter>
 );
 
+// Screenshot aid: `&expand=1` opens the first tool aggregate line.
+if (params.get("expand")) {
+  setTimeout(() => {
+    document.querySelector<HTMLButtonElement>(".agent-group-header")?.click();
+  }, 600);
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <Wrapper>
       {screen === "meeting" ? (
         <MeetingPage />
+      ) : screen === "automation" ? (
+        <Automation />
       ) : screen === "history" ? (
         <HistoryPage />
       ) : screen === "stats" ? (
@@ -516,6 +667,12 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <PreviewDialogs />
           <ConfigPage />
         </>
+      ) : params.get("surface") === "agent" ? (
+        <div style={{ height: "100vh" }}>
+          <AgentWindowShell>
+            <Chat />
+          </AgentWindowShell>
+        </div>
       ) : (
         <Chat />
       )}

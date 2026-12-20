@@ -1,7 +1,7 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
-import { cacheReadDiscountRatio } from "core/llm/utils/calculateRequestCost.js";
+import { cacheReadDiscountRatio } from "core/util/calculateRequestCost.js";
 import { calculateMaxOutputTokens } from "core/util/contextPolicy.js";
 import { encode } from "gpt-tokenizer";
 import type { ChatCompletionTool } from "openai/resources.mjs";

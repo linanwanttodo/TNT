@@ -497,7 +497,7 @@ describe("tool round gap counts", () => {
       ],
     }) as unknown as ChatHistoryItem;
 
-  it("keeps consecutive tool blocks tight, as in the reference CLI", () => {
+  it("collapses consecutive tool steps into one aggregate line, tight to the text above", () => {
     const history = [
       { message: { role: "user", content: "看看文件" }, contextItems: [] },
       {
@@ -531,15 +531,98 @@ describe("tool round gap counts", () => {
     try {
       const frame = lastFrame() ?? "";
       const lines = frame.split("\n");
-      const firstToolLine = lines.findIndex((line) => line.includes("Bash"));
-      const secondToolLine = lines.findIndex((line) => line.includes("Read"));
-      expect(firstToolLine).toBeGreaterThan(-1);
-      expect(secondToolLine).toBeGreaterThan(firstToolLine);
+      // Two text-free tool steps fold into a single aggregate line instead
+      // of one block per step.
+      const aggregateLine = lines.findIndex((line) =>
+        line.includes("Ran 1 shell command, read 1 file"),
+      );
+      expect(aggregateLine).toBeGreaterThan(-1);
+      expect(frame).not.toContain("file one");
+      const textLine = lines.findIndex((line) => line.includes("我来查看"));
+      expect(textLine).toBeGreaterThan(-1);
       const gap = lines
-        .slice(firstToolLine + 1, secondToolLine)
+        .slice(textLine + 1, aggregateLine)
         .filter((line) => line.trim() === "").length;
-      // Consecutive tool blocks sit tight: at most one blank row between them.
+      // The aggregate sits tight under the text: at most one blank row.
       expect(gap).toBeLessThanOrEqual(1);
+    } finally {
+      unmount();
+    }
+  });
+
+  it("merges a leading thought into the aggregate and splits on text", () => {
+    const thoughtStep = {
+      message: { role: "assistant", content: "" },
+      contextItems: [],
+      reasoning: {
+        text: "Check the branches first.",
+        active: false,
+        startAt: 1_000,
+        endAt: 1_000 + 216_000,
+      },
+      toolCallStates: [
+        {
+          toolCallId: "t1",
+          status: "done",
+          toolCall: { id: "t1", function: { name: "Read", arguments: "{}" } },
+          parsedArgs: { file_path: "a.ts" },
+          output: [{ content: "file one" }],
+        },
+        {
+          toolCallId: "t2",
+          status: "errored",
+          toolCall: { id: "t2", function: { name: "Bash", arguments: "{}" } },
+          parsedArgs: { command: "git nope" },
+          output: [{ content: "boom" }],
+        },
+      ],
+    };
+    const history = [
+      { message: { role: "user", content: "看看" }, contextItems: [] },
+      thoughtStep,
+      toolItem("t3", "Bash", "file three"),
+      {
+        message: { role: "assistant", content: "Halfway there." },
+        contextItems: [],
+      },
+      toolItem("t4", "Search", "file four"),
+      toolItem("t5", "Bash", "file five"),
+    ] as unknown as ChatHistoryItem[];
+
+    const Probe: React.FC = () => {
+      const { renderMessage } = useMessageRenderer();
+      return (
+        <TranscriptContent
+          showIntroMessage={false}
+          chatHistory={history}
+          renderMessage={renderMessage}
+          scrollTop={0}
+          onMetrics={noMetrics}
+          isWaitingForResponse={false}
+          responseStartTime={null}
+          isCompacting={false}
+          compactionStartTime={null}
+          isBashToolRunning={false}
+        />
+      );
+    };
+
+    const { lastFrame, unmount } = render(<Probe />);
+    try {
+      const frame = lastFrame() ?? "";
+      // Thought + two steps fold into one line; the failed command's row
+      // stays visible under it.
+      expect(frame).toContain(
+        "Thought for 3m 36s, read 1 file, ran 2 shell commands",
+      );
+      expect(frame).toContain("1 failed");
+      expect(frame).toContain("git nope");
+      expect(frame).not.toContain("Check the branches first.");
+      // The text in between splits the run: a second aggregate follows it.
+      expect(frame).toContain("Searched for 1 pattern, ran 1 shell command");
+      expect(frame.indexOf("Halfway there.")).toBeLessThan(
+        frame.indexOf("Searched for 1 pattern"),
+      );
     } finally {
       unmount();
     }

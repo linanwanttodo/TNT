@@ -1,0 +1,148 @@
+import { getLocalStorage, setLocalStorage } from "./localStorage";
+
+/**
+ * GUI side of the unified-settings channel (design §2.5/§3.1.3, S2).
+ *
+ * - On startup the legacy localStorage preferences (`language`, `fontSize`,
+ *   surviving `agentSettingsPrefs` fields) are reported to the host,
+ *   which merges them into settings.json fill-only (existing settings
+ *   values win), so re-reporting on every launch is idempotent and prefs
+ *   created later still migrate. The legacy keys are NOT cleared yet:
+ *   until S3 re-points the settings pages at the mirror they remain the
+ *   UI's source, and clearing them would reset language/font size.
+ * - The latest merged settings pushed by the host (`settings/changed`, or
+ *   seeded via `settings/get`) are kept in a simple module-level mirror.
+ *   The settings pages still read localStorage until S3 re-points them at
+ *   this mirror; nothing here re-renders UI yet.
+ */
+
+export interface SettingsMirror {
+  settings: Record<string, unknown>;
+  changedKeys: string[];
+}
+
+let mirror: SettingsMirror = { settings: {}, changedKeys: [] };
+const listeners = new Set<(mirror: SettingsMirror) => void>();
+
+export function getSettingsMirror(): SettingsMirror {
+  return mirror;
+}
+
+export function setSettingsMirror(
+  settings: Record<string, unknown>,
+  changedKeys: string[],
+): void {
+  mirror = { settings, changedKeys };
+  for (const listener of listeners) {
+    listener(mirror);
+  }
+}
+
+export function subscribeSettingsMirror(
+  listener: (mirror: SettingsMirror) => void,
+): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** agentSettingsPrefs fields that survive into settings `ui.*`. */
+export const LIVE_AGENT_SETTINGS_PREF_KEYS = [
+  "submitWithCtrlEnter",
+  "newMessages",
+  "queuedMessages",
+  "usageSummary",
+] as const;
+
+export interface LocalStoragePrefsReport {
+  language?: string;
+  fontSize?: number;
+  agentSettingsPrefs?: Record<string, unknown>;
+}
+
+/**
+ * Collect the reportable legacy preferences. Dead agentSettingsPrefs
+ * switches are dropped here (never reported). Returns undefined when
+ * there is nothing to report.
+ */
+export function collectLocalStoragePrefs():
+  LocalStoragePrefsReport | undefined {
+  const report: LocalStoragePrefsReport = {};
+
+  const language = getLocalStorage("language");
+  if (typeof language === "string" && language.length > 0) {
+    report.language = language;
+  }
+
+  const fontSize = getLocalStorage("fontSize");
+  if (typeof fontSize === "number" && Number.isFinite(fontSize)) {
+    report.fontSize = fontSize;
+  }
+
+  const prefs = getLocalStorage("agentSettingsPrefs");
+  if (prefs && typeof prefs === "object") {
+    const live: Record<string, unknown> = {};
+    for (const key of LIVE_AGENT_SETTINGS_PREF_KEYS) {
+      if (prefs[key] !== undefined) {
+        live[key] = prefs[key];
+      }
+    }
+    if (Object.keys(live).length > 0) {
+      report.agentSettingsPrefs = live;
+    }
+  }
+
+  return Object.keys(report).length > 0 ? report : undefined;
+}
+
+let reportInFlight: Promise<boolean> | undefined;
+
+/**
+ * Report legacy prefs to the host (idempotent fill-only merge). `request` resolves with
+ * the host ack, or undefined on transport/host error — in that case the
+ * legacy keys and marker are left untouched so a later launch retries.
+ * Returns true when the report is settled (acked, already reported, or
+ * nothing to report).
+ */
+export function reportLocalStoragePrefs(
+  request: (
+    report: LocalStoragePrefsReport,
+  ) => Promise<{ applied: string[]; ignored: string[] } | undefined>,
+): Promise<boolean> {
+  if (reportInFlight) {
+    return reportInFlight;
+  }
+
+  const promise = (async () => {
+    try {
+      const report = collectLocalStoragePrefs();
+      if (!report) {
+        // Nothing legacy to migrate right now. Don't set the marker: the
+        // pre-S3 settings pages still write these keys, so prefs created
+        // after this launch must still be reported on a later one.
+        return true;
+      }
+      const ack = await request(report);
+      if (!ack) {
+        return false;
+      }
+      // Keys stay until S3 switches the readers to the mirror (see header).
+      setLocalStorage("settingsLocalStorageReportedV1", true);
+      return true;
+    } catch (error) {
+      console.error("Failed to report localStorage prefs to settings", error);
+      return false;
+    }
+  })();
+
+  reportInFlight = promise;
+  // Clear after settlement (not in a finally inside the async body, which
+  // would run before this assignment on the synchronous-return paths).
+  void promise.then(() => {
+    if (reportInFlight === promise) {
+      reportInFlight = undefined;
+    }
+  });
+  return promise;
+}

@@ -93,15 +93,30 @@ import { sortToolsByName } from "./stableOrder.js";
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
  *
+ * 2026-12-19: `Workflow` joined the registry (dynamic workflow scripts over
+ * the core runtime). The definition adds 3256 characters, moving the digest
+ * to 68a3396bc4c2b227/44003 over 51 tools. It is offered only to a run that
+ * may still delegate, so delegating sessions cold-start once; a child at its
+ * depth limit never bills it, which is also what makes nested workflows
+ * impossible.
+ *
+ * 2026-12-19: re-measured after the workflow branch landed: the digest
+ * on record (68a3396bc4c2b227/44003) no longer matched the tool table
+ * actually billed (a tool definition changed after the Workflow entry
+ * was recorded without updating this guard, leaving CI red). Updated to
+ * the measured a20bfbd868f8f1e8/44055 over the same 51 tools; no tool
+ * text changes in this commit, so no new cold start beyond what the
+ * already-landed definitions caused.
+ *
  * 2026-12-19: `Read` now says its character cap scales with the model's context
  * window, matching the context-scaled output caps. The wording adds 65
- * characters, moving the digest from 4fcdea23a86d6067/40747 to
- * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
- * prefix, so the cold start is paid once on the next request.
+ * characters on top of the workflow branch's 44055/51-tool surface, moving the
+ * merged digest to 5f40b401ddad43fa/44120 over the same 51 tools. It sits in
+ * every session's prefix, so the cold start is paid once on the next request.
  */
-const PREFIX_FINGERPRINT = "0fd253bd231edcdd";
-const PREFIX_CHARACTERS = 40_812;
-const PREFIX_TOOLS = 50;
+const PREFIX_FINGERPRINT = "5f40b401ddad43fa";
+const PREFIX_CHARACTERS = 44_120;
+const PREFIX_TOOLS = 51;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

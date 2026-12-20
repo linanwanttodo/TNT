@@ -8,11 +8,11 @@ description: "手动、接受编辑、计划、自动和绕过：每种模式允
 | 模式 | 行为 | 典型用途 |
 | --- | --- | --- |
 | `default`（手动） | 读取和搜索允许；写入和其他高风险调用会询问 | 日常工作 |
-| `acceptEdits` | 四个写入工具在工作区内直接允许；Bash 仍会询问 | 修改已知的改动 |
-| `plan` | 写入工具禁用，只运行非修改性 shell 命令 | 修改前调研 |
-| `auto` | 分类器决定原本需要询问的调用；失败时失败关闭 | 带安全检查的无人值守 |
+| `acceptEdits` | 四个写入工具在工作区内直接允许；`Delete` 和 `NotebookEdit` 仍会询问，Bash 除只读命令外仍会询问 | 修改已知的改动 |
+| `plan` | 六个写入工具禁用，只运行非修改性 shell 命令 | 修改前调研 |
+| `auto`（启动默认） | 分类器决定原本需要询问的调用；失败时失败关闭 | 带安全检查的无人值守 |
 | `bypassPermissions` | 所有工具都允许 | 完全信任的显式运行 |
-| `dontAsk` | 默认策略表，但所有询问改为拒绝 | 无头模式和 serve 运行 |
+| `dontAsk` | 默认策略表，但所有询问改为拒绝 | 显式关闭询问的无头模式和 serve 运行 |
 
 ## 以某个模式启动
 
@@ -32,9 +32,10 @@ tnt --permission-mode bypassPermissions --dangerously-skip-permissions
 | `--readonly` | `plan` |
 | `--auto` | `bypassPermissions` |
 
-没有参数时，`TNT_PERMISSION_MODE` 或 `CLAUDE_CODE_PERMISSION_MODE` 设置启动
-模式。`settings.json` 中的 `defaultMode` 是最后的回退。不是六个合法值之一会
-在启动时被拒绝。
+命令行参数优先；没有参数时，`TNT_PERMISSION_MODE` 或
+`CLAUDE_CODE_PERMISSION_MODE` 决定启动模式。两者都没有指定时，
+`settings.json` 中的 `defaultMode` 覆盖内置的 `auto` 启动默认值。不是六个
+合法值之一会在启动时被拒绝。
 
 `bypassPermissions` 始终需要显式的 `--dangerously-skip-permissions` 参数，
 除非环境变量或持久化的 `defaultMode` 已经选择了它。
@@ -45,14 +46,17 @@ tnt --permission-mode bypassPermissions --dangerously-skip-permissions
 
 `手动 → 接受编辑 → 计划 → 自动 → 绕过权限 → 手动`
 
-输入框边框会显示当前模式。`dontAsk` 是无头模式和 serve 的语义，不会进入 TUI
-或 Shift+Tab 循环。
+输入框边框会显示当前模式。`dontAsk` 不在 Shift+Tab 循环里；没有人能回答询问时，
+可以用 `--permission-mode dontAsk`、环境变量或 `defaultMode` 显式选择它。否则无头
+和 serve 运行与交互式界面一样默认从 `auto` 启动，除非这些来源指定了模式。
 
 ## 计划模式
 
 计划模式在工具运行前强制执行，而不只是告诉模型：
 
-- 四个写入工具（`Edit`、`MultiEdit`、`Write`、`ApplyPatch`）被禁用；
+- 六个写入工具（`Edit`、`MultiEdit`、`Write`、`ApplyPatch`、`Delete`、
+  `NotebookEdit`）被禁用（前四个是 `acceptEdits` 在工作区内允许的工具；
+  `Delete` 和 `NotebookEdit` 在那里仍会询问）；
 - shell 工具只运行被判定为非修改性的命令；
 - MCP 和插件工具会询问，无头运行会拒绝它们；
 - 模型应产出计划、决策和 todo 列表，而不是直接修改。
