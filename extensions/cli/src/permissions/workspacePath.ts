@@ -3,16 +3,20 @@
  * async workspace scope. Engine instances hold their own boundary; this
  * shared one serves legacy call sites.
  */
-import { WorkspaceBoundary } from "core/permissions/workspacePath.js";
+import {
+  WorkspaceBoundary,
+  isWithinAttachmentsDir as coreIsWithinAttachmentsDir,
+} from "core/permissions/workspacePath.js";
 
 import { workspaceRoot as scopedWorkspaceRoot } from "../utils/workspaceScope.js";
 
-export { resolveWithin } from "core/permissions/workspacePath.js";
+export {
+  attachmentsRoot,
+  resolveWithin,
+} from "core/permissions/workspacePath.js";
 export type { WorkspaceBoundary } from "core/permissions/workspacePath.js";
 
-export const cliWorkspaceBoundary = new WorkspaceBoundary(
-  scopedWorkspaceRoot,
-);
+export const cliWorkspaceBoundary = new WorkspaceBoundary(scopedWorkspaceRoot);
 
 export function workspaceRoot(): string {
   return cliWorkspaceBoundary.root();
@@ -34,4 +38,8 @@ export function isWithinWorkspace(filePath: unknown, root?: string): boolean {
 
 export function resolveWithinWorkspace(filePath: string): string | undefined {
   return cliWorkspaceBoundary.resolveWithinWorkspace(filePath);
+}
+
+export function isWithinAttachmentsDir(filePath: unknown): boolean {
+  return coreIsWithinAttachmentsDir(filePath, cliWorkspaceBoundary);
 }

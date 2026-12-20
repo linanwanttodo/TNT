@@ -35,24 +35,31 @@ class LoggerClass {
         new winston.transports.File({
           filename: getCoreLogsPath(),
           level: resolveLogLevel(),
+          // Same rotation as the CLI log (10MB x 5). core.log previously
+          // had no bound at all and grew for the life of the install.
+          maxsize: 10 * 1024 * 1024,
+          maxFiles: 5,
         }),
       );
     } catch {
       // Fall back to stderr-only logging.
     }
 
+    const plainFormat = winston.format.combine(
+      winston.format.timestamp(),
+      winston.format.printf(({ level, message, timestamp, ...meta }) => {
+        const metaStr = Object.keys(meta).length
+          ? ` ${JSON.stringify(meta)}`
+          : "";
+        return `[@tnt] ${level}: ${message}${metaStr}`;
+      }),
+    );
+
     this.winston = winston.createLogger({
       level: resolveLogLevel(),
-      format: winston.format.combine(
-        winston.format.colorize(),
-        winston.format.timestamp(),
-        winston.format.printf(({ level, message, timestamp, ...meta }) => {
-          const metaStr = Object.keys(meta).length
-            ? ` ${JSON.stringify(meta)}`
-            : "";
-          return `[@tnt] ${level}: ${message}${metaStr}`;
-        }),
-      ),
+      // No colorize at the logger level: ANSI codes used to land in
+      // core.log. Color is a console-only concern, applied below.
+      format: plainFormat,
       transports: [
         ...(process.env.NODE_ENV === "test"
           ? [
@@ -66,6 +73,10 @@ class LoggerClass {
         // Use stderr to avoid corrupting IPC stdout stream in the binary
         new winston.transports.Console({
           stderrLevels: ["error", "warn", "info", "debug"],
+          format: winston.format.combine(
+            winston.format.colorize(),
+            plainFormat,
+          ),
         }),
       ],
     });

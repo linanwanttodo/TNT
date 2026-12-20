@@ -7,17 +7,18 @@ import type {
 import { createRelativeRuleFilePath } from "core/config/markdown/utils";
 
 /**
- * Phase 1 system slash commands for the VS Code surface.
+ * System slash commands for the VS Code surface.
  *
  * The descriptors come from the core command registry (the same table the
- * CLI declares from); this module is the VS Code host's executor for the
- * read-only subset that Phase 1 ships in the GUI. Everything else the
+ * CLI declares from); this module is the VS Code host's executor. Phase 1
+ * shipped the read-only subset, Phase 2 adds the host-action commands
+ * (`hostAction`/`stateChange` results the GUI renders). Everything else the
  * registry knows about — unshipped here or CLI-only — is reported as a
  * local error rather than silently treated as model text, and names the
  * registry does not know at all return `none` so the GUI sends them as
  * ordinary input (`/usr/bin` must never be intercepted).
  */
-export const PHASE1_COMMAND_NAMES = [
+export const HOST_COMMAND_NAMES = [
   "help",
   "cost",
   "info",
@@ -27,7 +28,20 @@ export const PHASE1_COMMAND_NAMES = [
   "language",
   "clear",
   "init",
+  // Phase 2 host-action commands.
+  "model",
+  "resume",
+  "sessions",
+  "compact",
+  "plugins",
+  "mcp",
+  "subagents",
+  "jobs",
+  "export",
 ] as const;
+
+/** @deprecated Phase 1 name; use {@link HOST_COMMAND_NAMES}. */
+export const PHASE1_COMMAND_NAMES = HOST_COMMAND_NAMES;
 
 /** Names that resolve to a Phase 1 command but are not listed themselves. */
 const COMMAND_ALIASES: Record<string, string> = {
@@ -49,6 +63,15 @@ const FALLBACK_DESCRIPTIONS: Record<string, string> = {
   language: "Show or switch the display language",
   clear: "Start a new session",
   init: "Analyze this repository and create an AGENTS.md",
+  model: "Show or switch the chat model",
+  resume: "Resume a previous session",
+  sessions: "List previous sessions",
+  compact: "Compact the conversation history",
+  plugins: "Open the plugins settings",
+  mcp: "Open the MCP settings",
+  subagents: "List subagent sessions of this session",
+  jobs: "Show running background work",
+  export: "Export this session to a file",
 };
 
 const ARGS_HINTS: Record<string, string> = {
@@ -56,7 +79,20 @@ const ARGS_HINTS: Record<string, string> = {
   goal: "[new goal | clear]",
   language: "[en | zh-CN]",
   help: "[command]",
+  model: "[model name]",
+  resume: "[session title or id]",
+  compact: "[instructions]",
+  plugins: "[list]",
+  mcp: "[list]",
+  subagents: "[session id]",
+  export: "[json | markdown]",
 };
+
+export interface HostModelSummary {
+  title: string;
+  model?: string;
+  provider?: string;
+}
 
 export interface HostConfigSummary {
   modelTitle?: string;
@@ -64,6 +100,24 @@ export interface HostConfigSummary {
   provider?: string;
   contextLength?: number;
   slashCommandNames?: string[];
+  /** Chat models the user can switch between (`/model <name>` matching). */
+  models?: HostModelSummary[];
+  /** Configured MCP servers with their connection status (`/mcp list`). */
+  mcpServers?: { name: string; status?: string }[];
+}
+
+export interface HostSessionSummary {
+  sessionId: string;
+  title: string;
+  dateCreated?: string;
+  parentSessionId?: string;
+  subagentType?: string;
+}
+
+export interface HostJobSummary {
+  id: string;
+  label: string;
+  status: string;
 }
 
 /**
@@ -87,6 +141,40 @@ export interface HostCommandDeps {
   uiLanguage?: string;
   /** VS Code version string, shown by /info when present. */
   hostVersion?: string;
+  /** All sessions the host knows, newest first (`/resume`, `/subagents`). */
+  listSessions?: () => HostSessionSummary[];
+  /** Installed plugins, same source as the `plugins/list` message. */
+  listPlugins?: () => {
+    plugins: { id: string; name: string; version?: string; enabled: boolean }[];
+    error?: string;
+  };
+  /** Background work currently running in this host (`/jobs`). */
+  listJobs?: () => HostJobSummary[];
+  /** Whether an engine turn is running for the session (`/compact` mutex). */
+  isTurnRunning?: (sessionId: string) => boolean;
+  /**
+   * Whether a compaction is already in flight for the session. The host
+   * also refuses to start a turn while this holds, so compact and turn
+   * can never rewrite the same history concurrently.
+   */
+  isCompacting?: (sessionId: string) => boolean;
+  /**
+   * Compact the session's history through the engine summarizer and
+   * persist the result. The host owns model/LLM wiring; this module owns
+   * the command semantics around it.
+   */
+  compactSession?: (
+    session: Session,
+    instructions?: string,
+  ) => Promise<{ historyLength: number; abandoned?: boolean }>;
+  /**
+   * Write the session export to a file the user picks. Resolves with the
+   * written path, or `cancelled` when the user dismissed the picker.
+   */
+  exportSession?: (
+    session: Session,
+    format: "json" | "markdown",
+  ) => Promise<{ path: string } | { cancelled: true }>;
   /**
    * Tool names this surface actually offers the model. /todos reads Todo
    * tool results from history; when the Todo tool is not offered here, an
@@ -102,12 +190,12 @@ function isOfferedInVsCode(descriptor: CommandDescriptor): boolean {
 }
 
 /**
- * The descriptors the GUI may offer: the Phase 1 subset, minus anything
+ * The descriptors the GUI may offer: the implemented subset, minus anything
  * the registry restricts to other surfaces (theme/ide/exit are CLI-only)
  * and minus hidden commands, which stay executable but out of completion.
  */
 export function listHostCommands(): CommandDescriptor[] {
-  const phase1 = new Set<string>(PHASE1_COMMAND_NAMES);
+  const phase1 = new Set<string>(HOST_COMMAND_NAMES);
   return BUILTIN_COMMAND_DESCRIPTORS.filter(
     (descriptor) =>
       phase1.has(descriptor.name) &&
@@ -504,6 +592,436 @@ Please create all three files using the Write tool after analyzing the repositor
   };
 }
 
+/**
+ * Fuzzy-match `query` against labelled candidates: exact (case-insensitive)
+ * first, then prefix, then substring. Returns every candidate in the best
+ * non-empty tier so callers can switch on a unique hit and list candidates
+ * on an ambiguous one instead of guessing.
+ */
+export function fuzzyMatch<T>(
+  query: string,
+  candidates: T[],
+  labels: (candidate: T) => (string | undefined)[],
+): T[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) {
+    return [];
+  }
+  const tiers: T[][] = [[], [], []];
+  for (const candidate of candidates) {
+    const names = labels(candidate)
+      .filter((label): label is string => !!label)
+      .map((label) => label.toLowerCase());
+    if (names.some((name) => name === needle)) {
+      tiers[0].push(candidate);
+    } else if (names.some((name) => name.startsWith(needle))) {
+      tiers[1].push(candidate);
+    } else if (names.some((name) => name.includes(needle))) {
+      tiers[2].push(candidate);
+    }
+  }
+  return tiers.find((tier) => tier.length > 0) ?? [];
+}
+
+function errorResult(message: string): CommandResult {
+  return { type: "error", message };
+}
+
+/**
+ * `/model` with no argument opens the GUI's model picker; with an argument
+ * it switches directly (fuzzy match over title/model/provider) and reports
+ * a `stateChange` so the GUI re-syncs its selected model. The switch itself
+ * is applied GUI-side through the same thunk the picker uses, so both paths
+ * persist identically.
+ */
+function modelCommand(
+  args: string[],
+  config: HostConfigSummary | undefined,
+): CommandResult {
+  const query = args.join(" ").trim();
+  if (!query) {
+    return {
+      type: "hostAction",
+      action: { kind: "openPicker", picker: "model" },
+    };
+  }
+  const models = config?.models ?? [];
+  if (models.length === 0) {
+    return errorResult(
+      "No chat models are configured. Add one in Settings → Models first.",
+    );
+  }
+  const matches = fuzzyMatch(query, models, (model) => [
+    model.title,
+    model.model,
+    model.provider ? `${model.provider} ${model.model ?? ""}` : undefined,
+  ]);
+  if (matches.length === 0) {
+    return errorResult(
+      `No model matches "${query}". Available models: ${models
+        .map((model) => model.title)
+        .join(", ")}.`,
+    );
+  }
+  if (matches.length > 1) {
+    return errorResult(
+      `"${query}" matches more than one model: ${matches
+        .map((model) => model.title)
+        .join(", ")}. Be more specific.`,
+    );
+  }
+  return {
+    type: "stateChange",
+    change: { kind: "model", modelTitle: matches[0].title },
+  };
+}
+
+/**
+ * `/resume` with no argument opens the GUI history popover; with an
+ * argument it resolves a session by id (exact/prefix) or title (fuzzy)
+ * and asks the GUI to load it. `/sessions` lists instead of opening.
+ */
+function resumeCommand(
+  args: string[],
+  deps: HostCommandDeps,
+  listOnly: boolean,
+): CommandResult {
+  const sessions = (deps.listSessions?.() ?? []).filter(
+    (session) => !session.parentSessionId,
+  );
+  const query = args.join(" ").trim();
+  if (!query) {
+    if (listOnly) {
+      if (sessions.length === 0) {
+        return message("No previous sessions yet.");
+      }
+      return message(
+        [
+          "**Sessions**",
+          "",
+          ...sessions
+            .slice(0, 20)
+            .map(
+              (session) =>
+                `- **${esc(session.title || "Untitled")}** \`${session.sessionId}\``,
+            ),
+          "",
+          "Resume one with `/resume <title or id>`.",
+        ].join("\n"),
+      );
+    }
+    return {
+      type: "hostAction",
+      action: { kind: "openPicker", picker: "session" },
+    };
+  }
+  const matches = fuzzyMatch(query, sessions, (session) => [
+    session.sessionId,
+    session.title,
+  ]);
+  if (matches.length === 0) {
+    return errorResult(
+      `No session matches "${query}". Run /sessions to see what's available.`,
+    );
+  }
+  if (matches.length > 1) {
+    return errorResult(
+      `"${query}" matches more than one session: ${matches
+        .map((session) => `${session.title} (${session.sessionId})`)
+        .join(", ")}. Be more specific.`,
+    );
+  }
+  return { type: "sessionOp", op: "load", sessionId: matches[0].sessionId };
+}
+
+/**
+ * `/compact` runs the engine summarizer over the stored history. It is
+ * refused while a turn is running for the session: compacting under a live
+ * turn would race the turn's own history write. The GUI mirrors this guard
+ * with its streaming state so the refusal is instant; this host check is
+ * the authoritative one.
+ */
+async function compactCommand(
+  session: Session,
+  args: string[],
+  deps: HostCommandDeps,
+): Promise<CommandResult> {
+  if (deps.isTurnRunning?.(session.sessionId)) {
+    return errorResult(
+      "Cannot compact while a turn is running. Wait for it to finish (or stop it), then run /compact again.",
+    );
+  }
+  if (deps.isCompacting?.(session.sessionId)) {
+    return errorResult(
+      "A compaction is already in progress for this session. Wait for it to finish, then run /compact again if you still need it.",
+    );
+  }
+  if (!deps.compactSession) {
+    return errorResult("Compaction is not available on this surface yet.");
+  }
+  const before = session.history.length;
+  if (before === 0) {
+    return message("Nothing to compact yet — this session is empty.");
+  }
+  const instructions = args.join(" ").trim() || undefined;
+  const result = await deps.compactSession(session, instructions);
+  if (result.abandoned) {
+    return message(
+      "Compaction did not shrink the history, so the original was kept.",
+    );
+  }
+  return {
+    type: "stateChange",
+    change: {
+      kind: "compacted",
+      sessionId: session.sessionId,
+      historyLength: result.historyLength,
+      message:
+        `Conversation compacted: ${before} history items → ` +
+        `${result.historyLength}. The summary replaces the earlier ` +
+        `history in the stored session, so the original items are no ` +
+        `longer in this session's file.`,
+    },
+  };
+}
+
+/** `/plugins` opens the real plugins settings section; `list` prints. */
+function pluginsCommand(args: string[], deps: HostCommandDeps): CommandResult {
+  const sub = args[0]?.toLowerCase();
+  if (!sub) {
+    return {
+      type: "hostAction",
+      action: { kind: "openConfig", tab: "plugins" },
+    };
+  }
+  if (sub === "list") {
+    const { plugins, error } = deps.listPlugins?.() ?? { plugins: [] };
+    if (error) {
+      return errorResult(`Could not list plugins: ${error}`);
+    }
+    if (plugins.length === 0) {
+      return message(
+        "No plugins installed. Open `/plugins` to browse settings.",
+      );
+    }
+    return message(
+      [
+        "**Installed plugins**",
+        "",
+        ...plugins.map(
+          (plugin) =>
+            `- **${esc(plugin.name)}**${plugin.version ? ` ${esc(plugin.version)}` : ""} — ${plugin.enabled ? "enabled" : "disabled"}`,
+        ),
+      ].join("\n"),
+    );
+  }
+  return errorResult(
+    `Unknown /plugins subcommand "${args[0]}". Use /plugins to open plugin settings or /plugins list. Installing and removing plugins from the pane is not available yet.`,
+  );
+}
+
+/** `/mcp` opens the real MCP settings section; `list` prints servers. */
+function mcpCommand(
+  args: string[],
+  config: HostConfigSummary | undefined,
+): CommandResult {
+  const sub = args[0]?.toLowerCase();
+  if (!sub) {
+    return { type: "hostAction", action: { kind: "openConfig", tab: "mcp" } };
+  }
+  if (sub === "list") {
+    const servers = config?.mcpServers ?? [];
+    if (servers.length === 0) {
+      return message("No MCP servers configured. Open `/mcp` to add one.");
+    }
+    return message(
+      [
+        "**MCP servers**",
+        "",
+        ...servers.map(
+          (server) =>
+            `- **${esc(server.name)}**${server.status ? ` — ${esc(server.status)}` : ""}`,
+        ),
+      ].join("\n"),
+    );
+  }
+  return errorResult(
+    `Unknown /mcp subcommand "${args[0]}". Use /mcp to open MCP settings or /mcp list. Installing MCP servers from the pane is not available yet.`,
+  );
+}
+
+/** `/subagents` lists this session's delegated children; arg loads one. */
+function subagentsCommand(
+  session: Session,
+  args: string[],
+  deps: HostCommandDeps,
+): CommandResult {
+  const children = (deps.listSessions?.() ?? []).filter(
+    (candidate) => candidate.parentSessionId === session.sessionId,
+  );
+  const query = args.join(" ").trim();
+  if (query) {
+    const matches = fuzzyMatch(query, children, (child) => [
+      child.sessionId,
+      child.title,
+      child.subagentType,
+    ]);
+    if (matches.length === 1) {
+      return { type: "sessionOp", op: "load", sessionId: matches[0].sessionId };
+    }
+    return errorResult(
+      matches.length === 0
+        ? `No subagent session matches "${query}". Run /subagents to list them.`
+        : `"${query}" matches more than one subagent session. Be more specific.`,
+    );
+  }
+  if (children.length === 0) {
+    return message("This session has no subagent sessions yet.");
+  }
+  return message(
+    [
+      `**Subagents** (${children.length})`,
+      "",
+      ...children.map(
+        (child) =>
+          `- **${esc(child.subagentType ?? "subagent")}** ${esc(child.title || "Untitled")} \`${child.sessionId}\``,
+      ),
+      "",
+      "Open one with `/subagents <id>`.",
+    ].join("\n"),
+  );
+}
+
+/** `/jobs` prints the host's real running work; there is no fake panel. */
+function jobsCommand(deps: HostCommandDeps): CommandResult {
+  const jobs = deps.listJobs?.() ?? [];
+  if (jobs.length === 0) {
+    return message("No background work is running in this pane.");
+  }
+  return message(
+    [
+      `**Running work** (${jobs.length})`,
+      "",
+      ...jobs.map(
+        (job) => `- **${esc(job.label)}** — ${esc(job.status)} \`${job.id}\``,
+      ),
+    ].join("\n"),
+  );
+}
+
+/** `/export [json|markdown]` writes the session through the host picker. */
+async function exportCommand(
+  session: Session,
+  args: string[],
+  deps: HostCommandDeps,
+): Promise<CommandResult> {
+  const requested = (args[0] ?? "json").toLowerCase();
+  const format =
+    requested === "json"
+      ? "json"
+      : requested === "markdown" || requested === "md"
+        ? "markdown"
+        : undefined;
+  if (!format) {
+    return errorResult(
+      `Unknown export format "${args[0]}". Use /export json or /export markdown.`,
+    );
+  }
+  if (!deps.exportSession) {
+    return errorResult("Export is not available on this surface yet.");
+  }
+  const result = await deps.exportSession(session, format);
+  if ("cancelled" in result) {
+    return message("Export cancelled.");
+  }
+  return message(
+    `Session exported to \`${result.path}\` (${format}). ` +
+      (format === "json"
+        ? "It can be brought back with the CLI's /import."
+        : ""),
+  );
+}
+
+/**
+ * Pick the model a session-scoped operation (compaction) should run
+ * with: the session's own recorded model when it is still configured,
+ * otherwise the currently selected one. Compacting with whatever model
+ * happens to be selected now would silently change cost/quality for a
+ * session that ran on a different model.
+ */
+export function selectSessionModel<T extends { title?: string }>(
+  models: T[],
+  chatModelTitle: string | null | undefined,
+  fallback: T | undefined,
+): T | undefined {
+  if (chatModelTitle) {
+    const own = models.find((model) => model.title === chatModelTitle);
+    if (own) {
+      return own;
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Render a session transcript as markdown for `/export markdown`.
+ * Tool/system entries and non-text parts are not rendered, but they are
+ * counted and the omission is stated in the output — an export must
+ * never silently pretend to be the whole transcript. The count is a
+ * lower bound (a message with several non-text parts counts once, a
+ * tool entry's nested payload is not itemised), and the note says
+ * "at least" rather than stating it as exact. (The JSON export is the
+ * lossless one.)
+ */
+export function sessionToMarkdown(session: Session): string {
+  const lines = [`# ${session.title || "TNT session"}`, ""];
+  let omitted = 0;
+  for (const item of session.history) {
+    // Attached context (files, selections, ...) is not rendered either.
+    if ((item as any).contextItems?.length) {
+      omitted += (item as any).contextItems.length;
+    }
+    const role = item.message.role;
+    if (role !== "user" && role !== "assistant") {
+      omitted += 1;
+      continue;
+    }
+    const content = item.message.content;
+    let text: string;
+    if (typeof content === "string") {
+      text = content;
+    } else if (Array.isArray(content)) {
+      text = content
+        .map((part: any) => (part?.type === "text" ? (part.text ?? "") : ""))
+        .join("");
+      if (content.some((part: any) => part?.type !== "text")) {
+        omitted += 1;
+      }
+    } else {
+      text = "";
+    }
+    if ((item as any).toolCallStates?.length) {
+      omitted += (item as any).toolCallStates.length;
+    }
+    if (!text.trim()) {
+      if (typeof content === "string" && content.trim()) {
+        omitted += 1;
+      }
+      continue;
+    }
+    lines.push(`## ${role === "user" ? "User" : "Assistant"}`, "", text, "");
+  }
+  if (omitted > 0) {
+    lines.push(
+      "---",
+      "",
+      `> Note: at least ${omitted} tool/system/non-text entr${omitted === 1 ? "y was" : "ies were"} omitted from this markdown export. Use \`/export json\` for the complete transcript.`,
+      "",
+    );
+  }
+  return lines.join("\n");
+}
+
 export async function executeHostCommand(
   input: { name: string; args: string[]; sessionId?: string },
   deps: HostCommandDeps,
@@ -512,7 +1030,7 @@ export async function executeHostCommand(
   const name = COMMAND_ALIASES[typed] ?? typed;
   const args = input.args ?? [];
 
-  if (!(PHASE1_COMMAND_NAMES as readonly string[]).includes(name)) {
+  if (!(HOST_COMMAND_NAMES as readonly string[]).includes(name)) {
     const known = BUILTIN_COMMAND_DESCRIPTORS.find(
       (descriptor) =>
         descriptor.name === name ||
@@ -535,6 +1053,7 @@ export async function executeHostCommand(
     return { type: "none" };
   }
 
+  // Commands that do not need a loaded session.
   switch (name) {
     case "clear":
       return { type: "sessionOp", op: "clear" };
@@ -547,6 +1066,24 @@ export async function executeHostCommand(
         args,
         await deps.getConfigSummary().catch(() => undefined),
       );
+    case "model":
+      return modelCommand(
+        args,
+        await deps.getConfigSummary().catch(() => undefined),
+      );
+    case "resume":
+      return resumeCommand(args, deps, false);
+    case "sessions":
+      return resumeCommand(args, deps, true);
+    case "plugins":
+      return pluginsCommand(args, deps);
+    case "mcp":
+      return mcpCommand(
+        args,
+        await deps.getConfigSummary().catch(() => undefined),
+      );
+    case "jobs":
+      return jobsCommand(deps);
     default:
       break;
   }
@@ -586,6 +1123,12 @@ export async function executeHostCommand(
       return titleCommand(session, args, deps);
     case "goal":
       return goalCommand(session, args, deps);
+    case "compact":
+      return compactCommand(session, args, deps);
+    case "subagents":
+      return subagentsCommand(session, args, deps);
+    case "export":
+      return exportCommand(session, args, deps);
     default:
       return { type: "none" };
   }

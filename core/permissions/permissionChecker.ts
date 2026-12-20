@@ -19,6 +19,7 @@ import type {
 } from "./types";
 import {
   defaultWorkspaceBoundary,
+  isWithinAttachmentsDir,
   type WorkspaceBoundary,
 } from "./workspacePath";
 
@@ -648,6 +649,22 @@ export function checkToolPermission(
   // GUI-disabled Bash tool actually disabled for read-only commands.
   if (basePermission === "exclude") {
     return { permission: "exclude", matchedPolicy };
+  }
+
+  // The attachment store is read back by design: a pasted image reaches the
+  // model as `[Image: <path>]` under ~/.tnt/attachments and the model Reads
+  // it. That read never prompts, even under a user rule that asks for Read
+  // generally - but an explicit exclude of Read still wins, and no other
+  // tool inherits the allowance.
+  if (
+    toolCall.name === "Read" &&
+    basePermission !== "exclude" &&
+    isWithinAttachmentsDir(
+      toolCall.arguments?.filepath ?? toolCall.arguments?.file_path,
+      boundary,
+    )
+  ) {
+    return { permission: "allow", matchedPolicy };
   }
 
   // A documentation-only policy narrows "allow" to the files a planning

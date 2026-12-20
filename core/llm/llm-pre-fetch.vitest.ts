@@ -10,7 +10,16 @@ import OpenAI from "./llms/OpenAI";
 dotenv.config();
 
 vi.mock("@tnt/fetch");
-vi.mock("@tnt/openai-adapters");
+// Keep the real Gemini conversion helpers from the adapters package: core now
+// delegates to them. Only the adapter factory and header helper are stubbed.
+vi.mock("@tnt/openai-adapters", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tnt/openai-adapters")>();
+  return {
+    ...actual,
+    constructLlmApi: vi.fn(),
+    getAnthropicHeaders: vi.fn(),
+  };
+});
 
 async function dudLLMCall(llm: ILLM, messages: ChatMessage[]) {
   try {

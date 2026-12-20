@@ -31,6 +31,13 @@ import {
   ToolOverride,
   Usage,
 } from "../index.js";
+import {
+  materializeMessages,
+  shouldInlineImages,
+} from "../attachments/materialize.js";
+// Side effect: registers the node attachment store as materialize's
+// backend (inert if this module is ever bundled for the browser).
+import "../attachments/attachmentStore.js";
 import { isAbortError } from "../util/isAbortError.js";
 import { isLemonadeInstalled } from "../util/lemonadeHelper.js";
 import { Logger } from "../util/Logger.js";
@@ -1186,6 +1193,18 @@ export abstract class BaseLLM implements ILLM {
       messages = compiledChatMessages;
     }
 
+    // Attachments are referenced by path for the model to Read (pi-style),
+    // after pruning and before templating/formatting/providers see the
+    // messages. Only when no Read tool is offered (pure chat / tool-less
+    // model) are images inlined as base64; images over the Read tool's
+    // 3 MB cap inline automatically inside materializeMessages. When the
+    // model cannot see images at all, the path reference is kept as text.
+    const inlineImages = shouldInlineImages(
+      optionsWithOverrides.tools,
+      this.supportsImages(),
+    );
+    messages = materializeMessages(messages, { inlineImages });
+
     const messagesCopy = [...messages]; // templateMessages may modify messages.
 
     const prompt = this.templateMessages
@@ -1235,6 +1254,10 @@ export abstract class BaseLLM implements ILLM {
             includeReasoningContentField: this.supportsReasoningContentField,
             includeReasoningEffortField: this.supportsReasoningEffort(
               completionOptions.model,
+            ),
+            inlineImages: shouldInlineImages(
+              completionOptions.tools,
+              this.supportsImages(),
             ),
           });
           body = this.modifyChatBody(body);
