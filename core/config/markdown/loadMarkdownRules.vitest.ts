@@ -14,9 +14,7 @@ vi.mock("../../util/rtk", () => ({
 function mockIde(files: Record<string, string>): IDE {
   return {
     getWorkspaceDirs: vi.fn().mockResolvedValue(["file:///workspace"]),
-    fileExists: vi
-      .fn()
-      .mockImplementation(async (uri: string) => uri in files),
+    fileExists: vi.fn().mockImplementation(async (uri: string) => uri in files),
     readFile: vi
       .fn()
       .mockImplementation(async (uri: string) => files[uri] ?? ""),

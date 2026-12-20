@@ -29,14 +29,10 @@ import {
 import { getTeam } from "../team/loader.js";
 import { logger } from "../utils/logger.js";
 import { isMemoryEnabled } from "../utils/memoryState.js";
+import { findRtkBinary, RTK_GUIDANCE } from "../utils/rtk.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
-import {
-  findRtkBinary,
-  hasRtkGuidance,
-  loadGlobalExternalRules,
-  RTK_GUIDANCE,
-} from "./externalRules.js";
+import { hasRtkGuidance, loadGlobalExternalRules } from "./externalRules.js";
 import { loadInstructionFile } from "./instructionIncludes.js";
 import {
   getConfigYamlRules,

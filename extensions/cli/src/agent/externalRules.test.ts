@@ -4,13 +4,7 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import {
-  findRtkBinary,
-  hasRtkGuidance,
-  loadGlobalExternalRules,
-  rewriteCommandWithRtk,
-  resetRtkBinaryCacheForTests,
-} from "./externalRules.js";
+import { hasRtkGuidance, loadGlobalExternalRules } from "./externalRules.js";
 
 describe("global external rules", () => {
   let home: string;
@@ -21,7 +15,6 @@ describe("global external rules", () => {
 
   afterEach(() => {
     fs.rmSync(home, { recursive: true, force: true });
-    resetRtkBinaryCacheForTests();
   });
 
   function write(rel: string, content: string): void {
@@ -60,41 +53,5 @@ describe("global external rules", () => {
 
   it("returns nothing when no external files exist", () => {
     expect(loadGlobalExternalRules(home)).toEqual([]);
-  });
-
-  it("finds rtk in known install locations and honors the opt-out", () => {
-    const bin = path.join(home, ".local", "bin", "rtk");
-    fs.mkdirSync(path.dirname(bin), { recursive: true });
-    fs.writeFileSync(bin, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-
-    expect(findRtkBinary(home, { PATH: "" })).toBe(bin);
-    expect(
-      findRtkBinary(home, { PATH: "", TNT_DISABLE_RTK: "1" }),
-    ).toBeUndefined();
-  });
-
-  it("rewrites through rtk and falls back when it has no rewrite", async () => {
-    const binDir = path.join(home, ".local", "bin");
-    fs.mkdirSync(binDir, { recursive: true });
-    const bin = path.join(binDir, "rtk");
-    fs.writeFileSync(
-      bin,
-      '#!/bin/sh\nif [ "$2" = "git status" ]; then echo "rtk git status"; fi\n',
-      { mode: 0o755 },
-    );
-    const oldHome = process.env.HOME;
-    const oldDisable = process.env.TNT_DISABLE_RTK;
-    delete process.env.TNT_DISABLE_RTK;
-    process.env.HOME = home;
-    try {
-      expect(await rewriteCommandWithRtk("git status")).toBe("rtk git status");
-      expect(await rewriteCommandWithRtk("make tea")).toBeNull();
-      expect(await rewriteCommandWithRtk("rtk git status")).toBeNull();
-    } finally {
-      process.env.HOME = oldHome;
-      if (oldDisable !== undefined) {
-        process.env.TNT_DISABLE_RTK = oldDisable;
-      }
-    }
   });
 });

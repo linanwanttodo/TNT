@@ -6,7 +6,6 @@ import {
   type ToolPolicy,
 } from "@tnt/terminal-security";
 
-import { rewriteCommandWithRtk } from "../agent/externalRules.js";
 import { engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import { backgroundJobService } from "../services/BackgroundJobService.js";
@@ -17,6 +16,7 @@ import {
 } from "../telemetry/utils.js";
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
+import { rewriteCommandWithRtk } from "../utils/rtk.js";
 import {
   parseEnvNumber,
   truncateOutputFromStart,
