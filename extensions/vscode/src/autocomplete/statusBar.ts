@@ -42,6 +42,27 @@ export const getStatusBarStatusFromQuickPickItemLabel = (
   }
 };
 
+/**
+ * 补全模型可用状态：undefined 表示尚未判定（不显示警告），
+ * available=false 时状态栏明确提示无补全模型，而不是假装已启用。
+ */
+export interface FimModelStatus {
+  available: boolean;
+  /** 不可用原因，如指定的 models.fim title 未找到。 */
+  reason?: string;
+  modelTitle?: string;
+}
+
+let fimModelStatus: FimModelStatus | undefined = undefined;
+
+function fimModelUnavailable(status: StatusBarStatus | undefined): boolean {
+  return (
+    fimModelStatus !== undefined &&
+    !fimModelStatus.available &&
+    status !== StatusBarStatus.Disabled
+  );
+}
+
 const statusBarItemText = (
   status: StatusBarStatus | undefined,
   loading?: boolean,
@@ -49,6 +70,10 @@ const statusBarItemText = (
 ) => {
   if (error) {
     return "$(alert) TNT (config error)";
+  }
+
+  if (fimModelUnavailable(status) && !loading) {
+    return "$(warning) TNT 无补全模型";
   }
 
   let text: string;
@@ -84,6 +109,12 @@ const statusBarItemText = (
 };
 
 const statusBarItemTooltip = (status: StatusBarStatus | undefined) => {
+  if (fimModelUnavailable(status)) {
+    const reason = fimModelStatus?.reason
+      ? `${fimModelStatus.reason}\n`
+      : "尚未配置行内补全模型。\n";
+    return `${reason}点击打开模型配置页，为 autocomplete 角色选择模型，或检查 tnt.models.fim 设置。`;
+  }
   switch (status) {
     case undefined:
     case StatusBarStatus.Disabled:
@@ -107,8 +138,24 @@ let configListenerRegistered = false;
 
 export function stopStatusBarLoading() {
   statusBarFalseTimeout = setTimeout(() => {
-    setupStatusBar(StatusBarStatus.Enabled, false);
+    // 保留当前启用/禁用/暂停状态，只结束 loading 展示。
+    setupStatusBar(undefined, false);
   }, 100);
+}
+
+/**
+ * 更新补全模型可用状态并立即刷新状态栏。
+ * 配置变化（模型列表、models.fim、启用开关）后由宿主调用。
+ */
+export function setFimModelStatus(status: FimModelStatus | undefined) {
+  fimModelStatus = status;
+  if (statusBarItem) {
+    setupStatusBar(undefined, false);
+  }
+}
+
+export function getFimModelStatus(): FimModelStatus | undefined {
+  return fimModelStatus;
 }
 
 /**
@@ -145,9 +192,18 @@ export function setupStatusBar(
     }
   }
 
-  statusBarItem.text = statusBarItemText(status, loading, statusBarError);
-  statusBarItem.tooltip = statusBarItemTooltip(status ?? statusBarStatus);
-  statusBarItem.command = "tnt.openTabAutocompleteConfigMenu";
+  const effectiveStatus = status ?? statusBarStatus;
+  statusBarItem.text = statusBarItemText(
+    effectiveStatus,
+    loading,
+    statusBarError,
+  );
+  statusBarItem.tooltip = statusBarItemTooltip(effectiveStatus);
+  // 无补全模型时点击直接去模型配置页，其余情况打开补全菜单。
+  statusBarItem.command =
+    !statusBarError && fimModelUnavailable(effectiveStatus)
+      ? "tnt.openConfigPage"
+      : "tnt.openTabAutocompleteConfigMenu";
 
   statusBarItem.show();
   if (status !== undefined) {
