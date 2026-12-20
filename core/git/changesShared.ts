@@ -29,9 +29,7 @@ export interface GitChangesResult {
 }
 
 /** Parse `git status --porcelain=v1 -z --untracked-files=all`. */
-export function parsePorcelainStatus(
-  output: string,
-): {
+export function parsePorcelainStatus(output: string): {
   path: string;
   origPath?: string;
   indexStatus: string;
