@@ -29,6 +29,24 @@ type UIState = {
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
   ttsActive: boolean;
+  /**
+   * Host-action requests from system slash commands. Counters (not
+   * booleans) so repeating `/model` re-opens the picker even if the last
+   * request was already consumed; the owning component watches its
+   * counter and acts on change.
+   */
+  modelPickerOpenRequests: number;
+  historyPopoverOpenRequests: number;
+  /**
+   * How many picker components are currently mounted. A host-action
+   * request with no mounted owner would be silently dropped (the owner
+   * initialises its seen-counter on mount), so the command layer checks
+   * these and tells the user instead.
+   */
+  modelPickerMounted: number;
+  historyPopoverMounted: number;
+  /** Route a system command asked to open; Layout navigates and clears. */
+  pendingRoute: string | undefined;
 };
 
 export const DEFAULT_TOOL_SETTING: ToolPolicy = "allowedWithPermission";
@@ -49,6 +67,11 @@ export const DEFAULT_UI_SLICE: UIState = {
   },
   ruleSettings: {},
   reasoningSettings: {},
+  modelPickerOpenRequests: 0,
+  historyPopoverOpenRequests: 0,
+  modelPickerMounted: 0,
+  historyPopoverMounted: 0,
+  pendingRoute: undefined,
 };
 
 export const uiSlice = createSlice({
@@ -142,6 +165,27 @@ export const uiSlice = createSlice({
     setTTSActive: (state, { payload }: PayloadAction<boolean>) => {
       state.ttsActive = payload;
     },
+    requestModelPickerOpen: (state) => {
+      state.modelPickerOpenRequests += 1;
+    },
+    requestHistoryPopoverOpen: (state) => {
+      state.historyPopoverOpenRequests += 1;
+    },
+    setModelPickerMounted: (state, action: PayloadAction<boolean>) => {
+      state.modelPickerMounted = Math.max(
+        0,
+        state.modelPickerMounted + (action.payload ? 1 : -1),
+      );
+    },
+    setHistoryPopoverMounted: (state, action: PayloadAction<boolean>) => {
+      state.historyPopoverMounted = Math.max(
+        0,
+        state.historyPopoverMounted + (action.payload ? 1 : -1),
+      );
+    },
+    setPendingRoute: (state, action: PayloadAction<string | undefined>) => {
+      state.pendingRoute = action.payload;
+    },
     setReasoningSetting: (
       state,
       action: PayloadAction<{ modelTitle: string; enabled: boolean }>,
@@ -166,6 +210,11 @@ export const {
   toggleRuleSetting,
   setTTSActive,
   setReasoningSetting,
+  requestModelPickerOpen,
+  requestHistoryPopoverOpen,
+  setModelPickerMounted,
+  setHistoryPopoverMounted,
+  setPendingRoute,
 } = uiSlice.actions;
 
 export default uiSlice.reducer;

@@ -292,3 +292,20 @@ describe("createChildContext", () => {
     expect(a.permissions).not.toBe(b.permissions);
   });
 });
+
+describe("restriction write-tool coverage", () => {
+  it("excludes Delete, NotebookEdit and Exit under both restrictions", () => {
+    for (const restriction of ["readonly", "no-writes"] as const) {
+      const result = narrowPermissions(
+        { policies: [{ tool: "*", permission: "allow" }] },
+        { restriction },
+      );
+      for (const tool of ["Delete", "NotebookEdit", "Exit"]) {
+        expect(
+          checkToolPermission({ name: tool, arguments: {} }, result).permission,
+          `${restriction}:${tool}`,
+        ).toBe("exclude");
+      }
+    }
+  });
+});
