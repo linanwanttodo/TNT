@@ -9,11 +9,13 @@ const signal = new AbortController().signal;
 
 describe("createVsCodeWorkflowDispatch", () => {
   it("runs general-purpose agents through the injected turn", async () => {
-    const runTurn = vi.fn(async () => ({
-      text: "answer",
-      sessionId: "s1",
-      usage: { promptTokens: 3, completionTokens: 2, costUsd: 0.001 },
-    }));
+    const runTurn = vi.fn(
+      async (_prompt: string, _signal: AbortSignal, _report?: unknown) => ({
+        text: "answer",
+        sessionId: "s1",
+        usage: { promptTokens: 3, completionTokens: 2, costUsd: 0.001 },
+      }),
+    );
     const dispatch = createVsCodeWorkflowDispatch(runTurn);
     const outcome = await dispatch(
       { prompt: "look", agentType: "general-purpose", attempt: 1 },
