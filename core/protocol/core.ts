@@ -75,6 +75,20 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "history/save": [Session, void];
   "history/share": [{ id: string; outputDir?: string }, void];
   "history/clear": [undefined, void];
+
+  // Local scheduled tasks (automation). Definitions live in
+  // ~/.tnt/scheduled; firing requires a live host process.
+  "scheduled/list": [undefined, import("../scheduled/store").ScheduledTask[]];
+  "scheduled/upsert": [
+    Partial<import("../scheduled/store").ScheduledTask>,
+    import("../scheduled/store").ScheduledTask,
+  ];
+  "scheduled/delete": [{ id: string }, void];
+  "scheduled/runNow": [{ id: string }, import("../scheduled/store").RunRecord];
+  "scheduled/history": [
+    { taskId?: string; limit?: number } | undefined,
+    import("../scheduled/store").RunRecord[],
+  ];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
   "config/addModel": [

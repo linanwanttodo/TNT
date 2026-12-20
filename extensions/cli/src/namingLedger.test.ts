@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
  * prefix on identifiers. Renaming all of it in one sweep is how a branding change ends up
  * half-done: the files that were missed keep working, so nothing reports them.
  *
- * The ledger below totals 276 tokens across the six areas that still hold one, and it is
+ * The ledger below totals 274 tokens across the six areas that still hold one, and it is
  * the number to drive down area by area. What is left is counted, not excused, but each
  * group has a reason: `packages/sdk` is the generated OpenAPI client for the operator's
  * platform API - 53 of its 58 tokens are names the generator emitted from `openapi.yaml`,
@@ -153,9 +153,10 @@ export function continueTokenLedger(): {
  */
 const FROZEN_LEDGER: Record<string, number> = {
   "(root)": 8,
-  // 15: the autocomplete, nextEdit and protocol sources restored to core kept
-  // their upstream message names and English uses of the verb.
-  core: 15,
+  // 13: the autocomplete, nextEdit and protocol sources restored to core kept
+  // their upstream message names and English uses of the verb; deduplicating
+  // the next-edit constants and the line stream took two more out.
+  core: 13,
   // 57: the webui frontend and its vendored closure are deleted outright,
   // which takes the vendor guard's `"Continue"` search literal and the
   // ledger comments that named the deleted tree with them; the app-server
