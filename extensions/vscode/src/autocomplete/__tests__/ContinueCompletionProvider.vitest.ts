@@ -343,6 +343,7 @@ vi.mock("vscode", () => {
   const window = {
     activeTextEditor: null as any,
     showErrorMessage: vi.fn(() => Promise.resolve(undefined)),
+    showWarningMessage: vi.fn(() => Promise.resolve(undefined)),
   };
 
   const workspace = {
@@ -389,6 +390,8 @@ vi.mock("../statusBar", () => {
     getStatusBarStatus: vi.fn(() => StatusBarStatus.Enabled),
     setupStatusBar: vi.fn(),
     stopStatusBarLoading: vi.fn(),
+    setFimModelStatus: vi.fn(),
+    getFimModelStatus: vi.fn(() => undefined),
   };
 });
 
