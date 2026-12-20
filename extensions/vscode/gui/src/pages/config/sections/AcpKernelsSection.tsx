@@ -12,7 +12,7 @@ import { setKernels } from "../../../redux/slices/sessionSlice";
 import { SettingsRow } from "../components/SettingsRow";
 
 /**
- * ACP kernel management, mounted at the end of the Agents settings tab
+ * ACP kernel management, mounted at the end of the Models settings tab
  * (the default, most reachable settings surface). Lists native + external
  * kernels, toggles enablement, adds custom kernels, removes non-builtin
  * ones. All changes go through acp/manageKernel and re-render from the

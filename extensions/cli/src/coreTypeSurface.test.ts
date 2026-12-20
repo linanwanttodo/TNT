@@ -14,7 +14,13 @@ import { describe, expect, it } from "vitest";
  * That is the shape a ratchet is for: the numbers below are a decision, not a
  * measurement to keep up with. A round that needs another export adds one and
  * moves the number in the same commit, which is the one moment anyone looks at
- * how large this surface has become.
+ * how large this surface has become. Measured 2026-12-19: the skill catalog
+ * added two optional fields to Skill (2340 -> 2345). Measured 2026-12-20: the
+ * shared command registry added its re-export and exports (2345 -> 2360), and
+ * merging main with the skill catalog's group fields took it to 2368; merging
+ * main's later attachment surface on top took it to 2389; ACP kernel
+ * persistence added the optional `acpKernelId` field and its doc comment to
+ * `Session` (2389 -> 2395).
  */
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -35,11 +41,12 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    // Measured 2026-12-20: merging main after the command-registry round, the
-    // phase-2 command vocabulary, and the session metadata mirrors took the
-    // file to 2,384 lines; ACP kernel persistence added the optional
-    // `acpKernelId` field and its doc comment to `Session` (2,384 -> 2,390).
-    expect(lines.length).toBeLessThanOrEqual(2_390);
+    // Measured 2026-12-20: merging main after the command-registry round,
+    // the phase-2 command vocabulary, and the session metadata mirrors grew
+    // the file to 2,384 lines; the skill catalog's group fields took it to
+    // 2,389, and ACP kernel persistence added the optional `acpKernelId`
+    // field and its doc comment to `Session` (2,389 -> 2,395).
+    expect(lines.length).toBeLessThanOrEqual(2_395);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
