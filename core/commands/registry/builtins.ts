@@ -29,6 +29,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("clear", "cmd.clear", { immediate: true }),
   builtin("update", "cmd.update"),
   builtin("theme", "cmd.theme", { surfaces: ["cli"] }),
+  builtin("config", "cmd.config", { surfaces: ["cli"] }),
   builtin("info", "cmd.info"),
   builtin("model", "cmd.model"),
   builtin("brief", "cmd.brief"),
