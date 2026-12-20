@@ -105,6 +105,7 @@ export interface ILLM
   autocompleteOptions?: Partial<TabAutocompleteOptions>;
 
   lastRequestId?: string;
+  knownContextLength?: number;
 
   complete(
     prompt: string,
