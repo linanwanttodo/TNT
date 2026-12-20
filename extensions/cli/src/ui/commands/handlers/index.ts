@@ -5,6 +5,7 @@ import type { CommandHandler } from "../types.js";
 
 import { handleBrief } from "./brief.js";
 import { handleIndex } from "./codebaseIndex.js";
+import { handleConfig } from "./config.js";
 import { handleCost } from "./cost.js";
 import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
@@ -13,7 +14,6 @@ import { handleLanguage } from "./language.js";
 import { handleLoop } from "./loop.js";
 import {
   handleAgents,
-  handleConfig,
   handleContext,
   handleHooks,
   handleMemory,
@@ -58,6 +58,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     brief: (args) => handleBrief(args),
     think: (args) => handleThink(args),
     theme: () => ({ openThemeSelector: true }),
+    config: (args) => handleConfig(args),
     compact: () => {
       return { compact: true };
     },
@@ -101,7 +102,6 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     language: handleLanguage,
     context: () => handleContext(),
     permissions: (args) => handlePermissions(args),
-    config: (args) => handleConfig(args),
     memory: (args) => handleMemory(args),
     hooks: (args) => handleHooks(args),
     agents: (args) => handleAgents(args),

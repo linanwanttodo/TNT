@@ -29,6 +29,15 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("clear", "cmd.clear", { immediate: true }),
   builtin("update", "cmd.update"),
   builtin("theme", "cmd.theme", { surfaces: ["cli"] }),
+  builtin("config", "cmd.config", {
+    surfaces: ["cli"],
+    subcommands: [
+      { name: "list", descriptionKey: "config.sub.list" },
+      { name: "get", descriptionKey: "config.sub.get" },
+      { name: "set", descriptionKey: "config.sub.set" },
+      { name: "unset", descriptionKey: "config.sub.unset" },
+    ],
+  }),
   builtin("info", "cmd.info"),
   builtin("model", "cmd.model"),
   builtin("brief", "cmd.brief"),
@@ -117,14 +126,6 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
       { name: "add", descriptionKey: "permissions.sub.add" },
       { name: "remove", descriptionKey: "permissions.sub.remove" },
       { name: "mode", descriptionKey: "permissions.sub.mode" },
-    ],
-  }),
-  builtin("config", "cmd.config", {
-    subcommands: [
-      { name: "list", descriptionKey: "config.sub.list" },
-      { name: "get", descriptionKey: "config.sub.get" },
-      { name: "set", descriptionKey: "config.sub.set" },
-      { name: "unset", descriptionKey: "config.sub.unset" },
     ],
   }),
   builtin("memory", "cmd.memory", {

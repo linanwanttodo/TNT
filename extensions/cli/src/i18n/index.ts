@@ -596,7 +596,7 @@ const en = {
   "plugin.sub.marketplace": "Manage plugin marketplaces",
   "cmd.context": "Show this session's context usage breakdown",
   "cmd.permissions": "List and edit permission rules and the permission mode",
-  "cmd.config": "Get and set settings values",
+  "cmd.config": "Browse, get and set settings values",
   "cmd.memory": "List and inspect memory and instruction files",
   "cmd.hooks": "List hooks and enable or disable them",
   "cmd.hooks.list": "Configured hooks",
@@ -1162,6 +1162,10 @@ const en = {
     "Refusing to modify permissions in {path}: it is not an object. Fix it by hand; the original file was left unchanged.",
   "settings.permissionsAllowNotArray":
     "Refusing to modify permissions.allow in {path}: it is not an array of strings. Fix it by hand; the original file was left unchanged.",
+  "settings.modelMissingProviderModel":
+    'Warning: settings model "{name}" has no provider/model and was skipped.',
+  "settings.modelSecretApiKey":
+    'Warning: settings model "{name}" uses a $secret apiKey stored in the editor\'s secret storage, which the CLI cannot read. The model is listed but has no key in the CLI; use {"$env": "NAME"} or a plaintext apiKey in the user settings layer for CLI use.',
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1783,7 +1787,7 @@ const zhCN: Record<TranslationKey, string> = {
   "plugin.sub.marketplace": "管理插件市场",
   "cmd.context": "查看当前会话的上下文占用明细",
   "cmd.permissions": "查看与编辑权限规则和权限模式",
-  "cmd.config": "读取与设置 settings 值",
+  "cmd.config": "浏览、读取与设置 settings 值",
   "cmd.memory": "列出并查看 memory 与指令文件",
   "cmd.hooks": "列出 hooks 并启用或禁用",
   "cmd.hooks.list": "已配置的 hooks",
@@ -2308,6 +2312,10 @@ const zhCN: Record<TranslationKey, string> = {
     "拒绝修改 {path} 中的 permissions：它不是对象。请手动修复；原文件未作修改。",
   "settings.permissionsAllowNotArray":
     "拒绝修改 {path} 中的 permissions.allow：它不是字符串数组。请手动修复；原文件未作修改。",
+  "settings.modelMissingProviderModel":
+    "警告：settings 模型“{name}”缺少 provider/model，已跳过。",
+  "settings.modelSecretApiKey":
+    '警告：settings 模型“{name}”使用保存在编辑器安全存储中的 $secret apiKey，CLI 无法读取。该模型会被列出，但在 CLI 中没有密钥；如需在 CLI 中使用，请在用户 settings 层改用 {"$env": "NAME"} 或明文 apiKey。',
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":
