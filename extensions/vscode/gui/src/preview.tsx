@@ -240,6 +240,10 @@ mock.responseHandlers = {
   "config/openProfile": async () => undefined as any,
   "config/refreshProfiles": async () => undefined as any,
   "plugins/list": async () => ({ plugins: [] }) as any,
+  "settings/get": async () => ({ settings: {} }) as any,
+  "settings/update": async () => ({ settings: {} }) as any,
+  "settings/reportLocalStorage": async () =>
+    ({ applied: [], ignored: [] }) as any,
   // System slash commands, mirroring the host's command set so the
   // preview dropdown and send path behave like the real pane.
   "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }) as any,
