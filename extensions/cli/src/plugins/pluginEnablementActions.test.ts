@@ -167,8 +167,12 @@ describe("plugin enablement registry", () => {
 
     const settings = JSON.parse(
       fs.readFileSync(getUserSettingsPath(), "utf8"),
-    ) as { enabledPlugins: string[] };
-    expect(settings.enabledPlugins).toEqual(["beta"]);
+    ) as { enabledPlugins: Record<string, boolean> };
+    expect(settings.enabledPlugins).toEqual({
+      beta: true,
+      alpha: false,
+      "alpha@acme": false,
+    });
   });
 
   it("does not switch on a default-disabled plugin when materializing the list", () => {
@@ -183,8 +187,11 @@ describe("plugin enablement registry", () => {
     setPluginEnabled("alpha", false, projectDir);
     const settings = JSON.parse(
       fs.readFileSync(getUserSettingsPath(), "utf8"),
-    ) as { enabledPlugins: string[] };
-    expect(settings.enabledPlugins).toEqual([]);
+    ) as { enabledPlugins: Record<string, boolean> };
+    expect(settings.enabledPlugins).toEqual({
+      alpha: false,
+      "alpha@acme": false,
+    });
   });
 
   it("enables a disabled plugin and keeps unknown names intact", () => {
@@ -204,8 +211,12 @@ describe("plugin enablement registry", () => {
 
     const settings = JSON.parse(
       fs.readFileSync(getUserSettingsPath(), "utf8"),
-    ) as { enabledPlugins: string[] };
-    expect(settings.enabledPlugins).toEqual(["beta", "typo", "alpha"]);
+    ) as { enabledPlugins: Record<string, boolean> };
+    expect(settings.enabledPlugins).toEqual({
+      beta: true,
+      typo: true,
+      alpha: true,
+    });
   });
 
   it("refuses an unknown plugin", () => {

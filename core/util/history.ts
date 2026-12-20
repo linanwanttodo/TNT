@@ -1,6 +1,13 @@
 import * as fs from "fs";
 
 import { BaseSessionMetadata, Session } from "../index.js";
+import {
+  externalizeHistoryAttachments,
+  rehydrateEditorStateAttachments,
+} from "../attachments/materialize.js";
+// Side effect: registers the node attachment store as materialize's
+// backend (inert if this module is ever bundled for the browser).
+import "../attachments/attachmentStore.js";
 import { ListHistoryOptions } from "../protocol/core.js";
 
 import { NEW_SESSION_TITLE } from "./constants.js";
@@ -99,6 +106,16 @@ export class HistoryManager {
       }
       const session: Session = JSON.parse(fs.readFileSync(sessionFile, "utf8"));
       session.sessionId = sessionId;
+      // Editor thumbnails need data URLs again; message attachment parts
+      // stay as refs until send time. Old sessions with inline base64 are
+      // untouched by this and keep working.
+      try {
+        if (Array.isArray(session.history)) {
+          session.history = rehydrateEditorStateAttachments(session.history);
+        }
+      } catch (e) {
+        console.warn(`Failed to rehydrate editor attachments: ${e}`);
+      }
       return session;
     } catch (e) {
       console.log(`Error loading session: ${e}`);
@@ -148,11 +165,22 @@ export class HistoryManager {
     // Save the main session json file
     // Explicitely rewriting here to influence the written key order in the file!
     // e.g. id at the top, history next, etc.
+    // Move inline base64 images into the attachment store for the written
+    // copy only; the caller's session object is not modified. If storing
+    // fails, save the session as-is rather than losing the conversation.
+    let historyToWrite = mergedSession.history;
+    try {
+      historyToWrite = externalizeHistoryAttachments(mergedSession.history);
+    } catch (e) {
+      console.warn(
+        `Failed to externalize attachments, saving session inline: ${e}`,
+      );
+    }
     const orderedSession: Session = {
       sessionId: mergedSession.sessionId,
       title: mergedSession.title,
       workspaceDirectory: mergedSession.workspaceDirectory,
-      history: mergedSession.history,
+      history: historyToWrite,
     };
     if (mergedSession.mode) {
       orderedSession.mode = mergedSession.mode;

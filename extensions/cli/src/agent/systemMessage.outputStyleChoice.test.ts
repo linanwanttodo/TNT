@@ -4,6 +4,8 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { trustProject } from "../config/trust.js";
+
 // The session module owns the chosen style; this suite controls that choice and
 // leaves every other export of the module intact.
 const chosen = vi.hoisted(() => ({ value: undefined as string | undefined }));
@@ -75,6 +77,8 @@ describe("the project default from settings", () => {
       path.join(projectDir, ".tnt", "settings.json"),
       JSON.stringify({ outputStyle: name }),
     );
+    // Scalar reads only apply project layers once the project is trusted.
+    trustProject(projectDir);
   }
 
   it("applies a project default when the session chose nothing", async () => {

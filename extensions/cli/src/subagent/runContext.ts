@@ -68,12 +68,20 @@ export const NO_WRITE_SUBAGENT_NOTICE =
  */
 
 /** Tools that can change files or session state. */
-const WRITE_TOOL_NAMES: readonly string[] = [
+/** Exported so the workflow host narrows borrowed roster members with
+ * exactly the same list the executor enforces — two hand-copied lists
+ * drifted and both missed Delete/NotebookEdit/Exit. */
+export const WRITE_TOOL_NAMES: readonly string[] = [
   "Edit",
   "Write",
   "MultiEdit",
   "ApplyPatch",
+  "Delete",
+  "NotebookEdit",
   "Create",
+  // Ends the session: a restricted child must not terminate the run it
+  // was delegated from.
+  "Exit",
   "Checklist",
   "UploadArtifact",
   // It does not write the workspace, but it can click and type in anything the
