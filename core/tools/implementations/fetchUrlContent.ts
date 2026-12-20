@@ -1,10 +1,13 @@
-import { ToolImpl } from ".";
+import type { ContextItem, ToolExtras } from "../..";
 import { getUrlContextItems } from "../../context/providers/URLContextProvider";
 import { getStringArg } from "../parseArgs";
 
 const DEFAULT_FETCH_URL_CHAR_LIMIT = 20000;
 
-export const fetchUrlContentImpl: ToolImpl = async (args, extras) => {
+export const fetchUrlContentImpl = async (
+  args: any,
+  extras: Pick<ToolExtras, "fetch">,
+): Promise<ContextItem[]> => {
   const url = getStringArg(args, "url");
 
   const contextItems = await getUrlContextItems(url, extras.fetch);
