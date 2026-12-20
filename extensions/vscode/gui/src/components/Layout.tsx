@@ -8,7 +8,7 @@ import { LocalStorageProvider } from "../context/LocalStorage";
 import { useWebviewListener } from "../hooks/useWebviewListener";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { setCodeToEdit } from "../redux/slices/editState";
-import { setShowDialog } from "../redux/slices/uiSlice";
+import { setPendingRoute, setShowDialog } from "../redux/slices/uiSlice";
 import { enterEdit, exitEdit } from "../redux/thunks/edit";
 import { saveCurrentSession } from "../redux/thunks/session";
 import { fontSize, isMetaEquivalentKeyPressed } from "../util";
@@ -16,6 +16,9 @@ import { ROUTES } from "../util/navigation";
 import { FatalErrorIndicator } from "./config/FatalErrorNotice";
 import TextDialog from "./dialogs";
 import { useMainEditor } from "./mainInput/TipTapEditor";
+import AgentWindowShell, {
+  isAgentWindowSurface,
+} from "./AgentWindow/AgentWindowShell";
 import OSRContextMenu from "./OSRContextMenu";
 
 const LayoutTopDiv = styled(CustomScrollbarDiv)<{ $fill: boolean }>`
@@ -63,6 +66,17 @@ const Layout = () => {
   const dialogMessage = useAppSelector((state) => state.ui.dialogMessage);
 
   const showDialog = useAppSelector((state) => state.ui.showDialog);
+  const pendingRoute = useAppSelector((state) => state.ui.pendingRoute);
+
+  // System slash commands (/plugins, /mcp) ask for a route through redux
+  // because thunks have no router access; Layout is the one place that
+  // both lives inside the router and is always mounted.
+  useEffect(() => {
+    if (pendingRoute) {
+      navigate(pendingRoute);
+      dispatch(setPendingRoute(undefined));
+    }
+  }, [pendingRoute, navigate, dispatch]);
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
   const isHome =
     location.pathname === ROUTES.HOME ||
@@ -224,7 +238,13 @@ const Layout = () => {
             />
 
             <GridDiv $fill={isHome}>
-              <Outlet />
+              {isHome && isAgentWindowSurface() ? (
+                <AgentWindowShell>
+                  <Outlet />
+                </AgentWindowShell>
+              ) : (
+                <Outlet />
+              )}
               {/* The fatal error for chat is shown below input */}
               {!isHome && <FatalErrorIndicator />}
             </GridDiv>

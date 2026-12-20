@@ -284,7 +284,7 @@ describe("VsCodeEngineHost", () => {
       { message: { role: "user", content: "hello" }, contextItems: [] },
     ]);
     const persisted: Session[] = [];
-    const turn = startVsCodeEngineTurn({
+    const turn = await startVsCodeEngineTurn({
       session,
       model,
       mode: "bypassPermissions",

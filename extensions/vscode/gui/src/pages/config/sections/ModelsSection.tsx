@@ -48,15 +48,11 @@ export function ModelsSection() {
   const settingsMirror = useSettingsMirror();
 
   function handleRoleUpdate(role: ModelRole, model: ModelDescription | null) {
-    if (!model) {
-      return;
-    }
-
     void dispatch(
       updateSelectedModelByRole({
         role,
         selectedProfile,
-        modelTitle: model.title,
+        modelTitle: model?.title ?? null,
       }),
     );
   }
@@ -70,6 +66,7 @@ export function ModelsSection() {
       "apply",
       "summarize",
       "autocomplete",
+      "commitMessage",
     ] as const;
     const modelsByRole = { ...config.modelsByRole };
     const selectedModelByRole = { ...config.selectedModelByRole };
@@ -379,6 +376,18 @@ export function ModelsSection() {
           onSelect={(model) => handleRoleUpdate("embed", model)}
           onConfigure={handleConfigureModel}
           setupURL=""
+        />
+
+        <ModelRoleRow
+          role="commitMessage"
+          displayName={t("models.commitMessage")}
+          description={t("models.desc.commitMessage")}
+          models={config.modelsByRole.commitMessage ?? []}
+          selectedModel={config.selectedModelByRole.commitMessage ?? undefined}
+          onSelect={(model) => handleRoleUpdate("commitMessage", model)}
+          onConfigure={handleConfigureModel}
+          setupURL=""
+          clearLabel={t("models.commitMessageUseChat")}
         />
 
         <ModelRoleRow

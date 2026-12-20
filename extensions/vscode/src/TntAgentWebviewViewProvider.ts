@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 
+import { getActiveSurface } from "./agentWindow/agentWindowState";
 import { getTheme } from "./util/getTheme";
 import { getExtensionVersion, getvsCodeUriScheme } from "./util/util";
 import { getExtensionUri, getNonce, getUniqueId } from "./util/vscode";
@@ -20,12 +21,25 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     _context: vscode.WebviewViewResolveContext,
     _token: vscode.CancellationToken,
   ): void | Thenable<void> {
-    this.webviewProtocol.attach(webviewView.webview, "primary");
     this._webviewView = webviewView;
     this._webview = webviewView.webview;
+    // While the Agent window is open it owns the shared protocol;
+    // re-resolving the sidebar view must not steal it back (that would
+    // leave the Agent panel dead and let the sidebar write sessions the
+    // panel is displaying). The sidebar webview is remembered and
+    // reattached when the panel closes.
+    const agentWindowOwnsProtocol = getActiveSurface() === "agentWindow";
+    if (!agentWindowOwnsProtocol) {
+      this.webviewProtocol.attach(webviewView.webview, "primary");
+    }
     webviewView.webview.html = this.getSidebarContent(
       this.extensionContext,
       webviewView,
+      undefined,
+      undefined,
+      false,
+      "sidebar",
+      !agentWindowOwnsProtocol,
     );
   }
 
@@ -87,6 +101,8 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     page: string | undefined = undefined,
     edits: FileEdit[] | undefined = undefined,
     isFullScreen = false,
+    surface: "sidebar" | "agentWindow" = "sidebar",
+    assignProtocol = true,
     initialRoute: string | undefined = undefined,
   ): string {
     const extensionUri = getExtensionUri();
@@ -138,6 +154,9 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     const nonce = getNonce();
 
     const currentTheme = getTheme();
+    if (assignProtocol) {
+      this.webviewProtocol.attach(panel.webview, "primary");
+    }
 
     return `<!DOCTYPE html>
     <html lang="en">
@@ -181,6 +200,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
           ) || [],
         )}</script>
         <script>window.isFullScreen = ${isFullScreen}</script>
+        <script>window.tntSurface = "${surface}"</script>
         ${
           initialRoute
             ? `<script>window.tntInitialRoute = ${JSON.stringify(initialRoute)}</script>`

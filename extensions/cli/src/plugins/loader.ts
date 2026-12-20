@@ -1,4 +1,8 @@
+import crypto from "crypto";
 import * as fs from "fs";
+import * as path from "path";
+
+import { getUserSettingsPath } from "../config/settingsFiles.js";
 
 import { getPluginSearchRoots } from "./directories.js";
 import {
@@ -121,17 +125,61 @@ export function isBlockedMarketplaceName(name: string): boolean {
 let pluginCache: { fingerprint: string; result: PluginLoadResult } | null =
   null;
 
+function addFileStat(hash: crypto.Hash, label: string, filePath: string): void {
+  try {
+    const stat = fs.statSync(filePath);
+    hash.update(`${label}:${stat.mtimeMs}:${stat.size}\n`);
+  } catch {
+    hash.update(`${label}:missing\n`);
+  }
+}
+
+function walkPluginTree(hash: crypto.Hash, dir: string, prefix: string): void {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    hash.update(`${prefix}:unreadable\n`);
+    return;
+  }
+  entries.sort((left, right) => left.name.localeCompare(right.name));
+  for (const entry of entries) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      try {
+        hash.update(`${relative}:link:${fs.readlinkSync(full)}\n`);
+      } catch {
+        hash.update(`${relative}:link:missing\n`);
+      }
+      continue;
+    }
+    if (entry.isDirectory()) {
+      hash.update(`${relative}:dir\n`);
+      walkPluginTree(hash, full, relative);
+      continue;
+    }
+    addFileStat(hash, relative, full);
+  }
+}
+
 function fingerprintSearchRoots(roots: string[]): string {
-  const parts: string[] = [];
+  const hash = crypto.createHash("sha1");
   for (const root of roots) {
     try {
       const stat = fs.statSync(root);
-      parts.push(`${root}:${stat.mtimeMs}:${stat.size}`);
+      hash.update(`root:${root}:${stat.mtimeMs}:${stat.size}\n`);
+      if (stat.isDirectory()) {
+        walkPluginTree(hash, root, "");
+      }
     } catch {
-      parts.push(`${root}:missing`);
+      hash.update(`root:${root}:missing\n`);
     }
   }
-  return parts.join("|");
+  // Enablement comes from the user settings file, so editing that list must
+  // invalidate the memoized result even when no plugin file changed.
+  addFileStat(hash, "settings", getUserSettingsPath());
+  return hash.digest("hex");
 }
 
 export function loadAllPlugins(): PluginLoadResult {
@@ -167,7 +215,8 @@ export function loadAllPlugins(): PluginLoadResult {
 
 /**
  * Drop the memoized plugin load, for callers that changed a plugin's files in
- * place (the fingerprint only watches the roots' directory entries).
+ * place. The fingerprint already walks the plugin trees and the user settings
+ * file, so this is only needed when a change should bypass that check.
  */
 export function invalidatePluginCache(): void {
   pluginCache = null;

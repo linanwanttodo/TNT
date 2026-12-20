@@ -1,7 +1,11 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { describe, expect, it } from "vitest";
 
-import { projectMessage, toolStateSignature } from "./transcript.js";
+import {
+  formatMessageContentForDisplay,
+  projectMessage,
+  toolStateSignature,
+} from "./transcript.js";
 
 function item(partial: Partial<ChatHistoryItem>): ChatHistoryItem {
   return {
@@ -147,5 +151,46 @@ describe("toolStateSignature", () => {
     ] as ChatHistoryItem["toolCallStates"];
 
     expect(toolStateSignature(states)).toContain(":5;");
+  });
+});
+
+describe("formatMessageContentForDisplay attachments", () => {
+  it("renders attachment and legacy imageUrl placeholders", () => {
+    expect(
+      formatMessageContentForDisplay([
+        { type: "text", text: "see " },
+        {
+          type: "attachment",
+          attachment: {
+            kind: "image",
+            ref: "abc",
+            mime: "image/png",
+            size: 10,
+            name: "shot.png",
+          },
+        },
+        { type: "text", text: " and " },
+        {
+          type: "attachment",
+          attachment: {
+            kind: "image",
+            ref: "def",
+            mime: "image/png",
+            size: 10,
+          },
+        },
+        { type: "imageUrl", imageUrl: { url: "data:image/png;base64,x" } },
+        {
+          type: "attachment",
+          attachment: {
+            kind: "file",
+            ref: "ghi",
+            mime: "application/pdf",
+            size: 10,
+            name: "doc.pdf",
+          },
+        },
+      ] as any),
+    ).toBe("see [Image: shot.png] and [Image #2][Image #3][File: doc.pdf]");
   });
 });

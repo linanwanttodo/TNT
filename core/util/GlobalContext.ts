@@ -195,8 +195,7 @@ export class GlobalContext {
     // Settings values always win; nothing is written back here.
     try {
       const legacy = this.get("sharedConfig") as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       if (legacy && typeof legacy === "object") {
         const salvaged = salvageSharedConfig(legacy);
         for (const [key, value] of Object.entries(salvaged)) {
