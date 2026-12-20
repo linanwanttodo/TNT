@@ -2,11 +2,13 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem, Session } from "core/index.js";
 import {
+  canForceCompactPastBreaker,
   createAutoCompactionState,
   isCompactionBreakerTripped,
   recordCompactionFailure,
   recordCompactionNoProgress,
   recordCompactionSuccess,
+  recordForceBypassUsed,
   type AutoCompactionState,
 } from "core/util/autoCompaction.js";
 import { compactToolCallOutputs } from "core/util/toolResultCompaction.js";
@@ -272,7 +274,19 @@ export async function handleAutoCompaction(
   }
 
   const prefixKey = enginePromptCacheKey();
-  const breakerOpen = isCompactionBreakerTripped(compactionState);
+  const breakerTripped = isCompactionBreakerTripped(compactionState);
+  // A force is evidence from outside the estimate - the provider refused
+  // the request for length - so it earns exactly one attempt past a tripped
+  // breaker. The bypass is spent when the summarization actually starts
+  // (below), not here, so a hook refusal or an interrupt does not burn it.
+  const forceBypass =
+    force === true && canForceCompactPastBreaker(compactionState);
+  const breakerOpen = breakerTripped && !forceBypass;
+  if (forceBypass) {
+    logger.warn(
+      "Forcing one compaction past the tripped breaker; further forces are refused until a compaction succeeds",
+    );
+  }
   // The first decision is taken on the history as it stands, and it gates the
   // in-place trim too. Trimming every round would rewrite rows the provider has
   // already cached, which invalidates the prompt prefix and costs far more than
@@ -366,7 +380,11 @@ export async function handleAutoCompaction(
   // the reference lets it refuse. A refusal is obeyed - the run continues with
   // what it has, so an oversized request is reported rather than compacted behind
   // the hook's back.
-  const preCompact = await firePreCompact("auto");
+  const preCompact = await firePreCompact(
+    "auto",
+    null,
+    abortController?.signal,
+  );
   if (preCompact.blocked) {
     logger.info("PreCompact hook refused the summarization; continuing as-is");
     return {
@@ -377,7 +395,10 @@ export async function handleAutoCompaction(
     };
   }
 
-  compactionState = { ...compactionState, inFlight: true };
+  compactionState = {
+    ...(forceBypass ? recordForceBypassUsed(compactionState) : compactionState),
+    inFlight: true,
+  };
   setCompactionState(session, compactionState);
 
   // Notify about compaction start
@@ -421,6 +442,7 @@ export async function handleAutoCompaction(
       {
         abortController,
         systemMessageTokens,
+        tools,
         toolResultsCompacted: true,
         summarize: summarizeWithEngine,
       },
@@ -436,6 +458,7 @@ export async function handleAutoCompaction(
         inFlight: false,
         consecutiveFailures: 0,
         consecutiveNoProgress: 0,
+        forceBypassUsed: false,
       });
       return {
         chatHistory,
@@ -531,6 +554,7 @@ export async function handleAutoCompaction(
         inFlight: false,
         consecutiveFailures: 0,
         consecutiveNoProgress: 0,
+        forceBypassUsed: false,
       });
       return {
         chatHistory,

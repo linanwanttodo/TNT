@@ -174,6 +174,30 @@ export async function preprocessStreamedToolCalls(
   return { preprocessedCalls, errorChatEntries };
 }
 
+function recordCanceledCall(options: {
+  index: number;
+  call: PreprocessedToolCall;
+  callbacks?: StreamCallbacks;
+  entriesByIndex: Map<number, ToolResultWithStatus>;
+  message: string;
+}): void {
+  const { index, call, callbacks, entriesByIndex, message } = options;
+  entriesByIndex.set(index, {
+    role: "tool",
+    tool_call_id: call.id,
+    content: message,
+    status: "canceled",
+  });
+  callbacks?.onToolResult?.(message, call.name, "canceled", call.id);
+  noteToolUpdate(callbacks, call.name, "canceled", {
+    toolCallId: call.id,
+    result: message,
+  });
+  try {
+    engineServices().chatHistory.addToolResult(call.id, message, "canceled");
+  } catch {}
+}
+
 /**
  * Resolves one call's permission phase and dispatches it when approved.
  *
@@ -232,28 +256,21 @@ async function approveAndDispatchCall(options: {
     callbacks?.onToolStart?.(call.name, call.arguments, call.id);
     noteToolUpdate(callbacks, call.name, "calling", { toolCallId: call.id });
 
-    const preHook = await firePreToolUse(call.name, call.arguments, call.id);
+    const preHook = await firePreToolUse(
+      call.name,
+      call.arguments,
+      call.id,
+      execution?.signal,
+    );
 
     if (preHook.blocked) {
-      const blockMessage = preHook.blockReason ?? `Hook blocked ${call.name}`;
-      entriesByIndex.set(index, {
-        role: "tool",
-        tool_call_id: call.id,
-        content: blockMessage,
-        status: "canceled",
+      recordCanceledCall({
+        index,
+        call,
+        callbacks,
+        entriesByIndex,
+        message: preHook.blockReason ?? `Hook blocked ${call.name}`,
       });
-      callbacks?.onToolResult?.(blockMessage, call.name, "canceled", call.id);
-      noteToolUpdate(callbacks, call.name, "canceled", {
-        toolCallId: call.id,
-        result: blockMessage,
-      });
-      try {
-        engineServices().chatHistory.addToolResult(
-          call.id,
-          blockMessage,
-          "canceled",
-        );
-      } catch {}
       return false;
     }
 
@@ -295,32 +312,13 @@ async function approveAndDispatchCall(options: {
         (denialReason === "policy"
           ? `Command blocked by security policy`
           : MARKER_PERMISSION_DENIED);
-
-      const deniedEntry: ToolResultWithStatus = {
-        role: "tool",
-        tool_call_id: call.id,
-        content: deniedMessage,
-        status: "canceled",
-      };
-      entriesByIndex.set(index, deniedEntry);
-      callbacks?.onToolResult?.(
-        String(deniedEntry.content),
-        call.name,
-        "canceled",
-        call.id,
-      );
-      noteToolUpdate(callbacks, call.name, "canceled", {
-        toolCallId: call.id,
-        result: String(deniedEntry.content),
+      recordCanceledCall({
+        index,
+        call,
+        callbacks,
+        entriesByIndex,
+        message: deniedMessage,
       });
-      // Immediate service update for UI feedback
-      try {
-        engineServices().chatHistory.addToolResult(
-          call.id,
-          String(deniedEntry.content),
-          "canceled",
-        );
-      } catch {}
       return true;
     }
 

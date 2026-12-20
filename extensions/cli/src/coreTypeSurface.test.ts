@@ -40,11 +40,13 @@ describe("the public type surface the CLI compiles against", () => {
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
-    // the phase-2 command vocabulary, and the session metadata mirrors grew
-    // the file to 2384 lines; the skill catalog's group fields took it to
-    // 2388, and the editor host's known context window added one line to ILLM
-    // (split count 2388 -> 2390).
-    expect(lines.length).toBeLessThanOrEqual(2_390);
+    // Measured 2026-12-20: merging main after the command-registry round,
+    // the phase-2 command vocabulary, the session metadata mirrors, the
+    // workflow and meeting vocabulary and the autonomous heartbeat grew the
+    // file to 2399 lines (the skill catalog's group fields included); the
+    // editor host's known context window added one line to ILLM (split count
+    // 2399 -> 2400).
+    expect(lines.length).toBeLessThanOrEqual(2_400);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

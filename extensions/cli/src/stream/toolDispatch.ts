@@ -163,6 +163,7 @@ export async function dispatchApprovedCall(options: {
       effectiveCall.arguments,
       resultText,
       call.id,
+      signal,
     );
     const diagnostics = await postEditDiagnostics(
       effectiveCall.name,
@@ -255,6 +256,7 @@ export async function dispatchApprovedCall(options: {
       effectiveCall.arguments,
       call.id,
       errorMessage,
+      { isInterrupt: signal?.aborted },
     );
     const content = withHookContext(
       streakNotice
