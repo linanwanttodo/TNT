@@ -198,7 +198,16 @@ describe("MeetingHost phase 2: external members, isolation, permissions, merge",
     expect(fs.existsSync(path.join(repo, "notes.txt"))).toBe(true);
 
     await host.handle(parseMeetingCommand(["stop"]));
-    fs.rmSync(repo, { recursive: true, force: true });
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        fs.rmSync(repo, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        // Windows can keep worktree/process handles open briefly after stop.
+        if (attempt >= 19) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
   });
 
   it("refuses an unknown external kernel before opening a room", async () => {
