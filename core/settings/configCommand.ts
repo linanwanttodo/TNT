@@ -205,7 +205,7 @@ function parseValue(field: CommonSettingField, raw: string): unknown {
   if (field.type === "boolean") {
     if (["true", "on", "yes", "1"].includes(raw.toLowerCase())) return true;
     if (["false", "off", "no", "0"].includes(raw.toLowerCase())) return false;
-    throw new Error(`${field.key} expects true/false, got "${raw}"`);
+    throw new Error(`${field.key} expects true or false, got "${raw}"`);
   }
   if (field.type === "number") {
     const value = Number(raw);
@@ -235,19 +235,53 @@ export function listCommonSettings(
   return lines.join("\n");
 }
 
+function parseLayerFlags(rest: string[]): {
+  positionals: string[];
+  layer: SettingsLayerName;
+  error?: string;
+} {
+  let layer: SettingsLayerName = "user";
+  const positionals: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === "--layer") {
+      const candidate = rest[++i];
+      if (!candidate || !["user", "project", "local"].includes(candidate)) {
+        return {
+          positionals,
+          layer,
+          error: `--layer expects user|project|local, got "${candidate ?? ""}"`,
+        };
+      }
+      layer = candidate as SettingsLayerName;
+    } else if (arg === "--project") {
+      layer = "project";
+    } else if (arg === "--user") {
+      layer = "user";
+    } else if (arg === "--local") {
+      layer = "local";
+    } else {
+      positionals.push(arg);
+    }
+  }
+  return { positionals, layer };
+}
+
 /**
- * `/config` opens the panel; `/config list|get <key>|set <key> <value>
- * [--layer user|project|local]` is the text form. Both share this executor.
+ * `/config` opens the panel; `/config list|get <key>|set <key> <value>|unset
+ * <key> [--layer user|project|local]` is the text form. Both share this
+ * executor.
  */
 export function executeConfigCommand(
   args: string[],
   ports: ConfigCommandPorts,
   zh = false,
 ): ConfigCommandResult {
-  const [sub, key, ...rest] = args;
+  const [sub, ...rest] = args;
   if (!sub) return { openPanel: true };
   if (sub === "list") return { output: listCommonSettings(ports, zh) };
   if (sub === "get") {
+    const key = rest[0];
     if (!key) return { output: "Usage: /config get <key>" };
     const { settings, sources } = ports.load();
     const field = COMMON_SETTING_FIELDS.find((entry) => entry.key === key);
@@ -260,42 +294,57 @@ export function executeConfigCommand(
     };
   }
   if (sub === "set") {
+    const parsedArgs = parseLayerFlags(rest);
+    if (parsedArgs.error) return { output: parsedArgs.error };
+    const [key, ...valueParts] = parsedArgs.positionals;
     const field = COMMON_SETTING_FIELDS.find((entry) => entry.key === key);
     if (!field) {
       return {
         output: `Unknown setting "${key ?? ""}". Known: ${COMMON_SETTING_FIELDS.map((entry) => entry.key).join(", ")}`,
       };
     }
-    let layer: SettingsLayerName = "user";
-    const valueParts: string[] = [];
-    for (let i = 0; i < rest.length; i++) {
-      if (rest[i] === "--layer" && rest[i + 1]) {
-        const candidate = rest[++i];
-        if (!["user", "project", "local"].includes(candidate)) {
-          return {
-            output: `--layer expects user|project|local, got "${candidate}"`,
-          };
-        }
-        layer = candidate as SettingsLayerName;
-      } else {
-        valueParts.push(rest[i]);
-      }
-    }
-    const raw = valueParts.join(" ");
+    const raw = valueParts.join(" ").trim();
     if (!raw)
       return {
         output: `Usage: /config set ${key} <value> [--layer user|project|local]`,
       };
     try {
       const value = parseValue(field, raw);
-      ports.write(key, value, layer);
-      return { output: `${key} = ${formatSettingValue(value)}  [${layer}]` };
+      ports.write(key, value, parsedArgs.layer);
+      return {
+        output: `${key} = ${formatSettingValue(value)}  [${parsedArgs.layer}]`,
+      };
     } catch (error) {
       return { output: error instanceof Error ? error.message : String(error) };
     }
   }
+  if (sub === "unset") {
+    const parsedArgs = parseLayerFlags(rest);
+    if (parsedArgs.error) return { output: parsedArgs.error };
+    const key = parsedArgs.positionals[0];
+    if (!key) return { output: "Usage: /config unset <key>" };
+    const field = COMMON_SETTING_FIELDS.find((entry) => entry.key === key);
+    if (!field) {
+      return {
+        output: `Unknown setting "${key ?? ""}". Known: ${COMMON_SETTING_FIELDS.map((entry) => entry.key).join(", ")}`,
+      };
+    }
+    const { settings } = ports.load();
+    const current = settingsValueAt(settings, key);
+    try {
+      ports.write(key, undefined, parsedArgs.layer);
+    } catch (error) {
+      return { output: error instanceof Error ? error.message : String(error) };
+    }
+    return {
+      output:
+        current === undefined
+          ? `${key} was not set in the ${parsedArgs.layer} layer.`
+          : `Removed ${key} from the ${parsedArgs.layer} layer.`,
+    };
+  }
   return {
     output:
-      "Usage: /config [list | get <key> | set <key> <value> [--layer user|project|local]]",
+      "Usage: /config [list | get <key> | set <key> <value> | unset <key> [--layer user|project|local]]",
   };
 }

@@ -27,10 +27,17 @@ extension - and ACP lets a third-party editor drive the CLI over stdio.
 - **Current cross-host reuse (A1).** The shared agent kernel is not entirely in
   `core/` yet, so `extensions/vscode` currently imports CLI engine modules
   directly by relative path: `session/controller` (`startAgentTurn`), the
-  built-in tools under `tools/`, `permissions/`, `hooks/`, `agent/systemMessage`
-  and `agent/systemMessageSections`, `engine/context`, `protocol/events`,
-  `services/MCPService`, `config/mcpConfig`, `compaction/manual`,
-  `plugins/loader` and `utils/workspaceScope`. The exact module/importer ledger
+  built-in tools under `tools/`, `permissions/`, `hooks/` (`HookService`,
+  `fireHook`, `hookConfig`, `types`), `agent/systemMessage` and
+  `agent/systemMessageSections`, `engine/context`, `protocol/events`,
+  `services/MCPService`, `config/` (`env`, `settings`, `settingsFiles`,
+  `mcpConfig`), `compaction/manual`, `mcp/marketplace`, the plugin modules
+  (`plugins/loader`, `plugins/discover`, `plugins/installCounts`,
+  `plugins/marketplaceCommand`, `plugins/marketplaceManager`,
+  `plugins/marketplaceRegistry`, `plugins/marketplaceTypes`,
+  `plugins/pluginEnablementActions`, `plugins/pluginInstall`), `subagent/`
+  (`agentState`, `builtInAgents`, `markdownAgents`) and `utils/` (`memoryState`,
+  `skillsState`, `urlGuard`, `workspaceScope`). The exact module/importer ledger
   is frozen in `extensions/vscode/src/hostBoundary.test.ts`; it may only shrink
   as the shared kernel moves into `core/`. The CLI does not import
   `extensions/vscode`.

@@ -5,6 +5,7 @@ import "./startup/init.js";
 
 import { Command, Option } from "commander";
 
+import { registerPluginCommand } from "./commands/pluginCli.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -563,6 +564,8 @@ program
     const { review } = await import("./commands/review.js");
     await review({ ...options, format: requestedFormat });
   });
+
+registerPluginCommand(program);
 
 // Handle unknown commands
 program.on("command:*", () => {
