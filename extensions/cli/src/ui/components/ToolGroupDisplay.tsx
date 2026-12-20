@@ -196,22 +196,11 @@ function summarizeResult(
     const entries = output.split("\n").filter((line) => line.trim()).length;
     return `${entries} ${entries === 1 ? "entry" : "entries"}`;
   }
-  if (
-    name === "search" ||
-    name === "grep" ||
-    name === "searchcode" ||
-    name === "ripgrep"
-  ) {
+  if (["search", "grep", "searchcode", "ripgrep"].includes(name)) {
     const matches = output.split("\n").filter((line) => line.trim()).length;
     return `${matches} ${matches === 1 ? "match" : "matches"}`;
   }
-  if (
-    name === "edit" ||
-    name === "write" ||
-    name === "multiedit" ||
-    name === "applypatch" ||
-    name === "patch"
-  ) {
+  if (["edit", "write", "multiedit", "applypatch", "patch"].includes(name)) {
     if (isDiffContent(output)) {
       const summary = getDiffSummary(parseDiffLines(output));
       if (summary.additions > 0 || summary.deletions > 0) {
@@ -506,8 +495,8 @@ export const ToolGroupDisplay = memo<ToolGroupDisplayProps>(
     const expanded = override ?? globalExpanded;
     const panelRef = useRef<DOMElement>(null);
     const [now, setNow] = useState(() => Date.now());
-    const ticking =
-      !!thinking?.thinkingActive && thinking.thinkingStartAt != null;
+    const thinkingStartAt = thinking?.thinkingStartAt ?? null;
+    const ticking = !!thinking?.thinkingActive && thinkingStartAt !== null;
 
     useEffect(() => {
       if (!ticking) {
@@ -542,8 +531,8 @@ export const ToolGroupDisplay = memo<ToolGroupDisplayProps>(
       hasThinking,
       thinkingActive: !!thinking?.thinkingActive,
       thinkingMs:
-        ticking && thinking?.thinkingStartAt != null
-          ? Math.max(0, now - thinking.thinkingStartAt)
+        ticking && thinkingStartAt !== null
+          ? Math.max(0, now - thinkingStartAt)
           : (thinking?.thinkingMs ?? null),
     });
     const main = parts.filter(
@@ -578,11 +567,11 @@ export const ToolGroupDisplay = memo<ToolGroupDisplayProps>(
                 {` · ${part.text}`}
               </Text>
             ))}
-            {!expanded ? (
+            {expanded ? null : (
               <Text color={activeTheme.tool.hint}>
                 {zh ? " · 点击展开" : " · click to expand"}
               </Text>
-            ) : null}
+            )}
           </Text>
         </Box>
         {expanded && thinking?.text?.trim() ? (

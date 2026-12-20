@@ -25,6 +25,10 @@ function normalizeToolName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+function isPresent<T>(value: T | null | undefined): value is T {
+  return value !== null && value !== undefined;
+}
+
 const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
   // read
   read: "read",
@@ -246,20 +250,20 @@ export function formatToolAggregateParts(
   const parts: ToolAggregatePart[] = [];
 
   if (options.hasThinking || options.thinkingActive) {
+    const thinkingMs = options.thinkingMs;
     let text: string;
     if (options.thinkingActive) {
-      text =
-        options.thinkingMs != null
-          ? zh
-            ? `思考中 ${formatThinkingDuration(options.thinkingMs, "zh")}`
-            : `Thinking for ${formatThinkingDuration(options.thinkingMs)}`
-          : zh
-            ? "思考中"
-            : "Thinking";
-    } else if (options.thinkingMs != null && options.thinkingMs > 0) {
+      text = isPresent(thinkingMs)
+        ? zh
+          ? `思考中 ${formatThinkingDuration(thinkingMs, "zh")}`
+          : `Thinking for ${formatThinkingDuration(thinkingMs)}`
+        : zh
+          ? "思考中"
+          : "Thinking";
+    } else if (isPresent(thinkingMs) && thinkingMs > 0) {
       text = zh
-        ? `思考了 ${formatThinkingDuration(options.thinkingMs, "zh")}`
-        : `Thought for ${formatThinkingDuration(options.thinkingMs)}`;
+        ? `思考了 ${formatThinkingDuration(thinkingMs, "zh")}`
+        : `Thought for ${formatThinkingDuration(thinkingMs)}`;
     } else {
       text = zh ? "已思考" : "Thought";
     }
@@ -443,10 +447,10 @@ export function segmentToolEntries(
     open.absorbableCount += 1;
     if (entry.hasThinking) {
       open.hasThinking = true;
-      if (entry.thinkingMs != null && entry.thinkingMs > 0) {
+      if (isPresent(entry.thinkingMs) && entry.thinkingMs > 0) {
         open.thinkingMs = (open.thinkingMs ?? 0) + entry.thinkingMs;
       }
-      if (entry.thinkingStartAt != null) {
+      if (isPresent(entry.thinkingStartAt)) {
         open.thinkingStartAt = entry.thinkingStartAt;
       }
     }
