@@ -16,12 +16,37 @@ import { getLocalStorage, setLocalStorage } from "./localStorage";
  *   this mirror; nothing here re-renders UI yet.
  */
 
-export interface SettingsMirror {
-  settings: Record<string, unknown>;
-  changedKeys: string[];
+export interface SettingsSourceView {
+  scope: "user" | "project" | "local";
+  kind: string;
+  path: string;
+  readonly: boolean;
+}
+export interface SettingsLayerView extends SettingsSourceView {
+  exists: boolean;
 }
 
-let mirror: SettingsMirror = { settings: {}, changedKeys: [] };
+export interface SettingsMirror {
+  settings: Record<string, unknown>;
+  sources: Record<string, SettingsSourceView>;
+  layers: SettingsLayerView[];
+  changedKeys: string[];
+  /**
+   * Load problems reported by the host (e.g. a malformed settings.json).
+   * While present, writes to that file are refused host-side; the
+   * settings page renders these so the refusal is never a silent dead
+   * control (re-audit #20). Empty when every layer parsed.
+   */
+  errors: string[];
+}
+
+let mirror: SettingsMirror = {
+  settings: {},
+  sources: {},
+  layers: [],
+  changedKeys: [],
+  errors: [],
+};
 const listeners = new Set<(mirror: SettingsMirror) => void>();
 
 export function getSettingsMirror(): SettingsMirror {
@@ -31,8 +56,11 @@ export function getSettingsMirror(): SettingsMirror {
 export function setSettingsMirror(
   settings: Record<string, unknown>,
   changedKeys: string[],
+  sources: Record<string, SettingsSourceView> = mirror.sources,
+  layers: SettingsLayerView[] = mirror.layers,
+  errors: string[] = [],
 ): void {
-  mirror = { settings, changedKeys };
+  mirror = { settings, changedKeys, sources, layers, errors };
   for (const listener of listeners) {
     listener(mirror);
   }
@@ -127,7 +155,53 @@ export function reportLocalStoragePrefs(
       if (!ack) {
         return false;
       }
-      // Keys stay until S3 switches the readers to the mirror (see header).
+      // Only legacy keys the host actually settled may be deleted
+      // (external audit I16): a malformed settings.json ack is
+      // {applied: [], ignored: [...everything]}, and deleting on any
+      // truthy ack destroyed the user's only copy of those prefs.
+      // A reported key absent from `ignored` is settled — applied now,
+      // or already present in settings (fill-only merge) and therefore
+      // superseded. Ignored keys stay for a later retry once the
+      // settings file is fixed, and the marker is not set.
+      const ignored = new Set(ack.ignored ?? []);
+      const remove = (key: string) => {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          // Storage may be unavailable in some webview contexts.
+        }
+      };
+      if (report.language !== undefined && !ignored.has("language")) {
+        remove("language");
+      }
+      if (report.fontSize !== undefined && !ignored.has("ui.fontSize")) {
+        remove("fontSize");
+      }
+      if (report.agentSettingsPrefs) {
+        const ignoredFields = Object.keys(report.agentSettingsPrefs).filter(
+          (field) => ignored.has(`agentSettingsPrefs.${field}`),
+        );
+        if (ignoredFields.length === 0) {
+          remove("agentSettingsPrefs");
+        } else {
+          // Keep only the ignored fields (plus any unreported keys in
+          // the blob) so settled fields are not re-reported and the
+          // ignored ones survive for the retry.
+          const blob = getLocalStorage("agentSettingsPrefs");
+          if (blob && typeof blob === "object") {
+            const kept: Record<string, unknown> = { ...blob };
+            for (const field of Object.keys(report.agentSettingsPrefs)) {
+              if (!ignoredFields.includes(field)) delete kept[field];
+            }
+            // The blob may carry unreported legacy keys beyond the
+            // typed prefs shape; preserve them verbatim.
+            setLocalStorage("agentSettingsPrefs", kept as never);
+          }
+        }
+      }
+      if (ignored.size > 0) {
+        return false;
+      }
       setLocalStorage("settingsLocalStorageReportedV1", true);
       return true;
     } catch (error) {
@@ -145,4 +219,52 @@ export function reportLocalStoragePrefs(
     }
   });
   return promise;
+}
+
+import { useEffect, useState } from "react";
+
+/** React binding for the settings mirror (S3 settings page). */
+export function useSettingsMirror(): SettingsMirror {
+  const [value, setValue] = useState<SettingsMirror>(getSettingsMirror);
+  useEffect(() => subscribeSettingsMirror(setValue), []);
+  return value;
+}
+
+/**
+ * Unified defaults for ui.* switches (audit #20): the settings page,
+ * the editor, the chat surface and core /config must agree. Consumers
+ * read the mirror (host-pushed unified settings), never localStorage —
+ * legacy agentSettingsPrefs are migrated once and then cleared.
+ */
+export const UI_SETTING_DEFAULTS = {
+  submitWithCtrlEnter: true,
+  usageSummary: "auto",
+} as const;
+
+export function uiSubmitWithCtrlEnter(): boolean {
+  const ui = getSettingsMirror().settings.ui as
+    Record<string, unknown> | undefined;
+  return typeof ui?.submitWithCtrlEnter === "boolean"
+    ? ui.submitWithCtrlEnter
+    : UI_SETTING_DEFAULTS.submitWithCtrlEnter;
+}
+
+export function uiUsageSummary(): string {
+  const ui = getSettingsMirror().settings.ui as
+    Record<string, unknown> | undefined;
+  return typeof ui?.usageSummary === "string"
+    ? ui.usageSummary
+    : UI_SETTING_DEFAULTS.usageSummary;
+}
+
+export function settingsValueAt(
+  settings: Record<string, unknown>,
+  key: string,
+): unknown {
+  let cursor: unknown = settings;
+  for (const part of key.split(".")) {
+    if (!cursor || typeof cursor !== "object") return undefined;
+    cursor = (cursor as Record<string, unknown>)[part];
+  }
+  return cursor;
 }
