@@ -2,6 +2,7 @@ import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import type { CommandResult } from "core/commands/registry/types";
 import { setLanguage } from "../../i18n";
 import {
+  clearCompactingSessionId,
   setCompactingSessionId,
   setSystemCommands,
   setSystemCommandsLoading,
@@ -82,8 +83,13 @@ export const executeSystemCommand = createAsyncThunk<
       dispatch(addLocalCommandMessage({ text: message, error: true }));
       return { type: "error", message } as CommandResult;
     }
+    const compactSessionId =
+      name === "compact" ? getState().session.id : undefined;
     if (name === "compact") {
-      if (getState().commands.compactingSessionId) {
+      if (
+        compactSessionId &&
+        getState().commands.compactingSessionIds.includes(compactSessionId)
+      ) {
         const message =
           "A compaction is already in progress. Wait for it to finish before running /compact again.";
         dispatch(addLocalCommandMessage({ text: message, error: true }));
@@ -92,12 +98,14 @@ export const executeSystemCommand = createAsyncThunk<
       // Mark in-flight before the host round-trip so the send path can
       // refuse to start a turn for this session until it settles. The
       // host enforces the same mutex authoritatively.
-      dispatch(setCompactingSessionId(getState().session.id));
+      if (compactSessionId) {
+        dispatch(setCompactingSessionId(compactSessionId));
+      }
       dispatch(addLocalCommandMessage({ text: "Compacting conversation…" }));
     }
     const clearCompacting = () => {
-      if (name === "compact") {
-        dispatch(setCompactingSessionId(undefined));
+      if (compactSessionId) {
+        dispatch(clearCompactingSessionId(compactSessionId));
       }
     };
     let result: CommandResult;
@@ -297,22 +305,31 @@ export const executeSystemCommand = createAsyncThunk<
             }),
           );
         } else if (change.kind === "compacted") {
-          // The host persisted the compacted history; reload it so the
-          // pane and the next turn see the summary, not the old tail.
-          if (typeof change.sessionId === "string") {
+          // The host persisted the compacted history. Reload it only
+          // when that session is still the one on screen: the user may
+          // have switched away while compaction ran, and yanking them
+          // back would discard the view they chose. The compacted
+          // history is on disk either way and loads on return.
+          const stillCurrent =
+            typeof change.sessionId === "string" &&
+            change.sessionId === getState().session.id;
+          if (stillCurrent) {
             await dispatch(
               loadSession({
-                sessionId: change.sessionId,
+                sessionId: change.sessionId as string,
                 saveCurrentSession: false,
               }),
             );
           }
+          const text =
+            typeof change.message === "string"
+              ? change.message
+              : "Conversation compacted.";
           dispatch(
             addLocalCommandMessage({
-              text:
-                typeof change.message === "string"
-                  ? change.message
-                  : "Conversation compacted.",
+              text: stillCurrent
+                ? text
+                : `${text} That session is not open right now; it will show the compacted history when you return to it.`,
             }),
           );
         } else {

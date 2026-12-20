@@ -616,6 +616,10 @@ describe("executeHostCommand", () => {
     if (done.type === "stateChange") {
       expect(done.change.kind).toBe("compacted");
       expect(done.change.historyLength).toBe(1);
+      // The stored history is overwritten by the summary; the message
+      // must not claim the full transcript remains on disk.
+      expect(done.change.message).not.toContain("stays on disk");
+      expect(done.change.message).toContain("no longer in this session");
     }
   });
 
