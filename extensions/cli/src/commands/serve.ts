@@ -77,6 +77,48 @@ interface ServeOptions extends ExtendedCommandOptions {
   maxSteps?: number;
 }
 
+/** Record a prompt the UserPromptSubmit hook refused, as an assistant turn. */
+function recordBlockedServedPrompt(state: ServerState, reason: string): void {
+  logger.info("Served prompt blocked by a UserPromptSubmit hook");
+  try {
+    services.chatHistory.addAssistantMessage(reason);
+  } catch {
+    state.session.history.push({
+      message: { role: "assistant", content: reason },
+      contextItems: [],
+    });
+  }
+}
+
+/** Settle a failed served turn: abort cleanup or error answer + report. */
+async function handleServedTurnError(
+  state: ServerState,
+  error: unknown,
+): Promise<void> {
+  if ((error as { name?: string }).name === "AbortError") {
+    logger.debug("Response interrupted");
+    removePartialAssistantMessage(state.session.history);
+    return;
+  }
+  logger.error(`Error: ${formatError(error)}`);
+  const errorMessage = `Error: ${formatError(error)}`;
+  try {
+    services.chatHistory.addAssistantMessage(errorMessage);
+  } catch {
+    state.session.history.push({
+      message: { role: "assistant", content: errorMessage },
+      contextItems: [],
+    });
+  }
+  try {
+    await reportFailureTool.run({
+      errorMessage: formatError(error),
+    });
+  } catch (reportError) {
+    logger.error(`Failed to report agent failure: ${formatError(reportError)}`);
+  }
+}
+
 // eslint-disable-next-line max-statements
 export async function serve(prompt?: string, options: ServeOptions = {}) {
   // Set agent ID for error reporting if provided
@@ -463,17 +505,10 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
         continue;
       }
       if (prepared.blocked) {
-        const reason =
-          prepared.blockReason ?? "blocked by UserPromptSubmit hook";
-        logger.info("Served prompt blocked by a UserPromptSubmit hook");
-        try {
-          services.chatHistory.addAssistantMessage(reason);
-        } catch {
-          state.session.history.push({
-            message: { role: "assistant", content: reason },
-            contextItems: [],
-          });
-        }
+        recordBlockedServedPrompt(
+          state,
+          prepared.blockReason ?? "blocked by UserPromptSubmit hook",
+        );
         state.isProcessing = false;
         continue;
       }
@@ -540,35 +575,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
           );
         }
       } catch (e: any) {
-        if (e.name === "AbortError") {
-          logger.debug("Response interrupted");
-          removePartialAssistantMessage(state.session.history);
-        } else {
-          logger.error(`Error: ${formatError(e)}`);
-
-          // Add error message via ChatHistoryService
-          const errorMessage = `Error: ${formatError(e)}`;
-          try {
-            services.chatHistory.addAssistantMessage(errorMessage);
-          } catch {
-            state.session.history.push({
-              message: { role: "assistant", content: errorMessage },
-              contextItems: [],
-            });
-          }
-
-          // Report failure to control plane (retries exhausted or non-retryable error)
-          try {
-            await reportFailureTool.run({
-              errorMessage: formatError(e),
-            });
-          } catch (reportError) {
-            logger.error(
-              `Failed to report agent failure: ${formatError(reportError)}`,
-            );
-            // Don't block on reporting failure
-          }
-        }
+        await handleServedTurnError(state, e);
       } finally {
         state.currentAbortController = null;
         state.isProcessing = false;

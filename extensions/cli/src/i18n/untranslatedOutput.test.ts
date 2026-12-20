@@ -282,9 +282,12 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose
   // attachment reference vanished between selection and send; the catch
-  // turns it into the inline "Image not attached" note.
-  ui: 12,
-  utils: 16,
+  // turns it into the inline "Image not attached" note. 13: compaction
+  // cancellation throws its own internal abort error.
+  ui: 13,
+  // 18: exponential backoff raises two internal "Request aborted" errors when
+  // a retry sleep is cancelled.
+  utils: 18,
 };
 
 /**

@@ -108,9 +108,11 @@ export async function prepareServedPrompt(
   blocked: boolean;
   blockReason?: string;
 }> {
-  const promptHook = await fireUserPromptSubmit(message, context?.signal).catch(
-    () => null,
-  );
+  const promptHook = await (
+    context?.signal
+      ? fireUserPromptSubmit(message, context.signal)
+      : fireUserPromptSubmit(message)
+  ).catch(() => null);
   if (promptHook?.blocked) {
     return {
       text: message,
