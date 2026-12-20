@@ -431,13 +431,11 @@ export class VsCodeMessenger {
     });
 
     const meetingHost = new MeetingHostService({
-      workspaceRoot: () =>
-        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
       kernelSetting: () =>
         vscode.workspace.getConfiguration("tnt").get("acp.kernels"),
       nativeRunner: createNativeMeetingRunner({
-        workspaceRoot: () =>
-          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         getModel: async () => {
           const configHandler = await this.configHandlerPromise;
           const { config } = await configHandler.loadConfig();
