@@ -1,6 +1,5 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { TOOL_RESULT_TRUNCATION_MARKER } from "core/util/toolResultCompaction.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockSessionState = vi.hoisted(() => ({
@@ -350,8 +349,8 @@ describe("handleAutoCompaction", () => {
     });
     vi.mocked(shouldAutoCompact).mockImplementation(
       ({ chatHistory }) =>
-        !chatHistory[0].toolCallStates?.[0].output?.[0].content.includes(
-          TOOL_RESULT_TRUNCATION_MARKER,
+        !/omitted \d+ chars/.test(
+          chatHistory[0].toolCallStates?.[0].output?.[0].content ?? "",
         ),
     );
     const callbacks = {
@@ -367,7 +366,7 @@ describe("handleAutoCompaction", () => {
     expect(result.wasCompacted).toBe(true);
     expect(
       result.chatHistory[0].toolCallStates?.[0].output?.[0].content,
-    ).toContain(TOOL_RESULT_TRUNCATION_MARKER);
+    ).toMatch(/omitted \d+ chars \/ \d+ lines/);
     expect(replaceSessionHistoryIfGeneration).toHaveBeenCalledWith(
       0,
       result.chatHistory,

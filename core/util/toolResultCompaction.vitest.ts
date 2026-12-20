@@ -28,9 +28,11 @@ describe("compactToolResults", () => {
     const { messages: out, truncatedCount } = compactToolResults(messages);
 
     expect(truncatedCount).toBe(1);
-    expect(out[1].content).toBe(
-      `${head}${TOOL_RESULT_TRUNCATION_MARKER}${tail}`,
-    );
+    const content = out[1].content as string;
+    expect(content.startsWith("h".repeat(100))).toBe(true);
+    expect(content.endsWith("t".repeat(100))).toBe(true);
+    expect(content).toMatch(/omitted \d+ chars \/ \d+ lines/);
+    expect(content.length).toBeLessThan(head.length + tail.length + 2048);
     expect(out.slice(2).map((message) => message.content)).toEqual([
       "recent result 1",
       "recent result 2",
@@ -72,9 +74,8 @@ describe("compactToolResults", () => {
     );
 
     expect(truncatedCount).toBe(1);
-    expect(out[0].content).toBe(
-      `${head}${TOOL_RESULT_TRUNCATION_MARKER}${tail}`,
-    );
+    expect(out[0].content).toMatch(/omitted \d+ chars/);
+    expect((out[0].content as string).length).toBeLessThan(body.length);
   });
 
   it("leaves non-tool messages untouched", () => {
@@ -171,6 +172,23 @@ describe("compactToolResults", () => {
 
     expect(truncatedCount).toBe(0);
     expect(out[1].content).toBe(body);
+  });
+
+  it("keeps an excerpted prefix byte-stable as newer results arrive", () => {
+    const body = `${"line of output\n".repeat(600)}Error: boom\n${"more output\n".repeat(600)}`;
+    const first = compactToolResults([toolResult("old", body)], 0);
+    const excerpt = first.messages[0].content;
+
+    // Later rounds re-run compaction over the grown history; the already
+    // excerpted message is part of the cached prefix and must not move.
+    const grown = [
+      ...first.messages,
+      toolResult("new-1", "fresh"),
+      toolResult("new-2", "fresher"),
+    ];
+    const second = compactToolResults(grown, 0);
+    expect(second.messages[0].content).toBe(excerpt);
+    expect(second.truncatedCount).toBe(0);
   });
 
   it("does not mutate the input array", () => {
