@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
 import {
   calculateContextBudget,
   CONTEXT_POLICY_REGISTRY,
 } from "core/util/contextPolicy.js";
-import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
 import { compactToolCallOutputs } from "core/util/toolResultCompaction.js";
 import { encode } from "gpt-tokenizer";
 import { ChatCompletionTool } from "openai/resources.mjs";
@@ -107,7 +107,6 @@ export interface CompactionOptions {
   /** Required whenever the history is long enough to need a summary. */
   summarize?: SummarizeHistory;
 }
-
 
 // Measured rather than guessed: the prompt shares the window with the history
 // it is appended to, and an undercount here is a request that overflows after
