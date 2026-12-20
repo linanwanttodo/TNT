@@ -37,8 +37,9 @@ describe("the public type surface the CLI compiles against", () => {
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
     // the phase-2 command vocabulary, and the session metadata mirrors grew
-    // the file to 2384 lines.
-    expect(lines.length).toBeLessThanOrEqual(2_384);
+    // the file to 2384 lines. The editor host's known context window added
+    // one line to ILLM (2384 -> 2385).
+    expect(lines.length).toBeLessThanOrEqual(2_385);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
