@@ -269,7 +269,7 @@ describe("SettingsRuleRepository", () => {
     const service = new SettingsService({ globalDir, cwd });
     const repo = new SettingsRuleRepository({ service, globalDir });
     await repo.appendAllowRule("Bash(git status*)");
-    const policies = repo.loadPolicies();
+    const policies = repo.loadPolicies() ?? [];
     expect(
       checkToolPermission(bash("git status"), { policies }).permission,
     ).toBe("allow");

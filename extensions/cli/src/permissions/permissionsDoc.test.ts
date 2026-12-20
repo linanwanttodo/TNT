@@ -41,9 +41,36 @@ const POLICIES = path.resolve(
   "permissions",
   "defaultPolicies.ts",
 );
-const RESOLVER = path.resolve(here, "..", "..", "..", "..", "core", "permissions", "rules.ts");
-const CHECKER = path.resolve(here, "..", "..", "..", "..", "core", "permissions", "permissionChecker.ts");
-const SERVICE = path.resolve(here, "..", "..", "..", "..", "core", "permissions", "engine.ts");
+const RESOLVER = path.resolve(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "core",
+  "permissions",
+  "rules.ts",
+);
+const CHECKER = path.resolve(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "core",
+  "permissions",
+  "permissionChecker.ts",
+);
+const SERVICE = path.resolve(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "core",
+  "permissions",
+  "engine.ts",
+);
 
 function read(file: string): string {
   return fs.readFileSync(file, "utf-8");
@@ -139,8 +166,7 @@ describe("spec/permissions.md agrees with the permission sources", () => {
   it("names every mode that replaces the layers, and only them", () => {
     // Both the startup path and switchMode must consult the same list, or a
     // mode can replace the layers at startup but not after a switch.
-    const callSites =
-      read(SERVICE).match(/isAbsolutePolicyMode\(/g) ?? [];
+    const callSites = read(SERVICE).match(/isAbsolutePolicyMode\(/g) ?? [];
     expect(callSites.length).toBeGreaterThanOrEqual(1);
 
     const modes = absoluteModes();

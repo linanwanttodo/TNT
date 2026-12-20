@@ -1,7 +1,10 @@
 import fs from "fs";
 import path from "path";
 
-const logger = { warn: (...args: unknown[]) => console.warn(...args), debug: (..._args: unknown[]) => {} };
+const logger = {
+  warn: (...args: unknown[]) => console.warn(...args),
+  debug: (..._args: unknown[]) => {},
+};
 
 const LOCK_WAIT_MS = 2000;
 const LOCK_POLL_MS = 25;

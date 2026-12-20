@@ -90,15 +90,15 @@ export class ToolPermissionManager extends EventEmitter {
    * `remember` is the legacy spelling: true means session scope unless a
    * decision says otherwise.
    */
-  answerRequest(
-    requestId: string,
-    decision: PermissionDecision,
-  ): boolean {
+  answerRequest(requestId: string, decision: PermissionDecision): boolean {
     const pending = this.pendingRequests.get(requestId);
     if (!pending) {
       this.emit("permissionResponse", {
         requestId,
-        approved: decision === "once" || decision === "session" || decision === "always",
+        approved:
+          decision === "once" ||
+          decision === "session" ||
+          decision === "always",
         decision,
       });
       return false;
