@@ -806,7 +806,11 @@ function ModelSelect() {
   // Self-controlled panel: HeadlessUI Popover closed when a level switch
   // replaced the focused panel content, so open/close is managed here.
   const [panelOpen, setPanelOpen] = useState(false);
-  const [panelPos, setPanelPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const [panelPos, setPanelPos] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const close = () => setPanelOpen(false);
@@ -864,27 +868,25 @@ function ModelSelect() {
           setPanelOpen(!panelOpen);
         }}
       >
-            {!isNative && (
-              <KernelIcon
-                kernelId={kernelId}
-                name={currentKernel?.name ?? acpAgentName}
-              />
-            )}
-            <span className="agent-pill-label">
-              {isNative
-                ? modelSelectTitle(selectedModel) || translate("model.select")
-                : externalModelName ||
-                  acpAgentName ||
-                  currentKernel?.name ||
-                  translate("model.select")}
-            </span>
-            {effortName && (
-              <span className="agent-model-effort">{effortName}</span>
-            )}
-            <ChevronDownIcon
-              className="hidden h-2 w-2 flex-shrink-0 min-[200px]:flex"
-              aria-hidden="true"
-            />
+        {!isNative && (
+          <KernelIcon
+            kernelId={kernelId}
+            name={currentKernel?.name ?? acpAgentName}
+          />
+        )}
+        <span className="agent-pill-label">
+          {isNative
+            ? modelSelectTitle(selectedModel) || translate("model.select")
+            : externalModelName ||
+              acpAgentName ||
+              currentKernel?.name ||
+              translate("model.select")}
+        </span>
+        {effortName && <span className="agent-model-effort">{effortName}</span>}
+        <ChevronDownIcon
+          className="hidden h-2 w-2 flex-shrink-0 min-[200px]:flex"
+          aria-hidden="true"
+        />
       </button>
       {panelOpen &&
         panelPos &&

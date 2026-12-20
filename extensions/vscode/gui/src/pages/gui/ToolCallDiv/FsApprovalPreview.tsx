@@ -17,9 +17,7 @@ export function fsApprovalArgs(toolCallState: ToolCallState): {
   previewTruncated?: boolean;
   isNewFile?: boolean;
 } | null {
-  const args = toolCallState.parsedArgs as
-    | Record<string, unknown>
-    | undefined;
+  const args = toolCallState.parsedArgs as Record<string, unknown> | undefined;
   if (!args || typeof args.path !== "string") {
     return null;
   }
@@ -67,9 +65,7 @@ export function FsApprovalPreview({
         <pre className="agent-tool-output">{args.preview}</pre>
       )}
       {args.operation === "read" && args.sensitive && (
-        <div>
-          The agent will receive this file's contents if you approve.
-        </div>
+        <div>The agent will receive this file's contents if you approve.</div>
       )}
     </div>
   );

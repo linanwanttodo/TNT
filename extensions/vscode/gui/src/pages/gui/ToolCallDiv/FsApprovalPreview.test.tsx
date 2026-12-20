@@ -38,9 +38,7 @@ describe("FsApprovalPreview", () => {
     );
     expect(screen.getByText(".env")).toBeTruthy();
     expect(screen.getByText(/Sensitive file: environment/)).toBeTruthy();
-    expect(
-      screen.getByText(/will receive this file's contents/),
-    ).toBeTruthy();
+    expect(screen.getByText(/will receive this file's contents/)).toBeTruthy();
   });
 
   it("renders nothing for non-fs tool args", () => {

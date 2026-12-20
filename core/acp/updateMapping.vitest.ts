@@ -146,7 +146,10 @@ describe("mapSessionUpdate", () => {
       status: "exploded",
     });
     expect(events[0].type).toBe("notice");
-    expect(events[1]).toMatchObject({ type: "tool.updated", status: "calling" });
+    expect(events[1]).toMatchObject({
+      type: "tool.updated",
+      status: "calling",
+    });
   });
 
   it("maps plan to a started+finished Plan card", () => {
