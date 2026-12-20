@@ -172,7 +172,10 @@ describe("E2E: Resume Flag", () => {
     expect(await sessionCount(context)).toBe(1);
     const saved = await readSession(context);
     expect(saved).not.toBeNull();
-    expect(saved.history).toHaveLength(2);
+    // The visible exchange is user + assistant; the hidden harness reminder
+    // rides in the append-only history between them.
+    expect(saved.history.filter((item: any) => !item.hidden)).toHaveLength(2);
+    expect(saved.history.filter((item: any) => item.hidden)).toHaveLength(1);
 
     // Resume and add a new message with the SAME session ID
     const resumeResult = await runCLI(context, {
