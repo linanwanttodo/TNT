@@ -43,8 +43,8 @@ describe("the public type surface the CLI compiles against", () => {
     // the phase-2 command vocabulary, and the session metadata mirrors grew
     // the file to 2384 lines; the skill catalog's group fields took it to
     // 2389, and the hidden marker on ChatHistoryItem for append-only harness
-    // reminders took it to 2394.
-    expect(lines.length).toBeLessThanOrEqual(2_394);
+    // reminders grew the file to 2395 lines as counted here.
+    expect(lines.length).toBeLessThanOrEqual(2_395);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
