@@ -102,9 +102,7 @@ export function toolCallContentToText(content: unknown): string {
           `TNT does not implement ACP terminals]`,
       );
     } else {
-      parts.push(
-        `[unmapped tool content type: ${contentBlockTypeName(item)}]`,
-      );
+      parts.push(`[unmapped tool content type: ${contentBlockTypeName(item)}]`);
     }
   }
   return parts.join("\n");
@@ -242,8 +240,10 @@ function mapPlan(update: Record<string, unknown>): AgentEventInput[] {
           ? "[~]"
           : "[ ]";
     const priority = asString(entry.priority);
-    return `${mark} ${asString(entry.content) ?? ""}` +
-      (priority ? ` (${priority})` : "");
+    return (
+      `${mark} ${asString(entry.content) ?? ""}` +
+      (priority ? ` (${priority})` : "")
+    );
   });
   const result = lines.length > 0 ? lines.join("\n") : "(empty plan)";
   return [
@@ -283,8 +283,7 @@ export function normalizeConfigOptions(raw: unknown): AcpConfigOption[] {
     if (!id || !name) {
       continue;
     }
-    const category =
-      typeof entry.category === "string" ? entry.category : null;
+    const category = typeof entry.category === "string" ? entry.category : null;
     const description =
       typeof entry.description === "string" ? entry.description : null;
     if (entry.type === "boolean") {
@@ -304,10 +303,8 @@ export function normalizeConfigOptions(raw: unknown): AcpConfigOption[] {
       if (currentValue === undefined || !Array.isArray(entry.options)) {
         continue;
       }
-      const options: Extract<
-        AcpConfigOption,
-        { type: "select" }
-      >["options"] = [];
+      const options: Extract<AcpConfigOption, { type: "select" }>["options"] =
+        [];
       for (const option of entry.options) {
         if (!isRecord(option)) {
           continue;
@@ -404,6 +401,159 @@ export function normalizeModes(raw: unknown): AcpSessionState["modes"] {
   return { currentModeId, availableModes };
 }
 
+function mapTextChunk(
+  update: Record<string, unknown>,
+  kind: "content" | "thought",
+): MappedSessionUpdate {
+  const text = contentBlockText(update.content);
+  if (text !== null) {
+    return {
+      events: [
+        kind === "content"
+          ? { type: "content.delta", delta: text }
+          : { type: "reasoning.delta", delta: text },
+      ],
+    };
+  }
+  return {
+    events: [
+      notice(
+        `Agent sent a non-text ${kind} block ` +
+          `(${contentBlockTypeName(update.content)}) that TNT ` +
+          `does not render yet.`,
+      ),
+    ],
+  };
+}
+
+function mapCurrentModeUpdate(
+  update: Record<string, unknown>,
+): MappedSessionUpdate {
+  const currentModeId = asString(update.currentModeId);
+  if (currentModeId) {
+    return { events: [], currentModeId };
+  }
+  return {
+    events: [notice("ACP current_mode_update carried no mode id; ignored.")],
+  };
+}
+
+function mapAvailableCommandsUpdate(
+  update: Record<string, unknown>,
+): MappedSessionUpdate {
+  const commands = Array.isArray(update.availableCommands)
+    ? update.availableCommands
+    : [];
+  const names = commands.flatMap((command) =>
+    isRecord(command) && typeof command.name === "string"
+      ? [`/${command.name}`]
+      : [],
+  );
+  return {
+    events: [
+      notice(
+        names.length > 0
+          ? `Agent commands available: ${names.join(", ")}`
+          : "Agent reported no available commands.",
+      ),
+    ],
+  };
+}
+
+function mapUsageUpdate(update: Record<string, unknown>): MappedSessionUpdate {
+  const used = typeof update.used === "number" ? update.used : undefined;
+  const size = typeof update.size === "number" ? update.size : undefined;
+  const cost =
+    isRecord(update.cost) &&
+    typeof update.cost.amount === "number" &&
+    typeof update.cost.currency === "string"
+      ? `, cost ${update.cost.amount} ${update.cost.currency}`
+      : "";
+  return {
+    events: [
+      notice(
+        used !== undefined && size !== undefined
+          ? `Context usage: ${used}/${size} tokens${cost}.`
+          : `Agent reported context usage${cost}.`,
+      ),
+    ],
+  };
+}
+
+function mapSessionInfoUpdate(
+  update: Record<string, unknown>,
+): MappedSessionUpdate {
+  const title = asString(update.title);
+  const updatedAt = asString(update.updatedAt);
+  return {
+    events: [
+      notice(
+        `Session info updated` +
+          (title ? `: "${title}"` : "") +
+          (updatedAt ? ` (updated ${updatedAt})` : "") +
+          ".",
+      ),
+    ],
+  };
+}
+
+function mapNoticeUpdate(update: Record<string, unknown>): MappedSessionUpdate {
+  const severity = asString(update.severity) ?? "info";
+  const title = asString(update.title) ?? "";
+  const description = asString(update.description);
+  return {
+    events: [
+      notice(
+        `[${severity}] ${title}` + (description ? `: ${description}` : ""),
+      ),
+    ],
+  };
+}
+
+function mapCompactionUpdate(
+  update: Record<string, unknown>,
+): MappedSessionUpdate {
+  const status = asString(update.status) ?? "unknown";
+  const events: AgentEventInput[] = [];
+  if (status === "in_progress") {
+    events.push({ type: "compaction.started" });
+  } else if (status === "completed") {
+    events.push({ type: "compaction.finished" });
+  } else {
+    events.push(notice(`Agent compaction ${status}.`));
+  }
+  if (Array.isArray(update.summary)) {
+    const summary = update.summary
+      .map((block) => contentBlockText(block))
+      .filter((text): text is string => text !== null)
+      .join("\n");
+    if (summary) {
+      events.push(notice(`Compaction summary: ${summary}`));
+    }
+  }
+  const error = asString(update.error);
+  if (error) {
+    events.push(notice(`Compaction error: ${error}`));
+  }
+  return { events };
+}
+
+function mapCompactionSummaryChunk(
+  update: Record<string, unknown>,
+): MappedSessionUpdate {
+  const text = contentBlockText(update.content);
+  return {
+    events: [
+      notice(
+        text !== null
+          ? `Compaction summary: ${text}`
+          : `Agent sent a non-text compaction summary block ` +
+              `(${contentBlockTypeName(update.content)}).`,
+      ),
+    ],
+  };
+}
+
 /**
  * Maps one ACP `session/update` payload. `knownToolNames` lets the host
  * supply names learned from earlier `tool_call` updates, since
@@ -425,35 +575,11 @@ export function mapSessionUpdate(
       // agent's copy would duplicate it.
       return { events: [] };
 
-    case "agent_message_chunk": {
-      const text = contentBlockText(update.content);
-      return {
-        events: [
-          text !== null
-            ? { type: "content.delta", delta: text }
-            : notice(
-                `Agent sent a non-text content block ` +
-                  `(${contentBlockTypeName(update.content)}) that TNT ` +
-                  `does not render yet.`,
-              ),
-        ],
-      };
-    }
+    case "agent_message_chunk":
+      return mapTextChunk(update, "content");
 
-    case "agent_thought_chunk": {
-      const text = contentBlockText(update.content);
-      return {
-        events: [
-          text !== null
-            ? { type: "reasoning.delta", delta: text }
-            : notice(
-                `Agent sent a non-text thought block ` +
-                  `(${contentBlockTypeName(update.content)}) that TNT ` +
-                  `does not render yet.`,
-              ),
-        ],
-      };
-    }
+    case "agent_thought_chunk":
+      return mapTextChunk(update, "thought");
 
     case "tool_call":
       return { events: mapToolCall(update, knownToolNames) };
@@ -472,124 +598,26 @@ export function mapSessionUpdate(
         configOptions: normalizeConfigOptions(update.configOptions),
       };
 
-    case "current_mode_update": {
-      const currentModeId = asString(update.currentModeId);
-      return currentModeId
-        ? { events: [], currentModeId }
-        : {
-            events: [
-              notice("ACP current_mode_update carried no mode id; ignored."),
-            ],
-          };
-    }
+    case "current_mode_update":
+      return mapCurrentModeUpdate(update);
 
-    case "available_commands_update": {
-      const commands = Array.isArray(update.availableCommands)
-        ? update.availableCommands
-        : [];
-      const names = commands.flatMap((command) =>
-        isRecord(command) && typeof command.name === "string"
-          ? [`/${command.name}`]
-          : [],
-      );
-      return {
-        events: [
-          notice(
-            names.length > 0
-              ? `Agent commands available: ${names.join(", ")}`
-              : "Agent reported no available commands.",
-          ),
-        ],
-      };
-    }
+    case "available_commands_update":
+      return mapAvailableCommandsUpdate(update);
 
-    case "usage_update": {
-      const used = typeof update.used === "number" ? update.used : undefined;
-      const size = typeof update.size === "number" ? update.size : undefined;
-      const cost =
-        isRecord(update.cost) &&
-        typeof update.cost.amount === "number" &&
-        typeof update.cost.currency === "string"
-          ? `, cost ${update.cost.amount} ${update.cost.currency}`
-          : "";
-      return {
-        events: [
-          notice(
-            used !== undefined && size !== undefined
-              ? `Context usage: ${used}/${size} tokens${cost}.`
-              : `Agent reported context usage${cost}.`,
-          ),
-        ],
-      };
-    }
+    case "usage_update":
+      return mapUsageUpdate(update);
 
-    case "session_info_update": {
-      const title = asString(update.title);
-      const updatedAt = asString(update.updatedAt);
-      return {
-        events: [
-          notice(
-            `Session info updated` +
-              (title ? `: "${title}"` : "") +
-              (updatedAt ? ` (updated ${updatedAt})` : "") +
-              ".",
-          ),
-        ],
-      };
-    }
+    case "session_info_update":
+      return mapSessionInfoUpdate(update);
 
-    case "notice": {
-      const severity = asString(update.severity) ?? "info";
-      const title = asString(update.title) ?? "";
-      const description = asString(update.description);
-      return {
-        events: [
-          notice(
-            `[${severity}] ${title}` + (description ? `: ${description}` : ""),
-          ),
-        ],
-      };
-    }
+    case "notice":
+      return mapNoticeUpdate(update);
 
-    case "compaction_update": {
-      const status = asString(update.status) ?? "unknown";
-      const events: AgentEventInput[] = [];
-      if (status === "in_progress") {
-        events.push({ type: "compaction.started" });
-      } else if (status === "completed") {
-        events.push({ type: "compaction.finished" });
-      } else {
-        events.push(notice(`Agent compaction ${status}.`));
-      }
-      if (Array.isArray(update.summary)) {
-        const summary = update.summary
-          .map((block) => contentBlockText(block))
-          .filter((text): text is string => text !== null)
-          .join("\n");
-        if (summary) {
-          events.push(notice(`Compaction summary: ${summary}`));
-        }
-      }
-      const error = asString(update.error);
-      if (error) {
-        events.push(notice(`Compaction error: ${error}`));
-      }
-      return { events };
-    }
+    case "compaction_update":
+      return mapCompactionUpdate(update);
 
-    case "compaction_summary_chunk": {
-      const text = contentBlockText(update.content);
-      return {
-        events: [
-          notice(
-            text !== null
-              ? `Compaction summary: ${text}`
-              : `Agent sent a non-text compaction summary block ` +
-                  `(${contentBlockTypeName(update.content)}).`,
-          ),
-        ],
-      };
-    }
+    case "compaction_summary_chunk":
+      return mapCompactionSummaryChunk(update);
 
     default:
       return {
