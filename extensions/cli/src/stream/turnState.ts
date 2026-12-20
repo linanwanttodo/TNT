@@ -5,6 +5,10 @@ import { TodoReminderTracker } from "../loop/todoReminder.js";
 import { ToolFailureTracker } from "../loop/toolFailureTracker.js";
 import { TurnBudget, type TurnBudgetLimits } from "../loop/turnBudget.js";
 
+import {
+  createLengthRecoveryState,
+  type LengthRecoveryState,
+} from "./lengthRecovery.js";
 import type { SystemPromptRoundState } from "./systemPromptRound.js";
 import { systemPromptSeriesState } from "./systemPromptSeries.js";
 
@@ -45,6 +49,12 @@ export interface TurnState {
   overflowRecoveries: number;
   /** Set by an overflow refusal, consumed by the next round's preparation. */
   forceNextCompaction: boolean;
+  /**
+   * Length-recovery attempts spent in this turn. Reset by any round that
+   * finishes without hitting the output cap, so a long turn with several
+   * separate truncations is not charged for the earlier ones.
+   */
+  readonly lengthRecovery: LengthRecoveryState;
 }
 
 export function createTurnState(
@@ -75,6 +85,7 @@ export function createTurnState(
     compactionOccurred: false,
     overflowRecoveries: 0,
     forceNextCompaction: false,
+    lengthRecovery: createLengthRecoveryState(),
   };
 }
 

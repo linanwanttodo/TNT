@@ -37,14 +37,22 @@ export async function handleCompactCommand({
   setCompactionStartTime,
   setCompactionAbortController,
 }: HandleCompactCommandOptions): Promise<void> {
-  // Create abort controller for cancellation support
+  // Create abort controller for cancellation support. The compacting
+  // display starts now, not after the hook: Esc is gated on it, and a
+  // stop during the hook must reach this controller.
   const compactionController = new AbortController();
   setCompactionAbortController(compactionController);
+  setIsCompacting(true);
+  setCompactionStartTime(Date.now());
 
-  // Asked before the display starts, because a hook that refuses the
-  // summarization leaves nothing to watch.
-  const preCompact = await firePreCompact("manual");
+  const preCompact = await firePreCompact(
+    "manual",
+    null,
+    compactionController.signal,
+  );
   if (preCompact.blocked) {
+    setIsCompacting(false);
+    setCompactionStartTime(null);
     setCompactionAbortController(null);
     setChatHistory((prev) => [
       ...prev,
@@ -60,11 +68,10 @@ export async function handleCompactCommand({
     return;
   }
 
-  // Start compaction status display
-  setIsCompacting(true);
-  setCompactionStartTime(Date.now());
-
   try {
+    if (compactionController.signal.aborted) {
+      throw new Error("Compaction cancelled");
+    }
     // Compact the chat history directly (already in unified format) with abort controller
     const result = await compactChatHistory(chatHistory, model, llmApi, {
       abortController: compactionController,
