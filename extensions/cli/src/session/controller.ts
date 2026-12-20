@@ -57,8 +57,9 @@ function lastUserInput(
   history: readonly ChatHistoryItem[],
 ): string | undefined {
   for (let index = history.length - 1; index >= 0; index--) {
-    const message = history[index]?.message;
-    if (message?.role !== "user") {
+    const item = history[index];
+    const message = item?.message;
+    if (item.hidden || message?.role !== "user") {
       continue;
     }
     if (typeof message.content === "string") {

@@ -140,7 +140,9 @@ export function microCompactHistory(
 ): MicroCompactResult {
   const lastUserIndex = history.reduce(
     (found, item, index) =>
-      (item.message as { role?: string })?.role === "user" ? index : found,
+      !item.hidden && (item.message as { role?: string })?.role === "user"
+        ? index
+        : found,
     -1,
   );
   if (lastUserIndex <= 0) {

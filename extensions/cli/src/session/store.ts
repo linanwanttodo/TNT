@@ -362,7 +362,7 @@ function contentText(content: unknown): string {
 
 function firstUserPreview(history: ChatHistoryItem[]): string | undefined {
   for (const item of history) {
-    if (item.message.role !== "user") continue;
+    if (item.hidden || item.message.role !== "user") continue;
     const text = contentText(item.message.content).trim();
     if (text) return text.slice(0, 200);
   }

@@ -47,9 +47,9 @@ export function shouldQueueInitialPrompt(
     return false;
   }
 
-  // If there are any non-system messages, we already have conversation context
+  // If there are any visible non-system messages, we already have conversation context
   const hasConversation = history.some(
-    (item) => item.message.role !== "system",
+    (item) => !item.hidden && item.message.role !== "system",
   );
   return !hasConversation;
 }
@@ -310,7 +310,7 @@ export async function titleServeSessionIfUntitled(
 /** The session's first prompt as a one-line title candidate. */
 function firstUserText(history: Session["history"]): string | undefined {
   for (const item of history) {
-    if (item.message.role !== "user") continue;
+    if (item.hidden || item.message.role !== "user") continue;
     const content = item.message.content;
     const text =
       typeof content === "string"

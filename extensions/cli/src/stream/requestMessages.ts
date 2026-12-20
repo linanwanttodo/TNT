@@ -28,17 +28,6 @@ export function formatTailReminder(text: string): string {
     : `${REMINDER_OPEN}\n${trimmed}\n${REMINDER_CLOSE}`;
 }
 
-/** Appends harness context after every history message without touching them. */
-export function appendTailReminder(
-  messages: ChatCompletionMessageParam[],
-  text: string,
-): void {
-  const content = formatTailReminder(text);
-  if (content !== "") {
-    messages.push({ role: "user", content });
-  }
-}
-
 export interface InHistoryUpdate {
   readonly text: string;
   /** Insert before this history item. Values past the end land at the end. */
@@ -143,7 +132,11 @@ export function composeRequestMessages(
     const conversion = convertFromUnifiedHistory([
       chatHistory[index],
     ]) as unknown as ChatCompletionMessageParam[];
-    if (!environmentDelivered && chatHistory[index].message.role === "user") {
+    if (
+      !environmentDelivered &&
+      chatHistory[index].message.role === "user" &&
+      !chatHistory[index].hidden
+    ) {
       const firstUser = conversion.findIndex(
         (message) => message.role === "user",
       );

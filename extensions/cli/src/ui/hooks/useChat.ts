@@ -1135,18 +1135,24 @@ export function useChat({
       });
 
       if (!producedOutput) {
-        const lastItem = chatHistory[chatHistory.length - 1];
+        const lastItem = [...chatHistory]
+          .reverse()
+          .find((item) => !item.hidden);
         const rolledBack =
           lastUserMessageRef.current ??
           (lastItem?.message.role === "user"
             ? String(lastItem.message.content)
             : "");
         if (lastItem?.message.role === "user") {
-          setChatHistory((current) =>
-            current.length > 0 && current[current.length - 1] === lastItem
-              ? current.slice(0, -1)
-              : current,
-          );
+          setChatHistory((current) => {
+            const lastVisible = [...current]
+              .reverse()
+              .find((item) => !item.hidden);
+            if (!lastVisible || lastVisible !== lastItem) return current;
+            const index = current.lastIndexOf(lastVisible);
+            // Also drop the hidden reminder that followed the remembered turn.
+            return current.slice(0, index);
+          });
         }
         if (rolledBack) {
           requestComposerDraft(rolledBack);

@@ -80,6 +80,10 @@ vi.mock("../services/index.js", () => ({
       setHistory: vi.fn((history: ChatHistoryItem[]) => {
         session.history = history;
       }),
+      addHistoryItem: vi.fn((item: ChatHistoryItem) => {
+        session.history.push(item);
+        return item;
+      }),
       addUserMessage: vi.fn(),
     },
   },
@@ -243,16 +247,15 @@ describe("turn time reminder wiring", () => {
     });
     expect(requests[0].messages.filter(containsReminder)).toHaveLength(1);
 
-    // Thirty minutes in, the next request carries no reminder.
-    expect(requests[1].messages.some(containsReminder)).toBe(false);
-    expect(
-      requests[1].messages.some((message: any) =>
-        String(message.content).includes("<system-reminder>"),
-      ),
-    ).toBe(false);
+    // Thirty minutes in, no new reminder is emitted; the turn-start reminder
+    // stays in the history so the previous request's bytes remain the prefix.
+    expect(requests[1].messages.slice(0, requests[0].messages.length)).toEqual(
+      requests[0].messages,
+    );
+    expect(requests[1].messages.filter(containsReminder)).toHaveLength(1);
 
-    // One full hour in, the reminder returns at the tail and every earlier
-    // message from the previous request is unchanged.
+    // One full hour in, a second reminder is appended at the tail. Every
+    // earlier message, including the first reminder, is unchanged.
     const hourExpected = buildTurnTimeReminderText(
       new Date("2026-12-20T11:00:00Z"),
       TIME_REMINDER_INTERVAL_MS,
@@ -265,14 +268,23 @@ describe("turn time reminder wiring", () => {
       role: "user",
       content: formatTailReminder(hourExpected),
     });
+    expect(requests[2].messages.filter(containsReminder)).toHaveLength(2);
     expect(requests[2].messages.at(-1)?.content).toContain(
       "This turn has been running for 1 hour.",
     );
 
-    // The transcript stays clean: nothing about the reminder was persisted.
-    expect(containsReminder(session.history)).toBe(false);
-    expect(JSON.stringify(session.history)).not.toContain("<system-reminder>");
-    expect(session.history).toHaveLength(5);
+    // Both reminders live in the persisted history as hidden, append-only
+    // entries; visible messages never gain reminder text.
+    const hidden = session.history.filter((item) => item.hidden);
+    expect(hidden.map((item) => item.message.content)).toEqual([
+      formatTailReminder(startExpected),
+      formatTailReminder(hourExpected),
+    ]);
+    expect(
+      session.history
+        .filter((item) => !item.hidden)
+        .some((item) => containsReminder(item)),
+    ).toBe(false);
     // The turn was closed, so no stale turn runtime survives it.
     expect(injector.elapsedMs()).toBeNull();
   });
@@ -310,9 +322,78 @@ describe("turn time reminder wiring", () => {
       expect(content).toContain(
         "This turn has been running for under 1 minute.",
       );
+      expect(session.history.filter((item) => item.hidden)).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps the reminder in history across turns and appends the next turn's reminder", async () => {
+    const firstRequests: any[] = [];
+    const firstInjector = new TurnTimeInjector({
+      monotonic: () => clock.monotonic,
+      now: () => clock.wall,
+      timeZone: "UTC",
+    });
+    const answerApi = (requests: any[]): BaseLlmApi =>
+      ({
+        chatCompletionStream: vi.fn().mockImplementation(async function* (
+          request: any,
+        ) {
+          requests.push({
+            ...request,
+            messages: request.messages.map((message: any) => ({ ...message })),
+          });
+          yield contentChunk("done");
+        }),
+      }) as unknown as BaseLlmApi;
+
+    await streamChatResponse(
+      session.history,
+      model,
+      answerApi(firstRequests),
+      new AbortController(),
+      undefined,
+      false,
+      undefined,
+      { turnTimeInjector: firstInjector },
+    );
+
+    const firstReminder = session.history.find((item) => item.hidden);
+    expect(firstReminder).toBeDefined();
+    session.history.push({
+      message: { role: "user", content: "Again" },
+      contextItems: [],
+    });
+    clock.wall = Date.parse("2026-12-20T10:05:00Z");
+    const secondRequests: any[] = [];
+    const secondInjector = new TurnTimeInjector({
+      monotonic: () => clock.monotonic,
+      now: () => clock.wall,
+      timeZone: "UTC",
+    });
+
+    await streamChatResponse(
+      session.history,
+      model,
+      answerApi(secondRequests),
+      new AbortController(),
+      undefined,
+      false,
+      undefined,
+      { turnTimeInjector: secondInjector },
+    );
+
+    const secondReminder = session.history.filter((item) => item.hidden).at(-1);
+    expect(session.history.filter((item) => item.hidden)).toHaveLength(2);
+    expect(secondReminder).not.toBe(firstReminder);
+    expect(
+      secondRequests[0].messages.slice(0, firstRequests[0].messages.length),
+    ).toEqual(firstRequests[0].messages);
+    expect(secondRequests[0].messages.at(-1)).toEqual({
+      role: "user",
+      content: secondReminder?.message.content,
+    });
   });
 
   it("does not duplicate a reminder when a length refusal retries the round", async () => {
@@ -353,8 +434,8 @@ describe("turn time reminder wiring", () => {
     expect(response).toContain("recovered");
     expect(requests).toHaveLength(2);
     expect(requests[0].messages.filter(containsReminder)).toHaveLength(1);
-    expect(requests[1].messages.some(containsReminder)).toBe(false);
-    expect(containsReminder(session.history)).toBe(false);
+    expect(requests[1].messages).toEqual(requests[0].messages);
+    expect(session.history.filter((item) => item.hidden)).toHaveLength(1);
   });
 
   it("does not inject time reminders into a compaction request", async () => {
@@ -390,6 +471,8 @@ describe("turn time reminder wiring", () => {
 
     expect(requests).toHaveLength(1);
     expect(containsReminder(requests[0].messages)).toBe(false);
+    expect(session.history.some((item) => item.hidden)).toBe(false);
+    expect(session.history).toHaveLength(1);
     expect(injector.elapsedMs()).toBeNull();
   });
 });
