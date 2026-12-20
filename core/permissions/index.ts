@@ -15,3 +15,4 @@ export * from "./searchIgnore";
 export * from "./permissionWriteLock";
 export * from "./settingsRules";
 export * from "./engine";
+export * from "./gitAlias";

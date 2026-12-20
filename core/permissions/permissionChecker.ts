@@ -1,6 +1,7 @@
 import {
   bashCommandMatches,
   bashCommandMatchesAnySegment,
+  hasConfigDefinedGitCommand,
 } from "./bashCommandRule";
 import { hasDangerousAllowPrefix } from "./dangerousCommandPrefixes";
 import {
@@ -60,6 +61,14 @@ export const READ_ONLY_MODE_DENIAL =
  */
 export const DOCUMENT_ONLY_MODE_DENIAL =
   "Blocked: this mode may only write documentation files (.md, .mdx, .markdown, .rst, .txt). Ask the user to switch to agent mode to change code.";
+
+/**
+ * The message the model reads when an allow rule matched a git call whose
+ * expansion lives in config. Neither a shape rule nor an exact line contains
+ * what the alias or external subcommand runs, so the human reads this call.
+ */
+export const GIT_ALIAS_ALLOW_NOTICE =
+  "This git subcommand is defined by config (an alias or an external git program), so an allow rule cannot answer for what it expands to. Approve this call to run it, or use the built-in subcommand it stands for.";
 
 /**
  * The message the model reads when an allow rule matched a command that starts
@@ -527,6 +536,9 @@ function narrowDangerousAllow(
   if (isDestructiveCommand(toolCall.arguments?.command, boundary)) {
     return "ask";
   }
+  if (hasConfigDefinedGitCommand(toolCall.arguments?.command)) {
+    return "ask";
+  }
   return hasDangerousAllowPrefix(toolCall.arguments?.command)
     ? "ask"
     : permission;
@@ -537,9 +549,30 @@ function narrowedAllowNotice(
   command: unknown,
   boundary: WorkspaceBoundary = defaultWorkspaceBoundary,
 ): string {
-  return isDestructiveCommand(command, boundary)
-    ? DESTRUCTIVE_COMMAND_NOTICE
-    : DANGEROUS_ALLOW_NOTICE;
+  if (isDestructiveCommand(command, boundary))
+    return DESTRUCTIVE_COMMAND_NOTICE;
+  if (hasConfigDefinedGitCommand(command)) return GIT_ALIAS_ALLOW_NOTICE;
+  return DANGEROUS_ALLOW_NOTICE;
+}
+
+/**
+ * The reason attached to the result. A narrowing always explains itself; a
+ * config-defined git call that fell to the default "ask" because a shape rule
+ * deliberately refuses to cover it still owes the human that reason, so the
+ * prompt says why the rule did not answer for the alias.
+ */
+function resultReason(
+  command: unknown,
+  basePermission: PermissionPolicy,
+  narrowed: PermissionPolicy,
+  boundary: WorkspaceBoundary = defaultWorkspaceBoundary,
+): string | undefined {
+  if (narrowed !== basePermission) {
+    return narrowedAllowNotice(command, boundary);
+  }
+  return narrowed === "ask" && hasConfigDefinedGitCommand(command)
+    ? GIT_ALIAS_ALLOW_NOTICE
+    : undefined;
 }
 
 /**
@@ -750,10 +783,12 @@ export function checkToolPermission(
     return {
       permission: narrowed,
       matchedPolicy,
-      reason:
-        narrowed === basePermission
-          ? undefined
-          : narrowedAllowNotice(toolCall.arguments?.command, boundary),
+      reason: resultReason(
+        toolCall.arguments?.command,
+        basePermission,
+        narrowed,
+        boundary,
+      ),
     };
   }
 
@@ -805,6 +840,11 @@ export function checkToolPermission(
   return {
     permission: narrowed,
     matchedPolicy,
-    reason: narrowed === basePermission ? undefined : DANGEROUS_ALLOW_NOTICE,
+    reason: resultReason(
+      toolCall.arguments?.command,
+      basePermission,
+      narrowed,
+      boundary,
+    ),
   };
 }

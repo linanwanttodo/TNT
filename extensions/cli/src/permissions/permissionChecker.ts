@@ -27,6 +27,7 @@ export { cliPermissionCheckContext };
 export {
   DANGEROUS_ALLOW_NOTICE,
   DOCUMENT_ONLY_MODE_DENIAL,
+  GIT_ALIAS_ALLOW_NOTICE,
   matchesArguments,
   matchesToolPattern,
   READ_ONLY_MODE_DENIAL,
@@ -67,4 +68,3 @@ export function checkToolPermission(
 export function outsideWorkspaceNotice(filePath: unknown): string {
   return coreOutsideWorkspaceNotice(filePath, cliWorkspaceBoundary);
 }
-

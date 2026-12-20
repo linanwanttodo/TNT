@@ -1,5 +1,6 @@
 import * as path from "path";
 
+import { hasConfigDefinedGitCommand } from "./bashCommandRule";
 import { isDestructiveCall } from "./destructiveCommands";
 import {
   defaultWorkspaceBoundary,
@@ -58,6 +59,13 @@ export class SessionApprovalStore {
     // again" is a scope for the call the user read, and this call destroys
     // history or a working tree; it has to be read again next time.
     if (isDestructiveCall(toolName, args, this.boundary)) return undefined;
+
+    // A config-defined git call is never held either: the same line can expand
+    // differently after an alias edit inside the session, so the approval the
+    // human gave for one expansion must not answer for the next.
+    if (toolName === "Bash" && hasConfigDefinedGitCommand(args.command)) {
+      return undefined;
+    }
 
     if (toolName === "Bash") {
       const command = typeof args.command === "string" ? args.command : "";

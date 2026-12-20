@@ -1,8 +1,9 @@
-import type { ChatHistoryItem } from "../index.js";
 import type {
-  PermissionDecision,
-  PermissionMode,
-} from "../permissions/types";
+  CommandDescriptor,
+  CommandResult,
+} from "../commands/registry/types.js";
+import type { ChatHistoryItem } from "../index.js";
+import type { PermissionDecision, PermissionMode } from "../permissions/types";
 import type { AgentEvent } from "./agentEvents.js";
 import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
@@ -31,10 +32,7 @@ export interface AgentTurnRequest {
 
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   didChangeSelectedProfile: [{ id: string }, void];
-  "permissions/setMode": [
-    { mode: PermissionMode; sessionId?: string },
-    void,
-  ];
+  "permissions/setMode": [{ mode: PermissionMode; sessionId?: string }, void];
   "plugins/list": [
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
@@ -66,6 +64,23 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
       agentSettingsPrefs?: Record<string, unknown>;
     },
     { applied: string[]; ignored: string[] },
+  ];
+  /**
+   * System slash commands the host can execute on this surface, as plain
+   * descriptors from the core command registry. The GUI merges these into
+   * its slash dropdown ahead of config prompt commands.
+   */
+  "commands/list": [undefined, { commands: CommandDescriptor[] }];
+  /**
+   * Execute one system slash command in the host. The result is the
+   * registry's discriminated union: `message` renders locally (never enters
+   * model history), `prompt` expands to a normal turn, `sessionOp` asks the
+   * GUI to clear/load a session, and `none` means the input was not a
+   * command at all and should be sent as ordinary text.
+   */
+  "commands/execute": [
+    { name: string; args: string[]; sessionId?: string },
+    CommandResult,
   ];
   /** Runs one engine turn; events stream back as `agent/event`. */
   "agent/runTurn": [
