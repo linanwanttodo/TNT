@@ -28,11 +28,15 @@ export interface GitChangesResult {
   error?: string;
 }
 
-
 /** Parse `git status --porcelain=v1 -z --untracked-files=all`. */
 export function parsePorcelainStatus(
   output: string,
-): { path: string; origPath?: string; indexStatus: string; worktreeStatus: string }[] {
+): {
+  path: string;
+  origPath?: string;
+  indexStatus: string;
+  worktreeStatus: string;
+}[] {
   const entries: ReturnType<typeof parsePorcelainStatus> = [];
   const records = output.split("\0").filter((r) => r.length > 0);
   for (let i = 0; i < records.length; i++) {
@@ -100,13 +104,9 @@ export function filterByScope(
     return files;
   }
   if (scope === "staged") {
-    return files.filter(
-      (f) => f.indexStatus !== " " && f.indexStatus !== "?",
-    );
+    return files.filter((f) => f.indexStatus !== " " && f.indexStatus !== "?");
   }
-  return files.filter(
-    (f) => f.worktreeStatus !== " " || f.indexStatus === "?",
-  );
+  return files.filter((f) => f.worktreeStatus !== " " || f.indexStatus === "?");
 }
 
 export function summarizeChanges(files: GitFileChange[]): {
@@ -126,4 +126,3 @@ export function summarizeChanges(files: GitFileChange[]): {
     ),
   };
 }
-

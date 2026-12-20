@@ -1,4 +1,8 @@
-import type { GitChangesResult, GitFileChange, GitScope } from "core/git/changesShared";
+import type {
+  GitChangesResult,
+  GitFileChange,
+  GitScope,
+} from "core/git/changesShared";
 import { filterByScope, summarizeChanges } from "core/git/changesShared";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -103,7 +107,8 @@ export default function ChangesPanel({
     void ideMessenger.request("vscode/openGitDiff", {
       root: result.root,
       path: file.path,
-      staged: scope === "staged" || (scope === "uncommitted" && !hasUnstaged(file)),
+      staged:
+        scope === "staged" || (scope === "uncommitted" && !hasUnstaged(file)),
       untracked: file.indexStatus === "?",
     });
   };
@@ -121,7 +126,11 @@ export default function ChangesPanel({
 
   return (
     <div className="agent-window-changes">
-      <div className="agent-window-scope-row" role="tablist" aria-label="Change scope">
+      <div
+        className="agent-window-scope-row"
+        role="tablist"
+        aria-label="Change scope"
+      >
         {SCOPES.map((s) => (
           <button
             key={s.id}

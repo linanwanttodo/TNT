@@ -142,8 +142,7 @@ export async function getGitChanges(cwd: string): Promise<GitChangesResult> {
 }
 
 function assertRepoRelativePath(filePath: string): void {
-  const segments =
-    typeof filePath === "string" ? filePath.split(/[\\/]/) : [];
+  const segments = typeof filePath === "string" ? filePath.split(/[\\/]/) : [];
   if (
     !filePath ||
     typeof filePath !== "string" ||
@@ -160,7 +159,9 @@ function assertRepoRelativePath(filePath: string): void {
         segment.toLowerCase() === ".git",
     )
   ) {
-    throw new Error(`Refusing to operate on path outside the repo: ${filePath}`);
+    throw new Error(
+      `Refusing to operate on path outside the repo: ${filePath}`,
+    );
   }
 }
 
@@ -250,10 +251,7 @@ export async function gitStage(cwd: string, filePath: string): Promise<void> {
   }
 }
 
-export async function gitUnstage(
-  cwd: string,
-  filePath: string,
-): Promise<void> {
+export async function gitUnstage(cwd: string, filePath: string): Promise<void> {
   assertRepoRelativePath(filePath);
   const root = await requireRoot(cwd);
   assertPathStaysInRepo(root, filePath);
@@ -325,10 +323,7 @@ export async function gitCheckoutBranch(
   // (`git checkout .` discards the working tree, a pathspec or a
   // revision detaches HEAD) is not what the branch picker offers and
   // must not be reachable from a webview-supplied string.
-  const branches = await runGit(root, [
-    "branch",
-    "--format=%(refname:short)",
-  ]);
+  const branches = await runGit(root, ["branch", "--format=%(refname:short)"]);
   const known = branches.stdout
     .split("\n")
     .map((b) => b.trim())
@@ -338,8 +333,6 @@ export async function gitCheckoutBranch(
   }
   const result = await runGit(root, ["checkout", branch]);
   if (result.code !== 0) {
-    throw new Error(
-      result.stderr.trim() || `git checkout ${branch} failed`,
-    );
+    throw new Error(result.stderr.trim() || `git checkout ${branch} failed`);
   }
 }
