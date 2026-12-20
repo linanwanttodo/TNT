@@ -4,7 +4,7 @@ import path from "node:path";
 import { migrateUnifiedSettings } from "core/settings/migration.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
-import { globalDir } from "../config/globalDir.js";
+import { globalDir } from "./globalDir.js";
 import { t } from "../i18n/index.js";
 
 /**

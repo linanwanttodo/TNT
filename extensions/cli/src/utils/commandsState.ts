@@ -1,6 +1,9 @@
 import path from "node:path";
 
-import { readSettingsSection, writeSettingsSection } from "./settingsState.js";
+import {
+  readSettingsSection,
+  writeSettingsSection,
+} from "../config/settingsState.js";
 
 /**
  * Which markdown prompt commands the operator turned off, stored as

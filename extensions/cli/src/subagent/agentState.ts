@@ -1,7 +1,7 @@
 import {
   readSettingsSection,
   writeSettingsSection,
-} from "../utils/settingsState.js";
+} from "../config/settingsState.js";
 
 /**
  * The operator's per-agent preferences: whether a subagent may be dispatched,
