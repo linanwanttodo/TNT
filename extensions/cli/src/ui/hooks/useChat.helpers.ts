@@ -1,10 +1,9 @@
 import * as path from "node:path";
 
+import { attachmentRefForPath } from "core/attachments/attachmentStore.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { getLastNPathParts } from "core/util/uri.js";
 import { v4 as uuidv4 } from "uuid";
-
-import { attachmentRefForPath } from "core/attachments/attachmentStore.js";
 
 import { expandMentions, isImageFilePath } from "../../agent/atMentions.js";
 import { DEFAULT_SESSION_TITLE } from "../../config/constants.js";

@@ -5,16 +5,15 @@ import path from "path";
 import * as acp from "@agentclientprotocol/sdk";
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
+import {
+  putAttachment,
+  readAttachment,
+} from "core/attachments/attachmentStore.js";
 import type {
   ChatHistoryItem,
   MessageContent,
   MessagePart,
 } from "core/index.js";
-
-import {
-  putAttachment,
-  readAttachment,
-} from "core/attachments/attachmentStore.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { loadSettings } from "../config/settings.js";
