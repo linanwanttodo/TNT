@@ -4,11 +4,10 @@ import {
 } from "@heroicons/react/24/outline";
 import { ProfileDescription } from "core/config/ProfileLifecycleManager";
 import { useContext, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch } from "../../redux/hooks";
 import { setSelectedProfile } from "../../redux/slices/profilesSlice";
-import { CONFIG_ROUTES } from "../../util/navigation";
+import { useOpenSettings } from "../../util/navigation";
 import { ToolTip } from "../gui/Tooltip";
 import { Button, ListboxOption, useFontSize } from "../ui";
 import { AssistantIcon } from "./AssistantIcon";
@@ -25,7 +24,7 @@ export function AssistantOption({
   onClick,
 }: AssistantOptionProps) {
   const tinyFont = useFontSize(-4);
-  const navigate = useNavigate();
+  const openSettings = useOpenSettings();
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
 
@@ -87,7 +86,7 @@ export function AssistantOption({
                 className="text-error hover:enabled:text-error my-0 h-4 w-4 p-0"
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate(CONFIG_ROUTES.CONFIGS);
+                  openSettings("models");
                 }}
               >
                 <ExclamationTriangleIcon className="h-3.5 w-3.5" />
