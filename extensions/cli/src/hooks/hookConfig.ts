@@ -21,7 +21,12 @@ import { getEffectiveSettingsFilePaths } from "../config/settingsFiles.js";
 import { loadAllPlugins } from "../plugins/loader.js";
 import { logger } from "../utils/logger.js";
 
-import { HookMatcherGroup, HooksConfig, HookSettingsFile } from "./types.js";
+import {
+  HookHandler,
+  HookMatcherGroup,
+  HooksConfig,
+  HookSettingsFile,
+} from "./types.js";
 
 /**
  * Load and parse a settings JSON file, returning only the hooks portion.
@@ -61,6 +66,70 @@ function mergeHooksConfigs(
   }
 
   return merged;
+}
+
+/**
+ * Settings key holding the operator's per-hook off list. A hook has no name
+ * of its own, so identity is the declaration itself - event, matcher, type
+ * and the command/URL/prompt it runs. The same identity works for settings
+ * hooks and plugin hooks, which no settings-file edit could reach.
+ */
+export const DISABLED_HOOKS_KEY = "disabledHooks";
+
+export function hookIdentity(
+  event: string,
+  matcher: string | undefined,
+  handler: HookHandler,
+): string {
+  const target =
+    handler.type === "command"
+      ? handler.command
+      : handler.type === "http"
+        ? handler.url
+        : handler.prompt;
+  return [event, matcher ?? "*", handler.type, target].join("|");
+}
+
+/** The disabled-hook identities declared across the settings layers. */
+export function loadDisabledHookIdentities(
+  cwd: string = process.cwd(),
+  homeDir?: string,
+): Set<string> {
+  const identities = new Set<string>();
+  for (const filePath of getEffectiveSettingsFilePaths(cwd, homeDir)) {
+    const settings = loadSettingsFile(filePath) as
+      (HookSettingsFile & { disabledHooks?: unknown }) | null;
+    if (!Array.isArray(settings?.disabledHooks)) continue;
+    for (const entry of settings.disabledHooks) {
+      if (typeof entry === "string") identities.add(entry);
+    }
+  }
+  return identities;
+}
+
+function withoutDisabledHooks(
+  hooks: HooksConfig,
+  disabledIdentities: Set<string>,
+): HooksConfig {
+  if (disabledIdentities.size === 0) return hooks;
+  const filtered: HooksConfig = {};
+  for (const [event, groups] of Object.entries(hooks)) {
+    const kept = (groups ?? [])
+      .map((group) => ({
+        ...group,
+        hooks: group.hooks.filter(
+          (handler) =>
+            !disabledIdentities.has(
+              hookIdentity(event, group.matcher, handler),
+            ),
+        ),
+      }))
+      .filter((group) => group.hooks.length > 0);
+    if (kept.length > 0) {
+      filtered[event as keyof HooksConfig] = kept;
+    }
+  }
+  return filtered;
 }
 
 export interface LoadedHooksConfig {
@@ -104,7 +173,13 @@ export function loadHooksConfig(
     logger.warn("Failed to load plugin hooks:", error);
   }
 
-  return { hooks: mergedHooks, disabled };
+  return {
+    hooks: withoutDisabledHooks(
+      mergedHooks,
+      loadDisabledHookIdentities(cwd, homeDir),
+    ),
+    disabled,
+  };
 }
 
 /**
