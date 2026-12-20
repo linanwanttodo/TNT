@@ -42,6 +42,7 @@ import {
   reportLocalStoragePrefs,
   setSettingsMirror,
 } from "../util/settingsMirror";
+import { setLanguage } from "../i18n";
 import { useWebviewListener } from "./useWebviewListener";
 
 function ParallelListeners() {
@@ -290,12 +291,19 @@ function ParallelListeners() {
       });
       const result = await ideMessenger.request("settings/get", undefined);
       if (result.status === "success") {
-        setSettingsMirror(result.content.settings, []);
+        setSettingsMirror(
+          result.content.settings,
+          [],
+          result.content.sources,
+          result.content.layers,
+          result.content.errors ?? [],
+        );
         // Default permission mode comes from unified settings (auto
         // unless configured); dontAsk is not a GUI-presented mode.
         const settings = result.content.settings as {
           defaultMode?: unknown;
           permissions?: { defaultMode?: unknown };
+          language?: unknown;
         };
         const configured =
           settings.permissions?.defaultMode ?? settings.defaultMode;
@@ -308,12 +316,24 @@ function ParallelListeners() {
         ) {
           dispatch(setPermissionMode(configured));
         }
+        const lang = settings.language;
+        if (typeof lang === "string")
+          setLanguage(lang.startsWith("zh") ? "zh" : "en");
       }
     })();
   }, [ideMessenger, dispatch]);
 
   useWebviewListener("settings/changed", async (data) => {
-    setSettingsMirror(data.settings, data.changedKeys);
+    setSettingsMirror(
+      data.settings,
+      data.changedKeys,
+      data.sources,
+      data.layers,
+      data.errors ?? [],
+    );
+    const lang = data.settings.language;
+    if (typeof lang === "string")
+      setLanguage(lang.startsWith("zh") ? "zh" : "en");
   });
 
   return <></>;
