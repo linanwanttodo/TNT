@@ -47,7 +47,10 @@ describe("composerOptimize draft round-trip", () => {
     const flattened = flattenDraft({
       type: "doc",
       content: [
-        { type: "paragraph", content: [{ type: "text", text: "hi " }, mention] },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "hi " }, mention],
+        },
       ],
     });
     const rebuilt = rebuildDraft("Hello, please help.", flattened);
