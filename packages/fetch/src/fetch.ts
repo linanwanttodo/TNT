@@ -9,6 +9,56 @@ import { getProxy, shouldBypassProxy } from "./util.js";
 
 const { http, https } = (followRedirects as any).default;
 
+const SENSITIVE_HEADER_PATTERN =
+  /authorization|cookie|api[_-]?key|token|secret|password/i;
+const SENSITIVE_QUERY_PATTERN =
+  /^(?:api[_-]?key|key|token|access_token|secret)$/i;
+
+/** Copies headers with credential-bearing values replaced for logging. */
+export function maskSensitiveHeaders(headers: { [key: string]: string }): {
+  [key: string]: string;
+} {
+  const masked: { [key: string]: string } = {};
+  for (const [key, value] of Object.entries(headers)) {
+    masked[key] = SENSITIVE_HEADER_PATTERN.test(key) ? "[REDACTED]" : value;
+  }
+  return masked;
+}
+
+/** Hides credential query parameters and tokens in a logged request URL. */
+export function maskSensitiveUrl(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (SENSITIVE_QUERY_PATTERN.test(key)) {
+        parsed.searchParams.set(key, "[REDACTED]");
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return raw
+      .replace(
+        /([?&](?:api[_-]?key|key|token|access_token|secret)=)[^&\s"'#]+/gi,
+        "$1[REDACTED]",
+      )
+      .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [REDACTED]");
+  }
+}
+
+/** Hides credential-looking values in a logged request body. */
+export function maskSensitiveBody(body: BodyInit | null | undefined): string {
+  const text = String(body ?? "");
+  return text
+    .replace(
+      /("(?:api[_-]?key|token|secret|password|authorization|key)"\s*:\s*")[^"]*(")/gi,
+      "$1[REDACTED]$2",
+    )
+    .replace(
+      /((?:api[_-]?key|token|secret|password)=)[^&\s"']+/gi,
+      "$1[REDACTED]",
+    );
+}
+
 function logRequest(
   method: string,
   url: URL,
@@ -17,13 +67,17 @@ function logRequest(
   proxy?: string,
   shouldBypass?: boolean,
 ) {
+  const safeHeaders = maskSensitiveHeaders(headers);
+  const safeUrl = maskSensitiveUrl(url.toString());
+  const safeBody = body ? maskSensitiveBody(body) : body;
+
   console.log("=== FETCH REQUEST ===");
   console.log(`Method: ${method}`);
-  console.log(`URL: ${url.toString()}`);
+  console.log(`URL: ${safeUrl}`);
 
   // Log headers in curl format
   console.log("Headers:");
-  for (const [key, value] of Object.entries(headers)) {
+  for (const [key, value] of Object.entries(safeHeaders)) {
     console.log(`  -H '${key}: ${value}'`);
   }
 
@@ -33,22 +87,22 @@ function logRequest(
   }
 
   // Log body
-  if (body) {
-    console.log(`Body: ${body}`);
+  if (safeBody) {
+    console.log(`Body: ${safeBody}`);
   }
 
   // Generate equivalent curl command
   let curlCommand = `curl -X ${method}`;
-  for (const [key, value] of Object.entries(headers)) {
+  for (const [key, value] of Object.entries(safeHeaders)) {
     curlCommand += ` -H '${key}: ${value}'`;
   }
-  if (body) {
-    curlCommand += ` -d '${body}'`;
+  if (safeBody) {
+    curlCommand += ` -d '${safeBody}'`;
   }
   if (proxy && !shouldBypass) {
     curlCommand += ` --proxy '${proxy}'`;
   }
-  curlCommand += ` '${url.toString()}'`;
+  curlCommand += ` '${safeUrl}'`;
   console.log(`Equivalent curl: ${curlCommand}`);
   console.log("=====================");
 }
@@ -58,7 +112,9 @@ async function logResponse(resp: Response) {
   console.log(`Status: ${resp.status} ${resp.statusText}`);
   console.log("Response Headers:");
   resp.headers.forEach((value, key) => {
-    console.log(`  ${key}: ${value}`);
+    console.log(
+      `  ${key}: ${SENSITIVE_HEADER_PATTERN.test(key) ? "[REDACTED]" : value}`,
+    );
   });
 
   // TODO: For streamed responses, this caused the response to be consumed and the connection would just hang open
@@ -75,7 +131,7 @@ async function logResponse(resp: Response) {
 
 function logError(error: unknown) {
   console.log("=== FETCH ERROR ===");
-  console.log(`Error: ${error}`);
+  console.log(`Error: ${maskSensitiveUrl(String(error))}`);
   console.log("===================");
 }
 

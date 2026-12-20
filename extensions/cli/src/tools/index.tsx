@@ -78,7 +78,11 @@ export function convertToolToChatCompletionTool(
 
 export async function executeToolCall(
   toolCall: PreprocessedToolCall,
-  options: { parallelToolCallCount: number; signal?: AbortSignal } = {
+  options: {
+    parallelToolCallCount: number;
+    signal?: AbortSignal;
+    contextWindow?: number;
+  } = {
     parallelToolCallCount: 1,
   },
 ): Promise<ToolRunResult> {
@@ -103,6 +107,7 @@ export async function executeToolCall(
     const context: ToolRunContext = {
       toolCallId: toolCall.id,
       parallelToolCallCount: options.parallelToolCallCount,
+      contextWindow: options.contextWindow,
       signal: options.signal,
     };
 

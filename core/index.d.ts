@@ -540,6 +540,14 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
+  /**
+   * Delegation/model fields mirrored from the session on save, so list
+   * views (/resume, /subagents) can filter without loading every
+   * transcript. Absent on entries written before these were mirrored.
+   */
+  parentSessionId?: string;
+  subagentType?: string;
+  chatModelTitle?: string | null;
 }
 
 export interface RangeInFile {
@@ -595,7 +603,28 @@ export type AudioMessagePart = {
   audio: { data: string; format: "wav" | "mp3" };
 };
 
-export type MessagePart = TextMessagePart | ImageMessagePart | AudioMessagePart;
+/**
+ * A reference to attachment bytes kept outside the session: either `ref`
+ * (sha256 hash in the content-addressed store ~/.tnt/attachments) or `path`
+ * (a file referenced in place). Materialized back to inline content only
+ * when a message is sent.
+ */
+export interface AttachmentRef {
+  kind: "image" | "file";
+  ref?: string;
+  path?: string;
+  mime: string;
+  size: number;
+  name?: string;
+}
+
+export type AttachmentMessagePart = {
+  type: "attachment";
+  attachment: AttachmentRef;
+};
+
+export type MessagePart =
+  TextMessagePart | ImageMessagePart | AudioMessagePart | AttachmentMessagePart;
 
 export type MessageContent = string | MessagePart[];
 
@@ -755,12 +784,12 @@ interface McpUiResourceContents extends TextResourceContents {
   };
 }
 
-interface McpUiState {
+export interface McpUiState {
   content: McpUiResourceContents;
 }
 
 // Will exist only on "assistant" messages with tool calls
-interface ToolCallState {
+export interface ToolCallState {
   toolCallId: string;
   toolCall: ToolCall;
   status: ToolStatus;
@@ -775,7 +804,7 @@ interface ToolCallState {
   permissionRequestId?: string;
 }
 
-interface Reasoning {
+export interface Reasoning {
   active: boolean;
   text: string;
   startAt: number;
@@ -1025,7 +1054,7 @@ export interface DiffLine extends DiffObject {
   line: string;
 }
 
-interface DiffChar extends DiffObject {
+export interface DiffChar extends DiffObject {
   char: string;
   oldIndex?: number; // Character index assuming a flattened line string.
   newIndex?: number;
@@ -1252,6 +1281,21 @@ export interface SlashCommandDescWithSource extends SlashCommandDescription {
   mcpServerName?: string;
   mcpArgs?: MCPPromptArgs;
 }
+
+/*
+ * The shared slash-command registry vocabulary (core/commands/registry).
+ * Type-only re-export: this file carries no runtime, so hosts import the
+ * descriptors and registry functions from the leaf module
+ * `core/commands/registry` instead of through here.
+ */
+export type {
+  CommandDescriptor,
+  CommandKind,
+  CommandResult,
+  CommandSource,
+  CommandSubcommand,
+  CommandSurface,
+} from "./commands/registry/types";
 
 // Config
 
@@ -1815,7 +1859,7 @@ interface StreamDiffLinesOptionsApply extends StreamDiffLinesOptionsBase {
   newCode: string;
 }
 
-type StreamDiffLinesPayload =
+export type StreamDiffLinesPayload =
   StreamDiffLinesOptionsApply | StreamDiffLinesOptionsEdit;
 
 export interface HighlightedCodePayload {

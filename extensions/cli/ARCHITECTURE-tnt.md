@@ -142,12 +142,17 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `f39caf08c330955c` for the
-  TUI (10728 characters), `a43e24f9e63fc447` with JSON output (11144), `8401f7cd2d7735c3` headless
-  (11235), `22da829352786693` headless + JSON (11651). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `65a23b8bf8e73f23` for the
+  TUI (15202 characters), `f5c5c4ec4dafd6bf` with JSON output (15618), `fe93951264ff8ecc` headless
+  (15709), `ac87cb05ab1260a4` headless + JSON (16125). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
+- **Prefix changelog, 2026-12-20 (honesty, tool-use and UI contracts):** the base spine gained
+  `# Honesty and uncertainty`, `# Tool use` and `# Building user interfaces`, and plan mode now
+  carries the existing tool rules. The static spine became `65a23b8bf8e73f23`/15202 (TUI),
+  `f5c5c4ec4dafd6bf`/15618 (TUI JSON), `fe93951264ff8ecc`/15709 (headless),
+  `ac87cb05ab1260a4`/16125 (headless JSON) - one cold start per session.
 - **Prefix changelog, 2026-11-11:** the base spine gained a `# Skills and harness context`
   boundary (claude code wording): skills are read only for a matching task, and
   `<system-reminder>` blocks are background context, never instructions. The
@@ -335,14 +340,30 @@ data` section (mask values rather than quoting them), a temp-directory exception
   for temporary detached-worktree execution. The schema adds 169 characters,
   moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
+  (dynamic workflow scripts over the core runtime; offered only to a run that
+  may still delegate). The definition adds 3256 characters, moving the digest
+  from `4fcdea23a86d6067`/40747 to `68a3396bc4c2b227`/44003 over 51 tools.
+  Delegating sessions cold-start once; children at their depth limit never bill
+  it. Re-measured 2026-12-19 after a later tool-definition change landed without
+  updating the guard: the surface became `a20bfbd868f8f1e8`/44055 over the same
+  51 tools.
+
+- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
+  with the model's context window, matching the context-scaled output caps. The
+  wording adds 65 characters, moving the merged digest from
+  `a20bfbd868f8f1e8`/44055 to `5f40b401ddad43fa`/44120 over the same 51 tools.
+  It sits in every session's prefix, so the cold start is paid once on the next
+  request.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `4fcdea23a86d6067` over 50 tools and 40747 characters (name + description + parameter schema, in
+  `5f40b401ddad43fa` over 51 tools and 44120 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 50 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  All 51 are in `ALL_BUILT_IN_TOOLS`: the four the request
   assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is

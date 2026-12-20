@@ -16,7 +16,8 @@ export const lsTool: Tool = {
   group: BUILT_IN_GROUP_NAME,
   function: {
     name: BuiltInToolNames.LSTool,
-    description: "List files and folders in a given directory",
+    description:
+      "List files and folders in a given directory. Use to learn the layout of a directory you have not seen; prefer glob search to find files by name pattern across the project. A listing shows names only, not contents, and a non-recursive listing says nothing about deeper levels.",
     parameters: {
       type: "object",
       properties: {

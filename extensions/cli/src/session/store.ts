@@ -56,6 +56,50 @@ export const STATE_SYNC_MAX_WAIT_MS = 1_000;
 export const META_WRITE_THROTTLE_MS = 1_000;
 
 /**
+ * How long a finished child (subagent) session is kept, and how much disk
+ * all child sessions may hold between them. Delegation manufactures child
+ * transcripts far faster than the user manufactures conversations — a
+ * workflow fan-out multiplies that — so children get a retention bound the
+ * root sessions deliberately do not: whichever bound is hit first, the
+ * oldest finished children go (into the trash, like any other delete).
+ */
+export const DEFAULT_SUBAGENT_RETENTION_DAYS = 90;
+export const DEFAULT_SUBAGENT_RETENTION_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
+export interface SubagentRetentionOptions {
+  /** Keep finished child sessions at most this many days. Default 90. */
+  retentionDays?: number;
+  /** Keep all child sessions within this many bytes. Default 2 GiB. */
+  maxTotalBytes?: number;
+  /**
+   * Child sessions known to still be running (the caller owns that
+   * knowledge; the store only sees files). Never pruned, whatever their
+   * age or size. Sessions leased by another live process are likewise
+   * skipped.
+   */
+  activeSessionIds?: Iterable<string>;
+  /** Report what would be pruned without deleting anything. */
+  dryRun?: boolean;
+  /** Test seam for the clock the age bound is measured against. */
+  now?: number;
+}
+
+export interface SubagentRetentionResult {
+  /** Child sessions pruned (or, under `dryRun`, that would be pruned). */
+  prunedSessionIds: string[];
+  /** Child sessions examined. */
+  scanned: number;
+  /** Bytes the surviving child sessions hold after the prune. */
+  remainingBytes: number;
+}
+
+/**
+ * How long an unreadable lock file is treated as a claim still being
+ * written rather than debris a crashed holder left behind.
+ */
+const LEASE_CLAIM_GRACE_MS = 30_000;
+
+/**
  * The persisted form of one session.
  *
  * The transcript is append-only. `meta.json` is a derived cache for listing:
@@ -194,7 +238,7 @@ export interface LoadedSession {
 }
 
 export type SessionStoreErrorCode =
-  "INVALID_ID" | "CORRUPT" | "LEASED" | "NOT_FOUND";
+  "INVALID_ID" | "CORRUPT" | "LEASED" | "NOT_FOUND" | "CONFLICT";
 
 export class SessionStoreError extends Error {
   constructor(
@@ -1066,7 +1110,13 @@ export class SessionStore {
     if (already) return;
 
     if (options.persistEmpty || session.history.length > 0) {
-      this.createFromSession(session, options.source ?? "cli");
+      // Creating the transcript is a write like any other: a lease another
+      // process holds on this id (its root exists before its first message)
+      // must refuse the create instead of being written under.
+      this.withWriteLease(session.sessionId, () => {
+        if (fs.existsSync(getTranscriptPath(session.sessionId))) return;
+        this.createFromSession(session, options.source ?? "cli");
+      });
       return;
     }
 
@@ -1083,7 +1133,10 @@ export class SessionStore {
   acquireLease(sessionId: string): void {
     assertSessionId(sessionId);
     this.installExitHook();
-    if (this.leases.has(sessionId)) return;
+    if (this.leases.has(sessionId)) {
+      this.verifyLeaseOwnership(sessionId);
+      return;
+    }
 
     const root = ensureSessionRoot(sessionId);
     const lockPath = getSessionLeasePath(sessionId);
@@ -1093,40 +1146,181 @@ export class SessionStore {
       startedAt: nowIso(),
     };
 
-    const tryWrite = (): boolean => {
-      try {
-        const fd = fs.openSync(lockPath, "wx", 0o600);
+    // Claim, or clear exactly one stale claim and claim again. The loop is
+    // bounded: contention that survives three rounds is a live holder, and
+    // the caller is told so instead of spinning on the lock file.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (this.claimLeaseFile(lockPath, holder)) {
+        fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+        this.leases.set(sessionId, holder);
+        return;
+      }
+
+      const observed = this.readLease(lockPath);
+      if (observed && this.isLiveHolder(observed)) {
+        throw new SessionLeaseError(sessionId, observed);
+      }
+      if (!observed) {
+        // An unreadable lock is either a holder mid-claim (an older build
+        // created the file before writing it) or debris. Fresh debris is
+        // not stolen: the writer may still be between create and write.
+        let mtimeMs: number;
         try {
-          fs.writeFileSync(fd, JSON.stringify(holder));
-        } finally {
-          fs.closeSync(fd);
+          mtimeMs = fs.statSync(lockPath).mtimeMs;
+        } catch {
+          continue; // Released under us; claim again.
         }
+        if (Date.now() - mtimeMs < LEASE_CLAIM_GRACE_MS) {
+          throw new SessionLeaseError(sessionId);
+        }
+      }
+      this.stealStaleLease(sessionId, lockPath, observed);
+    }
+    throw new SessionLeaseError(
+      sessionId,
+      this.readLease(lockPath) ?? undefined,
+    );
+  }
+
+  /**
+   * Put a complete holder record at the lock path, atomically. The record
+   * is written beside the lock and linked into place, so a contender never
+   * reads a half-written claim and mistakes a live holder for debris.
+   * Returns false when the lock is already taken.
+   */
+  private claimLeaseFile(
+    lockPath: string,
+    holder: SessionLeaseHolder,
+  ): boolean {
+    const staging = `${lockPath}.claim-${this.writerId}-${randomUUID().slice(0, 8)}`;
+    try {
+      fs.writeFileSync(staging, JSON.stringify(holder), { mode: 0o600 });
+      try {
+        fs.linkSync(staging, lockPath);
         return true;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-        throw error;
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") return false;
+        if (code !== "EPERM" && code !== "EXDEV" && code !== "ENOTSUP") {
+          throw error;
+        }
+        // A filesystem without hard links: exclusive create is the fallback,
+        // with the fresh-lock grace above covering the write window.
+        try {
+          const fd = fs.openSync(lockPath, "wx", 0o600);
+          try {
+            fs.writeFileSync(fd, JSON.stringify(holder));
+          } finally {
+            fs.closeSync(fd);
+          }
+          return true;
+        } catch (fallbackError) {
+          if ((fallbackError as NodeJS.ErrnoException).code === "EEXIST") {
+            return false;
+          }
+          throw fallbackError;
+        }
       }
-    };
-
-    if (!tryWrite()) {
-      const existing = this.readLease(lockPath);
-      const sameProcess = existing?.pid === process.pid;
-      if (existing && !sameProcess && this.isAlive(existing.pid)) {
-        throw new SessionLeaseError(sessionId, existing);
-      }
+    } finally {
       try {
-        fs.rmSync(lockPath, { force: true });
+        fs.rmSync(staging, { force: true });
       } catch {
-        // A concurrent holder may have removed it already.
-      }
-      if (!tryWrite()) {
-        const holderNow = this.readLease(lockPath);
-        throw new SessionLeaseError(sessionId, holderNow ?? undefined);
+        // A leftover staging file is inert; the lock path decides.
       }
     }
+  }
 
-    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-    this.leases.set(sessionId, holder);
+  /**
+   * Remove one stale claim, and only that claim. The lock is renamed aside
+   * atomically - of two contenders clearing the same stale lock, one rename
+   * wins - and the renamed record is checked against what was observed. If
+   * the holder changed between the read and the rename, the displaced claim
+   * is put back and the caller is refused: unlinking whatever sits at the
+   * path is how two processes both end up believing they hold the lease.
+   */
+  private stealStaleLease(
+    sessionId: string,
+    lockPath: string,
+    observed: SessionLeaseHolder | null,
+  ): void {
+    const displaced = `${lockPath}.stale-${this.writerId}-${randomUUID().slice(0, 8)}`;
+    try {
+      fs.renameSync(lockPath, displaced);
+    } catch {
+      return; // Another contender cleared it; the claim loop retries.
+    }
+    const actual = this.readLease(displaced);
+    const sameClaim =
+      actual === null
+        ? observed === null
+        : observed !== null &&
+          actual.writerId === observed.writerId &&
+          actual.startedAt === observed.startedAt;
+    if (sameClaim || (actual !== null && !this.isLiveHolder(actual))) {
+      try {
+        fs.rmSync(displaced, { force: true });
+      } catch {
+        // Debris beside the lock decides nothing.
+      }
+      return;
+    }
+    // A live claim was displaced by the rename race. Restore it if the path
+    // is still free; if a third contender claimed in the gap, the displaced
+    // holder's next write fails its ownership check instead of interleaving.
+    try {
+      fs.linkSync(displaced, lockPath);
+      fs.rmSync(displaced, { force: true });
+    } catch {
+      // Leave the displaced record where it lies for diagnosis.
+    }
+    throw new SessionLeaseError(sessionId, actual ?? undefined);
+  }
+
+  /**
+   * A holder is live when it is not this store and its process answers, or
+   * when it shares this pid under another writer id: a second store in the
+   * same process (a worker beside its supervisor) is another writer, not a
+   * stale claim to steal.
+   */
+  private isLiveHolder(holder: SessionLeaseHolder): boolean {
+    if (holder.writerId === this.writerId) return false;
+    return holder.pid === process.pid || this.isAlive(holder.pid);
+  }
+
+  /**
+   * Confirm the lock on disk is still this store's claim. A lease can be
+   * displaced by a stale-steal race or a forced delete; writing anyway is
+   * the double-write the lease exists to prevent, so the write is refused
+   * and the local claim dropped.
+   */
+  private verifyLeaseOwnership(sessionId: string): void {
+    const held = this.leases.get(sessionId);
+    if (!held) return;
+    const current = this.readLease(getSessionLeasePath(sessionId));
+    if (current?.writerId !== held.writerId) {
+      this.leases.delete(sessionId);
+      throw new SessionLeaseError(sessionId, current ?? undefined);
+    }
+  }
+
+  /**
+   * Run one write under the session lease. A session this store already
+   * leases is verified and written; a detached write (a delegated run's
+   * transcript, a scalar update) takes the lease for the write alone, so
+   * two processes updating the same session cannot interleave appends just
+   * because neither opened it as its live session.
+   */
+  private withWriteLease<T>(sessionId: string, write: () => T): T {
+    if (this.leases.has(sessionId)) {
+      this.verifyLeaseOwnership(sessionId);
+      return write();
+    }
+    this.acquireLease(sessionId);
+    try {
+      return write();
+    } finally {
+      this.releaseLease(sessionId);
+    }
   }
 
   releaseLease(sessionId: string): void {
@@ -1156,9 +1350,7 @@ export class SessionStore {
 
   isLeasedByAnotherProcess(sessionId: string): boolean {
     const holder = this.readLease(getSessionLeasePath(sessionId));
-    return Boolean(
-      holder && holder.pid !== process.pid && this.isAlive(holder.pid),
-    );
+    return holder !== null && this.isLiveHolder(holder);
   }
 
   load(sessionId: string): LoadedSession | null {
@@ -1247,13 +1439,10 @@ export class SessionStore {
 
   private syncInternal(session: Session, force: boolean): void {
     assertSessionId(session.sessionId);
-    if (this.isLeasedByAnotherProcess(session.sessionId)) {
-      throw new SessionLeaseError(
-        session.sessionId,
-        this.readLease(getSessionLeasePath(session.sessionId)) ?? undefined,
-      );
-    }
+    this.withWriteLease(session.sessionId, () => this.syncLocked(session));
+  }
 
+  private syncLocked(session: Session): void {
     const previous = this.bound.get(session.sessionId);
     if (!previous) {
       const loaded = this.load(session.sessionId);
@@ -1269,8 +1458,32 @@ export class SessionStore {
     }
 
     if (previous.origin === "legacy") {
+      // Migration rewrites the transcript from the legacy snapshot. If a
+      // transcript already exists, another writer got there first and the
+      // snapshot must not overwrite it.
+      if (fs.existsSync(getTranscriptPath(session.sessionId))) {
+        throw new SessionStoreError(
+          "CONFLICT",
+          `Session ${session.sessionId} was already migrated by another writer`,
+        );
+      }
       this.migrateLegacy(session, previous.meta);
       return;
+    }
+
+    // The bound snapshot is what this write diffs against. If the transcript
+    // changed size since it was bound, another writer appended in between
+    // and this diff would replay or clobber their records; refuse and let
+    // the caller reload instead of interleaving two histories.
+    const transcriptPath = getTranscriptPath(session.sessionId);
+    if (
+      fs.existsSync(transcriptPath) &&
+      fs.statSync(transcriptPath).size !== previous.meta.sizeBytes
+    ) {
+      throw new SessionStoreError(
+        "CONFLICT",
+        `Session ${session.sessionId} changed on disk since it was loaded; reload before saving`,
+      );
     }
 
     // A session created in memory (createSession/startNewSession) is bound so
@@ -1588,32 +1801,45 @@ export class SessionStore {
     if (!meta) {
       return false;
     }
-    const next: SessionMeta = { ...meta, archived };
-    if (!archived) {
-      delete next.archived;
+    // Archiving rewrites the metadata cache; a session another process is
+    // writing keeps its own cache, so the archive waits for the lease.
+    if (this.isLeasedByAnotherProcess(sessionId)) {
+      return false;
     }
-    this.writeMeta(sessionId, next);
-    const bound = this.bound.get(sessionId);
-    if (bound) {
-      this.bound.set(sessionId, { ...bound, meta: next });
-    }
-    return true;
+    return this.withWriteLease(sessionId, () => {
+      const next: SessionMeta = { ...meta, archived };
+      if (!archived) {
+        delete next.archived;
+      }
+      this.writeMeta(sessionId, next);
+      const bound = this.bound.get(sessionId);
+      if (bound) {
+        this.bound.set(sessionId, { ...bound, meta: next });
+      }
+      return true;
+    });
   }
 
   delete(sessionId: string, options: { force?: boolean } = {}): void {
     assertSessionId(sessionId);
-    if (!options.force && this.isLeasedByAnotherProcess(sessionId)) {
-      throw new SessionLeaseError(
-        sessionId,
-        this.readLease(getSessionLeasePath(sessionId)) ?? undefined,
-      );
+    if (!options.force) {
+      // Hold the lease across the move: releasing first would let another
+      // process claim the session and start writing into a root that is
+      // about to be renamed into the trash. The lock rides along inside
+      // the renamed root, and the release afterwards finds no lock path.
+      this.withWriteLease(sessionId, () => this.deleteLocked(sessionId));
+      this.releaseLease(sessionId);
+      return;
     }
+    this.deleteLocked(sessionId);
+    this.releaseLease(sessionId);
+  }
 
+  private deleteLocked(sessionId: string): void {
     // Deferred state belongs to the session being deleted; flushing it
     // first would only write into the trash, and a timer firing after the
     // move must not resurrect the directory.
     this.discardPending(sessionId);
-    this.releaseLease(sessionId);
     this.moveToTrash(sessionId);
 
     for (const file of [
@@ -1699,6 +1925,106 @@ export class SessionStore {
         // Best effort; a locked entry simply survives to the next prune.
       }
     }
+  }
+
+  /**
+   * Prune finished child sessions past the retention bounds, oldest first.
+   *
+   * Only sessions with a parent are candidates; root conversations are the
+   * user's and are never retention-pruned. A candidate is skipped while it
+   * is active: named by the caller, leased by another live process, or
+   * leased by this one. Pruning is the ordinary delete, so a pruned child
+   * lands in the trash and stays recoverable until the trash bound evicts
+   * it — disk reclamation therefore lags the logical bound by the trash.
+   *
+   * Nothing calls this on a schedule yet; it is the seam a startup or
+   * maintenance hook drives, with the live-run registry supplying
+   * `activeSessionIds` (see `pruneSubagentSessions` in session/index.ts).
+   */
+  pruneSubagentSessions(
+    options: SubagentRetentionOptions = {},
+  ): SubagentRetentionResult {
+    const retentionDays =
+      options.retentionDays ?? DEFAULT_SUBAGENT_RETENTION_DAYS;
+    const maxTotalBytes =
+      options.maxTotalBytes ?? DEFAULT_SUBAGENT_RETENTION_MAX_BYTES;
+    if (!Number.isFinite(retentionDays) || retentionDays < 0) {
+      throw new RangeError("retentionDays must be a non-negative number.");
+    }
+    if (!Number.isFinite(maxTotalBytes) || maxTotalBytes < 0) {
+      throw new RangeError("maxTotalBytes must be a non-negative number.");
+    }
+    const now = options.now ?? Date.now();
+    const maxAgeMs = retentionDays * 24 * 60 * 60 * 1000;
+    const active = new Set(options.activeSessionIds ?? []);
+
+    const children = this.list({
+      includeSubagents: true,
+      includeEmpty: true,
+      includeArchived: true,
+    })
+      .filter((meta) => meta.parentSessionId)
+      .map((meta) => ({
+        sessionId: meta.sessionId,
+        updatedAtMs: Date.parse(meta.updatedAt ?? meta.dateCreated ?? ""),
+        sizeBytes:
+          Number.isFinite(meta.sizeBytes) && meta.sizeBytes > 0
+            ? meta.sizeBytes
+            : 0,
+      }))
+      // Oldest first: both bounds evict from the stale end, and a session
+      // whose timestamp cannot be read sorts as oldest for the byte bound
+      // rather than being kept forever by a corrupt meta.
+      .sort(
+        (a, b) =>
+          (Number.isFinite(a.updatedAtMs) ? a.updatedAtMs : 0) -
+            (Number.isFinite(b.updatedAtMs) ? b.updatedAtMs : 0) ||
+          a.sessionId.localeCompare(b.sessionId),
+      );
+
+    let remainingBytes = children.reduce(
+      (sum, child) => sum + child.sizeBytes,
+      0,
+    );
+    const prunedSessionIds: string[] = [];
+    for (const child of children) {
+      // An unreadable timestamp never expires a session by age alone; it
+      // only loses the byte-bound eviction order above.
+      const expired =
+        Number.isFinite(child.updatedAtMs) &&
+        now - child.updatedAtMs > maxAgeMs;
+      if (!expired && remainingBytes <= maxTotalBytes) {
+        continue;
+      }
+      if (
+        active.has(child.sessionId) ||
+        this.leases.has(child.sessionId) ||
+        this.isLeasedByAnotherProcess(child.sessionId)
+      ) {
+        continue;
+      }
+      if (!options.dryRun) {
+        try {
+          this.delete(child.sessionId);
+        } catch (error) {
+          // A child that cannot be deleted (leased between the check and
+          // the delete, a locked file) survives to the next prune; it must
+          // not abort pruning the rest.
+          logger.warn("Could not prune subagent session", {
+            sessionId: child.sessionId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          continue;
+        }
+      }
+      prunedSessionIds.push(child.sessionId);
+      remainingBytes -= child.sizeBytes;
+    }
+    return {
+      prunedSessionIds,
+      scanned: children.length,
+      remainingBytes,
+    };
   }
 
   clearAll(): void {

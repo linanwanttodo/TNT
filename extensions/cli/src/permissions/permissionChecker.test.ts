@@ -9,6 +9,7 @@ import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
 import { DESTRUCTIVE_COMMAND_NOTICE } from "./destructiveCommands.js";
 import {
   DANGEROUS_ALLOW_NOTICE,
+  GIT_ALIAS_ALLOW_NOTICE,
   DOCUMENT_ONLY_MODE_DENIAL,
   TOOL_NARROWED_ALLOW_NOTICE,
   checkToolPermission,
@@ -992,6 +993,43 @@ describe("dangerous allow prefixes", () => {
     expect(result.matchedPolicy?.tool).toBe("Bash(python3*)");
   });
 
+  it("narrows a config-defined git call behind any allow", () => {
+    // Neither the blanket allow, a git shape rule, nor the exact line
+    // contains what the alias expands to.
+    for (const policies of [
+      blanketAllow,
+      { policies: [{ tool: "Bash(git*)", permission: "allow" as const }] },
+      {
+        policies: [{ tool: "Bash(git wipe)", permission: "allow" as const }],
+      },
+    ]) {
+      const result = checkToolPermission(
+        { name: "Bash", arguments: { command: "git wipe" } },
+        policies,
+      );
+      expect(result.permission).toBe("ask");
+      expect(result.reason).toBe(GIT_ALIAS_ALLOW_NOTICE);
+    }
+    // The built-in spelling stays allowed, and the explicit bypass is the
+    // one override that still answers for an alias.
+    expect(
+      checkToolPermission(
+        { name: "Bash", arguments: { command: "git status" } },
+        blanketAllow,
+      ).permission,
+    ).toBe("allow");
+    expect(
+      checkToolPermission(
+        { name: "Bash", arguments: { command: "git wipe" } },
+        {
+          policies: [
+            { tool: "*", permission: "allow", allowUnsafeCalls: true },
+          ],
+        },
+      ).permission,
+    ).toBe("allow");
+  });
+
   it("keeps a plain command behind the same allow", () => {
     const result = checkToolPermission(
       { name: "Bash", arguments: { command: "ls -la" } },
@@ -1542,5 +1580,79 @@ describe("the rule layer a hook allow cannot bypass", () => {
     );
 
     expect(result.permission).toBe("allow");
+  });
+});
+
+describe("attachment store Read allowlist", () => {
+  let dir: string;
+  let previous: string | undefined;
+
+  beforeEach(() => {
+    dir = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "tnt-attachments-")),
+    );
+    previous = process.env.TNT_ATTACHMENTS_DIR;
+    process.env.TNT_ATTACHMENTS_DIR = dir;
+  });
+
+  afterEach(() => {
+    if (previous === undefined) {
+      delete process.env.TNT_ATTACHMENTS_DIR;
+    } else {
+      process.env.TNT_ATTACHMENTS_DIR = previous;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const askAll: ToolPermissions = {
+    policies: [{ tool: "*", permission: "ask" }],
+  };
+
+  it("allows Read inside the attachment store without asking", () => {
+    const image = path.join(dir, "ab", "abc.png");
+    expect(
+      checkToolPermission(
+        { name: "Read", arguments: { filepath: image } },
+        askAll,
+      ).permission,
+    ).toBe("allow");
+  });
+
+  it("does not extend the allowance to other tools or other paths", () => {
+    const image = path.join(dir, "ab", "abc.png");
+    expect(
+      checkToolPermission(
+        { name: "Write", arguments: { filepath: image } },
+        askAll,
+      ).permission,
+    ).toBe("ask");
+    expect(
+      checkToolPermission(
+        { name: "Read", arguments: { filepath: "/etc/passwd" } },
+        askAll,
+      ).permission,
+    ).toBe("ask");
+    // A traversal that leaves the store is outside it.
+    expect(
+      checkToolPermission(
+        {
+          name: "Read",
+          arguments: { filepath: path.join(dir, "..", "secret.png") },
+        },
+        askAll,
+      ).permission,
+    ).toBe("ask");
+  });
+
+  it("still honours an explicit exclude of Read", () => {
+    expect(
+      checkToolPermission(
+        {
+          name: "Read",
+          arguments: { filepath: path.join(dir, "ab", "abc.png") },
+        },
+        { policies: [{ tool: "Read", permission: "exclude" }] },
+      ).permission,
+    ).toBe("exclude");
   });
 });
