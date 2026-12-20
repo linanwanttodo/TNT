@@ -290,6 +290,53 @@ export function mergeSettingsLayers(
   return merged as TntSettings;
 }
 
+export interface SettingsSourceInfo {
+  scope: SettingsScope;
+  kind: SettingsLayerKind;
+  path: string;
+  readonly: boolean;
+}
+
+/**
+ * Winning source layer per dot-path key, for settings UIs ("where did this
+ * value come from?"). Nested objects are walked to leaves; arrays and
+ * union-merged lists report the highest contributing layer. Keys absent
+ * from the map are schema defaults / unset.
+ */
+export function computeSettingsSources(
+  layers: {
+    descriptor: SettingsLayerDescriptor;
+    settings: TntSettings;
+  }[],
+): Record<string, SettingsSourceInfo> {
+  const sources: Record<string, SettingsSourceInfo> = {};
+  const walk = (
+    value: unknown,
+    prefix: string,
+    source: SettingsSourceInfo,
+  ): void => {
+    if (isRecord(value) && Object.keys(value).length > 0) {
+      for (const [key, child] of Object.entries(value)) {
+        if (child !== undefined) walk(child, `${prefix}.${key}`, source);
+      }
+      return;
+    }
+    sources[prefix] = source;
+  };
+  for (const { descriptor, settings } of layers) {
+    const source: SettingsSourceInfo = {
+      scope: descriptor.scope,
+      kind: descriptor.kind,
+      path: descriptor.path,
+      readonly: descriptor.readonly,
+    };
+    for (const [key, value] of Object.entries(settings)) {
+      if (value !== undefined) walk(value, key, source);
+    }
+  }
+  return sources;
+}
+
 /** Top-level keys whose JSON value differs between two settings objects. */
 export function diffSettingsKeys(a: TntSettings, b: TntSettings): string[] {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
