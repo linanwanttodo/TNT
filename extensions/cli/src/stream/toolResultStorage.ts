@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { logger } from "../utils/logger.js";
+import { pruneOldest } from "../utils/pruneOldest.js";
 import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
 
 /**
@@ -35,32 +36,6 @@ function safeFileName(callId: string): string {
  */
 const STORED_RESULT_PREFIX = "result-";
 
-/**
- * Keep the newest results only. A long run can produce hundreds of oversized
- * calls, and nothing else prunes this directory.
- */
-function pruneOldest(dir: string): void {
-  const files = fs
-    .readdirSync(dir)
-    .filter(
-      (file) => file.startsWith(STORED_RESULT_PREFIX) && file.endsWith(".txt"),
-    )
-    .flatMap((file) => {
-      try {
-        const stat = fs.lstatSync(path.join(dir, file));
-        return stat.isFile() ? [{ file, mtimeMs: stat.mtimeMs }] : [];
-      } catch {
-        return []; // Vanished between readdir and stat; nothing to prune.
-      }
-    })
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-  for (const { file } of files.slice(MAX_STORED_PER_SESSION)) {
-    try {
-      fs.rmSync(path.join(dir, file), { force: true });
-    } catch {}
-  }
-}
-
 export async function spillOversizedToolResult(options: {
   toolName: string;
   callId: string;
@@ -88,7 +63,10 @@ export async function spillOversizedToolResult(options: {
     fs.writeFileSync(candidate, content, "utf-8");
     // Only a finished write is worth pointing the model at.
     storedPath = candidate;
-    pruneOldest(dir);
+    pruneOldest(dir, MAX_STORED_PER_SESSION, {
+      filter: (file) =>
+        file.startsWith(STORED_RESULT_PREFIX) && file.endsWith(".txt"),
+    });
   } catch (error) {
     logger.warn("Could not store oversized tool result", {
       toolName,

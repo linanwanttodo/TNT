@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/Auth";
 import { translate } from "../../i18n";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { setModelPickerMounted } from "../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
 import {
@@ -90,6 +91,29 @@ function ModelSelect() {
   const config = useAppSelector((state) => state.config.config);
   const isConfigLoading = useAppSelector((state) => state.config.loading);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const modelPickerOpenRequests = useAppSelector(
+    (state) => state.ui.modelPickerOpenRequests,
+  );
+  const seenPickerRequests = useRef(modelPickerOpenRequests);
+
+  // `/model` with no argument: open this picker programmatically. The
+  // headlessui Listbox opens on button click, so a synthetic click is
+  // the supported path; the counter makes repeat requests re-open it.
+  useEffect(() => {
+    if (modelPickerOpenRequests > seenPickerRequests.current) {
+      seenPickerRequests.current = modelPickerOpenRequests;
+      buttonRef.current?.click();
+    }
+  }, [modelPickerOpenRequests]);
+
+  // Register mount so /model can tell the user when no picker is
+  // visible instead of dropping the request silently.
+  useEffect(() => {
+    dispatch(setModelPickerMounted(true));
+    return () => {
+      dispatch(setModelPickerMounted(false));
+    };
+  }, [dispatch]);
   const [options, setOptions] = useState<Option[]>([]);
   const [sortedOptions, setSortedOptions] = useState<Option[]>([]);
   const [modelQuery, setModelQuery] = useState("");

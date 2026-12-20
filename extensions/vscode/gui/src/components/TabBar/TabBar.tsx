@@ -6,12 +6,13 @@ import {
   PlusIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { groupSessionsByDate } from "../History/util";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "../../i18n";
 import { newSession } from "../../redux/slices/sessionSlice";
+import { setHistoryPopoverMounted } from "../../redux/slices/uiSlice";
 import {
   addTab,
   handleSessionChange,
@@ -40,6 +41,35 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
+  const historySearchRef = useRef<HTMLInputElement>(null);
+  const historyPopoverOpenRequests = useSelector(
+    (state: RootState) => state.ui.historyPopoverOpenRequests,
+  );
+  const seenHistoryRequests = useRef(historyPopoverOpenRequests);
+
+  // `/resume` with no argument opens this popover and focuses its search,
+  // matching the CLI session selector's type-to-filter behaviour.
+  useEffect(() => {
+    if (historyPopoverOpenRequests > seenHistoryRequests.current) {
+      seenHistoryRequests.current = historyPopoverOpenRequests;
+      setHistoryOpen(true);
+    }
+  }, [historyPopoverOpenRequests]);
+
+  // Register mount so /resume can tell the user when no history
+  // popover is visible instead of dropping the request silently.
+  useEffect(() => {
+    dispatch(setHistoryPopoverMounted(true));
+    return () => {
+      dispatch(setHistoryPopoverMounted(false));
+    };
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (historyOpen) {
+      historySearchRef.current?.focus();
+    }
+  }, [historyOpen]);
 
   const generateId = useCallback(() => {
     return Date.now().toString(36) + Math.random().toString(36).substring(2);
@@ -178,6 +208,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
           <label className="agent-search-row">
             <MagnifyingGlassIcon className="h-3.5 w-3.5" />
             <input
+              ref={historySearchRef}
               placeholder={t("tabs.searchAgents")}
               value={historyQuery}
               onChange={(event) => setHistoryQuery(event.target.value)}
