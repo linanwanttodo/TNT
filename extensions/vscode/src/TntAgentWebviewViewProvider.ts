@@ -30,7 +30,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     // reattached when the panel closes.
     const agentWindowOwnsProtocol = getActiveSurface() === "agentWindow";
     if (!agentWindowOwnsProtocol) {
-      this.webviewProtocol.attach(webviewView.webview, "sidebar");
+      this.webviewProtocol.attach(webviewView.webview, "primary", "sidebar");
     }
     webviewView.webview.html = this.getSidebarContent(
       this.extensionContext,
@@ -59,7 +59,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
       console.warn("no webview found during reset");
       return;
     }
-    this.webviewProtocol.attach(this._webview, "sidebar");
+    this.webviewProtocol.attach(this._webview, "primary", "sidebar");
   }
 
   sendMainUserInput(input: string) {
@@ -74,6 +74,25 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     private readonly extensionContext: vscode.ExtensionContext,
   ) {
     this.webviewProtocol = new VsCodeWebviewProtocol();
+    // One theme listener for the provider's lifetime; broadcast so the
+    // editor settings panel follows theme changes too.
+    extensionContext.subscriptions.push(
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (
+          e.affectsConfiguration("workbench.colorTheme") ||
+          e.affectsConfiguration("window.autoDetectColorScheme") ||
+          e.affectsConfiguration("window.autoDetectHighContrast") ||
+          e.affectsConfiguration("workbench.preferredDarkColorTheme") ||
+          e.affectsConfiguration("workbench.preferredLightColorTheme") ||
+          e.affectsConfiguration("workbench.preferredHighContrastColorTheme") ||
+          e.affectsConfiguration(
+            "workbench.preferredHighContrastLightColorTheme",
+          )
+        ) {
+          this.webviewProtocol.broadcast("setTheme", { theme: getTheme() });
+        }
+      }),
+    );
   }
 
   getSidebarContent(
@@ -84,6 +103,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     isFullScreen = false,
     surface: "sidebar" | "agentWindow" = "sidebar",
     assignProtocol = true,
+    initialRoute: string | undefined = undefined,
   ): string {
     const extensionUri = getExtensionUri();
     let scriptUri: string;
@@ -134,23 +154,8 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     const nonce = getNonce();
 
     const currentTheme = getTheme();
-    vscode.workspace.onDidChangeConfiguration((e) => {
-      if (
-        e.affectsConfiguration("workbench.colorTheme") ||
-        e.affectsConfiguration("window.autoDetectColorScheme") ||
-        e.affectsConfiguration("window.autoDetectHighContrast") ||
-        e.affectsConfiguration("workbench.preferredDarkColorTheme") ||
-        e.affectsConfiguration("workbench.preferredLightColorTheme") ||
-        e.affectsConfiguration("workbench.preferredHighContrastColorTheme") ||
-        e.affectsConfiguration("workbench.preferredHighContrastLightColorTheme")
-      ) {
-        // Send new theme to GUI to update embedded Monaco themes
-        void this.webviewProtocol?.request("setTheme", { theme: getTheme() });
-      }
-    });
-
     if (assignProtocol) {
-      this.webviewProtocol.attach(panel.webview, surface);
+      this.webviewProtocol.attach(panel.webview, "primary", surface);
     }
 
     return `<!DOCTYPE html>
@@ -196,6 +201,11 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
         )}</script>
         <script>window.isFullScreen = ${isFullScreen}</script>
         <script>window.tntSurface = "${surface}"</script>
+        ${
+          initialRoute
+            ? `<script>window.tntInitialRoute = ${JSON.stringify(initialRoute)}</script>`
+            : ""
+        }
 
         ${
           edits

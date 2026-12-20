@@ -58,6 +58,7 @@ import {
 } from "./agentWindow/agentWindowState";
 
 let fullScreenPanel: vscode.WebviewPanel | undefined;
+let settingsPanel: vscode.WebviewPanel | undefined;
 
 /**
  * Single-writer registry shared by the IDE sidebar and the Agent window
@@ -449,8 +450,45 @@ const getCommandsMap: (
     "tnt.applyCodeFromChat": () => {
       void sidebar.webviewProtocol.request("applyCodeFromChat", undefined);
     },
-    "tnt.openConfigPage": () => {
-      vscode.commands.executeCommand("tnt.navigateTo", "/config", false);
+    "tnt.openConfigPage": (tab?: string) => {
+      // Settings open as an editor tab, singleton + reveal.
+      const route = tab ? `/config?tab=${tab}` : "/config";
+      if (settingsPanel) {
+        settingsPanel.reveal();
+        void sidebar.webviewProtocol.request(
+          "navigateTo",
+          { path: route, toggle: false },
+          false,
+          "settings",
+        );
+        return;
+      }
+      const panel = vscode.window.createWebviewPanel(
+        "tnt.settings",
+        "TNT Settings",
+        vscode.ViewColumn.Active,
+        { retainContextWhenHidden: true, enableScripts: true },
+      );
+      settingsPanel = panel;
+      sidebar.webviewProtocol.attach(panel.webview, "settings", "sidebar");
+      panel.webview.html = sidebar.getSidebarContent(
+        extensionContext,
+        panel,
+        undefined,
+        undefined,
+        false,
+        "sidebar",
+        false,
+        route,
+      );
+      panel.onDidDispose(
+        () => {
+          sidebar.webviewProtocol.detach("settings");
+          if (settingsPanel === panel) settingsPanel = undefined;
+        },
+        null,
+        extensionContext.subscriptions,
+      );
     },
     "tnt.selectFilesAsContext": async (
       firstUri: vscode.Uri,
@@ -640,7 +678,7 @@ const getCommandsMap: (
         } else if (selectedOption === "$(screen-full) Open full screen chat") {
           vscode.commands.executeCommand("tnt.openInNewWindow");
         } else if (selectedOption === "$(gear) Open settings") {
-          vscode.commands.executeCommand("tnt.navigateTo", "/config");
+          vscode.commands.executeCommand("tnt.openConfigPage");
         }
 
         quickPick.dispose();
