@@ -38,8 +38,6 @@ describe("the public type surface the CLI compiles against", () => {
     // Measured 2026-12-20: the shared command registry and phase-2 command
     // vocabulary took the file to 2,363 lines; ACP kernel persistence added
     // the optional `acpKernelId` field and its doc comment to `Session`
-    // vocababulary took the file to 2,363 lines; ACP kernel persistence added
-    // the optional `acpKernelId` field and its doc comment to `Session`
     // (2,363 -> 2,369).
     expect(lines.length).toBeLessThanOrEqual(2_369);
   });
