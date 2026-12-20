@@ -11,7 +11,11 @@ import {
 } from "openai/resources/index";
 import { ChatCompletionCreateParams } from "openai/resources/index.js";
 import { WatsonXConfig } from "../types.js";
-import { chatCompletion, customFetch } from "../util.js";
+import {
+  chatCompletion,
+  customFetch,
+  finishReasonFromProvider,
+} from "../util.js";
 import {
   BaseLlmApi,
   CreateRerankResponse,
@@ -201,12 +205,17 @@ export class WatsonXApi implements BaseLlmApi {
     );
 
     let content = "";
+    let finishReason: string | undefined;
     for await (const chunk of generator) {
-      content += chunk.choices[0].delta.content ?? "";
+      content += chunk.choices[0]?.delta.content ?? "";
+      if (chunk.choices[0]?.finish_reason) {
+        finishReason = chunk.choices[0].finish_reason;
+      }
     }
     return chatCompletion({
       content,
       model: body.model,
+      finish_reason: finishReasonFromProvider(finishReason) ?? undefined,
     });
   }
 
@@ -292,6 +301,7 @@ export class WatsonXApi implements BaseLlmApi {
     }
 
     let generatedText = "";
+    let stopReason: string | undefined;
     for await (const value of streamSse(response as any)) {
       const lines = value.toString().split("\n");
       let generatedChunk = "";
@@ -303,6 +313,9 @@ export class WatsonXApi implements BaseLlmApi {
             const data = JSON.parse(dataStr);
             data.results.forEach((result: any) => {
               generatedChunk += result.generated_text || "";
+              if (result.stop_reason && result.stop_reason !== "not_finished") {
+                stopReason = result.stop_reason;
+              }
             });
           } catch (e) {
             // parsing error is expected with streaming response
@@ -322,7 +335,14 @@ export class WatsonXApi implements BaseLlmApi {
               text: generatedChunk,
               index: 0,
               logprobs: null,
-              finish_reason: "stop",
+              // The legacy completion type has no null finish; surface
+              // "max_tokens" as length and fall back to stop otherwise.
+              finish_reason:
+                finishReasonFromProvider(stopReason) === "length"
+                  ? "length"
+                  : finishReasonFromProvider(stopReason) === "content_filter"
+                    ? "content_filter"
+                    : "stop",
             },
           ],
         };

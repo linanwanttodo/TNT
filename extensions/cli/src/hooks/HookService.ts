@@ -74,7 +74,10 @@ export class HookService extends BaseService<HookServiceState> {
    * This is the main entry point used by all integration points.
    * Returns a no-op result if hooks are disabled.
    */
-  async fireEvent(input: HookInput): Promise<HookEventResult> {
+  async fireEvent(
+    input: HookInput,
+    signal?: AbortSignal,
+  ): Promise<HookEventResult> {
     if (this.currentState.disabled) {
       return { blocked: false, results: [] };
     }
@@ -89,6 +92,7 @@ export class HookService extends BaseService<HookServiceState> {
         input,
         input.cwd || this.cwd,
         this.currentState.onceKeys,
+        signal,
       );
       return result;
     } catch (error) {

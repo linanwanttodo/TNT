@@ -262,6 +262,12 @@ type SessionState = {
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
   /** A shared-engine turn is running in the extension host. */
   engineTurnActive: boolean;
+  /**
+   * A stop was requested and the engine has not settled yet. The turn is
+   * still active - this is the honest in-between state, instead of the UI
+   * pretending the turn ended the moment stop was pressed.
+   */
+  engineTurnStopping: boolean;
   // ACP shell: which kernel runs this session. Native TNT by default; an
   // external kernel can only be picked before the first message, then
   // kernelLocked pins it for the life of the session.
@@ -299,6 +305,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
   engineTurnActive: false,
+  engineTurnStopping: false,
   kernelId: NATIVE_KERNEL_ID,
   kernelLocked: false,
   acpConfigOptions: [],
@@ -796,6 +803,7 @@ export const sessionSlice = createSlice({
       state.contextPercentage = undefined;
       state.tokenBreakdown = undefined;
       state.engineTurnActive = false;
+      state.engineTurnStopping = false;
       state.messageTimestamps = {};
 
       // A fresh session starts on the native kernel, unlocked. Loading a
@@ -1151,6 +1159,12 @@ export const sessionSlice = createSlice({
     },
     setEngineTurnActive: (state, action: PayloadAction<boolean>) => {
       state.engineTurnActive = action.payload;
+      if (!action.payload) {
+        state.engineTurnStopping = false;
+      }
+    },
+    setEngineTurnStopping: (state, action: PayloadAction<boolean>) => {
+      state.engineTurnStopping = action.payload;
     },
     setKernels: (state, action: PayloadAction<AcpKernelInfo[]>) => {
       state.kernels = action.payload.length ? action.payload : [NATIVE_KERNEL];
@@ -1286,7 +1300,10 @@ export const sessionSlice = createSlice({
     setIsPruned: (state, action: PayloadAction<boolean>) => {
       state.isPruned = action.payload;
     },
-    setContextPercentage: (state, action: PayloadAction<number>) => {
+    setContextPercentage: (
+      state,
+      action: PayloadAction<number | undefined>,
+    ) => {
       state.contextPercentage = action.payload;
     },
     setTokenBreakdown: (
@@ -1402,6 +1419,7 @@ export const {
   engineEventReceived,
   resolveEnginePermission,
   setEngineTurnActive,
+  setEngineTurnStopping,
   setKernels,
   setKernelSelection,
   setAcpConfigOptions,

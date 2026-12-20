@@ -10,6 +10,8 @@ vi.mock("@tnt/fetch", async () => {
   };
 });
 
+// The default session cache TTL is one hour, so Anthropic requests carry
+// `ttl: "1h"` on every cache breakpoint they emit.
 describe("Anthropic Adapter Tests", () => {
   afterEach(() => {
     vi.clearAllMocks();
@@ -55,7 +57,7 @@ describe("Anthropic Adapter Tests", () => {
               role: "user",
               content: [
                 {
-                  cache_control: { type: "ephemeral" },
+                  cache_control: { type: "ephemeral", ttl: "1h" },
                   type: "text",
                   text: "hello",
                 },
@@ -120,7 +122,7 @@ describe("Anthropic Adapter Tests", () => {
               role: "user",
               content: [
                 {
-                  cache_control: { type: "ephemeral" },
+                  cache_control: { type: "ephemeral", ttl: "1h" },
                   type: "text",
                   text: "hello",
                 },
@@ -186,7 +188,7 @@ describe("Anthropic Adapter Tests", () => {
               role: "user",
               content: [
                 {
-                  cache_control: { type: "ephemeral" },
+                  cache_control: { type: "ephemeral", ttl: "1h" },
                   type: "text",
                   text: "hello",
                 },
@@ -197,7 +199,7 @@ describe("Anthropic Adapter Tests", () => {
             {
               type: "text",
               text: "You are a helpful assistant.",
-              cache_control: { type: "ephemeral" },
+              cache_control: { type: "ephemeral", ttl: "1h" },
             },
           ],
           model: "claude-sonnet-4-5",

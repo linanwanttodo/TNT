@@ -1,7 +1,7 @@
 import { quizService } from "../services/QuizService.js";
 import type { QuizItemAnswer, QuizQuestion } from "../services/QuizService.js";
 
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
 
 const MAX_QUESTIONS = 8;
 
@@ -217,9 +217,12 @@ Guidelines:
   },
   readonly: true,
   isBuiltIn: true,
-  run: async (args: AskQuestionArgs): Promise<string> => {
+  run: async (
+    args: AskQuestionArgs,
+    context?: ToolRunContext,
+  ): Promise<string> => {
     const questions = questionSet(args);
-    const result = await quizService.askQuestions(questions);
+    const result = await quizService.askQuestions(questions, context?.signal);
 
     if (questions.length === 1) {
       const answer = result.answers[0];
