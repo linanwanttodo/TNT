@@ -79,8 +79,12 @@ class Gemini extends BaseLLM {
     if (options.reasoningEffort || options.reasoningBudgetTokens) {
       if (/gemini-3/.test(options.model ?? this.model ?? "")) {
         const levelMap: Record<string, string> = {
-          minimal: "MINIMAL", low: "LOW", medium: "MEDIUM",
-          high: "HIGH", xhigh: "HIGH", max: "HIGH",
+          minimal: "MINIMAL",
+          low: "LOW",
+          medium: "MEDIUM",
+          high: "HIGH",
+          xhigh: "HIGH",
+          max: "HIGH",
         };
         const level = options.reasoningEffort
           ? levelMap[options.reasoningEffort]
@@ -91,15 +95,17 @@ class Gemini extends BaseLLM {
         };
       } else {
         const budgetMap: Record<string, number> = {
-          minimal: 512, low: 2048, medium: 8192,
-          high: 16384, xhigh: 24576, max: 32768,
+          minimal: 512,
+          low: 2048,
+          medium: 8192,
+          high: 16384,
+          xhigh: 24576,
+          max: 32768,
         };
         finalOptions.thinkingConfig = {
           thinkingBudget:
             options.reasoningBudgetTokens ??
-            (options.reasoningEffort
-              ? budgetMap[options.reasoningEffort]
-              : -1),
+            (options.reasoningEffort ? budgetMap[options.reasoningEffort] : -1),
           includeThoughts: true,
         };
       }
@@ -266,9 +272,15 @@ class Gemini extends BaseLLM {
       if (/^https?:\/\//.test(url)) {
         const ext = url.split("?")[0].split(".").pop()?.toLowerCase();
         const mimeByExt: Record<string, string> = {
-          png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
-          webp: "image/webp", gif: "image/gif", pdf: "application/pdf",
-          mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4",
+          png: "image/png",
+          jpg: "image/jpeg",
+          jpeg: "image/jpeg",
+          webp: "image/webp",
+          gif: "image/gif",
+          pdf: "application/pdf",
+          mp3: "audio/mpeg",
+          wav: "audio/wav",
+          mp4: "video/mp4",
         };
         return {
           fileData: {

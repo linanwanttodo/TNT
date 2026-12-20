@@ -244,8 +244,7 @@ describe("_convertBody completeness", () => {
     expect(result.generationConfig.presencePenalty).toBe(0.5);
     expect(result.generationConfig.seed).toBe(7);
     expect(result.generationConfig.thinkingConfig.thinkingBudget).toBe(2048);
-    const props =
-      result.tools[0].functionDeclarations[0].parameters.properties;
+    const props = result.tools[0].functionDeclarations[0].parameters.properties;
     expect(props.q).toMatchObject({ type: "STRING", nullable: true });
     expect(props.n).toMatchObject({ type: "INTEGER", nullable: true });
   });
@@ -357,7 +356,9 @@ describe("mock native endpoint", () => {
         }
       });
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
     const address = server.address() as any;
     base = `http://127.0.0.1:${address.port}/v1beta/`;
   });
@@ -393,9 +394,7 @@ describe("mock native endpoint", () => {
       .map((c) => c.choices[0]?.delta?.reasoning_content)
       .filter(Boolean);
     expect(reasoning).toEqual(["thinking aloud"]);
-    const calls = chunks.flatMap(
-      (c) => c.choices[0]?.delta?.tool_calls ?? [],
-    );
+    const calls = chunks.flatMap((c) => c.choices[0]?.delta?.tool_calls ?? []);
     expect(calls.map((c: any) => c.index)).toEqual([0, 1]);
     expect(calls.map((c: any) => c.function.name)).toEqual(["a", "b"]);
     const finishes = chunks.map((c) => c.choices[0]?.finish_reason);

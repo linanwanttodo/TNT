@@ -111,9 +111,7 @@ export function geminiThinkingConfig(
       max: "HIGH",
     };
     const level = levelMap[reasoningEffort];
-    return level
-      ? { thinkingLevel: level, includeThoughts: true }
-      : undefined;
+    return level ? { thinkingLevel: level, includeThoughts: true } : undefined;
   }
   const budgetMap: Record<string, number> = {
     minimal: 512,
@@ -168,8 +166,7 @@ export class GeminiApi implements BaseLlmApi {
         return { text: part.text };
       case "input_audio": {
         const format = part.input_audio?.format ?? "wav";
-        const mimeType =
-          format === "mp3" ? "audio/mpeg" : `audio/${format}`;
+        const mimeType = format === "mp3" ? "audio/mpeg" : `audio/${format}`;
         return {
           inlineData: { mimeType, data: part.input_audio?.data ?? "" },
         };
@@ -322,7 +319,10 @@ export class GeminiApi implements BaseLlmApi {
               if (index === 0) {
                 const rawSignature =
                   toolCall?.extra_content?.google?.thought_signature;
-                if (typeof rawSignature === "string" && rawSignature.length > 0) {
+                if (
+                  typeof rawSignature === "string" &&
+                  rawSignature.length > 0
+                ) {
                   thoughtSignature = rawSignature;
                 } else {
                   // Fallback per https://ai.google.dev/gemini-api/docs/thought-signatures
@@ -364,7 +364,9 @@ export class GeminiApi implements BaseLlmApi {
                     content:
                       typeof msg.content === "string"
                         ? msg.content
-                        : msg.content.map((part: any) => part.text ?? "").join(""),
+                        : msg.content
+                            .map((part: any) => part.text ?? "")
+                            .join(""),
                   },
                 },
               },
@@ -515,9 +517,7 @@ export class GeminiApi implements BaseLlmApi {
             role: "assistant",
             content: completion || null,
             refusal: null,
-            ...(toolCalls.size
-              ? { tool_calls: [...toolCalls.values()] }
-              : {}),
+            ...(toolCalls.size ? { tool_calls: [...toolCalls.values()] } : {}),
           } as ChatCompletion.Choice["message"],
         },
       ],
@@ -548,7 +548,9 @@ export class GeminiApi implements BaseLlmApi {
       }
       const blockReason = chunk?.promptFeedback?.blockReason;
       if (blockReason) {
-        throw new Error(`Request blocked by provider safety filter: ${blockReason}`);
+        throw new Error(
+          `Request blocked by provider safety filter: ${blockReason}`,
+        );
       }
 
       const candidate = chunk?.candidates?.[0];
