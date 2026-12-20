@@ -22,7 +22,7 @@ export default function HistoryPage() {
       <div className="flex items-center justify-end px-3 pt-2">
         <button
           type="button"
-          className="cursor-pointer rounded-md border border-solid border-command-border bg-transparent px-3 py-1 text-inherit hover:brightness-125"
+          className="border-command-border cursor-pointer rounded-md border border-solid bg-transparent px-3 py-1 text-inherit hover:brightness-125"
           onClick={() => navigate(ROUTES.MEETING)}
         >
           {t("tabs.meeting")}
