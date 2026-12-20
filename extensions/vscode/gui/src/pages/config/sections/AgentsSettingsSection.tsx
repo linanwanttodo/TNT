@@ -39,6 +39,7 @@ function AgentSelect({
     <Listbox value={value} onChange={onChange} disabled={disabled}>
       <div className="relative">
         <ListboxButton
+          variant="agent"
           className="agent-pill agent-select-pill"
           aria-label={label}
           disabled={disabled}
@@ -48,11 +49,12 @@ function AgentSelect({
           </span>
           <ChevronDownIcon className="h-2 w-2" />
         </ListboxButton>
-        <ListboxOptions className="agent-popover w-[160px]">
+        <ListboxOptions variant="agent" className="agent-popover w-[160px]">
           {options.map((option) => (
             <ListboxOption
               key={option.value}
               value={option.value}
+              variant="agent"
               className="agent-menu-item"
             >
               {option.label}

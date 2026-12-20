@@ -19,6 +19,7 @@ import { fetchModels } from "./llm/fetchModels";
 import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
+import { scheduledStore, startScheduledHost } from "./scheduled/host";
 import { callTool } from "./tools/callTool";
 import {
   deniedByPermissionMode,
@@ -335,6 +336,35 @@ export class Core {
     on("history/clear", (msg) => {
       historyManager.clearAll();
     });
+
+    // Local scheduled tasks. Starting the host scheduler here means
+    // tasks fire while the editor is open; the lock keeps multiple
+    // windows from double-firing. Notifications are toasts only and
+    // never enter model context.
+    {
+      const scheduler = startScheduledHost("editor", (record) => {
+        if (record.status === "running") return;
+        void this.ide.showToast(
+          record.status === "succeeded" ? "info" : "error",
+          `Scheduled task "${record.taskName}": ${record.status}`,
+        );
+      });
+      on("scheduled/list", () => scheduledStore().list());
+      on("scheduled/upsert", (msg) => scheduledStore().upsert(msg.data));
+      on("scheduled/delete", (msg) => {
+        scheduledStore().remove(msg.data.id);
+      });
+      on("scheduled/runNow", async (msg) => {
+        const task = scheduledStore()
+          .list()
+          .find((t) => t.id === msg.data.id);
+        if (!task) throw new Error(`no scheduled task ${msg.data.id}`);
+        return scheduler.runTask(task, "manual");
+      });
+      on("scheduled/history", (msg) =>
+        scheduledStore().history(msg.data?.limit ?? 100, msg.data?.taskId),
+      );
+    }
 
     on("devdata/log", async (msg) => {
       void DataLogger.getInstance().logDevData(msg.data);
