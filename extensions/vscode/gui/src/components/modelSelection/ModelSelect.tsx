@@ -19,6 +19,7 @@ import {
   setKernelSelection,
   setKernels,
 } from "../../redux/slices/sessionSlice";
+import { setModelPickerMounted } from "../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
 import {
@@ -196,6 +197,28 @@ function ModelSelect() {
   >(() => getLocalStorage("agentModelConfigs") ?? {});
   const { selectedProfile } = useAuth();
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const modelPickerOpenRequests = useAppSelector(
+    (state) => state.ui.modelPickerOpenRequests,
+  );
+  const seenPickerRequests = useRef(modelPickerOpenRequests);
+
+  // `/model` with no argument: open this picker programmatically. The
+  // counter makes repeat requests re-open it.
+  useEffect(() => {
+    if (modelPickerOpenRequests > seenPickerRequests.current) {
+      seenPickerRequests.current = modelPickerOpenRequests;
+      buttonRef.current?.click();
+    }
+  }, [modelPickerOpenRequests]);
+
+  // Register mount so /model can tell the user when no picker is
+  // visible instead of dropping the request silently.
+  useEffect(() => {
+    dispatch(setModelPickerMounted(true));
+    return () => {
+      dispatch(setModelPickerMounted(false));
+    };
+  }, [dispatch]);
 
   const act = (action: Parameters<typeof reduceSelector>[1]) =>
     setSelector((state) => reduceSelector(state, action, selectorCtx));

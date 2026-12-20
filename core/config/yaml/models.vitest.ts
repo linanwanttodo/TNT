@@ -69,6 +69,7 @@ describe("llmsFromModelConfig requestOptions merging", () => {
         summarize: null,
         subagent: null,
         search: null,
+        commitMessage: null,
       },
       modelsByRole: {
         apply: [],
@@ -80,6 +81,7 @@ describe("llmsFromModelConfig requestOptions merging", () => {
         summarize: [],
         subagent: [],
         search: [],
+        commitMessage: [],
       },
       slashCommands: [],
       tools: [],
