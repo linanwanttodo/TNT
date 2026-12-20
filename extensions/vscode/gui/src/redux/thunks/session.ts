@@ -1,6 +1,6 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import { BaseSessionMetadata, ChatMessage, Session } from "core";
-import { NEW_SESSION_TITLE } from "core/util/constants";
+import { isDefaultSessionTitle, NEW_SESSION_TITLE } from "core/util/constants";
 import { renderChatMessage } from "core/util/messageContent";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { selectSelectedChatModel } from "../slices/configSlice";
@@ -27,8 +27,11 @@ const MAX_TITLE_LENGTH = 100;
 export async function getSession(
   ideMessenger: IIdeMessenger,
   id: string,
+  // "fetch" reads a session without opening it (e.g. rename); it must
+  // not claim the session as this surface's currently displayed one.
+  purpose: "display" | "fetch" = "display",
 ): Promise<Session> {
-  const result = await ideMessenger.request("history/load", { id });
+  const result = await ideMessenger.request("history/load", { id, purpose });
   if (result.status === "error") {
     throw new Error(result.error);
   }
@@ -249,7 +252,7 @@ export const saveCurrentSession = createAsyncThunk<
     // New session has already been dispatched
     // Now save previous session and update chat title if relevant
     let title = session.title;
-    if (title === NEW_SESSION_TITLE) {
+    if (isDefaultSessionTitle(title)) {
       if (
         !getState().config.config?.disableSessionTitles &&
         selectedChatModel
@@ -275,7 +278,7 @@ export const saveCurrentSession = createAsyncThunk<
         }
       }
       // Fallbacks if above doesn't work out or session titles disabled
-      if (title === NEW_SESSION_TITLE) {
+      if (isDefaultSessionTitle(title)) {
         title = getChatTitleFromMessage(session.history[0].message);
       }
     }

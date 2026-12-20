@@ -1,0 +1,138 @@
+import type { FromWebviewProtocol } from "core/protocol";
+import type { Message } from "core/protocol/messenger";
+import {
+  mergeGuiLocalStoragePrefs,
+  migrateUnifiedSettings,
+} from "core/settings/migration";
+import { SettingsService } from "core/settings/service";
+import { getTntGlobalPath } from "core/util/paths";
+import * as vscode from "vscode";
+
+import { SecretStorage } from "../stubs/SecretStorage";
+
+import {
+  createSecretStoreAdapter,
+  createSettingsHandlers,
+  redactSettingsForWebview,
+  type SettingsServiceLike,
+} from "./settingsHandlers";
+
+/** Same shape as `VsCodeMessenger.onWebview`. */
+export type SettingsOnWebview = <T extends keyof FromWebviewProtocol>(
+  messageType: T,
+  handler: (
+    message: Message<FromWebviewProtocol[T][0]>,
+  ) => Promise<FromWebviewProtocol[T][1]> | FromWebviewProtocol[T][1],
+) => void;
+
+export interface RegisterSettingsHostOptions {
+  context: vscode.ExtensionContext;
+  onWebview: SettingsOnWebview;
+  /** Push a message to the webview (fire-and-forget, like `agent/event`). */
+  send: (messageType: "settings/changed", data: unknown) => void;
+}
+
+/**
+ * Wire the unified-settings channel into the VS Code host:
+ *
+ * - constructs the core SettingsService (global dir + first workspace
+ *   folder as cwd, secrets via the extension SecretStorage stub),
+ * - runs the one-time migration once, logging failures without blocking
+ *   activation (handlers await it before serving reads/writes),
+ * - registers `settings/get` / `settings/update` /
+ *   `settings/reportLocalStorage` as host-handled webview messages (the
+ *   `plugins/list` pattern — not webview→core pass-through),
+ * - forwards file-watch changes to the webview as `settings/changed`.
+ */
+export function registerSettingsHost(
+  opts: RegisterSettingsHostOptions,
+): vscode.Disposable {
+  const globalDir = getTntGlobalPath();
+  const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+
+  const service = new SettingsService({
+    globalDir,
+    cwd,
+    secretStore: createSecretStoreAdapter(new SecretStorage(opts.context)),
+  });
+
+  const log = (message: string, error?: unknown) => {
+    console.error(`[tnt settings] ${message}`, error ?? "");
+  };
+
+  // One-time migration (idempotent, marker-guarded in core). Fire and
+  // forget for activation; handlers await `ready` so they never race it.
+  const ready: Promise<unknown> = Promise.resolve()
+    .then(() => migrateUnifiedSettings({ globalDir, cwd }))
+    .then((report) => {
+      // The report is also persisted next to the migration marker in
+      // core; log it here so dropped/warning items are never invisible.
+      if (
+        report.status === "failed" ||
+        report.dropped.length > 0 ||
+        report.warnings.length > 0
+      ) {
+        log(
+          `unified settings migration ${report.status}: ` +
+            `migrated=[${report.migratedKeys.join(", ")}] ` +
+            `dropped=[${report.dropped.join("; ")}] ` +
+            `warnings=[${report.warnings.join("; ")}]`,
+        );
+      }
+      return report;
+    })
+    .catch((error) => {
+      log("unified settings migration failed", error);
+    });
+
+  const broadcast = (
+    settings: Record<string, unknown>,
+    changedKeys: string[],
+  ) => {
+    opts.send("settings/changed", { settings, changedKeys });
+  };
+
+  // TntSettings is a closed interface; the webview channel speaks
+  // Record<string, unknown>, so adapt at this boundary.
+  const serviceLike: SettingsServiceLike = {
+    load: () => {
+      const result = service.load();
+      return {
+        settings: result.settings as Record<string, unknown>,
+        errors: result.errors,
+      };
+    },
+    get: () => service.get() as Record<string, unknown>,
+    writeValue: (key, value, writeOpts) =>
+      service.writeValue(key, value, writeOpts),
+    watch: (cb) =>
+      service.watch((settings, changedKeys) =>
+        cb(settings as Record<string, unknown>, changedKeys),
+      ),
+  };
+
+  const handlers = createSettingsHandlers({
+    service: serviceLike,
+    globalDir,
+    mergeGuiLocalStoragePrefs,
+    ready,
+    broadcast,
+    log,
+  });
+
+  opts.onWebview("settings/get", () => handlers.getSettings());
+  opts.onWebview("settings/update", (msg) => handlers.updateSettings(msg.data));
+  opts.onWebview("settings/reportLocalStorage", (msg) =>
+    handlers.reportLocalStorage(msg.data),
+  );
+
+  const unsubscribe = serviceLike.watch((settings, changedKeys) => {
+    // Watch broadcasts carry the full merged settings: redact secrets
+    // exactly like settings/get (audit #15).
+    broadcast(redactSettingsForWebview(settings), changedKeys);
+  });
+
+  const disposable = new vscode.Disposable(() => unsubscribe());
+  opts.context.subscriptions.push(disposable);
+  return disposable;
+}

@@ -35,11 +35,11 @@ describe("the public type surface the CLI compiles against", () => {
     // A floor, because every count below would be zero on the wrong file - or
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
-    // Measured 2026-12-20: the shared command registry and phase-2 command
-    // vocabulary took the file to 2,363 lines; ACP kernel persistence added
-    // the optional `acpKernelId` field and its doc comment to `Session`
-    // (2,363 -> 2,369).
-    expect(lines.length).toBeLessThanOrEqual(2_369);
+    // Measured 2026-12-20: merging main after the command-registry round, the
+    // phase-2 command vocabulary, and the session metadata mirrors took the
+    // file to 2,384 lines; ACP kernel persistence added the optional
+    // `acpKernelId` field and its doc comment to `Session` (2,384 -> 2,390).
+    expect(lines.length).toBeLessThanOrEqual(2_390);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
@@ -54,11 +54,13 @@ describe("the public type surface the CLI compiles against", () => {
     // and the types the registry and its hosts import from this file are now
     // exported (DiffChar, McpUiState, ToolCallState, Reasoning,
     // StreamDiffLinesPayload): 138 -> 142 interfaces, 56 -> 58 type aliases
-    // (the re-export line itself starts with `export type `).
-    // The kinds are pinned separately so a rewrite that swaps an interface for
-    // a class moves a number instead of passing silently.
-    expect(declarations("interface")).toBe(142);
-    expect(declarations("type")).toBe(58);
+    // (the re-export line itself starts with `export type `). Content-addressed
+    // attachments added AttachmentRef (one interface) and AttachmentMessagePart
+    // (one type alias) to the message-part union: 142 -> 143 interfaces,
+    // 58 -> 59 type aliases. The kinds are pinned separately so a rewrite that
+    // swaps an interface for a class moves a number instead of passing silently.
+    expect(declarations("interface")).toBe(143);
+    expect(declarations("type")).toBe(59);
     expect(declarations("class")).toBe(3);
     expect(declarations("enum")).toBe(2);
   });

@@ -5,13 +5,17 @@ import path from "path";
 import * as acp from "@agentclientprotocol/sdk";
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
+import {
+  putAttachment,
+  readAttachment,
+} from "core/attachments/attachmentStore.js";
 import type {
   ChatHistoryItem,
   MessageContent,
   MessagePart,
 } from "core/index.js";
 
-import { expandMentions } from "../agent/atMentions.js";
+import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { loadSettings } from "../config/settings.js";
 import type { PermissionMode } from "../permissions/types.js";
 import { setAdditionalWorkspaceDirectories } from "../permissions/workspacePath.js";
@@ -142,12 +146,18 @@ function promptContent(blocks: acp.ContentBlock[]): {
       continue;
     }
     if (block.type === "image") {
-      parts.push({
-        type: "imageUrl",
-        imageUrl: {
-          url: `data:${block.mimeType};base64,${block.data}`,
-        },
-      });
+      try {
+        parts.push({
+          type: "attachment",
+          attachment: putAttachment(Buffer.from(block.data, "base64"), {
+            mime: block.mimeType,
+          }),
+        });
+      } catch (error) {
+        const text = `[Image not attached: ${error instanceof Error ? error.message : String(error)}]`;
+        parts.push({ type: "text", text });
+        textParts.push(text);
+      }
       continue;
     }
     if (block.type === "audio") {
@@ -202,7 +212,10 @@ async function ensureBooted(state: WorkerState): Promise<void> {
   // ask, so both are reset before the first turn.
   await services.chatHistory.initialize(undefined, false);
 
-  const defaultMode = (loadSettings().defaultMode ??
+  // The unified settings merge always projects a `defaultMode` (defaulting to
+  // "auto" for the TUI). ACP keeps its historical Manual default unless the
+  // user explicitly configured permissions.defaultMode.
+  const defaultMode = (loadSettings().permissions?.defaultMode ??
     "default") as PermissionMode;
   state.mode = ACP_MODE_IDS.has(defaultMode) ? defaultMode : "default";
   services.toolPermissions.initializeSync(
@@ -368,6 +381,25 @@ function userContentBlocks(content: MessageContent): acp.ContentBlock[] {
       return match
         ? [{ type: "image", mimeType: match[1], data: match[2] }]
         : [];
+    }
+    if (part.type === "attachment") {
+      const label =
+        part.attachment.kind === "image"
+          ? `[Image${part.attachment.name ? `: ${part.attachment.name}` : ""}]`
+          : `[File${part.attachment.name ? `: ${part.attachment.name}` : ""}]`;
+      if (part.attachment.kind !== "image") {
+        return [{ type: "text", text: label }];
+      }
+      const bytes = readAttachment(part.attachment);
+      return bytes
+        ? [
+            {
+              type: "image",
+              mimeType: part.attachment.mime,
+              data: bytes.toString("base64"),
+            },
+          ]
+        : [{ type: "text", text: `${label} (attachment unavailable)` }];
     }
     if (part.type === "audio") {
       return [
@@ -610,9 +642,12 @@ export async function runAcpWorker(
     let stopReason: acp.StopReason = "end_turn";
     let interrupted = false;
 
+    const mentions = prompt.text ? expandMentions(prompt.text) : null;
     services.chatHistory.addUserMessage(
-      prompt.content,
-      prompt.text ? expandMentions(prompt.text).contextItems : [],
+      mentions
+        ? contentWithAttachments(prompt.content, mentions.attachments)
+        : prompt.content,
+      mentions?.contextItems ?? [],
     );
 
     const queueUpdate = (update: acp.SessionUpdate): void => {
