@@ -4,6 +4,7 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
   calculateLinesOfCodeDiff,
@@ -192,6 +193,7 @@ WARNINGS:
         plannedContent: args.newContent,
         ...(args.edits ? { edits: args.edits } : {}),
       });
+      snapshotBeforeWrite(args.file_path);
       const written = await writeWorkspaceTextFile(args.file_path, nextContent);
       markFileAsSeen(written.realPath);
       scheduleFileRefresh(written.realPath);

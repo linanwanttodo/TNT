@@ -6,6 +6,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import { describeChangedFiles } from "../agent/changedFiles.js";
 import { takeExplorationNote } from "../agent/explorationNote.js";
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
+import { engineServices } from "../engine/context.js";
 import {
   fireSessionEnd,
   fireSessionStart,
@@ -17,6 +18,7 @@ import { t } from "../i18n/index.js";
 import type { TurnBudgetLimits } from "../loop/turnBudget.js";
 import { subscribeAgentEvents } from "../protocol/eventBus.js";
 import { services } from "../services/index.js";
+import { resolveRoleModel } from "../services/modelRouting.js";
 import { runAgentTurn } from "../session/controller.js";
 import { updateSessionTitle } from "../session/index.js";
 import { StreamCallbacks } from "../stream/streamChatResponse.types.js";
@@ -288,9 +290,12 @@ export async function titleServeSessionIfUntitled(
     let generated: string | undefined;
     try {
       const { ChatDescriber } = await import("core/util/chatDescriber.js");
+      const routed = resolveRoleModel("title", { model, llmApi }, () =>
+        engineServices().model.getState(),
+      );
       generated = await ChatDescriber.describeWithBaseLlmApi(
-        llmApi,
-        model,
+        routed.llmApi,
+        routed.model,
         response,
       );
     } catch (error) {

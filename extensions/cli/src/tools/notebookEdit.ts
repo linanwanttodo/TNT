@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 import { markFileAsSeen } from "./fileState.js";
 import { Tool } from "./types.js";
@@ -248,6 +249,7 @@ export const notebookEditTool: Tool = {
       }
     }
 
+    snapshotBeforeWrite(args.filepath);
     const written = await writeWorkspaceTextFile(
       args.filepath,
       `${JSON.stringify(notebook, null, 2)}\n`,

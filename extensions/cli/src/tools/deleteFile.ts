@@ -10,6 +10,7 @@ import {
   isWithinWorkspace,
   workspaceRoot,
 } from "../permissions/workspacePath.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { resolveWithin } from "../utils/pathGuard.js";
 
 import { Tool } from "./types.js";
@@ -120,6 +121,7 @@ function moveToTrash(absolute: string, destination: string): void {
       recursive: true,
       preserveTimestamps: true,
     });
+    snapshotBeforeWrite(absolute);
     fs.rmSync(absolute, { recursive: true, force: true });
   }
 }

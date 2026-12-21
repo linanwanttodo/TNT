@@ -28,6 +28,18 @@ describe("reasoningEffort schema", () => {
   });
 });
 
+describe("model roles", () => {
+  it("accepts the title and classify routing roles", () => {
+    const model = modelSchema.parse({
+      name: "Cheap model",
+      provider: "openai",
+      model: "cheap-1",
+      roles: ["summarize", "title", "classify"],
+    });
+    expect(model.roles).toEqual(["summarize", "title", "classify"]);
+  });
+});
+
 describe("model capability fields", () => {
   it("accepts model-level contextLength and maxTokens for unknown models", () => {
     const model = modelSchema.parse({

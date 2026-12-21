@@ -4,6 +4,7 @@ import { createTwoFilesPatch } from "diff";
 
 import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
   calculateLinesOfCodeDiff,
@@ -158,6 +159,7 @@ To change part of an existing file, prefer Edit: it sends the difference, leaves
       }
 
       // Write new content
+      snapshotBeforeWrite(args.filepath);
       const written = await writeWorkspaceTextFile(args.filepath, args.content);
       markFileAsSeen(written.realPath);
       scheduleFileRefresh(written.realPath);

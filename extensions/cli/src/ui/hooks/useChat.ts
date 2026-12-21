@@ -22,6 +22,7 @@ import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
 import type { QuizItemAnswer } from "../../services/QuizService.js";
 import { turnRunnerService } from "../../services/TurnRunnerService.js";
+import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
 import {
   createSession,
   resumeSession,
@@ -1298,6 +1299,19 @@ export function useChat({
 
     // Clear attached files
     setAttachedFiles([]);
+
+    // Put the working tree back where the conversation is about to be: every
+    // file whose first edit came after the edited message is restored from its
+    // checkpoint. A file the turn created is removed again.
+    try {
+      restoreFilesAfterMessage(
+        getCurrentSessionId(),
+        messageIndex,
+        chatHistory,
+      );
+    } catch (error) {
+      logger.warn("Could not restore file checkpoints for rewind", { error });
+    }
 
     // Update the session with the rewound history
     updateSessionHistory(rewindedHistory);

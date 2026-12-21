@@ -8,6 +8,7 @@ import {
   resolveWithinWorkspace,
 } from "../permissions/workspacePath.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 import { markFileAsSeen } from "./fileState.js";
 import { formatToolError } from "./toolOutput.js";
@@ -454,6 +455,7 @@ A '@@' line names surrounding context. Lines starting with '-' must be found in 
       if (entry.kind === "delete") {
         // ACP's file service has read and write only, so a delete can only be
         // applied to disk.
+        snapshotBeforeWrite(entry.path);
         fs.rmSync(entry.path);
         markFileAsSeen(entry.path);
         scheduleFileRefresh(entry.path);
@@ -461,6 +463,7 @@ A '@@' line names surrounding context. Lines starting with '-' must be found in 
         continue;
       }
 
+      snapshotBeforeWrite(entry.path);
       await writeWorkspaceTextFile(entry.path, entry.content ?? "", {
         createParent: true,
       });

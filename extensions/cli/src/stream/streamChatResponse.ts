@@ -477,6 +477,7 @@ async function runStreamChatResponse(
       terminalStop,
       terminalStopMessage,
       reasoning,
+      sentHistoryLength,
       finishReason,
     } = await processStreamingResponse({
       isHeadless,
@@ -513,7 +514,7 @@ async function runStreamChatResponse(
       promptCacheKey,
       { promptTokens: usage?.promptTokens ?? usage?.prompt_tokens },
       {
-        historyLength: chatHistory.length,
+        historyLength: sentHistoryLength ?? chatHistory.length,
       },
     );
 
