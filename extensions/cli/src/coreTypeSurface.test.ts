@@ -44,8 +44,9 @@ describe("the public type surface the CLI compiles against", () => {
     // workflow and meeting vocabulary grew the file to 2394 lines; the skill
     // catalog's group fields and the autonomous heartbeat brought it to 2399;
     // the hidden marker on ChatHistoryItem for append-only harness reminders
-    // grew the file to 2405 lines as counted here.
-    expect(lines.length).toBeLessThanOrEqual(2_405);
+    // grew the file to 2405 lines, and merging main's editor host known
+    // context window on ILLM brought the split count to 2406.
+    expect(lines.length).toBeLessThanOrEqual(2_406);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

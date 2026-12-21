@@ -347,6 +347,9 @@ const en = {
   "composer.placeholderRemote":
     "Ask anything, / for slash commands, ! for shell mode",
   "composer.interruptHint": "esc to interrupt",
+  "composer.voiceRecording":
+    "● recording {seconds}s · ctrl+space stop · esc cancel",
+  "composer.voiceTranscribing": "transcribing voice…",
   "composer.queuedHint": "{count} queued · ctrl+x remove · ctrl+r edit",
   "commands.noMatches": "No matching commands found",
   "cmd.help": "Show help message",
@@ -870,6 +873,10 @@ const en = {
     "Nothing to save: select a style first, or pass a style name.",
   "outputStyle.saveFailed": "Could not write {path}: {message}",
   "cmd.team": "Team rosters",
+  "cmd.peer": "Peer exploration with replicas of the session model",
+  "peer.usage":
+    "Usage: /peer [--replicas N] [--rounds N] [--budget N] <question>",
+  "peer.flagNeedsNumber": "{flag} needs a positive number.",
   "team.current": "Active team: {name}",
   "team.none": "No team active.",
   "team.noneAvailable": "No team rosters found.",
@@ -1558,6 +1565,9 @@ const zhCN: Record<TranslationKey, string> = {
   "composer.placeholder": "输入内容，@ 引用上下文，/ 打开命令，! 执行 shell",
   "composer.placeholderRemote": "输入内容，/ 打开命令，! 执行 shell",
   "composer.interruptHint": "esc 中断",
+  "composer.voiceRecording":
+    "● 录音中 {seconds} 秒 · ctrl+space 停止 · esc 取消",
+  "composer.voiceTranscribing": "正在转写语音…",
   "composer.queuedHint": "{count} 条待发送 · ctrl+x 移除 · ctrl+r 编辑",
   "commands.noMatches": "没有匹配的命令",
   "cmd.help": "显示帮助信息",
@@ -2050,6 +2060,9 @@ const zhCN: Record<TranslationKey, string> = {
   "outputStyle.saveNothing": "没有可保存的风格：先选择风格，或传入风格名。",
   "outputStyle.saveFailed": "无法写入 {path}：{message}",
   "cmd.team": "专家团名册",
+  "cmd.peer": "用会话模型的多个副本并行探索",
+  "peer.usage": "用法：/peer [--replicas N] [--rounds N] [--budget N] <问题>",
+  "peer.flagNeedsNumber": "{flag} 需要一个正数。",
   "team.current": "当前激活团队：{name}",
   "team.none": "尚未激活团队。",
   "team.noneAvailable": "没有找到团队名册。",
