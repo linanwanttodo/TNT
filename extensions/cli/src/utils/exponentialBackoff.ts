@@ -127,17 +127,28 @@ function nextChunkWithin<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    };
     // A user stop must settle a parked chunk wait at once; otherwise a hung
     // stream ignores the stop until the idle bound expires.
     const onAbort = () => {
-      clearTimeout(timer);
+      clearTimer();
+      signal?.removeEventListener?.("abort", onAbort);
       reject(new Error("Request aborted"));
     };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener?.("abort", onAbort);
-      onStall();
-      reject(streamStallError(idleMs));
-    }, idleMs);
+    if (idleMs > 0) {
+      timer = setTimeout(() => {
+        timer = undefined;
+        signal?.removeEventListener?.("abort", onAbort);
+        onStall();
+        reject(streamStallError(idleMs));
+      }, idleMs);
+    }
     if (signal?.aborted) {
       onAbort();
       return;
@@ -145,12 +156,12 @@ function nextChunkWithin<T>(
     signal?.addEventListener?.("abort", onAbort, { once: true });
     next.then(
       (value) => {
-        clearTimeout(timer);
+        clearTimer();
         signal?.removeEventListener?.("abort", onAbort);
         resolve(value);
       },
       (error) => {
-        clearTimeout(timer);
+        clearTimer();
         signal?.removeEventListener?.("abort", onAbort);
         reject(error);
       },
@@ -171,7 +182,7 @@ async function* chunksWithinIdleBound<T>(
   onStall: () => void,
   signal?: AbortSignal,
 ): AsyncGenerator<T> {
-  if (!idleMs && !signal) {
+  if (idleMs <= 0 && !signal) {
     yield* generator;
     return;
   }
@@ -181,7 +192,7 @@ async function* chunksWithinIdleBound<T>(
     while (true) {
       const result = await nextChunkWithin(
         iterator.next(),
-        idleMs || Number.MAX_SAFE_INTEGER,
+        idleMs,
         onStall,
         signal,
       );
