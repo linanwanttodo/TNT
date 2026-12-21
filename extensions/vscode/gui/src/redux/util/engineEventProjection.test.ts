@@ -118,6 +118,48 @@ describe("projectEngineEvent", () => {
     expect(history[1].reasoning?.active).toBe(false);
   });
 
+  it("clears a composite child's prompt when its permission resolves", () => {
+    let history = projectEngineEvent(
+      emptyAssistant(),
+      base("tool.started", {
+        toolCallId: "code-1",
+        toolName: "Code",
+        args: { script: "…" },
+      }),
+    );
+    history = projectEngineEvent(
+      history,
+      base("tool.started", {
+        toolCallId: "code-1-0",
+        toolName: "Read",
+        args: { filepath: "a.ts" },
+        parentToolCallId: "code-1",
+      }),
+    );
+    history = projectEngineEvent(
+      history,
+      base("permission.requested", {
+        requestId: "req-9",
+        toolCallId: "code-1-0",
+        toolName: "Read",
+        toolArgs: { filepath: "a.ts" },
+        parentToolCallId: "code-1",
+      }),
+    );
+    history = projectEngineEvent(
+      history,
+      base("permission.resolved", {
+        requestId: "req-9",
+        approved: false,
+        parentToolCallId: "code-1",
+      }),
+    );
+    const child = history[1].toolCallStates?.[0].childToolCallStates?.[0];
+    expect(child?.permissionRequestId).toBeUndefined();
+    expect(child?.status).toBe("canceled");
+    expect(child?.output?.[0].content).toContain("denied");
+  });
+
   it("nests a composite tool's inner calls under the parent row", () => {
     let history = projectEngineEvent(
       emptyAssistant(),
