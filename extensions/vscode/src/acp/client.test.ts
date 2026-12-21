@@ -112,7 +112,7 @@ describe("AcpClient stdout robustness", () => {
   });
 
   it("rejects in-flight and later requests after dispose", async () => {
-    const script = 'setInterval(()=>{},1000);';
+    const script = "setInterval(()=>{},1000);";
     const client = new AcpClient({
       command: process.execPath,
       args: ["-e", script],
@@ -129,12 +129,10 @@ describe("AcpClient stdout robustness", () => {
       { type: "text", text: "hi" },
     ]);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    const initializeRejected = expect(initializePromise).rejects.toThrow(
-      /connection closed/,
-    );
-    const promptRejected = expect(promptPromise).rejects.toThrow(
-      /connection closed/,
-    );
+    const initializeRejected =
+      expect(initializePromise).rejects.toThrow(/connection closed/);
+    const promptRejected =
+      expect(promptPromise).rejects.toThrow(/connection closed/);
     client.dispose();
     await initializeRejected;
     await promptRejected;
@@ -147,7 +145,7 @@ describe("AcpClient stdout robustness", () => {
   });
 
   it("rejects and clears a timed-out request", async () => {
-    const script = 'setInterval(()=>{},1000);';
+    const script = "setInterval(()=>{},1000);";
     const client = new AcpClient({
       command: process.execPath,
       args: ["-e", script],
@@ -155,12 +153,9 @@ describe("AcpClient stdout robustness", () => {
       onRequest: async () => ({}),
     });
     try {
-      await expect(client.request("slow", {}, 30)).rejects.toThrow(
-        /timed out/,
-      );
-      const pending = (
-        client as unknown as { pending: Map<number, unknown> }
-      ).pending;
+      await expect(client.request("slow", {}, 30)).rejects.toThrow(/timed out/);
+      const pending = (client as unknown as { pending: Map<number, unknown> })
+        .pending;
       await expect.poll(() => pending.size).toBe(0);
     } finally {
       client.dispose();
