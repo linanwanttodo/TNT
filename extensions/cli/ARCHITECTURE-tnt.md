@@ -340,6 +340,10 @@ data` section (mask values rather than quoting them), a temp-directory exception
   for temporary detached-worktree execution. The schema adds 169 characters,
   moving the digest to `4fcdea23a86d6067`/40747 over the same 50 tools.
 
+- **Prefix changelog, 2026-12-19:** `Read` now says its character cap scales
+  with the model's context window, matching the context-scaled output caps. The
+  wording adds 65 characters, moving the digest from `4fcdea23a86d6067`/40747 to
+  `0fd253bd231edcdd`/40812 over the same 50 tools.
 - **Prefix changelog, 2026-12-19:** `Workflow` joined the delegation surface
   (dynamic workflow scripts over the core runtime; offered only to a run that
   may still delegate). The definition adds 3256 characters, moving the digest
@@ -372,17 +376,38 @@ data` section (mask values rather than quoting them), a temp-directory exception
   one cold start per session.
 
 - **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
-  script from the roster and runs it on the core runtime instead of
-  dispatching the lead to orchestrate members turn by turn. The reworded
-  definition adds 712 characters over the 51-tool surface, moving the combined
-  digest to `93f32a977089dede`/45023 over the same 51 tools. Delegating
-  sessions cold-start once.
+  script from the roster (`workflow/teamScript.ts`) and runs it on the core
+  runtime through the existing CLI dispatch, instead of dispatching the lead
+  to orchestrate members turn by turn. Mode is structural: auto has the lead
+  plan assignments under a schema then dispatches in parallel, parallel
+  dispatches every selected member, serial chains reports in order; the lead
+  synthesizes the returned report. Member intercom/brief broadcasts are
+  frozen on this path. The confirmation gate matches `Workflow` (default
+  policy ask with the plan preview, plan mode excludes it), concurrency and
+  budget go through the workflow limits (`TNT_TEAM_CONCURRENCY`,
+  `TNT_TEAM_BUDGET_USD`, `TNT_TEAM_BUDGET_TOKENS`), and
+  `TNT_TEAM_LEGACY=1` restores the legacy lead-driven dispatch. The reworded
+  definition adds 712 characters, moving the digest to
+  `22ff2e4c36f3fdd4`/44715 over the same 51 tools. Delegating sessions
+  cold-start once. On the workflow-gui branch this combined surface measured
+  `93f32a977089dede`/45023 over the same 51 tools.
+
+- **Prefix changelog, 2026-12-20:** Code Mode's opt-in `Code` tool joined the
+  registry (read-only script composition over the workflow sandbox). Its
+  definition adds 1527 characters (name, description and parameters) over the
+  same tool list; together with `Read`'s 65 characters, the workflow fixes,
+  and main's `Skills` schema (+191 characters), the merged static digests move
+  to `f8806d94f7b18873`/46550 over 52 tools. `Code` is only advertised behind
+  `codeMode` / `TNT_CODE_MODE`, but it is part of the static registry digest
+  like every built-in. Delegating sessions cold-start once.
 
 - **Prefix changelog, 2026-12-20:** `Peer` joined the delegation surface:
   same-model replicas explore in parallel, synchronize conclusions through a
   capped board, and a lead replica synthesizes. One new definition adds 2016
   characters, moving the combined digest from `c64601a3d17dff5d`/44311 to
   `b90e057097188dee`/46327 over 52 tools. Delegating sessions cold-start once.
+  Combined with Code Mode's `Code` tool on top of the 46550/52-tool surface,
+  the merged surface moves to `371a346976ae69dc`/48566 over 53 tools.
 
 - **Prefix changelog, 2026-12-20:** the IDE tool-expansion batch changed the
   descriptions and parameter schemas of `ApplyPatch`, `AskQuestion`,
@@ -393,13 +418,13 @@ data` section (mask values rather than quoting them), a temp-directory exception
   `80de54d365859ecd`/48659 over the same 52 tools.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `80de54d365859ecd` over 52 tools and 48659 characters (name + description + parameter schema, in
+  `217ffef74912d810` over 53 tools and 50186 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 52 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  All 53 are in `ALL_BUILT_IN_TOOLS`: the four the request
   assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is

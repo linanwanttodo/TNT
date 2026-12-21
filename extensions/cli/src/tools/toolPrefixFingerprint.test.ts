@@ -93,12 +93,11 @@ import { sortToolsByName } from "./stableOrder.js";
  * and shell tools can run in a temporary detached worktree. The schema adds 169
  * characters, moving the digest to 4fcdea23a86d6067/40747 over the same 50 tools.
  *
- * 2026-12-19: `Workflow` joined the registry (dynamic workflow scripts over
- * the core runtime). The definition adds 3256 characters, moving the digest
- * to 68a3396bc4c2b227/44003 over 51 tools. It is offered only to a run that
- * may still delegate, so delegating sessions cold-start once; a child at its
- * depth limit never bills it, which is also what makes nested workflows
- * impossible.
+ * 2026-12-19: `Read` now says its character cap scales with the model's context
+ * window, matching the context-scaled output caps. The wording adds 65
+ * characters, moving the digest from 4fcdea23a86d6067/40747 to
+ * 0fd253bd231edcdd/40812 over the same 50 tools. It sits in every session's
+ * prefix, so the cold start is paid once on the next request.
  *
  * 2026-12-19: re-measured after the workflow branch landed: the digest
  * on record (68a3396bc4c2b227/44003) no longer matched the tool table
@@ -114,6 +113,13 @@ import { sortToolsByName } from "./stableOrder.js";
  * merged digest to 5f40b401ddad43fa/44120 over the same 51 tools. It sits in
  * every session's prefix, so the cold start is paid once on the next request.
  *
+ * 2026-12-19: `Workflow` joined the registry (dynamic workflow scripts over
+ * the core runtime). The definition adds 3256 characters, moving the digest
+ * to 68a3396bc4c2b227/44003 over 51 tools. It is offered only to a run that
+ * may still delegate, so delegating sessions cold-start once; a child at its
+ * depth limit never bills it, which is also what makes nested workflows
+ * impossible.
+ *
  * 2026-12-19: `Skills` gained an optional `group` argument and dropped the
  * required `skill_name`, so a folded skill catalog group can be expanded and a
  * chosen skill read through the same tool. The schema adds 191 characters on
@@ -124,7 +130,20 @@ import { sortToolsByName } from "./stableOrder.js";
  * its description says so (mode semantics are structural, member intercom
  * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
  * the run first). Deliberate wording change: 712 more characters move the
- * combined static surface to 93f32a977089dede/45023 over 51 tools.
+ * digest from 68a3396bc4c2b227/44003 to 22ff2e4c36f3fdd4/44715 over the
+ * same 51 tools. It sits in every delegating session's prefix, so the cold
+ * start is paid once on the next request. Merged 2026-12-20 with the
+ * workflow fixes (+52 characters), main's `Read` wording (+65) and Code
+ * Mode's `Code` tool (+1527): the combined surface is
+ * 46435a124c6faab5/46359 over 52 tools.
+ *
+ * 2026-12-20: Code Mode's opt-in `Code` tool joined the registry (read-only
+ * script composition over the workflow sandbox). Its definition adds 1527
+ * characters (1340 of description, 180 of schema, the name and separators).
+ * The tool is only advertised behind codeMode / TNT_CODE_MODE, but it is part
+ * of the static registry digest like every built-in. Merged 2026-12-20 with
+ * main's `Skills` group schema (+191) on top of the prior merged surface:
+ * the combined digest is f8806d94f7b18873/46550 over 52 tools.
  *
  * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
  * in parallel, synchronize conclusions through a capped board, and a lead
@@ -136,12 +155,15 @@ import { sortToolsByName } from "./stableOrder.js";
  * `Edit`, `Glob`, `MultiEdit`, `Read`, `Search`, `Bash` and `Todo` (workspace
  * roots, spill and inline caps, validation, and background-job semantics).
  * Merged with the main Skills/SummonTeam/Peer surface above, the combined
- * digest is 80de54d365859ecd/48659 over the same 52 tools. The CLI and IDE
- * share this surface, so every session cold-starts once on the next request.
+ * digest is 80de54d365859ecd/48659 over the same 52 tools. Merging main's
+ * IDE tool-expansion batch with Code Mode's opt-in `Code` tool adds 1527
+ * characters and one tool: the combined digest is
+ * 217ffef74912d810/50186 over 53 tools. The CLI and IDE share this surface,
+ * so every session cold-starts once on the next request.
  */
-const PREFIX_FINGERPRINT = "80de54d365859ecd";
-const PREFIX_CHARACTERS = 48_659;
-const PREFIX_TOOLS = 52;
+const PREFIX_FINGERPRINT = "217ffef74912d810";
+const PREFIX_CHARACTERS = 50_186;
+const PREFIX_TOOLS = 53;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

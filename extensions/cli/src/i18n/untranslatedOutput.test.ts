@@ -272,10 +272,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 6: the web-UI native adapters are deleted with the frontend; what is
   // left are the config-adjacent refusals that were always here.
   services: 6,
-  // 6 for the existing session-store refusals, plus 2 for the retention
-  // option validation in `pruneSubagentSessions` (developer diagnostics),
-  // plus 2 for the lease rewrite's CONFLICT diagnostics when another writer
-  // changed the transcript under a save.
+  // 10: the session store's lease rewrite added two CONFLICT diagnostics
+  // when another writer changed the transcript under a save, and the retention
+  // option validation in `pruneSubagentSessions` added two more (developer
+  // diagnostics); the other 6 are the existing session-store refusals.
   session: 10,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
@@ -287,7 +287,8 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // worktree/semantic throws across tools; these are read by the model, not
   // by the composer. Retains `AskQuestion`'s new `questions` array field
   // validation (up from 6 to 15 before this batch).
-  tools: 89,
+  // 90: the IDE tool-expansion batch plus Code Mode's empty-script refusal.
+  tools: 90,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose
