@@ -1,6 +1,12 @@
 import type { TeamTaskView } from "core/index.js";
 import { Box, Text, useInput } from "ink";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   getCurrentTeamRunId,
@@ -16,6 +22,8 @@ import { useTheme, type Theme } from "./theme/tokens.js";
 interface TeamTasksSelectorProps {
   onCancel: () => void;
 }
+
+type InputHandler = Parameters<typeof useInput>[0];
 
 function statusColor(theme: Theme, task: TeamTaskView): string {
   if (task.status === "completed") return theme.status.success;
@@ -80,7 +88,8 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
     [runId, selected, canUpdate, busy, owner, refresh],
   );
 
-  useInput((input, key) => {
+  const inputRef = useRef<InputHandler>(() => {});
+  inputRef.current = (input, key) => {
     if (busy) return;
     if (key.escape || (key.ctrl && input === "c")) {
       if (detail) setDetail(false);
@@ -128,7 +137,15 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
       return;
     }
     if (key.return) setDetail(true);
-  });
+  };
+  // Keep a single stable subscription: Ink re-registers its listener in a
+  // passive effect, so an inline handler rebuilt each render can be replaced a
+  // keypress late and drop fast input. Dispatch through the latest handler.
+  const handleInput = useCallback<InputHandler>(
+    (input, key) => inputRef.current(input, key),
+    [],
+  );
+  useInput(handleInput);
 
   const summary = useMemo(() => {
     const completed = tasks.filter(

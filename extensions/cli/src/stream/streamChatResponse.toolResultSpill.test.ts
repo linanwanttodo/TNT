@@ -111,7 +111,7 @@ describe("oversized result through the tool loop", () => {
       "sessions",
       "test-session",
       "tool-results",
-      "call_spill.txt",
+      "result-call_spill.txt",
     );
     expect(content).toContain(stored);
     expect(fs.readFileSync(stored, "utf-8")).toBe(buildLog);
