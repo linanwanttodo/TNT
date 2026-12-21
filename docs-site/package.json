@@ -9,7 +9,8 @@
     "start": "next start -p 3005",
     "lint": "next lint",
     "tsc:check": "tsc --noEmit",
-    "tsc:watch": "tsc --watch --noEmit --pretty"
+    "tsc:watch": "tsc --watch --noEmit --pretty",
+    "postbuild": "npx tsx scripts/fix-export-html.ts"
   },
   "dependencies": {
     "@orama/orama": "^3.0.0",
