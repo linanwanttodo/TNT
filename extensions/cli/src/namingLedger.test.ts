@@ -165,7 +165,7 @@ const FROZEN_LEDGER: Record<string, number> = {
   // 59: context-dynamics adds the length-recovery prompt's English "Continue"
   // and the `shouldContinue` continuation signal. What is left is product
   // tokens and English uses of the verb.
-  "extensions/cli": 59,
+  "extensions/cli": 58,
   // 102: the restored VS Code extension keeps the host plumbing's protocol
   // names, the config schema copy and the GUI's legacy message names; its
   // generated webview bundle is not counted.

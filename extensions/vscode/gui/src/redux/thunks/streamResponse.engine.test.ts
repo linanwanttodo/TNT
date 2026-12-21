@@ -88,7 +88,7 @@ describe("engine turn transport", () => {
     expect(received?.sessionId).toBe(
       (store.getState() as RootState).session.id,
     );
-    expect(received?.mode).toBe("default");
+    expect(received?.mode).toBe("auto");
     expect(received?.agentMode).toBe("agent");
     expect(received?.modelTitle).toBe("Claude 3.5 Sonnet");
 
@@ -162,6 +162,27 @@ describe("engine turn transport", () => {
 
     expect(received?.agentMode).toBe("plan");
     expect(received?.mode).toBe("acceptEdits");
+  });
+
+  it("mirrors a tool-driven host mode change back into the session", async () => {
+    const store = createMockStore(stateWithModel());
+    const messenger = store.mockIdeMessenger;
+    messenger.responseHandlers["agent/runTurn"] = async (turn) => ({
+      ...engineResult(turn.history),
+      mode: "plan",
+    });
+    messenger.responseHandlers["history/load"] = async ({ id }) => ({
+      sessionId: id,
+      title: "Engine turn",
+      workspaceDirectory: "",
+      history: [],
+    });
+
+    await (store.dispatch as any)(
+      streamResponseThunk({ editorState, modifiers }),
+    );
+
+    expect((store.getState() as RootState).session.permissionMode).toBe("plan");
   });
 
   it("does not fall back to the webview loop when the engine turn fails", async () => {
