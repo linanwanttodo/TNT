@@ -28,7 +28,9 @@ export type TerminationReason =
   /** A tool signalled that the turn should not continue. */
   | "tool_stop"
   /** The caller's wall-clock bound on the request expired. */
-  | "request_timeout";
+  | "request_timeout"
+  /** The turn edited files but its declared verification checks did not pass. */
+  | "verification_failed";
 
 /**
  * What `armTimeout` aborts with, so the loop can tell a deadline from a person
@@ -93,5 +95,7 @@ export function describeTermination(
       return "Stopped because the output repeated itself without making progress. The work may be incomplete.";
     case "request_timeout":
       return "Stopped because the request reached its time limit. The work may be incomplete.";
+    case "verification_failed":
+      return "Stopped because the project's checks did not pass after the changes. The work is not verified.";
   }
 }
