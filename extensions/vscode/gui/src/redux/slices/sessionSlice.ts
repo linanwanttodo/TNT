@@ -28,6 +28,11 @@ import {
   ToolCallState,
 } from "core";
 import { mergeReasoningDetails } from "core/llm/openaiTypeConverters";
+import {
+  isPermissionMode,
+  PERMISSION_MODES,
+  type PermissionMode,
+} from "core/permissions/types";
 import type { AgentEvent } from "core/protocol/agentEvents";
 import { NEW_SESSION_TITLE } from "core/util/constants";
 import {
@@ -210,25 +215,16 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
   message: ChatMessage & { id: string };
 };
 
-export type AgentPermissionMode =
-  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions" | "dontAsk";
+/** The mode union lives in core/permissions/types (6 values). */
+export type AgentPermissionMode = PermissionMode;
 
-export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = [
-  "default",
-  "acceptEdits",
-  "plan",
-  "auto",
-  "bypassPermissions",
-  "dontAsk",
-];
+export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] =
+  PERMISSION_MODES;
 
 export function isAgentPermissionMode(
   value: unknown,
 ): value is AgentPermissionMode {
-  return (
-    typeof value === "string" &&
-    (AGENT_PERMISSION_MODES as readonly string[]).includes(value)
-  );
+  return isPermissionMode(value);
 }
 
 /**
@@ -326,7 +322,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   streamAborter: new AbortController(),
   symbols: {},
   mode: "agent",
-  permissionMode: "default",
+  permissionMode: "auto",
   isInEdit: false,
   codeBlockApplyStates: {
     states: [],
@@ -1257,7 +1253,6 @@ export const sessionSlice = createSlice({
         state.history as ProjectedHistoryItem[],
         action.payload,
       ) as typeof state.history;
-      const event = action.payload;
       if (event.type === "question.requested") {
         // The event carries the full `questions` set plus the legacy
         // single-question fields; normalizeAskQuestions reads either

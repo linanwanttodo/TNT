@@ -213,7 +213,7 @@ export async function handleToolCalls(
   // Execute the valid preprocessed tool calls
   // Note: executeStreamedToolCalls adds tool results to toolCallStates via
   // engineServices().chatHistory.addToolResult() internally
-  const { hasRejection } = await executeStreamedToolCalls(
+  const { hasRejection, stopStream } = await executeStreamedToolCalls(
     preprocessedCalls,
     callbacks,
     isHeadless,
@@ -230,6 +230,10 @@ export async function handleToolCalls(
     },
   );
 
+  if (stopStream) {
+    // The user chose "deny & stop": the turn ends here, no next round.
+    return true;
+  }
   if (isHeadless && hasRejection) {
     logger.debug(
       "Tool call rejected in headless mode - returning current content",

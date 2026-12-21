@@ -54,10 +54,15 @@ import {
   updateFimIdeSettings,
 } from "../autocomplete/fimVsCodeSettings";
 import { VerticalDiffManager } from "../diff/vertical/manager";
-import type { PermissionMode } from "../../../cli/src/permissions/types";
+import {
+  evictStalePermissionEngines,
+  type PermissionEngine,
+} from "core/permissions/engine";
+import { isPermissionMode, type PermissionMode } from "core/permissions/types";
 import { stopAllBackgroundSubagents } from "../../../cli/src/subagent/backgroundRuns";
 import {
   compactVsCodeEngineHistory,
+  createVsCodePermissionEngine,
   startVsCodeEngineTurn,
   VSCODE_ENGINE_TOOLS,
   type VsCodeEngineTurn,
@@ -117,6 +122,12 @@ export class VsCodeMessenger {
   private readonly engineTurns = new EngineTurnRegistry<
     VsCodeEngineTurn | { kind: "compaction" }
   >();
+  /**
+   * One permission engine per session, held across turns: approvals,
+   * the auto denial tracker and the current mode are session state,
+   * never shared with another GUI session.
+   */
+  private readonly permissionEngines = new Map<string, PermissionEngine>();
   private settingsModelsReloadPending = false;
   private settingsModelsReloadQueued = false;
   private readonly workflowHost: VsCodeWorkflowHost;
@@ -895,14 +906,35 @@ export class VsCodeMessenger {
           return { turnId, history: session.history };
         }
 
+        const mode: PermissionMode = isPermissionMode(msg.data.mode)
+          ? msg.data.mode
+          : "auto";
+        const workspaceRoot =
+          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        let permissionEngine = this.permissionEngines.get(session.sessionId);
+        if (!permissionEngine) {
+          permissionEngine = createVsCodePermissionEngine({
+            sessionId: session.sessionId,
+            mode,
+            workspaceRoot,
+            toolPolicies: msg.data.toolPolicies,
+            toolGroups: msg.data.toolGroups,
+          });
+          this.permissionEngines.set(session.sessionId, permissionEngine);
+          evictStalePermissionEngines(this.permissionEngines, 32, (id) =>
+            this.engineTurns.has(id),
+          );
+        }
+
         const turn = await startVsCodeEngineTurn({
           session,
           model,
-          mode: msg.data.mode as PermissionMode,
+          mode,
+          permissionEngine,
           agentMode: msg.data.agentMode,
           toolPolicies: msg.data.toolPolicies,
           toolGroups: msg.data.toolGroups,
-          workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+          workspaceRoot,
           emit: (event) => {
             this.webviewProtocol.send("agent/event", event);
           },
@@ -945,6 +977,7 @@ export class VsCodeMessenger {
         return {
           turnId: turn.controller.turnId,
           history: session.history,
+          mode: turn.currentMode(),
         };
       } finally {
         this.engineTurns.finish(claim);
@@ -954,13 +987,14 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
-      // Settle a pending AskQuestion too, or the interrupted turn would
-      // stay parked on a card nobody is going to answer.
+      // Settle a pending AskQuestion and pending approvals first, or the
+      // interrupted turn stays parked on a card nobody will answer.
       const turn = this.engineTurns.operationFor(msg.data.sessionId);
       if (turn && !("kind" in turn)) {
         turn.quiz.cancelAll(
           "AskQuestion was cancelled because the turn was interrupted.",
         );
+        turn.permissionManager.cancelAll("aborted");
       }
       // Pending entries record the intent; running turns interrupt now;
       // repeat stops keep firing. An unknown session is a no-op.
@@ -985,17 +1019,32 @@ export class VsCodeMessenger {
       }
     });
 
+    // Mode switches are live: the session engine re-resolves its table
+    // immediately, so a mid-turn switch judges later tool calls under
+    // the new mode (and resets the auto denial streak).
+    this.onWebview("permissions/setMode", (msg) => {
+      if (!isPermissionMode(msg.data.mode)) return;
+      const sessionId = msg.data.sessionId;
+      const target = sessionId
+        ? this.permissionEngines.get(sessionId)
+        : this.permissionEngines.size === 1
+          ? [...this.permissionEngines.values()][0]
+          : undefined;
+      // Never broadcast a mode change across sessions: switching one
+      // session to bypass/auto must not widen another open session.
+      target?.switchMode(msg.data.mode);
+    });
+
     this.onWebview("agent/permissionResponse", (msg) => {
       const turn = this.engineTurns.operationFor(msg.data.sessionId);
       if (!turn || "kind" in turn) return;
-      if (msg.data.approved) {
-        turn.permissionManager.approveRequest(
-          msg.data.requestId,
-          msg.data.remember,
-        );
-      } else {
-        turn.permissionManager.rejectRequest(msg.data.requestId);
-      }
+      const data = msg.data as typeof msg.data & {
+        decision?: "once" | "session" | "always" | "deny" | "denyStop";
+      };
+      const decision =
+        data.decision ??
+        (msg.data.approved ? (msg.data.remember ? "session" : "once") : "deny");
+      turn.permissionManager.answerRequest(msg.data.requestId, decision);
     });
 
     const meetingHost = new MeetingHostService({

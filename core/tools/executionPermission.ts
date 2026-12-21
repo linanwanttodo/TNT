@@ -1,7 +1,8 @@
+import type { PermissionMode } from "../permissions/types";
 import { BuiltInToolNames } from "./builtIn";
 
-export type ExecutionPermissionMode =
-  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions" | "dontAsk";
+/** The mode union lives in core/permissions/types; this is an alias. */
+export type ExecutionPermissionMode = PermissionMode;
 
 export interface PermissionCheckedTool {
   readonly: boolean;

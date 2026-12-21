@@ -130,18 +130,18 @@ describe("ToolPermissionService - Mode Functionality", () => {
       service.switchMode("plan");
       const newPolicies = service.getPermissions().policies;
 
-      // Plan mode should use ONLY mode policies (absolute override)
-      // Should contain Write exclude policy for plan mode
+      // Plan mode replaces user allow/ask policies with its own table;
+      // user excludes survive (audit #16).
       const writePolicy = newPolicies.find((p) => p.tool === "Write");
       expect(writePolicy?.permission).toBe("exclude");
 
-      // Should not contain any user-defined policies from the initial setup
+      // The user allow does not apply in plan mode, but the exclude does.
       const userAllowPolicy = newPolicies.find((p) => p.tool === "allowedTool");
       const userExcludePolicy = newPolicies.find(
         (p) => p.tool === "excludedTool",
       );
       expect(userAllowPolicy).toBeUndefined();
-      expect(userExcludePolicy).toBeUndefined();
+      expect(userExcludePolicy?.permission).toBe("exclude");
     });
 
     it("should handle switching between different modes", () => {
@@ -176,14 +176,17 @@ describe("ToolPermissionService - Mode Functionality", () => {
       service.switchMode("plan");
       const planPolicies = service.getPermissions().policies;
 
-      // Plan mode should not have user policies
-      const planUserPolicyCount = planPolicies.filter(
-        (p) =>
-          p.tool === "customAllowedTool" ||
-          p.tool === "customExcludedTool" ||
-          p.tool === "customAskTool",
-      ).length;
-      expect(planUserPolicyCount).toBe(0);
+      // Plan mode drops the user allow/ask policies but keeps the exclude
+      // (audit #16); switching back restores all three.
+      expect(planPolicies.some((p) => p.tool === "customAllowedTool")).toBe(
+        false,
+      );
+      expect(planPolicies.some((p) => p.tool === "customAskTool")).toBe(false);
+      expect(
+        planPolicies.some(
+          (p) => p.tool === "customExcludedTool" && p.permission === "exclude",
+        ),
+      ).toBe(true);
 
       // Switch back to normal mode (should restore original policies)
       service.switchMode("default");
@@ -251,8 +254,14 @@ describe("ToolPermissionService - Mode Functionality", () => {
 
       const policies = service.getPermissions().policies;
 
-      // Mode policies should override user config - everything should be allowed
-      expect(policies[0]).toEqual({
+      // Bypass allows everything except the user's excludes, which
+      // survive absolute modes (audit #16).
+      expect(policies.slice(0, 3)).toEqual([
+        { tool: "Write", permission: "exclude" },
+        { tool: "Edit", permission: "exclude" },
+        { tool: "Bash", permission: "exclude" },
+      ]);
+      expect(policies[3]).toEqual({
         tool: "*",
         permission: "allow",
         allowUnsafeCalls: true,

@@ -83,7 +83,8 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_ALT_SCREEN",
   "TNT_API_BASE",
   "TNT_AST_SEARCH_MAX_FILES",
-  "TNT_ATTACHMENTS_DIR",
+  // TNT_ATTACHMENTS_DIR is read by core's attachment store and permission
+  // workspace path, not by this package's sources.
   "TNT_AUTO_UPDATED",
   "TNT_BASH_MAX_OUTPUT_CHARS",
   "TNT_BASH_MAX_OUTPUT_LINES",
