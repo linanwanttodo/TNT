@@ -40,6 +40,7 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
     "src/commands/managementData.ts": 1,
     "src/plugins/pluginManager.ts": 1,
   },
+  "config/globalDir": { "src/extension/VsCodeMessenger.ts": 1 },
   "config/mcpConfig": {
     "src/engine/VsCodeEngineHost.ts": 1,
     "src/plugins/pluginManager.ts": 1,
