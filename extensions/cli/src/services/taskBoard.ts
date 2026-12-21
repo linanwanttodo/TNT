@@ -1,10 +1,10 @@
 import type { ChatHistoryItem, TeamTaskView } from "core/index.js";
 
-import { backgroundJobService } from "../services/BackgroundJobService.js";
-import type { BackgroundJob } from "../services/BackgroundJobService.js";
+import { getCurrentTeamRunId, listTeamTasks } from "../session/index.js";
 import { readTodoState, type Todo } from "../tools/todo.js";
 
-import { getCurrentTeamRunId, listTeamTasks } from "./index.js";
+import { backgroundJobService } from "./BackgroundJobService.js";
+import type { BackgroundJob } from "./BackgroundJobService.js";
 
 /**
  * One row for every kind of work the agent is tracking.
