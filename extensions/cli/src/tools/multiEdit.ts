@@ -28,6 +28,7 @@ import {
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
 import { generateDiff } from "./writeFile.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 export interface EditOperation {
   old_string: string;
@@ -192,6 +193,7 @@ WARNINGS:
         plannedContent: args.newContent,
         ...(args.edits ? { edits: args.edits } : {}),
       });
+      snapshotBeforeWrite(args.file_path);
       const written = await writeWorkspaceTextFile(args.file_path, nextContent);
       markFileAsSeen(written.realPath);
       scheduleFileRefresh(written.realPath);
