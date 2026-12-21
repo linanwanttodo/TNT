@@ -29,13 +29,13 @@ request fails on the turn count before any file is read.
 
 ## Tasks
 
-| id                  | What it proves                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| `read-and-answer`   | A read-only tool result reaches the model, and the answer uses the file's value.        |
-| `multi-file-edit`   | Read-before-edit, two files, `replace_all`, and both final files.                       |
-| `run-tests-and-fix` | A failing command, a failed result read by the model, a repair, and a passing rerun.    |
+| id                  | What it proves                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `read-and-answer`   | A read-only tool result reaches the model, and the answer uses the file's value.                |
+| `multi-file-edit`   | Read-before-edit, two files, `replace_all`, and both final files.                               |
+| `run-tests-and-fix` | A failing command, a failed result read by the model, a repair, and a passing rerun.            |
 | `permission-denied` | A granted tool still refuses a destructive call; the file survives and the refusal is reported. |
-| `find-and-fix`      | Search finds the one file holding a token, then read and edit change only that file.    |
+| `find-and-fix`      | Search finds the one file holding a token, then read and edit change only that file.            |
 
 Tasks are grouped by engineering habit in `catalog.ts` (`context`, `editing`,
 `verification`, `safety`, `search`, `autonomy`). The gate in `agentEval.test.ts`
