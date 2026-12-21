@@ -4,7 +4,6 @@ import type {
 } from "../commands/registry/types.js";
 import type { ChatHistoryItem } from "../index.js";
 import type { PermissionDecision, PermissionMode } from "../permissions/types";
-import type { ExecutionPermissionMode } from "../tools/executionPermission";
 import type {
   MeetingCreateRequest,
   MeetingEvent,
