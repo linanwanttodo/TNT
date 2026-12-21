@@ -6,7 +6,7 @@ import type { PermissionEngine } from "core/permissions/engine.js";
 import type { HookEventResult, HookInput } from "../hooks/types.js";
 import type { ToolPermissionManager } from "../permissions/permissionManager.js";
 import type { PermissionMode } from "../permissions/types.js";
-import type { AgentEvent } from "../protocol/events.js";
+import type { AgentEvent, AgentEventInput } from "../protocol/events.js";
 import type { ChatHistoryService } from "../services/ChatHistoryService.js";
 import { services } from "../services/index.js";
 import type { ModelService } from "../services/ModelService.js";
@@ -140,6 +140,20 @@ export interface EngineServices {
   hooks?: HooksPort;
   /** Where MCP tool calls run. Unset keeps the CLI's MCPService singleton. */
   mcp?: McpPort;
+  /**
+   * Stamps and publishes an event on the running turn's stream. The
+   * controller installs it for the duration of a turn so a composite tool
+   * can report the calls it makes (and ask approval for them) on the same
+   * ordered stream the surface already renders.
+   */
+  publishEvent?: (event: AgentEventInput) => void;
+  /**
+   * The surface renders permission prompts for calls a composite tool makes
+   * mid-run and answers them through `permissionManager`. Unset (the CLI)
+   * keeps the fail-closed behaviour: an "ask" inside a script is denied
+   * rather than opening a prompt nobody is watching for.
+   */
+  interactivePermissions?: boolean;
   /** The tools this host offers. Unset keeps the CLI's registry. */
   tools?: { name: string }[];
   /** The conversation the turn belongs to. Unset keeps the CLI's session. */

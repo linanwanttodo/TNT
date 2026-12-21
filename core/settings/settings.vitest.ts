@@ -18,6 +18,10 @@ import {
 } from "./secrets";
 import { SettingsService } from "./service";
 import { isProjectTrusted, projectConfigHash, trustProject } from "./trust";
+import {
+  assertSettingsWriteAllowed,
+  isGuiWritableSettingsKey,
+} from "./writePolicy";
 
 describe("settingsLayerDescriptors", () => {
   it("lists six layers low to high with .claude readonly", () => {
@@ -931,5 +935,29 @@ describe("model secret + addModel channels (audit #20)", () => {
         roles: ["bogus"],
       }),
     ).toThrow(/unknown model role/);
+  });
+});
+
+describe("codeMode write policy", () => {
+  it("is GUI-writable as a boolean and rejected as a non-boolean", () => {
+    for (const layer of ["user", "project", "local"] as const) {
+      expect(isGuiWritableSettingsKey("codeMode", layer)).toBe(true);
+    }
+    expect(() =>
+      assertSettingsWriteAllowed({
+        key: "codeMode",
+        value: true,
+        layer: "user",
+        channel: "gui",
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertSettingsWriteAllowed({
+        key: "codeMode",
+        value: "yes",
+        layer: "user",
+        channel: "gui",
+      }),
+    ).toThrow(/must be a boolean/);
   });
 });

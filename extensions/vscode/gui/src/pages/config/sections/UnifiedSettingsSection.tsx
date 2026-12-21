@@ -187,6 +187,17 @@ export const SETTINGS_FIELDS: FieldDef[] = [
   },
   {
     section: "tools",
+    key: "codeMode",
+    label: ["Code Mode (read-only pilot)", "Code Mode（只读试点）"],
+    desc: [
+      "Let the agent compose read-only tools in a sandboxed script",
+      "允许智能体在沙箱脚本中组合只读工具",
+    ],
+    type: "toggle",
+    defaultValue: false,
+  },
+  {
+    section: "tools",
     key: "commands.disabled",
     label: ["Disabled commands", "禁用命令"],
     desc: ["One command name per line", "每行一个命令名"],

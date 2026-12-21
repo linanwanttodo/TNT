@@ -85,15 +85,15 @@ export async function sendInputWithMockedResponse(
   // Wait for the editor to be in the document
   const editor = await getMainEditor();
 
-  // Find the submit button
-  const sendButton = await getElementByTestId("submit-input-button");
-
   // Insert content into the editor
   await act(async () => {
     editor.commands.insertContent(input);
   });
 
   await getElementByText(input);
+
+  // Find the submit button
+  const sendButton = await getElementByTestId("submit-input-button");
 
   // Click the send button
   await act(async () => {

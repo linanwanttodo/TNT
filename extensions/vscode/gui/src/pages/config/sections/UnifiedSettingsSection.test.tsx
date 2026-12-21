@@ -228,3 +228,22 @@ test("every rendered field is GUI-writable somewhere or read-only by policy (I14
     }
   }
 });
+
+test("codeMode toggle lives in the tools section and writes the unified setting", async () => {
+  setLanguage("en");
+  setSettingsMirror({ language: "en", codeMode: false }, [], {}, []);
+  const { ideMessenger } = await renderWithProviders(
+    <UnifiedSettingsSection section="tools" />,
+  );
+  const request = vi.spyOn(ideMessenger, "request");
+  const toggle = screen.getByLabelText("Code Mode (read-only pilot)");
+  expect(toggle.getAttribute("data-on")).toBe("false");
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("settings/update", {
+      key: "codeMode",
+      value: true,
+      layer: "user",
+    }),
+  );
+});

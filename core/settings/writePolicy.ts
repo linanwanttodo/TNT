@@ -165,6 +165,7 @@ export function isGuiWritableSettingsKey(
       "outputStyle",
       "reasoningEffort",
       "userBrief",
+      "codeMode",
     ].includes(top);
   }
 
@@ -267,8 +268,11 @@ export function assertSettingsWriteAllowed(opts: {
             "edit the settings file by hand or use a host/CLI flow to opt in explicitly",
         );
       }
-      if (key === "userBrief" && typeof value !== "boolean") {
-        throw new Error("settings key userBrief must be a boolean");
+      if (
+        (key === "userBrief" || key === "codeMode") &&
+        typeof value !== "boolean"
+      ) {
+        throw new Error(`settings key ${key} must be a boolean`);
       }
       if (
         (key.endsWith(".enabled") || key === "team.autoConvoke") &&

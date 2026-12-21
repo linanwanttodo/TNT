@@ -52,10 +52,11 @@ describe("the public type surface the CLI compiles against", () => {
     // window session rail metadata (pinned/archived/unread) added six more,
     // bringing it to 2412; the unified settings model/secret additions added
     // seven more, bringing it to 2419 lines; the permission preview/escalation
-    // fields and the merged main additions brought it to 2428 lines; the ACP
-    // kernel persistence's acpKernelId field and its doc comment on Session
-    // added six more, bringing it to 2434.
-    expect(lines.length).toBeLessThanOrEqual(2_434);
+    // fields and the merged main additions bring it to 2428 lines; ACP kernel
+    // persistence's acpKernelId field and its doc comment on Session added
+    // six more, and Code Mode's childToolCallStates on ToolCallState and its
+    // doc comment added eight, bringing it to 2442.
+    expect(lines.length).toBeLessThanOrEqual(2_442);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

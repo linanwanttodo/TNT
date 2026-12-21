@@ -64,7 +64,8 @@ const GATED_TOOLS: Record<string, string> = {
   Status: "--id names an agent",
   ReportFailure: "--id names an agent",
   UploadArtifact: "the beta upload flag",
-  Code: "Code Mode opt-in (codeMode / TNT_CODE_MODE=1)",
+  // Code Mode is opt-in through settings (`codeMode: true`) or TNT_CODE_MODE=1.
+  Code: "the Code Mode opt-in switch",
   // Subagent/team dispatch is native now: all four dispatch tools ship with
   // delegation, and none is gated on an active roster.
 };
@@ -80,9 +81,9 @@ interface RunConfig {
   agent?: boolean;
   betaSubagent?: boolean;
   betaUpload?: boolean;
+  codeMode?: boolean;
   canDelegate?: boolean;
   team?: boolean;
-  codeMode?: boolean;
 }
 
 async function offered(config: RunConfig): Promise<string[]> {

@@ -28,7 +28,6 @@ import {
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
 import * as path from "path";
-
 import {
   attachmentRefForPath,
   readAttachment,
@@ -137,17 +136,6 @@ export class VsCodeMessenger {
   private settingsModelsReloadQueued = false;
   private readonly workflowHost: VsCodeWorkflowHost;
 
-  /** In-flight composer side calls, abortable by webview message id. */
-  private readonly composerAborts = new Map<string, AbortController>();
-  /**
-   * Turn/compaction mutual exclusion per session. Both rewrite the
-   * stored history, and whichever saved last would silently win. Each
-   * side acquires synchronously, before its first await: registering a
-   * turn only once it starts left a window (config/model loading) in
-   * which /compact saw no turn and ran concurrently with it.
-   */
-  private readonly sessionWork = new SessionWorkGate();
-
   private async selectedChatModel(): Promise<ModelDescription> {
     const configHandler = await this.configHandlerPromise;
     const { config } = await configHandler.loadConfig();
@@ -170,6 +158,17 @@ export class VsCodeMessenger {
       baseChatSystemMessage: llm.baseChatSystemMessage,
     };
   }
+
+  /** In-flight composer side calls, abortable by webview message id. */
+  private readonly composerAborts = new Map<string, AbortController>();
+  /**
+   * Turn/compaction mutual exclusion per session. Both rewrite the
+   * stored history, and whichever saved last would silently win. Each
+   * side acquires synchronously, before its first await: registering a
+   * turn only once it starts left a window (config/model loading) in
+   * which /compact saw no turn and ran concurrently with it.
+   */
+  private readonly sessionWork = new SessionWorkGate();
 
   /**
    * Cross-window writer lease identity for this extension host. Two
@@ -1085,6 +1084,7 @@ export class VsCodeMessenger {
           agentMode: msg.data.agentMode,
           toolPolicies: msg.data.toolPolicies,
           toolGroups: msg.data.toolGroups,
+          codeMode: msg.data.codeMode,
           workspaceRoot,
           emit: (event) => {
             this.webviewProtocol.send("agent/event", event);
