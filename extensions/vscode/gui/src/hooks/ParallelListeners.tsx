@@ -15,7 +15,9 @@ import {
   setProfiles,
   setSelectedProfile,
 } from "../redux/slices/profilesSlice";
+import { listKernels } from "../components/modelSelection/acpClient";
 import {
+  acpKernelStateChanged,
   addContextItemsAtIndex,
   engineEventReceived,
   isAgentPermissionMode,
@@ -23,6 +25,7 @@ import {
   setContextPercentage,
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
+  setKernels,
   setMode,
   setPermissionMode,
 } from "../redux/slices/sessionSlice";
@@ -287,6 +290,23 @@ function ParallelListeners() {
       }
     }
   });
+
+  // ACP shell: external kernel pushed new config options / modes.
+  useWebviewListener(
+    "acp/kernelStateChanged",
+    async (data) => {
+      dispatch(acpKernelStateChanged(data));
+    },
+    [],
+  );
+
+  // Kernel list for the selector/composer icon. Failure just leaves the
+  // native-only default; picking a kernel re-fetches and reports errors.
+  useEffect(() => {
+    listKernels(ideMessenger)
+      .then(({ kernels }) => dispatch(setKernels(kernels)))
+      .catch(() => undefined);
+  }, [ideMessenger, dispatch]);
 
   useWebviewListener(
     "updateApplyState",

@@ -2,11 +2,13 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { ToolCallState } from "core";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { useState } from "react";
+import { WorkflowIcon } from "../../../components/icons/AgentAvatar";
 import { useAppSelector } from "../../../redux/hooks";
 import { RootState } from "../../../redux/store";
 import { collectEditedFilesFromStates } from "../../../util/collectEditedFiles";
 import { AskQuestionHistoryCard } from "./AskQuestionCard";
 import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
+import { FsApprovalPreview } from "./FsApprovalPreview";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
 import { McpAppRenderer } from "./MCPAppRenderer";
 import { SimpleToolCallUI } from "./SimpleToolCallUI";
@@ -97,10 +99,12 @@ function GroupedToolCalls({
         ))}
       </div>
       {pendingPermission.map(({ state }) => (
-        <ToolPermissionActions
-          key={state.toolCallId}
-          toolCallId={state.toolCallId}
-        />
+        <div key={state.toolCallId}>
+          {/* Outside the collapsed card body, next to the approve/reject
+              buttons: no blind fs approval. */}
+          <FsApprovalPreview toolCallState={state} />
+          <ToolPermissionActions toolCallId={state.toolCallId} />
+        </div>
       ))}
     </div>
   );
@@ -128,6 +132,19 @@ export function ToolCallDiv({
       functionName && tool?.toolCallIcon
         ? getIconByName(tool.toolCallIcon)
         : undefined;
+
+    if (functionName?.toLowerCase() === "workflow") {
+      return (
+        <ToolCallDisplay
+          avatar={<WorkflowIcon size={20} />}
+          tool={tool}
+          toolCallState={toolCallState}
+          historyIndex={stateHistoryIndex}
+        >
+          {genericOutput(toolCallState)}
+        </ToolCallDisplay>
+      );
+    }
 
     if (functionName === "Todo") {
       return <TodoToolCard toolCallState={toolCallState} />;
@@ -211,7 +228,10 @@ export function ToolCallDiv({
       {renderToolCall(toolCallState, index)}
       {toolCallState.status === "generated" &&
         toolCallState.policy === "allowedWithPermission" && (
-          <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
+          <>
+            <FsApprovalPreview toolCallState={toolCallState} />
+            <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
+          </>
         )}
     </div>
   );

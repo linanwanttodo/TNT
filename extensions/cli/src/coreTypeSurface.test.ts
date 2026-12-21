@@ -18,7 +18,11 @@ import { describe, expect, it } from "vitest";
  * added two optional fields to Skill (2340 -> 2345). Measured 2026-12-20: the
  * shared command registry added its re-export and exports (2345 -> 2360), and
  * merging main with the skill catalog's group fields took it to 2368; merging
- * main's later attachment surface on top took it to 2389.
+ * main's later attachment surface on top took it to 2389; ACP kernel
+ * persistence added the optional `acpKernelId` field and its doc comment to
+ * `Session` (2389 -> 2395); main's workflow/meeting vocabulary and
+ * autonomous heartbeat brought it to 2399, and adding `acpKernelId` on top
+ * made 2405.
  */
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -48,8 +52,10 @@ describe("the public type surface the CLI compiles against", () => {
     // window session rail metadata (pinned/archived/unread) added six more,
     // bringing it to 2412; the unified settings model/secret additions added
     // seven more, bringing it to 2419 lines; the permission preview/escalation
-    // fields and the merged main additions bring it to 2428 lines.
-    expect(lines.length).toBeLessThanOrEqual(2_428);
+    // fields and the merged main additions brought it to 2428 lines; the ACP
+    // kernel persistence's acpKernelId field and its doc comment on Session
+    // added six more, bringing it to 2434.
+    expect(lines.length).toBeLessThanOrEqual(2_434);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

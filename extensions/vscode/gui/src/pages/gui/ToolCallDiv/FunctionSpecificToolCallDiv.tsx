@@ -5,6 +5,7 @@ import { useAppSelector } from "../../../redux/hooks";
 import { selectApplyStateByToolCallId } from "../../../redux/selectors/selectToolCalls";
 import { FileChangeCard } from "./FileChangeCard";
 import { FindAndReplaceDisplay } from "./FindAndReplace";
+import { FsApprovalPreview } from "./FsApprovalPreview";
 import { RunTerminalCommand } from "./RunTerminalCommand";
 
 function FunctionSpecificToolCallDiv({
@@ -80,7 +81,8 @@ function FunctionSpecificToolCallDiv({
         />
       );
     default:
-      return null;
+      // External-agent fs approvals carry their preview in parsedArgs.
+      return <FsApprovalPreview toolCallState={toolCallState} />;
   }
 }
 
