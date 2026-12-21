@@ -191,7 +191,9 @@ describe("streamChatResponse system prompt prefix", () => {
     ).toEqual([{ role: "system", content: "prompt v1" }]);
     expect(
       requests[1].messages.filter(
-        (message: { role: string }) => message.role === "user",
+        (message: { role: string; content?: unknown }) =>
+          message.role === "user" &&
+          !String(message.content ?? "").startsWith("<system-reminder>"),
       ),
     ).toEqual([
       { role: "user", content: "Hello" },

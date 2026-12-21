@@ -19,6 +19,28 @@ export interface CLIRunOptions {
   expectError?: boolean;
 }
 
+/**
+ * True for a wire message that carries only a harness reminder, such as the
+ * turn time/runtime note. Real user prompts may also lead with a reminder,
+ * but they still carry the user's words (and structured content) after it.
+ */
+export function isHarnessReminderContent(content: unknown): boolean {
+  if (typeof content !== "string") return false;
+  const trimmed = content.trim();
+  return (
+    trimmed.startsWith("<system-reminder>") &&
+    trimmed.endsWith("</system-reminder>")
+  );
+}
+
+/** True when a wire message is a user-role harness reminder and nothing else. */
+export function isHarnessReminderMessage(message: {
+  role?: unknown;
+  content?: unknown;
+}): boolean {
+  return message?.role === "user" && isHarnessReminderContent(message.content);
+}
+
 export interface CLIRunResult {
   stdout: string;
   stderr: string;

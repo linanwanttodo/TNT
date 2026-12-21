@@ -94,7 +94,9 @@ export function processSlashCommandResult({
       // The transcript hides empty system rows; anchor to the count it renders
       // so the answer lands exactly after the last visible message.
       const visibleLength = chatHistory.filter(
-        (item) => item.message.role !== "system" || item.message.content,
+        (item) =>
+          !item.hidden &&
+          (item.message.role !== "system" || item.message.content),
       ).length;
       appendSessionNotice(sanitizeTerminalText(result.output), visibleLength);
     }

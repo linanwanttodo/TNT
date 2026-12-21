@@ -40,13 +40,13 @@ describe("the public type surface the CLI compiles against", () => {
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
-    // Measured 2026-12-20: merging main after the command-registry round,
-    // the phase-2 command vocabulary, the session metadata mirrors, the
-    // workflow and meeting vocabulary and the autonomous heartbeat grew the
-    // file to 2399 lines (the skill catalog's group fields included); the
-    // editor host's known context window added one line to ILLM (split count
-    // 2399 -> 2400).
-    expect(lines.length).toBeLessThanOrEqual(2_400);
+    // the phase-2 command vocabulary, the session metadata mirrors, and the
+    // workflow and meeting vocabulary grew the file to 2394 lines; the skill
+    // catalog's group fields and the autonomous heartbeat brought it to 2399;
+    // the hidden marker on ChatHistoryItem for append-only harness reminders
+    // grew the file to 2405 lines, and merging main's editor host known
+    // context window on ILLM brought the split count to 2406.
+    expect(lines.length).toBeLessThanOrEqual(2_406);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
