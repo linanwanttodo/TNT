@@ -200,15 +200,16 @@ describe("microCompactHistory", () => {
       assistantWithTool("call_2", "reading", "y".repeat(2000)),
     ];
 
-    const { history: compacted, clearedResults, droppedChars } =
-      microCompactHistory(history);
+    const {
+      history: compacted,
+      clearedResults,
+      droppedChars,
+    } = microCompactHistory(history);
 
     expect(clearedResults).toBe(1);
     expect(droppedChars).toBe(4000 - CLEARED_TOOL_RESULT_CONTENT.length);
     const cleared = compacted[1].toolCallStates![0];
-    expect(cleared.toolCall).toEqual(
-      history[1].toolCallStates![0].toolCall,
-    );
+    expect(cleared.toolCall).toEqual(history[1].toolCallStates![0].toolCall);
     expect(cleared.toolCallId).toBe("call_1");
     expect(cleared.output).toEqual([
       {

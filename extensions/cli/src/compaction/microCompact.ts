@@ -141,9 +141,11 @@ function isClearedOutputContent(contents: readonly string[]): boolean {
  * tool call ids or function definitions: those still pair with whatever the
  * provider expects, and only the result bodies become the marker.
  */
-function clearedToolCallStates(
-  item: ChatHistoryItem,
-): { item: ChatHistoryItem; clearedResults: number; droppedChars: number } {
+function clearedToolCallStates(item: ChatHistoryItem): {
+  item: ChatHistoryItem;
+  clearedResults: number;
+  droppedChars: number;
+} {
   const states = item.toolCallStates;
   if (!states?.length) {
     return { item, clearedResults: 0, droppedChars: 0 };
@@ -163,7 +165,10 @@ function clearedToolCallStates(
     if (isClearedOutputContent(contents)) {
       return state;
     }
-    const totalLength = contents.reduce((sum, content) => sum + content.length, 0);
+    const totalLength = contents.reduce(
+      (sum, content) => sum + content.length,
+      0,
+    );
     clearedResults += 1;
     droppedChars += totalLength - CLEARED_TOOL_RESULT_CONTENT.length;
     changed = true;
