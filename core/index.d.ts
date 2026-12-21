@@ -541,6 +541,12 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
+  /** Pinned to the top of the Agent window session rail. */
+  pinned?: boolean;
+  /** Soft-deleted: hidden unless "Include Archived" is on. */
+  archived?: boolean;
+  /** Marked unread from the Agent window rail; cleared on open. */
+  unread?: boolean;
   /**
    * Delegation/model fields mirrored from the session on save, so list
    * views (/resume, /subagents) can filter without loading every
