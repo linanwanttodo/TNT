@@ -12,6 +12,7 @@ import type {
   RunWorkflowOptions,
   WorkflowAgentOptions,
   WorkflowAgentOutcome,
+  WorkflowAgentProgress,
   WorkflowAgentRequest,
   WorkflowEvent,
   WorkflowLimits,
@@ -19,6 +20,7 @@ import type {
   WorkflowPlan,
   WorkflowRunResult,
   WorkflowRunStatus,
+  WorkflowToolCallInfo,
 } from "./types";
 
 export const WORKFLOW_DEFAULT_CONCURRENCY = 8;
@@ -30,6 +32,13 @@ const SCRIPT_PREVIEW_LIMIT = 2000;
 const MAX_LOGS = 1000;
 const MAX_LOG_CHARS = 4000;
 const MAX_PHASES = 100;
+/** Tool calls retained per agent on the timeline / final event. */
+const MAX_TOOL_CALLS_PER_AGENT = 200;
+/** One coalesced output-delta event carries at most this many chars. */
+const MAX_OUTPUT_DELTA_CHARS = 4000;
+/** Output deltas flush at most this often per agent (structural
+ * progress — tool calls, model, session — is never delayed). */
+const OUTPUT_FLUSH_MS = 250;
 /** How long finalize waits for aborted in-flight dispatches to settle
  * (and book their usage) before giving up on them. */
 const SETTLE_GRACE_MS = 2_000;
@@ -103,6 +112,96 @@ function hasUsage(totals: UsageTotals): boolean {
   return (
     totals.promptTokens > 0 || totals.completionTokens > 0 || totals.costUsd > 0
   );
+}
+
+/** Detail a dispatch reported about its agent (progress, outcome, or a
+ * rejection's attached fields), sanitized before it reaches the timeline. */
+interface AgentDetail {
+  sessionId?: string;
+  sessionOpenable?: boolean;
+  model?: string;
+  toolCalls: WorkflowToolCallInfo[];
+}
+
+function cleanShortString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim()
+    ? value.slice(0, 200)
+    : undefined;
+}
+
+function cleanToolCall(value: unknown): WorkflowToolCallInfo | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const id = cleanShortString(record.id);
+  const name = cleanShortString(record.name);
+  if (!id || !name) {
+    return undefined;
+  }
+  const status =
+    record.status === "completed" || record.status === "failed"
+      ? record.status
+      : "running";
+  return { id, name, status };
+}
+
+/** Merge one reported tool call into the agent's list (by id). */
+function mergeToolCall(detail: AgentDetail, call: WorkflowToolCallInfo): void {
+  const existing = detail.toolCalls.find((entry) => entry.id === call.id);
+  if (existing) {
+    existing.name = call.name;
+    existing.status = call.status;
+  } else if (detail.toolCalls.length < MAX_TOOL_CALLS_PER_AGENT) {
+    detail.toolCalls.push({ ...call });
+  }
+}
+
+/**
+ * Fold detail fields from an outcome or a rejection into `detail`.
+ * Only fields actually present overwrite; nothing is synthesized.
+ */
+function absorbDetail(detail: AgentDetail, source: unknown): void {
+  if (typeof source !== "object" || source === null) {
+    return;
+  }
+  const record = source as Record<string, unknown>;
+  const sessionId = cleanShortString(record.sessionId);
+  if (sessionId) {
+    detail.sessionId = sessionId;
+    detail.sessionOpenable = record.sessionOpenable === true;
+  }
+  const model = cleanShortString(record.model);
+  if (model) {
+    detail.model = model;
+  }
+  if (Array.isArray(record.toolCalls)) {
+    for (const entry of record.toolCalls) {
+      const call = cleanToolCall(entry);
+      if (call) {
+        mergeToolCall(detail, call);
+      }
+    }
+  }
+}
+
+/** Detail fields for a finished/failed event, omitting what is unknown. */
+function detailFields(detail: AgentDetail): {
+  sessionId?: string;
+  sessionOpenable?: boolean;
+  model?: string;
+  toolCalls?: WorkflowToolCallInfo[];
+} {
+  return {
+    ...(detail.sessionId ? { sessionId: detail.sessionId } : {}),
+    ...(detail.sessionId && detail.sessionOpenable
+      ? { sessionOpenable: true }
+      : {}),
+    ...(detail.model ? { model: detail.model } : {}),
+    ...(detail.toolCalls.length > 0
+      ? { toolCalls: detail.toolCalls.map((call) => ({ ...call })) }
+      : {}),
+  };
 }
 
 interface NormalizedLimits {
@@ -360,11 +459,13 @@ function agentRequest(
 function agentFinishedEvent(
   id: string,
   agentUsage: UsageTotals,
+  detail: AgentDetail,
 ): WorkflowEvent {
   return {
     type: "agent_finished",
     id,
     ...(hasUsage(agentUsage) ? { usage: { ...agentUsage } } : {}),
+    ...detailFields(detail),
     timestamp: Date.now(),
   };
 }
@@ -373,12 +474,14 @@ function agentFailedEvent(
   id: string,
   error: string,
   agentUsage: UsageTotals,
+  detail: AgentDetail,
 ): WorkflowEvent {
   return {
     type: "agent_failed",
     id,
     error,
     ...(hasUsage(agentUsage) ? { usage: { ...agentUsage } } : {}),
+    ...detailFields(detail),
     timestamp: Date.now(),
   };
 }
@@ -489,8 +592,23 @@ class WorkflowRun {
       // Host event handlers must not break the run.
     }
     try {
+      // Output deltas are live-only (see the agent_progress event doc):
+      // the ledger keeps the structural timeline, not a token stream.
+      // A progress event carrying nothing but output writes no line.
+      let ledgerEvent: WorkflowEvent = event;
+      if (event.type === "agent_progress" && event.outputDelta !== undefined) {
+        const { outputDelta: _dropped, ...rest } = event;
+        if (
+          rest.sessionId === undefined &&
+          rest.model === undefined &&
+          rest.toolCall === undefined
+        ) {
+          return;
+        }
+        ledgerEvent = rest;
+      }
       const appended = this.opts.ledger?.append({
-        ...event,
+        ...ledgerEvent,
         runId: this.runId,
       });
       if (appended && typeof appended.catch === "function") {
@@ -729,6 +847,75 @@ class WorkflowRun {
       // be in flight against the remaining budget in the first place.
       this.checkBudget();
     };
+    // Detail the host reported about this agent (resolved model, child
+    // session, tool calls), accumulated across attempts for the final
+    // event; live reports also emit agent_progress as they arrive.
+    const detail: AgentDetail = { toolCalls: [] };
+    let pendingOutput = "";
+    let outputFlushTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushOutput = () => {
+      if (outputFlushTimer !== undefined) {
+        clearTimeout(outputFlushTimer);
+        outputFlushTimer = undefined;
+      }
+      if (!pendingOutput || settled) {
+        pendingOutput = "";
+        return;
+      }
+      const delta = pendingOutput.slice(-MAX_OUTPUT_DELTA_CHARS);
+      pendingOutput = "";
+      this.emit({
+        type: "agent_progress",
+        id,
+        outputDelta: delta,
+        timestamp: Date.now(),
+      });
+    };
+    const report = (progress: WorkflowAgentProgress): void => {
+      // Reports before agent_started or after settling are dropped: the
+      // timeline must not show progress for an agent that has not begun
+      // (queued) or has already finished.
+      if (!started || settled || this.finished) {
+        return;
+      }
+      if (typeof progress !== "object" || progress === null) {
+        return;
+      }
+      const sessionId = cleanShortString(progress.sessionId);
+      const model = cleanShortString(progress.model);
+      const toolCall = cleanToolCall(progress.toolCall);
+      const structural =
+        sessionId !== undefined ||
+        model !== undefined ||
+        toolCall !== undefined;
+      if (structural) {
+        absorbDetail(detail, progress);
+        if (toolCall) {
+          mergeToolCall(detail, toolCall);
+        }
+        this.emit({
+          type: "agent_progress",
+          id,
+          ...(sessionId ? { sessionId } : {}),
+          ...(sessionId && progress.sessionOpenable === true
+            ? { sessionOpenable: true }
+            : {}),
+          ...(model ? { model } : {}),
+          ...(toolCall ? { toolCall } : {}),
+          timestamp: Date.now(),
+        });
+      }
+      if (typeof progress.outputDelta === "string" && progress.outputDelta) {
+        pendingOutput = (pendingOutput + progress.outputDelta).slice(
+          -MAX_OUTPUT_DELTA_CHARS * 2,
+        );
+        if (outputFlushTimer === undefined) {
+          outputFlushTimer = setTimeout(flushOutput, OUTPUT_FLUSH_MS);
+          // A pending flush must never hold the host process open.
+          outputFlushTimer.unref?.();
+        }
+      }
+    };
     try {
       for (let attempt = 1; ; attempt++) {
         this.assertCanDispatch();
@@ -746,7 +933,9 @@ class WorkflowRun {
           const outcome: WorkflowAgentOutcome = await this.opts.dispatch(
             request,
             this.runAbort.signal,
+            report,
           );
+          absorbDetail(detail, outcome);
           budgetCrossedBySibling = this.budgetError !== undefined;
           // Book usage even for a malformed outcome: the spend happened.
           bookUsage(outcome);
@@ -763,15 +952,17 @@ class WorkflowRun {
             // This dispatch ignored the budget abort and finished anyway.
             // Its usage is booked above, but the result is not handed to
             // the script: the run is already over budget.
+            flushOutput();
             settled = true;
-            this.emit(agentFinishedEvent(id, agentUsage));
+            this.emit(agentFinishedEvent(id, agentUsage, detail));
             throw this.budgetError;
           }
           // Crossing the budget with this agent's own usage aborts
           // in-flight agents but does not invalidate this result.
           const value = resolveAgentOutcomeValue(outcome, agentOpts.schema);
+          flushOutput();
           settled = true;
-          this.emit(agentFinishedEvent(id, agentUsage));
+          this.emit(agentFinishedEvent(id, agentUsage, detail));
           return value;
         } catch (error) {
           if (settled) {
@@ -783,10 +974,17 @@ class WorkflowRun {
           // path), so this never double-counts.
           const budgetBeforeBooking = this.budgetError;
           bookUsage(error);
+          absorbDetail(detail, error);
           if (this.cancelledByUser) {
+            flushOutput();
             settled = true;
             this.emit(
-              agentFailedEvent(id, "workflow run cancelled", agentUsage),
+              agentFailedEvent(
+                id,
+                "workflow run cancelled",
+                agentUsage,
+                detail,
+              ),
             );
             throw new WorkflowCancelledError();
           }
@@ -794,9 +992,15 @@ class WorkflowRun {
             // A sibling crossed the cap while this dispatch was in
             // flight (its signal was aborted); surface the budget error
             // rather than whatever the abort produced.
+            flushOutput();
             settled = true;
             this.emit(
-              agentFailedEvent(id, budgetBeforeBooking.message, agentUsage),
+              agentFailedEvent(
+                id,
+                budgetBeforeBooking.message,
+                agentUsage,
+                detail,
+              ),
             );
             throw budgetBeforeBooking;
           }
@@ -806,8 +1010,11 @@ class WorkflowRun {
             // the budget error before dispatching the retry.
             continue;
           }
+          flushOutput();
           settled = true;
-          this.emit(agentFailedEvent(id, errorMessage(error), agentUsage));
+          this.emit(
+            agentFailedEvent(id, errorMessage(error), agentUsage, detail),
+          );
           throw error instanceof Error ? error : new Error(String(error));
         }
       }
@@ -815,10 +1022,17 @@ class WorkflowRun {
       // assertCanDispatch can throw between retries (budget crossed or
       // cancelled by another agent) after agent_started was emitted.
       if (started && !settled) {
-        this.emit(agentFailedEvent(id, errorMessage(error), agentUsage));
+        flushOutput();
+        settled = true;
+        this.emit(
+          agentFailedEvent(id, errorMessage(error), agentUsage, detail),
+        );
       }
       throw error;
     } finally {
+      if (outputFlushTimer !== undefined) {
+        clearTimeout(outputFlushTimer);
+      }
       this.releaseBudgetReservation();
       this.semaphore.release();
     }
