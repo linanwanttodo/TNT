@@ -30,7 +30,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     // reattached when the panel closes.
     const agentWindowOwnsProtocol = getActiveSurface() === "agentWindow";
     if (!agentWindowOwnsProtocol) {
-      this.webviewProtocol.attach(webviewView.webview, "primary");
+      this.webviewProtocol.attach(webviewView.webview, "primary", "sidebar");
     }
     webviewView.webview.html = this.getSidebarContent(
       this.extensionContext,
@@ -59,7 +59,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
       console.warn("no webview found during reset");
       return;
     }
-    this.webviewProtocol.webview = this._webview;
+    this.webviewProtocol.attach(this._webview, "primary", "sidebar");
   }
 
   sendMainUserInput(input: string) {
@@ -155,7 +155,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
 
     const currentTheme = getTheme();
     if (assignProtocol) {
-      this.webviewProtocol.attach(panel.webview, "primary");
+      this.webviewProtocol.attach(panel.webview, "primary", surface);
     }
 
     return `<!DOCTYPE html>

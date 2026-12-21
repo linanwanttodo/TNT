@@ -470,7 +470,7 @@ const getCommandsMap: (
         { retainContextWhenHidden: true, enableScripts: true },
       );
       settingsPanel = panel;
-      sidebar.webviewProtocol.attach(panel.webview, "settings");
+      sidebar.webviewProtocol.attach(panel.webview, "settings", "sidebar");
       panel.webview.html = sidebar.getSidebarContent(
         extensionContext,
         panel,
@@ -800,6 +800,14 @@ const getCommandsMap: (
     },
     "tnt.openAgentWindow": async () => {
       await requestAgentWindow(sidebar, extensionContext, "open");
+    },
+    "tnt.openEditorWindow": async () => {
+      // Back to the IDE: close the Agent window panel (its onDidDispose
+      // restores the sidebar protocol) and focus the sidebar chat.
+      if (fullScreenPanel) {
+        fullScreenPanel.dispose();
+      }
+      await vscode.commands.executeCommand("tnt.tntAgentView.focus");
     },
     "tnt.toggleAgentWindow": async () => {
       await requestAgentWindow(sidebar, extensionContext, "toggle");
