@@ -1,13 +1,10 @@
-import {
-  ChevronDownIcon,
-  UserGroupIcon,
-  XMarkIcon,
-} from "@heroicons/react/24/outline";
+import { ChevronDownIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { ToolCallState } from "core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n";
 import { useAppSelector } from "../../../redux/hooks";
 import Spinner from "../../../components/gui/Spinner";
+import { AgentAvatar } from "../../../components/icons/AgentAvatar";
 
 /** Tool names that dispatch a sub-agent rather than doing work directly. */
 export const SUBAGENT_TOOL_NAMES = new Set(["Subagent", "Task", "Agent"]);
@@ -98,7 +95,9 @@ export function SubagentToolRow({
         disabled={!outputText}
         onClick={() => setOpen((value) => !value)}
       >
-        <UserGroupIcon className="agent-subagent-icon" aria-hidden="true" />
+        <span className="agent-subagent-icon">
+          <AgentAvatar name={agentName} size={16} />
+        </span>
         <span className="agent-subagent-name">{agentName}</span>
         {description && (
           <span className="agent-subagent-desc">{description}</span>

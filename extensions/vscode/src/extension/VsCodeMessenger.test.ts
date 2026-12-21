@@ -143,7 +143,7 @@ function makeMessenger() {
       }),
     }) as never,
     {} as never,
-    {} as never,
+    { subscriptions: [] } as never,
     {} as never,
   );
   const registry = (

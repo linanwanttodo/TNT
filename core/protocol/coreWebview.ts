@@ -1,4 +1,9 @@
 import type {
+  AcpConfigOption,
+  AcpKernelInfo,
+  AcpSessionState,
+} from "../acp/types";
+import type {
   CommandDescriptor,
   CommandResult,
 } from "../commands/registry/types.js";
@@ -402,6 +407,48 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   ];
   /** The GUI's answer to a `question.requested` engine event. */
   "agent/questionResponse": [AgentQuestionResponse, void];
+  /**
+   * ACP shell: the session's kernel is either TNT native or an external
+   * ACP agent. External sessions are opened before the first prompt; once
+   * a prompt has been sent the kernel is locked for that session.
+   */
+  "acp/listKernels": [undefined, { kernels: AcpKernelInfo[] }];
+  "acp/openSession": [
+    {
+      sessionId: string;
+      kernelId: string;
+      /**
+       * True when rebinding a persisted session that already has history:
+       * the binding starts locked, so the kernel cannot be switched.
+       */
+      locked?: boolean;
+    },
+    AcpSessionState,
+  ];
+  "acp/setConfigOption": [
+    { sessionId: string; configId: string; value: string | boolean },
+    { configOptions: AcpConfigOption[] },
+  ];
+  "acp/setMode": [
+    { sessionId: string; modeId: string },
+    { modes: AcpSessionState["modes"] },
+  ];
+  "acp/closeSession": [{ sessionId: string }, void];
+  "acp/manageKernel": [
+    {
+      action: "add" | "remove" | "setEnabled";
+      kernel?: {
+        id: string;
+        name: string;
+        command: string;
+        args?: string[];
+        env?: Record<string, string>;
+      };
+      kernelId?: string;
+      enabled?: boolean;
+    },
+    { kernels: AcpKernelInfo[] },
+  ];
   /** Meeting room host protocol. The room lives in the extension host;
    * the panel renders snapshots and applies pushed events. */
   "meeting/getState": [undefined, MeetingHostState];
@@ -447,6 +494,16 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];
+  /** External kernel state changed outside a direct GUI request. */
+  "acp/kernelStateChanged": [
+    {
+      sessionId: string;
+      configOptions?: AcpConfigOption[];
+      modes?: AcpSessionState["modes"];
+      notice?: string;
+    },
+    void,
+  ];
   "meeting/event": [MeetingEvent, void];
   /**
    * Pushed by the IDE host when the settings files change on disk (or via
