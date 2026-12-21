@@ -42,10 +42,12 @@ describe("the public type surface the CLI compiles against", () => {
     // Measured 2026-12-20: merging main after the command-registry round,
     // the phase-2 command vocabulary, the session metadata mirrors, and the
     // workflow and meeting vocabulary grew the file to 2394 lines; the skill
-    // catalog's group fields and the autonomous heartbeat brought it to 2399,
-    // and the unified settings model/secret additions took the split count to
-    // 2406.
-    expect(lines.length).toBeLessThanOrEqual(2_406);
+    // catalog's group fields and the autonomous heartbeat brought it to 2399.
+    // The unified settings model/secret additions took the split count to 2406,
+    // and the editor host's known context window added one line to ILLM
+    // (2406 -> 2407; split("\n").length counts the trailing newline's empty
+    // entry).
+    expect(lines.length).toBeLessThanOrEqual(2_407);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

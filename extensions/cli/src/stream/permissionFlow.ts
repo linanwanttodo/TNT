@@ -3,6 +3,7 @@ import { ChatCompletionToolMessageParam } from "openai/resources/chat/completion
 
 import { engineServices } from "../engine/context.js";
 import { fireNotification, firePermissionRequest } from "../hooks/fireHook.js";
+import type { HookEventResult } from "../hooks/types.js";
 import { t } from "../i18n/index.js";
 import {
   AUTO_SAFE_TOOLS,
@@ -68,26 +69,29 @@ export function handlePermissionDenied(
   logger.debug(`Tool call rejected (${reason}) - stopping stream`);
 }
 
+export interface RequestUserPermissionOptions {
+  permissionManager?: ToolPermissionManager;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
 // Helper function to request user permission
 export async function requestUserPermission(
   toolCall: PreprocessedToolCall,
   callbacks?: StreamCallbacks,
   note?: string,
-  options?: {
-    permissionManager?: ToolPermissionManager;
-    timeoutMs?: number;
-    signal?: AbortSignal;
-  },
+  options: RequestUserPermissionOptions = {},
 ): Promise<boolean> {
+  const permissionManager =
+    options.permissionManager ??
+    engineServices().permissionManager ??
+    toolPermissionManager;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
+  const signal = options.signal;
+
   if (!callbacks?.onToolPermissionRequest) {
     return false;
   }
-  const permissionManager =
-    options?.permissionManager ??
-    engineServices().permissionManager ??
-    toolPermissionManager;
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_PERMISSION_TIMEOUT_MS;
-  const signal = options?.signal;
 
   const basePreview = toolCall.preprocessResult?.preview;
   const toolCallRequest: ToolCallRequest = {
@@ -170,6 +174,11 @@ export async function requestUserPermission(
   return permissionResult.approved;
 }
 
+type AutoModeDecision =
+  | { kind: "allow" }
+  | { kind: "deny"; reason: string }
+  | { kind: "prompt"; reason: string };
+
 /**
  * Auto mode's decision for a call the base policy would ask about. The order
  * follows the reference implementation: deterministic fast paths first, the
@@ -179,11 +188,7 @@ async function resolveAutoModeDecision(
   toolCall: PreprocessedToolCall,
   autoContext?: { llmApi?: any; model?: any; history?: any[] },
   signal?: AbortSignal,
-): Promise<
-  | { kind: "allow" }
-  | { kind: "deny"; reason: string }
-  | { kind: "prompt"; reason: string }
-> {
+): Promise<AutoModeDecision> {
   if (AUTO_SAFE_TOOLS.has(toolCall.name)) {
     return { kind: "allow" };
   }
@@ -259,23 +264,23 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-interface PermissionApprovalResult {
+type ToolPermissionApproval = {
   approved: boolean;
   denialReason?: "user" | "policy";
   message?: string;
   /** A hook's rewritten input, already judged by the rules layer. */
   updatedArguments?: unknown;
-}
+};
 
 /**
- * Turns a PermissionRequest hook's answer into a decision, or undefined when
- * the hook left the ask for the normal session/auto/prompt path below.
+ * Applies a hook's PermissionRequest verdict. Returns the final approval when
+ * the hook answered the request, or null when the policy still decides.
  */
-function applyHookPermissionDecision(
-  hookResult: Awaited<ReturnType<typeof firePermissionRequest>>,
-  permissions: ToolPermissions,
+function resolveHookPermission(
+  hookResult: HookEventResult,
   toolCall: PreprocessedToolCall,
-): PermissionApprovalResult | undefined {
+  permissions: ToolPermissions,
+): ToolPermissionApproval | null {
   const decision = hookResult.permissionRequestDecision;
   if (decision?.behavior === "allow") {
     // A rewrite is not a bypass: the rules layer judges the input that will
@@ -310,7 +315,40 @@ function applyHookPermissionDecision(
   if (hookResult.blocked) {
     return { approved: false, denialReason: "policy" };
   }
-  return undefined;
+  return null;
+}
+
+/**
+ * Turns the classifier's decision into a final answer when it can, leaving a
+ * prompt (when a human is available) to the regular permission flow.
+ */
+function applyAutoModeDecision(
+  autoDecision: AutoModeDecision,
+  isHeadless?: boolean,
+): ToolPermissionApproval | null {
+  if (autoDecision.kind === "allow") {
+    noteAutoSuccess();
+    return { approved: true };
+  }
+  if (autoDecision.kind === "deny") {
+    noteAutoDenial();
+    return {
+      approved: false,
+      denialReason: "policy",
+      message: t("auto.denied", { reason: autoDecision.reason }),
+    };
+  }
+  // "prompt": the circuit breaker tripped or the classifier was
+  // unavailable. Headless has nobody to ask, so it fails closed.
+  if (isHeadless) {
+    noteAutoDenial();
+    return {
+      approved: false,
+      denialReason: "policy",
+      message: t("auto.denied", { reason: autoDecision.reason }),
+    };
+  }
+  return null;
 }
 
 // Helper function to check if tool permission is needed
@@ -334,7 +372,7 @@ export async function checkToolPermissionApproval(
     /** Aborts when the user stops the turn; settles any pending prompt. */
     signal?: AbortSignal;
   },
-): Promise<PermissionApprovalResult> {
+): Promise<ToolPermissionApproval> {
   const hookAskReason = options?.hookAskReason;
   const hookAllowSkipPrompt = options?.hookAllowSkipPrompt === true;
   const autoContext = options?.autoContext;
@@ -382,13 +420,13 @@ export async function checkToolPermissionApproval(
       toolCall.arguments,
       options?.signal,
     );
-    const hookOutcome = applyHookPermissionDecision(
+    const hookApproval = resolveHookPermission(
       hookResult,
-      permissions,
       toolCall,
+      permissions,
     );
-    if (hookOutcome) {
-      return hookOutcome;
+    if (hookApproval) {
+      return hookApproval;
     }
 
     // Answered once in this session is enough for this exact call; a hook still
@@ -407,27 +445,9 @@ export async function checkToolPermissionApproval(
         autoContext,
         options?.signal,
       );
-      if (autoDecision.kind === "allow") {
-        noteAutoSuccess();
-        return { approved: true };
-      }
-      if (autoDecision.kind === "deny") {
-        noteAutoDenial();
-        return {
-          approved: false,
-          denialReason: "policy",
-          message: t("auto.denied", { reason: autoDecision.reason }),
-        };
-      }
-      // "prompt": the circuit breaker tripped or the classifier was
-      // unavailable. Headless has nobody to ask, so it fails closed.
-      if (isHeadless) {
-        noteAutoDenial();
-        return {
-          approved: false,
-          denialReason: "policy",
-          message: t("auto.denied", { reason: autoDecision.reason }),
-        };
+      const autoApproval = applyAutoModeDecision(autoDecision, isHeadless);
+      if (autoApproval) {
+        return autoApproval;
       }
     }
 
