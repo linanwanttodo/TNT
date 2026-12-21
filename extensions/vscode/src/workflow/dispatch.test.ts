@@ -9,15 +9,18 @@ const signal = new AbortController().signal;
 
 describe("createVsCodeWorkflowDispatch", () => {
   it("runs general-purpose agents through the injected turn", async () => {
-    const runTurn = vi.fn(async () => ({
-      text: "answer",
-      sessionId: "s1",
-      usage: { promptTokens: 3, completionTokens: 2, costUsd: 0.001 },
-    }));
+    const runTurn = vi.fn(
+      async (_prompt: string, _signal: AbortSignal, _report?: unknown) => ({
+        text: "answer",
+        sessionId: "s1",
+        usage: { promptTokens: 3, completionTokens: 2, costUsd: 0.001 },
+      }),
+    );
     const dispatch = createVsCodeWorkflowDispatch(runTurn);
     const outcome = await dispatch(
       { prompt: "look", agentType: "general-purpose", attempt: 1 },
       signal,
+      () => {},
     );
     expect(outcome).toEqual({
       text: "answer",
@@ -32,13 +35,21 @@ describe("createVsCodeWorkflowDispatch", () => {
     const runTurn = vi.fn(async () => ({ text: "answer" }));
     const dispatch = createVsCodeWorkflowDispatch(runTurn);
     await expect(
-      dispatch({ prompt: "x", agentType: "reviewer", attempt: 1 }, signal),
+      dispatch(
+        { prompt: "x", agentType: "reviewer", attempt: 1 },
+        signal,
+        () => {},
+      ),
     ).rejects.toThrow(/does not support agentType "reviewer"/);
     await expect(
-      dispatch({ prompt: "x", model: "gpt-4o", attempt: 1 }, signal),
+      dispatch({ prompt: "x", model: "gpt-4o", attempt: 1 }, signal, () => {}),
     ).rejects.toThrow(/does not support a per-agent model/);
     await expect(
-      dispatch({ prompt: "x", isolation: "worktree", attempt: 1 }, signal),
+      dispatch(
+        { prompt: "x", isolation: "worktree", attempt: 1 },
+        signal,
+        () => {},
+      ),
     ).rejects.toThrow(/does not support isolation "worktree"/);
     expect(runTurn).not.toHaveBeenCalled();
   });

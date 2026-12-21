@@ -48,7 +48,7 @@ describe("requestUserPermission remember handling", () => {
       call,
       { onToolPermissionRequest: vi.fn() },
       undefined,
-      manager,
+      { permissionManager: manager },
     );
 
     const requestId = manager.getPendingRequestIds()[0];
@@ -64,7 +64,7 @@ describe("requestUserPermission remember handling", () => {
       call,
       { onToolPermissionRequest: vi.fn() },
       undefined,
-      manager,
+      { permissionManager: manager },
     );
 
     const requestId = manager.getPendingRequestIds()[0];

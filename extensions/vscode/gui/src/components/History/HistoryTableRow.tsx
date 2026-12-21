@@ -64,6 +64,7 @@ export function HistoryTableRow({
         const currentSession = await getSession(
           ideMessenger,
           sessionMetadata.sessionId,
+          "fetch",
         );
         await dispatch(
           updateSession({

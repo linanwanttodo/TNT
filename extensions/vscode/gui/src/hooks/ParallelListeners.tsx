@@ -18,10 +18,13 @@ import {
 import {
   addContextItemsAtIndex,
   engineEventReceived,
+  isAgentPermissionMode,
   newSession,
+  setContextPercentage,
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
   setMode,
+  setPermissionMode,
 } from "../redux/slices/sessionSlice";
 import { setTTSActive } from "../redux/slices/uiSlice";
 
@@ -37,6 +40,11 @@ import {
 import { isJetBrains } from "../util";
 import { setLocalStorage } from "../util/localStorage";
 import { migrateLocalStorage } from "../util/migrateLocalStorage";
+import {
+  reportLocalStoragePrefs,
+  setSettingsMirror,
+} from "../util/settingsMirror";
+import { setLanguage } from "../i18n";
 import { useWebviewListener } from "./useWebviewListener";
 
 function ParallelListeners() {
@@ -50,6 +58,11 @@ function ParallelListeners() {
   const reasoningSettings = useAppSelector(
     (store) => store.ui.reasoningSettings,
   );
+  const chatContextLength = useAppSelector(
+    (store) => store.config.config.selectedModelByRole.chat?.contextLength,
+  );
+  const chatContextLengthRef = useRef(chatContextLength);
+  chatContextLengthRef.current = chatContextLength;
   const hasDoneInitialConfigLoad = useRef(false);
 
   // Load symbols for chat on any session change
@@ -170,8 +183,9 @@ function ParallelListeners() {
 
   // ON LOAD
   useEffect(() => {
-    // Override persisted state
-    void dispatch(cancelStream());
+    // Override persisted state. No turn of ours is running yet, so this is
+    // local cleanup, not a user stop waiting on the engine.
+    void dispatch(cancelStream({ forceSettle: true }));
 
     const jetbrains = isJetBrains();
     setDocumentStylesFromLocalStorage(jetbrains);
@@ -230,7 +244,8 @@ function ParallelListeners() {
   );
 
   useWebviewListener("setInactive", async () => {
-    void dispatch(cancelStream());
+    // The host is telling the webview the turn is over; settle locally.
+    void dispatch(cancelStream({ forceSettle: true }));
   });
 
   useWebviewListener("setTTSActive", async (status) => {
@@ -252,6 +267,25 @@ function ParallelListeners() {
 
   useWebviewListener("agent/event", async (event) => {
     dispatch(engineEventReceived(event));
+    // A terminal event carrying the provider's usage meters the window
+    // immediately; the persisted history read-back after the turn refines
+    // it with the tail that followed the measured request.
+    if (
+      (event.type === "turn.completed" || event.type === "turn.interrupted") &&
+      event.usage &&
+      chatContextLengthRef.current
+    ) {
+      const used =
+        (Number(event.usage.promptTokens) || 0) +
+        (Number(event.usage.completionTokens) || 0);
+      if (used > 0) {
+        dispatch(
+          setContextPercentage(
+            Math.min(1, used / chatContextLengthRef.current),
+          ),
+        );
+      }
+    }
   });
 
   useWebviewListener(
@@ -271,6 +305,57 @@ function ParallelListeners() {
   useEffect(() => {
     migrateLocalStorage(dispatch);
   }, []);
+
+  // Unified settings (S2): report legacy localStorage prefs once, then
+  // seed the settings mirror; host pushes keep it current afterwards.
+  useEffect(() => {
+    void (async () => {
+      await reportLocalStoragePrefs(async (report) => {
+        const result = await ideMessenger.request(
+          "settings/reportLocalStorage",
+          report,
+        );
+        return result.status === "success" ? result.content : undefined;
+      });
+      const result = await ideMessenger.request("settings/get", undefined);
+      if (result.status === "success") {
+        setSettingsMirror(
+          result.content.settings,
+          [],
+          result.content.sources,
+          result.content.layers,
+          result.content.errors ?? [],
+        );
+        const lang = result.content.settings.language;
+        if (typeof lang === "string")
+          setLanguage(lang.startsWith("zh") ? "zh" : "en");
+        // permissions.defaultMode is the startup mode on every surface
+        // (the CLI reads it the same way). Applied once, from the first
+        // settings payload; later changes are defaults for the next
+        // window, not a remote control for this session's mode.
+        const permissions = result.content.settings.permissions as
+          { defaultMode?: unknown } | undefined;
+        const defaultMode =
+          permissions?.defaultMode ?? result.content.settings.defaultMode;
+        if (isAgentPermissionMode(defaultMode)) {
+          dispatch(setPermissionMode(defaultMode));
+        }
+      }
+    })();
+  }, [ideMessenger, dispatch]);
+
+  useWebviewListener("settings/changed", async (data) => {
+    setSettingsMirror(
+      data.settings,
+      data.changedKeys,
+      data.sources,
+      data.layers,
+      data.errors ?? [],
+    );
+    const lang = data.settings.language;
+    if (typeof lang === "string")
+      setLanguage(lang.startsWith("zh") ? "zh" : "en");
+  });
 
   return <></>;
 }

@@ -69,13 +69,22 @@ Windows through PowerShell, with the bundled helper as the fallback.
 
 ## Themes
 
-`/theme` picks a built-in palette with a live preview: `auto` follows the
-terminal's own light or dark background, and `dark`, `tencent-dark`,
-`tencent-light` and `light` are fixed. The same choice can be set with
-`TNT_THEME` or `theme:` in `config.yaml`.
+`/theme` opens a picker with a live preview. The choices are `auto` (match the
+terminal's own background; dark when detection is unavailable), `dark`, `light`,
+`dark-colorblind`, `light-colorblind`, `dark-ansi`, `light-ansi`, and
+`New custom theme…`. In the picker, Up/Down previews the highlighted row,
+`Ctrl+T` toggles syntax highlighting in the preview, Enter selects and saves the
+choice, and Esc cancels. Selecting `New custom theme…` writes the previewed
+palette to `~/.tnt/themes/custom.json` and selects it. A selection is saved as
+`theme` in the project's `.tnt/settings.json`.
 
-A theme of your own is a JSON file in `~/.tnt/themes/<name>.json`, selected with
-`TNT_THEME=<name>`:
+At startup `TNT_THEME` wins, then a saved `theme` setting from a `settings.json`
+file, and otherwise `auto`. The names `tencent-dark` and `tencent-light` are
+also accepted.
+
+A theme of your own is a JSON file in `~/.tnt/themes/<name>.json` (under
+`TNT_GLOBAL_DIR` when that is set), selected with `TNT_THEME=<name>` or a
+`theme` setting:
 
 ```json title="~/.tnt/themes/night.json"
 {
@@ -85,11 +94,15 @@ A theme of your own is a JSON file in `~/.tnt/themes/<name>.json`, selected with
 }
 ```
 
-Only the tokens you name change; the rest come from the dark palette, so a file
-that only wants a different accent is two lines. A key the palette does not have,
-or a value that is not a string, is ignored and the token keeps its built-in
-colour - a typo cannot blank a panel. A file that is not JSON is ignored the same
-way, and a name with no file behind it falls back to `dark`.
+Colours can be set as top-level scalar tokens (for example `accent`, `user`,
+`permission`, `suggestion`) or inside the `text`, `status`, `border`, `syntax`,
+`tool` and `diff` groups. Only the tokens you name change; the rest come from the
+dark palette, so a file that only wants a different accent is two lines. A key
+the palette does not have, or a value that is not a non-empty string, is ignored
+and the token keeps its built-in colour - a typo cannot blank a panel. A file
+that is not JSON is ignored the same way, and a name with no file behind it
+falls back to `dark`. A built-in theme name always keeps its built-in palette,
+even when a file with the same name exists.
 
 ## Command palette
 
@@ -123,6 +136,14 @@ the palette without running anything.
 | `Ctrl+L`              | clear the screen                                      |
 | `Ctrl+C`              | clear the input, twice to exit                        |
 | `Ctrl+D`              | exit                                                  |
+
+## Custom key bindings
+
+Custom key bindings are not wired up yet: the interactive UI always uses its
+built-in key matchers for the keys in the table above, and there is no
+`/hotkeys` command. The source contains an unused parser for
+`~/.tnt/keybindings.json`, but no production code loads it, so creating that
+file currently has no effect.
 
 <Tip>
   `/exit` and `Ctrl+C` twice leave the session. Sessions are saved as they run,

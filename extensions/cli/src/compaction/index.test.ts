@@ -2,7 +2,6 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { TOOL_RESULT_TRUNCATION_MARKER } from "core/util/toolResultCompaction.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { streamChatResponse } from "../stream/streamChatResponse.js";
@@ -423,10 +422,10 @@ describe("compaction", () => {
         item.toolCallStates?.some((state) => state.toolCallId === "call-0"),
       );
 
-      expect(summarizedOutput).toContain(TOOL_RESULT_TRUNCATION_MARKER);
+      expect(summarizedOutput).toMatch(/omitted \d+ chars \/ \d+ lines/);
       expect(
         originalToolCall?.toolCallStates?.[0].output?.[0]?.content,
-      ).not.toContain(TOOL_RESULT_TRUNCATION_MARKER);
+      ).not.toMatch(/omitted \d+ chars/);
     });
 
     it("should compact chat history successfully", async () => {
@@ -473,6 +472,37 @@ describe("compaction", () => {
       });
       expect(result.compactionIndex).toBe(1);
       expect(result.compactionContent).toBe(mockContent);
+    });
+
+    it("passes /compact instructions into the summarizer prompt", async () => {
+      const history = convertToUnifiedHistory([
+        { role: "user", content: `Hello ${"x".repeat(1000)}` },
+        { role: "assistant", content: `Hi ${"y".repeat(1000)}` },
+      ]);
+      const prompts: string[] = [];
+      const capture: SummarizeHistory = async (request) => {
+        prompts.push(String(request.history.at(-1)?.message.content ?? ""));
+        return "Summary";
+      };
+
+      await compactChatHistory(history, mockModel, mockLlmApi, {
+        summarize: capture,
+        instructions: "Focus on the failing tests, drop the chit-chat.",
+      });
+      expect(prompts).toHaveLength(1);
+      // The fixed brief structure is still there, with the user's
+      // instructions appended rather than replacing it.
+      expect(prompts[0]).toContain("Write a handoff brief");
+      expect(prompts[0]).toContain(
+        "Focus on the failing tests, drop the chit-chat.",
+      );
+
+      prompts.length = 0;
+      await compactChatHistory(history, mockModel, mockLlmApi, {
+        summarize: capture,
+      });
+      expect(prompts[0]).toContain("Write a handoff brief");
+      expect(prompts[0]).not.toContain("instructions for this compaction");
     });
 
     it("should handle callbacks correctly", async () => {
@@ -1116,6 +1146,28 @@ describe("compaction", () => {
       expect(trimmed.some((item) => item.message.content === "second")).toBe(
         true,
       );
+    });
+
+    it("drops a hidden reminder with the turn it belongs to", () => {
+      const reminder = {
+        message: { role: "user", content: "runtime reminder" },
+        contextItems: [],
+        hidden: true,
+      } as ChatHistoryItem;
+      const history: ChatHistoryItem[] = [
+        { message: { role: "user", content: "first" }, contextItems: [] },
+        reminder,
+        { message: { role: "assistant", content: "one" }, contextItems: [] },
+        { message: { role: "user", content: "second" }, contextItems: [] },
+        { message: { role: "assistant", content: "two" }, contextItems: [] },
+      ];
+
+      const trimmed = dropOldestHistoryTurn(history);
+
+      expect(trimmed.map((item) => item.message.content)).toEqual([
+        "second",
+        "two",
+      ]);
     });
 
     it("stops when only summaries remain", () => {

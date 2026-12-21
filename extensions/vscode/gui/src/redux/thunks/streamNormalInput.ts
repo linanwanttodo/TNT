@@ -1,13 +1,17 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
+  clearDanglingMessages,
   setActive,
+  setContextPercentage,
   setEngineTurnActive,
   setInactive,
   setInlineErrorMessage,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
-import { loadSession } from "./session";
+import { computeContextPercentage } from "../util/contextPercentage";
+import { getSettingsMirror } from "../../util/settingsMirror";
+import { loadSession, refreshSessionMetadata } from "./session";
 
 /**
  * Runs one turn on the shared engine. The engine owns the completion, its tool
@@ -20,7 +24,19 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
     const state = getState();
     const selectedChatModel = selectSelectedChatModel(state);
     if (!selectedChatModel) {
+      dispatch(setEngineTurnActive(false));
+      dispatch(setInactive());
       throw new Error("No chat model selected");
+    }
+
+    // A stop pressed while the editor content was still resolving lands
+    // here: the turn never starts, and the UI settles instead of sending a
+    // request the user already cancelled.
+    if (state.session.engineTurnStopping) {
+      dispatch(setEngineTurnActive(false));
+      dispatch(setInactive());
+      dispatch(clearDanglingMessages());
+      return;
     }
 
     dispatch(setActive());
@@ -35,6 +51,8 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         (item.toolCallStates?.length ?? 0) > 0,
     );
     const sessionId = state.session.id;
+    const contextLength = (selectedChatModel as { contextLength?: number })
+      .contextLength;
 
     dispatch(setEngineTurnActive(true));
     let result;
@@ -52,23 +70,54 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         modelTitle: selectedChatModel.title,
         toolPolicies: state.ui.toolSettings,
         toolGroups: state.ui.toolGroupSettings,
-        codeMode: state.config.config.experimental?.codeMode ?? false,
+        codeMode:
+          getSettingsMirror().settings.codeMode === true ||
+          state.config.config.experimental?.codeMode === true,
       });
     } catch (error) {
-      dispatch(setEngineTurnActive(false));
+      if (getState().session.id === sessionId) {
+        dispatch(setEngineTurnActive(false));
+        dispatch(setInactive());
+      }
       throw error;
     }
 
     if (result.status === "error") {
-      dispatch(setEngineTurnActive(false));
+      if (getState().session.id === sessionId) {
+        dispatch(setEngineTurnActive(false));
+        dispatch(setInactive());
+      }
       throw new Error(result.error);
     }
 
-    dispatch(setEngineTurnActive(false));
-    try {
-      await dispatch(loadSession({ sessionId, saveCurrentSession: false }));
-    } finally {
-      dispatch(setInactive());
+    // The user may have switched sessions while this turn ran (parallel
+    // turns are real in the host). Only pull the finished session back
+    // into view if it is still the visible one; otherwise just refresh
+    // the rail metadata and leave the visible session alone.
+    if (getState().session.id === sessionId) {
+      // The runTurn request settling is what lands the stopping state: the
+      // host persisted the final history before answering. Read the stopping
+      // flag before clearing it - an interrupted turn's persisted history can
+      // still carry dangling tool calls to clean up.
+      const wasStopping = getState().session.engineTurnStopping;
+      dispatch(setEngineTurnActive(false));
+      try {
+        await dispatch(loadSession({ sessionId, saveCurrentSession: false }));
+        if (wasStopping) {
+          dispatch(clearDanglingMessages());
+        }
+        // Meter from the history the host persisted, whose latest usage is
+        // the provider's own count for the turn that just ran.
+        dispatch(
+          setContextPercentage(
+            computeContextPercentage(getState().session.history, contextLength),
+          ),
+        );
+      } finally {
+        dispatch(setInactive());
+      }
+    } else {
+      void dispatch(refreshSessionMetadata({}));
     }
   },
 );

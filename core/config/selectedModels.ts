@@ -10,6 +10,7 @@ import {
 export function rectifySelectedModelsFromGlobalContext(
   continueConfig: TntConfig,
   profileId: string,
+  settingsDefaultModel?: string,
 ): TntConfig {
   const configCopy = { ...continueConfig };
 
@@ -28,11 +29,22 @@ export function rectifySelectedModelsFromGlobalContext(
     "embed",
     "rerank",
     "chat",
+    "commitMessage",
   ];
 
   for (const role of roles) {
     let newModel: ILLM | null = null;
-    const currentSelection = currentForProfile[role] ?? null;
+    // settings.model is the cross-surface default chat model (the CLI
+    // writes it on /model, the editor writes it on picker selection), so
+    // it wins over the legacy per-profile record when it still resolves.
+    const currentSelection =
+      role === "chat" &&
+      settingsDefaultModel &&
+      continueConfig.modelsByRole.chat.some(
+        (m) => m.title === settingsDefaultModel,
+      )
+        ? settingsDefaultModel
+        : (currentForProfile[role] ?? null);
 
     if (currentSelection) {
       const match = continueConfig.modelsByRole[role].find(
@@ -43,7 +55,14 @@ export function rectifySelectedModelsFromGlobalContext(
       }
     }
 
-    if (!newModel && continueConfig.modelsByRole[role].length > 0) {
+    // The commit-message role is opt-in: without an explicit selection it
+    // stays null so generation falls back to the selected chat model
+    // (and says so) instead of silently using the first listed model.
+    if (
+      !newModel &&
+      role !== "commitMessage" &&
+      continueConfig.modelsByRole[role].length > 0
+    ) {
       newModel = continueConfig.modelsByRole[role][0];
     }
 

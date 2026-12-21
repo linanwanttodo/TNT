@@ -29,6 +29,7 @@ import type { AgentEvent } from "../../../cli/src/protocol/events";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   BYPASS_PERMISSIONS_POLICIES,
+  DONT_ASK_MODE_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
 } from "../../../cli/src/permissions/defaultPolicies";
@@ -554,6 +555,12 @@ export function policiesForMode(
     case "bypassPermissions":
       base = [...BYPASS_PERMISSIONS_POLICIES];
       break;
+    case "dontAsk":
+      // Same table as the CLI: every would-ask tool is excluded, so the
+      // turn never prompts. Falling through to the default table here
+      // silently turned dontAsk into Manual in the editor.
+      base = [...DONT_ASK_MODE_POLICIES];
+      break;
     default:
       base = getDefaultToolPolicies();
   }
@@ -570,7 +577,13 @@ export function policiesForMode(
         ? "exclude"
         : setting === "allowedWithoutPermission"
           ? "allow"
-          : "ask",
+          : // dontAsk never prompts: an explicit per-tool "ask" setting
+            // tightens to exclude instead of reintroducing a prompt the
+            // mode promises not to show. An explicit allow still wins,
+            // like an --allow opt-in.
+            mode === "dontAsk"
+            ? "exclude"
+            : "ask",
     );
   }
   if (builtInOff) {
@@ -841,16 +854,27 @@ function servedHistory(
   return history;
 }
 
+interface HostEngine {
+  services: EngineServices;
+  chatHistory: HostChatHistory;
+  permissionManager: ToolPermissionManager;
+  modelConfig: ModelConfig;
+  llmApi: BaseLlmApi;
+  workspaceRoot: string;
+  hookService?: HookService;
+  currentMode(): PermissionMode;
+}
+
 /**
- * Runs one turn on the shared engine against this host's session, model and
- * permission state. Events leave through `options.emit`; approvals arrive
- * through `permissionManager.approveRequest/rejectRequest`. Async because
- * the tool table, hooks and MCP connections resolve before the request is
- * built, as they do at CLI startup.
+ * The service set one hosted operation runs against. A turn and a manual
+ * compaction build the same set, so both read the same session, model,
+ * permission and prompt state the shared engine expects. Async because the
+ * tool table, hooks and MCP connections resolve before the request is built,
+ * as they do at CLI startup.
  */
-export async function startVsCodeEngineTurn(
+async function createHostEngine(
   options: VsCodeEngineHostOptions,
-): Promise<VsCodeEngineTurn> {
+): Promise<HostEngine> {
   const chatHistory = new HostChatHistory(options.session.history);
   const permissionManager = new ToolPermissionManager();
   const modelConfig = modelConfigFor(options.model);
@@ -934,7 +958,7 @@ export async function startVsCodeEngineTurn(
     hooks: hookService
       ? {
           isReady: () => hookService.isReady(),
-          fireEvent: (input) => hookService.fireEvent(input),
+          fireEvent: (input, signal) => hookService.fireEvent(input, signal),
           commonFields: () => ({
             session_id: options.session.sessionId,
             // The host session has no transcript file; hooks that audit a
@@ -947,8 +971,8 @@ export async function startVsCodeEngineTurn(
       : undefined,
     mcp: mcpService
       ? {
-          runTool: (name, args, serverName) =>
-            mcpService.runTool(name, args, serverName),
+          runTool: (name, args, serverName, signal) =>
+            mcpService.runTool(name, args, serverName, signal),
         }
       : undefined,
     tools: tools as unknown as { name: string }[],
@@ -975,6 +999,39 @@ export async function startVsCodeEngineTurn(
       },
     },
   };
+
+  return {
+    services,
+    chatHistory,
+    permissionManager,
+    modelConfig,
+    llmApi,
+    workspaceRoot,
+    hookService,
+    currentMode: () => mode,
+  };
+}
+
+/**
+ * Runs one turn on the shared engine against this host's session, model and
+ * permission state. Events leave through `options.emit`; approvals arrive
+ * through `permissionManager.approveRequest/rejectRequest`. Async because
+ * the tool table, hooks and MCP connections resolve before the request is
+ * built, as they do at CLI startup.
+ */
+export async function startVsCodeEngineTurn(
+  options: VsCodeEngineHostOptions,
+): Promise<VsCodeEngineTurn> {
+  const host = await createHostEngine(options);
+  const {
+    chatHistory,
+    permissionManager,
+    modelConfig,
+    llmApi,
+    workspaceRoot,
+    hookService,
+    services,
+  } = host;
 
   let hookNotes: string[] = [];
   const runHookLifecycle = async (): Promise<string | undefined> => {
@@ -1050,7 +1107,7 @@ export async function startVsCodeEngineTurn(
       controller,
       permissionManager,
       chatHistory,
-      currentMode: () => mode,
+      currentMode: host.currentMode,
     };
   }
 
@@ -1061,7 +1118,7 @@ export async function startVsCodeEngineTurn(
         chatHistory: servedHistory(chatHistory, hookNotes),
         model: modelConfig,
         llmApi,
-        runOverrides: { isHeadless: false, mode },
+        runOverrides: { isHeadless: false, mode: host.currentMode() },
         // No onEvent: the services emit port already carries every event,
         // and passing both would deliver each one twice.
       }),
@@ -1076,6 +1133,60 @@ export async function startVsCodeEngineTurn(
     controller,
     permissionManager,
     chatHistory,
-    currentMode: () => mode,
+    currentMode: host.currentMode,
+  };
+}
+
+export interface VsCodeManualCompactionResult {
+  /** The history to persist: compacted prefix plus everything after it. */
+  history: ChatHistoryItem[];
+  compactionIndex: number;
+  /** The summary did not shrink the history, so the original was kept. */
+  abandoned?: boolean;
+}
+
+/**
+ * Manual compaction on the shared engine: the same summarizer, retain
+ * budget and summary checkpoint the engine's automatic compaction uses, run
+ * against this host's session and model. `index` bounds the compacted
+ * prefix; messages after it are kept verbatim. `instructions` are appended to
+ * the summarizer prompt (`/compact <instructions>`). The caller persists
+ * `result.history`; an aborted signal rejects and nothing is written.
+ */
+export async function compactVsCodeEngineHistory(
+  options: VsCodeEngineHostOptions & {
+    index?: number;
+    instructions?: string;
+    abortController?: AbortController;
+  },
+): Promise<VsCodeManualCompactionResult> {
+  const host = await createHostEngine(options);
+  const fullHistory = options.session.history;
+  const end =
+    options.index === undefined
+      ? fullHistory.length
+      : Math.min(Math.max(options.index + 1, 0), fullHistory.length);
+  const prefix = fullHistory.slice(0, end);
+  const suffix = fullHistory.slice(end);
+
+  const { compactChatHistory } =
+    await import("../../../cli/src/compaction/index");
+  const { summarizeWithEngine } =
+    await import("../../../cli/src/stream/summarizeWithEngine");
+
+  const result = await runInWorkspaceScope(host.workspaceRoot, () =>
+    runWithEngineServices(host.services, () =>
+      compactChatHistory(prefix, host.modelConfig, host.llmApi, {
+        abortController: options.abortController,
+        instructions: options.instructions,
+        summarize: summarizeWithEngine,
+      }),
+    ),
+  );
+
+  return {
+    history: [...result.compactedHistory, ...suffix],
+    compactionIndex: result.compactionIndex,
+    ...(result.abandoned ? { abandoned: true } : {}),
   };
 }

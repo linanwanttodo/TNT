@@ -183,7 +183,7 @@ describe("the CI dependency document", () => {
         if (!(job as any)["timeout-minutes"]) missing.push(`${file}/${id}`);
       }
     }
-    // 18 jobs across the eight shipped workflows, measured here rather than
+    // 20 jobs across the eight shipped workflows, measured here rather than
     // remembered: a workflow added without a ceiling has to be counted, and an
     // empty scan must not pass.
     expect(jobs).toBeGreaterThanOrEqual(17);

@@ -38,6 +38,7 @@ import {
   chatChunk,
   chatChunkFromDelta,
   embedding,
+  finishReasonFromProvider,
   rerank,
   usageChatChunk,
 } from "../util.js";
@@ -81,7 +82,9 @@ function addCachePoints(body: any, modelId: string): void {
     return;
   }
   const ttl =
-    policy.retention === "long" && supportsExtendedTtl(modelId) ? "1h" : "5m";
+    policy.ttlMs >= 60 * 60 * 1000 && supportsExtendedTtl(modelId)
+      ? "1h"
+      : "5m";
   const point = () => ({ cachePoint: { type: "default" as const, ttl } });
   let remaining = policy.maxBreakpoints;
 
@@ -465,6 +468,7 @@ export class BedrockApi implements BaseLlmApi {
     signal: AbortSignal,
   ): Promise<ChatCompletion> {
     let completion = "";
+    let finishReason: ChatCompletion["choices"][0]["finish_reason"] = "stop";
     const toolCalls: ChatCompletionMessageToolCall[] = [];
 
     let usage: CompletionUsage | undefined;
@@ -478,6 +482,9 @@ export class BedrockApi implements BaseLlmApi {
       // The usage chunk a stream ends with carries no choices at all.
       if (chunk.choices[0]?.delta?.content) {
         completion += chunk.choices[0].delta.content;
+      }
+      if (chunk.choices[0]?.finish_reason) {
+        finishReason = chunk.choices[0].finish_reason;
       }
       // The stream's trailing metadata event carries the counts; keeping the
       // last one is what lets a non-streaming call report them too.
@@ -496,7 +503,7 @@ export class BedrockApi implements BaseLlmApi {
         {
           index: 0,
           logprobs: null,
-          finish_reason: "stop",
+          finish_reason: finishReason,
           message: {
             role: "assistant",
             content: completion,
@@ -527,7 +534,23 @@ export class BedrockApi implements BaseLlmApi {
         throw new Error("No stream received from Bedrock API");
       }
 
+      let stopReason: string | undefined;
+      let sawToolUse = false;
+      let finishYielded = false;
+      const finishChunk = () =>
+        chatChunk({
+          content: null,
+          model: body.model,
+          finish_reason:
+            finishReasonFromProvider(stopReason, sawToolUse) ??
+            (sawToolUse ? "tool_calls" : "stop"),
+        });
       for await (const chunk of response.stream) {
+        // `max_tokens` here is a truncation the caller recovers from;
+        // dropping messageStop made it look like a clean finish.
+        if (chunk.messageStop?.stopReason) {
+          stopReason = chunk.messageStop.stopReason;
+        }
         // ConverseStream reports the call's only counts in a trailing metadata
         // event (the SDK types it as TokenUsage), and dropping it left Bedrock
         // chat metered as nothing.
@@ -535,6 +558,11 @@ export class BedrockApi implements BaseLlmApi {
         if (counts) {
           const promptTokens = counts.inputTokens ?? 0;
           const completionTokens = counts.outputTokens ?? 0;
+          // Finish before usage, so the usage chunk stays the stream's last.
+          if (!finishYielded) {
+            finishYielded = true;
+            yield finishChunk();
+          }
           yield usageChatChunk({
             model: body.model,
             usage: {
@@ -569,6 +597,7 @@ export class BedrockApi implements BaseLlmApi {
 
           // Handle tool use
           if (delta.toolUse) {
+            sawToolUse = true;
             yield chatChunkFromDelta({
               model: body.model,
               delta: {
@@ -592,6 +621,7 @@ export class BedrockApi implements BaseLlmApi {
           const start: ContentBlockStart = chunk.contentBlockStart.start;
 
           if (start.toolUse) {
+            sawToolUse = true;
             yield chatChunkFromDelta({
               model: body.model,
               delta: {
@@ -610,6 +640,9 @@ export class BedrockApi implements BaseLlmApi {
             });
           }
         }
+      }
+      if (!finishYielded) {
+        yield finishChunk();
       }
     } catch (error) {
       if (error instanceof Error) {

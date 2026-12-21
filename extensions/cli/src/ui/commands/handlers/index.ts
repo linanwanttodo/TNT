@@ -5,15 +5,25 @@ import type { CommandHandler } from "../types.js";
 
 import { handleBrief } from "./brief.js";
 import { handleIndex } from "./codebaseIndex.js";
+import { handleConfig } from "./config.js";
 import { handleCost } from "./cost.js";
 import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
 import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
 import { handleLoop } from "./loop.js";
+import {
+  handleAgents,
+  handleContext,
+  handleHooks,
+  handleMemory,
+  handlePermissions,
+} from "./management.js";
 import { handleMcp } from "./mcp.js";
+import { handleMeeting } from "./meeting.js";
 import { handleJobs, handleTodos } from "./misc.js";
 import { handleOutputStyle } from "./outputStyle.js";
+import { handlePeerCommand } from "./peer.js";
 import { handlePlugins } from "./plugins.js";
 import { handleProfile } from "./profile.js";
 import {
@@ -49,6 +59,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     brief: (args) => handleBrief(args),
     think: (args) => handleThink(args),
     theme: () => ({ openThemeSelector: true }),
+    config: (args) => handleConfig(args),
     compact: () => {
       return { compact: true };
     },
@@ -64,6 +75,8 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     worktree: handleWorktree,
     "output-style": handleOutputStyle,
     team: handleTeamCommand,
+    meeting: handleMeeting,
+    peer: (args) => handlePeerCommand(args),
     loop: handleLoop,
     ide: (args) => handleIdeCommand(args),
     profile: handleProfile,
@@ -78,7 +91,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     jobs: handleJobs,
     cost: handleCost,
     todos: handleTodos,
-    skills: () => handleSkills(),
+    skills: (args) => handleSkills(args),
     "import-skill": (args) => handleImportSkill(args),
     sessions: handleSessions,
     subagents: handleSubagents,
@@ -89,5 +102,10 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     export: handleExport,
     import: handleImport,
     language: handleLanguage,
+    context: () => handleContext(),
+    permissions: (args) => handlePermissions(args),
+    memory: (args) => handleMemory(args),
+    hooks: (args) => handleHooks(args),
+    agents: (args) => handleAgents(args),
   };
 }

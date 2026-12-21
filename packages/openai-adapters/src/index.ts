@@ -253,12 +253,42 @@ export {
   ollamaShowUrl,
 } from "./apis/Ollama.js";
 export {
+  CACHE_RETENTION_ENV,
+  CACHE_TTL_ENV,
+  CACHE_TTL_MS_ENV,
+  DEFAULT_CACHE_TTL_MS,
   cacheRetention,
+  cacheTtlLabel,
+  cacheTtlMs,
+  parseCacheTtlMs,
   resolveCachePolicy,
   type CacheMode,
   type CachePolicy,
+  type CachePolicyOptions,
   type CacheRetention,
 } from "./apis/cachePolicy.js";
 export { normalizeUsage } from "./util.js";
 export { OPENROUTER_HEADERS } from "./apis/OpenRouter.js";
 export { extractBase64FromDataUrl, parseDataUrl } from "./util/url.js";
+
+export {
+  convertOpenAIToolToGeminiFunction,
+  mergeConsecutiveGeminiMessages,
+  type GeminiChatContent,
+  type GeminiChatContentPart,
+  type GeminiChatRequestBody,
+  type GeminiChatResponse,
+  type GeminiChatResponseError,
+  type GeminiChatResponseSuccess,
+  type GeminiFileDataContentPart,
+  type GeminiFunctionCallContentPart,
+  type GeminiFunctionResponseContentPart,
+  type GeminiGenerationConfig,
+  type GeminiInlineDataContentPart,
+  type GeminiObjectSchema,
+  type GeminiObjectSchemaType,
+  type GeminiTextContentPart,
+  type GeminiTool,
+  type GeminiToolConfig,
+  type GeminiToolFunctionDeclaration,
+} from "./util/gemini-types.js";

@@ -19,7 +19,7 @@ import type {
   TeamTaskView,
   Usage,
 } from "core/index.js";
-import { calculateRequestCost } from "core/llm/utils/calculateRequestCost.js";
+import { calculateRequestCost } from "core/util/calculateRequestCost.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
@@ -485,20 +485,16 @@ function modifySessionBeforeSave(session: Session): Session {
     return item.message.role !== "system";
   });
 
-  const modifiedHistory = filteredHistory.map((item) => {
-    if (item.message.role === "user") {
-      return {
-        ...item,
-        editorState: item.message.content,
-      };
-    }
-
-    return item;
-  });
-
+  // Deliberately no `editorState: item.message.content` copy here. That
+  // duplicated every user message in the persisted session — for image
+  // messages it stored the base64 payload twice — and nothing on the
+  // CLI side reads editorState back. A genuine editorState attached by
+  // the caller (the GUI's TipTap document) is preserved as-is.
+  // Moving images to attachment files referenced by path is the
+  // follow-up; this removes the duplicate copy now.
   return {
     ...session,
-    history: modifiedHistory,
+    history: filteredHistory,
   };
 }
 
@@ -539,7 +535,7 @@ function hasSessionContent(session: Session): boolean {
   }
 
   const nonSystemMessages = session.history.filter(
-    (item) => item.message.role !== "system",
+    (item) => !item.hidden && item.message.role !== "system",
   );
 
   return nonSystemMessages.length > 0;
@@ -636,6 +632,12 @@ export function createSession(
       },
     },
   };
+  // Switching the live session is a persistence boundary: the previous
+  // session's coalesced state writes land before it stops being current.
+  const manager = SessionManager.getInstance();
+  if (manager.hasSession() && manager.getSessionId() !== session.sessionId) {
+    sessionStore.flushPending(manager.getSessionId());
+  }
   // The lease comes first when one is requested: creating the transcript
   // and only then discovering another process owns the id would leave a
   // live session object pointing at a transcript this process may not write.
@@ -649,8 +651,17 @@ export function createSession(
     if (options.lease) releaseActiveLease();
     throw error;
   }
-  SessionManager.getInstance().setSession(session);
+  manager.setSession(session);
   return session;
+}
+
+/**
+ * Flush coalesced session state and throttled metadata to disk now. The
+ * store already flushes on read-back, lease release and process exit;
+ * this is for shutdown paths that want the boundary explicitly.
+ */
+export function flushSessionPersistence(): void {
+  sessionStore.flushPending();
 }
 
 /**

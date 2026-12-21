@@ -14,17 +14,30 @@ export type PageData = {
 
 export type DocsCrawlerType = "cheerio" | "chromium" | "github";
 
+/**
+ * Hard page cap per docs crawl. Depth alone did not bound a crawl: a wide
+ * site (or a large GitHub repo, which had no cap at all) could index
+ * unbounded pages into the vector table.
+ */
+export const MAX_DOCS_PAGES_PER_CRAWL = 500;
+
 class DocsCrawler {
   private readonly GITHUB_HOST = "github.com";
   private chromiumInstaller?: Promise<ChromiumInstaller>;
+
+  private readonly maxRequestsPerCrawl: number;
 
   constructor(
     private readonly ide: IDE,
     private readonly config: TntConfig,
     private readonly maxDepth: number = 4,
-    private readonly maxRequestsPerCrawl: number = 1000,
+    maxRequestsPerCrawl: number = MAX_DOCS_PAGES_PER_CRAWL,
     private readonly githubToken: string | undefined = undefined,
   ) {
+    this.maxRequestsPerCrawl = Math.min(
+      maxRequestsPerCrawl,
+      MAX_DOCS_PAGES_PER_CRAWL,
+    );
     // Chromium pulls in puppeteer and its chromium-resolver, which a static
     // site never needs. Opting into Chromium is what starts the download, so
     // that part keeps happening here rather than at first crawl - the flag is
@@ -57,7 +70,11 @@ class DocsCrawler {
     startUrl: URL,
   ): AsyncGenerator<PageData, DocsCrawlerType, undefined> {
     if (startUrl.host === this.GITHUB_HOST) {
-      yield* new GitHubCrawler(startUrl, this.githubToken).crawl();
+      yield* new GitHubCrawler(
+        startUrl,
+        this.githubToken,
+        this.maxRequestsPerCrawl,
+      ).crawl();
       return "github";
     }
 
