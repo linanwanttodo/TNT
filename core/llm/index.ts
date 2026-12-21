@@ -31,6 +31,13 @@ import {
   ToolOverride,
   Usage,
 } from "../index.js";
+import {
+  materializeMessages,
+  shouldInlineImages,
+} from "../attachments/materialize.js";
+// Side effect: registers the node attachment store as materialize's
+// backend (inert if this module is ever bundled for the browser).
+import "../attachments/attachmentStore.js";
 import { isAbortError } from "../util/isAbortError.js";
 import { isLemonadeInstalled } from "../util/lemonadeHelper.js";
 import { Logger } from "../util/Logger.js";
@@ -50,8 +57,8 @@ import {
   DEFAULT_CONTEXT_LENGTH,
   DEFAULT_MAX_BATCH_SIZE,
   DEFAULT_MAX_CHUNK_SIZE,
-  DEFAULT_MAX_TOKENS,
   LLMConfigurationStatuses,
+  defaultMaxOutputTokens,
 } from "./constants.js";
 import {
   compileChatMessages,
@@ -240,16 +247,18 @@ export abstract class BaseLLM implements ILLM {
     this.completionOptions = {
       ...options.completionOptions,
       model: options.model || "gpt-4",
+      // The user's cap wins, then the catalogue cap bounded by a quarter of
+      // the window so the prompt still fits (gpt-4 declares 8192 output on an
+      // 8192 window; taking that literally leaves raw complete with zero
+      // prompt budget), then a window-scaled default for an unknown model.
       maxTokens:
         options.completionOptions?.maxTokens ??
         (llmInfo?.maxCompletionTokens
           ? Math.min(
               llmInfo.maxCompletionTokens,
-              // Even if the model has a large maxTokens, we don't want to use that every time,
-              // because it takes away from the context length
-              this.contextLength / 4,
+              Math.floor(this.contextLength / 4),
             )
-          : DEFAULT_MAX_TOKENS),
+          : defaultMaxOutputTokens(this.contextLength)),
     };
     this.requestOptions = options.requestOptions;
     this.promptTemplates = {
@@ -313,6 +322,16 @@ export abstract class BaseLLM implements ILLM {
 
   get contextLength() {
     return this._contextLength ?? DEFAULT_CONTEXT_LENGTH;
+  }
+
+  /**
+   * The window actually known from config or the model catalogue, without
+   * the local fallback. Hosts that hand the model to an engine with its
+   * own unknown-window default must pass this, not `contextLength`, or an
+   * unknown model silently runs with the small fallback window.
+   */
+  get knownContextLength(): number | undefined {
+    return this._contextLength;
   }
 
   getConfigurationStatus() {
@@ -759,7 +778,7 @@ export abstract class BaseLLM implements ILLM {
       completionOptions.model,
       this.contextLength,
       _prompt,
-      completionOptions.maxTokens ?? DEFAULT_MAX_TOKENS,
+      completionOptions.maxTokens ?? defaultMaxOutputTokens(this.contextLength),
     );
 
     if (!raw) {
@@ -892,7 +911,7 @@ export abstract class BaseLLM implements ILLM {
       completionOptions.model,
       this.contextLength,
       _prompt,
-      completionOptions.maxTokens ?? DEFAULT_MAX_TOKENS,
+      completionOptions.maxTokens ?? defaultMaxOutputTokens(this.contextLength),
     );
 
     if (!raw) {
@@ -999,7 +1018,9 @@ export abstract class BaseLLM implements ILLM {
       modelName: completionOptions.model,
       msgs: message,
       knownContextLength: this._contextLength,
-      maxTokens: completionOptions.maxTokens ?? DEFAULT_MAX_TOKENS,
+      maxTokens:
+        completionOptions.maxTokens ??
+        defaultMaxOutputTokens(this.contextLength),
       supportsImages: this.supportsImages(),
       tools: options.tools,
     });
@@ -1178,13 +1199,27 @@ export abstract class BaseLLM implements ILLM {
         modelName: completionOptions.model,
         msgs: _messages,
         knownContextLength: this._contextLength,
-        maxTokens: completionOptions.maxTokens ?? DEFAULT_MAX_TOKENS,
+        maxTokens:
+          completionOptions.maxTokens ??
+          defaultMaxOutputTokens(this.contextLength),
         supportsImages: this.supportsImages(),
         tools: optionsWithOverrides.tools,
       });
 
       messages = compiledChatMessages;
     }
+
+    // Attachments are referenced by path for the model to Read (pi-style),
+    // after pruning and before templating/formatting/providers see the
+    // messages. Only when no Read tool is offered (pure chat / tool-less
+    // model) are images inlined as base64; images over the Read tool's
+    // 3 MB cap inline automatically inside materializeMessages. When the
+    // model cannot see images at all, the path reference is kept as text.
+    const inlineImages = shouldInlineImages(
+      optionsWithOverrides.tools,
+      this.supportsImages(),
+    );
+    messages = materializeMessages(messages, { inlineImages });
 
     const messagesCopy = [...messages]; // templateMessages may modify messages.
 
@@ -1233,8 +1268,12 @@ export abstract class BaseLLM implements ILLM {
             includeReasoningField: this.supportsReasoningField,
             includeReasoningDetailsField: this.supportsReasoningDetailsField,
             includeReasoningContentField: this.supportsReasoningContentField,
-            includeReasoningEffortField: this.supportsReasoningEffort(
-              completionOptions.model,
+            includeReasoningEffortField:
+              this.supportsReasoningEffort(completionOptions.model) ||
+              completionOptions.reasoningEffort !== undefined,
+            inlineImages: shouldInlineImages(
+              completionOptions.tools,
+              this.supportsImages(),
             ),
           });
           body = this.modifyChatBody(body);

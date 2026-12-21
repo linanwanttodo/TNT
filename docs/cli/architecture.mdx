@@ -55,9 +55,18 @@ The TUI renders those events in Ink. Headless mode prints one result or an
 NDJSON stream. `tnt serve` exposes the same events over SSE. The ACP worker maps
 them to `session/update` notifications. No surface executes a tool itself.
 
-The VS Code extension is not one of these surfaces. It is a separate host that
-constructs `Core` from `core/` in process and renders its own webview; it does
-not import the CLI loop and does not start `tnt serve`.
+The VS Code extension is not one of these four surfaces and does not start
+`tnt serve`. It is a separate host that constructs `Core` from `core/` in
+process and renders its own webview, but its host sources
+(`extensions/vscode/src/engine/VsCodeEngineHost.ts`,
+`extensions/vscode/src/commands/managementData.ts`,
+`extensions/vscode/src/plugins/pluginManager.ts`) currently import the CLI's
+`session/controller` turn (`startAgentTurn`), built-in tool implementations,
+permission policies, hooks, system-message assembly, MCP service, protocol
+events, configuration, plugin marketplace/install modules, subagent state and
+memory/skill helpers directly from `extensions/cli/src`. That dependency is
+frozen in `extensions/vscode/src/hostBoundary.test.ts`; the target is to move
+the shared agent kernel into `core/` so the host depends only on `core/`.
 
 ## Why ACP uses one worker per session
 

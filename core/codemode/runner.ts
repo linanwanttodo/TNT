@@ -92,10 +92,13 @@ export async function runCodeScript(
   const maxCalls = options.maxCalls ?? 100;
   const maxDenied = options.maxDenied ?? 3;
   const maxReturnChars = options.maxReturnChars ?? 16_000;
+  const cutoffMessage = `Code script cut off after ${maxDenied} denied calls`;
   const allowlist = new Set(options.tools);
   const calls: CodeToolCallRecord[] = [];
   const logs: string[] = [];
   let denied = 0;
+  let deniedCapReached = false;
+  let reservedCalls = 0;
   let intermediateChars = 0;
 
   const scanError = scanWorkflowScript(script);
@@ -133,50 +136,81 @@ export async function runCodeScript(
       `${toolPrelude(options.tools)}\n${script}`,
       {
         agent: async (prompt) => {
-          let envelope: Record<string, unknown>;
+          let envelope: Record<string, unknown> | undefined;
           try {
-            envelope = JSON.parse(prompt) as Record<string, unknown>;
+            const parsed: unknown = JSON.parse(prompt);
+            if (
+              parsed !== null &&
+              typeof parsed === "object" &&
+              !Array.isArray(parsed)
+            ) {
+              envelope = parsed as Record<string, unknown>;
+            }
           } catch {
-            throw new Error(
-              "direct agent() calls are not available in Code scripts; use tools.*",
+            envelope = undefined;
+          }
+          const isDirect = envelope?.[ENVELOPE_MARKER] !== 1;
+          const tool = isDirect
+            ? "(direct agent)"
+            : String(envelope?.tool ?? "");
+          let args: Record<string, unknown> = {};
+          if (
+            !isDirect &&
+            envelope?.args &&
+            typeof envelope.args === "object" &&
+            !Array.isArray(envelope.args)
+          ) {
+            args = envelope.args as Record<string, unknown>;
+          }
+          const refuse = (
+            message: string,
+            name: string,
+          ): { __codeError: string; __codeErrorName: string } => {
+            if (isDirect) {
+              const error = new Error(message);
+              error.name = name;
+              throw error;
+            }
+            return { __codeError: message, __codeErrorName: name };
+          };
+
+          // Both caps apply to every call before it can dispatch or be
+          // recorded as a denial. Slots are reserved synchronously so
+          // concurrent parallel() RPCs cannot overshoot maxCalls.
+          if (deniedCapReached) {
+            return refuse(cutoffMessage, "PermissionDenied");
+          }
+          if (reservedCalls >= maxCalls) {
+            return refuse(
+              `Code script exceeded ${maxCalls} tool calls`,
+              "CallLimitExceeded",
             );
           }
-          if (envelope[ENVELOPE_MARKER] !== 1) {
-            throw new Error(
-              "direct agent() calls are not available in Code scripts; use tools.*",
-            );
-          }
-          const tool = String(envelope.tool ?? "");
-          const args =
-            envelope.args && typeof envelope.args === "object"
-              ? (envelope.args as Record<string, unknown>)
-              : {};
-          if (!allowlist.has(tool)) {
+
+          if (isDirect || !allowlist.has(tool)) {
+            if (denied >= maxDenied) {
+              deniedCapReached = true;
+              return refuse(cutoffMessage, "PermissionDenied");
+            }
+            reservedCalls++;
+            const message = isDirect
+              ? "direct agent() calls are not available in Code scripts; use tools.*"
+              : `tool "${tool}" is not in the read-only Code pilot set (${[...allowlist].join(", ")})`;
             denied++;
+            if (denied >= maxDenied) {
+              deniedCapReached = true;
+            }
             calls.push({
               tool,
               ok: false,
               denied: true,
               resultChars: 0,
-              error: "not in read-only pilot set",
+              error: isDirect ? message : "not in read-only pilot set",
             });
-            return {
-              __codeError: `tool "${tool}" is not in the read-only Code pilot set (${[...allowlist].join(", ")})`,
-              __codeErrorName: "PermissionDenied",
-            };
+            return refuse(message, isDirect ? "Error" : "PermissionDenied");
           }
-          if (calls.length >= maxCalls) {
-            return {
-              __codeError: `Code script exceeded ${maxCalls} tool calls`,
-              __codeErrorName: "CallLimitExceeded",
-            };
-          }
-          if (denied > maxDenied) {
-            return {
-              __codeError: `Code script cut off after ${denied} denied calls`,
-              __codeErrorName: "PermissionDenied",
-            };
-          }
+
+          reservedCalls++;
           try {
             const text = await options.dispatch(
               tool,
@@ -191,7 +225,25 @@ export async function runCodeScript(
               error instanceof Error ? error.message : String(error);
             const isDenied =
               error instanceof Error && error.name === "PermissionDenied";
-            if (isDenied) denied++;
+            if (isDenied && (deniedCapReached || denied >= maxDenied)) {
+              deniedCapReached = true;
+              calls.push({
+                tool,
+                ok: false,
+                resultChars: 0,
+                error: cutoffMessage,
+              });
+              return {
+                __codeError: cutoffMessage,
+                __codeErrorName: "PermissionDenied",
+              };
+            }
+            if (isDenied) {
+              denied++;
+              if (denied >= maxDenied) {
+                deniedCapReached = true;
+              }
+            }
             calls.push({
               tool,
               ok: false,

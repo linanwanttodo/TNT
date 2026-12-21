@@ -4,6 +4,10 @@ import Alert from "../../../components/gui/Alert";
 import { useTranslation } from "../../../i18n";
 import { useAppSelector } from "../../../redux/hooks";
 import {
+  settingsValueAt,
+  useSettingsMirror,
+} from "../../../util/settingsMirror";
+import {
   CODE_MODE_TOOL,
   ENGINE_BUILTIN_TOOLS,
 } from "../../../util/builtinTools";
@@ -13,9 +17,12 @@ import { ToolPoliciesGroup } from "../components/ToolPoliciesGroup";
 export function ToolsSection() {
   const { t } = useTranslation();
   const mode = useAppSelector((store) => store.session.mode);
-  const codeMode = useAppSelector(
+  const mirror = useSettingsMirror();
+  const legacyCodeMode = useAppSelector(
     (store) => store.config.config.experimental?.codeMode ?? false,
   );
+  const codeMode =
+    settingsValueAt(mirror.settings, "codeMode") === true || legacyCodeMode;
 
   // The built-in tools are the ones the engine actually exposes. Use that
   // catalog directly so the list never shows an empty 0 count and every

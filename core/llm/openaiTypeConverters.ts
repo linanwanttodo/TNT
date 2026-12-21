@@ -36,11 +36,11 @@ import {
   CompletionOptions,
   MessageContent,
   MessagePart,
-  ReasoningEffort,
   TextMessagePart,
   ThinkingChatMessage,
   ToolCallDelta,
 } from "..";
+import { materializeMessages } from "../attachments/materialize";
 import { stripImages } from "../util/messageContent";
 
 function appendReasoningFieldsIfSupported(
@@ -115,8 +115,15 @@ export function toChatMessage(
     includeReasoningField?: boolean;
     includeReasoningDetailsField?: boolean;
     includeReasoningContentField?: boolean;
+    /** Inline attachment images instead of path references (no Read tool). */
+    inlineImages?: boolean;
   },
 ): ChatCompletionMessageParam | null {
+  // Attachment refs must not reach the wire; materialize (no-op when the
+  // caller already did, e.g. BaseLLM.streamChat).
+  message = materializeMessages([message], {
+    inlineImages: providerFlags?.inlineImages,
+  })[0];
   if (message.role === "tool") {
     return {
       role: "tool",
@@ -208,6 +215,14 @@ export function toChatMessage(
                 },
               };
             }
+            if (part.type === "attachment") {
+              // Unreachable after materializeMessages above; keep a
+              // placeholder rather than sending a raw ref.
+              return {
+                type: "text" as const,
+                text: `[${part.attachment.kind === "image" ? "Image" : "File"}: ${part.attachment.path ?? part.attachment.name ?? part.attachment.ref ?? "attachment"}]`,
+              };
+            }
             return part;
           })
         : message.content
@@ -217,13 +232,11 @@ export function toChatMessage(
   }
 }
 
-// Chat Completions accepts minimal/low/medium/high: the wider provider set is
-// clamped so a configured xhigh/max does not produce an invalid request.
-function clampReasoningEffort(
-  effort: ReasoningEffort,
-): "minimal" | "low" | "medium" | "high" {
-  return effort === "xhigh" || effort === "max" ? "high" : effort;
-}
+// The configured effort travels verbatim: providers invent levels
+// (`minimal`, `off`, `xhigh`, vendor names) faster than a client-side
+// enum or clamp table can follow, and silently rewriting the user's
+// choice to a neighbouring level is worse than letting the provider
+// judge its own vocabulary.
 
 /**
  * Maps the config-level responseFormat onto the OpenAI response_format shape.
@@ -257,6 +270,7 @@ export function toChatBody(
     includeReasoningDetailsField?: boolean;
     includeReasoningContentField?: boolean;
     includeReasoningEffortField?: boolean;
+    inlineImages?: boolean;
   },
 ): ChatCompletionCreateParams {
   const params: ChatCompletionCreateParams = {
@@ -277,13 +291,13 @@ export function toChatBody(
     tool_choice: options.toolChoice,
   };
 
-  // Reasoning models on Chat Completions take the effort level directly, but
-  // only providers known to accept the parameter receive it: endpoints that do
-  // not understand it can reject the whole request.
+  // Reasoning models on Chat Completions take the effort level directly.
+  // The caller decides whether the field is sent: a provider known to
+  // accept it, or a user who configured an effort explicitly - that
+  // configuration is the opt-in, including for a model the client has
+  // never heard of.
   if (options.reasoningEffort && providerFlags?.includeReasoningEffortField) {
-    (params as any).reasoning_effort = clampReasoningEffort(
-      options.reasoningEffort,
-    );
+    (params as any).reasoning_effort = options.reasoningEffort;
   }
 
   // Structured output is opt-in per model, so a provider only ever sees this
@@ -864,9 +878,14 @@ function getTextFromMessageContent(content: MessageContent): string {
 
 function toResponseInputContentList(
   parts: MessagePart[],
+  opts?: { inlineImages?: boolean },
 ): ResponseInputMessageContentList {
   const list: ResponseInputMessageContentList = [];
-  for (const part of parts) {
+  const materialized = materializeMessages(
+    [{ role: "user", content: parts }],
+    opts,
+  )[0].content as MessagePart[];
+  for (const part of materialized) {
     if (part.type === "text") {
       list.push({ type: "input_text", text: part.text });
     } else if (part.type === "imageUrl") {
@@ -1060,7 +1079,10 @@ function sanitizeResponsesInput(input: ResponseInput): ResponseInput {
   });
 }
 
-export function toResponsesInput(messages: ChatMessage[]): ResponseInput {
+export function toResponsesInput(
+  messages: ChatMessage[],
+  opts?: { inlineImages?: boolean },
+): ResponseInput {
   const input: ResponseInput = [];
 
   const pushMessage = (
@@ -1091,6 +1113,7 @@ export function toResponsesInput(messages: ChatMessage[]): ResponseInput {
         } else if (Array.isArray(msg.content)) {
           const parts = toResponseInputContentList(
             msg.content as MessagePart[],
+            opts,
           );
           pushMessage("user", parts.length ? parts : "");
         }

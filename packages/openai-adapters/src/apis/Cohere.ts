@@ -14,7 +14,13 @@ import {
   Model,
 } from "openai/resources/index";
 import { CohereConfig } from "../types.js";
-import { chatCompletion, customFetch, embedding } from "../util.js";
+import {
+  chatChunk,
+  chatCompletion,
+  customFetch,
+  embedding,
+  finishReasonFromProvider,
+} from "../util.js";
 import { EMPTY_CHAT_COMPLETION } from "../util/emptyChatCompletion.js";
 import {
   BaseLlmApi,
@@ -88,6 +94,8 @@ export class CohereApi implements BaseLlmApi {
       model: body.model,
       id: data.id,
       content: data.text,
+      // MAX_TOKENS is a truncation, not a clean finish.
+      finish_reason: finishReasonFromProvider(data.finish_reason) ?? undefined,
       usage: {
         total_tokens: input_tokens + output_tokens,
         completion_tokens: output_tokens,
@@ -116,6 +124,16 @@ export class CohereApi implements BaseLlmApi {
     );
 
     for await (const value of streamJSON(resp as any)) {
+      if (value.event_type === "stream-end") {
+        yield chatChunk({
+          content: null,
+          model: body.model,
+          finish_reason:
+            finishReasonFromProvider(
+              value.response?.finish_reason ?? value.finish_reason,
+            ) ?? "stop",
+        });
+      }
       if (value.event_type === "text-generation") {
         yield {
           id: value.id,

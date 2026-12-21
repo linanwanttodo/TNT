@@ -30,6 +30,11 @@ vi.mock("../compaction/index.js", () => ({
       compactionContent: "[COMPACTED HISTORY]",
     };
   }),
+  compactionUsage: vi.fn(() => ({
+    inputTokens: 0,
+    compactAtTokens: 1000,
+    contextLimit: 200_000,
+  })),
   findCompactionIndex: vi.fn(() => null),
   shouldAutoCompact: vi.fn(() => true),
   getAutoCompactMessage: vi.fn(() => "Compacting..."),

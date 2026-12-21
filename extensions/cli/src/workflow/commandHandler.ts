@@ -80,6 +80,57 @@ const AGENT_IDLE_THRESHOLD_MS = 10_000;
 /** Agent rows per run in /workflows before folding into a count. */
 const MAX_AGENT_ROWS = 20;
 
+type RunAgents = WorkflowRunRecord["agents"];
+interface RunGroup {
+  title?: string;
+  agents: RunAgents;
+}
+
+function formatPhaseHeader(
+  group: { title: string; agents: RunAgents },
+  now: number,
+): string {
+  const settled = group.agents.filter(
+    (agent) => agent.status !== "running",
+  ).length;
+  const segments = [`${group.title} ${settled}/${group.agents.length}`];
+  const reported = group.agents.filter((agent) => agent.tokens !== undefined);
+  if (reported.length > 0) {
+    segments.push(
+      `${formatTokens(reported.reduce((sum, agent) => sum + (agent.tokens ?? 0), 0))} tokens`,
+    );
+  }
+  if (group.agents.length > 0) {
+    const start = Math.min(...group.agents.map((a) => a.startedAt));
+    const end = Math.max(...group.agents.map((a) => a.finishedAt ?? now));
+    segments.push(formatElapsed(end - start));
+  }
+  return `  ${segments.join(" · ")}`;
+}
+
+function formatAgentRow(agent: RunAgents[number], now: number): string {
+  const segments = [agent.label ?? agent.agentType ?? agent.id];
+  if (agent.model) segments.push(agent.model);
+  if (agent.tokens !== undefined) {
+    segments.push(`${formatTokens(agent.tokens)} tokens`);
+  }
+  if (agent.toolCalls.size > 0) {
+    segments.push(
+      `${agent.toolCalls.size} tool${agent.toolCalls.size === 1 ? "" : "s"}`,
+    );
+  }
+  if (agent.status === "running") {
+    const idle = now - agent.lastActivityAt;
+    if (idle >= AGENT_IDLE_THRESHOLD_MS) {
+      segments.push(`idle ${formatElapsed(idle)}`);
+    }
+  } else if (agent.status === "failed") {
+    segments.push("failed");
+  }
+  segments.push(formatElapsed((agent.finishedAt ?? now) - agent.startedAt));
+  return `    ${segments.join(" · ")}`;
+}
+
 /**
  * One run as a header plus phase/agent detail lines: settled/total,
  * elapsed and settled-token total on the header; per phase its own
@@ -117,11 +168,10 @@ function formatRun(record: WorkflowRunRecord, now: number): string {
       phaseTitles.push(agent.phase);
     }
   }
-  const groups: { title?: string; agents: typeof record.agents }[] =
-    phaseTitles.map((title) => ({
-      title,
-      agents: record.agents.filter((agent) => agent.phase === title),
-    }));
+  const groups: RunGroup[] = phaseTitles.map((title) => ({
+    title,
+    agents: record.agents.filter((agent) => agent.phase === title),
+  }));
   const unphased = record.agents.filter((agent) => !agent.phase);
   if (unphased.length > 0) {
     groups.push({ agents: unphased });
@@ -130,48 +180,14 @@ function formatRun(record: WorkflowRunRecord, now: number): string {
   let rowsLeft = MAX_AGENT_ROWS;
   for (const group of groups) {
     if (group.title !== undefined) {
-      const settled = group.agents.filter(
-        (agent) => agent.status !== "running",
-      ).length;
-      const segments = [`${group.title} ${settled}/${group.agents.length}`];
-      const reported = group.agents.filter(
-        (agent) => agent.tokens !== undefined,
+      lines.push(
+        formatPhaseHeader({ title: group.title, agents: group.agents }, now),
       );
-      if (reported.length > 0) {
-        segments.push(
-          `${formatTokens(reported.reduce((sum, agent) => sum + (agent.tokens ?? 0), 0))} tokens`,
-        );
-      }
-      if (group.agents.length > 0) {
-        const start = Math.min(...group.agents.map((a) => a.startedAt));
-        const end = Math.max(...group.agents.map((a) => a.finishedAt ?? now));
-        segments.push(formatElapsed(end - start));
-      }
-      lines.push(`  ${segments.join(" · ")}`);
     }
     for (const agent of group.agents) {
       if (rowsLeft <= 0) break;
       rowsLeft -= 1;
-      const segments = [agent.label ?? agent.agentType ?? agent.id];
-      if (agent.model) segments.push(agent.model);
-      if (agent.tokens !== undefined) {
-        segments.push(`${formatTokens(agent.tokens)} tokens`);
-      }
-      if (agent.toolCalls.size > 0) {
-        segments.push(
-          `${agent.toolCalls.size} tool${agent.toolCalls.size === 1 ? "" : "s"}`,
-        );
-      }
-      if (agent.status === "running") {
-        const idle = now - agent.lastActivityAt;
-        if (idle >= AGENT_IDLE_THRESHOLD_MS) {
-          segments.push(`idle ${formatElapsed(idle)}`);
-        }
-      } else if (agent.status === "failed") {
-        segments.push("failed");
-      }
-      segments.push(formatElapsed((agent.finishedAt ?? now) - agent.startedAt));
-      lines.push(`    ${segments.join(" · ")}`);
+      lines.push(formatAgentRow(agent, now));
     }
   }
   const hidden = record.agents.length - (MAX_AGENT_ROWS - rowsLeft);

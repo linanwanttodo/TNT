@@ -29,9 +29,10 @@ models:
       - chat
       - edit
       - apply
-    defaultCompletionOptions:
-      contextLength: 200000
-      maxTokens: 64000
+    # Optional: declare the window/output cap for any model; unset, the
+    # catalogue value or the shared unknown-model default applies.
+    # contextLength: 1000000
+    # maxTokens: 128000
     capabilities:
       - tool_use
       - image_input

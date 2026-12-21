@@ -36,6 +36,10 @@ const en = {
   "subagent.depthOverflow":
     "Delegation depth overflowed: parent was at {depth}.",
   "subagent.modelUnavailable": "Model or LLM API not available",
+  "power.lowBatteryWarning":
+    "Battery low ({percent}%): concurrency is limited and heavy tasks are paused. Plug in to restore normal limits.",
+  "power.criticalBatteryWarning":
+    "Battery critical ({percent}%): autonomous goals are paused and concurrency is limited. Plug in now.",
   "stream.contextLengthExceededAfterCompactions":
     "Context length exceeded after {count} compactions: {reason}",
   "stream.providerRefusedRequest": "the provider refused the request",
@@ -358,6 +362,9 @@ const en = {
   "composer.placeholderRemote":
     "Ask anything, / for slash commands, ! for shell mode",
   "composer.interruptHint": "esc to interrupt",
+  "composer.voiceRecording":
+    "● recording {seconds}s · ctrl+space stop · esc cancel",
+  "composer.voiceTranscribing": "transcribing voice…",
   "composer.queuedHint": "{count} queued · ctrl+x remove · ctrl+r edit",
   "commands.noMatches": "No matching commands found",
   "cmd.help": "Show help message",
@@ -599,6 +606,79 @@ const en = {
   "mcp.install.failed": "Could not install {name}: {message}",
   "mcp.sub.search": "Search the public MCP registry",
   "mcp.sub.install": "Install a server from the MCP registry by name",
+  "mcp.sub.remove": "Remove a configured MCP server from mcp.json",
+  "mcp.sub.enable": "Enable a configured MCP server",
+  "mcp.sub.disable": "Disable a configured MCP server without removing it",
+  "plugin.sub.list": "List installed plugins and their enabled state",
+  "plugin.sub.install": "Install a plugin from a marketplace",
+  "plugin.sub.uninstall": "Uninstall a plugin",
+  "plugin.sub.search": "Search registered marketplaces",
+  "plugin.sub.enable": "Enable an installed plugin",
+  "plugin.sub.disable": "Disable an installed plugin without uninstalling it",
+  "plugin.sub.marketplace": "Manage plugin marketplaces",
+  "cmd.context": "Show this session's context usage breakdown",
+  "cmd.permissions": "List and edit permission rules and the permission mode",
+  "cmd.config": "Browse, get and set settings values",
+  "cmd.memory": "List and inspect memory and instruction files",
+  "cmd.hooks": "List hooks and enable or disable them",
+  "cmd.hooks.list": "Configured hooks",
+  "cmd.agents": "List built-in, markdown and plugin agents",
+  "permissions.sub.list": "List permission rules by settings layer",
+  "permissions.sub.add": "Add a rule to your user settings",
+  "permissions.sub.remove": "Remove a rule from your user settings",
+  "permissions.sub.mode": "Show or switch the permission mode",
+  "config.sub.list": "List known settings keys and their values",
+  "config.sub.get": "Show one settings value and where it comes from",
+  "config.sub.set": "Set a settings value (user or project layer)",
+  "config.sub.unset": "Remove a settings value from a layer",
+  "memory.sub.list": "List memory and instruction files",
+  "memory.sub.show": "Show a memory file's contents",
+  "memory.sub.enable": "Inject memory files into the system prompt",
+  "memory.sub.disable": "Stop injecting memory files (files stay on disk)",
+  "hooks.sub.list": "List hooks from settings and plugins",
+  "hooks.sub.enable": "Enable a hook by its list number",
+  "hooks.sub.disable": "Disable a hook by its list number",
+  "skills.sub.list": "List skills and their enabled state",
+  "skills.sub.enable": "Enable a skill by name",
+  "skills.sub.disable": "Disable a skill by name",
+  "agents.sub.list": "List agents from every source",
+  "plugin.enableUsage": "Usage: /plugins enable <name>",
+  "plugin.disableUsage": "Usage: /plugins disable <name>",
+  "plugin.enabledDone":
+    "Enabled {name}. It loads from the next session (or reload).",
+  "plugin.disabledDone":
+    "Disabled {name}. It stays installed but will not load.",
+  "plugin.enableFailed": "Could not change plugin {name}: {message}",
+  "plugin.stateEnabled": "enabled",
+  "plugin.stateDisabled": "disabled",
+  "plugin.installSource":
+    "Install {id} from marketplace {marketplace}.\n  Marketplace source: {marketplaceSource}\n  Plugin source: {pluginSource}",
+  "plugin.installConfirmHint":
+    "Nothing was installed. Re-run with --yes to confirm: /plugins install {reference} --yes",
+  "plugin.installDeclined": "Install cancelled; nothing was installed.",
+  "mcp.removeUsage": "Usage: /mcp remove <name>",
+  "mcp.enableUsage": "Usage: /mcp enable <name>",
+  "mcp.disableUsage": "Usage: /mcp disable <name>",
+  "mcp.removeDone": "Removed MCP server {name} from {path}.",
+  "mcp.removeMissing": "No MCP server named {name} in mcp.json.",
+  "mcp.removeReadOnly":
+    "MCP server {name} is only declared in {path}, which TNT treats as read-only; edit that file to remove it.",
+  "mcp.enableDone":
+    "Enabled MCP server {name} in {path}. Restart TNT to connect it.",
+  "mcp.disableDone":
+    "Disabled MCP server {name} in {path}. It stays configured but will not connect.",
+  "mcp.stateDisabled": "disabled",
+  "mcp.installSource":
+    "Install MCP server {name} from the registry at {registry}.\n  {target}",
+  "mcp.installConfirmHint":
+    "Nothing was installed. Re-run with --yes to confirm: /mcp install {name} --yes",
+  "skills.enableUsage": "Usage: /skills enable <name>",
+  "skills.disableUsage": "Usage: /skills disable <name>",
+  "skills.enabledDone": "Enabled skill {name}.",
+  "skills.disabledDone":
+    "Disabled skill {name}. It stays on disk but will not load.",
+  "skills.notFound":
+    "No skill named {name}. Run /skills list to see installed skills.",
   "plugin.searchHeader": "{count} plugin(s) found:",
   "plugin.searchNoMatches":
     "No plugins matched. /plugins search <keyword> searches every registered marketplace.",
@@ -626,7 +706,6 @@ const en = {
   "plugins.browser.loadingCatalog": "Loading the marketplace catalog...",
   "plugins.browser.installing": "Installing {id}...",
   "plugins.browser.refreshed": "Refreshed marketplace {name}.",
-  "plugins.browser.marketplaceCount": "{count} plugins",
   "plugins.browser.marketplaceUnknownCount":
     "manifest unreadable - try Enter to refresh",
   "plugins.browser.hints":
@@ -669,6 +748,37 @@ const en = {
   "plugins.browser.disableDone": "Disabled {id}.",
   "plugins.browser.enableFailed": "Could not enable {id}: {message}",
   "plugins.browser.disableFailed": "Could not disable {id}: {message}",
+  "plugins.browser.marketplaceStats":
+    "{available} available · {installed} installed · updated {updated}",
+  "plugins.browser.marketplaceStatsNoUpdate":
+    "{available} available · {installed} installed",
+  "plugins.browser.marketplaceStatsUnknown":
+    "catalog unreadable · {installed} installed · updated {updated}",
+  "plugins.browser.addMarketplace": "+ Add marketplace",
+  "plugins.browser.addMarketplaceHint":
+    "owner/repo, a git/url/file/directory source, then Enter",
+  "plugins.browser.addMarketplaceLabel": "Marketplace source: ",
+  "plugins.browser.marketplaceAdded":
+    "Added marketplace {name} ({count} plugins).",
+  "plugins.browser.marketplaceAddFailed":
+    "Could not add marketplace: {message}",
+  "plugins.browser.marketplaceRemoved":
+    "Removed marketplace {name}. Installed plugins stay on disk.",
+  "plugins.browser.marketplaceRemoveFailed":
+    "Could not remove marketplace {name}: {message}",
+  "plugins.browser.marketplaceNotRegistered":
+    "Marketplace {name} is not registered here.",
+  "plugins.browser.marketplaceHints":
+    "Enter refresh · d remove · ←/→ switch tab · Esc close",
+  "plugins.browser.componentHooks": "Hooks: {list}",
+  "plugins.browser.declaredComponents": "Declares: {list}",
+  "plugins.browser.dependencies": "Dependencies: {list}",
+  "plugins.browser.tokenEstimate":
+    "Context cost estimate: ~{tokens} tokens (contribution files, {chars} chars / 4; bodies load on demand)",
+  "plugins.browser.updatedJustNow": "just now",
+  "plugins.browser.updatedMinutes": "{count}m ago",
+  "plugins.browser.updatedHours": "{count}h ago",
+  "plugins.browser.updatedDays": "{count}d ago",
   "review.noPatches": "No patches to apply.",
   "review.applyingFixes": "\\nApplying fixes...",
   "review.appliedPatch": "  ✓ Applied patch from {name}",
@@ -702,6 +812,34 @@ const en = {
   "checks.rejected": "✗  Rejected: {name}",
   "checks.rejectFailed": "✗  Failed to reject {name}: {message}",
   "checks.noPendingReject": "No pending suggestions to reject.",
+  "schedule.empty":
+    'No scheduled tasks. Add one: tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "Created scheduled task (permission mode: {mode}):",
+  "schedule.hostNote":
+    "\nNote: tasks only fire while a host is running (VS Code extension, or `tnt schedule daemon`). There is no cloud scheduler.",
+  "schedule.notFound": "No scheduled task with id {id}",
+  "schedule.removed": "Removed {id}",
+  "schedule.noRuns": "No runs yet.",
+  "schedule.runLine": "{startedAt}  {taskName}  {status}  ({trigger}){error}",
+  "schedule.runError": "  {error}",
+  "schedule.lockHeld":
+    "Another scheduler host already holds the lock (VS Code or another daemon). Exiting.",
+  "schedule.daemonStarted":
+    "tnt schedule daemon running. Tasks fire only while this process (or VS Code) is alive. Ctrl+C to stop.",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}: {status}",
+  "schedule.usage":
+    "Usage: tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  [{id}]",
+  "schedule.triggerCron": 'cron "{cron}" ({timeZone})',
+  "schedule.triggerEvery": "every {minutes}m",
+  "schedule.taskDetails":
+    "    {trigger} · missed: {missedPolicy} · mode: {permissionMode}{model}",
+  "schedule.taskModel": " · model: {model}",
+  "schedule.taskWorkspace": "    workspace: {workspace}",
+  "schedule.taskTimes": "    next: {next}  last: {last}",
+  "schedule.taskPrompt": "    prompt: {prompt}",
+  "schedule.runSummary": "{status} (exit {exitCode}) in {duration}s",
+  "schedule.runSummaryUnknown": "{status} (exit {exitCode}) in ?s",
   "chat.compacting": "Compacting chat history...",
   "chat.compacted": "Chat history compacted successfully.",
   "chat.compactionSkipped": "Continuing without compaction...",
@@ -750,6 +888,10 @@ const en = {
     "Nothing to save: select a style first, or pass a style name.",
   "outputStyle.saveFailed": "Could not write {path}: {message}",
   "cmd.team": "Team rosters",
+  "cmd.peer": "Peer exploration with replicas of the session model",
+  "peer.usage":
+    "Usage: /peer [--replicas N] [--rounds N] [--budget N] <question>",
+  "peer.flagNeedsNumber": "{flag} needs a positive number.",
   "team.current": "Active team: {name}",
   "team.none": "No team active.",
   "team.noneAvailable": "No team rosters found.",
@@ -768,6 +910,65 @@ const en = {
     "Team {name} scaffolded at {path}. Edit the lead prompt, add member files, then /team {name}.",
   "team.createFailed": "Could not write {path}: {message}",
   "team.goalActive": "Session goal (optional context): {goal}.",
+  "cmd.meeting":
+    "Meeting room of native and external members: /meeting <topic> [--members a,acp:kernel] [--rounds N] [--budget USD] [--shared] [--wait], /meeting status|say|review|summary|stop|merge|permissions",
+  "meeting.usage":
+    "Usage: /meeting <topic> [--members explore,acp:kernel] [--rounds 6] [--budget 2] [--tokens 200000] [--shared] [--wait] | /meeting say <text> | /meeting review | /meeting summary | /meeting status | /meeting stop [member] | /meeting merge <member> [--confirm] | /meeting permissions | /meeting approve <id> [option] | /meeting deny <id>",
+  "meeting.invalidArgs": "Invalid /meeting arguments: {detail}",
+  "meeting.started":
+    'Meeting opened on "{topic}" with {members} (round limit {rounds}). Members work in parallel; only their conclusion bodies enter the room.',
+  "meeting.hint":
+    "Reports land in the background: /meeting status prints new ones, /meeting stop ends the meeting.",
+  "meeting.alreadyRunning":
+    "A meeting round is already running. /meeting status to watch it, /meeting stop to end it.",
+  "meeting.unknownRole":
+    "Unknown member role(s): {roles}. Built-in roles: {available} (configured, markdown, plugin and team agents also work by name).",
+  "meeting.noMeeting": "No meeting is open. Open one with /meeting <topic>.",
+  "meeting.busy":
+    "The current round is still running. /meeting status to watch it, /meeting stop to end it.",
+  "meeting.roundStarted": "Round started.",
+  "meeting.statusHeader":
+    'Meeting "{topic}" - {phase}, round {round}/{maxRounds}',
+  "meeting.budgetLine": "Spent so far: {tokens} tokens, ${usd}.",
+  "meeting.boardHeader": "Board:",
+  "meeting.noNewReports": "No new reports yet.",
+  "meeting.stopped": "Meeting stopped; in-flight members were aborted.",
+  "meeting.memberStopped": "Stopped {name}; the meeting continues.",
+  "meeting.unknownMember": "No member named {name} in this meeting.",
+  "meeting.memberStoppedBeforeStart":
+    "meeting member {name} stopped before starting",
+  "meeting.memberUnknownRole": "unknown meeting member role: {role}",
+  "meeting.noActiveSession": "no active session to host the meeting",
+  "meeting.memberFailed": "member {name} failed",
+  "meeting.sub.status": "Member states and unprinted reports",
+  "meeting.sub.say": "Interject; @name targets one member",
+  "meeting.sub.review": "Cross-review round",
+  "meeting.sub.summary": "Summary round, ends the meeting",
+  "meeting.sub.stop": "Stop the meeting, or one member",
+  "meeting.isolatedNote":
+    "Members write in isolated worktrees on their own branches. Preview a merge with /meeting merge <member>, apply it with --confirm.",
+  "meeting.notGitNote":
+    "Workspace is not a git checkout with commits, so members share it without worktree isolation.",
+  "meeting.sharedNote":
+    "Members share the workspace (--shared); no worktree isolation.",
+  "meeting.noPermissions": "No permission questions are waiting.",
+  "meeting.permissionsWaiting":
+    "{count} permission question(s) waiting on you:",
+  "meeting.unknownPermission": "No pending permission question {id}.",
+  "meeting.unknownPermissionOption":
+    "Option {option} is not valid for {id}. Options: {options}",
+  "meeting.permissionApproved": "Approved {id} ({option}).",
+  "meeting.permissionDenied": "Denied {id}.",
+  "meeting.noWorktree": "Member {name} has no isolated worktree to merge.",
+  "meeting.mergeEmpty": "Member {name} has no changes to merge.",
+  "meeting.mergePlan": "Merge plan for {name} ({branch}): {files}",
+  "meeting.mergeConflicts":
+    "Conflicts in: {files}. Nothing was applied; resolve in the member worktree or merge manually.",
+  "meeting.mergeClean":
+    "No conflicts. Apply with /meeting merge {name} --confirm.",
+  "meeting.merged": "Merged {name}: {files}",
+  "meeting.sub.merge": "Preview/apply merging a member branch",
+  "meeting.sub.permissions": "Permission questions waiting on you",
   "agent.goalAlignmentLine":
     "Current session goal: {goal}. Align your work and decisions with this goal; confirm before acting on anything outside it.",
   "agent.receptionistDiscipline":
@@ -905,6 +1106,9 @@ const en = {
   "plugin.marketplace.unknownAction":
     "Unknown marketplace action: {action}. Use add, list, refresh or remove.",
   "plugin.dependenciesInstalled": "  dependencies: {list}",
+  "plugin.dependencySource":
+    "  dependency {id} from marketplace {marketplace} ({marketplaceSource}); plugin source: {pluginSource}{cross}",
+  "plugin.dependencyCrossMarketplace": " [cross-marketplace]",
   "tool.cancelled": "Cancelled by user",
   "tool.errorSummary": "Error: {message}",
   "tool.pathSummary": "{name} {path} ({count} lines)",
@@ -972,6 +1176,18 @@ const en = {
   "mcp.marketAdded": "Added {name} to {path}. Restart tnt to connect it.",
   "mcp.marketNeedsEnv": "Set {keys} in {path} before the server can connect.",
   "mcp.marketFailed": "Could not add {name}: {message}",
+  "mcp.overwriteMalformed":
+    "Refusing to overwrite malformed {file}: {reason}. Fix the JSON and retry; the file was left untouched.",
+  "mcp.overwriteNotObject":
+    "Refusing to overwrite {file}: expected a JSON object. The file was left untouched.",
+  "mcp.overwriteServersNotObject":
+    'Refusing to overwrite {file}: "mcpServers" is not an object. The file was left untouched.',
+  "mcp.serverMissingName": "Server has no name to install under",
+  "mcp.serverNonHttpUrl": "Server {name} has a non-http remote URL",
+  "mcp.invalidRegistryName":
+    "Registry entry has an invalid server name: {name}",
+  "mcp.invalidNpmIdentifier":
+    "Registry entry {name} has an invalid npm identifier: {identifier}",
   "mcp.legacyConfigServers":
     "Warning: mcpServers in config.yaml is deprecated; move the server definitions to ~/.tnt/mcp.json.",
   "settings.untrustedProject":
@@ -986,6 +1202,20 @@ const en = {
     "Warning: permissions.yaml is deprecated; its rules are read once, and new rules are written to settings.json.",
   "settings.invalidDefaultMode":
     'Error: Invalid defaultMode "{value}" in settings.json. Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
+  "settings.invalidFieldWarning":
+    "Warning: ignoring invalid settings field {key} in {path}: {message}",
+  "settings.restrictivePermissionClosed":
+    " Permission rules from settings are failing closed (ask) until this is fixed.",
+  "settings.malformedFileRefuse":
+    "Refusing to overwrite malformed settings file: {path}. Fix the JSON and retry; the original file was left unchanged.",
+  "settings.permissionsNotObject":
+    "Refusing to modify permissions in {path}: it is not an object. Fix it by hand; the original file was left unchanged.",
+  "settings.permissionsAllowNotArray":
+    "Refusing to modify permissions.allow in {path}: it is not an array of strings. Fix it by hand; the original file was left unchanged.",
+  "settings.modelMissingProviderModel":
+    'Warning: settings model "{name}" has no provider/model and was skipped.',
+  "settings.modelSecretApiKey":
+    'Warning: settings model "{name}" references a $secret apiKey that is not in the shared secret store; the model is listed but has no key until the secret is saved again from the settings page.',
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1114,6 +1344,10 @@ const zhCN: Record<TranslationKey, string> = {
   "permissions.invalidToolPattern": "无效的工具匹配模式：{pattern}",
   "subagent.depthOverflow": "委派层级溢出：父级深度为 {depth}。",
   "subagent.modelUnavailable": "模型或 LLM API 不可用",
+  "power.lowBatteryWarning":
+    "电量低（{percent}%）：并发已受限，重任务已暂停。请接通电源以恢复正常限制。",
+  "power.criticalBatteryWarning":
+    "电量严重不足（{percent}%）：自主目标已暂停，并发已受限。请立即接通电源。",
   "stream.contextLengthExceededAfterCompactions":
     "经过 {count} 次压缩后仍超出上下文长度：{reason}",
   "stream.providerRefusedRequest": "服务提供方拒绝了该请求",
@@ -1385,6 +1619,9 @@ const zhCN: Record<TranslationKey, string> = {
   "composer.placeholder": "输入内容，@ 引用上下文，/ 打开命令，! 执行 shell",
   "composer.placeholderRemote": "输入内容，/ 打开命令，! 执行 shell",
   "composer.interruptHint": "esc 中断",
+  "composer.voiceRecording":
+    "● 录音中 {seconds} 秒 · ctrl+space 停止 · esc 取消",
+  "composer.voiceTranscribing": "正在转写语音…",
   "composer.queuedHint": "{count} 条待发送 · ctrl+x 移除 · ctrl+r 编辑",
   "commands.noMatches": "没有匹配的命令",
   "cmd.help": "显示帮助信息",
@@ -1610,6 +1847,74 @@ const zhCN: Record<TranslationKey, string> = {
   "mcp.install.failed": "安装 {name} 失败：{message}",
   "mcp.sub.search": "搜索公共 MCP 注册表",
   "mcp.sub.install": "按名称从 MCP 注册表安装服务",
+  "mcp.sub.remove": "从 mcp.json 移除已配置的 MCP 服务",
+  "mcp.sub.enable": "启用已配置的 MCP 服务",
+  "mcp.sub.disable": "禁用已配置的 MCP 服务（不删除）",
+  "plugin.sub.list": "列出已安装插件及其启用状态",
+  "plugin.sub.install": "从插件市场安装插件",
+  "plugin.sub.uninstall": "卸载插件",
+  "plugin.sub.search": "搜索已注册的插件市场",
+  "plugin.sub.enable": "启用已安装插件",
+  "plugin.sub.disable": "禁用已安装插件（不卸载）",
+  "plugin.sub.marketplace": "管理插件市场",
+  "cmd.context": "查看当前会话的上下文占用明细",
+  "cmd.permissions": "查看与编辑权限规则和权限模式",
+  "cmd.config": "浏览、读取与设置 settings 值",
+  "cmd.memory": "列出并查看 memory 与指令文件",
+  "cmd.hooks": "列出 hooks 并启用或禁用",
+  "cmd.hooks.list": "已配置的 hooks",
+  "cmd.agents": "列出内置、markdown 与插件 agents",
+  "permissions.sub.list": "按 settings 层列出权限规则",
+  "permissions.sub.add": "向用户 settings 添加规则",
+  "permissions.sub.remove": "从用户 settings 移除规则",
+  "permissions.sub.mode": "查看或切换权限模式",
+  "config.sub.list": "列出已知 settings 键及其值",
+  "config.sub.get": "查看单个 settings 值及其来源",
+  "config.sub.set": "设置 settings 值（user 或 project 层）",
+  "config.sub.unset": "从某层移除 settings 值",
+  "memory.sub.list": "列出 memory 与指令文件",
+  "memory.sub.show": "查看 memory 文件内容",
+  "memory.sub.enable": "将 memory 文件注入系统提示",
+  "memory.sub.disable": "停止注入 memory 文件（文件保留）",
+  "hooks.sub.list": "列出来自 settings 与插件的 hooks",
+  "hooks.sub.enable": "按列表编号启用 hook",
+  "hooks.sub.disable": "按列表编号禁用 hook",
+  "skills.sub.list": "列出技能及其启用状态",
+  "skills.sub.enable": "按名称启用技能",
+  "skills.sub.disable": "按名称禁用技能",
+  "agents.sub.list": "列出所有来源的 agents",
+  "plugin.enableUsage": "用法：/plugins enable <name>",
+  "plugin.disableUsage": "用法：/plugins disable <name>",
+  "plugin.enabledDone": "已启用 {name}。将在下个会话（或重载后）加载。",
+  "plugin.disabledDone": "已禁用 {name}。仍保持安装，但不会加载。",
+  "plugin.enableFailed": "无法更改插件 {name}：{message}",
+  "plugin.stateEnabled": "已启用",
+  "plugin.stateDisabled": "已禁用",
+  "plugin.installSource":
+    "将从市场 {marketplace} 安装 {id}。\n  市场来源：{marketplaceSource}\n  插件来源：{pluginSource}",
+  "plugin.installConfirmHint":
+    "尚未安装任何内容。加 --yes 重新运行以确认：/plugins install {reference} --yes",
+  "plugin.installDeclined": "已取消安装，未安装任何内容。",
+  "mcp.removeUsage": "用法：/mcp remove <name>",
+  "mcp.enableUsage": "用法：/mcp enable <name>",
+  "mcp.disableUsage": "用法：/mcp disable <name>",
+  "mcp.removeDone": "已从 {path} 移除 MCP 服务 {name}。",
+  "mcp.removeMissing": "mcp.json 中没有名为 {name} 的 MCP 服务。",
+  "mcp.removeReadOnly":
+    "MCP 服务 {name} 只声明在 {path}，TNT 将其视为只读；请编辑该文件移除。",
+  "mcp.enableDone": "已在 {path} 启用 MCP 服务 {name}。重启 TNT 后连接。",
+  "mcp.disableDone": "已在 {path} 禁用 MCP 服务 {name}。配置保留，但不会连接。",
+  "mcp.stateDisabled": "已禁用",
+  "mcp.installSource":
+    "将从注册表 {registry} 安装 MCP 服务 {name}。\n  {target}",
+  "mcp.installConfirmHint":
+    "尚未安装任何内容。加 --yes 重新运行以确认：/mcp install {name} --yes",
+  "skills.enableUsage": "用法：/skills enable <name>",
+  "skills.disableUsage": "用法：/skills disable <name>",
+  "skills.enabledDone": "已启用技能 {name}。",
+  "skills.disabledDone": "已禁用技能 {name}。文件保留，但不会加载。",
+  "skills.notFound":
+    "没有名为 {name} 的技能。运行 /skills list 查看已安装技能。",
   "plugin.searchHeader": "找到 {count} 个插件：",
   "plugin.searchNoMatches":
     "没有匹配的插件。/plugins search <关键词> 会搜索所有已注册市场。",
@@ -1636,7 +1941,6 @@ const zhCN: Record<TranslationKey, string> = {
   "plugins.browser.loadingCatalog": "正在加载插件市场目录...",
   "plugins.browser.installing": "正在安装 {id}...",
   "plugins.browser.refreshed": "已刷新市场 {name}。",
-  "plugins.browser.marketplaceCount": "{count} 个插件",
   "plugins.browser.marketplaceUnknownCount": "清单不可读——按 Enter 刷新",
   "plugins.browser.hints":
     "Tab 切换标签 · 输入即搜索 · Enter 查看详情/刷新 · Esc 返回",
@@ -1677,6 +1981,33 @@ const zhCN: Record<TranslationKey, string> = {
   "plugins.browser.disableDone": "已禁用 {id}。",
   "plugins.browser.enableFailed": "无法启用 {id}：{message}",
   "plugins.browser.disableFailed": "无法禁用 {id}：{message}",
+  "plugins.browser.marketplaceStats":
+    "{available} 个可用 · 已安装 {installed} 个 · 更新于 {updated}",
+  "plugins.browser.marketplaceStatsNoUpdate":
+    "{available} 个可用 · 已安装 {installed} 个",
+  "plugins.browser.marketplaceStatsUnknown":
+    "目录不可读 · 已安装 {installed} 个 · 更新于 {updated}",
+  "plugins.browser.addMarketplace": "+ 添加市场",
+  "plugins.browser.addMarketplaceHint":
+    "owner/repo，或 git/url/file/directory 来源，然后按 Enter",
+  "plugins.browser.addMarketplaceLabel": "市场来源：",
+  "plugins.browser.marketplaceAdded": "已添加市场 {name}（{count} 个插件）。",
+  "plugins.browser.marketplaceAddFailed": "无法添加市场：{message}",
+  "plugins.browser.marketplaceRemoved":
+    "已移除市场 {name}。已安装插件保留在磁盘上。",
+  "plugins.browser.marketplaceRemoveFailed": "无法移除市场 {name}：{message}",
+  "plugins.browser.marketplaceNotRegistered": "市场 {name} 未在此注册。",
+  "plugins.browser.marketplaceHints":
+    "Enter 刷新 · d 移除 · ←/→ 切换标签 · Esc 关闭",
+  "plugins.browser.componentHooks": "Hooks：{list}",
+  "plugins.browser.declaredComponents": "声明组件：{list}",
+  "plugins.browser.dependencies": "依赖：{list}",
+  "plugins.browser.tokenEstimate":
+    "上下文成本估算：约 {tokens} tokens（贡献文件 {chars} 字符 / 4；正文按需加载）",
+  "plugins.browser.updatedJustNow": "刚刚",
+  "plugins.browser.updatedMinutes": "{count} 分钟前",
+  "plugins.browser.updatedHours": "{count} 小时前",
+  "plugins.browser.updatedDays": "{count} 天前",
   "review.noPatches": "没有可用的补丁。",
   "review.applyingFixes": "\\n正在应用修复...",
   "review.appliedPatch": "  ✓ 已应用补丁 {name}",
@@ -1708,6 +2039,35 @@ const zhCN: Record<TranslationKey, string> = {
   "checks.rejected": "✗  已拒绝：{name}",
   "checks.rejectFailed": "✗  拒绝 {name} 失败：{message}",
   "checks.noPendingReject": "没有待拒绝的建议。",
+  "schedule.empty":
+    '暂无定时任务。添加一个：tnt schedule add --name daily --cron "0 9 * * *" --task-prompt "..."',
+  "schedule.created": "已创建定时任务（权限模式：{mode}）：",
+  "schedule.hostNote":
+    "\n注意：只有在宿主进程运行时任务才会触发（VS Code 扩展，或 `tnt schedule daemon`）。没有云端调度器。",
+  "schedule.notFound": "没有 id 为 {id} 的定时任务",
+  "schedule.removed": "已移除 {id}",
+  "schedule.noRuns": "暂无运行记录。",
+  "schedule.runLine":
+    "{startedAt}  {taskName}  {status}  （触发：{trigger}）{error}",
+  "schedule.runError": "  错误：{error}",
+  "schedule.lockHeld":
+    "另一个调度器宿主已持有锁（VS Code 或另一个守护进程）。正在退出。",
+  "schedule.daemonStarted":
+    "tnt schedule daemon 正在运行。只有本进程（或 VS Code）存活时任务才会触发。按 Ctrl+C 停止。",
+  "schedule.daemonRun": "[{finishedAt}] {taskName}：{status}",
+  "schedule.usage":
+    "用法：tnt schedule <list|add|remove|enable|disable|run|history|daemon>",
+  "schedule.taskLine": "{marker} {name}  【{id}】",
+  "schedule.triggerCron": '定时规则 "{cron}"（{timeZone}）',
+  "schedule.triggerEvery": "每 {minutes} 分钟",
+  "schedule.taskDetails":
+    "    {trigger} · 错过: {missedPolicy} · 模式: {permissionMode}{model}",
+  "schedule.taskModel": " · 模型: {model}",
+  "schedule.taskWorkspace": "    工作区: {workspace}",
+  "schedule.taskTimes": "    下次: {next}  上次: {last}",
+  "schedule.taskPrompt": "    提示词: {prompt}",
+  "schedule.runSummary": "{status}（退出码 {exitCode}），耗时 {duration} 秒",
+  "schedule.runSummaryUnknown": "{status}（退出码 {exitCode}），耗时未知",
   "chat.compacting": "正在压缩对话历史...",
   "chat.compacted": "对话历史已压缩完成。",
   "chat.compactionSkipped": "未压缩，继续执行...",
@@ -1754,6 +2114,9 @@ const zhCN: Record<TranslationKey, string> = {
   "outputStyle.saveNothing": "没有可保存的风格：先选择风格，或传入风格名。",
   "outputStyle.saveFailed": "无法写入 {path}：{message}",
   "cmd.team": "专家团名册",
+  "cmd.peer": "用会话模型的多个副本并行探索",
+  "peer.usage": "用法：/peer [--replicas N] [--rounds N] [--budget N] <问题>",
+  "peer.flagNeedsNumber": "{flag} 需要一个正数。",
   "team.current": "当前激活团队：{name}",
   "team.none": "尚未激活团队。",
   "team.noneAvailable": "没有找到团队名册。",
@@ -1772,6 +2135,59 @@ const zhCN: Record<TranslationKey, string> = {
     "团队 {name} 已在 {path} 生成模板。编辑领队提示词、添加成员文件，然后 /team {name} 激活。",
   "team.createFailed": "无法写入 {path}：{message}",
   "team.goalActive": "会话目标（可选上下文）：{goal}。",
+  "cmd.meeting":
+    "子代理成员组会：/meeting <议题> [--members a,b] [--rounds N] [--budget USD] [--wait]，/meeting status|say|review|summary|stop",
+  "meeting.usage":
+    "用法：/meeting <议题> [--members explore,verification] [--rounds 6] [--budget 2] [--tokens 200000] [--wait] | /meeting say <发言> | /meeting review | /meeting summary | /meeting status | /meeting stop [成员]",
+  "meeting.invalidArgs": "/meeting 参数无效：{detail}",
+  "meeting.started":
+    "会议已开启，议题「{topic}」，成员 {members}（轮次上限 {rounds}）。成员并行工作，只有结论正文进会议室。",
+  "meeting.hint":
+    "汇报在后台陆续到达：/meeting status 打印新汇报，/meeting stop 结束会议。",
+  "meeting.alreadyRunning":
+    "已有一轮会议在运行。/meeting status 查看，/meeting stop 结束。",
+  "meeting.unknownRole":
+    "未知成员角色：{roles}。内置角色：{available}（已配置、markdown、插件与团队 agent 也可按名加入）。",
+  "meeting.noMeeting": "当前没有会议。用 /meeting <议题> 开会。",
+  "meeting.busy": "本轮还在运行。/meeting status 查看，/meeting stop 结束。",
+  "meeting.roundStarted": "新一轮已开始。",
+  "meeting.statusHeader": "会议「{topic}」- {phase}，第 {round}/{maxRounds} 轮",
+  "meeting.budgetLine": "已花费：{tokens} tokens，${usd}。",
+  "meeting.boardHeader": "议题板：",
+  "meeting.noNewReports": "暂无新汇报。",
+  "meeting.stopped": "会议已停止，运行中的成员已中止。",
+  "meeting.memberStopped": "已停止 {name}，会议继续。",
+  "meeting.unknownMember": "本会议没有名为 {name} 的成员。",
+  "meeting.memberStoppedBeforeStart": "会议成员 {name} 在开始前已停止",
+  "meeting.memberUnknownRole": "未知的会议成员角色：{role}",
+  "meeting.noActiveSession": "没有可主持会议的活动会话",
+  "meeting.memberFailed": "成员 {name} 执行失败",
+  "meeting.sub.status": "成员状态与未打印的汇报",
+  "meeting.sub.say": "主持人插话；@成员 只点名该成员",
+  "meeting.sub.review": "交叉评审轮",
+  "meeting.sub.summary": "汇总轮，结束会议",
+  "meeting.sub.stop": "停止会议，或只停一位成员",
+  "meeting.isolatedNote":
+    "成员在各自的隔离 worktree 分支上写。/meeting merge <成员> 预览合并，--confirm 应用。",
+  "meeting.notGitNote":
+    "工作区不是带提交的 git 仓库，成员共享工作区、无 worktree 隔离。",
+  "meeting.sharedNote": "成员共享工作区（--shared），无 worktree 隔离。",
+  "meeting.noPermissions": "没有等待处理的权限询问。",
+  "meeting.permissionsWaiting": "有 {count} 个权限询问等你处理：",
+  "meeting.unknownPermission": "没有待处理的权限询问 {id}。",
+  "meeting.unknownPermissionOption":
+    "选项 {option} 对 {id} 无效。可用选项：{options}",
+  "meeting.permissionApproved": "已批准 {id}（{option}）。",
+  "meeting.permissionDenied": "已拒绝 {id}。",
+  "meeting.noWorktree": "成员 {name} 没有可合并的隔离 worktree。",
+  "meeting.mergeEmpty": "成员 {name} 没有可合并的变更。",
+  "meeting.mergePlan": "{name} 的合并计划（{branch}）：{files}",
+  "meeting.mergeConflicts":
+    "冲突文件：{files}。未应用任何变更；请在成员 worktree 中解决或手动合并。",
+  "meeting.mergeClean": "无冲突。用 /meeting merge {name} --confirm 应用。",
+  "meeting.merged": "已合并 {name}：{files}",
+  "meeting.sub.merge": "预览/应用成员分支合并",
+  "meeting.sub.permissions": "等待你处理的权限询问",
   "agent.goalAlignmentLine":
     "当前会话目标：{goal}。你的工作与决策对齐此目标；目标外的事项先确认再动。",
   "agent.receptionistDiscipline":
@@ -1897,6 +2313,9 @@ const zhCN: Record<TranslationKey, string> = {
   "plugin.marketplace.unknownAction":
     "未知的市场操作：{action}。可用 add、list、refresh、remove。",
   "plugin.dependenciesInstalled": "  依赖：{list}",
+  "plugin.dependencySource":
+    "  依赖 {id} 来自市场 {marketplace}（{marketplaceSource}）；插件来源：{pluginSource}{cross}",
+  "plugin.dependencyCrossMarketplace": "［跨市场］",
   "tool.cancelled": "已被用户取消",
   "tool.errorSummary": "错误：{message}",
   "tool.pathSummary": "{name} {path}（{count} 行）",
@@ -1957,6 +2376,16 @@ const zhCN: Record<TranslationKey, string> = {
   "mcp.marketAdded": "已将 {name} 添加到 {path}。重启 tnt 后连接。",
   "mcp.marketNeedsEnv": "连接前请在 {path} 中填写 {keys}。",
   "mcp.marketFailed": "添加 {name} 失败：{message}",
+  "mcp.overwriteMalformed":
+    "拒绝覆盖格式错误的 {file}：{reason}。请修复 JSON 后重试；该文件未被修改。",
+  "mcp.overwriteNotObject": "拒绝覆盖 {file}：需要 JSON 对象。该文件未被修改。",
+  "mcp.overwriteServersNotObject":
+    '拒绝覆盖 {file}："mcpServers" 不是对象。该文件未被修改。',
+  "mcp.serverMissingName": "服务器缺少可安装的名称",
+  "mcp.serverNonHttpUrl": "服务器 {name} 的远程 URL 不是 http/https",
+  "mcp.invalidRegistryName": "注册表条目的服务器名称无效：{name}",
+  "mcp.invalidNpmIdentifier":
+    "注册表条目 {name} 的 npm 标识符无效：{identifier}",
   "mcp.legacyConfigServers":
     "警告：config.yaml 中的 mcpServers 已弃用；请把 server 定义迁移到用户目录下的 mcp.json。",
   "settings.untrustedProject":
@@ -1969,6 +2398,20 @@ const zhCN: Record<TranslationKey, string> = {
     "警告：permissions.yaml 已弃用；其规则只会被读取一次，新规则写入 settings.json。",
   "settings.invalidDefaultMode":
     '错误：settings.json 中的 defaultMode "{value}" 无效。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
+  "settings.invalidFieldWarning":
+    "警告：忽略 {path} 中无效的设置字段 {key}：{message}",
+  "settings.restrictivePermissionClosed":
+    " 在修复之前，设置中的权限规则将按失败关闭（ask）处理。",
+  "settings.malformedFileRefuse":
+    "拒绝覆盖格式错误的设置文件：{path}。请修复 JSON 后重试；原文件未作修改。",
+  "settings.permissionsNotObject":
+    "拒绝修改 {path} 中的 permissions：它不是对象。请手动修复；原文件未作修改。",
+  "settings.permissionsAllowNotArray":
+    "拒绝修改 {path} 中的 permissions.allow：它不是字符串数组。请手动修复；原文件未作修改。",
+  "settings.modelMissingProviderModel":
+    "警告：settings 模型“{name}”缺少 provider/model，已跳过。",
+  "settings.modelSecretApiKey":
+    "警告：settings 模型“{name}”引用了共享密钥存储中不存在的 $secret apiKey；该模型会被列出但没有密钥，直到在设置页面重新保存该密钥。",
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":
@@ -2104,8 +2547,17 @@ function readStoredLocale(): Locale | undefined {
       return undefined;
     }
     const parsed = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
-    const stored = parsed?.locale;
-    return LOCALES.includes(stored) ? stored : undefined;
+    // `language` is the unified (compatibility) field; `locale` is the
+    // legacy spelling read for the compatibility window. GUI values arrive
+    // as "zh"/"en" and normalize to the CLI's locale ids.
+    const stored = parsed?.language ?? parsed?.locale;
+    if (typeof stored !== "string") return undefined;
+    const normalized = stored.toLowerCase().startsWith("zh")
+      ? "zh-CN"
+      : stored.toLowerCase().startsWith("en")
+        ? "en"
+        : undefined;
+    return normalized && LOCALES.includes(normalized) ? normalized : undefined;
   } catch {
     return undefined;
   }
@@ -2121,9 +2573,10 @@ function writeStoredLocale(locale: Locale): void {
     if (fs.existsSync(settingsPath())) {
       existing = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
     }
+    const { locale: _legacyLocale, ...rest } = existing;
     writeFileAtomically(
       settingsPath(),
-      JSON.stringify({ ...existing, locale }, null, 2),
+      JSON.stringify({ ...rest, language: locale }, null, 2),
     );
   } catch {
     // A home directory that cannot be written should not stop the CLI from

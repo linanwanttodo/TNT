@@ -111,7 +111,6 @@ Write operations are not available in scripts. Each tools.* call goes through th
     const { checkToolPermissionApproval } =
       await import("../stream/permissionFlow.js");
     const engine = engineServices();
-    const permissions = engine.toolPermissions.getState().permissions;
     const isHeadless = engine.toolPermissions.isHeadless();
     const parentToolCallId = context?.toolCallId;
     // Inner calls ride the turn's event stream as child rows of this call,
@@ -184,10 +183,11 @@ Write operations are not available in scripts. Each tools.* call goes through th
               });
               try {
                 const approval = await checkToolPermissionApproval(
-                  permissions,
+                  engine.toolPermissions.getState().permissions,
                   call as never,
                   callbacks as never,
                   isHeadless,
+                  { signal },
                 );
                 if (!approval.approved) {
                   const error = new Error(

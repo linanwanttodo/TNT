@@ -105,6 +105,7 @@ export interface ILLM
   autocompleteOptions?: Partial<TabAutocompleteOptions>;
 
   lastRequestId?: string;
+  knownContextLength?: number;
 
   complete(
     prompt: string,
@@ -540,6 +541,20 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
+  /** Pinned to the top of the Agent window session rail. */
+  pinned?: boolean;
+  /** Soft-deleted: hidden unless "Include Archived" is on. */
+  archived?: boolean;
+  /** Marked unread from the Agent window rail; cleared on open. */
+  unread?: boolean;
+  /**
+   * Delegation/model fields mirrored from the session on save, so list
+   * views (/resume, /subagents) can filter without loading every
+   * transcript. Absent on entries written before these were mirrored.
+   */
+  parentSessionId?: string;
+  subagentType?: string;
+  chatModelTitle?: string | null;
 }
 
 export interface RangeInFile {
@@ -595,7 +610,28 @@ export type AudioMessagePart = {
   audio: { data: string; format: "wav" | "mp3" };
 };
 
-export type MessagePart = TextMessagePart | ImageMessagePart | AudioMessagePart;
+/**
+ * A reference to attachment bytes kept outside the session: either `ref`
+ * (sha256 hash in the content-addressed store ~/.tnt/attachments) or `path`
+ * (a file referenced in place). Materialized back to inline content only
+ * when a message is sent.
+ */
+export interface AttachmentRef {
+  kind: "image" | "file";
+  ref?: string;
+  path?: string;
+  mime: string;
+  size: number;
+  name?: string;
+}
+
+export type AttachmentMessagePart = {
+  type: "attachment";
+  attachment: AttachmentRef;
+};
+
+export type MessagePart =
+  TextMessagePart | ImageMessagePart | AudioMessagePart | AttachmentMessagePart;
 
 export type MessageContent = string | MessagePart[];
 
@@ -791,6 +827,12 @@ export interface Reasoning {
 export interface ChatHistoryItem {
   message: ChatMessage;
   contextItems: ContextItemWithId[];
+  /**
+   * Model-only context appended for the harness (such as turn time and
+   * runtime reminders). It stays in history so request prefixes remain
+   * append-only, but surfaces do not render or replay it.
+   */
+  hidden?: boolean;
   /**
    * What the user actually typed, kept for display. message.content may carry
    * hook notes (session start context, prompt hook output, file-change notes)
@@ -1533,7 +1575,17 @@ export interface BaseCompletionOptions {
   promptCaching?: boolean;
 }
 
-export type ReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
+// Known levels keep their completions; any other non-empty string is a
+// provider-specific level the user configured, passed through verbatim.
+export type ReasoningEffort =
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max"
+  | "off"
+  | (string & {});
 
 export interface ModelCapability {
   uploadImage?: boolean;
@@ -1547,6 +1599,13 @@ export interface ModelDescription {
   underlyingProviderName: string;
   model: string;
   apiKey?: string;
+  /**
+   * Whether a key is configured, without the key itself. Settings-sourced
+   * models serialize with an empty apiKey (the resolved $secret/plaintext
+   * value never enters the webview); pickers key their enabled state off
+   * this instead.
+   */
+  hasApiKey?: boolean;
 
   apiBase?: string;
   apiKeyLocation?: string;
@@ -2266,6 +2325,11 @@ export interface Skill {
   content: string;
   files: string[];
   license?: string;
+  // Catalog group: explicit frontmatter group, the contributing plugin, or
+  // the install scope. Used to fold the skills catalog when many are
+  // installed; see config/markdown/skillCatalog.
+  group?: string;
+  groupDescription?: string;
   // Absolute uri of the skill's SKILL.md, filled in during loading
   uri?: string;
 }

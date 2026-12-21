@@ -15,13 +15,15 @@ import useUpdatingRef from "../../../hooks/useUpdatingRef";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
 import InputToolbar, { ToolbarOptions } from "../InputToolbar";
+import { useGhostSuggestion } from "../useGhostSuggestion";
+import { useTranslation } from "../../../i18n";
 import { ComboBoxItem } from "../types";
 import { DragOverlay } from "./components/DragOverlay";
 import { InputBoxDiv } from "./components/StyledComponents";
 import { useMainEditor } from "./MainEditorProvider";
 import "./TipTapEditor.css";
 import { createEditorConfig, getPlaceholderText } from "./utils/editorConfig";
-import { handleImageFile } from "./utils/imageUtils";
+import { handleFileAttachment } from "./utils/fileAttachment";
 import { useEditorEventHandlers } from "./utils/keyHandlers";
 
 export interface TipTapEditorProps {
@@ -167,6 +169,10 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     [editor],
   );
 
+  const { t } = useTranslation();
+  const { suggestion: ghostSuggestion, handleGhostKeyDown } =
+    useGhostSuggestion(editor, props.isMainInput);
+
   const { handleKeyUp, handleKeyDown } = useEditorEventHandlers({
     editor,
     isOSREnabled: isOSREnabled,
@@ -211,7 +217,12 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     <InputBoxDiv
       onFocus={handleFocus}
       onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => {
+        if (handleGhostKeyDown(event)) {
+          return;
+        }
+        handleKeyDown(event);
+      }}
       onKeyUp={handleKeyUp}
       className={`agent-composer ${
         !props.isMainInput && shouldHideToolbar
@@ -240,34 +251,53 @@ function TipTapEditorInner(props: TipTapEditorProps) {
       }}
       onDrop={(event) => {
         setShowDragOverMsg(false);
-        if (
-          !defaultModel ||
-          !modelSupportsImages(
+        event.preventDefault();
+        const files = Array.from(event.dataTransfer.files ?? []);
+        if (files.length === 0 || !editor) {
+          return;
+        }
+        const supportsImages = !!(
+          defaultModel &&
+          modelSupportsImages(
             defaultModel.provider,
             defaultModel.model,
             defaultModel.title,
             defaultModel.capabilities,
           )
-        ) {
-          return;
+        );
+        for (const file of files) {
+          void handleFileAttachment(
+            ideMessenger,
+            file,
+            { modelSupportsImages: supportsImages },
+            {
+              insertImage: (dataUrl) => {
+                const { schema } = editor.state;
+                const node = schema.nodes.image.create({ src: dataUrl });
+                const tr = editor.state.tr.insert(0, node);
+                editor.view.dispatch(tr);
+              },
+              insertAttachment: (attachment) => {
+                editor.commands.insertContentAt(editor.state.selection.from, [
+                  { type: "attachment", attrs: { attachment } },
+                  { type: "text", text: " " },
+                ]);
+              },
+            },
+          );
         }
-        let file = event.dataTransfer.files[0];
-        void handleImageFile(ideMessenger, file).then((result) => {
-          if (!editor) {
-            return;
-          }
-          if (result) {
-            const [_, dataUrl] = result;
-            const { schema } = editor.state;
-            const node = schema.nodes.image.create({ src: dataUrl });
-            const tr = editor.state.tr.insert(0, node);
-            editor.view.dispatch(tr);
-          }
-        });
-        event.preventDefault();
       }}
     >
-      <div className="agent-composer-editor">
+      <div
+        className="agent-composer-editor"
+        data-ghost={ghostSuggestion ? "true" : undefined}
+      >
+        {ghostSuggestion && (
+          <div className="agent-ghost-suggestion" aria-hidden="true">
+            <span className="agent-ghost-text">{ghostSuggestion}</span>
+            <span className="agent-ghost-hint">{t("composer.ghostHint")}</span>
+          </div>
+        )}
         <EditorContent
           className={`scroll-container overflow-y-scroll ${props.isMainInput ? "max-h-[70vh]" : ""}`}
           spellCheck={false}
@@ -284,35 +314,48 @@ function TipTapEditorInner(props: TipTapEditorProps) {
           hidden={shouldHideToolbar && !props.isMainInput}
           onAddContextItem={() => insertCharacterWithWhitespace("@")}
           onEnter={onEnter}
-          onImageFileSelected={(file) => {
-            void handleImageFile(ideMessenger, file).then((result) => {
-              if (!editor) {
-                return;
-              }
-              if (result) {
-                const [_, dataUrl] = result;
-                const { schema } = editor.state;
-                const node = schema.nodes.image.create({ src: dataUrl });
-                editor.commands.command(({ tr }) => {
-                  tr.insert(tr.selection.from, node);
-                  return true;
-                });
-              }
-            });
+          onFileSelected={(file) => {
+            if (!editor) {
+              return;
+            }
+            const supportsImages = !!(
+              defaultModel &&
+              modelSupportsImages(
+                defaultModel.provider,
+                defaultModel.model,
+                defaultModel.title,
+                defaultModel.capabilities,
+              )
+            );
+            void handleFileAttachment(
+              ideMessenger,
+              file,
+              { modelSupportsImages: supportsImages },
+              {
+                insertImage: (dataUrl) => {
+                  const { schema } = editor.state;
+                  const node = schema.nodes.image.create({ src: dataUrl });
+                  editor.commands.command(({ tr }) => {
+                    tr.insert(tr.selection.from, node);
+                    return true;
+                  });
+                },
+                insertAttachment: (attachment) => {
+                  editor.commands.insertContentAt(editor.state.selection.from, [
+                    { type: "attachment", attrs: { attachment } },
+                    { type: "text", text: " " },
+                  ]);
+                },
+              },
+            );
           }}
           disabled={isStreaming}
         />
       </div>
 
-      {showDragOverMsg &&
-        modelSupportsImages(
-          defaultModel?.provider || "",
-          defaultModel?.model || "",
-          defaultModel?.title,
-          defaultModel?.capabilities,
-        ) && (
-          <DragOverlay show={showDragOverMsg} setShow={setShowDragOverMsg} />
-        )}
+      {showDragOverMsg && (
+        <DragOverlay show={showDragOverMsg} setShow={setShowDragOverMsg} />
+      )}
       <div id={TIPPY_DIV_ID} className="fixed z-50" />
     </InputBoxDiv>
   );

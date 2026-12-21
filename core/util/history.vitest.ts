@@ -178,6 +178,96 @@ describe("the session writer", () => {
     ]);
   });
 
+  it("debounces sessions.json index writes but flushes before listing", () => {
+    const session = sessionWith(4);
+    historyManager.flushSessionsList();
+    const indexBefore = fs.readFileSync(
+      path.join(sessionDir, "sessions.json"),
+      "utf-8",
+    );
+
+    historyManager.save(session as never);
+    historyManager.save({ ...session, title: "Renamed" } as never);
+
+    // Session file is written synchronously; the index is not yet.
+    expect(fs.existsSync(writePathFor(session))).toBe(true);
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toBe(indexBefore);
+
+    const listed = historyManager.list({});
+    expect(
+      listed.find((entry) => entry.sessionId === session.sessionId)?.title,
+    ).toBe("Renamed");
+    expect(
+      fs.readFileSync(path.join(sessionDir, "sessions.json"), "utf-8"),
+    ).toContain("Renamed");
+  });
+  it("merges into the on-disk index instead of overwriting rows other processes added during the debounce window", () => {
+    const session = sessionWith(5);
+    historyManager.flushSessionsList();
+    historyManager.save(session as never);
+
+    // Another window/CLI writes its own row while our update is still
+    // debounced. The old full-snapshot flush erased this row, orphaning
+    // that session file.
+    const indexPath = path.join(sessionDir, "sessions.json");
+    const external = {
+      sessionId: "external-process-session",
+      title: "From another window",
+      dateCreated: "1",
+      workspaceDirectory: process.cwd(),
+      messageCount: 2,
+    };
+    const onDisk = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
+    onDisk.push(external);
+    fs.writeFileSync(indexPath, JSON.stringify(onDisk));
+
+    historyManager.flushSessionsList();
+
+    const merged = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
+    expect(
+      merged.find((e: any) => e.sessionId === "external-process-session"),
+    ).toEqual(external);
+    expect(
+      merged.find((e: any) => e.sessionId === session.sessionId)?.title,
+    ).toBe(session.title);
+    // The lock file is released after the merge.
+    expect(fs.existsSync(`${indexPath}.lock`)).toBe(false);
+  });
+
+  it("mirrors parent/subagent/model into the metadata index", () => {
+    const session = {
+      ...sessionWith(4),
+      parentSessionId: "parent-9",
+      subagentType: "Explore",
+      chatModelTitle: "DeepSeek Flash",
+    };
+    historyManager.save(session as never);
+
+    // List views filter on these without loading the transcript.
+    const meta = historyManager
+      .list({})
+      .find((entry) => entry.sessionId === session.sessionId);
+    expect(meta?.parentSessionId).toBe("parent-9");
+    expect(meta?.subagentType).toBe("Explore");
+    expect(meta?.chatModelTitle).toBe("DeepSeek Flash");
+    expect(historyManager.exists(session.sessionId)).toBe(true);
+    expect(historyManager.exists("no-such-session")).toBe(false);
+
+    // A later save without the link clears the mirrored fields.
+    historyManager.save({
+      ...session,
+      parentSessionId: undefined,
+      subagentType: undefined,
+    } as never);
+    const updated = historyManager
+      .list({})
+      .find((entry) => entry.sessionId === session.sessionId);
+    expect(updated?.parentSessionId).toBeUndefined();
+    expect(updated?.subagentType).toBeUndefined();
+  });
+
   it("keeps persisted fields a partial save does not carry", () => {
     // The GUI save (e.g. on /clear) only carries the fields its state
     // holds. It used to erase everything the engine/host had persisted
@@ -240,5 +330,116 @@ describe("the session writer", () => {
     expect(
       JSON.parse(fs.readFileSync(writePathFor(session), "utf-8")).goal,
     ).toBeUndefined();
+  });
+});
+
+describe("rail flags and fork", () => {
+  function railSession(id: string, title: string) {
+    return {
+      sessionId: id,
+      title,
+      workspaceDirectory: process.cwd(),
+      history: [{ message: { role: "user", content: "hello" } }],
+    };
+  }
+
+  it("persists pinned/archived/unread and keeps them across saves", () => {
+    historyManager.save(railSession("flags-test", "Flags") as never);
+    const updated = historyManager.setFlags("flags-test", {
+      pinned: true,
+      archived: true,
+      unread: true,
+    });
+    expect(updated).toMatchObject({
+      pinned: true,
+      archived: true,
+      unread: true,
+    });
+
+    historyManager.save(railSession("flags-test", "Flags renamed") as never);
+    const listed = historyManager
+      .list({})
+      .find((s) => s.sessionId === "flags-test");
+    expect(listed).toMatchObject({
+      title: "Flags renamed",
+      pinned: true,
+      archived: true,
+    });
+
+    historyManager.setFlags("flags-test", { archived: false, unread: false });
+    const cleared = historyManager
+      .list({})
+      .find((s) => s.sessionId === "flags-test");
+    expect(cleared?.archived).toBe(false);
+    expect(cleared?.pinned).toBe(true);
+    historyManager.delete("flags-test");
+  });
+
+  it("throws for unknown sessions", () => {
+    expect(() => historyManager.setFlags("nope", { pinned: true })).toThrow(
+      /not found/,
+    );
+    expect(() => historyManager.fork("nope")).toThrow(/does not exist/);
+  });
+
+  it("forks into a new session, original untouched", () => {
+    historyManager.save(railSession("fork-source", "Original") as never);
+    const forked = historyManager.fork("fork-source");
+    expect(forked.sessionId).not.toBe("fork-source");
+    expect(forked.title).toBe("Original (fork)");
+    expect(historyManager.load(forked.sessionId).history).toHaveLength(1);
+    expect(historyManager.load("fork-source").title).toBe("Original");
+    historyManager.delete("fork-source");
+    historyManager.delete(forked.sessionId);
+  });
+
+  it("fork does not inherit cumulative usage or queued delegation state", () => {
+    historyManager.save({
+      ...railSession("fork-usage", "Spent"),
+      usage: { totalCost: 12.5, promptTokens: 1000, completionTokens: 500 },
+      pendingSubagentMessages: ["queued for the original"],
+      goalState: { iteration: 3 },
+    } as never);
+    const forked = historyManager.fork("fork-usage");
+    const loaded = historyManager.load(forked.sessionId) as unknown as Record<
+      string,
+      unknown
+    >;
+    // The fork is a new session: its cost accounting starts at zero,
+    // and messages queued for the original's delegated run must not
+    // replay into it.
+    expect(loaded.usage).toBeUndefined();
+    expect(loaded.pendingSubagentMessages).toBeUndefined();
+    expect(loaded.goalState).toBeUndefined();
+    expect(
+      (historyManager.load("fork-usage") as unknown as Record<string, unknown>)
+        .usage,
+    ).toMatchObject({ totalCost: 12.5 });
+    historyManager.delete("fork-usage");
+    historyManager.delete(forked.sessionId);
+  });
+
+  it("fork refuses a corrupt original instead of forking an empty session", () => {
+    fs.writeFileSync(path.join(sessionDir, "fork-corrupt.json"), "{not json");
+    expect(() => historyManager.fork("fork-corrupt")).toThrow(/corrupt/);
+    fs.rmSync(path.join(sessionDir, "fork-corrupt.json"), { force: true });
+  });
+
+  it("index updates wait for the cross-process sessions lock", () => {
+    historyManager.save(railSession("lock-test", "Locked") as never);
+    // Simulate another process holding the sessions.json lock: a fresh
+    // lock file must block setFlags (it used to read-modify-write the
+    // index unlocked and could drop the other writer's rows). The
+    // lock is released by a timer the synchronous spin cannot run, so
+    // instead verify the timeout path with a short-lived stale lock:
+    // an abandoned lock older than the stale threshold is broken.
+    const lockPath = path.join(sessionDir, "sessions.json.lock");
+    fs.writeFileSync(lockPath, "999999:abandoned");
+    const longAgo = new Date(Date.now() - 60_000);
+    fs.utimesSync(lockPath, longAgo, longAgo);
+    const updated = historyManager.setFlags("lock-test", { pinned: true });
+    expect(updated.pinned).toBe(true);
+    expect(fs.existsSync(lockPath)).toBe(false);
+    historyManager.delete("lock-test");
   });
 });

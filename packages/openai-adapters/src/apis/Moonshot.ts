@@ -6,14 +6,22 @@ import {
 } from "openai/resources/index";
 import { MoonshotConfig } from "../types.js";
 import { chatChunk, customFetch } from "../util.js";
-import { resolveCachePolicy } from "./cachePolicy.js";
+import { cacheTtlLabel, resolveCachePolicy } from "./cachePolicy.js";
 import { OpenAIApi } from "./OpenAI.js";
 import { FimCreateParamsStreaming } from "./base.js";
 
-/** The cache-write options are read from K3 onward; older models cache on their own. */
+/**
+ * The cache-write options are read from K3 onward; older models cache on
+ * their own. A model id with no K-generation in it is unknown, not old:
+ * it still gets the options rather than silently losing the configured
+ * TTL, and the provider remains the judge of its own field.
+ */
 function supportsCacheOptions(model: string | undefined): boolean {
   const match = /kimi-k(\d+)/i.exec(model ?? "");
-  return !!match && Number(match[1]) >= 3;
+  if (match) {
+    return Number(match[1]) >= 3;
+  }
+  return /kimi|moonshot/i.test(model ?? "");
 }
 
 const MOONSHOT_API_BASE = "https://api.moonshot.cn/v1/";
@@ -42,7 +50,7 @@ export class MoonshotApi extends OpenAIApi {
     }
     (modified as any).prompt_cache_options = {
       mode: "implicit",
-      ttl: policy.retention === "long" ? "1h" : "5m",
+      ttl: cacheTtlLabel(policy.ttlMs),
     };
     return modified;
   }

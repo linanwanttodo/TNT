@@ -59,6 +59,17 @@ export function formatMessageContentForDisplay(
     } else if (part.type === "imageUrl") {
       imageCounter++;
       displayText += `[Image #${imageCounter}]`;
+    } else if (part.type === "attachment") {
+      if (part.attachment.kind === "image") {
+        imageCounter++;
+        displayText += part.attachment.name
+          ? `[Image: ${part.attachment.name}]`
+          : `[Image #${imageCounter}]`;
+      } else {
+        displayText += part.attachment.name
+          ? `[File: ${part.attachment.name}]`
+          : "[File]";
+      }
     } else {
       displayText += JSON.stringify(part);
     }
@@ -77,6 +88,10 @@ export function projectMessage(
   index: number,
   options: ProjectMessageOptions = {},
 ): TranscriptRow | null {
+  if (item.hidden) {
+    return null;
+  }
+
   const { message, toolCallStates, conversationSummary } = item;
 
   if (conversationSummary) {
