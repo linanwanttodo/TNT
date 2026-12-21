@@ -17,6 +17,7 @@ import {
   WEBVIEW_TO_CORE_PASS_THROUGH,
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
+import * as path from "path";
 import {
   attachmentRefForPath,
   readAttachment,
@@ -49,6 +50,14 @@ import {
   type VsCodeEngineTurn,
   type VsCodeManualCompactionResult,
 } from "../engine/VsCodeEngineHost";
+import { globalDir } from "../../../cli/src/config/globalDir";
+import {
+  optimizePromptText,
+  polishVoiceText,
+  suggestNextStep,
+  transcribeSegment,
+  type ComposerSideCallDeps,
+} from "../composer/composerSideCalls";
 import {
   executeHostCommand,
   listHostCommands,
@@ -62,6 +71,9 @@ import { McpManager, PluginManager } from "../plugins/pluginManager";
 import { SessionWorkGate } from "../commands/sessionWorkGate";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { registerSettingsHost } from "../settings/registerSettings";
+import { createVsCodeWorkflowDispatch } from "../workflow/dispatch";
+import { createEngineSubagentTurn } from "../workflow/engineDispatch";
+import { VsCodeWorkflowHost } from "../workflow/host";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
 import { handleLLMError } from "../util/errorHandling";
@@ -71,6 +83,8 @@ import { VsCodeIde } from "../VsCodeIde";
 import { VsCodeWebviewProtocol } from "../webviewProtocol";
 
 import { EngineTurnRegistry } from "./engineTurnRegistry";
+import { MeetingHostService } from "../meeting/host";
+import { createNativeMeetingRunner } from "../meeting/nativeRunner";
 import { VsCodeExtension } from "./VsCodeExtension";
 
 type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
@@ -92,6 +106,33 @@ export class VsCodeMessenger {
   >();
   private readonly acpKernels: KernelRegistry;
   private readonly acpHost: AcpHost;
+  private readonly workflowHost: VsCodeWorkflowHost;
+
+  private async selectedChatModel(): Promise<ModelDescription> {
+    const configHandler = await this.configHandlerPromise;
+    const { config } = await configHandler.loadConfig();
+    const llm = config?.selectedModelByRole.chat;
+    if (!llm) {
+      throw new Error("No chat model is selected.");
+    }
+    return {
+      title: llm.title ?? llm.model,
+      provider: llm.providerName,
+      underlyingProviderName: llm.underlyingProviderName,
+      model: llm.model,
+      apiKey: llm.apiKey,
+      apiBase: llm.apiBase,
+      contextLength: llm.contextLength,
+      completionOptions: llm.completionOptions,
+      requestOptions: llm.requestOptions,
+      baseAgentSystemMessage: llm.baseAgentSystemMessage,
+      basePlanSystemMessage: llm.basePlanSystemMessage,
+      baseChatSystemMessage: llm.baseChatSystemMessage,
+    };
+  }
+
+  /** In-flight composer side calls, abortable by webview message id. */
+  private readonly composerAborts = new Map<string, AbortController>();
   /**
    * Turn/compaction mutual exclusion per session. Both rewrite the
    * stored history, and whichever saved last would silently win. Each
@@ -149,8 +190,7 @@ export class VsCodeMessenger {
       model: llm.model,
       apiKey: llm.apiKey,
       apiBase: llm.apiBase,
-      contextLength: (llm as { knownContextLength?: number })
-        .knownContextLength,
+      contextLength: llm.knownContextLength,
       completionOptions: llm.completionOptions,
       requestOptions: llm.requestOptions,
       baseAgentSystemMessage: llm.baseAgentSystemMessage,
@@ -257,6 +297,28 @@ export class VsCodeMessenger {
       dispose: () => this.acpHost.disposeAll(),
     });
 
+    this.workflowHost = new VsCodeWorkflowHost({
+      dispatch: createVsCodeWorkflowDispatch(
+        createEngineSubagentTurn({
+          model: () => this.selectedChatModel(),
+          workspaceRoot: () =>
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        }),
+      ),
+      dirs: () => ({
+        projectDir: path.join(
+          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+          ".tnt",
+          "workflows",
+        ),
+        globalDirPath: path.join(globalDir(), "workflows"),
+      }),
+      runsDir: () => path.join(globalDir(), "workflows", "runs"),
+      push: (push) => {
+        this.webviewProtocol.send("workflow/event", push);
+      },
+    });
+
     /** WEBVIEW ONLY LISTENERS **/
     this.onWebview("showFile", (msg) => {
       this.ide.openFile(msg.data.filepath);
@@ -347,6 +409,24 @@ export class VsCodeMessenger {
       kernels: await this.acpKernels.manage(msg.data),
     }));
 
+    this.onWebview("workflow/list", () => this.workflowHost.list());
+
+    this.onWebview("workflow/start", (msg) =>
+      this.workflowHost.start(msg.data),
+    );
+
+    this.onWebview("workflow/confirmResponse", (msg) => {
+      this.workflowHost.confirmResponse(msg.data.runId, msg.data.approved);
+    });
+
+    this.onWebview("workflow/stop", (msg) => {
+      this.workflowHost.stop(msg.data.runId);
+    });
+
+    this.onWebview("workflow/savedManage", (msg) =>
+      this.workflowHost.savedManage(msg.data),
+    );
+
     // Unified settings channel (settings/get|update|reportLocalStorage +
     // settings/changed push), host-handled like plugins/list.
     registerSettingsHost({
@@ -359,6 +439,98 @@ export class VsCodeMessenger {
     this.onWebview("settings/openEditor", async (msg) => {
       await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
     });
+
+    const composerDeps = async (): Promise<ComposerSideCallDeps> => {
+      const configHandler = await this.configHandlerPromise;
+      const { config } = await configHandler.loadConfig();
+      const selected = config?.selectedModelByRole;
+      return {
+        selectedModelByRole: {
+          chat: selected?.chat ?? undefined,
+          autocomplete: selected?.autocomplete ?? undefined,
+          summarize: selected?.summarize ?? undefined,
+          apply: selected?.apply ?? undefined,
+          edit: selected?.edit ?? undefined,
+        },
+      };
+    };
+
+    this.onWebview("composer/transcribe", async (msg) =>
+      transcribeSegment(
+        await composerDeps(),
+        msg.data.audioBase64,
+        msg.data.mimeType,
+      ),
+    );
+
+    // The webview's streamRequest posts "abort" with the stream's
+    // message id when its AbortSignal fires. Core handles that for core
+    // streams; composer side calls run here in the extension host, so
+    // they need their own registry or Cancel never reached the model
+    // call (it ran to the 60s timeout while billing tokens).
+    // Capture the registry in a local: the streaming handlers below must
+    // be `async function*` (there is no arrow-generator syntax), and the
+    // webview protocol invokes handlers as bare functions, so `this`
+    // inside them is undefined — `this.composerAborts` in their finally
+    // threw a TypeError on every polish/optimize, discarding the result
+    // and leaking the registry entry. Closures over this local are
+    // immune to how the handler is invoked.
+    const composerAborts = this.composerAborts;
+
+    this.onWebview("abort", (msg) => {
+      composerAborts.get(msg.messageId)?.abort();
+    });
+
+    const composerSignal = (
+      messageId: string,
+    ): { signal: AbortSignal; release: () => void } => {
+      const controller = new AbortController();
+      composerAborts.set(messageId, controller);
+      return {
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(60_000),
+        ]),
+        // Only remove our own entry: if the id was somehow reused, the
+        // newer call's controller must stay abortable.
+        release: () => {
+          if (composerAborts.get(messageId) === controller) {
+            composerAborts.delete(messageId);
+          }
+        },
+      };
+    };
+
+    this.onWebview("composer/polishVoice", async function* (msg) {
+      const { signal, release } = composerSignal(msg.messageId);
+      try {
+        yield* polishVoiceText(await composerDeps(), msg.data.text, signal);
+      } finally {
+        release();
+      }
+    });
+
+    this.onWebview("composer/optimizePrompt", async function* (msg) {
+      const { signal, release } = composerSignal(msg.messageId);
+      try {
+        yield* optimizePromptText(
+          await composerDeps(),
+          msg.data.text,
+          msg.data.mode,
+          signal,
+        );
+      } finally {
+        release();
+      }
+    });
+
+    this.onWebview("composer/suggestNext", async (msg) =>
+      suggestNextStep(
+        await composerDeps(),
+        msg.data.lastUserText,
+        msg.data.lastAssistantText,
+      ),
+    );
 
     this.onWebview("commands/list", () => ({
       commands: listHostCommands(),
@@ -737,6 +909,58 @@ export class VsCodeMessenger {
         turn.permissionManager.rejectRequest(msg.data.requestId);
       }
     });
+
+    const meetingHost = new MeetingHostService({
+      workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      kernelSetting: () =>
+        vscode.workspace.getConfiguration("tnt").get("acp.kernels"),
+      nativeRunner: createNativeMeetingRunner({
+        workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        getModel: async () => {
+          const configHandler = await this.configHandlerPromise;
+          const { config } = await configHandler.loadConfig();
+          const llm = config?.selectedModelByRole.chat;
+          if (!llm) return undefined;
+          return {
+            title: llm.title ?? llm.model,
+            provider: llm.providerName,
+            underlyingProviderName: llm.underlyingProviderName,
+            model: llm.model,
+            apiKey: llm.apiKey,
+            apiBase: llm.apiBase,
+            contextLength: llm.contextLength,
+            completionOptions: llm.completionOptions,
+            requestOptions: llm.requestOptions,
+            baseAgentSystemMessage: llm.baseAgentSystemMessage,
+            basePlanSystemMessage: llm.basePlanSystemMessage,
+            baseChatSystemMessage: llm.baseChatSystemMessage,
+          } as ModelDescription;
+        },
+      }),
+      emit: (event) => {
+        this.webviewProtocol.send("meeting/event", event);
+      },
+    });
+    this.onWebview("meeting/getState", () => meetingHost.state());
+    this.onWebview("meeting/create", (msg) => meetingHost.create(msg.data));
+    this.onWebview("meeting/say", (msg) => meetingHost.say(msg.data.text));
+    this.onWebview("meeting/review", () => meetingHost.review());
+    this.onWebview("meeting/summarize", () => meetingHost.summarize());
+    this.onWebview("meeting/stop", (msg) =>
+      meetingHost.stop(msg.data.memberId),
+    );
+    this.onWebview("meeting/permission", (msg) =>
+      meetingHost.answerPermission(msg.data.requestId, msg.data.optionId),
+    );
+    this.onWebview("meeting/mergePlan", (msg) =>
+      meetingHost.mergePlan(msg.data.memberId),
+    );
+    this.onWebview("meeting/mergeApply", (msg) =>
+      meetingHost.mergeApply(msg.data.memberId, msg.data.confirmed),
+    );
+    this.onWebview("meeting/processLog", (msg) =>
+      meetingHost.processLog(msg.data.memberId),
+    );
 
     // Manual compaction runs on the shared engine - the same summarizer
     // and checkpoint as automatic compaction - instead of the legacy core
@@ -1119,7 +1343,27 @@ export class VsCodeMessenger {
       return ide.showVirtualFile(msg.data.name, msg.data.content);
     });
     this.onWebviewOrCore("openFile", async (msg) => {
-      return ide.openFile(msg.data.path);
+      // Callers may pass a workspace-relative path (workflow artifact
+      // buttons do); Uri.parse cannot resolve those. Anchor relative
+      // paths at a workspace folder, and only when they stay inside it.
+      const requested = String(msg.data.path ?? "");
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(requested)) {
+        return ide.openFile(requested);
+      }
+      if (path.isAbsolute(requested)) {
+        return ide.openFile(vscode.Uri.file(requested).toString());
+      }
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      for (const folder of folders) {
+        const root = path.resolve(folder.uri.fsPath);
+        const candidate = path.resolve(root, requested);
+        if (candidate.startsWith(root + path.sep)) {
+          return ide.openFile(vscode.Uri.file(candidate).toString());
+        }
+      }
+      throw new Error(
+        `Refusing to open "${requested}": not inside a workspace folder.`,
+      );
     });
     this.onWebviewOrCore("runCommand", async (msg) => {
       await ide.runCommand(msg.data.command);

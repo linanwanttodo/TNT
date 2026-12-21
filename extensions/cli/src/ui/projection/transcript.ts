@@ -88,6 +88,10 @@ export function projectMessage(
   index: number,
   options: ProjectMessageOptions = {},
 ): TranscriptRow | null {
+  if (item.hidden) {
+    return null;
+  }
+
   const { message, toolCallStates, conversationSummary } = item;
 
   if (conversationSummary) {

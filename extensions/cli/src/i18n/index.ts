@@ -315,6 +315,21 @@ const en = {
     "No members to run. Name at least one member of {team}, or leave members unset to run every non-lead member.",
   "tools.summonTeamTooManyMembers":
     "{count} members were requested, but a team run may dispatch at most {max}.",
+  "tools.summonTeamWorkflowFailed":
+    "The {team} team workflow run failed: {message}",
+  "tools.summonTeamPlanTitle":
+    "SummonTeam: {team} ({mode}) via a generated workflow script",
+  "tools.summonTeamPlanLegacyTitle":
+    "SummonTeam: {team} ({mode}) via legacy lead dispatch (TNT_TEAM_LEGACY=1)",
+  "tools.summonTeamPlanMembers": "Members in scope: {members}",
+  "tools.summonTeamPlanLead":
+    "Lead {lead} plans (auto) and synthesizes the final report; member reports stay in the script.",
+  "tools.summonTeamPlanLimits":
+    "Concurrency: {concurrency}, max agents: {maxAgents}. Budget cap: {budget}.",
+  "tools.summonTeamPlanNoBudget":
+    "none set (TNT_TEAM_BUDGET_USD / TNT_TEAM_BUDGET_TOKENS set one; the agent-count cap still applies)",
+  "tools.summonTeamPlanFrozen":
+    "Members cannot message each other during the run; set TNT_TEAM_LEGACY=1 to restore lead-driven dispatch with member briefs.",
   "tools.assignTeamModelMemberRequired":
     "A team member name is required to assign a model.",
   "tools.assignTeamModelNoActiveTeam":
@@ -347,6 +362,9 @@ const en = {
   "composer.placeholderRemote":
     "Ask anything, / for slash commands, ! for shell mode",
   "composer.interruptHint": "esc to interrupt",
+  "composer.voiceRecording":
+    "● recording {seconds}s · ctrl+space stop · esc cancel",
+  "composer.voiceTranscribing": "transcribing voice…",
   "composer.queuedHint": "{count} queued · ctrl+x remove · ctrl+r edit",
   "commands.noMatches": "No matching commands found",
   "cmd.help": "Show help message",
@@ -870,6 +888,10 @@ const en = {
     "Nothing to save: select a style first, or pass a style name.",
   "outputStyle.saveFailed": "Could not write {path}: {message}",
   "cmd.team": "Team rosters",
+  "cmd.peer": "Peer exploration with replicas of the session model",
+  "peer.usage":
+    "Usage: /peer [--replicas N] [--rounds N] [--budget N] <question>",
+  "peer.flagNeedsNumber": "{flag} needs a positive number.",
   "team.current": "Active team: {name}",
   "team.none": "No team active.",
   "team.noneAvailable": "No team rosters found.",
@@ -889,9 +911,9 @@ const en = {
   "team.createFailed": "Could not write {path}: {message}",
   "team.goalActive": "Session goal (optional context): {goal}.",
   "cmd.meeting":
-    "Meeting room of subagent members: /meeting <topic> [--members a,b] [--rounds N] [--budget USD] [--wait], /meeting status|say|review|summary|stop",
+    "Meeting room of native and external members: /meeting <topic> [--members a,acp:kernel] [--rounds N] [--budget USD] [--shared] [--wait], /meeting status|say|review|summary|stop|merge|permissions",
   "meeting.usage":
-    "Usage: /meeting <topic> [--members explore,verification] [--rounds 6] [--budget 2] [--tokens 200000] [--wait] | /meeting say <text> | /meeting review | /meeting summary | /meeting status | /meeting stop [member]",
+    "Usage: /meeting <topic> [--members explore,acp:kernel] [--rounds 6] [--budget 2] [--tokens 200000] [--shared] [--wait] | /meeting say <text> | /meeting review | /meeting summary | /meeting status | /meeting stop [member] | /meeting merge <member> [--confirm] | /meeting permissions | /meeting approve <id> [option] | /meeting deny <id>",
   "meeting.invalidArgs": "Invalid /meeting arguments: {detail}",
   "meeting.started":
     'Meeting opened on "{topic}" with {members} (round limit {rounds}). Members work in parallel; only their conclusion bodies enter the room.',
@@ -923,6 +945,30 @@ const en = {
   "meeting.sub.review": "Cross-review round",
   "meeting.sub.summary": "Summary round, ends the meeting",
   "meeting.sub.stop": "Stop the meeting, or one member",
+  "meeting.isolatedNote":
+    "Members write in isolated worktrees on their own branches. Preview a merge with /meeting merge <member>, apply it with --confirm.",
+  "meeting.notGitNote":
+    "Workspace is not a git checkout with commits, so members share it without worktree isolation.",
+  "meeting.sharedNote":
+    "Members share the workspace (--shared); no worktree isolation.",
+  "meeting.noPermissions": "No permission questions are waiting.",
+  "meeting.permissionsWaiting":
+    "{count} permission question(s) waiting on you:",
+  "meeting.unknownPermission": "No pending permission question {id}.",
+  "meeting.unknownPermissionOption":
+    "Option {option} is not valid for {id}. Options: {options}",
+  "meeting.permissionApproved": "Approved {id} ({option}).",
+  "meeting.permissionDenied": "Denied {id}.",
+  "meeting.noWorktree": "Member {name} has no isolated worktree to merge.",
+  "meeting.mergeEmpty": "Member {name} has no changes to merge.",
+  "meeting.mergePlan": "Merge plan for {name} ({branch}): {files}",
+  "meeting.mergeConflicts":
+    "Conflicts in: {files}. Nothing was applied; resolve in the member worktree or merge manually.",
+  "meeting.mergeClean":
+    "No conflicts. Apply with /meeting merge {name} --confirm.",
+  "meeting.merged": "Merged {name}: {files}",
+  "meeting.sub.merge": "Preview/apply merging a member branch",
+  "meeting.sub.permissions": "Permission questions waiting on you",
   "agent.goalAlignmentLine":
     "Current session goal: {goal}. Align your work and decisions with this goal; confirm before acting on anything outside it.",
   "agent.receptionistDiscipline":
@@ -1533,6 +1579,21 @@ const zhCN: Record<TranslationKey, string> = {
     "没有可运行的成员。请指定 {team} 的至少一名成员，或省略 members 以运行所有非领队成员。",
   "tools.summonTeamTooManyMembers":
     "请求了 {count} 名成员，但一次团队运行最多派发 {max} 名。",
+  "tools.summonTeamWorkflowFailed":
+    "{team} 团队的 workflow 运行失败：{message}",
+  "tools.summonTeamPlanTitle":
+    "SummonTeam：{team}（{mode}），经生成的 workflow 脚本运行",
+  "tools.summonTeamPlanLegacyTitle":
+    "SummonTeam：{team}（{mode}），经旧版领队派发运行（TNT_TEAM_LEGACY=1）",
+  "tools.summonTeamPlanMembers": "本次范围内的成员：{members}",
+  "tools.summonTeamPlanLead":
+    "领队 {lead} 负责规划（auto）并汇总最终报告；成员报告只留在脚本变量里。",
+  "tools.summonTeamPlanLimits":
+    "并发：{concurrency}，最多智能体：{maxAgents}。预算上限：{budget}。",
+  "tools.summonTeamPlanNoBudget":
+    "未设置（可用 TNT_TEAM_BUDGET_USD / TNT_TEAM_BUDGET_TOKENS 设置；智能体数量上限仍然生效）",
+  "tools.summonTeamPlanFrozen":
+    "成员在运行期间不能互发消息；设置 TNT_TEAM_LEGACY=1 可恢复领队驱动派发与成员 brief。",
   "tools.assignTeamModelMemberRequired": "分配模型需要团队成员的名称。",
   "tools.assignTeamModelNoActiveTeam":
     "当前没有活动团队：请先激活团队，再为成员分配模型。",
@@ -1558,6 +1619,9 @@ const zhCN: Record<TranslationKey, string> = {
   "composer.placeholder": "输入内容，@ 引用上下文，/ 打开命令，! 执行 shell",
   "composer.placeholderRemote": "输入内容，/ 打开命令，! 执行 shell",
   "composer.interruptHint": "esc 中断",
+  "composer.voiceRecording":
+    "● 录音中 {seconds} 秒 · ctrl+space 停止 · esc 取消",
+  "composer.voiceTranscribing": "正在转写语音…",
   "composer.queuedHint": "{count} 条待发送 · ctrl+x 移除 · ctrl+r 编辑",
   "commands.noMatches": "没有匹配的命令",
   "cmd.help": "显示帮助信息",
@@ -2050,6 +2114,9 @@ const zhCN: Record<TranslationKey, string> = {
   "outputStyle.saveNothing": "没有可保存的风格：先选择风格，或传入风格名。",
   "outputStyle.saveFailed": "无法写入 {path}：{message}",
   "cmd.team": "专家团名册",
+  "cmd.peer": "用会话模型的多个副本并行探索",
+  "peer.usage": "用法：/peer [--replicas N] [--rounds N] [--budget N] <问题>",
+  "peer.flagNeedsNumber": "{flag} 需要一个正数。",
   "team.current": "当前激活团队：{name}",
   "team.none": "尚未激活团队。",
   "team.noneAvailable": "没有找到团队名册。",
@@ -2100,6 +2167,27 @@ const zhCN: Record<TranslationKey, string> = {
   "meeting.sub.review": "交叉评审轮",
   "meeting.sub.summary": "汇总轮，结束会议",
   "meeting.sub.stop": "停止会议，或只停一位成员",
+  "meeting.isolatedNote":
+    "成员在各自的隔离 worktree 分支上写。/meeting merge <成员> 预览合并，--confirm 应用。",
+  "meeting.notGitNote":
+    "工作区不是带提交的 git 仓库，成员共享工作区、无 worktree 隔离。",
+  "meeting.sharedNote": "成员共享工作区（--shared），无 worktree 隔离。",
+  "meeting.noPermissions": "没有等待处理的权限询问。",
+  "meeting.permissionsWaiting": "有 {count} 个权限询问等你处理：",
+  "meeting.unknownPermission": "没有待处理的权限询问 {id}。",
+  "meeting.unknownPermissionOption":
+    "选项 {option} 对 {id} 无效。可用选项：{options}",
+  "meeting.permissionApproved": "已批准 {id}（{option}）。",
+  "meeting.permissionDenied": "已拒绝 {id}。",
+  "meeting.noWorktree": "成员 {name} 没有可合并的隔离 worktree。",
+  "meeting.mergeEmpty": "成员 {name} 没有可合并的变更。",
+  "meeting.mergePlan": "{name} 的合并计划（{branch}）：{files}",
+  "meeting.mergeConflicts":
+    "冲突文件：{files}。未应用任何变更；请在成员 worktree 中解决或手动合并。",
+  "meeting.mergeClean": "无冲突。用 /meeting merge {name} --confirm 应用。",
+  "meeting.merged": "已合并 {name}：{files}",
+  "meeting.sub.merge": "预览/应用成员分支合并",
+  "meeting.sub.permissions": "等待你处理的权限询问",
   "agent.goalAlignmentLine":
     "当前会话目标：{goal}。你的工作与决策对齐此目标；目标外的事项先确认再动。",
   "agent.receptionistDiscipline":

@@ -105,6 +105,7 @@ export interface ILLM
   autocompleteOptions?: Partial<TabAutocompleteOptions>;
 
   lastRequestId?: string;
+  knownContextLength?: number;
 
   complete(
     prompt: string,
@@ -820,6 +821,12 @@ export interface Reasoning {
 export interface ChatHistoryItem {
   message: ChatMessage;
   contextItems: ContextItemWithId[];
+  /**
+   * Model-only context appended for the harness (such as turn time and
+   * runtime reminders). It stays in history so request prefixes remain
+   * append-only, but surfaces do not render or replay it.
+   */
+  hidden?: boolean;
   /**
    * What the user actually typed, kept for display. message.content may carry
    * hook notes (session start context, prompt hook output, file-change notes)

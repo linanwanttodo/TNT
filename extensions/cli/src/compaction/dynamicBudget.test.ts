@@ -76,6 +76,27 @@ describe("splitHistoryAtRetainBudget", () => {
     expect(retainedHistory[0].message.role).toBe("user");
   });
 
+  it("does not mistake a hidden reminder for the newest user turn", () => {
+    const reminder = {
+      ...item("user", "runtime reminder"),
+      hidden: true,
+    } as ChatHistoryItem;
+    const history = [
+      item("system", "system"),
+      item("user", "old"),
+      item("assistant", filler(2_000)),
+      item("user", "latest question"),
+      item("assistant", filler(2_000)),
+      reminder,
+    ];
+
+    const { retainedHistory } = splitHistoryAtRetainBudget(history, 1, model);
+
+    expect(retainedHistory).toHaveLength(1);
+    expect(retainedHistory[0].message.content).toBe("latest question");
+    expect(retainedHistory[0].hidden).not.toBe(true);
+  });
+
   it("retains whole recent turns within the budget", () => {
     const history = [
       item("user", filler(2_000)),

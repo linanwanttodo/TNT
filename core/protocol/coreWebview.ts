@@ -9,6 +9,12 @@ import type {
 } from "../commands/registry/types.js";
 import type { ChatHistoryItem } from "../index.js";
 import type { ExecutionPermissionMode } from "../tools/executionPermission";
+import type {
+  MeetingCreateRequest,
+  MeetingEvent,
+  MeetingHostState,
+  MeetingMergePlanView,
+} from "../meeting/types.js";
 import type { AgentEvent } from "./agentEvents.js";
 import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
@@ -416,6 +422,48 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     },
     { kernels: AcpKernelInfo[] },
   ];
+  /** Meeting room host protocol. The room lives in the extension host;
+   * the panel renders snapshots and applies pushed events. */
+  "meeting/getState": [undefined, MeetingHostState];
+  "meeting/create": [MeetingCreateRequest, MeetingHostState];
+  "meeting/say": [{ text: string }, MeetingHostState];
+  "meeting/review": [undefined, MeetingHostState];
+  "meeting/summarize": [undefined, MeetingHostState];
+  "meeting/stop": [{ memberId?: string }, MeetingHostState];
+  "meeting/permission": [
+    { requestId: string; optionId: string | null },
+    MeetingHostState,
+  ];
+  "meeting/mergePlan": [{ memberId: string }, MeetingMergePlanView];
+  "meeting/mergeApply": [
+    { memberId: string; confirmed: boolean },
+    MeetingMergePlanView,
+  ];
+  "meeting/processLog": [{ memberId: string }, { processLog: string | null }];
+  /**
+   * Composer voice input: one recorded segment (WAV) transcribed by the
+   * host through a Whisper-compatible endpoint. Errors are returned, not
+   * thrown, so the composer can show a configure-me hint inline.
+   */
+  "composer/transcribe": [
+    { audioBase64: string; mimeType: string },
+    { text?: string; error?: string },
+  ];
+  /**
+   * Independent lightweight side calls that never enter the main
+   * conversation history (and therefore never disturb its prompt cache):
+   * polish a voice transcript, optimize the composer draft, or suggest
+   * the next step as ghost text. Text streams back chunk by chunk.
+   */
+  "composer/polishVoice": [{ text: string }, AsyncGenerator<string, void>];
+  "composer/optimizePrompt": [
+    { text: string; mode?: string },
+    AsyncGenerator<string, void>,
+  ];
+  "composer/suggestNext": [
+    { lastUserText: string; lastAssistantText: string },
+    { suggestion?: string },
+  ];
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];
@@ -429,6 +477,7 @@ export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
     },
     void,
   ];
+  "meeting/event": [MeetingEvent, void];
   /**
    * Pushed by the IDE host when the settings files change on disk (or via
    * `settings/update`), carrying the full merged settings mirror.

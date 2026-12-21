@@ -45,11 +45,11 @@ describe("the public type surface the CLI compiles against", () => {
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
     // the phase-2 command vocabulary, the session metadata mirrors, and the
-    // workflow and meeting vocabulary grew the file to 2,394 lines; the
-    // skill catalog's group fields and the autonomous heartbeat brought it
-    // to 2,399, and ACP kernel persistence added the optional `acpKernelId`
-    // field and its doc comment to `Session` (2,399 -> 2,405).
-    expect(lines.length).toBeLessThanOrEqual(2_405);
+    // Merge 2026-12-21: main's editor host known context window on ILLM plus
+    // workflow/meeting, composer and voice vocabulary with the ACP shell
+    // protocol brought the split count to 2,412 including the trailing newline
+    // (2,411 lines + the empty final split).
+    expect(lines.length).toBeLessThanOrEqual(2_412);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
