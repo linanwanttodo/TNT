@@ -13,6 +13,7 @@ import { compactHistoryOnce } from "../compaction/manual.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
 import type { OutputFormat } from "../config/outputFormat.js";
 import { loadSettings } from "../config/settings.js";
+import { engineServices } from "../engine/context.js";
 import { runCompletionNotify } from "../hooks/completionNotify.js";
 import {
   fireSessionEnd,
@@ -30,6 +31,7 @@ import {
 } from "../loop/termination.js";
 import type { TurnBudgetLimits } from "../loop/turnBudget.js";
 import { initializeServices, services } from "../services/index.js";
+import { resolveRoleModel } from "../services/modelRouting.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import {
   AgentFileServiceState,
@@ -407,9 +409,12 @@ async function handleTitleGeneration(
   try {
     if (!assistantResponse) return;
 
+    const routed = resolveRoleModel("title", { model, llmApi }, () =>
+      engineServices().model.getState(),
+    );
     const generatedTitle = await ChatDescriber.describeWithBaseLlmApi(
-      llmApi,
-      model,
+      routed.llmApi,
+      routed.model,
       assistantResponse,
     );
 

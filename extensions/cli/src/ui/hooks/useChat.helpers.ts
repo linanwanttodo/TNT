@@ -7,6 +7,8 @@ import { v4 as uuidv4 } from "uuid";
 
 import { expandMentions, isImageFilePath } from "../../agent/atMentions.js";
 import { DEFAULT_SESSION_TITLE } from "../../config/constants.js";
+import { engineServices } from "../../engine/context.js";
+import { resolveRoleModel } from "../../services/modelRouting.js";
 import { loadSession, startNewSession } from "../../session/index.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
 import { logger } from "../../utils/logger.js";
@@ -462,9 +464,12 @@ export async function generateSessionTitle(
 
   try {
     const { ChatDescriber } = await import("core/util/chatDescriber.js");
+    const routed = resolveRoleModel("title", { model, llmApi }, () =>
+      engineServices().model.getState(),
+    );
     const generatedTitle = await ChatDescriber.describeWithBaseLlmApi(
-      llmApi,
-      model,
+      routed.llmApi,
+      routed.model,
       assistantResponse,
     );
 

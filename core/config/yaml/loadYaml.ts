@@ -194,6 +194,8 @@ export async function configYamlToTntConfig(options: {
       autocomplete: [],
       rerank: [],
       summarize: [],
+      title: [],
+      classify: [],
       subagent: [],
       search: [],
       commitMessage: [],
@@ -206,6 +208,8 @@ export async function configYamlToTntConfig(options: {
       autocomplete: null,
       rerank: null,
       summarize: null,
+      title: null,
+      classify: null,
       subagent: null,
       search: null,
       commitMessage: null,
@@ -344,6 +348,14 @@ export async function configYamlToTntConfig(options: {
 
       if (model.roles?.includes("summarize")) {
         continueConfig.modelsByRole.summarize.push(...llms);
+      }
+
+      if (model.roles?.includes("title")) {
+        continueConfig.modelsByRole.title.push(...llms);
+      }
+
+      if (model.roles?.includes("classify")) {
+        continueConfig.modelsByRole.classify.push(...llms);
       }
 
       if (model.roles?.includes("apply")) {
