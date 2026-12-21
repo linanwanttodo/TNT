@@ -195,6 +195,18 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
       ...(apiKey ? { secretName } : {}),
     };
   },
+  "settings/deleteModel": async ({ modelName }) => {
+    const mirror = getSettingsMirror();
+    const models = (
+      Array.isArray(mirror.settings.models) ? mirror.settings.models : []
+    ).filter((entry: any) => entry?.name !== modelName);
+    return {
+      settings: { ...mirror.settings, models },
+      sources: mirror.sources,
+      layers: mirror.layers,
+      modelName,
+    };
+  },
   "settings/openEditor": async () => undefined,
   "fim/updateSettings": async (patch) => ({
     enabled: true,

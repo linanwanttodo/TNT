@@ -55,6 +55,11 @@ import {
 
 interface Option extends NativeModelOption {
   apiKey?: string;
+  /** Key configured host-side; settings models never ship the key itself. */
+  hasApiKey?: boolean;
+  apiBase?: string;
+  sourceFile?: string;
+  isAutoDetected?: boolean;
 }
 
 function formatEndpoint(apiBase?: string): string | undefined {
@@ -65,6 +70,10 @@ function formatEndpoint(apiBase?: string): string | undefined {
     .replace(/^https?:\/\//, "")
     .replace(/\/+$/, "")
     .toUpperCase();
+}
+
+function optionHasKey(option: Option): boolean {
+  return option.hasApiKey ?? option.apiKey !== "";
 }
 
 function modelSelectTitle(model: any): string {
@@ -243,8 +252,17 @@ function ModelSelect() {
       value: model.title,
       title: modelSelectTitle(model),
       apiKey: model.apiKey,
+      hasApiKey: model.hasApiKey,
+      apiBase: model.apiBase,
+      sourceFile: model.sourceFile,
+      isAutoDetected: model.isFromAutoDetect,
       tag: formatEndpoint(model.apiBase),
-      disabled: model.apiKey === "",
+      disabled: !optionHasKey({
+        value: model.title,
+        title: modelSelectTitle(model),
+        apiKey: model.apiKey,
+        hasApiKey: model.hasApiKey,
+      }),
       contextLength: model.contextLength,
     }));
     const alpha = [...mapped].sort((a, b) => a.title.localeCompare(b.title));

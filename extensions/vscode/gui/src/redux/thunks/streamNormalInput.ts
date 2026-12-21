@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { isPermissionMode } from "core/permissions/types";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import { NATIVE_KERNEL_ID } from "../../components/modelSelection/acpTypes";
 import {
@@ -9,10 +10,11 @@ import {
   setEngineTurnActive,
   setInactive,
   setInlineErrorMessage,
+  setPermissionMode,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
 import { computeContextPercentage } from "../util/contextPercentage";
-import { loadSession } from "./session";
+import { loadSession, refreshSessionMetadata } from "./session";
 
 /**
  * Runs one turn on the shared engine. The engine owns the completion, its tool
@@ -77,37 +79,59 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         toolGroups: state.ui.toolGroupSettings,
       });
     } catch (error) {
-      dispatch(setEngineTurnActive(false));
-      dispatch(setInactive());
+      if (getState().session.id === sessionId) {
+        dispatch(setEngineTurnActive(false));
+        dispatch(setInactive());
+      }
       throw error;
     }
 
     if (result.status === "error") {
-      dispatch(setEngineTurnActive(false));
-      dispatch(setInactive());
+      if (getState().session.id === sessionId) {
+        dispatch(setEngineTurnActive(false));
+        dispatch(setInactive());
+      }
       throw new Error(result.error);
     }
 
-    // The runTurn request settling is what lands the stopping state: the
-    // host persisted the final history before answering. Read the stopping
-    // flag before clearing it - an interrupted turn's persisted history can
-    // still carry dangling tool calls to clean up.
-    const wasStopping = getState().session.engineTurnStopping;
-    dispatch(setEngineTurnActive(false));
-    try {
-      await dispatch(loadSession({ sessionId, saveCurrentSession: false }));
-      if (wasStopping) {
-        dispatch(clearDanglingMessages());
+    // Tool-driven switches (EnterPlanMode/ExitPlanMode) live in the host
+    // engine; mirror its authoritative mode back into the visible session
+    // so the next turn does not send a stale mode.
+    if (
+      getState().session.id === sessionId &&
+      isPermissionMode(result.content.mode)
+    ) {
+      dispatch(setPermissionMode(result.content.mode));
+    }
+
+    // The user may have switched sessions while this turn ran (parallel
+    // turns are real in the host). Only pull the finished session back
+    // into view if it is still the visible one; otherwise just refresh
+    // the rail metadata and leave the visible session alone.
+    if (getState().session.id === sessionId) {
+      // The runTurn request settling is what lands the stopping state: the
+      // host persisted the final history before answering. Read the stopping
+      // flag before clearing it - an interrupted turn's persisted history can
+      // still carry dangling tool calls to clean up.
+      const wasStopping = getState().session.engineTurnStopping;
+      dispatch(setEngineTurnActive(false));
+      try {
+        await dispatch(loadSession({ sessionId, saveCurrentSession: false }));
+        if (wasStopping) {
+          dispatch(clearDanglingMessages());
+        }
+        // Meter from the history the host persisted, whose latest usage is
+        // the provider's own count for the turn that just ran.
+        dispatch(
+          setContextPercentage(
+            computeContextPercentage(getState().session.history, contextLength),
+          ),
+        );
+      } finally {
+        dispatch(setInactive());
       }
-      // Meter from the history the host persisted, whose latest usage is
-      // the provider's own count for the turn that just ran.
-      dispatch(
-        setContextPercentage(
-          computeContextPercentage(getState().session.history, contextLength),
-        ),
-      );
-    } finally {
-      dispatch(setInactive());
+    } else {
+      void dispatch(refreshSessionMetadata({}));
     }
   },
 );

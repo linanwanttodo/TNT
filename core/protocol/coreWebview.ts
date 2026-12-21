@@ -8,7 +8,7 @@ import type {
   CommandResult,
 } from "../commands/registry/types.js";
 import type { ChatHistoryItem } from "../index.js";
-import type { ExecutionPermissionMode } from "../tools/executionPermission";
+import type { PermissionDecision, PermissionMode } from "../permissions/types";
 import type {
   MeetingCreateRequest,
   MeetingEvent,
@@ -250,7 +250,7 @@ export interface AgentTurnRequest {
   sessionId: string;
   history: ChatHistoryItem[];
   /** The tool-permission mode the host holds for this turn. */
-  mode: ExecutionPermissionMode;
+  mode: PermissionMode;
   /** The composer mode, which selects the system prompt. */
   agentMode: "agent" | "plan" | "chat";
   modelTitle?: string;
@@ -287,7 +287,7 @@ export interface SettingsPayload {
 
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   didChangeSelectedProfile: [{ id: string }, void];
-  "permissions/setMode": [{ mode: ExecutionPermissionMode }, void];
+  "permissions/setMode": [{ mode: PermissionMode; sessionId?: string }, void];
   "plugins/list": [
     undefined,
     { plugins: InstalledPluginView[]; error?: string },
@@ -333,6 +333,11 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     { model: SettingsAddModelInput; apiKey?: string },
     SettingsPayload & { modelName: string; secretName?: string },
   ];
+  /** Remove a settings model (and its model-level secret) host-side. */
+  "settings/deleteModel": [
+    { modelName: string },
+    SettingsPayload & { modelName: string },
+  ];
   /** Ask the host to open settings in an editor tab (singleton panel). */
   "settings/openEditor": [{ tab?: string } | undefined, void];
   /**
@@ -368,7 +373,7 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   /** Runs one engine turn; events stream back as `agent/event`. */
   "agent/runTurn": [
     AgentTurnRequest,
-    { turnId: string; history: ChatHistoryItem[] },
+    { turnId: string; history: ChatHistoryItem[]; mode?: PermissionMode },
   ];
   "agent/interruptTurn": [{ sessionId: string }, void];
   "agent/permissionResponse": [
@@ -377,6 +382,7 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
       requestId: string;
       approved: boolean;
       remember?: boolean;
+      decision?: PermissionDecision;
     },
     void,
   ];

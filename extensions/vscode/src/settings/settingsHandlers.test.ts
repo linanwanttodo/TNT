@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createSecretStoreAdapter,
   createSettingsHandlers,
+  createSharedSecretAdapter,
   redactSettingsForWebview,
   type SettingsServiceLike,
 } from "./settingsHandlers";
@@ -621,5 +622,60 @@ describe("dedicated model channels (audit #20)", () => {
       ).rejects.toThrow();
     }
     expect(service.writeValue).not.toHaveBeenCalled();
+  });
+});
+
+describe("createSharedSecretAdapter", () => {
+  it("writes only to the shared store and migrates legacy on read", async () => {
+    const sharedValues = new Map<string, string>();
+    const shared = {
+      get: (name: string) => sharedValues.get(name),
+      store: vi.fn((name: string, value: string) => {
+        sharedValues.set(name, value);
+      }),
+      delete: vi.fn((name: string) => {
+        sharedValues.delete(name);
+      }),
+    };
+    const legacy = {
+      get: vi.fn(async (name: string) =>
+        name === "model:old" ? "sk-legacy" : undefined,
+      ),
+      delete: vi.fn(async () => undefined),
+    };
+    const adapter = createSharedSecretAdapter(shared, legacy);
+
+    // Legacy value resolves and lands in the shared store for the CLI.
+    await expect(adapter.get("model:old")).resolves.toBe("sk-legacy");
+    expect(sharedValues.get("model:old")).toBe("sk-legacy");
+    // Second read is served by the shared store.
+    legacy.get.mockClear();
+    await expect(adapter.get("model:old")).resolves.toBe("sk-legacy");
+    expect(legacy.get).not.toHaveBeenCalled();
+
+    await adapter.store("model:new", "sk-new");
+    expect(sharedValues.get("model:new")).toBe("sk-new");
+
+    await adapter.delete("model:old");
+    expect(sharedValues.has("model:old")).toBe(false);
+    expect(legacy.delete).toHaveBeenCalledWith("model:old");
+  });
+});
+
+describe("deleteModel handler", () => {
+  it("removes the model and its stored secret without echoing it", async () => {
+    const deleteSecret = vi.fn(async () => undefined);
+    const handlers = createSettingsHandlers({
+      service: mockService({
+        removeModel: vi.fn(() => ({ secretName: "model:gone" })),
+      }),
+      globalDir: "/home/user/.tnt",
+      mergeGuiLocalStoragePrefs: vi.fn(),
+      deleteSecret,
+    });
+    const result = await handlers.deleteModel({ modelName: "gone" });
+    expect(deleteSecret).toHaveBeenCalledWith("model:gone");
+    expect(result.modelName).toBe("gone");
+    expect(JSON.stringify(result)).not.toContain("sk-");
   });
 });

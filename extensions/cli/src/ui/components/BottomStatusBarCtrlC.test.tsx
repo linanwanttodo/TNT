@@ -23,6 +23,7 @@ vi.mock("../../utils/git.js", () => ({
 
 vi.mock("../../session/index.js", () => ({
   getSessionUsage: vi.fn(() => undefined),
+  getCurrentSessionId: vi.fn(() => "status-bar-session"),
 }));
 
 // Each mounted status bar subscribes through the service hooks, so a case that

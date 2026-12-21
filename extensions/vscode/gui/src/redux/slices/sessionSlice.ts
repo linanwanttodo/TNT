@@ -28,6 +28,11 @@ import {
   ToolCallState,
 } from "core";
 import { mergeReasoningDetails } from "core/llm/openaiTypeConverters";
+import {
+  isPermissionMode,
+  PERMISSION_MODES,
+  type PermissionMode,
+} from "core/permissions/types";
 import type { AgentEvent } from "core/protocol/agentEvents";
 import { NEW_SESSION_TITLE } from "core/util/constants";
 import {
@@ -215,8 +220,17 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
   message: ChatMessage & { id: string };
 };
 
-export type AgentPermissionMode =
-  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
+/** The mode union lives in core/permissions/types (6 values). */
+export type AgentPermissionMode = PermissionMode;
+
+export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] =
+  PERMISSION_MODES;
+
+export function isAgentPermissionMode(
+  value: unknown,
+): value is AgentPermissionMode {
+  return isPermissionMode(value);
+}
 
 /**
  * Output of a system slash command, shown in the transcript but kept out
@@ -263,6 +277,19 @@ type SessionState = {
   /** A shared-engine turn is running in the extension host. */
   engineTurnActive: boolean;
   /**
+   * Per-session run status from real engine events, keyed by sessionId.
+   * The host runs turns per session in parallel; this is what the Agent
+   * window rail dots / running counter render. Sessions never seen this
+   * window session have no entry (unknown, shown as idle).
+   */
+  sessionRunStates: Record<
+    string,
+    {
+      status: "running" | "completed" | "failed" | "interrupted";
+      updatedAt: number;
+    }
+  >;
+  /**
    * A stop was requested and the engine has not settled yet. The turn is
    * still active - this is the honest in-between state, instead of the UI
    * pretending the turn ended the moment stop was pressed.
@@ -295,7 +322,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   streamAborter: new AbortController(),
   symbols: {},
   mode: "agent",
-  permissionMode: "default",
+  permissionMode: "auto",
   isInEdit: false,
   codeBlockApplyStates: {
     states: [],
@@ -306,6 +333,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   compactionLoading: {},
   engineTurnActive: false,
   engineTurnStopping: false,
+  sessionRunStates: {},
   kernelId: NATIVE_KERNEL_ID,
   kernelLocked: false,
   acpConfigOptions: [],
@@ -838,6 +866,13 @@ export const sessionSlice = createSlice({
         state.goal = undefined;
         state.id = uuidv4();
       }
+      // Switching to a session whose turn is still running in the host
+      // must show it as streaming (and vice versa), not inherit the
+      // previous session's flags.
+      const targetRunning =
+        state.sessionRunStates[state.id]?.status === "running";
+      state.isStreaming = targetRunning;
+      state.engineTurnActive = targetRunning;
     },
     updateSessionTitle: (state, { payload }: PayloadAction<string>) => {
       state.title = payload;
@@ -1277,11 +1312,39 @@ export const sessionSlice = createSlice({
       }
     },
     engineEventReceived: (state, action: PayloadAction<AgentEvent>) => {
+      const event = action.payload;
+      // Record the real per-session status for every session, so the
+      // Agent window can show parallel turns truthfully.
+      if (event.type === "turn.started") {
+        state.sessionRunStates[event.sessionId] = {
+          status: "running",
+          updatedAt: event.timestamp,
+        };
+      } else if (
+        event.type === "turn.completed" ||
+        event.type === "turn.failed" ||
+        event.type === "turn.interrupted"
+      ) {
+        state.sessionRunStates[event.sessionId] = {
+          status:
+            event.type === "turn.completed"
+              ? "completed"
+              : event.type === "turn.failed"
+                ? "failed"
+                : "interrupted",
+          updatedAt: event.timestamp,
+        };
+      }
+      // Only the visible session's events may project into its history;
+      // another session's turn keeps running in the host and is read
+      // back from its session file when opened.
+      if (event.sessionId !== state.id) {
+        return;
+      }
       state.history = projectEngineEvent(
         state.history as ProjectedHistoryItem[],
         action.payload,
       ) as typeof state.history;
-      const event = action.payload;
       if (
         event.type === "turn.completed" ||
         event.type === "turn.interrupted" ||

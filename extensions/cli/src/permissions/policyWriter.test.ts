@@ -2,14 +2,21 @@ import { generatePolicyRule } from "./policyWriter.js";
 
 describe("policyWriter", () => {
   describe("generatePolicyRule", () => {
-    it("should return display name for regular tools", () => {
-      expect(generatePolicyRule("Read", { file_path: "/test" })).toBe("Read");
+    it("scopes regular tools to the approved argument (audit #16)", () => {
+      // A bare tool name would approve every future call, not this one.
+      expect(generatePolicyRule("Read", { file_path: "/test" })).toBe(
+        "Read(/test)",
+      );
       expect(
         generatePolicyRule("Write", { file_path: "/test", content: "test" }),
-      ).toBe("Write");
-      expect(generatePolicyRule("List", { path: "/test" })).toBe("List");
-      expect(generatePolicyRule("Search", { pattern: "test" })).toBe("Search");
-      expect(generatePolicyRule("Grep", { pattern: "test" })).toBe("Grep"); // Unknown tool, passes through
+      ).toBe("Write(/test)");
+      expect(generatePolicyRule("List", { path: "/test" })).toBe("List(/test)");
+      expect(generatePolicyRule("Search", { pattern: "test" })).toBe(
+        "Search(test)",
+      );
+      expect(generatePolicyRule("Grep", { pattern: "test" })).toBe(
+        "Grep(test)",
+      );
     });
 
     it("should generate command-specific patterns for Bash tool", () => {
@@ -82,19 +89,21 @@ describe("policyWriter", () => {
       ).toBe("Bash(git -c alias.wipe=clean wipe)");
     });
 
-    it("should fallback to display name for bash tools without command", () => {
-      expect(generatePolicyRule("Bash", {})).toBe("Bash");
-      expect(generatePolicyRule("Bash", { command: "" })).toBe("Bash");
-      expect(generatePolicyRule("Bash", { command: "   " })).toBe("Bash");
+    it("refuses to persist a rule when Bash has no command to scope", () => {
+      expect(generatePolicyRule("Bash", {})).toBeUndefined();
+      expect(generatePolicyRule("Bash", { command: "" })).toBeUndefined();
+      expect(generatePolicyRule("Bash", { command: "   " })).toBeUndefined();
     });
 
     it("should use exact tool names without normalization", () => {
-      expect(generatePolicyRule("bash", { command: "ls" })).toBe("bash");
-      expect(generatePolicyRule("BASH", { command: "pwd" })).toBe("BASH");
-      expect(generatePolicyRule("read", { file_path: "/test" })).toBe("read");
+      expect(generatePolicyRule("bash", { command: "ls" })).toBeUndefined();
+      expect(generatePolicyRule("BASH", { command: "pwd" })).toBeUndefined();
+      expect(generatePolicyRule("read", { file_path: "/test" })).toBe(
+        "read(/test)",
+      );
       expect(
         generatePolicyRule("write", { file_path: "/test", content: "test" }),
-      ).toBe("write");
+      ).toBe("write(/test)");
     });
   });
 });
