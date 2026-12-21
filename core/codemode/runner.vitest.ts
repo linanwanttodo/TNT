@@ -58,8 +58,10 @@ describe("runCodeScript", () => {
        return last;`,
       { tools, dispatch: denying, maxDenied: 3 },
     );
-    expect(attempts).toBeLessThanOrEqual(5);
-    expect(String(result.value)).toMatch(/cut off|denied/);
+    expect(attempts).toBe(3);
+    expect(result.metrics.denied).toBe(3);
+    expect(result.metrics.calls).toBe(3);
+    expect(String(result.value)).toMatch(/cut off/);
   });
 
   it("dead loop after await is terminated by the watchdog", async () => {
@@ -90,4 +92,100 @@ describe("runCodeScript", () => {
     expect(result.metrics.calls).toBe(5);
     expect(String(result.value)).toMatch(/exceeded 5/);
   });
+
+  it("not-allowlisted calls count against maxCalls", async () => {
+    const result = await runCodeScript(
+      `let last = "";
+       for (let i = 0; i < 20; i++) {
+         const reply = await __rawAgent(JSON.stringify({
+           __tnt_code_tool__: 1,
+           tool: "Bash",
+           args: { command: "ls" },
+         }));
+         last = reply && reply.__codeError ? reply.__codeError : "unexpected";
+       }
+       return last;`,
+      { tools, dispatch, maxCalls: 2, maxDenied: 10 },
+    );
+    expect(result.metrics.calls).toBe(2);
+    expect(result.metrics.denied).toBe(2);
+    expect(String(result.value)).toMatch(/exceeded 2/);
+  });
+
+  it("not-allowlisted calls are cut off deterministically by maxDenied", async () => {
+    const result = await runCodeScript(
+      `let last = "";
+       for (let i = 0; i < 20; i++) {
+         const reply = await __rawAgent(JSON.stringify({
+           __tnt_code_tool__: 1,
+           tool: "Bash",
+           args: { command: "ls" },
+         }));
+         last = reply && reply.__codeError ? reply.__codeError : "unexpected";
+       }
+       return last;`,
+      { tools, dispatch, maxDenied: 2 },
+    );
+    expect(result.metrics.calls).toBe(2);
+    expect(result.metrics.denied).toBe(2);
+    expect(result.metrics.errors).toBe(0);
+    expect(String(result.value)).toMatch(/cut off after 2/);
+  });
+
+  it("direct agent calls hit maxCalls and maxDenied", async () => {
+    const script = `let last = "";
+       for (let i = 0; i < 20; i++) {
+         try { await __rawAgent("do something"); last = "unexpected"; }
+         catch (e) { last = e.message; }
+       }
+       return last;`;
+    const callLimited = await runCodeScript(script, {
+      tools,
+      dispatch,
+      maxCalls: 2,
+      maxDenied: 10,
+    });
+    expect(callLimited.metrics.calls).toBe(2);
+    expect(callLimited.metrics.denied).toBe(2);
+    expect(String(callLimited.value)).toMatch(/exceeded 2/);
+
+    const denyLimited = await runCodeScript(script, {
+      tools,
+      dispatch,
+      maxDenied: 2,
+    });
+    expect(denyLimited.metrics.calls).toBe(2);
+    expect(denyLimited.metrics.denied).toBe(2);
+    expect(String(denyLimited.value)).toMatch(/cut off after 2/);
+  });
+
+  it("parallel calls cannot overshoot maxCalls", async () => {
+    let dispatched = 0;
+    const slowDispatch = async (
+      _tool: string,
+      args: Record<string, unknown>,
+    ) => {
+      dispatched++;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return `content of ${String(args.filepath)}`;
+    };
+    const result = await runCodeScript(
+      `const results = await parallel(
+         Array.from({ length: 20 }, (_, i) => () =>
+           tools.Read({ filepath: "f" + i }),
+         ),
+       );
+       return results.filter((r) => r !== null).length;`,
+      {
+        tools,
+        dispatch: slowDispatch,
+        maxCalls: 5,
+        maxDenied: 10,
+        wallTimeoutMs: 10_000,
+      },
+    );
+    expect(dispatched).toBe(5);
+    expect(result.metrics.calls).toBe(5);
+    expect(result.value).toBe(5);
+  }, 15_000);
 });
