@@ -1002,6 +1002,9 @@ export abstract class BaseLLM implements ILLM {
   ) {
     let completion = "";
     for await (const message of this.streamChat(messages, signal, options)) {
+      if (message.role === "thinking") {
+        continue;
+      }
       completion += renderChatMessage(message);
     }
     return { role: "assistant" as const, content: completion };
