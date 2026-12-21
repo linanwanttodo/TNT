@@ -102,8 +102,8 @@ describe("CheckBackgroundJob", () => {
     expect(result.status).toBe("running");
     expect(result.output).toBe("partial\n");
     expect(result.waited_ms).toBeGreaterThan(0);
-    expect(result.prompt_cache_ttl_seconds).toBe(300);
-    expect(result.cache_hint).toContain("5 minutes");
+    expect(result.prompt_cache_ttl_seconds).toBe(3600);
+    expect(result.cache_hint).toContain("60 minutes");
   });
 
   it("lists the session's jobs when asked without an id", async () => {

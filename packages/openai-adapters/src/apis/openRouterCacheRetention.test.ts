@@ -45,7 +45,17 @@ function markers(value: unknown, found: any[] = []): any[] {
 }
 
 describe("OpenRouter cache retention", () => {
-  it("keeps the default five-minute markers", () => {
+  it("extends markers to one hour by default", () => {
+    const found = markers(api().modifyChatBody(request()));
+
+    expect(found.length).toBeGreaterThan(0);
+    for (const marker of found) {
+      expect(marker.ttl).toBe("1h");
+    }
+  });
+
+  it("keeps five-minute markers in short mode", () => {
+    vi.stubEnv("TNT_CACHE_RETENTION", "short");
     const found = markers(api().modifyChatBody(request()));
 
     expect(found.length).toBeGreaterThan(0);

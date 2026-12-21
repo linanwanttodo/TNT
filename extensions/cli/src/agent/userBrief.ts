@@ -314,7 +314,7 @@ export function findLastUserText(
 ): string | undefined {
   for (let index = history.length - 1; index >= 0; index--) {
     const item = history[index];
-    if (item.message.role !== "user") continue;
+    if (item.hidden || item.message.role !== "user") continue;
     const text = messageText(item.message.content);
     if (text === undefined || isUserBriefContent(text)) continue;
     return text;
@@ -337,7 +337,7 @@ export function planUserBrief(
   if (history.length === 0) return null;
 
   const last = history[history.length - 1];
-  if (last.message.role !== "user") return null;
+  if (last.hidden || last.message.role !== "user") return null;
 
   const text = messageText(last.message.content);
   if (text === undefined || isUserBriefContent(text)) return null;

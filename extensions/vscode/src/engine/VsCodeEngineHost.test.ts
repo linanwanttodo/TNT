@@ -9,6 +9,7 @@ import type { AgentEvent } from "../../../cli/src/protocol/events";
 import { BUILT_IN_TOOL_NAMES } from "../../../cli/src/tools/builtInToolNames";
 import {
   accumulateSessionUsage,
+  compactVsCodeEngineHistory,
   HostChatHistory,
   HostQuiz,
   modelConfigFor,
@@ -201,6 +202,31 @@ describe("VsCodeEngineHost", () => {
       /turn ended/,
     );
     expect(requests).toHaveLength(1);
+  });
+
+  it("dontAsk matches the CLI table: no ask survives", () => {
+    const policies = policiesForMode("dontAsk");
+    expect(policies.some((policy) => policy.permission === "ask")).toBe(false);
+    expect(policies.find((policy) => policy.tool === "Bash")?.permission).toBe(
+      "exclude",
+    );
+    expect(policies.find((policy) => policy.tool === "Read")?.permission).toBe(
+      "allow",
+    );
+    expect(policies.find((policy) => policy.tool === "*")?.permission).toBe(
+      "exclude",
+    );
+  });
+
+  it("dontAsk tool settings tighten or explicitly allow, never re-ask", () => {
+    const policies = policiesForMode("dontAsk", {
+      Bash: "allowedWithPermission",
+      Write: "allowedWithoutPermission",
+      Read: "disabled",
+    });
+    expect(policies.find((p) => p.tool === "Bash")?.permission).toBe("exclude");
+    expect(policies.find((p) => p.tool === "Write")?.permission).toBe("allow");
+    expect(policies.find((p) => p.tool === "Read")?.permission).toBe("exclude");
   });
 
   it("builds the shared CLI system prompt for each composer mode", async () => {
@@ -435,6 +461,37 @@ describe("VsCodeEngineHost", () => {
     ).toBe(true);
   });
 
+  it("compacts history through the shared engine summarizer", async () => {
+    const session = sessionWith([
+      {
+        message: { role: "user", content: "x".repeat(20_000) },
+        contextItems: [],
+      },
+      {
+        message: { role: "assistant", content: "y".repeat(20_000) },
+        contextItems: [],
+      },
+      { message: { role: "user", content: "keep me" }, contextItems: [] },
+    ]);
+
+    const result = await compactVsCodeEngineHistory({
+      session,
+      model,
+      mode: "default",
+      agentMode: "agent",
+      index: 1,
+      emit: () => undefined,
+      llmApi: textOnlyApi("short summary"),
+    });
+
+    expect(result.abandoned).toBeUndefined();
+    const summary = result.history.find((item) => item.conversationSummary);
+    expect(summary?.conversationSummary).toContain("short summary");
+    // Messages after the compacted index are kept verbatim.
+    expect(result.history.at(-1)?.message.content).toBe("keep me");
+    expect(result.history.length).toBeLessThan(session.history.length + 1);
+  });
+
   it("sends the workspace prompt with the turn's first request", async () => {
     const workspaceRoot = tempWorkspace("Prefer tabs over spaces here.");
     const seen: string[] = [];
@@ -504,7 +561,7 @@ describe("VsCodeEngineHost", () => {
       persist: (next) => persisted.push(next),
     });
     await turn.controller.done;
-    // persist runs in a finally chained off controller.done
+    // persist runs in a promise chained off controller.done
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.usage?.promptTokens).toBe(10);
     expect(session.usage?.completionTokens).toBe(2);

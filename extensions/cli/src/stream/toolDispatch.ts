@@ -95,18 +95,55 @@ export async function dispatchApprovedCall(options: {
     contextWindow,
   } = options;
 
+  // A stop that lands while earlier calls in the batch are still running
+  // must not let the remaining approved calls execute: approval was given
+  // for a turn the user has since cancelled.
+  const publishCanceled = () => {
+    const content = "Tool call canceled: the turn was stopped by the user.";
+    entriesByIndex.set(index, {
+      role: "tool",
+      tool_call_id: call.id,
+      content,
+      status: "canceled",
+    });
+    callbacks?.onToolResult?.(content, call.name, "canceled", call.id);
+    noteToolUpdate(callbacks, call.name, "canceled", {
+      toolCallId: call.id,
+      result: content,
+    });
+    try {
+      engineServices().chatHistory.addToolResult(call.id, content, "canceled");
+    } catch {}
+  };
+
+  if (signal?.aborted) {
+    publishCanceled();
+    return;
+  }
+
   try {
     logger.debug("Executing tool", {
       name: effectiveCall.name,
       arguments: effectiveCall.arguments,
     });
 
-    const toolResult = await executionGate.run(plannedKeys, () =>
-      executeToolCall(effectiveCall, {
-        parallelToolCallCount: parallelCount,
-        signal,
-        contextWindow,
-      }),
+    const toolResult = await executionGate.run(
+      plannedKeys,
+      async () => {
+        // The gate wait can outlast the stop; re-check at the last moment
+        // before the tool actually runs.
+        if (signal?.aborted) {
+          const error = new Error("Turn stopped before tool execution");
+          error.name = "TurnAbortedError";
+          throw error;
+        }
+        return executeToolCall(effectiveCall, {
+          parallelToolCallCount: parallelCount,
+          signal,
+          contextWindow,
+        });
+      },
+      { signal },
     );
     const { content: resultText, images } = normalizeToolResult(toolResult);
     // The model is given a preview of anything oversized before the hook
@@ -126,6 +163,7 @@ export async function dispatchApprovedCall(options: {
       effectiveCall.arguments,
       resultText,
       call.id,
+      signal,
     );
     const diagnostics = await postEditDiagnostics(
       effectiveCall.name,
@@ -194,6 +232,14 @@ export async function dispatchApprovedCall(options: {
       }
     } catch {}
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.name === "TurnAbortedError" &&
+      signal?.aborted
+    ) {
+      publishCanceled();
+      return;
+    }
     const errorMessage = `Error executing tool ${call.name}: ${
       error instanceof Error ? error.message : String(error)
     }`;
@@ -210,6 +256,7 @@ export async function dispatchApprovedCall(options: {
       effectiveCall.arguments,
       call.id,
       errorMessage,
+      { isInterrupt: signal?.aborted },
     );
     const content = withHookContext(
       streakNotice

@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { OpenRouterApi } from "./OpenRouter.js";
 import { applyAnthropicCachingToOpenRouterBody } from "./OpenRouterCaching.js";
 
+// The default session cache TTL is one hour, so OpenRouter Anthropic
+// requests carry `ttl: "1h"` on every breakpoint they emit.
 describe("OpenRouterApi Anthropic caching", () => {
   const baseConfig = {
     provider: "openrouter" as const,
@@ -35,14 +37,14 @@ describe("OpenRouterApi Anthropic caching", () => {
       {
         type: "text",
         text: "Second",
-        cache_control: { type: "ephemeral" },
+        cache_control: { type: "ephemeral", ttl: "1h" },
       },
     ]);
     expect(userMessages[2].content).toEqual([
       {
         type: "text",
         text: "Third",
-        cache_control: { type: "ephemeral" },
+        cache_control: { type: "ephemeral", ttl: "1h" },
       },
     ]);
   });
@@ -66,7 +68,7 @@ describe("OpenRouterApi Anthropic caching", () => {
         {
           type: "text",
           text: "System message",
-          cache_control: { type: "ephemeral" },
+          cache_control: { type: "ephemeral", ttl: "1h" },
         },
       ],
     });
@@ -102,14 +104,14 @@ describe("OpenRouterApi Anthropic caching", () => {
       {
         type: "text",
         text: "First",
-        cache_control: { type: "ephemeral" },
+        cache_control: { type: "ephemeral", ttl: "1h" },
       },
     ]);
     expect(userMessages[1].content).toEqual([
       {
         type: "text",
         text: "Second",
-        cache_control: { type: "ephemeral" },
+        cache_control: { type: "ephemeral", ttl: "1h" },
       },
     ]);
   });
@@ -153,7 +155,7 @@ describe("OpenRouterApi Anthropic caching", () => {
       {
         type: "text",
         text: "Part 2",
-        cache_control: { type: "ephemeral" },
+        cache_control: { type: "ephemeral", ttl: "1h" },
       },
     ]);
   });

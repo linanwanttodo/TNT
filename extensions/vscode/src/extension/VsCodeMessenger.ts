@@ -1,13 +1,23 @@
+import { randomUUID } from "crypto";
+
+import * as fs from "fs";
+
 import { ConfigHandler } from "core/config/ConfigHandler";
 import { DataLogger } from "core/data/log";
 import { EDIT_MODE_STREAM_ID } from "core/edit/constants";
-import type { ModelDescription, Session } from "core";
+import type { ILLM, ModelDescription, Session } from "core";
 import {
   FromCoreProtocol,
   FromWebviewProtocol,
   ToCoreProtocol,
 } from "core/protocol";
 import historyManager from "core/util/history";
+import { getSessionFilePath } from "core/util/paths";
+import {
+  defaultSessionLeaseStore,
+  SESSION_LEASE_HEARTBEAT_MS,
+  type SessionLeaseStore,
+} from "core/util/sessionLease";
 import { ToWebviewFromCoreProtocol } from "core/protocol/coreWebview";
 import { ToIdeFromWebviewOrCoreProtocol } from "core/protocol/ide";
 import { ToIdeFromCoreProtocol } from "core/protocol/ideCore";
@@ -17,6 +27,7 @@ import {
   WEBVIEW_TO_CORE_PASS_THROUGH,
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
+import * as path from "path";
 import {
   attachmentRefForPath,
   readAttachment,
@@ -27,7 +38,12 @@ import * as vscode from "vscode";
 import {
   getActiveSurface,
   sessionOwnership,
+  type TntSurface,
 } from "../agentWindow/agentWindowState";
+import {
+  isStaleHistoryPrefix,
+  isStaleTurnHistory,
+} from "../agentWindow/sessionSaveGuard";
 import { ApplyManager } from "../apply";
 import {
   readAttachmentDataUrl,
@@ -39,14 +55,22 @@ import {
 } from "../autocomplete/fimVsCodeSettings";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import type { PermissionMode } from "../../../cli/src/permissions/types";
+import { stopAllBackgroundSubagents } from "../../../cli/src/subagent/backgroundRuns";
 import {
-  llmApiFor,
-  modelConfigFor,
+  compactVsCodeEngineHistory,
   startVsCodeEngineTurn,
   VSCODE_ENGINE_TOOLS,
   type VsCodeEngineTurn,
+  type VsCodeManualCompactionResult,
 } from "../engine/VsCodeEngineHost";
-import { compactHistoryOnce } from "../../../cli/src/compaction/manual";
+import { globalDir } from "../../../cli/src/config/globalDir";
+import {
+  optimizePromptText,
+  polishVoiceText,
+  suggestNextStep,
+  transcribeSegment,
+  type ComposerSideCallDeps,
+} from "../composer/composerSideCalls";
 import {
   executeHostCommand,
   listHostCommands,
@@ -54,17 +78,26 @@ import {
   sessionToMarkdown,
   type HostCommandDeps,
 } from "../commands/hostCommands";
+import { listMarkdownSkills } from "core/config/markdown/loadMarkdownSkills";
+import { createManagementService } from "../commands/managementData";
+import { McpManager, PluginManager } from "../plugins/pluginManager";
 import { SessionWorkGate } from "../commands/sessionWorkGate";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { registerSettingsHost } from "../settings/registerSettings";
+import { createVsCodeWorkflowDispatch } from "../workflow/dispatch";
+import { createEngineSubagentTurn } from "../workflow/engineDispatch";
+import { VsCodeWorkflowHost } from "../workflow/host";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
 import EditDecorationManager from "../quickEdit/EditDecorationManager";
 import { handleLLMError } from "../util/errorHandling";
 import { showTutorial } from "../util/tutorial";
 import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
-import { VsCodeWebviewProtocol } from "../webviewProtocol";
+import { VsCodeWebviewProtocol, type SurfaceMessage } from "../webviewProtocol";
 
+import { EngineTurnRegistry } from "./engineTurnRegistry";
+import { MeetingHostService } from "../meeting/host";
+import { createNativeMeetingRunner } from "../meeting/nativeRunner";
 import { VsCodeExtension } from "./VsCodeExtension";
 
 type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
@@ -75,7 +108,44 @@ type ToIdeOrWebviewFromCoreProtocol = ToIdeFromCoreProtocol &
  * so we don't have to rewrite some of the handlers
  */
 export class VsCodeMessenger {
-  private readonly engineTurns = new Map<string, VsCodeEngineTurn>();
+  /**
+   * Pending and running engine operations by session. Registration happens
+   * synchronously when a request arrives, so a stop pressed while config
+   * loads still lands, and a concurrent request cannot overwrite the
+   * running operation's handle.
+   */
+  private readonly engineTurns = new EngineTurnRegistry<
+    VsCodeEngineTurn | { kind: "compaction" }
+  >();
+  private settingsModelsReloadPending = false;
+  private settingsModelsReloadQueued = false;
+  private readonly workflowHost: VsCodeWorkflowHost;
+
+  private async selectedChatModel(): Promise<ModelDescription> {
+    const configHandler = await this.configHandlerPromise;
+    const { config } = await configHandler.loadConfig();
+    const llm = config?.selectedModelByRole.chat;
+    if (!llm) {
+      throw new Error("No chat model is selected.");
+    }
+    return {
+      title: llm.title ?? llm.model,
+      provider: llm.providerName,
+      underlyingProviderName: llm.underlyingProviderName,
+      model: llm.model,
+      apiKey: llm.apiKey,
+      apiBase: llm.apiBase,
+      contextLength: llm.contextLength,
+      completionOptions: llm.completionOptions,
+      requestOptions: llm.requestOptions,
+      baseAgentSystemMessage: llm.baseAgentSystemMessage,
+      basePlanSystemMessage: llm.basePlanSystemMessage,
+      baseChatSystemMessage: llm.baseChatSystemMessage,
+    };
+  }
+
+  /** In-flight composer side calls, abortable by webview message id. */
+  private readonly composerAborts = new Map<string, AbortController>();
   /**
    * Turn/compaction mutual exclusion per session. Both rewrite the
    * stored history, and whichever saved last would silently win. Each
@@ -84,6 +154,158 @@ export class VsCodeMessenger {
    * which /compact saw no turn and ran concurrently with it.
    */
   private readonly sessionWork = new SessionWorkGate();
+
+  /**
+   * Cross-window writer lease identity for this extension host. Two
+   * windows are two hosts sharing one sessions directory; the
+   * in-memory SessionOwnership only arbitrates surfaces within this
+   * host, so displaying/running/writing a session also requires the
+   * on-disk lease (see core/util/sessionLease). Held leases are
+   * heartbeated and reconciled against what the surfaces currently
+   * display plus running turns.
+   */
+  private readonly leaseOwnerId = `${process.pid}:${randomUUID()}`;
+  private leaseStore: SessionLeaseStore | undefined;
+  private readonly heldLeases = new Set<string>();
+  private leaseTimer: ReturnType<typeof setInterval> | undefined;
+
+  /**
+   * GUI saves that arrived while a turn was running on the session.
+   * The host's turn-end save is authoritative for history; these are
+   * applied metadata-only (title/mode/model) after it, so a slow
+   * background save from the surface switching away cannot roll the
+   * session back to its partial mid-stream copy.
+   */
+  private readonly deferredSaves = new Map<string, Session>();
+  /** Host-final history per session, to recognize late stale saves. */
+  private readonly finalizedTurns = new Map<
+    string,
+    { history: unknown; at: number }
+  >();
+
+  private leases(): SessionLeaseStore {
+    if (!this.leaseStore) {
+      this.leaseStore = defaultSessionLeaseStore();
+    }
+    return this.leaseStore;
+  }
+
+  /** The sending surface, stamped host-side; global only as fallback. */
+  private surfaceOf(msg: SurfaceMessage): TntSurface {
+    return msg.senderSurface === "agentWindow" ||
+      msg.senderSurface === "sidebar"
+      ? msg.senderSurface
+      : getActiveSurface();
+  }
+
+  private leaseConflictError(sessionId: string, pid: number): Error {
+    return new Error(
+      `Session ${sessionId} is open in another window (process ${pid}); ` +
+        `refusing to write it here to avoid two writers overwriting ` +
+        `each other. Close it there first.`,
+    );
+  }
+
+  /** Acquires (or refreshes) this host's lease, refusing if foreign. */
+  private ensureLease(sessionId: string, surface: TntSurface): void {
+    const result = this.leases().acquire(sessionId, this.leaseOwnerId, surface);
+    if (!result.ok) {
+      throw this.leaseConflictError(sessionId, result.heldBy.pid);
+    }
+    this.heldLeases.add(sessionId);
+    this.startLeaseHeartbeat();
+  }
+
+  /** Refuses when another host holds a live lease on the session. */
+  private assertNoForeignLease(sessionId: string): void {
+    const holder = this.leases().foreignHolder(sessionId, this.leaseOwnerId);
+    if (holder) {
+      throw this.leaseConflictError(sessionId, holder.pid);
+    }
+  }
+
+  private startLeaseHeartbeat(): void {
+    if (this.leaseTimer) {
+      return;
+    }
+    this.leaseTimer = setInterval(() => {
+      for (const sessionId of [...this.heldLeases]) {
+        if (!this.leases().refresh(sessionId, this.leaseOwnerId)) {
+          // Lease lost (expired during a long stall and taken over):
+          // stop claiming it; the next gated operation will refuse.
+          this.heldLeases.delete(sessionId);
+        }
+      }
+      this.reconcileLeases();
+    }, SESSION_LEASE_HEARTBEAT_MS);
+    this.leaseTimer.unref?.();
+  }
+
+  /**
+   * Releases leases for sessions no surface displays and no turn is
+   * running on (surface switched, panel closed, load rolled back),
+   * and picks up leases for newly displayed sessions. Runs after
+   * gated operations and on every heartbeat, so a panel dispose that
+   * bypasses the messenger still frees its lease within one tick.
+   */
+  private reconcileLeases(): void {
+    const desired = new Set<string>();
+    for (const surface of ["sidebar", "agentWindow"] as TntSurface[]) {
+      const current = sessionOwnership.currentSessionOf(surface);
+      if (current) {
+        desired.add(current);
+      }
+    }
+    for (const sessionId of this.engineTurns.keys()) {
+      desired.add(sessionId);
+    }
+    for (const sessionId of [...this.heldLeases]) {
+      if (!desired.has(sessionId)) {
+        this.leases().release(sessionId, this.leaseOwnerId);
+        this.heldLeases.delete(sessionId);
+      }
+    }
+    for (const sessionId of desired) {
+      if (!this.heldLeases.has(sessionId)) {
+        const result = this.leases().acquire(
+          sessionId,
+          this.leaseOwnerId,
+          sessionOwnership.currentSessionOf("agentWindow") === sessionId
+            ? "agentWindow"
+            : "sidebar",
+        );
+        if (result.ok) {
+          this.heldLeases.add(sessionId);
+          this.startLeaseHeartbeat();
+        }
+      }
+    }
+    if (this.heldLeases.size === 0 && this.leaseTimer) {
+      clearInterval(this.leaseTimer);
+      this.leaseTimer = undefined;
+    }
+  }
+
+  /**
+   * Applies a deferred/stale GUI save's metadata onto the current
+   * on-disk session without touching its history.
+   */
+  private applySaveMetadata(sessionId: string, incoming: Session): void {
+    if (!fs.existsSync(getSessionFilePath(sessionId))) {
+      return; // Deleted meanwhile; do not resurrect it.
+    }
+    const current = historyManager.load(sessionId);
+    if (incoming.title) {
+      current.title = incoming.title;
+    }
+    if (incoming.mode !== undefined) {
+      current.mode = incoming.mode;
+    }
+    if (incoming.chatModelTitle !== undefined) {
+      current.chatModelTitle = incoming.chatModelTitle;
+    }
+    historyManager.save(current);
+  }
 
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
@@ -103,6 +325,66 @@ export class VsCodeMessenger {
       | ToIdeOrWebviewFromCoreProtocol[T][1],
   ): void {
     this.inProcessMessenger.externalOn(messageType, handler);
+  }
+
+  /**
+   * Resolve a chat model as the engine host describes it. A session-scoped
+   * operation prefers the model the session ran on when it is still
+   * configured; otherwise the currently selected chat model answers.
+   */
+  private async loadChatModel(
+    preferredTitle?: string | null,
+    missingMessage = "No chat model is selected.",
+  ): Promise<ModelDescription> {
+    const configHandler = await this.configHandlerPromise;
+    const { config } = await configHandler.loadConfig();
+    const llm = preferredTitle
+      ? selectSessionModel<ILLM>(
+          config?.modelsByRole.chat ?? [],
+          preferredTitle,
+          config?.selectedModelByRole.chat ?? undefined,
+        )
+      : config?.selectedModelByRole.chat;
+    if (!llm) {
+      throw new Error(missingMessage);
+    }
+    return {
+      title: llm.title ?? llm.model,
+      provider: llm.providerName,
+      underlyingProviderName: llm.underlyingProviderName,
+      model: llm.model,
+      apiKey: llm.apiKey,
+      apiBase: llm.apiBase,
+      contextLength: llm.knownContextLength,
+      completionOptions: llm.completionOptions,
+      requestOptions: llm.requestOptions,
+      baseAgentSystemMessage: llm.baseAgentSystemMessage,
+      basePlanSystemMessage: llm.basePlanSystemMessage,
+      baseChatSystemMessage: llm.baseChatSystemMessage,
+    };
+  }
+
+  /** Manual compaction through the shared engine, with host events. */
+  private runEngineCompaction(options: {
+    session: Session;
+    model: ModelDescription;
+    index?: number;
+    instructions?: string;
+    abortController: AbortController;
+  }): Promise<VsCodeManualCompactionResult> {
+    return compactVsCodeEngineHistory({
+      session: options.session,
+      model: options.model,
+      mode: "default",
+      agentMode: "agent",
+      index: options.index,
+      instructions: options.instructions,
+      abortController: options.abortController,
+      workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      emit: (event) => {
+        this.webviewProtocol.send("agent/event", event);
+      },
+    });
   }
 
   onWebviewOrCore<T extends keyof ToIdeFromWebviewOrCoreProtocol>(
@@ -130,6 +412,28 @@ export class VsCodeMessenger {
     private readonly context: vscode.ExtensionContext,
     private readonly vsCodeExtension: VsCodeExtension,
   ) {
+    this.workflowHost = new VsCodeWorkflowHost({
+      dispatch: createVsCodeWorkflowDispatch(
+        createEngineSubagentTurn({
+          model: () => this.selectedChatModel(),
+          workspaceRoot: () =>
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        }),
+      ),
+      dirs: () => ({
+        projectDir: path.join(
+          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+          ".tnt",
+          "workflows",
+        ),
+        globalDirPath: path.join(globalDir(), "workflows"),
+      }),
+      runsDir: () => path.join(globalDir(), "workflows", "runs"),
+      push: (push) => {
+        this.webviewProtocol.send("workflow/event", push);
+      },
+    });
+
     /** WEBVIEW ONLY LISTENERS **/
     this.onWebview("showFile", (msg) => {
       this.ide.openFile(msg.data.filepath);
@@ -150,7 +454,63 @@ export class VsCodeMessenger {
       vscode.commands.executeCommand("tnt.viewLogs");
     });
 
-    this.onWebview("plugins/list", () => listInstalledPlugins());
+    this.onWebview("plugins/list", () =>
+      listInstalledPlugins(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath),
+    );
+
+    // Plugin/MCP management against the shared CLI files. After a
+    // mutating action the config reloads so contributions (commands,
+    // skills, MCP servers) refresh in the pane without a window reload.
+    const reloadAfterManage = async (mutated: boolean) => {
+      if (!mutated) {
+        return;
+      }
+      const configHandler = await this.configHandlerPromise;
+      await configHandler.reloadConfig("Plugin/MCP management change");
+    };
+    this.onWebview("plugins/manage", async (msg) => {
+      const manager = PluginManager.create(
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      );
+      const result = await manager.manage(msg.data);
+      await reloadAfterManage(
+        result.status === "ok" &&
+          msg.data.action !== "search" &&
+          msg.data.action !== "previewInstall",
+      );
+      return result;
+    });
+    this.onWebview("mcp/manage", async (msg) => {
+      const manager = McpManager.create(
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      );
+      const result = await manager.manage(msg.data);
+      await reloadAfterManage(
+        result.status === "ok" &&
+          msg.data.action !== "list" &&
+          msg.data.action !== "search" &&
+          msg.data.action !== "previewInstall",
+      );
+      return result;
+    });
+
+    this.onWebview("workflow/list", () => this.workflowHost.list());
+
+    this.onWebview("workflow/start", (msg) =>
+      this.workflowHost.start(msg.data),
+    );
+
+    this.onWebview("workflow/confirmResponse", (msg) => {
+      this.workflowHost.confirmResponse(msg.data.runId, msg.data.approved);
+    });
+
+    this.onWebview("workflow/stop", (msg) => {
+      this.workflowHost.stop(msg.data.runId);
+    });
+
+    this.onWebview("workflow/savedManage", (msg) =>
+      this.workflowHost.savedManage(msg.data),
+    );
 
     // Unified settings channel (settings/get|update|reportLocalStorage +
     // settings/changed push), host-handled like plugins/list.
@@ -159,11 +519,130 @@ export class VsCodeMessenger {
       onWebview: (messageType, handler) => this.onWebview(messageType, handler),
       send: (messageType, data) =>
         this.webviewProtocol.broadcast(messageType, data),
+      // A model added/changed in settings must reach the picker and the
+      // next turn without a window reload.
+      onModelsChanged: () => {
+        // The handler broadcast and the file watcher both report one
+        // edit; coalesce them, but queue one more reload if another
+        // edit lands mid-reload so the picker never goes stale.
+        if (this.settingsModelsReloadPending) {
+          this.settingsModelsReloadQueued = true;
+          return;
+        }
+        this.settingsModelsReloadPending = true;
+        const run = (): void => {
+          void this.configHandlerPromise
+            .then((configHandler) =>
+              configHandler.reloadConfig("Settings models changed"),
+            )
+            .finally(() => {
+              if (this.settingsModelsReloadQueued) {
+                this.settingsModelsReloadQueued = false;
+                run();
+              } else {
+                this.settingsModelsReloadPending = false;
+              }
+            });
+        };
+        run();
+      },
     });
 
     this.onWebview("settings/openEditor", async (msg) => {
       await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
     });
+
+    const composerDeps = async (): Promise<ComposerSideCallDeps> => {
+      const configHandler = await this.configHandlerPromise;
+      const { config } = await configHandler.loadConfig();
+      const selected = config?.selectedModelByRole;
+      return {
+        selectedModelByRole: {
+          chat: selected?.chat ?? undefined,
+          autocomplete: selected?.autocomplete ?? undefined,
+          summarize: selected?.summarize ?? undefined,
+          apply: selected?.apply ?? undefined,
+          edit: selected?.edit ?? undefined,
+        },
+      };
+    };
+
+    this.onWebview("composer/transcribe", async (msg) =>
+      transcribeSegment(
+        await composerDeps(),
+        msg.data.audioBase64,
+        msg.data.mimeType,
+      ),
+    );
+
+    // The webview's streamRequest posts "abort" with the stream's
+    // message id when its AbortSignal fires. Core handles that for core
+    // streams; composer side calls run here in the extension host, so
+    // they need their own registry or Cancel never reached the model
+    // call (it ran to the 60s timeout while billing tokens).
+    // Capture the registry in a local: the streaming handlers below must
+    // be `async function*` (there is no arrow-generator syntax), and the
+    // webview protocol invokes handlers as bare functions, so `this`
+    // inside them is undefined — `this.composerAborts` in their finally
+    // threw a TypeError on every polish/optimize, discarding the result
+    // and leaking the registry entry. Closures over this local are
+    // immune to how the handler is invoked.
+    const composerAborts = this.composerAborts;
+
+    this.onWebview("abort", (msg) => {
+      composerAborts.get(msg.messageId)?.abort();
+    });
+
+    const composerSignal = (
+      messageId: string,
+    ): { signal: AbortSignal; release: () => void } => {
+      const controller = new AbortController();
+      composerAborts.set(messageId, controller);
+      return {
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(60_000),
+        ]),
+        // Only remove our own entry: if the id was somehow reused, the
+        // newer call's controller must stay abortable.
+        release: () => {
+          if (composerAborts.get(messageId) === controller) {
+            composerAborts.delete(messageId);
+          }
+        },
+      };
+    };
+
+    this.onWebview("composer/polishVoice", async function* (msg) {
+      const { signal, release } = composerSignal(msg.messageId);
+      try {
+        yield* polishVoiceText(await composerDeps(), msg.data.text, signal);
+      } finally {
+        release();
+      }
+    });
+
+    this.onWebview("composer/optimizePrompt", async function* (msg) {
+      const { signal, release } = composerSignal(msg.messageId);
+      try {
+        yield* optimizePromptText(
+          await composerDeps(),
+          msg.data.text,
+          msg.data.mode,
+          signal,
+        );
+      } finally {
+        release();
+      }
+    });
+
+    this.onWebview("composer/suggestNext", async (msg) =>
+      suggestNextStep(
+        await composerDeps(),
+        msg.data.lastUserText,
+        msg.data.lastAssistantText,
+      ),
+    );
 
     this.onWebview("commands/list", () => ({
       commands: listHostCommands(),
@@ -217,7 +696,25 @@ export class VsCodeMessenger {
             parentSessionId: meta.parentSessionId,
             subagentType: meta.subagentType,
           })),
-        listPlugins: () => listInstalledPlugins(),
+        listPlugins: () =>
+          listInstalledPlugins(
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+          ),
+        management: createManagementService({
+          cwd:
+            vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+          listSkills: async () => {
+            const view = await listMarkdownSkills(this.ide);
+            return view.skills.map((skill) => ({
+              name: skill.name,
+              description: skill.description,
+              scope: skill.scope,
+              path: skill.uri.startsWith("file:")
+                ? vscode.Uri.parse(skill.uri).fsPath
+                : skill.uri,
+            }));
+          },
+        }),
         listJobs: () =>
           [...this.engineTurns.keys()].map((sessionId) => ({
             id: sessionId,
@@ -227,9 +724,10 @@ export class VsCodeMessenger {
         isTurnRunning: (sessionId) => this.sessionWork.isTurnRunning(sessionId),
         isCompacting: (sessionId) => this.sessionWork.isCompacting(sessionId),
         compactSession: async (session, instructions) => {
-          // Acquire before the first await below, and refuse rather
-          // than queue: the gate also counts turns that are still
-          // loading their config, which engineTurns does not know yet.
+          // Acquire both gates synchronously, before the first await, and
+          // refuse rather than queue: sessionWork counts turns that are
+          // still loading config, and engineTurns lets a stop reach the
+          // pending compaction.
           const releaseCompaction = this.sessionWork.tryAcquireCompaction(
             session.sessionId,
           );
@@ -240,45 +738,44 @@ export class VsCodeMessenger {
                 : "Cannot compact while a turn is running for this session.",
             );
           }
+          const claim = this.engineTurns.begin(session.sessionId);
+          if (!claim) {
+            releaseCompaction();
+            throw new Error(
+              "A turn is already running for this session; stop it before compacting.",
+            );
+          }
+          const abortController = new AbortController();
           try {
-            const configHandler = await this.configHandlerPromise;
-            const { config } = await configHandler.loadConfig();
             // Compact with the session's own model when it is still
             // configured, not whatever is selected right now.
-            const llm = selectSessionModel(
-              config?.modelsByRole.chat ?? [],
+            const model = await this.loadChatModel(
               session.chatModelTitle,
-              config?.selectedModelByRole.chat ?? undefined,
+              "No chat model is selected, so there is nothing to compact with.",
             );
-            if (!llm) {
-              throw new Error(
-                "No chat model is selected, so there is nothing to compact with.",
-              );
+            if (claim.interruptRequested) {
+              throw new Error("Compaction was stopped before it started.");
             }
-            const model: ModelDescription = {
-              title: llm.title ?? llm.model,
-              provider: llm.providerName,
-              underlyingProviderName: llm.underlyingProviderName,
-              model: llm.model,
-              apiKey: llm.apiKey,
-              apiBase: llm.apiBase,
-              contextLength: llm.contextLength,
-              completionOptions: llm.completionOptions,
-              requestOptions: llm.requestOptions,
-            };
-            return await compactHistoryOnce(
-              session.history,
-              modelConfigFor(model),
-              llmApiFor(model),
-              (compacted) => {
-                session.history = compacted;
-                historyManager.save(session);
-              },
+            claim.attach({ kind: "compaction" }, () => abortController.abort());
+            const result = await this.runEngineCompaction({
+              session,
+              model,
               // `/compact <instructions>` really reaches the summarizer
               // prompt; it used to be accepted and silently dropped.
-              { instructions },
-            );
+              instructions,
+              abortController,
+            });
+            if (abortController.signal.aborted) {
+              throw new Error("Compaction was stopped.");
+            }
+            session.history = result.history;
+            historyManager.save(session);
+            return {
+              historyLength: result.history.length,
+              ...(result.abandoned ? { abandoned: true } : {}),
+            };
           } finally {
+            this.engineTurns.finish(claim);
             releaseCompaction();
           }
         },
@@ -324,46 +821,36 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/runTurn", async (msg) => {
+      const sessionId = msg.data.sessionId;
       // Single-writer gate: refuse a turn for a session the other
       // surface is currently displaying, or one this surface only
       // holds a stale copy of. A turn runs on the displayed session,
       // so record it as current (this is what protects a fresh
       // session that was never history/load-ed).
-      const surface = getActiveSurface();
-      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
-      // Register before the first await: /compact must see this turn
-      // while config/model are still loading, not only once the turn
-      // object exists (that gap let compaction and a turn rewrite the
-      // same history concurrently). Released in the finally below,
-      // after the turn history has been saved.
-      const releaseTurn = this.sessionWork.tryAcquireTurn(msg.data.sessionId);
+      const surface = this.surfaceOf(msg as SurfaceMessage);
+      sessionOwnership.assertCanWrite(sessionId, surface);
+      // Register before the first await: a stop pressed while config loads
+      // must find this pending turn, /compact must see this turn while the
+      // engine is still loading, and a second turn must not overwrite the
+      // running one's handle. Released in the finally below, after the turn
+      // history has been saved.
+      const releaseTurn = this.sessionWork.tryAcquireTurn(sessionId);
       if (!releaseTurn) {
         throw new Error(
           "Compaction is in progress for this session. Wait for it to finish, then send your message again.",
         );
       }
-      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
+      const claim = this.engineTurns.begin(sessionId);
+      if (!claim) {
+        releaseTurn();
+        throw new Error(
+          "A turn is already running for this session; stop it before starting another.",
+        );
+      }
       try {
-        const configHandler = await this.configHandlerPromise;
-        const { config } = await configHandler.loadConfig();
-        const llm = config?.selectedModelByRole.chat;
-        if (!llm) {
-          throw new Error("No chat model is selected.");
-        }
-        const model: ModelDescription = {
-          title: llm.title ?? llm.model,
-          provider: llm.providerName,
-          underlyingProviderName: llm.underlyingProviderName,
-          model: llm.model,
-          apiKey: llm.apiKey,
-          apiBase: llm.apiBase,
-          contextLength: llm.contextLength,
-          completionOptions: llm.completionOptions,
-          requestOptions: llm.requestOptions,
-          baseAgentSystemMessage: llm.baseAgentSystemMessage,
-          basePlanSystemMessage: llm.basePlanSystemMessage,
-          baseChatSystemMessage: llm.baseChatSystemMessage,
-        };
+        this.ensureLease(sessionId, surface);
+        sessionOwnership.noteDisplayed(sessionId, surface);
+        const model = await this.loadChatModel();
 
         let session: Session;
         try {
@@ -376,9 +863,37 @@ export class VsCodeMessenger {
             history: [],
           };
         }
+        // A turn started from a stale copy (another writer advanced the
+        // session after this GUI copy was taken) would overwrite their
+        // messages at turn end. Refuse and make the user reload instead
+        // of silently discarding the newer history.
+        if (isStaleTurnHistory(msg.data.history, session.history)) {
+          throw new Error(
+            `Session ${msg.data.sessionId} changed on disk after this ` +
+              `copy was loaded; reopen it to load the latest version ` +
+              `before sending another message.`,
+          );
+        }
         session.history = msg.data.history;
         session.chatModelTitle = model.title;
         session.mode = msg.data.agentMode as Session["mode"];
+
+        if (claim.interruptRequested) {
+          // Stopped before the engine started: no model call, no tools.
+          // Persist what the user sent and report the interruption on the
+          // event stream so the webview settles its stopping state.
+          historyManager.save(session);
+          const turnId = `turn-interrupted-${Date.now()}`;
+          this.webviewProtocol.send("agent/event", {
+            type: "turn.interrupted",
+            reason: "user_abort",
+            sessionId: session.sessionId,
+            turnId,
+            seq: 1,
+            timestamp: Date.now(),
+          });
+          return { turnId, history: session.history };
+        }
 
         const turn = await startVsCodeEngineTurn({
           session,
@@ -392,8 +907,10 @@ export class VsCodeMessenger {
             this.webviewProtocol.send("agent/event", event);
           },
         });
+        // Attaching fires the interrupt at once if a stop landed between
+        // the check above and the engine starting.
+        claim.attach(turn, () => turn.controller.interrupt());
 
-        this.engineTurns.set(session.sessionId, turn);
         try {
           await turn.controller.done;
         } catch {
@@ -401,8 +918,27 @@ export class VsCodeMessenger {
         } finally {
           session.history = turn.chatHistory.getHistory();
           historyManager.save(session);
-          if (this.engineTurns.get(session.sessionId) === turn) {
-            this.engineTurns.delete(session.sessionId);
+          // This save is authoritative. Remember its history so a GUI
+          // background save captured before the turn ended (title
+          // generation can outlast the turn) is recognized as stale
+          // when it finally lands, and apply any save deferred during
+          // the turn as metadata only.
+          this.finalizedTurns.set(session.sessionId, {
+            history: session.history,
+            at: Date.now(),
+          });
+          if (this.finalizedTurns.size > 50) {
+            const oldest = [...this.finalizedTurns.entries()].sort(
+              (a, b) => a[1].at - b[1].at,
+            )[0];
+            if (oldest) {
+              this.finalizedTurns.delete(oldest[0]);
+            }
+          }
+          const deferred = this.deferredSaves.get(session.sessionId);
+          if (deferred) {
+            this.deferredSaves.delete(session.sessionId);
+            this.applySaveMetadata(session.sessionId, deferred);
           }
         }
 
@@ -411,23 +947,32 @@ export class VsCodeMessenger {
           history: session.history,
         };
       } finally {
+        this.engineTurns.finish(claim);
         releaseTurn();
+        this.reconcileLeases();
       }
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
-      const turn = this.engineTurns.get(msg.data.sessionId);
       // Settle a pending AskQuestion too, or the interrupted turn would
       // stay parked on a card nobody is going to answer.
-      turn?.quiz.cancelAll(
-        "AskQuestion was cancelled because the turn was interrupted.",
-      );
-      turn?.controller.interrupt();
+      const turn = this.engineTurns.operationFor(msg.data.sessionId);
+      if (turn && !("kind" in turn)) {
+        turn.quiz.cancelAll(
+          "AskQuestion was cancelled because the turn was interrupted.",
+        );
+      }
+      // Pending entries record the intent; running turns interrupt now;
+      // repeat stops keep firing. An unknown session is a no-op.
+      this.engineTurns.interrupt(msg.data.sessionId);
+      // Background runs are session-owned and outlive turns; an explicit
+      // stop ends this session's runs whenever they were dispatched.
+      stopAllBackgroundSubagents(msg.data.sessionId);
     });
 
     this.onWebview("agent/questionResponse", (msg) => {
-      const turn = this.engineTurns.get(msg.data.sessionId);
-      if (!turn) return;
+      const turn = this.engineTurns.operationFor(msg.data.sessionId);
+      if (!turn || "kind" in turn) return;
       if (msg.data.cancelled) {
         turn.quiz.cancel(msg.data.requestId);
       } else {
@@ -441,8 +986,8 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/permissionResponse", (msg) => {
-      const turn = this.engineTurns.get(msg.data.sessionId);
-      if (!turn) return;
+      const turn = this.engineTurns.operationFor(msg.data.sessionId);
+      if (!turn || "kind" in turn) return;
       if (msg.data.approved) {
         turn.permissionManager.approveRequest(
           msg.data.requestId,
@@ -450,6 +995,120 @@ export class VsCodeMessenger {
         );
       } else {
         turn.permissionManager.rejectRequest(msg.data.requestId);
+      }
+    });
+
+    const meetingHost = new MeetingHostService({
+      workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      kernelSetting: () =>
+        vscode.workspace.getConfiguration("tnt").get("acp.kernels"),
+      nativeRunner: createNativeMeetingRunner({
+        workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        getModel: async () => {
+          const configHandler = await this.configHandlerPromise;
+          const { config } = await configHandler.loadConfig();
+          const llm = config?.selectedModelByRole.chat;
+          if (!llm) return undefined;
+          return {
+            title: llm.title ?? llm.model,
+            provider: llm.providerName,
+            underlyingProviderName: llm.underlyingProviderName,
+            model: llm.model,
+            apiKey: llm.apiKey,
+            apiBase: llm.apiBase,
+            contextLength: llm.contextLength,
+            completionOptions: llm.completionOptions,
+            requestOptions: llm.requestOptions,
+            baseAgentSystemMessage: llm.baseAgentSystemMessage,
+            basePlanSystemMessage: llm.basePlanSystemMessage,
+            baseChatSystemMessage: llm.baseChatSystemMessage,
+          } as ModelDescription;
+        },
+      }),
+      emit: (event) => {
+        this.webviewProtocol.send("meeting/event", event);
+      },
+    });
+    this.onWebview("meeting/getState", () => meetingHost.state());
+    this.onWebview("meeting/create", (msg) => meetingHost.create(msg.data));
+    this.onWebview("meeting/say", (msg) => meetingHost.say(msg.data.text));
+    this.onWebview("meeting/review", () => meetingHost.review());
+    this.onWebview("meeting/summarize", () => meetingHost.summarize());
+    this.onWebview("meeting/stop", (msg) =>
+      meetingHost.stop(msg.data.memberId),
+    );
+    this.onWebview("meeting/permission", (msg) =>
+      meetingHost.answerPermission(msg.data.requestId, msg.data.optionId),
+    );
+    this.onWebview("meeting/mergePlan", (msg) =>
+      meetingHost.mergePlan(msg.data.memberId),
+    );
+    this.onWebview("meeting/mergeApply", (msg) =>
+      meetingHost.mergeApply(msg.data.memberId, msg.data.confirmed),
+    );
+    this.onWebview("meeting/processLog", (msg) =>
+      meetingHost.processLog(msg.data.memberId),
+    );
+
+    // Manual compaction runs on the shared engine - the same summarizer
+    // and checkpoint as automatic compaction - instead of the legacy core
+    // path, which read a possibly-unsaved session and swallowed failures.
+    // It claims the session like a turn, so it cannot rewrite history a
+    // running turn is reading, and a stop aborts the summary call.
+    this.onWebview("conversation/compact", async (msg) => {
+      // Compact rewrites the session file on disk; it must pass the same
+      // single-writer gate as save/runTurn instead of bypassing it.
+      const surface = this.surfaceOf(msg as SurfaceMessage);
+      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
+      this.ensureLease(msg.data.sessionId, surface);
+      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
+      const releaseCompaction = this.sessionWork.tryAcquireCompaction(
+        msg.data.sessionId,
+      );
+      if (!releaseCompaction) {
+        throw new Error(
+          this.sessionWork.isCompacting(msg.data.sessionId)
+            ? "A compaction is already in progress for this session."
+            : "Cannot compact while a turn is running for this session; stop it first.",
+        );
+      }
+      const claim = this.engineTurns.begin(msg.data.sessionId);
+      if (!claim) {
+        releaseCompaction();
+        throw new Error(
+          "Cannot compact while a turn is running for this session; stop it first.",
+        );
+      }
+      const abortController = new AbortController();
+      try {
+        // Unlike a turn, compaction has no history in the request: the
+        // persisted session is the input, and a missing one is an error
+        // the caller must see, not a silent success.
+        const session = historyManager.load(msg.data.sessionId);
+        const model = await this.loadChatModel(session.chatModelTitle);
+        if (claim.interruptRequested) {
+          throw new Error("Compaction was stopped before it started.");
+        }
+        claim.attach({ kind: "compaction" }, () => abortController.abort());
+        const result = await this.runEngineCompaction({
+          session,
+          model,
+          index: msg.data.index,
+          abortController,
+        });
+        if (abortController.signal.aborted) {
+          throw new Error("Compaction was stopped.");
+        }
+        session.history = result.history;
+        session.chatModelTitle = model.title;
+        historyManager.save(session);
+        return result.abandoned
+          ? "Compaction summary did not shrink the history; kept the original."
+          : undefined;
+      } finally {
+        this.engineTurns.finish(claim);
+        releaseCompaction();
+        this.reconcileLeases();
       }
     });
 
@@ -461,6 +1120,44 @@ export class VsCodeMessenger {
     });
     this.onWebview("toggleFullScreen", (msg) => {
       vscode.commands.executeCommand("tnt.openInNewWindow");
+    });
+
+    this.onWebview("vscode/openEditorWindow", async () => {
+      await vscode.commands.executeCommand("tnt.openEditorWindow");
+    });
+
+    this.onWebview("vscode/openTerminal", () => {
+      const terminal =
+        vscode.window.activeTerminal ??
+        vscode.window.createTerminal({ name: "TNT" });
+      terminal.show();
+    });
+
+    this.onWebview("vscode/openGitDiff", async (msg) => {
+      const { root, path: relPath, staged, untracked } = msg.data;
+      const fileUri = vscode.Uri.file(`${root}/${relPath}`);
+      if (untracked) {
+        await vscode.window.showTextDocument(fileUri, { preview: true });
+        return;
+      }
+      // The built-in git extension serves the `git:` scheme; ref "" is the
+      // index, "HEAD" is the last commit. Staged view: HEAD vs index;
+      // unstaged view: index vs working tree.
+      const gitUri = (ref: string) =>
+        vscode.Uri.from({
+          scheme: "git",
+          path: fileUri.path,
+          query: JSON.stringify({ path: fileUri.fsPath, ref }),
+        });
+      const left = staged ? gitUri("HEAD") : gitUri("");
+      const right = staged ? gitUri("") : fileUri;
+      await vscode.commands.executeCommand(
+        "vscode.diff",
+        left,
+        right,
+        `${relPath} (${staged ? "staged" : "working tree"})`,
+        { preview: true },
+      );
     });
 
     this.onWebview("acceptDiff", async ({ data: { filepath, streamId } }) => {
@@ -644,16 +1341,22 @@ export class VsCodeMessenger {
     );
 
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
-    WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {
+    WEBVIEW_TO_CORE_PASS_THROUGH.filter(
+      (messageType) => messageType !== "conversation/compact",
+    ).forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
         // Session ownership gate (sidebar vs Agent window share one
         // session store): display loads claim/transfer unless the
         // other surface is displaying the session; saves, compacts,
         // deletes and clears are refused for a session the other
         // surface currently has open (or this surface only holds a
-        // stale copy of). Without this the ownership registry was
-        // advisory only.
-        const surface = getActiveSurface();
+        // stale copy of). The surface is the message's actual sender,
+        // stamped host-side by the webview protocol, not a global
+        // "active surface" that a hidden surface's async message
+        // could be misattributed to. On top of the in-host registry,
+        // the on-disk lease refuses sessions another window's host is
+        // displaying or writing.
+        const surface = this.surfaceOf(msg as SurfaceMessage);
         let rollbackLoad: (() => void) | undefined;
         if (messageType === "history/load") {
           const data = msg.data as { id?: string; purpose?: string };
@@ -662,8 +1365,10 @@ export class VsCodeMessenger {
           // session from the history list used to hijack it. Reads
           // are always safe; the following save is gated instead.
           if (data?.id && data.purpose !== "fetch") {
+            this.ensureLease(data.id, surface);
             const claim = sessionOwnership.beginLoad(data.id, surface);
             if (!claim.ok) {
+              this.reconcileLeases();
               throw new Error(
                 `Session ${data.id} is already open in ` +
                   `${claim.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
@@ -673,25 +1378,50 @@ export class VsCodeMessenger {
             rollbackLoad = claim.rollback;
           }
         } else if (messageType === "history/save") {
-          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
+          const incoming = msg.data as Session;
+          const sessionId = incoming?.sessionId;
           if (sessionId) {
             sessionOwnership.assertCanWrite(sessionId, surface);
-          }
-        } else if (messageType === "conversation/compact") {
-          // Compact rewrites the session file in core; it must pass
-          // the same gate as save/runTurn instead of bypassing it.
-          const sessionId = (msg.data as { sessionId?: string })?.sessionId;
-          if (sessionId) {
-            sessionOwnership.assertCanWrite(sessionId, surface);
-            sessionOwnership.noteDisplayed(sessionId, surface);
+            this.assertNoForeignLease(sessionId);
+            if (this.engineTurns.has(sessionId)) {
+              // A turn is running and the host will save the
+              // authoritative history at its end. This GUI copy was
+              // captured before that (switching away mid-stream,
+              // title generation in between); forwarding it now or
+              // letting it land after would roll the session back.
+              // Defer it to a metadata-only apply after the turn.
+              this.deferredSaves.set(sessionId, incoming);
+              return undefined;
+            }
+            const finalized = this.finalizedTurns.get(sessionId);
+            if (
+              finalized &&
+              sessionOwnership.currentSessionOf(surface) !== sessionId &&
+              isStaleHistoryPrefix(incoming.history, finalized.history)
+            ) {
+              // The same stale background save, landing after the
+              // turn ended. Only its metadata (generated title etc.)
+              // is still wanted; its history is not.
+              this.applySaveMetadata(sessionId, incoming);
+              return undefined;
+            }
+            // Hold the lease across the save itself (released by
+            // reconcile when no surface displays the session, e.g. a
+            // rename-save of another session).
+            this.ensureLease(sessionId, surface);
           }
         } else if (messageType === "history/delete") {
           const sessionId = (msg.data as { id?: string })?.id;
           if (sessionId) {
             sessionOwnership.assertCanDelete(sessionId, surface);
+            this.assertNoForeignLease(sessionId);
           }
         } else if (messageType === "history/clear") {
           sessionOwnership.assertCanClear(surface);
+          const foreign = this.leases().listLive(this.leaseOwnerId);
+          if (foreign.length > 0) {
+            throw this.leaseConflictError(foreign[0].sessionId, foreign[0].pid);
+          }
         }
         let result;
         try {
@@ -704,6 +1434,7 @@ export class VsCodeMessenger {
           // A failed display load must not leave a ghost current
           // session behind.
           rollbackLoad?.();
+          this.reconcileLeases();
           throw error;
         }
         if (messageType === "history/load" && result == null) {
@@ -713,8 +1444,21 @@ export class VsCodeMessenger {
           const sessionId = (msg.data as { id?: string })?.id;
           if (sessionId) {
             sessionOwnership.forget(sessionId);
+            this.deferredSaves.delete(sessionId);
+            this.finalizedTurns.delete(sessionId);
+            this.leases().release(sessionId, this.leaseOwnerId);
+            this.heldLeases.delete(sessionId);
           }
         }
+        if (messageType === "history/clear") {
+          for (const sessionId of [...this.heldLeases]) {
+            this.leases().release(sessionId, this.leaseOwnerId);
+          }
+          this.heldLeases.clear();
+          this.deferredSaves.clear();
+          this.finalizedTurns.clear();
+        }
+        this.reconcileLeases();
         return result;
       });
     });
@@ -780,7 +1524,27 @@ export class VsCodeMessenger {
       return ide.showVirtualFile(msg.data.name, msg.data.content);
     });
     this.onWebviewOrCore("openFile", async (msg) => {
-      return ide.openFile(msg.data.path);
+      // Callers may pass a workspace-relative path (workflow artifact
+      // buttons do); Uri.parse cannot resolve those. Anchor relative
+      // paths at a workspace folder, and only when they stay inside it.
+      const requested = String(msg.data.path ?? "");
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(requested)) {
+        return ide.openFile(requested);
+      }
+      if (path.isAbsolute(requested)) {
+        return ide.openFile(vscode.Uri.file(requested).toString());
+      }
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      for (const folder of folders) {
+        const root = path.resolve(folder.uri.fsPath);
+        const candidate = path.resolve(root, requested);
+        if (candidate.startsWith(root + path.sep)) {
+          return ide.openFile(vscode.Uri.file(candidate).toString());
+        }
+      }
+      throw new Error(
+        `Refusing to open "${requested}": not inside a workspace folder.`,
+      );
     });
     this.onWebviewOrCore("runCommand", async (msg) => {
       await ide.runCommand(msg.data.command);

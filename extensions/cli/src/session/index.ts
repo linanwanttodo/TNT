@@ -535,7 +535,7 @@ function hasSessionContent(session: Session): boolean {
   }
 
   const nonSystemMessages = session.history.filter(
-    (item) => item.message.role !== "system",
+    (item) => !item.hidden && item.message.role !== "system",
   );
 
   return nonSystemMessages.length > 0;
@@ -632,6 +632,12 @@ export function createSession(
       },
     },
   };
+  // Switching the live session is a persistence boundary: the previous
+  // session's coalesced state writes land before it stops being current.
+  const manager = SessionManager.getInstance();
+  if (manager.hasSession() && manager.getSessionId() !== session.sessionId) {
+    sessionStore.flushPending(manager.getSessionId());
+  }
   // The lease comes first when one is requested: creating the transcript
   // and only then discovering another process owns the id would leave a
   // live session object pointing at a transcript this process may not write.
@@ -645,8 +651,17 @@ export function createSession(
     if (options.lease) releaseActiveLease();
     throw error;
   }
-  SessionManager.getInstance().setSession(session);
+  manager.setSession(session);
   return session;
+}
+
+/**
+ * Flush coalesced session state and throttled metadata to disk now. The
+ * store already flushes on read-back, lease release and process exit;
+ * this is for shutdown paths that want the boundary explicitly.
+ */
+export function flushSessionPersistence(): void {
+  sessionStore.flushPending();
 }
 
 /**

@@ -5,6 +5,8 @@ import "./startup/init.js";
 
 import { Command, Option } from "commander";
 
+import { registerDoctorCommand } from "./commands/doctorCli.js";
+import { registerPluginCommand } from "./commands/pluginCli.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -384,6 +386,13 @@ addCommonOptions(program)
     // Map --print to headless mode
     options.headless = options.print;
     options.print = undefined;
+    // Housekeeping rides along at most once a day (throttled inside, off
+    // with TNT_RETENTION=off): expired sessions move to the trash and the
+    // trash is pruned, scheduled after the first tick so the prompt is
+    // never delayed. ACP workers returned above and never reach this.
+    const { scheduleAutoRetention } = await import("./commands/doctor.js");
+    scheduleAutoRetention();
+
     const { chat } = await import("./commands/chat.js");
     await chat(prompt, options);
   });
@@ -563,6 +572,9 @@ program
     const { review } = await import("./commands/review.js");
     await review({ ...options, format: requestedFormat });
   });
+
+registerDoctorCommand(program);
+registerPluginCommand(program);
 
 // Handle unknown commands
 program.on("command:*", () => {

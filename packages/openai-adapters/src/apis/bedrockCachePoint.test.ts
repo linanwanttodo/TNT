@@ -57,7 +57,8 @@ describe("Bedrock cache points", () => {
     const points = cachePoints(body);
 
     expect(points).toHaveLength(3);
-    expect(points.every((point) => point.ttl === "5m")).toBe(true);
+    // One hour by default on a model that supports the extended TTL.
+    expect(points.every((point) => point.ttl === "1h")).toBe(true);
     expect(body.system.at(-1).cachePoint).toBeDefined();
     expect(body.toolConfig.tools.at(-1).cachePoint).toBeDefined();
     expect(body.messages.at(-1).content.at(-1).cachePoint).toBeDefined();

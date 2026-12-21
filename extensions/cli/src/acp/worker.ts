@@ -442,6 +442,7 @@ async function replayHistory(
   history: ChatHistoryItem[],
 ): Promise<void> {
   for (const item of history) {
+    if (item.hidden) continue;
     const role = item.message.role;
     if (role === "user") {
       for (const content of userContentBlocks(item.message.content)) {
