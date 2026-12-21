@@ -152,6 +152,83 @@ describe("microCompactHistory", () => {
       "k".repeat(900),
     );
   });
+
+  it("clears persisted toolCallStates results while keeping the call shape", () => {
+    const assistantWithTool = (
+      id: string,
+      text: string,
+      body: string,
+    ): ChatHistoryItem =>
+      ({
+        message: {
+          role: "assistant",
+          content: text,
+          toolCalls: [
+            {
+              id,
+              type: "function",
+              function: { name: "read_file", arguments: '{"path":"a.txt"}' },
+            },
+          ],
+        },
+        contextItems: [],
+        toolCallStates: [
+          {
+            toolCallId: id,
+            toolCall: {
+              id,
+              type: "function",
+              function: { name: "read_file", arguments: '{"path":"a.txt"}' },
+            },
+            status: "done",
+            parsedArgs: { path: "a.txt" },
+            output: [
+              {
+                content: body,
+                name: "Tool Result: read_file",
+                description: "Tool execution result",
+              },
+            ],
+          },
+        ],
+      }) as unknown as ChatHistoryItem;
+
+    const history = [
+      user("first question"),
+      assistantWithTool("call_1", "reading", "x".repeat(4000)),
+      user("second question"),
+      assistantWithTool("call_2", "reading", "y".repeat(2000)),
+    ];
+
+    const { history: compacted, clearedResults, droppedChars } =
+      microCompactHistory(history);
+
+    expect(clearedResults).toBe(1);
+    expect(droppedChars).toBe(4000 - CLEARED_TOOL_RESULT_CONTENT.length);
+    const cleared = compacted[1].toolCallStates![0];
+    expect(cleared.toolCall).toEqual(
+      history[1].toolCallStates![0].toolCall,
+    );
+    expect(cleared.toolCallId).toBe("call_1");
+    expect(cleared.output).toEqual([
+      {
+        content: CLEARED_TOOL_RESULT_CONTENT,
+        name: "Tool Result: read_file",
+        description: "Tool execution result",
+      },
+    ]);
+    expect(compacted[1].message).toEqual(history[1].message);
+    // The current turn's result stays verbatim.
+    expect(compacted[3].toolCallStates![0].output![0].content).toBe(
+      "y".repeat(2000),
+    );
+    // The original history is not mutated.
+    expect(history[1].toolCallStates![0].output![0].content).toBe(
+      "x".repeat(4000),
+    );
+    // A second pass is a no-op once the result carries the marker.
+    expect(microCompactHistory(compacted).clearedResults).toBe(0);
+  });
 });
 
 describe("the gap itself", () => {
