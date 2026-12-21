@@ -465,6 +465,13 @@ export class AcpClient {
     params: unknown,
     timeoutMs?: number,
   ): Promise<T> {
+    if (this.disposed) {
+      return Promise.reject(
+        new Error(
+          `ACP agent "${this.options.command}" connection closed; cannot send ${method}.`,
+        ),
+      );
+    }
     if (this.fatalError) {
       return Promise.reject(this.fatalError);
     }
