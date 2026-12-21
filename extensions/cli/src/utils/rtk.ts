@@ -76,7 +76,23 @@ export async function rewriteCommandWithRtk(
     );
     const rewritten = stdout.trim();
     return rewritten.length > 0 && rewritten !== command ? rewritten : null;
-  } catch {
+  } catch (error: unknown) {
+    // rtk rewrite exits 3 when it printed a rewrite that still needs the
+    // host's normal approval, and exits 2 with a message when a deny rule
+    // matched. Both carry stdout that must be handled, never dropped.
+    const failure = error as {
+      code?: number;
+      stdout?: string;
+      stderr?: string;
+    };
+    if (failure?.code === 2) {
+      return null;
+    }
+    if (failure?.code === 3) {
+      const stdout = typeof failure.stdout === "string" ? failure.stdout : "";
+      const rewritten = stdout.trim();
+      return rewritten.length > 0 && rewritten !== command ? rewritten : null;
+    }
     return null;
   }
 }

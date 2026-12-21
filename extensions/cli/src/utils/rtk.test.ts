@@ -97,4 +97,32 @@ describe("rtk binary integration", () => {
 
     expect(await rewriteCommandWithRtk("git status")).toBeNull();
   });
+
+  it("keeps the rewrite rtk prints when it exits 3 for approval", async () => {
+    writeFakeRtk();
+    execFileMock.mockRejectedValue(
+      Object.assign(new Error("approval required"), {
+        code: 3,
+        stdout: "rtk git status\n",
+        stderr: "",
+      }),
+    );
+    stubHome();
+
+    expect(await rewriteCommandWithRtk("git status")).toBe("rtk git status");
+  });
+
+  it("does not rewrite a command rtk denied with exit 2", async () => {
+    writeFakeRtk();
+    execFileMock.mockRejectedValue(
+      Object.assign(new Error("denied"), {
+        code: 2,
+        stdout: "rtk rm -rf /\n",
+        stderr: "denied by rule",
+      }),
+    );
+    stubHome();
+
+    expect(await rewriteCommandWithRtk("rm -rf /")).toBeNull();
+  });
 });

@@ -307,6 +307,29 @@ describe("the stream idle bound", () => {
     expect(isRetryableError(thrown)).toBe(true);
   });
 
+  it("does not arm a timer when idleMs is 0", async () => {
+    const generatorFactory = vi.fn(async () =>
+      (async function* () {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        yield "slow-chunk";
+      })(),
+    );
+
+    const results: string[] = [];
+    const generator = withExponentialBackoff(
+      generatorFactory,
+      abortController.signal,
+      { maxRetries: 0, initialDelay: 0, idleMs: 0 },
+    );
+
+    for await (const chunk of generator) {
+      results.push(chunk);
+    }
+
+    expect(results).toEqual(["slow-chunk"]);
+    expect(generatorFactory).toHaveBeenCalledTimes(1);
+  });
+
   it("is the documented budget, and a number the environment can set", () => {
     const read = (value?: string) =>
       streamIdleTimeoutMs(
