@@ -378,14 +378,24 @@ data` section (mask values rather than quoting them), a temp-directory exception
   digest to `93f32a977089dede`/45023 over the same 51 tools. Delegating
   sessions cold-start once.
 
+- **Prefix changelog, 2026-12-20:** `Peer` joined the delegation surface:
+  same-model replicas explore in parallel, synchronize conclusions through a
+  capped board, and a lead replica synthesizes. One new definition adds 2016
+  characters, moving the combined digest from `c64601a3d17dff5d`/44311 to
+  `b90e057097188dee`/46327 over 52 tools. Delegating sessions cold-start once.
+
+- **Prefix changelog, 2026-12-21:** re-measured with both changes merged:
+  `SummonTeam` and `Peer` together bill `f5f588f8800abe77`/47039 over 52 tools.
+  Delegating sessions cold-start once.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `93f32a977089dede` over 51 tools and 45023 characters (name + description + parameter schema, in
+  `f5f588f8800abe77` over 52 tools and 47039 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 51 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  All 52 are in `ALL_BUILT_IN_TOOLS`: the four the request
   assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is
