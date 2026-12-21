@@ -1167,9 +1167,7 @@ function fileFingerprint(filePath: string): string | null {
     const digest = crypto.createHash("sha256");
     const buffer = Buffer.allocUnsafe(64 * 1024);
     let bytesRead: number;
-    while (
-      (bytesRead = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0
-    ) {
+    while ((bytesRead = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
       digest.update(buffer.subarray(0, bytesRead));
     }
     return digest.digest("hex");
