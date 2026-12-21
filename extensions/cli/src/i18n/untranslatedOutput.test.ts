@@ -69,6 +69,9 @@ const KNOWN_UNTRANSLATED_OUTPUT = [
   "acp/worker.ts :: Invalid ACP session id:",
   "acp/worker.ts :: tnt --acp-worker requires --session-id",
   "index.ts :: tnt --acp does not accept a prompt argument",
+  // Model-facing tool result, not composer copy: the `error` field tells the
+  // model a job id is unknown in this session and points at available jobs.
+  "tools/checkBackgroundJob.ts :: Error: job not found",
 ];
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "test-utils", "__mocks__"]);
@@ -276,12 +279,16 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   session: 10,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
-  // +1: `createBudgetTracker` rejects non-positive budget options.
+  // 2: one queued team member dispatch refuses to park on the FIFO after its
+  // lead was cancelled, plus `createBudgetTracker` rejects non-positive budget
+  // options.
   subagent: 2,
-  // 16, not 6: `AskQuestion` validates the new `questions` array field by
-  // field, and those messages are read by the model, not the composer.
-  // +1: `Code` rejects an empty script before entering the sandbox.
-  tools: 16,
+  // 89, not 15: the IDE tool-expansion batch added raw validation and
+  // worktree/semantic throws across tools; these are read by the model, not
+  // by the composer. Retains `AskQuestion`'s new `questions` array field
+  // validation (up from 6 to 15 before this batch).
+  // 90: the IDE tool-expansion batch plus Code Mode's empty-script refusal.
+  tools: 90,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose

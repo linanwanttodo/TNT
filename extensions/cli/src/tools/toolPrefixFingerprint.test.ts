@@ -147,13 +147,22 @@ import { sortToolsByName } from "./stableOrder.js";
  *
  * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
  * in parallel, synchronize conclusions through a capped board, and a lead
- * replica synthesizes. One new definition adds 2016 characters (1010 of
- * description, 999 of schema, the name and separators). Merged with Code
- * Mode's `Code` tool on top of the 46550/52-tool surface, the combined digest
- * is 371a346976ae69dc/48566 over 53 tools.
+ * replica synthesizes. One new definition adds 2016 characters, moving the
+ * combined digest to b90e057097188dee/46327 over 52 tools.
+ *
+ * 2026-12-20: the IDE tool-expansion batch changed the descriptions and
+ * parameter schemas of `ApplyPatch`, `AskQuestion`, `CheckBackgroundJob`,
+ * `Edit`, `Glob`, `MultiEdit`, `Read`, `Search`, `Bash` and `Todo` (workspace
+ * roots, spill and inline caps, validation, and background-job semantics).
+ * Merged with the main Skills/SummonTeam/Peer surface above, the combined
+ * digest is 80de54d365859ecd/48659 over the same 52 tools. Merging main's
+ * IDE tool-expansion batch with Code Mode's opt-in `Code` tool adds 1527
+ * characters and one tool: the combined digest is
+ * 217ffef74912d810/50186 over 53 tools. The CLI and IDE share this surface,
+ * so every session cold-starts once on the next request.
  */
-const PREFIX_FINGERPRINT = "371a346976ae69dc";
-const PREFIX_CHARACTERS = 48_566;
+const PREFIX_FINGERPRINT = "217ffef74912d810";
+const PREFIX_CHARACTERS = 50_186;
 const PREFIX_TOOLS = 53;
 
 const ARCHITECTURE_DOC = path.resolve(
