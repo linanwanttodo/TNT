@@ -6,6 +6,7 @@ import {
   historyExtendsSnapshot,
   mergePreparedCompaction,
 } from "./asyncCompaction.js";
+
 import type { CompactionResult } from "./index.js";
 
 function item(role: string, content: string): ChatHistoryItem {
