@@ -1,12 +1,15 @@
 import { act, fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../util/test/render";
 import { sessionSlice } from "../../redux/slices/sessionSlice";
 import { ContextUsagePanel } from "./ContextUsagePanel";
 
 describe("ContextUsagePanel", () => {
-  it("shows the token breakdown and collapses to a summary", async () => {
-    const { store } = await renderWithProviders(<ContextUsagePanel />);
+  it("shows the token breakdown and closes completely on minus", async () => {
+    const onClose = vi.fn();
+    const { store } = await renderWithProviders(
+      <ContextUsagePanel onClose={onClose} />,
+    );
 
     act(() => {
       store.dispatch(sessionSlice.actions.setContextPercentage(0.189));
@@ -29,9 +32,9 @@ describe("ContextUsagePanel", () => {
     expect(screen.getByText("Tool definitions")).toBeInTheDocument();
     expect(screen.getByText("11.4K")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle("Collapse context usage"));
-
-    expect(screen.queryByText("Tool definitions")).not.toBeInTheDocument();
-    expect(screen.getByText("19% Full")).toBeInTheDocument();
+    // Minus closes the panel outright (the parent unmounts it); there is
+    // no collapsed summary bar left above the composer.
+    fireEvent.click(screen.getByTitle("Close context usage"));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
