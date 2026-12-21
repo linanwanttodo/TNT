@@ -44,12 +44,18 @@ describe("the public type surface the CLI compiles against", () => {
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
-    // the phase-2 command vocabulary, the session metadata mirrors, and the
-    // Merge 2026-12-21: main's editor host known context window on ILLM plus
-    // workflow/meeting, composer and voice vocabulary with the ACP shell
-    // protocol brought the split count to 2,412 including the trailing newline
-    // (2,411 lines + the empty final split).
-    expect(lines.length).toBeLessThanOrEqual(2_412);
+    // the phase-2 command vocabulary, the session metadata mirrors, the
+    // workflow and meeting vocabulary and the autonomous heartbeat grew the
+    // file to 2399 lines (the skill catalog's group fields included); merging
+    // the hidden marker on ChatHistoryItem and the editor host's known
+    // context window on ILLM brought the split count to 2406; the Agent
+    // window session rail metadata (pinned/archived/unread) added six more,
+    // bringing it to 2412; the unified settings model/secret additions added
+    // seven more, bringing it to 2419 lines; the permission preview/escalation
+    // fields and the merged main additions brought it to 2428 lines; the ACP
+    // kernel persistence's acpKernelId field and its doc comment on Session
+    // added six more, bringing it to 2434.
+    expect(lines.length).toBeLessThanOrEqual(2_434);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

@@ -1,7 +1,8 @@
+import type { PermissionMode } from "../permissions/types";
 import { BuiltInToolNames } from "./builtIn";
 
-export type ExecutionPermissionMode =
-  "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
+/** The mode union lives in core/permissions/types; this is an alias. */
+export type ExecutionPermissionMode = PermissionMode;
 
 export interface PermissionCheckedTool {
   readonly: boolean;
@@ -27,6 +28,14 @@ export function deniedByPermissionMode(
 
   if (mode === "plan" && (isEdit || isCreate || !tool.readonly)) {
     return `Plan mode does not allow ${name}; switch to Accept edits or Auto to modify files.`;
+  }
+
+  // dontAsk matches the CLI policy table: anything that would prompt in
+  // the default mode is unavailable instead of asking. Read-only tools
+  // are allowed by default there, so they run; every other tool (edits,
+  // terminal, MCP, …) is refused here as the last word.
+  if (mode === "dontAsk" && !tool.readonly) {
+    return `Don't ask mode does not allow ${name} without approval, and it never prompts; switch modes to run it.`;
   }
 
   return undefined;

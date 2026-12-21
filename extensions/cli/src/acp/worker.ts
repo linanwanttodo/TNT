@@ -671,7 +671,7 @@ export async function runAcpWorker(
           toolArgs,
           requestId,
           _preview,
-          toolCallId,
+          details,
         ) => {
           requestToolPermission({
             client: context.client,
@@ -679,7 +679,7 @@ export async function runAcpWorker(
             toolName,
             toolArgs,
             requestId,
-            toolCallId,
+            toolCallId: details?.toolCallId,
             signal: abortController.signal,
           });
         },

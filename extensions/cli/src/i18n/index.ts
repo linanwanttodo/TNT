@@ -32,7 +32,6 @@ const en = {
   "cli.permissionFlagsWithMode":
     "Error: {flags} cannot be combined with {mode} mode, which applies its own tool policy",
   "lsp.noInitializeResponse": "language server did not answer initialize",
-  "permissions.invalidToolPattern": "Invalid tool pattern: {pattern}",
   "subagent.depthOverflow":
     "Delegation depth overflowed: parent was at {depth}.",
   "subagent.modelUnavailable": "Model or LLM API not available",
@@ -1215,7 +1214,7 @@ const en = {
   "settings.modelMissingProviderModel":
     'Warning: settings model "{name}" has no provider/model and was skipped.',
   "settings.modelSecretApiKey":
-    'Warning: settings model "{name}" uses a $secret apiKey stored in the editor\'s secret storage, which the CLI cannot read. The model is listed but has no key in the CLI; use {"$env": "NAME"} or a plaintext apiKey in the user settings layer for CLI use.',
+    'Warning: settings model "{name}" references a $secret apiKey that is not in the shared secret store; the model is listed but has no key until the secret is saved again from the settings page.',
   "cli.invalidPermissionMode":
     'Error: Invalid --permission-mode "{value}". Expected one of: default, acceptEdits, plan, auto, bypassPermissions, dontAsk.',
   "cli.permissionModeConflicts":
@@ -1341,7 +1340,6 @@ const zhCN: Record<TranslationKey, string> = {
   "cli.permissionFlagsWithMode":
     "错误：{flags} 不能与 {mode} 模式同时使用，该模式使用自己的工具策略",
   "lsp.noInitializeResponse": "语言服务器未响应 initialize",
-  "permissions.invalidToolPattern": "无效的工具匹配模式：{pattern}",
   "subagent.depthOverflow": "委派层级溢出：父级深度为 {depth}。",
   "subagent.modelUnavailable": "模型或 LLM API 不可用",
   "power.lowBatteryWarning":
@@ -2411,7 +2409,7 @@ const zhCN: Record<TranslationKey, string> = {
   "settings.modelMissingProviderModel":
     "警告：settings 模型“{name}”缺少 provider/model，已跳过。",
   "settings.modelSecretApiKey":
-    '警告：settings 模型“{name}”使用保存在编辑器安全存储中的 $secret apiKey，CLI 无法读取。该模型会被列出，但在 CLI 中没有密钥；如需在 CLI 中使用，请在用户 settings 层改用 {"$env": "NAME"} 或明文 apiKey。',
+    "警告：settings 模型“{name}”引用了共享密钥存储中不存在的 $secret apiKey；该模型会被列出但没有密钥，直到在设置页面重新保存该密钥。",
   "cli.invalidPermissionMode":
     '错误：无效的 --permission-mode "{value}"。可选值：default、acceptEdits、plan、auto、bypassPermissions、dontAsk。',
   "cli.permissionModeConflicts":

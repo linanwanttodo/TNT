@@ -3,6 +3,8 @@
  * Provides consistent validation across all commands and proper error reporting
  */
 
+import { PERMISSION_MODES } from "core/permissions/types.js";
+
 import { t } from "../i18n/index.js";
 import { safeStderr } from "../startup/init.js";
 
@@ -289,15 +291,6 @@ function validatePermissionFlags(
 /**
  * Run all validation checks on the provided options
  */
-const PERMISSION_MODE_VALUES = [
-  "default",
-  "acceptEdits",
-  "plan",
-  "auto",
-  "bypassPermissions",
-  "dontAsk",
-];
-
 function validatePermissionModeFlag(
   options: ValidationOptions,
 ): ValidationError[] {
@@ -305,7 +298,7 @@ function validatePermissionModeFlag(
   const value = options.permissionMode;
 
   if (value) {
-    if (!PERMISSION_MODE_VALUES.includes(value)) {
+    if (!(PERMISSION_MODES as readonly string[]).includes(value)) {
       errors.push({
         code: "INVALID_MODE",
         message: t("cli.invalidPermissionMode", { value }),

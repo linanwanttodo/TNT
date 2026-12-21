@@ -41,6 +41,34 @@ describe("ModelSelect", () => {
     expect(codex.textContent).toContain("Install the Codex ACP adapter");
   });
 
+  it("enables a settings model whose key stays host-side (hasApiKey)", async () => {
+    const { user, store, ideMessenger } = await renderWithProviders(
+      <ModelSelect />,
+    );
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "deepseek-chat",
+      provider: "deepseek",
+      title: "added-in-settings",
+      underlyingProviderName: "deepseek",
+      apiBase: "https://api.deepseek.com",
+      // Serialized exactly as the host sends a settings-sourced model:
+      // no key in the webview, hasApiKey carries the enabled state.
+      apiKey: "",
+      hasApiKey: true,
+      sourceFile: "settings.json",
+    } as never);
+
+    await user.click(screen.getByTestId("model-select-button"));
+    await user.click(await screen.findByRole("button", { name: /TNT/ }));
+
+    const matches = await screen.findAllByText("added-in-settings");
+    const button = matches
+      .map((node) => node.closest("button"))
+      .find((node): node is HTMLButtonElement => node !== null);
+    expect(button).toBeDefined();
+    expect(button?.disabled).toBe(false);
+  });
+
   it("shows Auto, MAX Mode (preference-only) and the model endpoint", async () => {
     const { user } = await renderWithModel();
     await openModelLevel(user);

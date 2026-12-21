@@ -59,7 +59,9 @@ describe("ACP permission bridge", () => {
 
     await expect(pending.result).resolves.toEqual({
       approved: true,
+      decision: "once",
       remember: false,
+      stopStream: false,
     });
     expect(request).toHaveBeenCalledWith(
       "session/request_permission",
@@ -94,7 +96,9 @@ describe("ACP permission bridge", () => {
 
     await expect(pending.result).resolves.toEqual({
       approved: true,
+      decision: "session",
       remember: true,
+      stopStream: false,
     });
     // The bridge forwards the session scope as a remember flag; holding the
     // approval is the engine's permission flow, covered by the
@@ -112,7 +116,12 @@ describe("ACP permission bridge", () => {
       requestId: cancelled.requestId,
       signal: new AbortController().signal,
     });
-    await expect(cancelled.result).resolves.toEqual({ approved: false });
+    await expect(cancelled.result).resolves.toEqual({
+      approved: false,
+      decision: "deny",
+      remember: false,
+      stopStream: false,
+    });
 
     const failed = await pendingPermission();
     requestToolPermission({
@@ -127,6 +136,11 @@ describe("ACP permission bridge", () => {
       requestId: failed.requestId,
       signal: new AbortController().signal,
     });
-    await expect(failed.result).resolves.toEqual({ approved: false });
+    await expect(failed.result).resolves.toEqual({
+      approved: false,
+      decision: "deny",
+      remember: false,
+      stopStream: false,
+    });
   });
 });

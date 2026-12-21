@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { PermissionEngine } from "core/permissions/engine";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import { BUILT_IN_TOOL_NAMES } from "../../../cli/src/tools/builtInToolNames";
 import {
@@ -80,6 +81,27 @@ function textOnlyApi(text: string, seen: string[] = []): BaseLlmApi {
 }
 
 describe("VsCodeEngineHost", () => {
+  it("keeps an existing engine's mid-turn mode authoritative on the next turn", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const engine = new PermissionEngine({ mode: "plan" });
+    const turn = await startVsCodeEngineTurn({
+      session: sessionWith([
+        { message: { role: "user", content: "hi" }, contextItems: [] },
+      ]),
+      model,
+      mode: "auto",
+      agentMode: "agent",
+      permissionEngine: engine,
+      workspaceRoot,
+      emit: () => undefined,
+      llmApi: textOnlyApi("done"),
+    });
+    await turn.controller.done;
+    expect(engine.currentMode).toBe("plan");
+    expect(turn.currentMode()).toBe("plan");
+    engine.dispose();
+  });
+
   it("maps permission modes to the CLI policy tables", () => {
     const defaultPolicies = policiesForMode("default");
     expect(
@@ -93,6 +115,31 @@ describe("VsCodeEngineHost", () => {
     expect(
       policiesForMode("plan").some((policy) => policy.permission === "ask"),
     ).toBe(true);
+  });
+
+  it("dontAsk matches the CLI table: no ask survives", () => {
+    const policies = policiesForMode("dontAsk");
+    expect(policies.some((policy) => policy.permission === "ask")).toBe(false);
+    expect(policies.find((policy) => policy.tool === "Bash")?.permission).toBe(
+      "exclude",
+    );
+    expect(policies.find((policy) => policy.tool === "Read")?.permission).toBe(
+      "allow",
+    );
+    expect(policies.find((policy) => policy.tool === "*")?.permission).toBe(
+      "exclude",
+    );
+  });
+
+  it("dontAsk tool settings tighten or explicitly allow, never re-ask", () => {
+    const policies = policiesForMode("dontAsk", {
+      Bash: "allowedWithPermission",
+      Write: "allowedWithoutPermission",
+      Read: "disabled",
+    });
+    expect(policies.find((p) => p.tool === "Bash")?.permission).toBe("exclude");
+    expect(policies.find((p) => p.tool === "Write")?.permission).toBe("allow");
+    expect(policies.find((p) => p.tool === "Read")?.permission).toBe("exclude");
   });
 
   it("builds the shared CLI system prompt for each composer mode", async () => {
@@ -448,6 +495,7 @@ describe("tool surface parity", () => {
         "AssignTeamModel",
         "CheckBackgroundJob",
         "Exit",
+        "Peer",
         "ReportFailure",
         "Status",
         "SummonTeam",
@@ -457,6 +505,7 @@ describe("tool surface parity", () => {
         "TaskUpdate",
         "Todo",
         "UploadArtifact",
+        "Workflow",
       ].sort(),
     );
     expect(offered.size).toBe(tools.length);

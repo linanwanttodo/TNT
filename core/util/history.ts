@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 
 import { BaseSessionMetadata, Session } from "../index.js";
@@ -188,6 +189,90 @@ export class HistoryManager {
       );
       writeJsonAtomically(getSessionsListPath(), sessionsList);
     });
+  }
+
+  /**
+   * Update the rail flags (pinned / archived / unread) stored in
+   * sessions.json. The session file itself is untouched; archiving is a
+   * soft delete.
+   */
+  setFlags(
+    sessionId: string,
+    flags: { pinned?: boolean; archived?: boolean; unread?: boolean },
+  ): BaseSessionMetadata {
+    // Land any debounced index update first so this read-modify-write
+    // operates on the latest rows, then serialize under the same
+    // cross-process lock the debounced flush uses.
+    this.flushSessionsList();
+    return withSessionsListLock(getSessionsListPath(), () => {
+      const sessionsList = readSessionsListFromDisk();
+      const metadata = sessionsList.find((s) => s.sessionId === sessionId);
+      if (!metadata) {
+        throw new Error(`Session ${sessionId} not found in sessions list`);
+      }
+      if (flags.pinned !== undefined) {
+        metadata.pinned = flags.pinned;
+      }
+      if (flags.archived !== undefined) {
+        metadata.archived = flags.archived;
+      }
+      if (flags.unread !== undefined) {
+        metadata.unread = flags.unread;
+      }
+      writeJsonAtomically(getSessionsListPath(), sessionsList);
+      return metadata;
+    });
+  }
+
+  /**
+   * Fork a session: copy its full history into a brand-new session file
+   * with a fresh id. The original is untouched. Returns the new metadata.
+   */
+  fork(sessionId: string): BaseSessionMetadata {
+    const sessionFile = getSessionFilePath(sessionId);
+    if (!fs.existsSync(sessionFile)) {
+      throw new Error(`Session file for ${sessionId} does not exist`);
+    }
+    // Parse strictly instead of via load(): load() degrades a corrupt
+    // file to an empty session, and forking that would silently
+    // produce an empty conversation that looks like a successful fork.
+    let original: Session;
+    try {
+      original = JSON.parse(fs.readFileSync(sessionFile, "utf8")) as Session;
+    } catch (e) {
+      throw new Error(
+        `Cannot fork session ${sessionId}: its file is corrupt (${e})`,
+      );
+    }
+    if (!original || !Array.isArray(original.history)) {
+      throw new Error(
+        `Cannot fork session ${sessionId}: its file is corrupt ` +
+          `(no history array)`,
+      );
+    }
+    const forked: Session = {
+      ...original,
+      sessionId: randomUUID(),
+      title: `${original.title || NEW_SESSION_TITLE} (fork)`,
+      history: JSON.parse(JSON.stringify(original.history)),
+    };
+    // Session-scoped accounting and runtime state do not carry over:
+    // the fork's cumulative usage starts from zero (inheriting the
+    // original's would double-count its spend), messages queued for
+    // the original's delegated run must not replay here, and the goal
+    // lifecycle (iteration/timings) belongs to the original session.
+    delete forked.usage;
+    delete forked.pendingSubagentMessages;
+    delete forked.goalState;
+    (forked as unknown as Record<string, unknown>).parentSessionId = sessionId;
+    this.save(forked);
+    const metadata = this.list({}).find(
+      (s) => s.sessionId === forked.sessionId,
+    );
+    if (!metadata) {
+      throw new Error("Forked session was not recorded in sessions list");
+    }
+    return metadata;
   }
 
   clearAll() {

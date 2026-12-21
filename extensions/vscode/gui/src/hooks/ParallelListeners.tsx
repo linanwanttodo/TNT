@@ -20,12 +20,14 @@ import {
   acpKernelStateChanged,
   addContextItemsAtIndex,
   engineEventReceived,
+  isAgentPermissionMode,
   newSession,
   setContextPercentage,
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
   setKernels,
   setMode,
+  setPermissionMode,
 } from "../redux/slices/sessionSlice";
 import { setTTSActive } from "../redux/slices/uiSlice";
 
@@ -344,12 +346,41 @@ function ParallelListeners() {
           result.content.layers,
           result.content.errors ?? [],
         );
-        const lang = result.content.settings.language;
+        // Default permission mode comes from unified settings (auto
+        // unless configured); dontAsk is not a GUI-presented mode.
+        const settings = result.content.settings as {
+          defaultMode?: unknown;
+          permissions?: { defaultMode?: unknown };
+          language?: unknown;
+        };
+        const configured =
+          settings.permissions?.defaultMode ?? settings.defaultMode;
+        if (
+          configured === "auto" ||
+          configured === "default" ||
+          configured === "acceptEdits" ||
+          configured === "plan" ||
+          configured === "bypassPermissions"
+        ) {
+          dispatch(setPermissionMode(configured));
+        }
+        const lang = settings.language;
         if (typeof lang === "string")
           setLanguage(lang.startsWith("zh") ? "zh" : "en");
+        // permissions.defaultMode is the startup mode on every surface
+        // (the CLI reads it the same way). Applied once, from the first
+        // settings payload; later changes are defaults for the next
+        // window, not a remote control for this session's mode.
+        const permissions = result.content.settings.permissions as
+          { defaultMode?: unknown } | undefined;
+        const defaultMode =
+          permissions?.defaultMode ?? result.content.settings.defaultMode;
+        if (isAgentPermissionMode(defaultMode)) {
+          dispatch(setPermissionMode(defaultMode));
+        }
       }
     })();
-  }, [ideMessenger]);
+  }, [ideMessenger, dispatch]);
 
   useWebviewListener("settings/changed", async (data) => {
     setSettingsMirror(
