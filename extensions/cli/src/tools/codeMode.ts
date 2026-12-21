@@ -217,9 +217,9 @@ Write operations are not available in scripts. Each tools.* call goes through th
                   throw error;
                 }
                 const effectiveArgs =
-                  approval.updatedArguments !== undefined
-                    ? (approval.updatedArguments as Record<string, unknown>)
-                    : toolArgs;
+                  approval.updatedArguments === undefined
+                    ? toolArgs
+                    : (approval.updatedArguments as Record<string, unknown>);
                 const output = await tool.run(effectiveArgs, {
                   toolCallId: call.id,
                   parallelToolCallCount: 1,
