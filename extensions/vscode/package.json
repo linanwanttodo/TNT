@@ -157,7 +157,7 @@
           "type": "array",
           "scope": "machine",
           "default": [],
-          "description": "User-defined external ACP agent kernels (machine scope: workspace settings cannot define kernels). Each entry launches an Agent Client Protocol agent process over stdio.",
+          "description": "External ACP agent kernels available to meeting members and the shell (machine scope: workspace settings cannot define kernels). Each entry launches an Agent Client Protocol agent process over stdio.",
           "items": {
             "type": "object",
             "required": [

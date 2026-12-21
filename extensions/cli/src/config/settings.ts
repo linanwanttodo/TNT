@@ -226,6 +226,8 @@ export function loadSettings(cwd = process.cwd()): TntSettings {
     retainCeilingTokens: effective.keepRecentExplicit
       ? undefined
       : effective.retainCeilingTokens,
+    prepareRatio: effective.prepareRatio,
+    prepareTimeoutMs: effective.prepareTimeoutMs,
   });
   return merged;
 }
@@ -273,6 +275,8 @@ export interface EffectiveContextSettings {
   outputHeadroomTokens: number;
   defaultContextLength: number;
   ollamaContextLength: number;
+  prepareRatio?: number;
+  prepareTimeoutMs?: number;
   /** Ready to hand to `calculateContextBudget`. */
   contextPolicy: ContextPolicy;
 }
@@ -357,6 +361,14 @@ export function resolveContextSettings(
       positive(context.defaultContextLength) ?? DEFAULT_CONTEXT_LENGTH,
     ollamaContextLength:
       positive(context.ollamaContextLength) ?? DEFAULT_OLLAMA_CONTEXT_LENGTH,
+    prepareRatio:
+      context.prepareRatio !== undefined &&
+      Number.isFinite(context.prepareRatio) &&
+      context.prepareRatio >= 0 &&
+      context.prepareRatio < 1
+        ? context.prepareRatio
+        : undefined,
+    prepareTimeoutMs: positive(context.prepareTimeoutMs),
     contextPolicy,
   };
 }

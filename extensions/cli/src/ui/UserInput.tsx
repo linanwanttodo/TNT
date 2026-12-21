@@ -42,6 +42,7 @@ import {
 } from "./components/text-buffer.js";
 import { TextInput } from "./components/TextInput.js";
 import { TodoIndicator } from "./components/TodoIndicator.js";
+import { WorkflowProgressIndicator } from "./components/WorkflowProgressIndicator.js";
 import { consumeComposerDraft, useComposerDraft } from "./composerDraft.js";
 import { FileSearchUI } from "./FileSearchUI.js";
 import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
@@ -51,6 +52,7 @@ import { useLocale } from "./hooks/useLocale.js";
 import { useServices } from "./hooks/useService.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { handleControlKeys } from "./hooks/useUserInput.js";
+import { useVoiceInput } from "./hooks/useVoiceInput.js";
 import { filterSlashLevel, parseSlashInput } from "./slashCommandParser.js";
 import { SlashCommandUI } from "./SlashCommandUI.js";
 import {
@@ -1056,6 +1058,14 @@ const UserInput: React.FC<UserInputProps> = ({
     consumeComposerDraft(pendingDraft.id);
   }, [pendingDraft, buffer]);
 
+  const voiceInput = useVoiceInput({
+    enabled: !isRemoteMode,
+    onText: (text) => {
+      buffer.insert(text);
+      syncDerivedStateRef.current();
+    },
+  });
+
   /** Ctrl+V pastes a clipboard image as a placeholder in the buffer. */
   const handleImagePaste = (): boolean => {
     logger.debug("Handling Ctrl+V clipboard paste");
@@ -1081,6 +1091,19 @@ const UserInput: React.FC<UserInputProps> = ({
   const handleKey = (key: Key): boolean => {
     // Don't handle any input when disabled.
     if (disabled) {
+      return true;
+    }
+
+    if (
+      key.ctrl &&
+      (key.name === "space" || key.sequence === "\u0000") &&
+      !isRemoteMode
+    ) {
+      voiceInput.toggle();
+      return true;
+    }
+
+    if (key.name === "escape" && voiceInput.cancel()) {
       return true;
     }
 
@@ -1195,6 +1218,23 @@ const UserInput: React.FC<UserInputProps> = ({
         </Box>
       )}
 
+      {voiceInput.phase !== "idle" && (
+        <Box marginLeft={2}>
+          <Text color={theme.text.secondary} dimColor>
+            {voiceInput.phase === "recording"
+              ? t("composer.voiceRecording", {
+                  seconds: voiceInput.elapsedSeconds,
+                })
+              : t("composer.voiceTranscribing")}
+          </Text>
+        </Box>
+      )}
+      {voiceInput.error && voiceInput.phase === "idle" && (
+        <Box marginLeft={2}>
+          <Text color={theme.status.error}>{voiceInput.error}</Text>
+        </Box>
+      )}
+
       {/* One suggestion list floats above the composer: commands for a `/`
           token, and files, agents and MCP resources for `@`. The established
           pickers remain the fallback until the assistant context loads. */}
@@ -1297,6 +1337,11 @@ const UserInput: React.FC<UserInputProps> = ({
           <Text color="gray">{keyPerfSummary()}</Text>
         </Box>
       ) : null}
+
+      {/* Workflow runs report below the input box, one progress-bar line
+          per run; ordinary subagents keep their tree above the composer.
+          Renders nothing while no workflow is running or freshly settled. */}
+      <WorkflowProgressIndicator />
 
       {/* Mode and directory left, model and reasoning depth right. */}
       <ComposerFooter

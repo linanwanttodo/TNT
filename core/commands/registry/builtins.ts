@@ -91,6 +91,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
       { name: "create", description: "Create a team roster" },
     ],
   }),
+  builtin("peer", "cmd.peer"),
   builtin("loop", "cmd.loop"),
   builtin("meeting", "cmd.meeting", {
     subcommands: [
@@ -99,6 +100,8 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
       { name: "review", descriptionKey: "meeting.sub.review" },
       { name: "summary", descriptionKey: "meeting.sub.summary" },
       { name: "stop", descriptionKey: "meeting.sub.stop" },
+      { name: "merge", descriptionKey: "meeting.sub.merge" },
+      { name: "permissions", descriptionKey: "meeting.sub.permissions" },
     ],
   }),
   builtin("ide", "cmd.ide", { surfaces: ["cli"] }),
