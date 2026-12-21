@@ -119,13 +119,23 @@ import { sortToolsByName } from "./stableOrder.js";
  * chosen skill read through the same tool. The schema adds 191 characters on
  * top of the merged Read and Workflow surface, moving the digest from
  * 5f40b401ddad43fa/44120 to c64601a3d17dff5d/44311 over the same 51 tools.
+ * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
+ * roster instead of dispatching the lead to orchestrate turn by turn, and
+ * its description says so (mode semantics are structural, member intercom
+ * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
+ * the run first). Deliberate wording change: 712 more characters move the
+ * combined static surface to 93f32a977089dede/45023 over 51 tools.
+ *
  * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
  * in parallel, synchronize conclusions through a capped board, and a lead
  * replica synthesizes. One new definition adds 2016 characters, moving the
  * combined digest to b90e057097188dee/46327 over 52 tools.
+ *
+ * 2026-12-21: re-measured with both changes merged: `SummonTeam` and `Peer`
+ * together bill f5f588f8800abe77/47039 over 52 tools.
  */
-const PREFIX_FINGERPRINT = "b90e057097188dee";
-const PREFIX_CHARACTERS = 46_327;
+const PREFIX_FINGERPRINT = "f5f588f8800abe77";
+const PREFIX_CHARACTERS = 47_039;
 const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(

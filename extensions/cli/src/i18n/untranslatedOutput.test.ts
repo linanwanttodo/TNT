@@ -291,6 +291,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // errors like the rest of that module, which tests assert by text; utils
   // still may not import the table.
   utils: 12,
+  // 3: generated team-script guards in `workflow/teamScript.ts` (missing
+  // lead, empty plan and every-member-failed messages).
+  workflow: 3,
 };
 
 /**
