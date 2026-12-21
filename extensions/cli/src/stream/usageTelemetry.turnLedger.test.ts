@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../session/index.js", () => ({
   trackSessionUsage: vi.fn(),
+  getCurrentSessionId: vi.fn(() => "turn-ledger-session"),
 }));
 
 vi.mock("../telemetry/telemetryService.js", () => ({

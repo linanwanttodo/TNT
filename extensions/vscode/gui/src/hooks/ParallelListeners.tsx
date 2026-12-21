@@ -326,7 +326,25 @@ function ParallelListeners() {
           result.content.layers,
           result.content.errors ?? [],
         );
-        const lang = result.content.settings.language;
+        // Default permission mode comes from unified settings (auto
+        // unless configured); dontAsk is not a GUI-presented mode.
+        const settings = result.content.settings as {
+          defaultMode?: unknown;
+          permissions?: { defaultMode?: unknown };
+          language?: unknown;
+        };
+        const configured =
+          settings.permissions?.defaultMode ?? settings.defaultMode;
+        if (
+          configured === "auto" ||
+          configured === "default" ||
+          configured === "acceptEdits" ||
+          configured === "plan" ||
+          configured === "bypassPermissions"
+        ) {
+          dispatch(setPermissionMode(configured));
+        }
+        const lang = settings.language;
         if (typeof lang === "string")
           setLanguage(lang.startsWith("zh") ? "zh" : "en");
         // permissions.defaultMode is the startup mode on every surface
