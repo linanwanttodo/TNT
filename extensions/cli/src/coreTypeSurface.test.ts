@@ -46,8 +46,9 @@ describe("the public type surface the CLI compiles against", () => {
     // the hidden marker on ChatHistoryItem and the editor host's known
     // context window on ILLM brought the split count to 2406; the Agent
     // window session rail metadata (pinned/archived/unread) added six more,
-    // bringing it to 2412 lines.
-    expect(lines.length).toBeLessThanOrEqual(2_412);
+    // bringing it to 2412; the unified settings model/secret additions added
+    // seven more, bringing it to 2419 lines.
+    expect(lines.length).toBeLessThanOrEqual(2_419);
   });
 
   it("keeps its declaration counts where the last round left them", () => {
