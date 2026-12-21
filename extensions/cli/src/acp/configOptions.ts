@@ -8,6 +8,7 @@ import {
 import type { PermissionMode } from "../permissions/types.js";
 import {
   getReasoningOverride,
+  parseReasoningDepth,
   REASONING_DEPTH_VALUES,
   restoreReasoningOverride,
   setReasoningOverride,
@@ -103,7 +104,7 @@ export function effectiveThoughtLevel(
   if (options?.reasoning === false) {
     return "off";
   }
-  return options?.reasoningEffort ?? "default";
+  return parseReasoningDepth(options?.reasoningEffort ?? "") ?? "default";
 }
 
 /**
