@@ -55,6 +55,9 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     // the plan (name, phases, concurrency, budget) from the tool preview
     // before any agent starts, unlike a single Subagent dispatch.
     { tool: "Workflow", permission: "ask" },
+    // Code scripts only reach the read-only set, and every inner call
+    // re-enters this policy layer, so the shell tool itself is allow.
+    { tool: "Code", permission: "allow" },
     { tool: "TaskCreate", permission: "allow" },
     { tool: "TaskGet", permission: "allow" },
     { tool: "TaskList", permission: "allow" },
@@ -144,6 +147,8 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "Peer", permission: "allow" },
   // A workflow dispatches writing agents; plan mode excludes it outright.
   { tool: "Workflow", permission: "exclude" },
+  // Code scripts only reach read-only tools, each re-checked per call.
+  { tool: "Code", permission: "allow" },
   { tool: "TaskCreate", permission: "allow" },
   { tool: "TaskGet", permission: "allow" },
   { tool: "TaskList", permission: "allow" },
@@ -199,6 +204,7 @@ export const ACCEPT_EDITS_MODE_POLICIES: ToolPermissionPolicy[] = [
   // the plan (name, phases, concurrency, budget) from the tool preview
   // before any agent starts, unlike a single Subagent dispatch.
   { tool: "Workflow", permission: "ask" },
+  { tool: "Code", permission: "allow" },
   { tool: "TaskCreate", permission: "allow" },
   { tool: "TaskGet", permission: "allow" },
   { tool: "TaskList", permission: "allow" },

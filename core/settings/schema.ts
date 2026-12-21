@@ -96,6 +96,8 @@ export interface TntSettings {
   language?: string;
   outputStyle?: string;
   reasoningEffort?: string;
+  /** Code Mode read-only pilot opt-in (default off). */
+  codeMode?: boolean;
   enabledPlugins?: Record<string, boolean>;
   enabledMcpServers?: Record<string, boolean>;
   notify?: string[];
@@ -379,6 +381,7 @@ export function validateSettingsLayer(
   checkScalar("reasoningEffort", z.string());
   checkScalar("defaultMode", z.string());
   checkScalar("disableAllHooks", z.boolean());
+  checkScalar("codeMode", z.boolean());
   checkScalar("userBrief", z.boolean());
   if (settings.notify !== undefined) {
     const notify = sanitizeStringArray("notify", settings.notify);

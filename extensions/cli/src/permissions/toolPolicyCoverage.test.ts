@@ -45,6 +45,7 @@ describe("tool policy coverage", () => {
     Status: "posts to the platform for an agent, which --id names",
     ReportFailure: "reports to the platform for an agent, which --id names",
     UploadArtifact: "needs the beta flag",
+    Code: "needs codeMode / TNT_CODE_MODE",
     Subagent: "needs the beta flag and a run below the depth limit",
     ListSubagents: "needs the beta flag and a run below the depth limit",
     AssignTeamModel:

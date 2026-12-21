@@ -23,7 +23,7 @@ import {
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
 import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
-import { CONFIG_ROUTES, ROUTES, useOpenSettings } from "../../util/navigation";
+import { ROUTES, useOpenSettings } from "../../util/navigation";
 import { WorkflowEntryButton } from "../workflow/WorkflowStream";
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
