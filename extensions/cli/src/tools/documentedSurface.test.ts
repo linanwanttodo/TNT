@@ -64,6 +64,7 @@ const GATED_TOOLS: Record<string, string> = {
   Status: "--id names an agent",
   ReportFailure: "--id names an agent",
   UploadArtifact: "the beta upload flag",
+  Code: "Code Mode opt-in (codeMode / TNT_CODE_MODE=1)",
   // Subagent/team dispatch is native now: all four dispatch tools ship with
   // delegation, and none is gated on an active roster.
 };
@@ -81,6 +82,7 @@ interface RunConfig {
   betaUpload?: boolean;
   canDelegate?: boolean;
   team?: boolean;
+  codeMode?: boolean;
 }
 
 async function offered(config: RunConfig): Promise<string[]> {
@@ -89,6 +91,7 @@ async function offered(config: RunConfig): Promise<string[]> {
     : [...originalArgv];
   setBetaUploadArtifactToolEnabled(config.betaUpload === true);
   setSessionActiveTeam(config.team === true ? "dev" : undefined);
+  process.env.TNT_CODE_MODE = config.codeMode === true ? "1" : "0";
   const tools = await getAllAvailableTools(
     config.headless === true,
     config.canDelegate !== false,
@@ -103,6 +106,7 @@ const SHIPPED_CONFIGS: RunConfig[] = [
   { betaSubagent: true },
   { betaSubagent: true, team: true },
   { agent: true, betaUpload: true },
+  { codeMode: true },
 ];
 
 async function offeredByConfigs(configs: RunConfig[]): Promise<Set<string>> {
@@ -130,6 +134,7 @@ describe("the composed tool surface is a partition", () => {
     process.argv = [...originalArgv];
     setBetaUploadArtifactToolEnabled(false);
     setSessionActiveTeam(undefined);
+    delete process.env.TNT_CODE_MODE;
   });
 
   it("accounts for every built-in name under some shipped configuration", async () => {
@@ -168,6 +173,9 @@ describe("the composed tool surface is a partition", () => {
 
     const upload = new Set(await offered({ betaUpload: true }));
     expect(upload.has("UploadArtifact")).toBe(true);
+
+    const codeMode = new Set(await offered({ codeMode: true }));
+    expect(codeMode.has("Code")).toBe(true);
 
     // Team tools ship alongside the subagent ones: a roster is a larger
     // dispatch pool, not a mode the user has to switch on first.
