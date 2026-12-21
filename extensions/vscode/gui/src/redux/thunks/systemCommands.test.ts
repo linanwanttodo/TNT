@@ -191,7 +191,7 @@ describe("executeSystemCommand host actions", () => {
     await (store.dispatch as any)(
       executeSystemCommand({ name: "compact", args: [] }),
     );
-    expect(load).toHaveBeenCalledWith({ id: currentId });
+    expect(load).toHaveBeenCalledWith({ id: currentId, purpose: "display" });
     expect((store.getState() as any).session.title).toBe("Compacted title");
   });
 
