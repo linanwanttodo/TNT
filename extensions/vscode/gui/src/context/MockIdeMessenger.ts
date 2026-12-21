@@ -232,6 +232,20 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
       displayValue: undefined,
     };
   },
+  "composer/transcribe": async () => ({
+    error: "Voice transcription is not available in preview.",
+  }),
+  "composer/polishVoice": async ({ text }) =>
+    (async function* () {
+      yield text;
+    })(),
+  "composer/optimizePrompt": async ({ text }) =>
+    (async function* () {
+      yield `Please help with the following task, step by step:\n\n${text}`;
+    })(),
+  "composer/suggestNext": async () => ({
+    suggestion: "Run the tests and fix any failures",
+  }),
 };
 
 /**
@@ -1286,6 +1300,22 @@ export class MockIdeMessenger implements IIdeMessenger {
     GeneratorYieldType<FromWebviewProtocol[T][1]>[],
     GeneratorReturnType<FromWebviewProtocol[T][1]> | undefined
   > {
+    const handler = this.responseHandlers[messageType];
+    if (handler) {
+      const result = await handler(data);
+      if (
+        result &&
+        typeof (result as AsyncGenerator<unknown>)[Symbol.asyncIterator] ===
+          "function"
+      ) {
+        for await (const chunk of result as AsyncGenerator<unknown>) {
+          if (cancelToken?.aborted) {
+            return undefined;
+          }
+          yield [chunk] as GeneratorYieldType<FromWebviewProtocol[T][1]>[];
+        }
+      }
+    }
     return undefined;
   }
 
