@@ -60,6 +60,18 @@ export type AgentEvent = AgentEventBase &
         toolArgs: unknown;
         preview?: unknown;
         parentToolCallId?: string;
+        /** Why this call escalated (hook reason, narrowed allow, …). */
+        escalationReason?: string;
+      }
+    | {
+        type: "permission.resolved";
+        requestId: string;
+        approved: boolean;
+        decision?: string;
+        timedOut?: boolean;
+        aborted?: boolean;
+        /** Set when a composite tool's inner call made this request. */
+        parentToolCallId?: string;
       }
     | {
         type: "question.requested";

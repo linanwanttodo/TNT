@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { PermissionEngine } from "core/permissions/engine";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import { BUILT_IN_TOOL_NAMES } from "../../../cli/src/tools/builtInToolNames";
 import {
@@ -82,6 +83,27 @@ function textOnlyApi(text: string, seen: string[] = []): BaseLlmApi {
 }
 
 describe("VsCodeEngineHost", () => {
+  it("keeps an existing engine's mid-turn mode authoritative on the next turn", async () => {
+    const workspaceRoot = tempWorkspace("");
+    const engine = new PermissionEngine({ mode: "plan" });
+    const turn = await startVsCodeEngineTurn({
+      session: sessionWith([
+        { message: { role: "user", content: "hi" }, contextItems: [] },
+      ]),
+      model,
+      mode: "auto",
+      agentMode: "agent",
+      permissionEngine: engine,
+      workspaceRoot,
+      emit: () => undefined,
+      llmApi: textOnlyApi("done"),
+    });
+    await turn.controller.done;
+    expect(engine.currentMode).toBe("plan");
+    expect(turn.currentMode()).toBe("plan");
+    engine.dispose();
+  });
+
   it("maps permission modes to the CLI policy tables", () => {
     const defaultPolicies = policiesForMode("default");
     expect(
@@ -828,6 +850,28 @@ describe("Code Mode in the IDE host", () => {
     delete process.env.TNT_CODE_MODE;
   });
 
+  async function withIsolatedHome<T>(run: () => Promise<T>): Promise<T> {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-vscode-home-"));
+    tempDirs.push(home);
+    const previous = {
+      HOME: process.env.HOME,
+      TNT_GLOBAL_DIR: process.env.TNT_GLOBAL_DIR,
+    };
+    process.env.HOME = home;
+    process.env.TNT_GLOBAL_DIR = path.join(home, ".tnt");
+    try {
+      return await run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
+      }
+    }
+  }
+
   it("is off by default and joins the tool table only on opt-in", () => {
     process.env.TNT_CODE_MODE = "0";
     expect(toolsForHost().map((t) => t.name)).not.toContain("Code");
@@ -847,130 +891,134 @@ describe("Code Mode in the IDE host", () => {
   });
 
   it("runs a Code script, asks per inner call, and persists child rows", async () => {
-    const workspaceRoot = tempWorkspace("");
-    fs.writeFileSync(path.join(workspaceRoot, "note.txt"), "from script\n");
-    const events: AgentEvent[] = [];
-    const offeredTools: string[][] = [];
-    let round = 0;
-    const llmApi = {
-      chatCompletionStream: async function* (request: any) {
-        offeredTools.push(
-          (request?.tools ?? []).map(
-            (tool: any) => tool.function?.name ?? tool.name,
+    await withIsolatedHome(async () => {
+      const workspaceRoot = tempWorkspace("");
+      fs.writeFileSync(path.join(workspaceRoot, "note.txt"), "from script\n");
+      const events: AgentEvent[] = [];
+      const offeredTools: string[][] = [];
+      let round = 0;
+      const llmApi = {
+        chatCompletionStream: async function* (request: any) {
+          offeredTools.push(
+            (request?.tools ?? []).map(
+              (tool: any) => tool.function?.name ?? tool.name,
+            ),
+          );
+          round += 1;
+          if (round === 1) {
+            yield {
+              id: "chunk-1",
+              object: "chat.completion.chunk",
+              created: 0,
+              model: model.model,
+              choices: [
+                {
+                  index: 0,
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: "code-call-1",
+                        type: "function",
+                        function: {
+                          name: "Code",
+                          arguments: JSON.stringify({
+                            script: `const text = await tools.Read({ filepath: ${JSON.stringify(
+                              path.join(workspaceRoot, "note.txt"),
+                            )} }); return text.trim();`,
+                          }),
+                        },
+                      },
+                    ],
+                  },
+                  finish_reason: "tool_calls",
+                },
+              ],
+            } as never;
+          } else {
+            yield {
+              id: "chunk-2",
+              object: "chat.completion.chunk",
+              created: 0,
+              model: model.model,
+              choices: [
+                {
+                  index: 0,
+                  delta: { role: "assistant", content: "script done" },
+                  finish_reason: "stop",
+                },
+              ],
+              usage: {
+                prompt_tokens: 10,
+                completion_tokens: 2,
+                total_tokens: 12,
+              },
+            } as never;
+          }
+        },
+      } as unknown as BaseLlmApi;
+
+      const session = sessionWith([
+        {
+          message: { role: "user", content: "read it via code" },
+          contextItems: [],
+        },
+      ]);
+      let turn!: Awaited<ReturnType<typeof startVsCodeEngineTurn>>;
+      turn = await startVsCodeEngineTurn({
+        session,
+        model,
+        mode: "default",
+        agentMode: "agent",
+        codeMode: true,
+        // The inner Read must ask, exactly as a direct Read would.
+        toolPolicies: { Read: "allowedWithPermission" },
+        workspaceRoot,
+        emit: (event) => {
+          events.push(event);
+          if (
+            event.type === "permission.requested" &&
+            event.parentToolCallId === "code-call-1"
+          ) {
+            turn.permissionManager.approveRequest(event.requestId);
+          }
+        },
+        llmApi,
+      });
+
+      const text = await turn.controller.done;
+      expect(text).toContain("script done");
+      expect(offeredTools[0]).toContain("Code");
+
+      const childEvents = events.filter(
+        (event) =>
+          "parentToolCallId" in event &&
+          event.parentToolCallId === "code-call-1",
+      );
+      expect(childEvents.map((event) => event.type)).toEqual([
+        "tool.started",
+        "permission.requested",
+        "permission.resolved",
+        "tool.finished",
+      ]);
+
+      const assistant = turn.chatHistory
+        .getHistory()
+        .find((item) =>
+          item.toolCallStates?.some(
+            (state) => state.toolCall.function.name === "Code",
           ),
         );
-        round += 1;
-        if (round === 1) {
-          yield {
-            id: "chunk-1",
-            object: "chat.completion.chunk",
-            created: 0,
-            model: model.model,
-            choices: [
-              {
-                index: 0,
-                delta: {
-                  tool_calls: [
-                    {
-                      index: 0,
-                      id: "code-call-1",
-                      type: "function",
-                      function: {
-                        name: "Code",
-                        arguments: JSON.stringify({
-                          script: `const text = await tools.Read({ filepath: ${JSON.stringify(
-                            path.join(workspaceRoot, "note.txt"),
-                          )} }); return text.trim();`,
-                        }),
-                      },
-                    },
-                  ],
-                },
-                finish_reason: "tool_calls",
-              },
-            ],
-          } as never;
-        } else {
-          yield {
-            id: "chunk-2",
-            object: "chat.completion.chunk",
-            created: 0,
-            model: model.model,
-            choices: [
-              {
-                index: 0,
-                delta: { role: "assistant", content: "script done" },
-                finish_reason: "stop",
-              },
-            ],
-            usage: {
-              prompt_tokens: 10,
-              completion_tokens: 2,
-              total_tokens: 12,
-            },
-          } as never;
-        }
-      },
-    } as unknown as BaseLlmApi;
-
-    const session = sessionWith([
-      {
-        message: { role: "user", content: "read it via code" },
-        contextItems: [],
-      },
-    ]);
-    let turn!: Awaited<ReturnType<typeof startVsCodeEngineTurn>>;
-    turn = await startVsCodeEngineTurn({
-      session,
-      model,
-      mode: "default",
-      agentMode: "agent",
-      codeMode: true,
-      // The inner Read must ask, exactly as a direct Read would.
-      toolPolicies: { Read: "allowedWithPermission" },
-      workspaceRoot,
-      emit: (event) => {
-        events.push(event);
-        if (
-          event.type === "permission.requested" &&
-          event.parentToolCallId === "code-call-1"
-        ) {
-          turn.permissionManager.approveRequest(event.requestId);
-        }
-      },
-      llmApi,
-    });
-
-    const text = await turn.controller.done;
-    expect(text).toContain("script done");
-    expect(offeredTools[0]).toContain("Code");
-
-    const childEvents = events.filter(
-      (event) =>
-        "parentToolCallId" in event && event.parentToolCallId === "code-call-1",
-    );
-    expect(childEvents.map((event) => event.type)).toEqual([
-      "tool.started",
-      "permission.requested",
-      "tool.finished",
-    ]);
-
-    const assistant = turn.chatHistory
-      .getHistory()
-      .find((item) =>
-        item.toolCallStates?.some(
-          (state) => state.toolCall.function.name === "Code",
-        ),
+      const codeState = assistant?.toolCallStates?.find(
+        (state) => state.toolCall.function.name === "Code",
       );
-    const codeState = assistant?.toolCallStates?.find(
-      (state) => state.toolCall.function.name === "Code",
-    );
-    expect(codeState?.childToolCallStates).toHaveLength(1);
-    expect(codeState?.childToolCallStates?.[0]).toMatchObject({
-      status: "done",
-      toolCall: { function: { name: "Read" } },
+      expect(codeState?.childToolCallStates).toHaveLength(1);
+      expect(codeState?.childToolCallStates?.[0]).toMatchObject({
+        status: "done",
+        toolCall: { function: { name: "Read" } },
+      });
+      expect(codeState?.output?.[0].content).toContain("from script");
     });
-    expect(codeState?.output?.[0].content).toContain("from script");
   });
 
   it("does not offer Code when the setting is off", async () => {

@@ -113,6 +113,7 @@ describe("code mode inner-call permissions (IDE host shape)", () => {
     expect(events.map((e) => e.type)).toEqual([
       "tool.started",
       "permission.requested",
+      "permission.resolved",
       "tool.finished",
     ]);
     expect(events.at(-1)).toMatchObject({

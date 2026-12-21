@@ -26,25 +26,35 @@ import {
 } from "../../../cli/src/hooks/fireHook";
 import { HookService } from "../../../cli/src/hooks/HookService";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
+import { classifyAutoAction } from "core/permissions/autoMode";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   BYPASS_PERMISSIONS_POLICIES,
   DONT_ASK_MODE_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
-} from "../../../cli/src/permissions/defaultPolicies";
-import { ToolPermissionManager } from "../../../cli/src/permissions/permissionManager";
-import type {
-  PermissionMode,
-  ToolPermissionPolicy,
-} from "../../../cli/src/permissions/types";
+} from "core/permissions/defaultPolicies";
+import { PermissionEngine } from "core/permissions/engine";
+import type { ToolPermissionManager } from "core/permissions/permissionManager";
+import { SettingsRuleRepository } from "core/permissions/settingsRules";
+import {
+  isAbsolutePolicyMode,
+  type PermissionMode,
+  type ToolPermissionPolicy,
+} from "core/permissions/types";
+import { WorkspaceBoundary } from "core/permissions/workspacePath";
+import { SettingsService } from "core/settings/service";
+import { getTntGlobalPath } from "core/util/paths";
 import {
   startAgentTurn,
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
 import { mcpJsonPaths } from "../../../cli/src/config/mcpConfig";
 import { MCPService } from "../../../cli/src/services/MCPService";
-import { applyPatchTool } from "../../../cli/src/tools/applyPatch";
+import {
+  applyPatchTool,
+  parseApplyPatch,
+} from "../../../cli/src/tools/applyPatch";
 import { astSearchTool } from "../../../cli/src/tools/astSearch";
 import { browserTool } from "../../../cli/src/tools/browser";
 import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
@@ -163,6 +173,7 @@ export interface VsCodeEngineHostOptions {
   model: ModelDescription;
   mode: PermissionMode;
   agentMode: EngineAgentMode;
+  permissionEngine?: PermissionEngine;
   emit: (event: AgentEvent) => void;
   persist?: (session: Session) => void;
   tools?: readonly CliTool[];
@@ -344,8 +355,28 @@ export class HostChatHistory {
     if (
       event.type !== "tool.started" &&
       event.type !== "tool.finished" &&
-      event.type !== "permission.requested"
+      event.type !== "permission.requested" &&
+      event.type !== "permission.resolved"
     ) {
+      return;
+    }
+    if (event.type === "permission.resolved") {
+      // A child prompt settled (approved, denied, timed out or aborted):
+      // clear the pending marker on whichever child owns this request.
+      for (let i = this.history.length - 1; i >= 0; i--) {
+        for (const state of this.history[i].toolCallStates ?? []) {
+          const child = state.childToolCallStates?.find(
+            (candidate) => candidate.permissionRequestId === event.requestId,
+          );
+          if (child) {
+            child.permissionRequestId = undefined;
+            if (!event.approved && child.status === "generated") {
+              child.status = "canceled";
+            }
+            return;
+          }
+        }
+      }
       return;
     }
     const parentId = event.parentToolCallId;
@@ -538,6 +569,33 @@ export function accumulateSessionUsage(
   session.usage = next;
 }
 
+export function overlayPoliciesFor(
+  toolPolicies?: Record<string, string>,
+  toolGroups?: Record<string, string>,
+  toolNames: readonly string[] = VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
+): ToolPermissionPolicy[] {
+  const builtInOff = toolGroups?.["Built-In"] === "exclude";
+  const overlay: ToolPermissionPolicy[] = [];
+  for (const [tool, setting] of Object.entries(toolPolicies ?? {})) {
+    if (builtInOff) continue;
+    overlay.push({
+      tool,
+      permission:
+        setting === "disabled"
+          ? "exclude"
+          : setting === "allowedWithoutPermission"
+            ? "allow"
+            : "ask",
+    });
+  }
+  if (builtInOff) {
+    for (const name of toolNames) {
+      overlay.push({ tool: name, permission: "exclude" });
+    }
+  }
+  return overlay;
+}
+
 export function policiesForMode(
   mode: PermissionMode,
   toolPolicies?: Record<string, string>,
@@ -618,6 +676,64 @@ export function policiesForMode(
     return [...merged, ...extra];
   }
   return [...merged.slice(0, wildcard), ...extra, ...merged.slice(wildcard)];
+}
+
+/**
+ * Create the per-session permission engine: settings rules through the
+ * shared repository (so GUI approvals and CLI rules are one list), the
+ * GUI tool catalog for dynamic evaluation, and a workspace boundary
+ * rooted at this session's folder.
+ */
+export function createVsCodePermissionEngine(options: {
+  sessionId: string;
+  mode: PermissionMode;
+  workspaceRoot?: string;
+  toolPolicies?: Record<string, string>;
+  toolGroups?: Record<string, string>;
+  tools?: readonly CliTool[];
+}): PermissionEngine {
+  const workspaceRoot = options.workspaceRoot ?? process.cwd();
+  const boundary = new WorkspaceBoundary(workspaceRoot);
+  const tools = options.tools ?? VSCODE_ENGINE_TOOLS;
+  const globalDir = getTntGlobalPath();
+  return new PermissionEngine({
+    mode: options.mode,
+    sessionId: options.sessionId,
+    boundary,
+    ruleRepository: new SettingsRuleRepository({
+      service: new SettingsService({ globalDir, cwd: workspaceRoot }),
+      globalDir,
+    }),
+    overlayPolicies: overlayPoliciesFor(
+      options.toolPolicies,
+      options.toolGroups,
+      tools.map((tool) => tool.name),
+    ),
+    checkContext: {
+      boundary,
+      // ApplyPatch rules and workspace bounds judge the files inside
+      // the patch text; without an extractor they were dead rules on
+      // this surface.
+      patchPaths: (patch) => {
+        try {
+          return parseApplyPatch(patch).map((file) => file.path);
+        } catch {
+          return [];
+        }
+      },
+      catalog: (toolName) => {
+        const tool = tools.find((t) => t.name === toolName);
+        if (!tool) return undefined;
+        return {
+          readonly: tool.readonly,
+          evaluateToolCallPolicy: tool.evaluateToolCallPolicy
+            ? (basePolicy, args) =>
+                tool.evaluateToolCallPolicy!(basePolicy as any, args) as any
+            : undefined,
+        };
+      },
+    },
+  });
 }
 
 /**
@@ -702,6 +818,7 @@ export function llmApiFor(model: ModelDescription): BaseLlmApi {
 export interface VsCodeEngineTurn {
   controller: AgentTurnController;
   permissionManager: ToolPermissionManager;
+  permissionEngine: PermissionEngine;
   chatHistory: HostChatHistory;
   /** The permission mode as it stands now; plan tools can move it mid-turn. */
   currentMode(): PermissionMode;
@@ -858,6 +975,7 @@ interface HostEngine {
   services: EngineServices;
   chatHistory: HostChatHistory;
   permissionManager: ToolPermissionManager;
+  permissionEngine: PermissionEngine;
   modelConfig: ModelConfig;
   llmApi: BaseLlmApi;
   workspaceRoot: string;
@@ -876,16 +994,10 @@ async function createHostEngine(
   options: VsCodeEngineHostOptions,
 ): Promise<HostEngine> {
   const chatHistory = new HostChatHistory(options.session.history);
-  const permissionManager = new ToolPermissionManager();
   const modelConfig = modelConfigFor(options.model);
   const llmApi = options.llmApi ?? llmApiFor(options.model);
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
   const modelState = { llmApi, model: modelConfig, assistant: null };
-
-  // The mode is live state, not a turn constant: EnterPlanMode and
-  // ExitPlanMode move it mid-turn and the policy table follows, the same
-  // switch the CLI's permission service makes.
-  let mode = options.mode;
 
   const [hookService, mcpService] = await Promise.all([
     hookServiceFor(workspaceRoot).catch(() => undefined),
@@ -903,16 +1015,41 @@ async function createHostEngine(
       ? resolvedTools
       : toolsForHost(options.codeMode, resolvedTools);
   const toolNames = tools.map((tool) => tool.name);
-  let policies = policiesForMode(
-    mode,
-    options.toolPolicies,
-    options.toolGroups,
-    toolNames,
+
+  const permissionEngine =
+    options.permissionEngine ??
+    createVsCodePermissionEngine({
+      sessionId: options.session.sessionId,
+      mode: options.mode,
+      workspaceRoot,
+      toolPolicies: options.toolPolicies,
+      toolGroups: options.toolGroups,
+      tools,
+    });
+  // Turn-start overlay sync; a mid-turn setMode switchMode()s the same
+  // engine, so later tool calls are judged under the new mode. The engine's
+  // mode is authoritative for an existing session: tool-driven switches
+  // (EnterPlanMode/ExitPlanMode) must not be undone by a stale webview mode
+  // on the next turn. The caller reports the current mode back to the GUI.
+  permissionEngine.setOverlayPolicies(
+    overlayPoliciesFor(options.toolPolicies, options.toolGroups, toolNames),
   );
+  permissionEngine.reload();
+  permissionEngine.setClassifier((context) =>
+    classifyAutoAction({
+      ...context,
+      llmApi: llmApi as any,
+      model: modelConfig as any,
+    }),
+  );
+  const permissionManager = permissionEngine.manager;
 
   let sectionsPromise: Promise<SystemMessageSection[]> | undefined;
   const loadSystemMessageSections = () =>
-    (sectionsPromise ??= systemMessageSectionsFor({ ...options, mode }));
+    (sectionsPromise ??= systemMessageSectionsFor({
+      ...options,
+      mode: permissionEngine.currentMode,
+    }));
 
   let generation = 0;
 
@@ -920,22 +1057,10 @@ async function createHostEngine(
     chatHistory,
     toolPermissions: {
       isHeadless: () => false,
-      getState: () =>
-        ({
-          permissions: { policies },
-          currentMode: mode,
-          isHeadless: false,
-          modePolicyCount: 0,
-        }) as ReturnType<EngineServices["toolPermissions"]["getState"]>,
-      getCurrentMode: () => mode,
+      getState: () => permissionEngine.state,
+      getCurrentMode: () => permissionEngine.currentMode,
       switchMode: (next) => {
-        mode = next;
-        policies = policiesForMode(
-          mode,
-          options.toolPolicies,
-          options.toolGroups,
-          toolNames,
-        );
+        permissionEngine.switchMode(next);
         sectionsPromise = undefined;
       },
     },
@@ -952,6 +1077,7 @@ async function createHostEngine(
       options.emit(event);
     },
     permissionManager,
+    permissionEngine,
     // The webview renders mid-run permission prompts (including a Code
     // script's inner calls) and answers through permissionManager.
     interactivePermissions: true,
@@ -965,7 +1091,7 @@ async function createHostEngine(
             // transcript read the CLI store for delegated runs instead.
             transcript_path: "",
             cwd: workspaceRoot,
-            permission_mode: mode,
+            permission_mode: permissionEngine.currentMode,
           }),
         }
       : undefined,
@@ -1004,11 +1130,12 @@ async function createHostEngine(
     services,
     chatHistory,
     permissionManager,
+    permissionEngine,
     modelConfig,
     llmApi,
     workspaceRoot,
     hookService,
-    currentMode: () => mode,
+    currentMode: () => permissionEngine.currentMode,
   };
 }
 
@@ -1026,6 +1153,7 @@ export async function startVsCodeEngineTurn(
   const {
     chatHistory,
     permissionManager,
+    permissionEngine,
     modelConfig,
     llmApi,
     workspaceRoot,
@@ -1106,8 +1234,9 @@ export async function startVsCodeEngineTurn(
     return {
       controller,
       permissionManager,
+      permissionEngine,
       chatHistory,
-      currentMode: host.currentMode,
+      currentMode: () => permissionEngine.currentMode,
     };
   }
 
@@ -1118,7 +1247,10 @@ export async function startVsCodeEngineTurn(
         chatHistory: servedHistory(chatHistory, hookNotes),
         model: modelConfig,
         llmApi,
-        runOverrides: { isHeadless: false, mode: host.currentMode() },
+        runOverrides: {
+          isHeadless: false,
+          mode: permissionEngine.currentMode,
+        },
         // No onEvent: the services emit port already carries every event,
         // and passing both would deliver each one twice.
       }),
@@ -1132,8 +1264,9 @@ export async function startVsCodeEngineTurn(
   return {
     controller,
     permissionManager,
+    permissionEngine,
     chatHistory,
-    currentMode: host.currentMode,
+    currentMode: () => permissionEngine.currentMode,
   };
 }
 

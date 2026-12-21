@@ -56,12 +56,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "hooks/hookConfig": { "src/commands/managementData.ts": 1 },
   "hooks/types": { "src/commands/managementData.ts": 1 },
   "mcp/marketplace": { "src/plugins/pluginManager.ts": 1 },
-  "permissions/defaultPolicies": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "permissions/permissionManager": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "permissions/types": {
-    "src/engine/VsCodeEngineHost.ts": 1,
-    "src/extension/VsCodeMessenger.ts": 1,
-  },
   "plugins/discover": { "src/plugins/pluginManager.ts": 1 },
   "plugins/installCounts": { "src/plugins/pluginManager.ts": 1 },
   "plugins/loader": {
@@ -96,6 +90,7 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/builtInToolNames": { "src/engine/VsCodeEngineHost.test.ts": 1 },
   "tools/callHierarchy": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codebaseSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
+  "tools/codeMode": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/completion": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/computer": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/definition": { "src/engine/VsCodeEngineHost.ts": 1 },

@@ -13,6 +13,11 @@ import {
   DEFAULT_CONTEXT_LENGTH,
   DEFAULT_OLLAMA_CONTEXT_LENGTH,
 } from "core/llm/constants.js";
+import {
+  SettingsRuleRepository,
+  settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
+} from "core/permissions/settingsRules.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
 import { migrateUnifiedSettings } from "core/settings/migration.js";
 import type {
   SettingsContext,
@@ -23,7 +28,6 @@ import type {
 import { validateSettingsLayer } from "core/settings/schema.js";
 import { applySettingsEnv } from "core/settings/secrets.js";
 import { SettingsService } from "core/settings/service.js";
-import { writeFileAtomically } from "core/util/atomicWrite.js";
 import {
   resolveContextPolicy,
   type ContextPolicy,
@@ -32,21 +36,10 @@ import YAML from "yaml";
 
 import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
 import { t } from "../i18n/index.js";
-import {
-  loadPermissionsYaml,
-  parseToolPattern,
-  yamlConfigToPolicies,
-} from "../permissions/permissionsYamlLoader.js";
-import { withPermissionWriteLock } from "../permissions/permissionWriteLock.js";
-import type {
-  PermissionPolicy,
-  ToolPermissionPolicy,
-} from "../permissions/types.js";
 import { logger } from "../utils/logger.js";
 import { setModelCapabilityDefaults } from "../utils/tokenizer.js";
 
 import { env } from "./env.js";
-import { readSettingsFile } from "./settingsFiles.js";
 import { isProjectTrusted } from "./trust.js";
 
 export type {
@@ -416,56 +409,56 @@ export function applyContextSettingsToEnv(
 export function settingsPermissionsToPolicies(
   permissions: SettingsPermissions,
 ): ToolPermissionPolicy[] {
-  const policies: ToolPermissionPolicy[] = [];
-  // A settings file is shared by every TNT process on the machine, so one
-  // unparseable rule must not cost the rest of the list: the session would
-  // lose the user's approvals, and before this guard it failed to start at
-  // all. The bad entry is named in the log and skipped.
-  const add = (
-    patterns: string[] | undefined,
-    permission: PermissionPolicy,
-  ) => {
-    for (const pattern of patterns ?? []) {
-      try {
-        policies.push(parseToolPattern(pattern, permission));
-      } catch (error) {
-        logger.warn("Skipping an unreadable permission rule", {
-          pattern,
-          permission,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-  };
-  add(permissions.deny, "exclude");
-  add(permissions.ask, "ask");
-  add(permissions.allow, "allow");
-  return policies;
+  return coreSettingsPermissionsToPolicies(permissions, (pattern, error) => {
+    logger.warn("Skipping an unreadable permission rule", {
+      pattern,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 }
 
-let warnedLegacyPermissions = false;
-const warnedPermissionLoadErrors = new Set<string>();
-
 /**
- * Load errors that can silently weaken a restriction: a whole file that
- * did not parse, a `permissions` section that was dropped, or a dropped
- * deny/ask entry. A dropped allow entry is fail-safe and only warned.
+ * The rule repository both surfaces share: layered settings rules with
+ * the legacy permissions.yaml fallback, appends to the user layer, and
+ * fail-closed handling of settings load errors.
  */
-function isRestrictivePermissionError(key: string): boolean {
-  return (
-    key === "" ||
-    key === "permissions" ||
-    key === "permissions.deny" ||
-    key.startsWith("permissions.deny[") ||
-    key === "permissions.ask" ||
-    key.startsWith("permissions.ask[")
-  );
+export function permissionRuleRepository(
+  cwd = process.cwd(),
+): SettingsRuleRepository {
+  migrateOnce(cwd);
+  return new SettingsRuleRepository({
+    service: settingsService(cwd),
+    globalDir: env.continueHome,
+    logger,
+    onLegacyYaml: () => console.warn(t("settings.legacyPermissions")),
+    onLoadError: (error, restrictive) => {
+      logger.error("Invalid settings field affecting permissions", error);
+      let warning = t("settings.invalidFieldWarning", {
+        key: error.key || "(file)",
+        path: error.path,
+        message: error.message,
+      });
+      if (restrictive) {
+        warning += t("settings.restrictivePermissionClosed");
+      }
+      console.warn(warning);
+    },
+    formatWriteError: (reason, file) => {
+      if (reason === "malformedFile") {
+        return t("settings.malformedFileRefuse", { path: file });
+      }
+      if (reason === "permissionsNotObject") {
+        return t("settings.permissionsNotObject", { path: file });
+      }
+      return t("settings.permissionsAllowNotArray", { path: file });
+    },
+  });
 }
 
 /**
- * The permissions layer seen by the resolver. settings.json wins; when it has
- * no permissions section, permissions.yaml is read once with a deprecation
- * warning and never written again.
+ * The permissions layer seen by the resolver. settings.json wins; when it
+ * has no permissions section, permissions.yaml is read once with a
+ * deprecation warning and never written again.
  *
  * Load errors are never discarded (external audit I8): they are logged,
  * and when a restrictive rule may have been lost the result fails
@@ -477,107 +470,15 @@ function isRestrictivePermissionError(key: string): boolean {
 export function loadPermissionPoliciesFromSettings(
   cwd = process.cwd(),
 ): ToolPermissionPolicy[] | null {
-  migrateOnce(cwd);
-  // Highest precedence first: a project-local rule beats a project rule, which
-  // beats a user rule for the same tool, while unmentioned tools keep falling
-  // through to the lower layers.
-  const layered: ToolPermissionPolicy[] = [];
-  const { layers, errors } = settingsService(cwd).load();
-  for (const { settings } of [...layers].reverse()) {
-    if (settings.permissions) {
-      layered.push(...settingsPermissionsToPolicies(settings.permissions));
-    }
-  }
-  const restrictiveErrors = errors.filter((error) =>
-    isRestrictivePermissionError(error.key),
-  );
-  for (const error of errors) {
-    if (error.key !== "" && !error.key.startsWith("permissions")) continue;
-    const fingerprint = `${error.path}\0${error.key}\0${error.message}`;
-    if (warnedPermissionLoadErrors.has(fingerprint)) continue;
-    warnedPermissionLoadErrors.add(fingerprint);
-    logger.error("Invalid settings field affecting permissions", error);
-    let warning = t("settings.invalidFieldWarning", {
-      key: error.key || "(file)",
-      path: error.path,
-      message: error.message,
-    });
-    if (isRestrictivePermissionError(error.key)) {
-      warning += t("settings.restrictivePermissionClosed");
-    }
-    console.warn(warning);
-  }
-  if (restrictiveErrors.length > 0) {
-    return [
-      ...layered.filter((policy) => policy.permission !== "allow"),
-      { tool: "*", permission: "ask" },
-    ];
-  }
-  if (layered.length > 0) return layered;
-
-  const legacy = loadPermissionsYaml();
-  if (!legacy) return null;
-
-  if (!warnedLegacyPermissions) {
-    warnedLegacyPermissions = true;
-    console.warn(t("settings.legacyPermissions"));
-  }
-  return yamlConfigToPolicies(legacy);
+  return permissionRuleRepository(cwd).loadPolicies();
 }
 
 /**
- * Appends a rule to the user's settings.json permissions.allow. The
- * read-modify-write runs under the same lock the old YAML writer used, and the
- * write is atomic.
+ * Appends a rule to the user's settings.json permissions.allow, under
+ * the cross-process lock with an atomic write (core repository).
  */
 export async function addSettingsPolicyRule(rule: string): Promise<void> {
-  // Round-trip before writing. A rule the loader cannot read is not a rule,
-  // and the version that wrote one anyway broke every later process that
-  // loaded this shared file.
-  parseToolPattern(rule, "allow");
-  const file = settingsPath();
-  await withPermissionWriteLock(`${file}.lock`, async () => {
-    // A malformed existing file is preserved, never overwritten from an
-    // empty base (external audit I8): the user's deny rules and model
-    // keys live in there even when the JSON does not parse.
-    let settings: TntSettings = {};
-    if (fs.existsSync(file)) {
-      const parsed = readSettingsFile(file);
-      if (parsed === null) {
-        throw new Error(t("settings.malformedFileRefuse", { path: file }));
-      }
-      settings = parsed as TntSettings;
-    }
-    if (
-      settings.permissions !== undefined &&
-      (typeof settings.permissions !== "object" ||
-        settings.permissions === null ||
-        Array.isArray(settings.permissions))
-    ) {
-      throw new Error(t("settings.permissionsNotObject", { path: file }));
-    }
-    const rawAllow: unknown = settings.permissions?.allow;
-    if (
-      rawAllow !== undefined &&
-      (!Array.isArray(rawAllow) ||
-        rawAllow.some((entry) => typeof entry !== "string"))
-    ) {
-      throw new Error(t("settings.permissionsAllowNotArray", { path: file }));
-    }
-    const allow = (rawAllow as string[] | undefined) ?? [];
-    if (allow.includes(rule)) return;
-
-    const next: TntSettings = {
-      ...settings,
-      permissions: {
-        ...settings.permissions,
-        allow: [...allow, rule],
-      },
-    };
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    writeFileAtomically(file, `${JSON.stringify(next, null, 2)}\n`);
-    logger.info(`Added policy rule to settings.json: ${rule}`);
-  });
+  await permissionRuleRepository().appendAllowRule(rule);
 }
 
 /** Merged settings plus per-key winning source, for /config browsing. */
