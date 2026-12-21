@@ -48,6 +48,15 @@ import { findLastIndex } from "lodash";
 import { v4 as uuidv4 } from "uuid";
 import { type InlineErrorMessageType } from "../../components/mainInput/InlineErrorMessage";
 import {
+  NATIVE_KERNEL,
+  NATIVE_KERNEL_ID,
+  type AcpConfigOption,
+  type AcpKernelInfo,
+  type AcpKernelStateChanged,
+  type AcpModesState,
+  type AcpSessionState,
+} from "../../components/modelSelection/acpTypes";
+import {
   normalizeAskQuestions,
   type AskQuestionItem,
 } from "../../pages/gui/ToolCallDiv/askQuestionModel";
@@ -308,6 +317,19 @@ type SessionState = {
    * pretending the turn ended the moment stop was pressed.
    */
   engineTurnStopping: boolean;
+  // ACP shell: which kernel runs this session. Native TNT by default; an
+  // external kernel can only be picked before the first message, then
+  // kernelLocked pins it for the life of the session.
+  kernelId: string;
+  kernelLocked: boolean;
+  /** External kernel's dynamic config options (empty for native). */
+  acpConfigOptions: AcpConfigOption[];
+  acpModes: AcpModesState | null;
+  acpAgentName?: string;
+  /** All known kernels (native + external), from acp/listKernels. */
+  kernels: AcpKernelInfo[];
+  /** Last notice pushed by the host for this session, if any. */
+  acpNotice?: string;
 };
 
 export const INITIAL_SESSION_STATE: SessionState = {
@@ -336,6 +358,11 @@ export const INITIAL_SESSION_STATE: SessionState = {
   toolCallTimings: {},
   engineTurnStopping: false,
   sessionRunStates: {},
+  kernelId: NATIVE_KERNEL_ID,
+  kernelLocked: false,
+  acpConfigOptions: [],
+  acpModes: null,
+  kernels: [NATIVE_KERNEL],
 };
 
 export const sessionSlice = createSlice({
@@ -515,6 +542,9 @@ export const sessionSlice = createSlice({
       }
 
       state.isStreaming = true;
+      // A user message now exists and streaming starts: the kernel for
+      // this session is pinned from here on.
+      state.kernelLocked = true;
     },
     truncateHistoryToMessage: (
       state,
@@ -829,6 +859,17 @@ export const sessionSlice = createSlice({
       state.messageTimestamps = {};
       state.pendingQuestion = undefined;
       state.toolCallTimings = {};
+
+      // A fresh session starts on the native kernel, unlocked. Loading a
+      // persisted session restores its locked external kernel (if any)
+      // from acpKernelId - never silently reset to native - and the load
+      // thunk rebinds it on the host. The kernels list survives.
+      state.kernelId = payload?.acpKernelId ?? NATIVE_KERNEL_ID;
+      state.acpConfigOptions = [];
+      state.acpModes = null;
+      state.acpAgentName = undefined;
+      state.acpNotice = undefined;
+      state.kernelLocked = !!payload?.history?.length;
 
       // Local command output belongs to the session it ran in and is
       // never persisted, so switching sessions drops it. Reloading the
@@ -1186,6 +1227,91 @@ export const sessionSlice = createSlice({
     setEngineTurnStopping: (state, action: PayloadAction<boolean>) => {
       state.engineTurnStopping = action.payload;
     },
+    setKernels: (state, action: PayloadAction<AcpKernelInfo[]>) => {
+      state.kernels = action.payload.length ? action.payload : [NATIVE_KERNEL];
+    },
+    /**
+     * Kernel picked in the selector. External picks carry the
+     * acp/openSession result; picking native clears the ACP state.
+     * Ignored once locked (the UI hides the kernel level, this is a guard).
+     */
+    setKernelSelection: (
+      state,
+      action: PayloadAction<{
+        kernelId: string;
+        sessionState?: AcpSessionState;
+      }>,
+    ) => {
+      if (state.kernelLocked) {
+        return;
+      }
+      state.kernelId = action.payload.kernelId;
+      state.acpConfigOptions = action.payload.sessionState?.configOptions ?? [];
+      state.acpModes = action.payload.sessionState?.modes ?? null;
+      state.acpAgentName = action.payload.sessionState?.agentName;
+      state.acpNotice = undefined;
+    },
+    setAcpConfigOptions: (state, action: PayloadAction<AcpConfigOption[]>) => {
+      state.acpConfigOptions = action.payload;
+    },
+    setAcpModes: (state, action: PayloadAction<AcpModesState | null>) => {
+      state.acpModes = action.payload;
+    },
+    lockKernel: (state) => {
+      state.kernelLocked = true;
+    },
+    /**
+     * Result of rebinding a persisted locked session on the host after
+     * load: fills in config options/modes for the already-locked kernel.
+     * Unlike setKernelSelection this applies while locked, but only for
+     * the kernel the session is locked to.
+     */
+    acpSessionRebound: (
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        sessionState: AcpSessionState;
+      }>,
+    ) => {
+      if (
+        action.payload.sessionId !== state.id ||
+        action.payload.sessionState.kernelId !== state.kernelId
+      ) {
+        return;
+      }
+      state.acpConfigOptions = action.payload.sessionState.configOptions;
+      state.acpModes = action.payload.sessionState.modes ?? null;
+      state.acpAgentName = action.payload.sessionState.agentName;
+      state.kernelLocked = true;
+    },
+    /** Rebind failed on load: surface it instead of pretending native. */
+    acpRebindFailed: (
+      state,
+      action: PayloadAction<{ sessionId: string; message: string }>,
+    ) => {
+      if (action.payload.sessionId !== state.id) {
+        return;
+      }
+      state.acpNotice = action.payload.message;
+    },
+    /** Host push: config options / modes changed outside the selector. */
+    acpKernelStateChanged: (
+      state,
+      action: PayloadAction<AcpKernelStateChanged>,
+    ) => {
+      if (action.payload.sessionId !== state.id) {
+        return;
+      }
+      if (action.payload.configOptions) {
+        state.acpConfigOptions = action.payload.configOptions;
+      }
+      if (action.payload.modes !== undefined) {
+        state.acpModes = action.payload.modes;
+      }
+      if (action.payload.notice !== undefined) {
+        state.acpNotice = action.payload.notice;
+      }
+    },
     resolveEnginePermission: (
       state,
       action: PayloadAction<{ toolCallId: string; approved: boolean }>,
@@ -1421,6 +1547,14 @@ export const {
   setEngineTurnActive,
   clearPendingQuestion,
   setEngineTurnStopping,
+  setKernels,
+  setKernelSelection,
+  setAcpConfigOptions,
+  setAcpModes,
+  lockKernel,
+  acpSessionRebound,
+  acpRebindFailed,
+  acpKernelStateChanged,
 } = sessionSlice.actions;
 
 export const { selectIsGatheringContext } = sessionSlice.selectors;

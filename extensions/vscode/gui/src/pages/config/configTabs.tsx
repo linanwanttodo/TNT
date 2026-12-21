@@ -1,4 +1,5 @@
 import { ConfigSection } from "./components/ConfigSection";
+import { AcpKernelsSection } from "./sections/AcpKernelsSection";
 import { HelpSection } from "./sections/HelpSection";
 import { McpSection } from "./sections/McpSection";
 import { ModelsSection } from "./sections/ModelsSection";
@@ -22,6 +23,7 @@ export const CONFIG_TABS: ConfigTabDef[] = [
       <ConfigSection>
         <ModelsSection />
         <UnifiedSettingsSection section="models" />
+        <AcpKernelsSection />
       </ConfigSection>
     ),
   },
