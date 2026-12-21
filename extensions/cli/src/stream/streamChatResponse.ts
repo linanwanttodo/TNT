@@ -2,6 +2,7 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
+import { TurnTimeInjector } from "core/util/timeContext.js";
 
 import { withUserBrief } from "../agent/userBrief.js";
 import { getUserBriefEnabled } from "../agent/userBriefSettings.js";
@@ -34,6 +35,7 @@ import {
   voidTruncatedToolCalls,
 } from "./lengthRecovery.js";
 import { processStreamingResponse } from "./processStreamingResponse.js";
+import { formatTailReminder } from "./requestMessages.js";
 import { prepareRoundRequest } from "./requestPreparation.js";
 import {
   handleAutoContinuation,
@@ -114,6 +116,33 @@ function persistUserBriefToSession(): void {
   }
 }
 
+/**
+ * Appends a model-only history item through the session service when it is
+ * live, so the item lands in the append-only transcript and survives later
+ * turns and resumes. Bare loops and tests without a service keep it locally.
+ */
+function appendHiddenHistoryItem(
+  chatHistory: ChatHistoryItem[],
+  item: ChatHistoryItem,
+): ChatHistoryItem[] {
+  const chatHistorySvc = engineServices().chatHistory;
+  if (
+    typeof chatHistorySvc?.isReady === "function" &&
+    chatHistorySvc.isReady() &&
+    typeof chatHistorySvc.addHistoryItem === "function"
+  ) {
+    try {
+      chatHistorySvc.addHistoryItem(item);
+      return chatHistorySvc.getHistory();
+    } catch (error) {
+      logger.debug("Hidden history item was not persisted to the session", {
+        error,
+      });
+    }
+  }
+  return [...chatHistory, item];
+}
+
 // Re-exported because the per-request seam is tested through this module.
 export { processStreamingResponse };
 
@@ -130,6 +159,40 @@ export async function streamChatResponse(
    * process-wide services, so a top-level turn is unaffected.
    */
   runOverrides?: StreamRunOverrides,
+) {
+  // A compaction request summarizes its own prefix; it is not the agent turn
+  // the time reminder describes, and must never carry one.
+  const turnTimeInjector = isCompacting
+    ? undefined
+    : (runOverrides?.turnTimeInjector ?? new TurnTimeInjector());
+  turnTimeInjector?.startTurn();
+  try {
+    return await runStreamChatResponse(
+      chatHistory,
+      model,
+      llmApi,
+      abortController,
+      callbacks,
+      isCompacting,
+      turnBudgetLimits,
+      runOverrides,
+      turnTimeInjector,
+    );
+  } finally {
+    turnTimeInjector?.endTurn();
+  }
+}
+
+async function runStreamChatResponse(
+  chatHistory: ChatHistoryItem[],
+  model: ModelConfig,
+  llmApi: BaseLlmApi,
+  abortController: AbortController,
+  callbacks: StreamCallbacks | undefined,
+  isCompacting: boolean,
+  turnBudgetLimits: Partial<TurnBudgetLimits> | undefined,
+  runOverrides: StreamRunOverrides | undefined,
+  turnTimeInjector: TurnTimeInjector | undefined,
 ) {
   logger.debug("streamChatResponse called", {
     model,
@@ -384,6 +447,21 @@ export async function streamChatResponse(
       toolCount: tools.length,
       toolNames: tools.map((t) => t.function.name),
     });
+
+    // The time/runtime reminder joins the history at the tail, never by
+    // rewriting earlier rows. Keeping it in the append-only history is what
+    // makes every later request start with the previous request's exact bytes.
+    const timeReminder = turnTimeInjector?.due();
+    if (timeReminder) {
+      const content = formatTailReminder(timeReminder.text);
+      if (content !== "") {
+        chatHistory = appendHiddenHistoryItem(chatHistory, {
+          message: { role: "user", content },
+          contextItems: [],
+          hidden: true,
+        });
+      }
+    }
 
     // The request is about to go out, which is what the next turn's cache gap is
     // measured from.

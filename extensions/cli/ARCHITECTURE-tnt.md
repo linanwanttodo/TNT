@@ -409,6 +409,10 @@ data` section (mask values rather than quoting them), a temp-directory exception
   Combined with Code Mode's `Code` tool on top of the 46550/52-tool surface,
   the merged surface moves to `371a346976ae69dc`/48566 over 53 tools.
 
+- **Prefix changelog, 2026-12-21:** re-measured with both changes merged:
+  `SummonTeam` and `Peer` together bill `f5f588f8800abe77`/47039 over 52 tools.
+  Delegating sessions cold-start once.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
   `371a346976ae69dc` over 53 tools and 48566 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash

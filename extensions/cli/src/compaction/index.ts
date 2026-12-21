@@ -185,18 +185,24 @@ function messageRole(item: ChatHistoryItem | undefined): string | undefined {
   return item?.message.role;
 }
 
+/** A user-role turn boundary; hidden harness reminders are not user turns. */
+function isUserTurnStart(item: ChatHistoryItem | undefined): boolean {
+  return item?.message.role === "user" && item.hidden !== true;
+}
+
 /**
  * Start of the turn ending at `endExclusive`, or -1 when that stretch holds
- * no user message. A cut must land on a turn boundary: retaining from an
- * assistant or tool-result row would leave a tool result whose call was
- * summarized away, which providers reject and the model cannot interpret.
+ * no user message. Hidden harness reminders are user-role rows but not turn
+ * starts. A cut must land on a turn boundary: retaining from an assistant or
+ * tool-result row would leave a tool result whose call was summarized away,
+ * which providers reject and the model cannot interpret.
  */
 function findTrailingTurnStart(
   history: ChatHistoryItem[],
   endExclusive: number,
 ): number {
   let start = endExclusive - 1;
-  while (start >= 0 && messageRole(history[start]) !== "user") {
+  while (start >= 0 && !isUserTurnStart(history[start])) {
     start--;
   }
   return start;
@@ -243,7 +249,7 @@ export function splitHistoryAtRetainBudget(
     // beside the summary and summarize everything around it; the cut still
     // lands on a user row, never inside a tool result.
     const lastUserIndex = body.reduce(
-      (found, item, index) => (messageRole(item) === "user" ? index : found),
+      (found, item, index) => (isUserTurnStart(item) ? index : found),
       -1,
     );
     if (lastUserIndex >= 0) {
@@ -293,7 +299,7 @@ export function dropOldestHistoryTurn(
   }
 
   let end = start + 1;
-  while (end < history.length && messageRole(history[end]) !== "user") {
+  while (end < history.length && !isUserTurnStart(history[end])) {
     end++;
   }
 
@@ -673,6 +679,35 @@ export function getAutoCompactMessage(model: ModelConfig): string {
  * @param params Object containing chatHistory, model, optional systemMessage, and optional tools
  * @returns Whether auto-compacting should be triggered
  */
+export interface CompactionUsage {
+  inputTokens: number;
+  compactAtTokens: number;
+  contextLimit: number;
+}
+
+/**
+ * Current input usage against the compaction trigger. Background
+ * preparation keys off the same numbers the trigger decision uses, so
+ * the two can never disagree about how full the window is.
+ */
+export function compactionUsage(params: AutoCompactParams): CompactionUsage {
+  const { chatHistory, model, systemMessage, tools, measured, prefixKey } =
+    params;
+  const measuredTokens = measuredInputTokens(measured, {
+    historyLength: chatHistory.length,
+    prefixKey,
+    tailTokens: measured
+      ? countChatHistoryTokens(chatHistory.slice(measured.historyLength), model)
+      : 0,
+  });
+  const inputTokens =
+    measuredTokens ??
+    countTotalInputTokens({ chatHistory, systemMessage, tools, model });
+  const contextLimit = getModelContextLimit(model);
+  const { compactAtTokens } = compactionBudgetForWindow(contextLimit);
+  return { inputTokens, compactAtTokens, contextLimit };
+}
+
 export function shouldAutoCompact(params: AutoCompactParams): boolean {
   const { chatHistory, model, systemMessage, tools, measured, prefixKey } =
     params;
