@@ -50,6 +50,7 @@ import {
 import {
   AcpClient,
   AcpRpcError,
+  JSON_RPC_FILE_CONFLICT,
   JSON_RPC_INVALID_PARAMS,
   JSON_RPC_METHOD_NOT_FOUND,
   JSON_RPC_PERMISSION_DENIED,
@@ -1015,6 +1016,10 @@ export class AcpHost {
     const filePath = this.resolveWorkspacePath(rawPath);
     const relativePath = this.relativeToWorkspace(filePath);
     const sensitiveReason = sensitivePathReason(relativePath);
+    // Snapshot the on-disk content before asking the user: the approval
+    // card shows this version, so a write must not overwrite a newer
+    // version edited while the user was deciding.
+    const originalFingerprint = fileFingerprint(filePath);
     // Preview for the approval card: current on-disk content (when it
     // exists and is small enough to diff) vs the agent's new content.
     let oldContent: string | null = null;
@@ -1065,6 +1070,12 @@ export class AcpHost {
         `Writing "${relativePath}" was denied: the path changed while ` +
           `approval was pending.`,
         JSON_RPC_PERMISSION_DENIED,
+      );
+    }
+    if (fileFingerprint(filePath) !== originalFingerprint) {
+      throw new AcpRpcError(
+        `Writing "${relativePath}" was refused: ${originalFingerprint === null ? "the file was created" : "the file changed"} on disk while approval was pending.`,
+        JSON_RPC_FILE_CONFLICT,
       );
     }
     try {
@@ -1132,6 +1143,34 @@ function writeFileNoFollow(filePath: string, content: string): void {
   );
   try {
     fs.writeFileSync(fd, content, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Content fingerprint of a file, or null when it does not exist. */
+function fileFingerprint(filePath: string): string | null {
+  let fd: number;
+  try {
+    fd = fs.openSync(
+      filePath,
+      fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0),
+    );
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return null;
+    }
+    throw error;
+  }
+  try {
+    const digest = crypto.createHash("sha256");
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let bytesRead: number;
+    while ((bytesRead = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      digest.update(buffer.subarray(0, bytesRead));
+    }
+    return digest.digest("hex");
   } finally {
     fs.closeSync(fd);
   }

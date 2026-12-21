@@ -322,6 +322,31 @@ export class VsCodeMessenger {
     historyManager.save(current);
   }
 
+  /**
+   * Saves a turn's authoritative history and settles deferred/stale GUI
+   * saves for the session. Shared by the native and external ACP paths.
+   */
+  private finalizeTurnSave(session: Session): void {
+    historyManager.save(session);
+    this.finalizedTurns.set(session.sessionId, {
+      history: session.history,
+      at: Date.now(),
+    });
+    if (this.finalizedTurns.size > 50) {
+      const oldest = [...this.finalizedTurns.entries()].sort(
+        (a, b) => a[1].at - b[1].at,
+      )[0];
+      if (oldest) {
+        this.finalizedTurns.delete(oldest[0]);
+      }
+    }
+    const deferred = this.deferredSaves.get(session.sessionId);
+    if (deferred) {
+      this.deferredSaves.delete(session.sessionId);
+      this.applySaveMetadata(session.sessionId, deferred);
+    }
+  }
+
   onWebview<T extends keyof FromWebviewProtocol>(
     messageType: T,
     handler: (
@@ -981,7 +1006,7 @@ export class VsCodeMessenger {
             // the external prompt started: no prompt is sent.
             externalSession.history = msg.data.history;
             externalSession.mode = msg.data.agentMode as Session["mode"];
-            historyManager.save(externalSession);
+            this.finalizeTurnSave(externalSession);
             const turnId = `turn-interrupted-${Date.now()}`;
             this.webviewProtocol.send("agent/event", {
               type: "turn.interrupted",
@@ -1008,7 +1033,7 @@ export class VsCodeMessenger {
             this.acpHost.bindingDisplayName(sessionId) ??
             externalSession.chatModelTitle;
           externalSession.mode = msg.data.agentMode as Session["mode"];
-          historyManager.save(externalSession);
+          this.finalizeTurnSave(externalSession);
           return { turnId: result.turnId, history: result.history };
         }
         const model = await this.loadChatModel();
@@ -1100,29 +1125,7 @@ export class VsCodeMessenger {
           // The failure is already an event on the stream.
         } finally {
           session.history = turn.chatHistory.getHistory();
-          historyManager.save(session);
-          // This save is authoritative. Remember its history so a GUI
-          // background save captured before the turn ended (title
-          // generation can outlast the turn) is recognized as stale
-          // when it finally lands, and apply any save deferred during
-          // the turn as metadata only.
-          this.finalizedTurns.set(session.sessionId, {
-            history: session.history,
-            at: Date.now(),
-          });
-          if (this.finalizedTurns.size > 50) {
-            const oldest = [...this.finalizedTurns.entries()].sort(
-              (a, b) => a[1].at - b[1].at,
-            )[0];
-            if (oldest) {
-              this.finalizedTurns.delete(oldest[0]);
-            }
-          }
-          const deferred = this.deferredSaves.get(session.sessionId);
-          if (deferred) {
-            this.deferredSaves.delete(session.sessionId);
-            this.applySaveMetadata(session.sessionId, deferred);
-          }
+          this.finalizeTurnSave(session);
         }
 
         return {
