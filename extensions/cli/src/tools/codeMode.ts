@@ -3,8 +3,8 @@ import * as path from "node:path";
 
 import { runCodeScript, type CodeModeResult } from "core/codemode/runner.js";
 
-import { loadSettings } from "../config/settings.js";
 import { env } from "../config/env.js";
+import { loadSettings } from "../config/settings.js";
 import { engineServices } from "../engine/context.js";
 import { logger } from "../utils/logger.js";
 
@@ -110,7 +110,6 @@ Write operations are not available in scripts. Each tools.* call goes through th
     const { checkToolPermissionApproval } =
       await import("../stream/permissionFlow.js");
     const engine = engineServices();
-    const permissions = engine.toolPermissions.getState().permissions;
     const isHeadless = engine.toolPermissions.isHeadless();
     let callIndex = 0;
 
@@ -129,10 +128,11 @@ Write operations are not available in scripts. Each tools.* call goes through th
             tool,
           };
           const approval = await checkToolPermissionApproval(
-            permissions,
+            engine.toolPermissions.getState().permissions,
             call as never,
             undefined,
             isHeadless,
+            { signal },
           );
           if (!approval.approved) {
             const error = new Error(
@@ -143,9 +143,9 @@ Write operations are not available in scripts. Each tools.* call goes through th
             throw error;
           }
           const effectiveArgs =
-            approval.updatedArguments !== undefined
-              ? (approval.updatedArguments as Record<string, unknown>)
-              : toolArgs;
+            approval.updatedArguments === undefined
+              ? toolArgs
+              : (approval.updatedArguments as Record<string, unknown>);
           const output = await tool.run(effectiveArgs, {
             toolCallId: call.id,
             parallelToolCallCount: 1,
