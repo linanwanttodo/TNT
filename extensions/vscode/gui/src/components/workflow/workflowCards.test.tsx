@@ -136,6 +136,7 @@ describe("WorkflowConfirmCard", () => {
           plan: {
             meta: { name: "no-budget", phases: ["Scan"] },
             limits: { concurrency: 2, maxAgents: 10 },
+            scriptPreview: SCRIPT.slice(0, 60),
             script: SCRIPT,
           },
         },
