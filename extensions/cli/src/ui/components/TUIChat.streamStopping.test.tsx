@@ -123,7 +123,12 @@ describe("TUIChat - Stream Stopping on Tool Rejection", () => {
 
     // Verify the request was properly rejected
     expect(result).toBe(true);
-    expect(mockResolve).toHaveBeenCalledWith({ approved: false });
+    expect(mockResolve).toHaveBeenCalledWith({
+      approved: false,
+      decision: "deny",
+      remember: false,
+      stopStream: false,
+    });
 
     // Verify the request was removed from pending requests
     expect((toolPermissionManager as any).pendingRequests.has(requestId)).toBe(

@@ -25,7 +25,7 @@ const entry = [
 ].join("\n");
 const shared = read("src", "config", "sharedOptions.ts");
 const sessions = read("src", "session", "index.ts");
-const policy = read("src", "permissions", "defaultPolicies.ts");
+const policy = read("..", "..", "core", "permissions", "defaultPolicies.ts");
 const loader = read("src", "config", "loader.ts");
 const pkg = JSON.parse(read("package.json")) as { name: string };
 
