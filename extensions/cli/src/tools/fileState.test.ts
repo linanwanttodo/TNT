@@ -82,6 +82,17 @@ describe("read state", () => {
     expect(changedSinceSeen(target)).toBe(true);
   });
 
+  it("detects a rewrite that kept the size and timestamp", () => {
+    writeOnDisk("alpha");
+    markFileAsSeen(target);
+    const before = fs.statSync(target);
+
+    writeOnDisk("bravo");
+    fs.utimesSync(target, before.atime, before.mtime);
+
+    expect(changedSinceSeen(target)).toBe(true);
+  });
+
   it("treats a file that disappeared as not what was seen", () => {
     writeOnDisk("const value = 1;\n");
     markFileAsSeen(target);
