@@ -128,6 +128,61 @@ function clearedItem(item: ChatHistoryItem): ChatHistoryItem {
   };
 }
 
+function isClearedOutputContent(contents: readonly string[]): boolean {
+  const nonEmpty = contents.filter((content) => content.length > 0);
+  return (
+    nonEmpty.length === 0 ||
+    (nonEmpty.length === 1 && nonEmpty[0] === CLEARED_TOOL_RESULT_CONTENT)
+  );
+}
+
+/**
+ * Clears persisted tool results on an assistant item without touching the
+ * tool call ids or function definitions: those still pair with whatever the
+ * provider expects, and only the result bodies become the marker.
+ */
+function clearedToolCallStates(
+  item: ChatHistoryItem,
+): { item: ChatHistoryItem; clearedResults: number; droppedChars: number } {
+  const states = item.toolCallStates;
+  if (!states?.length) {
+    return { item, clearedResults: 0, droppedChars: 0 };
+  }
+
+  let clearedResults = 0;
+  let droppedChars = 0;
+  let changed = false;
+  const nextStates = states.map((state) => {
+    const output = state.output;
+    if (!output?.length) {
+      return state;
+    }
+    const contents = output.map((entry) =>
+      typeof entry.content === "string" ? entry.content : "",
+    );
+    if (isClearedOutputContent(contents)) {
+      return state;
+    }
+    const totalLength = contents.reduce((sum, content) => sum + content.length, 0);
+    clearedResults += 1;
+    droppedChars += totalLength - CLEARED_TOOL_RESULT_CONTENT.length;
+    changed = true;
+    return {
+      ...state,
+      output: output.map((entry, index) => ({
+        ...entry,
+        content: index === 0 ? CLEARED_TOOL_RESULT_CONTENT : "",
+      })),
+    };
+  });
+
+  return {
+    item: changed ? { ...item, toolCallStates: nextStates } : item,
+    clearedResults,
+    droppedChars,
+  };
+}
+
 /**
  * Drops the bulk of the tool results that belong to earlier turns and leaves the
  * message, the tool call and the tool result id in place, because a result without
@@ -155,22 +210,24 @@ export function microCompactHistory(
     if (index >= lastUserIndex) {
       return item;
     }
+    const clearedStates = clearedToolCallStates(item);
+    let nextItem = clearedStates.item;
+    clearedResults += clearedStates.clearedResults;
+    droppedChars += clearedStates.droppedChars;
+
     const role = (item.message as { role?: string })?.role;
-    if (role !== "tool") {
-      return item;
-    }
     if (
-      (item.message as { tool_call_id?: unknown })?.tool_call_id === undefined
+      role === "tool" &&
+      (item.message as { tool_call_id?: unknown })?.tool_call_id !== undefined
     ) {
-      return item;
+      const length = contentLength(item);
+      if (length > 0) {
+        clearedResults += 1;
+        droppedChars += length - CLEARED_TOOL_RESULT_CONTENT.length;
+        nextItem = clearedItem(nextItem);
+      }
     }
-    const length = contentLength(item);
-    if (length === 0) {
-      return item;
-    }
-    clearedResults += 1;
-    droppedChars += length - CLEARED_TOOL_RESULT_CONTENT.length;
-    return clearedItem(item);
+    return nextItem;
   });
 
   return { history: result, clearedResults, droppedChars };
