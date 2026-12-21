@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, test } from "vitest";
 
-import { ChatMessage, LLMOptions } from "..";
+import { ChatMessage, CompletionOptions, LLMOptions } from "..";
 
 import { allModelProviders } from "@tnt/llm-info";
 import { LlmInfo } from "@tnt/llm-info/dist/types";
@@ -252,5 +252,39 @@ describe("BaseLLM error annotation", () => {
 
     expect(error.headers).toBeUndefined();
     expect(error.status).toBe(500);
+  });
+});
+
+describe("BaseLLM chat", () => {
+  class ThinkingLLM extends BaseLLM {
+    static providerName = "openai";
+    static defaultOptions: Partial<LLMOptions> = {
+      model: "dummy-model",
+      contextLength: 200_000,
+      completionOptions: { model: "some-model", maxTokens: 4096 },
+      apiBase: "https://api.test-api-dummy.com/v1/",
+    };
+
+    protected override async *_streamChat(
+      _messages: ChatMessage[],
+      _signal: AbortSignal,
+      _options: CompletionOptions,
+    ): AsyncGenerator<ChatMessage> {
+      yield { role: "thinking", content: "private reasoning " };
+      yield { role: "assistant", content: "feat: add thing" };
+    }
+  }
+
+  it("returns only answer text and never leaks thinking chunks", async () => {
+    const llm = new ThinkingLLM({ model: "dummy-model" });
+    const response = await llm.chat(
+      [{ role: "user", content: "Write a commit message" }],
+      new AbortController().signal,
+    );
+
+    expect(response).toEqual({
+      role: "assistant",
+      content: "feat: add thing",
+    });
   });
 });
