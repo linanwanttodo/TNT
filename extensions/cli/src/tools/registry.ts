@@ -29,6 +29,7 @@ import { listFilesTool } from "./listFiles.js";
 import { mcpToolsFromConnections } from "./mcp.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
+import { peerTool } from "./peer.js";
 import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
 import { readFileTool } from "./readFile.js";
 import { referencesTool } from "./references.js";
@@ -197,6 +198,7 @@ export async function getAllAvailableTools(
     tools.push(await listSubagentsTool());
     tools.push(await assignTeamModelTool());
     tools.push(await summonTeamTool());
+    tools.push(await peerTool());
     // Same delegation gate as Subagent: a run at its depth limit must not
     // start a workflow, which is what makes nested workflows impossible.
     tools.push(await workflowTool());
