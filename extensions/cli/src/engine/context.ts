@@ -10,9 +10,34 @@ import type { AgentEvent } from "../protocol/events.js";
 import type { ChatHistoryService } from "../services/ChatHistoryService.js";
 import { services } from "../services/index.js";
 import type { ModelService } from "../services/ModelService.js";
+import type { QuizAnswer, QuizQuestion } from "../services/QuizService.js";
 import type { SystemMessageService } from "../services/SystemMessageService.js";
 import type { ToolPermissionService } from "../services/ToolPermissionService.js";
 import { getCurrentSessionId } from "../session/index.js";
+
+/**
+ * Where AskQuestion sends its questions. The CLI fallback is the process-wide
+ * `quizService` (the TUI answers it); another host supplies its own port -
+ * the VS Code host backs it with a per-turn `QuizService` instance plus a
+ * webview round-trip - so a question never lands on a surface that cannot
+ * answer it.
+ */
+export interface QuizPort {
+  askQuestions(
+    questions: QuizQuestion[],
+    context?: { toolCallId?: string; signal?: AbortSignal },
+  ): Promise<QuizAnswer>;
+}
+
+/**
+ * The history Todo replays its state from. Unset, Todo reads the
+ * `chatHistory` port, which is the same history in every current host; the
+ * separate port exists for a host whose todo state should replay from a
+ * different branch than the one the engine is appending to.
+ */
+export interface TodoHistoryPort {
+  getHistory(): ChatHistoryItem[];
+}
 
 /**
  * Where hook events go. The CLI fallback is the process-wide HookService;
@@ -57,9 +82,10 @@ export interface McpPort {
  * Boundary: this is the whole adapter surface. A capability with no port
  * here is still a process-wide singleton when the engine reaches it, which
  * is why a host offers only the tools whose dependencies are covered:
- * history, permissions, system message, model, hooks and MCP are ports;
- * the team run state behind SummonTeam and the Task* tools is not, so
- * those stay CLI-only until the team mechanism itself is reworked.
+ * history, permissions, system message, model, hooks, MCP, quiz and todo
+ * history are ports; the team run state behind SummonTeam and the Task*
+ * tools is not, so those stay CLI-only until the team mechanism itself is
+ * reworked.
  */
 export interface EngineServices {
   chatHistory: Pick<
@@ -100,6 +126,10 @@ export interface EngineServices {
   emit?: (event: AgentEvent) => void;
   /** A host prompter for approvals. Unset keeps the CLI's interactive one. */
   permissionManager?: ToolPermissionManager;
+  /** Where AskQuestion asks. Unset keeps the CLI's `quizService` singleton. */
+  quiz?: QuizPort;
+  /** The history Todo replays from. Unset reads the `chatHistory` port. */
+  todoHistory?: TodoHistoryPort;
   /**
    * The session's permission engine (mode, rules, approvals, denial
    * tracker, prompt manager as one instance). Hosts with per-session
@@ -115,9 +145,9 @@ export interface EngineServices {
   /** The conversation the turn belongs to. Unset keeps the CLI's session. */
   session?: {
     /**
-     * The conversation's id, so ownership checks (delegated runs,
-     * artifacts) can tell sessions sharing one host process apart instead
-     * of falling back to the CLI's process-wide current session.
+     * The conversation's id, so ownership checks (background jobs, delegated
+     * runs, artifacts) can tell sessions sharing one host process apart
+     * instead of falling back to the CLI's process-wide current session.
      */
     sessionId?: string;
     promptCacheKey(): string;
@@ -161,9 +191,10 @@ export function hasEngineServices(): boolean {
 
 /**
  * The session the current turn belongs to: the host's session port when one
- * is supplied (a host may run many sessions in one process, so the
+ * is supplied (the IDE runs many sessions in one extension host, so the
  * process-wide current session would name the wrong conversation),
- * otherwise the CLI's current session.
+ * otherwise the CLI's current session (TUI/headless/ACP worker, where the
+ * process serves one session at a time).
  */
 export function currentEngineSessionId(): string {
   const hosted = storage.getStore()?.session?.sessionId;
