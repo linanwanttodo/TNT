@@ -47,8 +47,9 @@ describe("the public type surface the CLI compiles against", () => {
     // context window on ILLM brought the split count to 2406; the Agent
     // window session rail metadata (pinned/archived/unread) added six more,
     // bringing it to 2412; the unified settings model/secret additions added
-    // seven more, bringing it to 2419 lines.
-    expect(lines.length).toBeLessThanOrEqual(2_419);
+    // seven more, bringing it to 2419 lines; the permission preview/escalation
+    // fields and the merged main additions bring it to 2428 lines.
+    expect(lines.length).toBeLessThanOrEqual(2_428);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

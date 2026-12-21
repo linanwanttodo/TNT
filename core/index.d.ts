@@ -809,6 +809,15 @@ export interface ToolCallState {
   policy?: ToolPolicy;
   /** The engine's approval request this call is waiting on, if any. */
   permissionRequestId?: string;
+  /** Preview fragments shown with the approval prompt (diff/text). */
+  permissionPreview?: {
+    type: "text" | "diff" | "checklist";
+    content: string;
+    color?: string;
+    paddingLeft?: number;
+  }[];
+  /** Why the call escalated to a prompt. */
+  permissionEscalationReason?: string;
 }
 
 export interface Reasoning {

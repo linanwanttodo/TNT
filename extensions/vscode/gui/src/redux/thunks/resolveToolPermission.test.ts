@@ -51,6 +51,7 @@ describe("engine tool permission resolution", () => {
       requestId: "req-1",
       approved: true,
       remember: true,
+      decision: "always",
     });
     const toolCall = (store.getState() as RootState).session.history[0]
       .toolCallStates?.[0];
@@ -73,6 +74,7 @@ describe("engine tool permission resolution", () => {
       sessionId: "session-1",
       requestId: "req-1",
       approved: false,
+      decision: "deny",
     });
     const toolCall = (store.getState() as RootState).session.history[0]
       .toolCallStates?.[0];
