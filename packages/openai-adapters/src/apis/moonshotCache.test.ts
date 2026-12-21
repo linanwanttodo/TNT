@@ -19,12 +19,33 @@ function chatBody(model: string) {
 }
 
 describe("Moonshot cache options", () => {
-  it("asks for a five-minute implicit cache by default", () => {
+  it("asks for a one-hour implicit cache by default", () => {
     const body = api().modifyChatBody(chatBody("kimi-k3.1-pro"));
 
     expect((body as any).prompt_cache_options).toEqual({
       mode: "implicit",
-      ttl: "5m",
+      ttl: "1h",
+    });
+  });
+
+  it("asks for five minutes in short mode or with a short TTL", () => {
+    vi.stubEnv("TNT_CACHE_RETENTION", "short");
+    expect(
+      (api().modifyChatBody(chatBody("kimi-k3")) as any).prompt_cache_options,
+    ).toEqual({ mode: "implicit", ttl: "5m" });
+
+    vi.unstubAllEnvs();
+    vi.stubEnv("TNT_CACHE_TTL_MS", "300000");
+    expect(
+      (api().modifyChatBody(chatBody("kimi-k3")) as any).prompt_cache_options,
+    ).toEqual({ mode: "implicit", ttl: "5m" });
+  });
+
+  it("still sends options for an unknown Kimi model id", () => {
+    const body = api().modifyChatBody(chatBody("kimi-latest"));
+    expect((body as any).prompt_cache_options).toEqual({
+      mode: "implicit",
+      ttl: "1h",
     });
   });
 
