@@ -201,6 +201,8 @@ describe("builtin descriptors", () => {
       "review",
       "summary",
       "stop",
+      "merge",
+      "permissions",
     ]);
     expect(byName.get("meeting")?.subcommands?.[0].descriptionKey).toBe(
       "meeting.sub.status",

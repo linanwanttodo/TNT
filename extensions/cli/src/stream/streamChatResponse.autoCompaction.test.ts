@@ -12,6 +12,11 @@ import { handleAutoCompaction } from "./streamChatResponse.autoCompaction.js";
 // Mock dependencies
 vi.mock("../compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
+  compactionUsage: vi.fn(() => ({
+    inputTokens: 0,
+    compactAtTokens: 1000,
+    contextLimit: 8192,
+  })),
   findCompactionIndex: vi.fn(() => null),
   shouldAutoCompact: vi.fn(),
   getAutoCompactMessage: vi.fn(),

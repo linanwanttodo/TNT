@@ -135,6 +135,37 @@ describe("planInterruptedSettle", () => {
     expect(applyRollback(history)).toEqual([]);
   });
 
+  it("rolls back a hidden reminder with the turn that followed it", () => {
+    const reminder = item("user", "[time reminder]");
+    reminder.hidden = true;
+    const history = [item("system", "sys"), item("user", "hello"), reminder];
+    const plan = planInterruptedSettle(
+      history,
+      { text: "", reasoning: "" },
+      "hello",
+    );
+    expect(plan).toEqual({ rollbackText: "hello", keepPartial: false });
+    expect(applyRollback(history)).toEqual([item("system", "sys")]);
+  });
+
+  it("rolls back an empty assistant placeholder past a hidden reminder", () => {
+    const reminder = item("user", "[time reminder]");
+    reminder.hidden = true;
+    const history = [
+      item("system", "sys"),
+      item("user", "hello"),
+      reminder,
+      item("assistant", ""),
+    ];
+    const plan = planInterruptedSettle(
+      history,
+      { text: "", reasoning: "" },
+      "hello",
+    );
+    expect(plan.rollbackText).toBe("hello");
+    expect(applyRollback(history)).toEqual([item("system", "sys")]);
+  });
+
   it("keeps a partial answer", () => {
     const history = [item("user", "hello"), item("assistant", "partial")];
     const plan = planInterruptedSettle(

@@ -4,6 +4,12 @@ import type {
 } from "../commands/registry/types.js";
 import type { ChatHistoryItem } from "../index.js";
 import type { ExecutionPermissionMode } from "../tools/executionPermission";
+import type {
+  MeetingCreateRequest,
+  MeetingEvent,
+  MeetingHostState,
+  MeetingMergePlanView,
+} from "../meeting/types.js";
 import type { AgentEvent } from "./agentEvents.js";
 import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
@@ -374,6 +380,24 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     },
     void,
   ];
+  /** Meeting room host protocol. The room lives in the extension host;
+   * the panel renders snapshots and applies pushed events. */
+  "meeting/getState": [undefined, MeetingHostState];
+  "meeting/create": [MeetingCreateRequest, MeetingHostState];
+  "meeting/say": [{ text: string }, MeetingHostState];
+  "meeting/review": [undefined, MeetingHostState];
+  "meeting/summarize": [undefined, MeetingHostState];
+  "meeting/stop": [{ memberId?: string }, MeetingHostState];
+  "meeting/permission": [
+    { requestId: string; optionId: string | null },
+    MeetingHostState,
+  ];
+  "meeting/mergePlan": [{ memberId: string }, MeetingMergePlanView];
+  "meeting/mergeApply": [
+    { memberId: string; confirmed: boolean },
+    MeetingMergePlanView,
+  ];
+  "meeting/processLog": [{ memberId: string }, { processLog: string | null }];
   /**
    * Composer voice input: one recorded segment (WAV) transcribed by the
    * host through a Whisper-compatible endpoint. Errors are returned, not
@@ -401,6 +425,7 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
 };
 export type ToWebviewFromCoreProtocol = ToWebviewFromIdeOrCoreProtocol & {
   "agent/event": [AgentEvent, void];
+  "meeting/event": [MeetingEvent, void];
   /**
    * Pushed by the IDE host when the settings files change on disk (or via
    * `settings/update`), carrying the full merged settings mirror.
