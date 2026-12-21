@@ -1556,7 +1556,17 @@ export interface BaseCompletionOptions {
   promptCaching?: boolean;
 }
 
-export type ReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
+// Known levels keep their completions; any other non-empty string is a
+// provider-specific level the user configured, passed through verbatim.
+export type ReasoningEffort =
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max"
+  | "off"
+  | (string & {});
 
 export interface ModelCapability {
   uploadImage?: boolean;
@@ -2287,6 +2297,11 @@ export interface Skill {
   content: string;
   files: string[];
   license?: string;
+  // Catalog group: explicit frontmatter group, the contributing plugin, or
+  // the install scope. Used to fold the skills catalog when many are
+  // installed; see config/markdown/skillCatalog.
+  group?: string;
+  groupDescription?: string;
   // Absolute uri of the skill's SKILL.md, filled in during loading
   uri?: string;
 }

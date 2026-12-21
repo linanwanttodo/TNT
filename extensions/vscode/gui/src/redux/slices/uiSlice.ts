@@ -37,6 +37,7 @@ type UIState = {
    */
   modelPickerOpenRequests: number;
   historyPopoverOpenRequests: number;
+  contextPanelOpenRequests: number;
   /**
    * How many picker components are currently mounted. A host-action
    * request with no mounted owner would be silently dropped (the owner
@@ -69,6 +70,7 @@ export const DEFAULT_UI_SLICE: UIState = {
   reasoningSettings: {},
   modelPickerOpenRequests: 0,
   historyPopoverOpenRequests: 0,
+  contextPanelOpenRequests: 0,
   modelPickerMounted: 0,
   historyPopoverMounted: 0,
   pendingRoute: undefined,
@@ -171,6 +173,9 @@ export const uiSlice = createSlice({
     requestHistoryPopoverOpen: (state) => {
       state.historyPopoverOpenRequests += 1;
     },
+    requestContextPanelOpen: (state) => {
+      state.contextPanelOpenRequests += 1;
+    },
     setModelPickerMounted: (state, action: PayloadAction<boolean>) => {
       state.modelPickerMounted = Math.max(
         0,
@@ -212,6 +217,7 @@ export const {
   setReasoningSetting,
   requestModelPickerOpen,
   requestHistoryPopoverOpen,
+  requestContextPanelOpen,
   setModelPickerMounted,
   setHistoryPopoverMounted,
   setPendingRoute,

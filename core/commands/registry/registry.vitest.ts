@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 41 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(41);
+  it("covers the 48 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(48);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(41);
+    ).toBe(48);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
@@ -177,13 +177,24 @@ describe("builtin descriptors", () => {
       "market",
       "search",
       "install",
+      "remove",
+      "enable",
+      "disable",
     ]);
     expect(byName.get("team")?.subcommands?.map((sub) => sub.name)).toEqual([
       "tasks",
       "off",
       "create",
     ]);
-    // Locale labels are the host's to fill in.
+    expect(byName.get("plugins")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "install",
+      "uninstall",
+      "search",
+      "enable",
+      "disable",
+      "marketplace",
+    ]);
     expect(byName.get("meeting")?.subcommands?.map((sub) => sub.name)).toEqual([
       "status",
       "say",
@@ -196,6 +207,40 @@ describe("builtin descriptors", () => {
     expect(byName.get("meeting")?.subcommands?.[0].descriptionKey).toBe(
       "meeting.sub.status",
     );
+    // Management commands are offered on every surface; only ide/exit/theme
+    // and the CLI settings panel (/config) are terminal-only (asserted above).
+    for (const name of [
+      "context",
+      "permissions",
+      "memory",
+      "hooks",
+      "skills",
+      "agents",
+    ]) {
+      expect(byName.get(name)?.surfaces).toBeUndefined();
+      expect(byName.get(name)?.descriptionKey).toBe(`cmd.${name}`);
+    }
+    expect(byName.get("config")?.descriptionKey).toBe("cmd.config");
+    expect(
+      byName.get("permissions")?.subcommands?.map((sub) => sub.name),
+    ).toEqual(["list", "add", "remove", "mode"]);
+    expect(byName.get("config")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "get",
+      "set",
+      "unset",
+    ]);
+    expect(byName.get("hooks")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "enable",
+      "disable",
+    ]);
+    expect(byName.get("skills")?.subcommands?.map((sub) => sub.name)).toEqual([
+      "list",
+      "enable",
+      "disable",
+    ]);
+    // Locale labels are the host's to fill in.
     expect(byName.get("language")?.subcommands).toEqual([
       { name: "en" },
       { name: "zh-CN" },

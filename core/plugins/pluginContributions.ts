@@ -11,6 +11,9 @@ export interface PluginSkillContribution {
   description: string;
   /** Absolute path to the plugin's SKILL.md. */
   path: string;
+  /** Catalog group, normally the contributing plugin's name. */
+  group?: string;
+  groupDescription?: string;
 }
 
 export interface PluginContributions {

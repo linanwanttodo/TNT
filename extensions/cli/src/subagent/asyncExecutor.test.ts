@@ -57,10 +57,12 @@ vi.mock("../utils/logger.js", () => ({
 }));
 
 import {
+  backgroundSubagentRunCount,
   clearAsyncSubagentRuns,
   dispatchSubAgent,
   getSubagentRun,
   resumeSubagentRun,
+  stopAllBackgroundSubagents,
   stopSubagentRun,
 } from "./asyncExecutor.js";
 
@@ -104,7 +106,6 @@ describe("asynchronous subagent runtime", () => {
       agent,
       prompt: "inspect the repo",
       parentSessionId: "parent-1",
-      abortController: new AbortController(),
       parentContext,
     });
 
@@ -134,7 +135,6 @@ describe("asynchronous subagent runtime", () => {
       agent,
       prompt: "inspect the repo",
       parentSessionId: "parent-1",
-      abortController: new AbortController(),
       parentContext,
       isolation: "worktree",
       maxTurns: 5,
@@ -158,7 +158,6 @@ describe("asynchronous subagent runtime", () => {
       agent,
       prompt: "inspect the repo",
       parentSessionId: "parent-1",
-      abortController: new AbortController(),
       parentContext,
       isolation: "worktree",
       maxTurns: 5,
@@ -202,7 +201,6 @@ describe("asynchronous subagent runtime", () => {
       agent,
       prompt: "inspect the repo",
       parentSessionId: "parent-1",
-      abortController: new AbortController(),
       parentContext,
     });
 
@@ -239,7 +237,6 @@ describe("asynchronous subagent runtime", () => {
       agent,
       prompt: "inspect the repo",
       parentSessionId: "parent-1",
-      abortController: new AbortController(),
       parentContext,
     });
 
@@ -345,7 +342,6 @@ describe("asynchronous subagent runtime", () => {
       agent,
       prompt: "inspect the repo",
       parentSessionId: "parent-1",
-      abortController: new AbortController(),
       parentContext,
     });
     await vi.waitFor(() => {
@@ -371,5 +367,49 @@ describe("asynchronous subagent runtime", () => {
         },
       ],
     });
+  });
+
+  it("stops a background run from a later turn through the session registry", async () => {
+    executeSubAgent.mockReturnValue(new Promise(() => {}));
+    const dispatched = await dispatchSubAgent({
+      agent,
+      prompt: "inspect the repo",
+      parentSessionId: "parent-1",
+      parentContext,
+    });
+    expect(backgroundSubagentRunCount("parent-1")).toBe(1);
+
+    // Another session's stop does not reach it, and the dispatching turn
+    // ending (no signal exists to abort any more) leaves it running.
+    expect(stopAllBackgroundSubagents("other-parent")).toBe(0);
+    expect(getSubagentRun(dispatched.runId)?.status).toBe("running");
+    expect(
+      getSubagentRun(dispatched.runId)?.abortController.signal.aborted,
+    ).toBe(false);
+
+    // The explicit session stop, whenever it comes, ends it.
+    expect(stopAllBackgroundSubagents("parent-1")).toBe(1);
+    expect(getSubagentRun(dispatched.runId)?.status).toBe("cancelled");
+    expect(
+      getSubagentRun(dispatched.runId)?.abortController.signal.aborted,
+    ).toBe(true);
+    expect(backgroundSubagentRunCount("parent-1")).toBe(0);
+    expect(stopAllBackgroundSubagents("parent-1")).toBe(0);
+  });
+
+  it("unregisters a background run that finishes on its own", async () => {
+    executeSubAgent.mockResolvedValue({ success: true, response: "report" });
+    const dispatched = await dispatchSubAgent({
+      agent,
+      prompt: "inspect the repo",
+      parentSessionId: "parent-1",
+      parentContext,
+    });
+
+    await vi.waitFor(() => {
+      expect(getSubagentRun(dispatched.runId)?.status).toBe("done");
+    });
+    expect(backgroundSubagentRunCount("parent-1")).toBe(0);
+    expect(stopAllBackgroundSubagents("parent-1")).toBe(0);
   });
 });

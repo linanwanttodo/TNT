@@ -49,7 +49,12 @@ export function resolveSubagentConcurrencyLimit(
  * message a queued waiter rejects with.
  */
 export class ConcurrencySemaphore {
-  private limit: number;
+  private baseLimit: number;
+  /**
+   * Optional power-policy cap, applied as `min(baseLimit, dynamicCap)`.
+   * `null` restores the base limit without touching active slots.
+   */
+  private dynamicCap: number | null = null;
   private activeCount = 0;
   private readonly waiters: Array<() => void> = [];
 
@@ -57,7 +62,7 @@ export class ConcurrencySemaphore {
     limit: number,
     private readonly label: string,
   ) {
-    this.limit = Math.max(1, Math.floor(limit) || 1);
+    this.baseLimit = Math.max(1, Math.floor(limit) || 1);
   }
 
   get active(): number {
@@ -68,8 +73,20 @@ export class ConcurrencySemaphore {
     return this.waiters.length;
   }
 
+  /** The effective ceiling after any dynamic cap. */
   get capacity(): number {
     return this.limit;
+  }
+
+  /** The configured ceiling with no dynamic cap applied. */
+  get baseCapacity(): number {
+    return this.baseLimit;
+  }
+
+  private get limit(): number {
+    return this.dynamicCap === null
+      ? this.baseLimit
+      : Math.min(this.baseLimit, this.dynamicCap);
   }
 
   async acquire(
@@ -112,13 +129,38 @@ export class ConcurrencySemaphore {
   }
 
   release(): void {
-    const next = this.waiters.shift();
-    if (next) {
-      // The slot moves to the waiter; the active count stays unchanged.
+    this.activeCount = Math.max(0, this.activeCount - 1);
+    this.wakeWaiters();
+  }
+
+  /**
+   * Wakes FIFO waiters while there is headroom. A lowered cap leaves active
+   * slots running (they finish naturally) and only stops new admissions
+   * until enough have released; raising or clearing it wakes queued waiters
+   * immediately, in order.
+   */
+  private wakeWaiters(): void {
+    while (this.activeCount < this.limit && this.waiters.length > 0) {
+      const next = this.waiters.shift();
+      if (!next) break;
+      // Reserve the slot for the woken waiter before resolving it so a
+      // concurrent acquire cannot take the same headroom.
+      this.activeCount += 1;
       next();
+    }
+  }
+
+  /**
+   * Applies a temporary ceiling on top of the base limit. `null` removes the
+   * cap and restores the base limit. Active slots are never interrupted.
+   */
+  setDynamicCap(cap: number | null): void {
+    const normalized = cap === null ? null : Math.max(1, Math.floor(cap) || 1);
+    if (normalized === this.dynamicCap) {
       return;
     }
-    this.activeCount = Math.max(0, this.activeCount - 1);
+    this.dynamicCap = normalized;
+    this.wakeWaiters();
   }
 
   async withSlot<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -131,8 +173,9 @@ export class ConcurrencySemaphore {
   }
 
   /** Test seam. Resets to a clean state; assumes no waiter is parked. */
-  reset(nextLimit: number): void {
-    this.limit = Math.max(1, Math.floor(nextLimit) || 1);
+  reset(nextLimit: number = this.baseLimit): void {
+    this.baseLimit = Math.max(1, Math.floor(nextLimit) || 1);
+    this.dynamicCap = null;
     this.activeCount = 0;
     this.waiters.length = 0;
   }
@@ -150,6 +193,24 @@ const globalSubagentSemaphore = new ConcurrencySemaphore(
 
 export function getActiveTeamMemberCount(): number {
   return teamMemberSemaphore.active;
+}
+
+/** Effective member ceiling after any battery-policy cap. */
+export function getTeamMemberConcurrencyLimit(): number {
+  return teamMemberSemaphore.capacity;
+}
+
+/** Configured member ceiling before any battery-policy cap. */
+export function getTeamMemberBaseConcurrencyLimit(): number {
+  return teamMemberSemaphore.baseCapacity;
+}
+
+/**
+ * Applies a temporary cap to the team member limiter. Pass `null` to restore
+ * the configured base limit; active slots are allowed to finish either way.
+ */
+export function setTeamMemberConcurrencyCap(cap: number | null): void {
+  teamMemberSemaphore.setDynamicCap(cap);
 }
 
 export function acquireTeamMemberSlot(signal?: AbortSignal): Promise<void> {
@@ -184,6 +245,19 @@ export function getQueuedSubagentCount(): number {
 /** The global ceiling currently in force. */
 export function getSubagentConcurrencyLimit(): number {
   return globalSubagentSemaphore.capacity;
+}
+
+/** The global ceiling configured before any battery-policy cap. */
+export function getSubagentBaseConcurrencyLimit(): number {
+  return globalSubagentSemaphore.baseCapacity;
+}
+
+/**
+ * Applies a temporary cap to the global subagent limiter. Pass `null` to
+ * restore the configured base limit; active slots are allowed to finish.
+ */
+export function setSubagentConcurrencyCap(cap: number | null): void {
+  globalSubagentSemaphore.setDynamicCap(cap);
 }
 
 export function acquireSubagentSlot(signal?: AbortSignal): Promise<void> {

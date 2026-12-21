@@ -140,10 +140,12 @@ describe("tool policy coverage", () => {
       expect(mayDelegate).toContain("ListSubagents");
       expect(mayDelegate).toContain("AssignTeamModel");
       expect(mayDelegate).toContain("SummonTeam");
+      expect(mayDelegate).toContain("Peer");
       expect(cannotDelegate).not.toContain("Subagent");
       expect(cannotDelegate).not.toContain("ListSubagents");
       expect(cannotDelegate).not.toContain("AssignTeamModel");
       expect(cannotDelegate).not.toContain("SummonTeam");
+      expect(cannotDelegate).not.toContain("Peer");
       expect(cannotDelegate).not.toContain("Workflow");
       expect(cannotDelegate).not.toContain("TaskOutput");
       expect(cannotDelegate).not.toContain("TaskStop");
@@ -155,7 +157,7 @@ describe("tool policy coverage", () => {
       expect(cannotDelegate).toContain("Read");
       // Dispatch and run-control tools disappear; messaging remains available
       // so a depth-limited child can still ask its parent for input.
-      expect(cannotDelegate.length).toBe(mayDelegate.length - 11);
+      expect(cannotDelegate.length).toBe(mayDelegate.length - 12);
     });
   });
 

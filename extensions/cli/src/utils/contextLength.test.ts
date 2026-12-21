@@ -13,6 +13,9 @@ describe("isContextLengthError", () => {
       "The number of tokens in the prompt exceeds the model context",
       "please use a shorter prompt",
       "context_length_exceeded",
+      "Context length exceeded",
+      "The input token count (300000) exceeds the maximum number of tokens allowed (200000)",
+      "input length exceeds the context window",
     ];
 
     for (const message of messages) {
@@ -23,6 +26,18 @@ describe("isContextLengthError", () => {
   it("reads the message on a plain object as well as on an Error", () => {
     expect(isContextLengthError({ message: "prompt is too long" })).toBe(true);
     expect(isContextLengthError("prompt is too long")).toBe(true);
+  });
+
+  it("reads structured error codes", () => {
+    expect(
+      isContextLengthError({ code: "context_length_exceeded", message: "400" }),
+    ).toBe(true);
+    expect(
+      isContextLengthError({
+        error: { code: "context_window_exceeded" },
+        message: "400",
+      }),
+    ).toBe(true);
   });
 
   it("does not claim every failure is a context problem", () => {
