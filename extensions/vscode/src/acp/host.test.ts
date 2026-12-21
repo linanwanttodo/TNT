@@ -338,6 +338,44 @@ describe("AcpHost with the mock ACP agent", () => {
     }
   });
 
+  it("refuses an fs write whose file changed while approval was pending", async () => {
+    const target = path.join(workspace, "conflict.txt");
+    fs.writeFileSync(target, "original\n");
+    await host.openSession("s1", "mock");
+    const result = await host.runExternalTurn(
+      "s1",
+      userHistory("fs-conflict"),
+      (event) => {
+        if (event.type === "permission.requested") {
+          // The user edited the file while the approval card was open.
+          fs.writeFileSync(target, "external edit\n");
+          host.resolvePermission("s1", event.requestId, true);
+        }
+      },
+    );
+    const assistant = result.history[result.history.length - 1];
+    expect(assistant.message.content).toContain("conflict:error--32002");
+    expect(fs.readFileSync(target, "utf8")).toBe("external edit\n");
+  });
+
+  it("refuses an fs write whose new file was created while approval was pending", async () => {
+    const target = path.join(workspace, "conflict.txt");
+    await host.openSession("s1", "mock");
+    const result = await host.runExternalTurn(
+      "s1",
+      userHistory("fs-conflict"),
+      (event) => {
+        if (event.type === "permission.requested") {
+          fs.writeFileSync(target, "external edit\n");
+          host.resolvePermission("s1", event.requestId, true);
+        }
+      },
+    );
+    const assistant = result.history[result.history.length - 1];
+    expect(assistant.message.content).toContain("conflict:error--32002");
+    expect(fs.readFileSync(target, "utf8")).toBe("external edit\n");
+  });
+
   it("shows path and content preview on the fs write approval card", async () => {
     await host.openSession("s1", "mock");
     const cards: Array<Record<string, unknown>> = [];
