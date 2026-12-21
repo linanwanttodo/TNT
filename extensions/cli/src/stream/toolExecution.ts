@@ -48,18 +48,20 @@ function repairAndValidateCall(
 }
 
 /**
- * Applies a PermissionRequest hook's rewritten input when one was approved.
- * The rewrite revalidates and re-preprocesses the call exactly like a
- * PreToolUse rewrite, so the input that executes is the one the rules layer
- * judged.
+ * Applies a PreToolUse or approved PermissionRequest hook's rewritten input.
+ * The rewrite revalidates and re-preprocesses the call, so the input that
+ * executes is the one the rules layer judged.
  */
-async function applyRewrittenCallArguments(
-  call: PreprocessedToolCall,
+async function applyUpdatedArguments(
+  effectiveCall: PreprocessedToolCall,
   updatedArguments: unknown,
   tool: Tool,
 ): Promise<PreprocessedToolCall> {
+  if (updatedArguments === undefined) {
+    return effectiveCall;
+  }
   const rewritten: PreprocessedToolCall = {
-    ...call,
+    ...effectiveCall,
     arguments: updatedArguments,
     argumentsStr: JSON.stringify(updatedArguments),
     preprocessResult: undefined,
@@ -69,17 +71,6 @@ async function applyRewrittenCallArguments(
     rewritten.preprocessResult = await tool.preprocess(rewritten.arguments);
   }
   return rewritten;
-}
-
-async function applyApprovedUpdatedArguments(
-  effectiveCall: PreprocessedToolCall,
-  updatedArguments: unknown,
-  tool: Tool,
-): Promise<PreprocessedToolCall> {
-  if (updatedArguments === undefined) {
-    return effectiveCall;
-  }
-  return applyRewrittenCallArguments(effectiveCall, updatedArguments, tool);
 }
 
 export async function preprocessStreamedToolCalls(
@@ -283,14 +274,11 @@ async function approveAndDispatchCall(options: {
       return false;
     }
 
-    let effectiveCall = call;
-    if (preHook.updatedInput) {
-      effectiveCall = await applyRewrittenCallArguments(
-        call,
-        preHook.updatedInput,
-        call.tool,
-      );
-    }
+    let effectiveCall = await applyUpdatedArguments(
+      call,
+      preHook.updatedInput,
+      call.tool,
+    );
 
     // Check tool permissions using helper
     const permissionState =
@@ -336,7 +324,7 @@ async function approveAndDispatchCall(options: {
 
     // A PermissionRequest hook's rewrite is applied only after the rules layer
     // approved it, and it becomes the call that actually executes.
-    effectiveCall = await applyApprovedUpdatedArguments(
+    effectiveCall = await applyUpdatedArguments(
       effectiveCall,
       permissionResult.updatedArguments,
       call.tool,
