@@ -91,12 +91,8 @@ async function offered(config: RunConfig): Promise<string[]> {
     ? [...originalArgv, "--id", "test-agent"]
     : [...originalArgv];
   setBetaUploadArtifactToolEnabled(config.betaUpload === true);
-  if (config.codeMode) {
-    process.env.TNT_CODE_MODE = "1";
-  } else {
-    delete process.env.TNT_CODE_MODE;
-  }
   setSessionActiveTeam(config.team === true ? "dev" : undefined);
+  process.env.TNT_CODE_MODE = config.codeMode === true ? "1" : "0";
   const tools = await getAllAvailableTools(
     config.headless === true,
     config.canDelegate !== false,
@@ -137,9 +133,9 @@ describe("the composed tool surface is a partition", () => {
 
   afterEach(() => {
     process.argv = [...originalArgv];
-    delete process.env.TNT_CODE_MODE;
     setBetaUploadArtifactToolEnabled(false);
     setSessionActiveTeam(undefined);
+    delete process.env.TNT_CODE_MODE;
   });
 
   it("accounts for every built-in name under some shipped configuration", async () => {
