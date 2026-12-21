@@ -450,7 +450,9 @@ export async function compactChatHistory(
     (item) => item.message.role === "system",
   );
 
-  // Account for system message (if not already in history) AND compaction prompt
+  // Account for system message (if not already in history). The compaction
+  // prompt is part of historyForCompaction, so it is already counted by the
+  // history token count and must not be subtracted here as well.
   const systemMessageReservation = hasSystemMessageInHistory
     ? 0
     : systemMessageTokens;
@@ -463,8 +465,7 @@ export async function compactChatHistory(
       0,
       toolDefinitionTokens ??
         (tools?.length ? countToolDefinitionTokens(tools) : 0),
-    ) -
-    promptTokenCount(prompt);
+    );
 
   while (
     countChatHistoryTokens(historyForCompaction, model) > availableForInput &&
