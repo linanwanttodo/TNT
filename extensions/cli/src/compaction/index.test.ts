@@ -882,6 +882,30 @@ describe("compaction", () => {
       }
     });
 
+    it("does not deduct the compaction prompt twice from the input budget", async () => {
+      const mockStreamResponse = vi.mocked(streamChatResponse);
+      mockStreamResponse.mockReset();
+      mockStreamResponse.mockImplementation(async () => "Summary");
+
+      // 32k window with a 1k output cap leaves 31_000 input tokens. The
+      // system message plus the appended prompt is 30_750 tokens: it fits,
+      // but only if the prompt is not subtracted a second time.
+      const history = convertToUnifiedHistory([
+        { role: "system", content: "word ".repeat(30_265) },
+      ]);
+      const model = {
+        ...mockModel,
+        defaultCompletionOptions: { contextLength: 32_000, maxTokens: 1_000 },
+      } as ModelConfig;
+
+      const result = await compactChatHistory(history, model, mockLlmApi, {
+        summarize,
+      });
+
+      expect(result.compactionContent).toBe("Summary");
+      expect(mockStreamResponse).toHaveBeenCalledTimes(1);
+    });
+
     it("should handle history without system message", async () => {
       const mockStreamResponse = vi.mocked(streamChatResponse);
       const mockContent = "Summary without system";
