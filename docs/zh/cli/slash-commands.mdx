@@ -28,7 +28,7 @@ description: "输入框中以斜杠开头的所有功能。"
 | 命令            | 作用                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------- |
 | `/model`        | 在已配置的模型之间切换                                                                    |
-| `/config`       | 浏览与编辑设置                                                                            |
+| `/config`       | 浏览与编辑设置，或在文本命令中使用 `list`/`get`/`set`/`unset`                                         |
 | `/think`        | 设置或查看本次会话的推理深度（`off`、`low`、`medium`、`high`、`xhigh`、`max`、`default`） |
 | `/init`         | 创建 `AGENTS.md` 文件                                                                     |
 | `/language`     | 切换界面语言                                                                              |
@@ -37,16 +37,18 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/profile`      | 切换工作模式                                                                              |
 | `/output-style` | 切换输出风格                                                                              |
 | `/team`         | 列出或激活专家团；`/team tasks` 打开当前运行的交互式任务列表                              |
+| `/peer`         | 用会话模型的多个副本并行探索一个问题：`/peer [--replicas N] [--rounds N] [--budget N] <问题>` |
 
 ## 能力
 
 | 命令            | 作用                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------- |
-| `/mcp`          | 管理 MCP 服务器连接                                                                                   |
+| `/mcp`          | 管理 MCP 服务器（`list`、`market`、`search`、`install <name> --yes`、`remove`、`enable`、`disable`）        |
 | `/ide`          | 通过 MCP 桥接 IDE：`/ide`、`/ide connect jetbrains`、`/ide tools <server>`、`/ide diagnostics <文件>` |
-| `/plugins`      | 打开已安装、发现和市场面板                                                                            |
-| `/worktree`     | 列出、创建和移除受管 worktree（`create [分支名]`、`remove <路径> [--force]`）                         |
-| `/skills`       | 列出可用技能                                                                                          |
+| `/plugins`      | 插件面板与操作（`list`、`install <name> --yes`、`uninstall`、`search`、`enable`、`disable`、`marketplace`）  |
+| `/worktree`     | 列出、创建和移除受管 worktree（`create [分支名]`、`remove <路径> [--force]`）                        |
+| `/skills`       | 列出技能（`list`、`enable <name>`、`disable <name>`，或技能名直接运行）                                      |
+| `/agents`       | 列出内置、markdown 与插件 agents                                                                       |
 | `/import-skill` | 把技能导入 `~/.tnt/skills`                                                                            |
 | `/subagents`    | 显示从当前会话委派的会话                                                                              |
 | `/workflow`     | 两步确认运行已保存的 workflow（`/workflow <name> [jsonArgs]`、`/workflow stop <runId>`）              |
@@ -57,6 +59,10 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/loop`         | 定时重复执行提示词（`every 20 minutes <提示词>`、cron 表达式，或 `off`）                              |
 | `/meeting`      | 召开子代理成员会议（`status`、`say`、`review`、`summary`、`stop`）                                    |
 | `/cost`         | 显示本会话的上下文、缓存、输出与费用                                                                  |
+| `/context`      | 显示本会话上下文占用明细                                                                              |
+| `/permissions`  | 查看与编辑权限规则和模式（`list`、`add`、`remove`、`mode`）                                          |
+| `/memory`       | 列出并查看 memory 文件（`list`、`show`、`enable`、`disable`）                                        |
+| `/hooks`        | 列出 hooks 并开关（`list`、`enable <n>`、`disable <n>`）                                             |
 
 ## 上下文和工作区
 

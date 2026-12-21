@@ -6,14 +6,22 @@ import { env } from "../config/env.js";
 import { InputHistory } from "./inputHistory.js";
 
 // The history file lives in the per-worker temp global dir, so the suite
-// exercises the real read and write path rather than a mocked fs.
+// exercises the real read and write path rather than a mocked fs. Entries
+// append to the JSONL log; the legacy JSON array is read and merged until
+// compaction removes it, so both files are reset between cases.
 const HISTORY_FILE = path.join(env.continueHome, "input_history.json");
+const LOG_FILE = path.join(env.continueHome, "input_history.jsonl");
+
+function resetHistoryFiles(): void {
+  fs.rmSync(HISTORY_FILE, { force: true });
+  fs.rmSync(LOG_FILE, { force: true });
+}
 
 describe("InputHistory", () => {
   let inputHistory: InputHistory;
 
   beforeEach(() => {
-    fs.rmSync(HISTORY_FILE, { force: true });
+    resetHistoryFiles();
     inputHistory = new InputHistory();
   });
 
@@ -68,7 +76,7 @@ describe("InputHistory", () => {
     });
 
     it("should handle navigation with no history", () => {
-      fs.rmSync(HISTORY_FILE, { force: true });
+      resetHistoryFiles();
 
       const emptyHistory = new InputHistory();
       const result = emptyHistory.navigateUp("test");
@@ -117,6 +125,121 @@ describe("InputHistory", () => {
 
       const reloaded = new InputHistory();
       expect(reloaded.getHistory()[0]?.text).toBe("newer");
+    });
+  });
+
+  describe("append-only log with legacy merge", () => {
+    it("appends one line per submit instead of rewriting the file", () => {
+      inputHistory.addEntry("first command");
+      const afterFirst = fs.readFileSync(LOG_FILE, "utf-8");
+
+      inputHistory.addEntry("second command");
+      const afterSecond = fs.readFileSync(LOG_FILE, "utf-8");
+
+      expect(afterSecond.startsWith(afterFirst)).toBe(true);
+      expect(afterSecond.trim().split("\n")).toHaveLength(2);
+      expect(fs.existsSync(HISTORY_FILE)).toBe(false);
+    });
+
+    it("reads the legacy JSON array and merges new appends over it", () => {
+      fs.writeFileSync(
+        HISTORY_FILE,
+        JSON.stringify([
+          { text: "legacy newer", timestamp: 2_000 },
+          { text: "legacy older", timestamp: 1_000 },
+        ]),
+      );
+
+      const migrated = new InputHistory();
+      expect(migrated.getHistory().map((entry) => entry.text)).toEqual([
+        "legacy newer",
+        "legacy older",
+      ]);
+
+      migrated.addEntry("fresh line");
+      const reloaded = new InputHistory();
+      expect(reloaded.getHistory().map((entry) => entry.text)).toEqual([
+        "fresh line",
+        "legacy newer",
+        "legacy older",
+      ]);
+    });
+
+    it("a resubmitted legacy line wins over its legacy occurrence", () => {
+      fs.writeFileSync(
+        HISTORY_FILE,
+        JSON.stringify([
+          { text: "other", timestamp: 2_000 },
+          { text: "repeated", timestamp: 1_000 },
+        ]),
+      );
+
+      const history = new InputHistory();
+      history.addEntry("repeated");
+
+      const reloaded = new InputHistory();
+      expect(reloaded.getHistory().map((entry) => entry.text)).toEqual([
+        "repeated",
+        "other",
+      ]);
+    });
+
+    it("keeps at most 1000 entries, newest first", () => {
+      const lines: string[] = [];
+      for (let index = 0; index < 1_005; index += 1) {
+        lines.push(
+          JSON.stringify({ text: `entry ${index}`, timestamp: index }),
+        );
+      }
+      fs.writeFileSync(LOG_FILE, `${lines.join("\n")}\n`);
+
+      const history = new InputHistory();
+      const entries = history.getHistory();
+      expect(entries).toHaveLength(1000);
+      expect(entries[0]?.text).toBe("entry 1004");
+      expect(entries[999]?.text).toBe("entry 5");
+    });
+
+    it("compacts an over-threshold log and folds in the legacy file", () => {
+      fs.writeFileSync(
+        HISTORY_FILE,
+        JSON.stringify([{ text: "legacy survivor", timestamp: 500_000 }]),
+      );
+      const lines: string[] = [];
+      for (let index = 0; index < 2_001; index += 1) {
+        lines.push(
+          JSON.stringify({ text: `entry ${index}`, timestamp: index }),
+        );
+      }
+      fs.writeFileSync(LOG_FILE, `${lines.join("\n")}\n`);
+
+      const history = new InputHistory();
+      history.addEntry("trigger compaction");
+
+      const compacted = fs.readFileSync(LOG_FILE, "utf-8").trim().split("\n");
+      expect(compacted.length).toBeLessThanOrEqual(1000);
+      expect(fs.existsSync(HISTORY_FILE)).toBe(false);
+
+      const reloaded = new InputHistory();
+      const texts = reloaded.getHistory().map((entry) => entry.text);
+      expect(texts[0]).toBe("trigger compaction");
+      expect(texts).toContain("legacy survivor");
+      expect(texts).not.toContain("entry 0");
+    });
+
+    it("clearHistory empties both the log and the legacy file", () => {
+      fs.writeFileSync(
+        HISTORY_FILE,
+        JSON.stringify([{ text: "legacy", timestamp: 1 }]),
+      );
+      const history = new InputHistory();
+      history.addEntry("fresh");
+
+      history.clearHistory();
+
+      expect(history.getHistory()).toEqual([]);
+      expect(new InputHistory().getHistory()).toEqual([]);
+      expect(fs.existsSync(HISTORY_FILE)).toBe(false);
     });
   });
 });

@@ -243,6 +243,40 @@ describe("WebSearch", () => {
     expect(webSearchTool.readonly).toBe(true);
   });
 
+  it("ends the search wait on abort and does not fall back", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push(String(input));
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(init.signal?.reason),
+            { once: true },
+          );
+        });
+      }),
+    );
+
+    const controller = new AbortController();
+    const running = webSearchTool.run!(
+      { query: "proxy" },
+      {
+        toolCallId: "call-1",
+        parallelToolCallCount: 1,
+        signal: controller.signal,
+      },
+    );
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    controller.abort();
+
+    await expect(running).rejects.toThrow();
+    // The fallback endpoint never gets a turn: a stop is not a failure of
+    // the first endpoint to route around.
+    expect(calls).toHaveLength(1);
+  });
+
   it("uses the configured JSON endpoint and formats its results", async () => {
     vi.stubEnv("TNT_WEB_SEARCH_URL", `${base}/search`);
     vi.stubEnv("TNT_WEB_SEARCH_KEY", "secret");

@@ -1,5 +1,10 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
+import {
+  DEFAULT_CONTEXT_LENGTH,
+  DEFAULT_OLLAMA_CONTEXT_LENGTH,
+  resolveModelCapabilities,
+} from "core/llm/constants.js";
 import { getAdjustedTokenCountFromModel } from "core/llm/getAdjustedTokenCount.js";
 import { calculateMaxOutputTokens } from "core/util/contextPolicy.js";
 import { encode } from "gpt-tokenizer";
@@ -7,54 +12,89 @@ import type { ChatCompletionTool } from "openai/resources";
 
 import { logger } from "./logger.js";
 
-const DEFAULT_MAX_TOKENS_RATIO = 0.35;
-const MAX_MAX_TOKENS = 64_000;
-// Default context length when model config doesn't specify one
-export const DEFAULT_CONTEXT_LENGTH = 200_000;
-/**
- * The floor an Ollama model is assumed to run with when neither the config nor
- * the server's /api/show probe produced a window. The 200k generic default
- * would have an 8k-window local model planning prompts far over its budget.
- */
-export const DEFAULT_OLLAMA_CONTEXT_LENGTH = 8192;
+// One unknown-model window everywhere (core, pruning, CLI): the shared
+// default from the model catalogue package, re-exported for callers that
+// already import it from here.
+export { DEFAULT_CONTEXT_LENGTH, DEFAULT_OLLAMA_CONTEXT_LENGTH };
+
+/** Settings-level unknown-window defaults (see config/settings). */
+export interface ModelCapabilityDefaults {
+  defaultContextLength?: number;
+  ollamaContextLength?: number;
+}
+
 let warnedOllamaFallback = false;
+
+/**
+ * Settings-level defaults registered by config/settings when it loads.
+ * A setter rather than an import: settings pulls in the permission
+ * loaders, and the tokenizer sits under half the engine - importing
+ * settings here would drag that graph into every token count.
+ */
+let registeredDefaults: ModelCapabilityDefaults = {};
+
+export function setModelCapabilityDefaults(
+  defaults: ModelCapabilityDefaults,
+): void {
+  registeredDefaults = { ...defaults };
+}
+
+function capabilitiesFor(
+  model: ModelConfig,
+  defaults: ModelCapabilityDefaults = {},
+) {
+  // The schema accepts `contextLength`/`maxTokens` at the model level as
+  // well as inside `defaultCompletionOptions`; the model-level value is
+  // the user's explicit declaration and wins, then the nested one, then
+  // the catalogue, then the shared unknown-model defaults. An unknown
+  // model is never an error and never silently crippled: both numbers
+  // are configurable per model and in settings.
+  return resolveModelCapabilities({
+    provider: model.provider,
+    model: model.model,
+    contextLength:
+      model.contextLength ?? model.defaultCompletionOptions?.contextLength,
+    maxTokens: model.maxTokens ?? model.defaultCompletionOptions?.maxTokens,
+    defaultContextLength:
+      defaults.defaultContextLength ?? registeredDefaults.defaultContextLength,
+    ollamaContextLength:
+      defaults.ollamaContextLength ?? registeredDefaults.ollamaContextLength,
+  });
+}
 
 /**
  * Get the context length limit for a model
  * @param modelName The model name
  * @returns The context length limit in tokens
  */
-export function getModelContextLimit(model: ModelConfig): number {
-  // The schema accepts `contextLength` at the model level as well as inside
-  // `defaultCompletionOptions`; validation already reads the model-level value
-  // first, so the runtime must do the same or a 1M-token model silently runs
-  // with the 200k default.
-  const explicit =
-    model.contextLength ?? model.defaultCompletionOptions?.contextLength;
-  if (explicit !== undefined) {
-    return explicit;
+export function getModelContextLimit(
+  model: ModelConfig,
+  defaults: ModelCapabilityDefaults = {},
+): number {
+  const capabilities = capabilitiesFor(model, defaults);
+  if (
+    model.provider === "ollama" &&
+    !capabilities.contextLengthKnown &&
+    !warnedOllamaFallback
+  ) {
+    warnedOllamaFallback = true;
+    logger.warn(
+      `Ollama context window is unknown (the /api/show probe found nothing); assuming ${capabilities.contextLength}. Set contextLength in config.yaml to override.`,
+    );
   }
-  if (model.provider === "ollama") {
-    if (!warnedOllamaFallback) {
-      warnedOllamaFallback = true;
-      logger.warn(
-        "Ollama context window is unknown (the /api/show probe found nothing); assuming 8192. Set contextLength in config.yaml to override.",
-      );
-    }
-    return DEFAULT_OLLAMA_CONTEXT_LENGTH;
-  }
-  return DEFAULT_CONTEXT_LENGTH;
+  return capabilities.contextLength;
 }
 
-export function getModelMaxTokens(model: ModelConfig): number {
-  const contextLimit = getModelContextLimit(model);
-  const maxTokens = model.defaultCompletionOptions?.maxTokens;
-
-  return maxTokens === undefined
-    ? Math.ceil(
-        Math.min(contextLimit * DEFAULT_MAX_TOKENS_RATIO, MAX_MAX_TOKENS),
-      )
-    : maxTokens;
+/**
+ * The model's output cap: the user's `maxTokens`, then the catalogue cap
+ * as declared (DeepSeek 384K, not a 64k slice of it), then a
+ * window-scaled default for an unknown model.
+ */
+export function getModelMaxTokens(
+  model: ModelConfig,
+  defaults: ModelCapabilityDefaults = {},
+): number {
+  return capabilitiesFor(model, defaults).maxOutputTokens;
 }
 
 /**
