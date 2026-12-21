@@ -4,10 +4,14 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 // test controls that list directly.
 const repo = vi.hoisted(() => ({
   policies: [] as { tool: string; permission: string }[],
+  loads: 0,
 }));
 vi.mock("../config/settings.js", () => ({
   permissionRuleRepository: () => ({
-    loadPolicies: () => repo.policies,
+    loadPolicies: () => {
+      repo.loads += 1;
+      return repo.policies;
+    },
     appendAllowRule: async () => {},
   }),
 }));
@@ -21,10 +25,18 @@ describe("ToolPermissionService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     repo.policies = [];
+    repo.loads = 0;
     service = new ToolPermissionService();
   });
 
   describe("State Management", () => {
+    test("defers engine and rule-repository construction until first use", () => {
+      const fresh = new ToolPermissionService();
+      expect(repo.loads).toBe(0);
+      void fresh.engine.state;
+      expect(repo.loads).toBe(1);
+    });
+
     test("should initialize with default state", async () => {
       const state = await service.initialize();
 

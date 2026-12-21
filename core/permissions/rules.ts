@@ -221,13 +221,20 @@ const BARE_ALWAYS_TOOLS = new Set([
  * rule is scoped to the argument the user approved (`Write(src/a.ts)`,
  * `Fetch(https://...)`) instead of the bare tool name, which would
  * approve every future call; only inert read/UI tools stay bare.
+ *
+ * Returns undefined when no safe permanent scope can be derived (an empty
+ * Bash command, an unreadable patch, or an unscoped stateful tool): "always"
+ * must not turn a single approval into a blanket permission.
  */
-export function generatePolicyRule(toolName: string, toolArgs: any): string {
+export function generatePolicyRule(
+  toolName: string,
+  toolArgs: any,
+): string | undefined {
   if (toolName === "Bash" && toolArgs?.command) {
     const command = String(toolArgs.command).trim();
     const segments = commandSegments(command);
     if (segments.length === 0) {
-      return toolName;
+      return undefined;
     }
     if (
       segments.length > 1 ||
@@ -286,7 +293,7 @@ export function generatePolicyRule(toolName: string, toolArgs: any): string {
       return `ApplyPatch(${paths[0]})`;
     }
     // No readable paths: never embed the patch text in a rule.
-    return toolName;
+    return undefined;
   }
 
   if (BARE_ALWAYS_TOOLS.has(toolName)) {
@@ -305,10 +312,10 @@ export function generatePolicyRule(toolName: string, toolArgs: any): string {
   if (typeof scopedValue === "string" && scopedValue.trim() !== "") {
     return `${toolName}(${scopedValue.trim()})`;
   }
-  // No scopeable argument: the bare name is the only rule form left.
-  // The prompt showed this exact call; a future call with different
-  // arguments still matches, which is why scoped tools above matter.
-  return toolName;
+  // No safe scope could be derived. Returning a bare tool name here would
+  // permanently approve every future call to a stateful/action tool (or an
+  // MCP tool), so refuse to produce a persistable rule instead.
+  return undefined;
 }
 
 export interface PermissionSources {

@@ -11,6 +11,7 @@ import {
 } from "./bashCommandRule";
 import { evictStalePermissionEngines, PermissionEngine } from "./engine";
 import { isReadOnlyCommand } from "./readOnlyCommand";
+import { withPermissionWriteLock } from "./permissionWriteLock";
 import { checkToolPermission, matchesArguments } from "./permissionChecker";
 import { ToolPermissionManager } from "./permissionManager";
 import {
@@ -42,7 +43,7 @@ describe("rule single representation", () => {
     });
     const settings = ruleListsToPolicies({ allow: ["Bash(git status*)"] });
     const always = ruleListsToPolicies({
-      allow: [generatePolicyRule("Bash", { command: "git status" })],
+      allow: [generatePolicyRule("Bash", { command: "git status" })!],
     });
     for (const policies of [flag, settings, always]) {
       expect(
@@ -669,7 +670,7 @@ describe("audit #16: Always rule generation is not over-broad", () => {
       "Fetch(https://example.com/x)",
     );
     const policies = ruleListsToPolicies({
-      allow: [generatePolicyRule("Write", { filepath: "src/a.ts" })],
+      allow: [generatePolicyRule("Write", { filepath: "src/a.ts" })!],
     });
     expect(
       checkToolPermission(
@@ -1057,9 +1058,9 @@ describe("external audit #16 I9: path rules match resolved locations", () => {
         patch: patch(["src/a.ts", "src/deep/b.ts"]),
       }),
     ).toBe("ApplyPatch(src/**)");
-    expect(generatePolicyRule("ApplyPatch", { patch: "not a patch" })).toBe(
-      "ApplyPatch",
-    );
+    expect(
+      generatePolicyRule("ApplyPatch", { patch: "not a patch" }),
+    ).toBeUndefined();
   });
 });
 
@@ -1083,5 +1084,149 @@ describe("external audit #16 I11: engine owns its issued policy tables", () => {
     expect(engine.ownsPolicyTable([...stale])).toBe(false);
     expect(engine.check(bash("npm test --watch")).permission).toBe("allow");
     engine.dispose();
+  });
+});
+
+describe("review fixes: overlay, absolute modes, always scope, full access", () => {
+  it("exclude overlay for an unlisted tool precedes the wildcard catch-all", () => {
+    const engine = new PermissionEngine({
+      mode: "default",
+      overlayPolicies: [{ tool: "mcp__srv__tool", permission: "exclude" }],
+    });
+    expect(
+      engine.check({ name: "mcp__srv__tool", arguments: {} }).permission,
+    ).toBe("exclude");
+    engine.dispose();
+  });
+
+  it("exclusive agent policies narrow absolute modes instead of widening them", () => {
+    const engine = new PermissionEngine({ mode: "plan" });
+    engine.setAgentPolicies(
+      [
+        { tool: "Write", permission: "allow" },
+        { tool: "*", permission: "allow" },
+      ],
+      true,
+    );
+    expect(
+      engine.check({
+        name: "Write",
+        arguments: { filepath: "src/a.ts", content: "x" },
+      }).permission,
+    ).toBe("exclude");
+    engine.switchMode("dontAsk");
+    expect(
+      engine.check({ name: "Read", arguments: { filepath: "x" } }).permission,
+    ).toBe("allow");
+    engine.setAgentPolicies([{ tool: "Read", permission: "exclude" }], true);
+    expect(
+      engine.check({ name: "Read", arguments: { filepath: "x" } }).permission,
+    ).toBe("exclude");
+    engine.dispose();
+  });
+
+  it("always refuses to persist bare rules for unscoped stateful tools", () => {
+    expect(generatePolicyRule("Workflow", { script: "x" })).toBeUndefined();
+    expect(generatePolicyRule("Computer", { action: "click" })).toBeUndefined();
+    expect(generatePolicyRule("SummonTeam", {})).toBeUndefined();
+    expect(generatePolicyRule("mcp__srv__tool", {})).toBeUndefined();
+    expect(generatePolicyRule("Bash", {})).toBeUndefined();
+  });
+
+  it("persistAllowRule does not write anything when no safe rule exists", async () => {
+    const rules: string[] = [];
+    const engine = new PermissionEngine({
+      mode: "default",
+      ruleRepository: {
+        loadPolicies: () => null,
+        appendAllowRule: async (rule) => {
+          rules.push(rule);
+        },
+      },
+    });
+    await engine.persistAllowRule("Computer", { action: "click" });
+    expect(rules).toEqual([]);
+    await engine.persistAllowRule("Bash", { command: "ls" });
+    expect(rules).toEqual(["Bash(ls*)"]);
+    engine.dispose();
+  });
+
+  it("authorize full access does not bypass destructive Bash protection", async () => {
+    let prompted = 0;
+    const engine = new PermissionEngine({
+      mode: "default",
+      prompter: async () => {
+        prompted += 1;
+        return { approved: false, decision: "deny" };
+      },
+    });
+    engine.approvals.grantFullAccess();
+    const result = await engine.authorize(bash("git reset --hard"));
+    expect(result.approved).toBe(false);
+    expect(prompted).toBe(1);
+    engine.dispose();
+  });
+
+  it("authorize rechecks the table when a prompt changes the mode", async () => {
+    let engine: PermissionEngine;
+    engine = new PermissionEngine({
+      mode: "default",
+      prompter: async () => {
+        engine.switchMode("plan");
+        return { approved: true, decision: "once" };
+      },
+    });
+    const result = await engine.authorize({
+      name: "Write",
+      arguments: { filepath: "src/a.ts", content: "x" },
+    });
+    expect(result.approved).toBe(false);
+    expect(result.check.permission).toBe("exclude");
+    engine.dispose();
+  });
+});
+
+describe("review fixes: lock ownership and empty permissions section", () => {
+  it("releasing a broken lock does not remove a successor's lock", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-lock-"));
+    const lockPath = path.join(dir, "settings.json.lock");
+    try {
+      await withPermissionWriteLock(
+        lockPath,
+        async () => {
+          // Simulate a stale-break + successor acquisition while this
+          // holder is still running.
+          fs.writeFileSync(lockPath, "successor-token", "utf8");
+        },
+        { waitMs: 100 },
+      );
+      expect(fs.readFileSync(lockPath, "utf8")).toBe("successor-token");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("an explicit empty permissions section skips legacy permissions.yaml", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-rules-"));
+    try {
+      fs.writeFileSync(
+        path.join(dir, "permissions.yaml"),
+        "allow:\n  - Bash(ls*)\n",
+        "utf8",
+      );
+      const repo = new SettingsRuleRepository({
+        service: {
+          load: () => ({
+            layers: [{ settings: { permissions: { allow: [] } } }],
+            errors: [],
+          }),
+          watch: () => () => {},
+        } as never,
+        globalDir: dir,
+      });
+      expect(repo.loadPolicies()).toEqual([]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

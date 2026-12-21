@@ -19,6 +19,7 @@ import { logger } from "../utils/logger.js";
 
 import {
   checkToolPermissionApproval,
+  permissionEngine,
   ToolResultWithStatus,
 } from "./permissionFlow.js";
 import { StreamCallbacks } from "./streamChatResponse.types.js";
@@ -330,6 +331,26 @@ async function approveAndDispatchCall(options: {
       permissionResult.updatedArguments,
       call.tool,
     );
+
+    // Final recheck immediately before dispatch: a mode switch or rule reload
+    // while the prompt/hook was pending must not let an excluded call run.
+    const activeEngine = permissionEngine();
+    if (
+      activeEngine &&
+      activeEngine.ownsPolicyTable(permissionState.policies)
+    ) {
+      const latest = activeEngine.check(effectiveCall);
+      if (latest.permission === "exclude") {
+        recordCanceledCall({
+          index,
+          call,
+          callbacks,
+          entriesByIndex,
+          message: latest.reason ?? "Command blocked by security policy",
+        });
+        return { rejected: true };
+      }
+    }
 
     // Immediately mark as calling for instant UI feedback
     try {

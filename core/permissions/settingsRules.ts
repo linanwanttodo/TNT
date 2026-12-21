@@ -137,8 +137,12 @@ export class SettingsRuleRepository implements RuleRepository {
     // tools keep falling through to the lower layers. This is why the
     // repository reads layers instead of the merged union.
     const layered: ToolPermissionPolicy[] = [];
+    let sawPermissionsSection = false;
     const { layers, errors } = this.options.service.load();
     for (const { settings } of [...layers].reverse()) {
+      if (settings.permissions !== undefined) {
+        sawPermissionsSection = true;
+      }
       if (settings.permissions) {
         layered.push(
           ...settingsPermissionsToPolicies(
@@ -173,6 +177,9 @@ export class SettingsRuleRepository implements RuleRepository {
       ];
     }
     if (layered.length > 0) return layered;
+    // An explicit (possibly empty) permissions section clears the rules; it
+    // must not silently fall back to a stale legacy permissions.yaml.
+    if (sawPermissionsSection) return [];
 
     const legacy = this.loadLegacyYaml();
     if (!legacy) return null;

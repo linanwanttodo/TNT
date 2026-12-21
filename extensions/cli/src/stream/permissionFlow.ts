@@ -270,6 +270,35 @@ async function resolveAskPermission(
 
   const autoActive =
     engineServices().toolPermissions.getCurrentMode() === "auto";
+  const modeAtStart = engine?.currentMode;
+  // A live mode switch or rule reload while hooks/classifier/prompt are in
+  // flight re-resolves the engine table. Never dispatch a call the current
+  // table now excludes on the strength of the earlier verdict.
+  const stalePolicyRefusal = (
+    requireUnchangedAuto = false,
+  ): PermissionApprovalResult | undefined => {
+    if (!engine || callerTable) return undefined;
+    const latest = engine.check(toolCall);
+    if (latest.permission === "exclude") {
+      return {
+        approved: false,
+        denialReason: "policy",
+        message: latest.reason,
+      };
+    }
+    if (
+      requireUnchangedAuto &&
+      modeAtStart === "auto" &&
+      engine.currentMode !== "auto"
+    ) {
+      return {
+        approved: false,
+        denialReason: "policy",
+        message: "Permission mode changed while the call was being approved.",
+      };
+    }
+    return undefined;
+  };
 
   const headlessRefusal = headlessAskRefusal(
     isHeadless,
@@ -286,13 +315,17 @@ async function resolveAskPermission(
   );
   const decision = hookResult.permissionRequestDecision;
   if (decision?.behavior === "allow") {
-    return hookAllowVerdict(
+    const verdict = hookAllowVerdict(
       decision,
       toolCall,
       permissions,
       engine,
       callerTable,
     );
+    if (verdict.approved) {
+      return stalePolicyRefusal() ?? verdict;
+    }
+    return verdict;
   }
   if (decision?.behavior === "deny") {
     return { approved: false, denialReason: "policy" };
@@ -311,11 +344,11 @@ async function resolveAskPermission(
       ? engine.approvals.has(toolCall.name, toolCall.arguments)
       : hasSessionApproval(toolCall.name, toolCall.arguments)
   ) {
-    return { approved: true };
+    return stalePolicyRefusal() ?? { approved: true };
   }
 
   if (fullAccessApplies) {
-    return { approved: true };
+    return stalePolicyRefusal() ?? { approved: true };
   }
 
   if (autoActive) {
@@ -326,7 +359,12 @@ async function resolveAskPermission(
       isHeadless,
       signal,
     );
-    if (autoVerdict) return autoVerdict;
+    if (autoVerdict) {
+      if (autoVerdict.approved) {
+        return stalePolicyRefusal(true) ?? autoVerdict;
+      }
+      return autoVerdict;
+    }
   }
 
   // A prompt is about to open; tell notifier hooks (the reference's
@@ -346,7 +384,11 @@ async function resolveAskPermission(
     hookAskReason ?? permissionCheck.reason,
     { signal: signal },
   );
-  return promptVerdict(promptResult);
+  const verdict = promptVerdict(promptResult);
+  if (verdict.approved) {
+    return stalePolicyRefusal() ?? verdict;
+  }
+  return verdict;
 }
 
 // Helper function to check if tool permission is needed

@@ -977,6 +977,7 @@ export class VsCodeMessenger {
         return {
           turnId: turn.controller.turnId,
           history: session.history,
+          mode: turn.currentMode(),
         };
       } finally {
         this.engineTurns.finish(claim);
@@ -1006,13 +1007,14 @@ export class VsCodeMessenger {
     this.onWebview("permissions/setMode", (msg) => {
       if (!isPermissionMode(msg.data.mode)) return;
       const sessionId = msg.data.sessionId;
-      if (sessionId) {
-        this.permissionEngines.get(sessionId)?.switchMode(msg.data.mode);
-      } else {
-        for (const engine of this.permissionEngines.values()) {
-          engine.switchMode(msg.data.mode);
-        }
-      }
+      const target = sessionId
+        ? this.permissionEngines.get(sessionId)
+        : this.permissionEngines.size === 1
+          ? [...this.permissionEngines.values()][0]
+          : undefined;
+      // Never broadcast a mode change across sessions: switching one
+      // session to bypass/auto must not widen another open session.
+      target?.switchMode(msg.data.mode);
     });
 
     this.onWebview("agent/permissionResponse", (msg) => {

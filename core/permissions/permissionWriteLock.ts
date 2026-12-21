@@ -58,9 +58,23 @@ export async function withPermissionWriteLock<T>(
   while (release === undefined) {
     try {
       const handle = await fs.promises.open(lockPath, "wx");
+      const token = `${process.pid}-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+      await handle.writeFile(token, "utf8");
       release = async () => {
         await handle.close().catch(() => {});
-        await fs.promises.unlink(lockPath).catch(() => {});
+        // Only remove the lock if it is still ours: if this stale lock was
+        // broken and a successor acquired it, deleting by path would release
+        // the successor's lock and let two writers run concurrently.
+        try {
+          const current = await fs.promises.readFile(lockPath, "utf8");
+          if (current === token) {
+            await fs.promises.unlink(lockPath);
+          }
+        } catch {
+          // Already gone or unreadable; nothing safe to release.
+        }
       };
     } catch (error) {
       // Windows reports a sharing violation on the open handle as EPERM or
@@ -74,8 +88,16 @@ export async function withPermissionWriteLock<T>(
       if (!lockHeld) throw error;
       if (await lockIsStale(lockPath, staleMs)) {
         logger.debug("Breaking a stale permissions lock");
-        await fs.promises.unlink(lockPath).catch(() => {});
-        continue;
+        try {
+          await fs.promises.unlink(lockPath);
+          continue;
+        } catch (unlinkError) {
+          const unlinkCode = (unlinkError as NodeJS.ErrnoException).code;
+          if (unlinkCode === "ENOENT") continue;
+          // Could not break the stale lock (e.g. Windows sharing violation):
+          // fall through to the deadline/sleep path instead of spinning.
+          logger.warn("Could not remove a stale permissions lock", unlinkError);
+        }
       }
       if (Date.now() >= deadline) {
         logger.debug("Permissions lock waited too long; writing without it");
