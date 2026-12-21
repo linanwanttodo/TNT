@@ -14,6 +14,7 @@ import {
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
 import { computeContextPercentage } from "../util/contextPercentage";
+import { getSettingsMirror } from "../../util/settingsMirror";
 import { loadSession, refreshSessionMetadata } from "./session";
 
 /**
@@ -77,6 +78,9 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         modelTitle: selectedChatModel?.title ?? "",
         toolPolicies: state.ui.toolSettings,
         toolGroups: state.ui.toolGroupSettings,
+        codeMode:
+          getSettingsMirror().settings.codeMode === true ||
+          state.config.config.experimental?.codeMode === true,
       });
     } catch (error) {
       if (getState().session.id === sessionId) {

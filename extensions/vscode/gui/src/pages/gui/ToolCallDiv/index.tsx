@@ -73,18 +73,30 @@ function GroupedToolCalls({
       state.status === "generated" && state.policy === "allowedWithPermission",
   );
   const states = toolCallStates.map(({ state }) => state);
+  // A Code script's inner call can also be waiting on the user; keep the
+  // group body visible while a child prompt is open so it cannot hide
+  // behind the collapsed aggregate row.
+  const pendingChildPermission = states.some((state) =>
+    state.childToolCallStates?.some(
+      (child) =>
+        child.status === "generated" &&
+        child.policy === "allowedWithPermission" &&
+        !!child.permissionRequestId,
+    ),
+  );
+  const bodyOpen = open || pendingChildPermission;
   return (
     <div className="agent-tool-group">
       <GroupedToolCallHeader
         toolCallStates={states}
         editedFiles={collectEditedFilesFromStates(states)}
         thinking={thinking}
-        open={open}
+        open={bodyOpen}
         onToggle={() => setOpen(!open)}
       />
       <div
         className={`agent-tool-group-body transition-all duration-200 ease-in-out ${
-          open
+          bodyOpen
             ? "max-h-[50vh] opacity-100"
             : "max-h-0 overflow-hidden opacity-0"
         }`}
@@ -95,7 +107,12 @@ function GroupedToolCalls({
           </div>
         )}
         {toolCallStates.map(({ state, index }) => (
-          <div key={state.toolCallId}>{renderToolCall(state, index)}</div>
+          <div key={state.toolCallId}>
+            {renderToolCall(state, index)}
+            {!!state.childToolCallStates?.length && (
+              <ChildToolCalls childToolCallStates={state.childToolCallStates} />
+            )}
+          </div>
         ))}
       </div>
       {pendingPermission.map(({ state }) => (
@@ -226,6 +243,11 @@ export function ToolCallDiv({
   ) => (
     <div key={toolCallState.toolCallId}>
       {renderToolCall(toolCallState, index)}
+      {!!toolCallState.childToolCallStates?.length && (
+        <ChildToolCalls
+          childToolCallStates={toolCallState.childToolCallStates}
+        />
+      )}
       {toolCallState.status === "generated" &&
         toolCallState.policy === "allowedWithPermission" && (
           <>

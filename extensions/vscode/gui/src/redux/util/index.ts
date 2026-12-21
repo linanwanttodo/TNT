@@ -83,6 +83,16 @@ export function findToolCallById(
       if (toolCallState) {
         return toolCallState;
       }
+      // Inner calls of a composite tool (a Code script) nest under their
+      // parent; permission answers must still find them.
+      for (const state of item.toolCallStates) {
+        const child = state.childToolCallStates?.find(
+          (candidate) => candidate.toolCallId === toolCallId,
+        );
+        if (child) {
+          return child;
+        }
+      }
     }
   }
 

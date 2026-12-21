@@ -51,12 +51,15 @@ export type AgentEvent = AgentEventBase &
         toolCallId?: string;
         toolName: string;
         args?: unknown;
+        /** Set when a composite tool (e.g. a Code script) made this call. */
+        parentToolCallId?: string;
       }
     | {
         type: "tool.updated";
         toolCallId?: string;
         toolName: string;
         status: ToolStatusName;
+        parentToolCallId?: string;
       }
     | {
         type: "tool.finished";
@@ -65,6 +68,7 @@ export type AgentEvent = AgentEventBase &
         args?: unknown;
         status: ToolStatusName;
         result?: string;
+        parentToolCallId?: string;
       }
     | {
         type: "permission.requested";
@@ -73,6 +77,7 @@ export type AgentEvent = AgentEventBase &
         toolName: string;
         toolArgs: unknown;
         preview?: unknown;
+        parentToolCallId?: string;
         /** Why this call escalated (hook reason, narrowed allow, …). */
         escalationReason?: string;
       }
@@ -83,6 +88,8 @@ export type AgentEvent = AgentEventBase &
         decision?: string;
         timedOut?: boolean;
         aborted?: boolean;
+        /** Set when a composite tool's inner call made this request. */
+        parentToolCallId?: string;
       }
     | {
         type: "question.requested";

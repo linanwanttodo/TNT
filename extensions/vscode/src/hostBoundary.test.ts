@@ -93,6 +93,7 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/callHierarchy": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/checkBackgroundJob": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codebaseSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
+  "tools/codeMode": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/completion": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/computer": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/definition": { "src/engine/VsCodeEngineHost.ts": 1 },

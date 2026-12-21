@@ -68,6 +68,7 @@ import { browserTool } from "../../../cli/src/tools/browser";
 import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
 import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
 import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
+import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
 import { completionTool } from "../../../cli/src/tools/completion";
 import { computerTool } from "../../../cli/src/tools/computer";
 import { definitionTool } from "../../../cli/src/tools/definition";
@@ -163,6 +164,20 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   sendMessageTool,
 ];
 
+/**
+ * Code Mode (read-only pilot) joins the IDE tool table only on opt-in: the
+ * IDE settings toggle, or the same switch the CLI honours
+ * (`codeMode: true` in settings.json / TNT_CODE_MODE=1). Off by default;
+ * when off the tool is not advertised at all. The script's inner read-only
+ * set is the CLI's, unchanged.
+ */
+export function toolsForHost(
+  codeModeOptIn?: boolean,
+  base: readonly CliTool[] = VSCODE_ENGINE_TOOLS,
+): readonly CliTool[] {
+  return codeModeOptIn || isCodeModeEnabled() ? [...base, codeTool] : base;
+}
+
 export type EngineAgentMode = "agent" | "plan" | "chat";
 
 export interface VsCodeEngineHostOptions {
@@ -176,6 +191,8 @@ export interface VsCodeEngineHostOptions {
   quizTimeoutMs?: number;
   persist?: (session: Session) => void;
   tools?: readonly CliTool[];
+  /** Code Mode opt-in from IDE settings (default off). */
+  codeMode?: boolean;
   toolPolicies?: Record<string, string>;
   toolGroups?: Record<string, string>;
   llmApi?: BaseLlmApi;
@@ -341,6 +358,97 @@ export class HostChatHistory {
     if (state) {
       state.status = status;
     }
+  }
+
+  /**
+   * Records a composite tool's inner call on its parent state so the
+   * persisted session keeps the expandable detail after the turn settles.
+   * Display-only: child states never reach the model.
+   */
+  recordChildToolEvent(event: AgentEvent): void {
+    if (
+      event.type !== "tool.started" &&
+      event.type !== "tool.finished" &&
+      event.type !== "permission.requested" &&
+      event.type !== "permission.resolved"
+    ) {
+      return;
+    }
+    if (event.type === "permission.resolved") {
+      // A child prompt settled (approved, denied, timed out or aborted):
+      // clear the pending marker on whichever child owns this request.
+      for (let i = this.history.length - 1; i >= 0; i--) {
+        for (const state of this.history[i].toolCallStates ?? []) {
+          const child = state.childToolCallStates?.find(
+            (candidate) => candidate.permissionRequestId === event.requestId,
+          );
+          if (child) {
+            child.permissionRequestId = undefined;
+            if (!event.approved && child.status === "generated") {
+              child.status = "canceled";
+            }
+            return;
+          }
+        }
+      }
+      return;
+    }
+    const parentId = event.parentToolCallId;
+    if (!parentId || !event.toolCallId) {
+      return;
+    }
+    const item = this.findToolCallItem(parentId);
+    const parent = item?.toolCallStates?.find(
+      (candidate) => candidate.toolCallId === parentId,
+    );
+    if (!parent) {
+      return;
+    }
+    const children = parent.childToolCallStates ?? [];
+    let child = children.find(
+      (candidate) => candidate.toolCallId === event.toolCallId,
+    );
+    if (!child) {
+      const args =
+        event.type === "permission.requested" ? event.toolArgs : event.args;
+      child = {
+        toolCallId: event.toolCallId,
+        toolCall: {
+          id: event.toolCallId,
+          type: "function" as const,
+          function: {
+            name: event.toolName,
+            arguments: JSON.stringify(args ?? {}),
+          },
+        },
+        status: "generated" as ToolStatus,
+        parsedArgs: args ?? {},
+      } satisfies ToolCallState;
+      children.push(child);
+    }
+    if (event.type === "tool.started") {
+      child.status = "calling";
+    } else if (event.type === "permission.requested") {
+      child.status = "generated";
+      child.policy = "allowedWithPermission";
+      child.permissionRequestId = event.requestId;
+      if (event.toolArgs && typeof event.toolArgs === "object") {
+        child.parsedArgs = event.toolArgs;
+      }
+    } else {
+      child.status = event.status;
+      child.permissionRequestId = undefined;
+      if (event.result !== undefined) {
+        child.output = [
+          {
+            name: "Tool Result",
+            description: "Tool execution result",
+            content: event.result,
+          },
+        ];
+      }
+    }
+    parent.childToolCallStates = children;
   }
 
   private findToolCallItem(toolCallId: string): ChatHistoryItem | undefined {
@@ -717,7 +825,7 @@ export function policiesForMode(
     );
   }
   if (builtInOff) {
-    for (const name of toolNames) {
+    for (const name of new Set([...toolNames, codeTool.name])) {
       overrides.set(name, "exclude");
     }
   }
@@ -1082,6 +1190,7 @@ async function createHostEngine(
   const emit = (event: AgentEvent): void => {
     if (event.turnId) turnId = event.turnId;
     seq += 1;
+    chatHistory.recordChildToolEvent(event);
     options.emit({ ...event, seq });
   };
   const emitQuizEvent = (
@@ -1124,13 +1233,17 @@ async function createHostEngine(
     hookServiceFor(workspaceRoot).catch(() => undefined),
     mcpServiceFor(workspaceRoot).catch(() => undefined),
   ]);
-  const tools =
+  const resolvedTools =
     options.tools ??
     (await resolveVsCodeEngineTools({
       workspaceRoot,
       modelState,
       mcpService,
     }));
+  const tools =
+    options.tools !== undefined
+      ? resolvedTools
+      : toolsForHost(options.codeMode, resolvedTools);
   const toolNames = tools.map((tool) => tool.name);
 
   const permissionEngine =
@@ -1194,6 +1307,9 @@ async function createHostEngine(
     quiz,
     todoHistory: chatHistory,
     permissionEngine,
+    // The webview renders mid-run permission prompts (including a Code
+    // script's inner calls) and answers through permissionManager.
+    interactivePermissions: true,
     hooks: hookService
       ? {
           isReady: () => hookService.isReady(),
