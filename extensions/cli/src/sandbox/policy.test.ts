@@ -73,8 +73,7 @@ describe("sandbox policy", () => {
     } finally {
       if (previousLevel === undefined) delete process.env.TNT_SANDBOX;
       else process.env.TNT_SANDBOX = previousLevel;
-      if (previousNetwork === undefined)
-        delete process.env.TNT_SANDBOX_NETWORK;
+      if (previousNetwork === undefined) delete process.env.TNT_SANDBOX_NETWORK;
       else process.env.TNT_SANDBOX_NETWORK = previousNetwork;
     }
   });
@@ -143,17 +142,14 @@ describe("sandbox policy", () => {
     },
   );
 
-  it.skipIf(!bwrap)(
-    "mounts the workspace writable at workspace-write",
-    () => {
-      const sample = policy();
-      const wrapped = wrapWithSandbox("/bin/sh", ["-c", "true"], sample);
-      const joined = wrapped.args.join(" ");
-      expect(joined).toContain(`--bind ${sample.workspace} ${sample.workspace}`);
-      expect(joined).toContain("--unshare-all");
-      expect(joined).toContain("--share-net");
-    },
-  );
+  it.skipIf(!bwrap)("mounts the workspace writable at workspace-write", () => {
+    const sample = policy();
+    const wrapped = wrapWithSandbox("/bin/sh", ["-c", "true"], sample);
+    const joined = wrapped.args.join(" ");
+    expect(joined).toContain(`--bind ${sample.workspace} ${sample.workspace}`);
+    expect(joined).toContain("--unshare-all");
+    expect(joined).toContain("--share-net");
+  });
 
   it.skipIf(!bwrap)("drops the network namespace when network is off", () => {
     const wrapped = wrapWithSandbox(
