@@ -131,11 +131,16 @@ import { sortToolsByName } from "./stableOrder.js";
  * replica synthesizes. One new definition adds 2016 characters, moving the
  * combined digest to b90e057097188dee/46327 over 52 tools.
  *
- * 2026-12-21: re-measured with both changes merged: `SummonTeam` and `Peer`
- * together bill f5f588f8800abe77/47039 over 52 tools.
+ * 2026-12-20: the IDE tool-expansion batch changed the descriptions and
+ * parameter schemas of `ApplyPatch`, `AskQuestion`, `CheckBackgroundJob`,
+ * `Edit`, `Glob`, `MultiEdit`, `Read`, `Search`, `Bash` and `Todo` (workspace
+ * roots, spill and inline caps, validation, and background-job semantics).
+ * Merged with the main Skills/SummonTeam/Peer surface above, the combined
+ * digest is 80de54d365859ecd/48659 over the same 52 tools. The CLI and IDE
+ * share this surface, so every session cold-starts once on the next request.
  */
-const PREFIX_FINGERPRINT = "f5f588f8800abe77";
-const PREFIX_CHARACTERS = 47_039;
+const PREFIX_FINGERPRINT = "80de54d365859ecd";
+const PREFIX_CHARACTERS = 48_659;
 const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(
