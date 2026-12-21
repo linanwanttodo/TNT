@@ -944,7 +944,7 @@ describe("executeStreamedToolCalls", () => {
       { filepath: "/test.txt", content: "data" },
       "req_123",
       undefined,
-      "call_456",
+      { toolCallId: "call_456" },
     );
   });
 

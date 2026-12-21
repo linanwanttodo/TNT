@@ -41,6 +41,7 @@ describe("serve command", () => {
 
     vi.mock("../session/index.js", () => ({
       saveSession: vi.fn(),
+      getCurrentSessionId: vi.fn(() => "test-session"),
     }));
 
     vi.mock("../agent/systemMessage.js", () => ({
