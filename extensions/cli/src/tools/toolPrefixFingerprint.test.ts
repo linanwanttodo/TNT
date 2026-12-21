@@ -125,23 +125,17 @@ import { sortToolsByName } from "./stableOrder.js";
  * chosen skill read through the same tool. The schema adds 191 characters on
  * top of the merged Read and Workflow surface, moving the digest from
  * 5f40b401ddad43fa/44120 to c64601a3d17dff5d/44311 over the same 51 tools.
- *
- * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
- * roster instead of dispatching the lead to orchestrate turn by turn, and
- * its description says so (mode semantics are structural, member intercom
- * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
- * the run first). Deliberate wording change: 712 more characters move the
  * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
  * roster instead of dispatching the lead to orchestrate turn by turn, and
  * its description says so (mode semantics are structural, member intercom
  * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
  * the run first). Deliberate wording change: 712 more characters move the
  * digest from 68a3396bc4c2b227/44003 to 22ff2e4c36f3fdd4/44715 over the
- * same 51 tools. It sits in
- * every delegating session's prefix, so the cold start is paid once on the
- * next request. Merged 2026-12-20 with the workflow fixes (+52 characters),
- * main's `Read` wording (+65) and Code Mode's `Code` tool (+1527): the
- * combined surface is 46435a124c6faab5/46359 over 52 tools.
+ * same 51 tools. It sits in every delegating session's prefix, so the cold
+ * start is paid once on the next request. Merged 2026-12-20 with the
+ * workflow fixes (+52 characters), main's `Read` wording (+65) and Code
+ * Mode's `Code` tool (+1527): the combined surface is
+ * 46435a124c6faab5/46359 over 52 tools.
  *
  * 2026-12-20: Code Mode's opt-in `Code` tool joined the registry (read-only
  * script composition over the workflow sandbox). Its definition adds 1527
@@ -150,10 +144,17 @@ import { sortToolsByName } from "./stableOrder.js";
  * of the static registry digest like every built-in. Merged 2026-12-20 with
  * main's `Skills` group schema (+191) on top of the prior merged surface:
  * the combined digest is f8806d94f7b18873/46550 over 52 tools.
+ *
+ * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
+ * in parallel, synchronize conclusions through a capped board, and a lead
+ * replica synthesizes. One new definition adds 2016 characters (1010 of
+ * description, 999 of schema, the name and separators). Merged with Code
+ * Mode's `Code` tool on top of the 46550/52-tool surface, the combined digest
+ * is 371a346976ae69dc/48566 over 53 tools.
  */
-const PREFIX_FINGERPRINT = "f8806d94f7b18873";
-const PREFIX_CHARACTERS = 46_550;
-const PREFIX_TOOLS = 52;
+const PREFIX_FINGERPRINT = "371a346976ae69dc";
+const PREFIX_CHARACTERS = 48_566;
+const PREFIX_TOOLS = 53;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
