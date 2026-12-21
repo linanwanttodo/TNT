@@ -125,10 +125,18 @@ import { sortToolsByName } from "./stableOrder.js";
  * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
  * the run first). Deliberate wording change: 712 more characters move the
  * combined static surface to 93f32a977089dede/45023 over 51 tools.
+ *
+ * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
+ * in parallel, synchronize conclusions through a capped board, and a lead
+ * replica synthesizes. One new definition adds 2016 characters, moving the
+ * combined digest to b90e057097188dee/46327 over 52 tools.
+ *
+ * 2026-12-21: re-measured with both changes merged: `SummonTeam` and `Peer`
+ * together bill f5f588f8800abe77/47039 over 52 tools.
  */
-const PREFIX_FINGERPRINT = "93f32a977089dede";
-const PREFIX_CHARACTERS = 45_023;
-const PREFIX_TOOLS = 51;
+const PREFIX_FINGERPRINT = "f5f588f8800abe77";
+const PREFIX_CHARACTERS = 47_039;
+const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

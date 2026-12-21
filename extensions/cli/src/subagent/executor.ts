@@ -32,6 +32,7 @@ import {
   updateSubagentSession,
 } from "../session/index.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
+import type { SubagentRestriction } from "../team/restrictions.js";
 import { escapeEvents } from "../utils/cli.js";
 import { loadMarkdownSkills } from "../utils/loadMarkdownSkills.js";
 import { logger } from "../utils/logger.js";
@@ -341,6 +342,15 @@ export interface SubAgentExecutionOptions {
   allowedTools?: readonly string[];
   /** Agent-definition permission mode override. */
   permissionMode?: PermissionMode;
+  /**
+   * Caller-imposed restriction, for dispatches whose agent name resolves to
+   * no definition (peer replicas run under generated names). Combined with
+   * the definition's own restriction by taking the narrower of the two, so
+   * a caller can only ever tighten what the definition already allows.
+   */
+  restriction?: SubagentRestriction;
+  /** Caller-imposed denied tools, merged with the definition's own list. */
+  deniedTools?: readonly string[];
   /** Skills whose full content is preloaded into the child context. */
   skills?: readonly string[];
   /** Create an isolated git worktree for this run. */
@@ -748,6 +758,29 @@ function recordChildFailure(options: {
   return usage;
 }
 
+/**
+ * The narrower of a definition's restriction and a caller's: readonly cuts
+ * shell as well as writes, so it wins over no-writes, and either wins over
+ * no restriction at all.
+ */
+function narrowerRestriction(
+  definition: SubagentRestriction | undefined,
+  caller: SubagentRestriction | undefined,
+): SubagentRestriction | undefined {
+  if (definition === "readonly" || caller === "readonly") {
+    return "readonly";
+  }
+  return definition ?? caller;
+}
+
+/** Union of a definition's denied tools and a caller's, without duplicates. */
+function mergeDeniedTools(
+  definition: readonly string[] | undefined,
+  caller: readonly string[] | undefined,
+): string[] {
+  return [...new Set([...(definition ?? []), ...(caller ?? [])])];
+}
+
 function resolveRealmId(
   options: SubAgentExecutionOptions,
   runtime: SubagentRun | undefined,
@@ -1007,9 +1040,18 @@ export async function executeSubAgent(
       abortSignal: runAbort.controller.signal,
       // A built-in role or a team member declares what it may not do; a plain
       // configured agent keeps whatever the session allowed, as it did before
-      // this existed.
-      restriction: dispatchable?.restriction,
-      deniedTools: dispatchable?.deniedTools,
+      // this existed. A caller-imposed restriction (peer replicas, whose
+      // generated names resolve to no definition) combines by taking the
+      // narrower of the two, and denied tools merge, so neither side can
+      // widen the other.
+      restriction: narrowerRestriction(
+        dispatchable?.restriction,
+        options.restriction,
+      ),
+      deniedTools: mergeDeniedTools(
+        dispatchable?.deniedTools,
+        options.deniedTools,
+      ),
       allowedTools: options.allowedTools,
       permissionMode: options.permissionMode,
       realmId,
