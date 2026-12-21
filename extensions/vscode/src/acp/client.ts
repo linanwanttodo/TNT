@@ -31,6 +31,8 @@ export const JSON_RPC_INVALID_PARAMS = -32602;
 export const JSON_RPC_INTERNAL_ERROR = -32603;
 /** Server-error range: the user denied an fs approval (or none could be asked). */
 export const JSON_RPC_PERMISSION_DENIED = -32000;
+/** The file changed on disk while an fs write approval was pending. */
+export const JSON_RPC_FILE_CONFLICT = -32002;
 
 export interface AcpInitializeResult {
   protocolVersion: number;
