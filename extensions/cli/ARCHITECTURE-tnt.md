@@ -384,12 +384,16 @@ data` section (mask values rather than quoting them), a temp-directory exception
   characters, moving the combined digest from `c64601a3d17dff5d`/44311 to
   `b90e057097188dee`/46327 over 52 tools. Delegating sessions cold-start once.
 
-- **Prefix changelog, 2026-12-21:** re-measured with both changes merged:
-  `SummonTeam` and `Peer` together bill `f5f588f8800abe77`/47039 over 52 tools.
-  Delegating sessions cold-start once.
+- **Prefix changelog, 2026-12-20:** the IDE tool-expansion batch changed the
+  descriptions and parameter schemas of `ApplyPatch`, `AskQuestion`,
+  `CheckBackgroundJob`, `Edit`, `Glob`, `MultiEdit`, `Read`, `Search`, `Bash`
+  and `Todo` (workspace roots, spill and inline caps, validation, and
+  background-job semantics). Merged with the main surface above, the wording
+  and schema move the digest from `f5f588f8800abe77`/47039 to
+  `80de54d365859ecd`/48659 over the same 52 tools.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `f5f588f8800abe77` over 52 tools and 47039 characters (name + description + parameter schema, in
+  `80de54d365859ecd` over 52 tools and 48659 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

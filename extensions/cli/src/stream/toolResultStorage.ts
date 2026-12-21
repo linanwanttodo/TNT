@@ -32,9 +32,12 @@ function safeFileName(callId: string): string {
 }
 
 /**
- * Keep the newest results only. A long run can produce hundreds of oversized
- * calls, and nothing else prunes this directory.
+ * Stored results carry this prefix so pruning can tell its own files
+ * from anything else that lands in the session's tool-results
+ * directory: only marked regular files are ever deleted or counted
+ * toward the cap, however old a foreign file is.
  */
+const STORED_RESULT_PREFIX = "result-";
 
 export async function spillOversizedToolResult(options: {
   toolName: string;
@@ -56,11 +59,17 @@ export async function spillOversizedToolResult(options: {
     const { getCurrentSession, getToolResultsDir } =
       await import("../session/index.js");
     const dir = getToolResultsDir(getCurrentSession().sessionId);
-    const candidate = path.join(dir, `${safeFileName(callId)}.txt`);
+    const candidate = path.join(
+      dir,
+      `${STORED_RESULT_PREFIX}${safeFileName(callId)}.txt`,
+    );
     fs.writeFileSync(candidate, content, "utf-8");
     // Only a finished write is worth pointing the model at.
     storedPath = candidate;
-    pruneOldest(dir, MAX_STORED_PER_SESSION);
+    pruneOldest(dir, MAX_STORED_PER_SESSION, {
+      filter: (file) =>
+        file.startsWith(STORED_RESULT_PREFIX) && file.endsWith(".txt"),
+    });
   } catch (error) {
     logger.warn("Could not store oversized tool result", {
       toolName,

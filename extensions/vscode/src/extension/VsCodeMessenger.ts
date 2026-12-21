@@ -1138,10 +1138,13 @@ export class VsCodeMessenger {
 
     this.onWebview("agent/interruptTurn", (msg) => {
       const sessionId = msg.data.sessionId;
-      // Settle pending prompts first so the engine is not left waiting
-      // on an approval nobody will answer after the interrupt.
+      // Settle a pending AskQuestion and pending approvals first, or the
+      // interrupted turn stays parked on a card nobody will answer.
       const turn = this.engineTurns.operationFor(sessionId);
       if (turn && !("kind" in turn)) {
+        turn.quiz.cancelAll(
+          "AskQuestion was cancelled because the turn was interrupted.",
+        );
         turn.permissionManager.cancelAll("aborted");
       }
       // Background runs are session-owned and outlive turns; an explicit
@@ -1155,6 +1158,21 @@ export class VsCodeMessenger {
       // Pending entries record the intent; running turns interrupt now;
       // repeat stops keep firing. An unknown session is a no-op.
       this.engineTurns.interrupt(sessionId);
+    });
+
+    this.onWebview("agent/questionResponse", (msg) => {
+      const turn = this.engineTurns.operationFor(msg.data.sessionId);
+      if (!turn || "kind" in turn) return;
+      if (msg.data.cancelled) {
+        turn.quiz.cancel(msg.data.requestId);
+      } else {
+        turn.quiz.answer(
+          msg.data.requestId,
+          msg.data.answer ?? "",
+          msg.data.isCustomAnswer ?? false,
+          msg.data.answers,
+        );
+      }
     });
 
     // Mode switches are live: the session engine re-resolves its table

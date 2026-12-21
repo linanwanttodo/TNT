@@ -119,7 +119,8 @@ describe("the Search tool spawns its program without a shell", () => {
       .run({ pattern: "hello(", path: workDir })
       .catch((error: Error) => error.message);
 
-    expect(result).toContain("Error executing search");
+    expect(result).toContain('Error: search for "hello(" could not run');
+    expect(result).toContain("Next step:");
     expect(result).not.toContain("searched without the");
   });
 });

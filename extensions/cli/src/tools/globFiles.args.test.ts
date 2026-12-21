@@ -60,7 +60,11 @@ describe("the Glob tool's spawn contract", () => {
     const [, args, options] = searched[0] as any[];
     expect(args).toContain("--glob");
     expect(args).toContain("src/**/*.ts");
-    expect(args).toContain(target);
+    // Search relative to the working directory: an absolute root makes
+    // anchored globs (those with a slash, such as node_modules/**/*.ts) miss
+    // on Windows, while "." matches on every platform and is resolved back to
+    // absolute paths after listing.
+    expect(args.at(-1)).toBe(".");
     // A `--glob` with a slash in it is anchored at the working directory, so the
     // listing has to run from the directory the pattern was written against.
     expect(options.cwd).toBe(target);
@@ -70,7 +74,7 @@ describe("the Glob tool's spawn contract", () => {
     await globFilesTool.run({ pattern: "**/*.md" });
 
     const [, args, options] = proc.calls[0] as any[];
-    expect(args).toContain(process.cwd());
+    expect(args.at(-1)).toBe(".");
     expect(options.cwd).toBe(process.cwd());
   });
 });

@@ -1,3 +1,4 @@
+import { engineServices } from "../engine/context.js";
 import { quizService } from "../services/QuizService.js";
 import type { QuizItemAnswer, QuizQuestion } from "../services/QuizService.js";
 
@@ -222,7 +223,22 @@ Guidelines:
     context?: ToolRunContext,
   ): Promise<string> => {
     const questions = questionSet(args);
-    const result = await quizService.askQuestions(questions, context?.signal);
+    // A host that injected a quiz port answers on its own surface; without
+    // one this is the CLI registry's quizService, as before.
+    const quiz = engineServices().quiz;
+    let result;
+    if (quiz && quiz !== quizService) {
+      const askContext: { toolCallId?: string; signal?: AbortSignal } = {};
+      if (context?.toolCallId !== undefined) {
+        askContext.toolCallId = context.toolCallId;
+      }
+      if (context?.signal) {
+        askContext.signal = context.signal;
+      }
+      result = await quiz.askQuestions(questions, askContext);
+    } else {
+      result = await quizService.askQuestions(questions, context?.signal);
+    }
 
     if (questions.length === 1) {
       const answer = result.answers[0];
