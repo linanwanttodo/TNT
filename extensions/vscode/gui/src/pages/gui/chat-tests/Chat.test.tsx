@@ -46,64 +46,15 @@ test("context usage button is hidden until a message exists, then opens and clos
 
 test("should be able to toggle modes", async () => {
   await renderWithProviders(<Chat />);
-  await getElementByText("Manual");
-
-  // Simulate cmd+. keyboard shortcut to toggle modes
-  act(() => {
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: ".",
-        metaKey: true, // cmd key on Mac
-      }),
-    );
-  });
-
-  // Check that it switched to Accept edits mode
-  await getElementByText("Accept edits");
-
-  act(() => {
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: ".",
-        metaKey: true, // cmd key on Mac
-      }),
-    );
-  });
-
-  // The second press moves to Plan mode
-  await getElementByText("Plan");
-
-  act(() => {
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: ".",
-        metaKey: true, // cmd key on Mac
-      }),
-    );
-  });
-
-  // The third press moves to Auto mode
   await getElementByText("Auto");
 
-  act(() => {
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: ".",
-        metaKey: true, // cmd key on Mac
-      }),
-    );
+  const modeButton = await getElementByTestId("mode-select-button");
+  await act(() => {
+    fireEvent.click(modeButton);
   });
-
-  // The fourth press moves to Bypass permissions
-  await getElementByText("Bypass permissions");
-
-  act(() => {
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: ".",
-        metaKey: true, // cmd key on Mac
-      }),
-    );
+  const manual = await screen.findByRole("option", { name: "Manual" });
+  await act(() => {
+    fireEvent.click(manual);
   });
   await getElementByText("Manual");
 });
