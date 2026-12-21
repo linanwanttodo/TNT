@@ -10,6 +10,7 @@ import {
   readSettingsFileSafe,
   writeSettingsFileValue,
 } from "core/settings/service.js";
+import { writeFileAtomically } from "core/util/atomicWrite.js";
 
 import { t } from "../i18n/index.js";
 import { getPluginSettingsBase } from "../plugins/pluginSettings.js";
@@ -97,6 +98,16 @@ export function writeSettingsValue(
   value: unknown,
 ): void {
   writeSettingsFileValue(filePath, key, value);
+}
+
+/** Removes one key from a settings file. Returns whether it was present. */
+export function deleteSettingsValue(filePath: string, key: string): boolean {
+  const existing = readSettingsFile(filePath);
+  if (!existing || !(key in existing)) return false;
+  const next = { ...existing };
+  delete next[key];
+  writeFileAtomically(filePath, `${JSON.stringify(next, null, 2)}\n`);
+  return true;
 }
 
 /**

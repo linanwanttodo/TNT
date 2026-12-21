@@ -5,6 +5,7 @@ import * as path from "path";
 import {
   cleanupTestContext,
   createTestContext,
+  isHarnessReminderMessage,
   runCLI,
 } from "../test-utils/cli-helpers.js";
 import {
@@ -246,7 +247,10 @@ describe("E2E: codebase search reaches the model", () => {
             }
 
             const lastUser = messages
-              .filter((message) => message.role === "user")
+              .filter(
+                (message) =>
+                  message.role === "user" && !isHarnessReminderMessage(message),
+              )
               .at(-1)?.content;
             if (!String(lastUser ?? "").includes("search the codebase")) {
               sse(res, [
@@ -312,6 +316,7 @@ models:
   - name: chat
     provider: openai
     model: gpt-4
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("default"))}
     apiBase: ${mockServer.url}
     roles:

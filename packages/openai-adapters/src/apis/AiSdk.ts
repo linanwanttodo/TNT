@@ -16,7 +16,12 @@ import {
   Model,
 } from "openai/resources/index";
 import { AiSdkConfig } from "../types.js";
-import { customFetch, embedding, normalizeUsage } from "../util.js";
+import {
+  customFetch,
+  embedding,
+  finishReasonFromProvider,
+  normalizeUsage,
+} from "../util.js";
 import {
   BaseLlmApi,
   CreateRerankResponse,
@@ -166,8 +171,13 @@ export class AiSdkApi implements BaseLlmApi {
             tool_calls: toolCalls,
             refusal: null,
           },
+          // "length" and "content-filter" are real endings too; mapping
+          // everything that was not tool calls to "stop" hid truncations.
           finish_reason:
-            result.finishReason === "tool-calls" ? "tool_calls" : "stop",
+            finishReasonFromProvider(
+              result.finishReason,
+              (toolCalls?.length ?? 0) > 0,
+            ) ?? "stop",
           logprobs: null,
         },
       ],

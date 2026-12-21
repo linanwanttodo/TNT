@@ -9,6 +9,7 @@ import * as acp from "@agentclientprotocol/sdk";
 import {
   cleanupTestContext,
   createTestContext,
+  isHarnessReminderMessage,
   type CLITestContext,
 } from "../test-utils/cli-helpers.js";
 import {
@@ -1000,7 +1001,10 @@ await server.connect(new StdioServerTransport());
     );
     expect(response.stopReason).toBe("end_turn");
     const userMessage = requests[0]?.messages
-      ?.filter((message: any) => message.role === "user")
+      ?.filter(
+        (message: any) =>
+          message.role === "user" && !isHarnessReminderMessage(message),
+      )
       .at(-1);
     expect(Array.isArray(userMessage?.content)).toBe(true);
     // With a Read tool on the request, an image attachment travels as a
@@ -1091,7 +1095,10 @@ await server.connect(new StdioServerTransport());
     );
     expect(response.stopReason).toBe("end_turn");
     const userMessage = requests[0]?.messages
-      ?.filter((message: any) => message.role === "user")
+      ?.filter(
+        (message: any) =>
+          message.role === "user" && !isHarnessReminderMessage(message),
+      )
       .at(-1);
     expect(Array.isArray(userMessage?.content)).toBe(true);
     expect(

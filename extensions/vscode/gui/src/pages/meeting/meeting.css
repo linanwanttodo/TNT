@@ -497,3 +497,94 @@ button.meeting-avatar {
   font-size: var(--tnt-font-size-sm);
   line-height: 1.5;
 }
+
+.meeting-loading {
+  padding: 24px;
+  color: var(--tnt-muted, inherit);
+}
+.meeting-create {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  max-width: 640px;
+  overflow-y: auto;
+}
+.meeting-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meeting-field > span,
+.meeting-field-inline > span {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.meeting-member-draft {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.meeting-member-draft .meeting-input {
+  flex: 1;
+}
+.meeting-create-row {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+.meeting-field-inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.meeting-note {
+  font-size: 12px;
+  opacity: 0.75;
+  margin: 0;
+}
+.meeting-note-bar {
+  padding: 6px 12px;
+  font-size: 12px;
+  opacity: 0.85;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+.meeting-error {
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--tnt-danger, #c0392b);
+}
+.meeting-permission {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--tnt-accent, #888) 55%, transparent);
+  border-radius: 8px;
+}
+.meeting-permission-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+.meeting-permission-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.meeting-member-name-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.meeting-avatar-host {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  color: var(--tnt-accent);
+  border-color: color-mix(in srgb, var(--tnt-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--tnt-accent) 18%, transparent);
+}

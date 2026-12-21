@@ -5,3 +5,5 @@ export * from "./trust";
 export * from "./service";
 export * from "./migration";
 export * from "./writePolicy";
+export * from "./sharedSecretStore";
+export * from "./settingsModels";
