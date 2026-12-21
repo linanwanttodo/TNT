@@ -111,6 +111,57 @@ describe("AcpClient stdout robustness", () => {
     }
   });
 
+  it("rejects in-flight and later requests after dispose", async () => {
+    const script = "setInterval(()=>{},1000);";
+    const client = new AcpClient({
+      command: process.execPath,
+      args: ["-e", script],
+      onNotification: () => undefined,
+      onRequest: async () => ({}),
+      initializeTimeoutMs: 5000,
+    });
+    // Successful initialize first, so the client is live with a prompt in
+    // flight (timeout 0 must not leave it pending forever across dispose).
+    const initializePromise = client.initialize();
+    // Immediately issue a no-timeout prompt while initialize is in flight;
+    // neither is answered by the fixture.
+    const promptPromise = client.prompt("mock-session", [
+      { type: "text", text: "hi" },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const initializeRejected =
+      expect(initializePromise).rejects.toThrow(/connection closed/);
+    const promptRejected =
+      expect(promptPromise).rejects.toThrow(/connection closed/);
+    client.dispose();
+    await initializeRejected;
+    await promptRejected;
+    await expect(client.prompt("mock-session", [])).rejects.toThrow(
+      /connection closed/,
+    );
+    await expect(client.request("ping", {})).rejects.toThrow(
+      /connection closed/,
+    );
+  });
+
+  it("rejects and clears a timed-out request", async () => {
+    const script = "setInterval(()=>{},1000);";
+    const client = new AcpClient({
+      command: process.execPath,
+      args: ["-e", script],
+      onNotification: () => undefined,
+      onRequest: async () => ({}),
+    });
+    try {
+      await expect(client.request("slow", {}, 30)).rejects.toThrow(/timed out/);
+      const pending = (client as unknown as { pending: Map<number, unknown> })
+        .pending;
+      await expect.poll(() => pending.size).toBe(0);
+    } finally {
+      client.dispose();
+    }
+  });
+
   it("caps stdout buffering and fails instead of growing unbounded", async () => {
     const script =
       'process.stdout.write("x".repeat(100000));setInterval(()=>{},1000);';

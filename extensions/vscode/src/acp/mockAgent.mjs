@@ -235,6 +235,24 @@ async function runPrompt(sessionId, promptBlocks, cwd) {
   if (text.includes("fs-dangling")) {
     return runFsDanglingPrompt(sessionId, cwd);
   }
+  if (text.includes("fs-conflict")) {
+    let outcome;
+    try {
+      await request("fs/write_text_file", {
+        sessionId,
+        path: `${cwd}/conflict.txt`,
+        content: "agent edit\n",
+      });
+      outcome = "conflict:ok";
+    } catch (error) {
+      outcome = `conflict:error-${error.code}`;
+    }
+    update(sessionId, {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: outcome },
+    });
+    return { stopReason: "end_turn" };
+  }
   if (text.includes("fs-test")) {
     return runFsPrompt(sessionId, cwd);
   }
