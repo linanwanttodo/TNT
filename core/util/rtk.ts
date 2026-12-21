@@ -416,7 +416,16 @@ export async function rewriteCommandWithRtk(
     const stdout = await runRtk(bin, ["rewrite", command], 5000);
     const rewritten = stdout.trim();
     return rewritten.length > 0 ? rewritten : null;
-  } catch {
+  } catch (error: unknown) {
+    // rtk rewrite exits 3 when it printed a rewrite that still needs the
+    // host's normal approval; execFile rejects on a non-zero exit, so the
+    // stdout of that rejection is the rewrite. Exit 2 is a denial and must
+    // not become a rewrite.
+    const failure = error as { code?: number; stdout?: string };
+    if (failure?.code === 3 && typeof failure.stdout === "string") {
+      const rewritten = failure.stdout.trim();
+      return rewritten.length > 0 ? rewritten : null;
+    }
     return null;
   }
 }
