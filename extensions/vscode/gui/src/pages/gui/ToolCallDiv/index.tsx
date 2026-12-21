@@ -5,14 +5,24 @@ import { useState } from "react";
 import { useAppSelector } from "../../../redux/hooks";
 import { RootState } from "../../../redux/store";
 import { collectEditedFilesFromStates } from "../../../util/collectEditedFiles";
-import { ChildToolCalls } from "./ChildToolCalls";
+import { AskQuestionHistoryCard } from "./AskQuestionCard";
 import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
 import { McpAppRenderer } from "./MCPAppRenderer";
 import { SimpleToolCallUI } from "./SimpleToolCallUI";
+import { isSubagentToolName, SubagentToolRow } from "./SubagentToolRow";
+import { TodoToolCard } from "./TodoToolCard";
+import { stripTodoPayload } from "./todoPayload";
 import { ToolCallDisplay } from "./ToolCallDisplay";
 import { ToolPermissionActions } from "./ToolPermissionActions";
 import { getIconByName, getStatusIcon, type ToolGroupThinking } from "./utils";
+
+/**
+ * Tools whose card is the point of the call — a todo list the user tracks
+ * progress against, a question awaiting an answer. They render outside
+ * the collapsed tool group so they stay visible.
+ */
+const PINNED_TOOL_NAMES = new Set(["Todo", "AskQuestion"]);
 
 interface ToolCallDivProps {
   toolCallStates: ToolCallState[];
@@ -36,8 +46,80 @@ function genericOutput(toolCallState: ToolCallState) {
   }
   return (
     <pre className="agent-tool-output">
-      {items.map((item) => item.content).join("\n")}
+      {items.map((item) => stripTodoPayload(item.content)).join("\n")}
     </pre>
+  );
+}
+
+function GroupedToolCalls({
+  toolCallStates,
+  renderToolCall,
+  thinking,
+}: {
+  toolCallStates: Array<{ state: ToolCallState; index: number }>;
+  renderToolCall: (
+    toolCallState: ToolCallState,
+    index: number,
+  ) => React.ReactNode;
+  thinking?: ToolGroupThinking;
+}) {
+  const [open, setOpen] = useState(false);
+  // Permission prompts stay outside the fold; a call waiting on the user
+  // must never hide behind a collapsed summary.
+  const pendingPermission = toolCallStates.filter(
+    ({ state }) =>
+      state.status === "generated" && state.policy === "allowedWithPermission",
+  );
+  const states = toolCallStates.map(({ state }) => state);
+  // A Code script's inner call can also be waiting on the user; keep the
+  // group body visible while a child prompt is open so it cannot hide
+  // behind the collapsed aggregate row.
+  const pendingChildPermission = states.some((state) =>
+    state.childToolCallStates?.some(
+      (child) =>
+        child.status === "generated" &&
+        child.policy === "allowedWithPermission" &&
+        !!child.permissionRequestId,
+    ),
+  );
+  const bodyOpen = open || pendingChildPermission;
+  return (
+    <div className="agent-tool-group">
+      <GroupedToolCallHeader
+        toolCallStates={states}
+        editedFiles={collectEditedFilesFromStates(states)}
+        thinking={thinking}
+        open={bodyOpen}
+        onToggle={() => setOpen(!open)}
+      />
+      <div
+        className={`agent-tool-group-body transition-all duration-200 ease-in-out ${
+          bodyOpen
+            ? "max-h-[50vh] opacity-100"
+            : "max-h-0 overflow-hidden opacity-0"
+        }`}
+      >
+        {thinking?.text?.trim() && (
+          <div className="agent-thinking-content agent-group-thinking">
+            {thinking.text}
+          </div>
+        )}
+        {toolCallStates.map(({ state, index }) => (
+          <div key={state.toolCallId}>
+            {renderToolCall(state, index)}
+            {!!state.childToolCallStates?.length && (
+              <ChildToolCalls childToolCallStates={state.childToolCallStates} />
+            )}
+          </div>
+        ))}
+      </div>
+      {pendingPermission.map(({ state }) => (
+        <ToolPermissionActions
+          key={state.toolCallId}
+          toolCallId={state.toolCallId}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -47,7 +129,6 @@ export function ToolCallDiv({
   historyIndexes,
   thinking,
 }: ToolCallDivProps) {
-  const [open, setOpen] = useState(false);
   const availableTools = useAppSelector(
     (state: RootState) => state.config.config.tools,
   );
@@ -64,6 +145,18 @@ export function ToolCallDiv({
       functionName && tool?.toolCallIcon
         ? getIconByName(tool.toolCallIcon)
         : undefined;
+
+    if (functionName === "Todo") {
+      return <TodoToolCard toolCallState={toolCallState} />;
+    }
+
+    if (functionName === "AskQuestion") {
+      return <AskQuestionHistoryCard toolCallState={toolCallState} />;
+    }
+
+    if (isSubagentToolName(functionName)) {
+      return <SubagentToolRow toolCallState={toolCallState} />;
+    }
 
     if (toolCallState.mcpUiState) {
       return (
@@ -127,67 +220,63 @@ export function ToolCallDiv({
     );
   };
 
+  const renderWithPermission = (
+    toolCallState: ToolCallState,
+    index: number,
+  ) => (
+    <div key={toolCallState.toolCallId}>
+      {renderToolCall(toolCallState, index)}
+      {!!toolCallState.childToolCallStates?.length && (
+        <ChildToolCalls
+          childToolCallStates={toolCallState.childToolCallStates}
+        />
+      )}
+      {toolCallState.status === "generated" &&
+        toolCallState.policy === "allowedWithPermission" && (
+          <ToolPermissionActions toolCallId={toolCallState.toolCallId} />
+        )}
+    </div>
+  );
+
   // The run always collapses to one aggregate line, including while calls
   // are still generating or running: the counts in the header are the live
   // ones, and the per-call rows (path, command, result) sit behind it.
-  // Permission prompts stay outside the fold; a call waiting on the user
-  // must never hide behind a collapsed summary.
-  const pendingPermission = toolCallStates.filter(
-    (toolCallState) =>
-      toolCallState.status === "generated" &&
-      toolCallState.policy === "allowedWithPermission",
-  );
-  // A Code script's inner call can also be waiting on the user; keep the
-  // group body visible while a child prompt is open so it cannot hide
-  // behind the collapsed aggregate row.
-  const pendingChildPermission = toolCallStates.some((toolCallState) =>
-    toolCallState.childToolCallStates?.some(
-      (child) =>
-        child.status === "generated" &&
-        child.policy === "allowedWithPermission" &&
-        !!child.permissionRequestId,
-    ),
-  );
-  const bodyOpen = open || pendingChildPermission;
+  // Pinned cards (Todo, AskQuestion) stay visible in place; the runs of
+  // ordinary calls between them collapse into groups as before.
+  const segments: Array<
+    | { kind: "pinned"; state: ToolCallState; index: number }
+    | { kind: "group"; items: Array<{ state: ToolCallState; index: number }> }
+  > = [];
+  for (const [index, toolCallState] of toolCallStates.entries()) {
+    const name = toolCallState.toolCall.function?.name;
+    if (name !== undefined && PINNED_TOOL_NAMES.has(name)) {
+      segments.push({ kind: "pinned", state: toolCallState, index });
+    } else {
+      const last = segments[segments.length - 1];
+      if (last?.kind === "group") {
+        last.items.push({ state: toolCallState, index });
+      } else {
+        segments.push({
+          kind: "group",
+          items: [{ state: toolCallState, index }],
+        });
+      }
+    }
+  }
 
-  return (
-    <div className="agent-tool-group">
-      <GroupedToolCallHeader
-        toolCallStates={toolCallStates}
-        editedFiles={collectEditedFilesFromStates(toolCallStates)}
-        thinking={thinking}
-        open={bodyOpen}
-        onToggle={() => setOpen(!open)}
+  const thinkingGroup = segments.findIndex(
+    (segment) => segment.kind === "group",
+  );
+  return segments.map((segment, index) =>
+    segment.kind === "pinned" ? (
+      renderWithPermission(segment.state, segment.index)
+    ) : (
+      <GroupedToolCalls
+        key={`group-${index}`}
+        toolCallStates={segment.items}
+        renderToolCall={renderToolCall}
+        thinking={index === thinkingGroup ? thinking : undefined}
       />
-      <div
-        className={`agent-tool-group-body transition-all duration-200 ease-in-out ${
-          bodyOpen
-            ? "max-h-[50vh] opacity-100"
-            : "max-h-0 overflow-hidden opacity-0"
-        }`}
-      >
-        {thinking?.text?.trim() && (
-          <div className="agent-thinking-content agent-group-thinking">
-            {thinking.text}
-          </div>
-        )}
-        {toolCallStates.map((toolCallState, index) => (
-          <div key={toolCallState.toolCallId}>
-            {renderToolCall(toolCallState, index)}
-            {!!toolCallState.childToolCallStates?.length && (
-              <ChildToolCalls
-                childToolCallStates={toolCallState.childToolCallStates}
-              />
-            )}
-          </div>
-        ))}
-      </div>
-      {pendingPermission.map((toolCallState) => (
-        <ToolPermissionActions
-          key={toolCallState.toolCallId}
-          toolCallId={toolCallState.toolCallId}
-        />
-      ))}
-    </div>
+    ),
   );
 }
