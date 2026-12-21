@@ -23,7 +23,8 @@ import {
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
 import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
-import { ROUTES, useOpenSettings } from "../../util/navigation";
+import { CONFIG_ROUTES, ROUTES, useOpenSettings } from "../../util/navigation";
+import { WorkflowEntryButton } from "../workflow/WorkflowStream";
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const { t } = useTranslation();
@@ -224,6 +225,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         >
           <ClockIcon className="h-4 w-4" />
         </button>
+        <WorkflowEntryButton />
         <button
           className="agent-icon-btn"
           onClick={() => navigate(ROUTES.MEETING)}

@@ -23,6 +23,7 @@ import { profilesReducer } from "./slices/profilesSlice";
 import sessionReducer from "./slices/sessionSlice";
 import tabsReducer from "./slices/tabsSlice";
 import uiReducer from "./slices/uiSlice";
+import workflowReducer from "./slices/workflowSlice";
 
 const rootReducer = combineReducers({
   session: sessionReducer,
@@ -32,6 +33,7 @@ const rootReducer = combineReducers({
   indexing: indexingReducer,
   tabs: tabsReducer,
   profiles: profilesReducer,
+  workflow: workflowReducer,
   commands: commandsReducer,
 });
 
@@ -63,6 +65,8 @@ const saveSubsetFilters = [
   createFilter("indexing", []),
   createFilter("tabs", ["tabs"]),
   createFilter("profiles", ["preferencesByProfileId", "selectedProfileId"]),
+  // Workflow runs are host-owned live state; never persist them.
+  createFilter("workflow", []),
   // System command descriptors are re-fetched from the host each load.
   createFilter("commands", []),
 ];

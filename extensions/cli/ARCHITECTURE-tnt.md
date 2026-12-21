@@ -371,14 +371,25 @@ data` section (mask values rather than quoting them), a temp-directory exception
   `5f40b401ddad43fa`/44120 to `c64601a3d17dff5d`/44311 over the same 51 tools -
   one cold start per session.
 
+- **Prefix changelog, 2026-12-19:** `SummonTeam` now generates a workflow
+  script from the roster and runs it on the core runtime instead of
+  dispatching the lead to orchestrate members turn by turn. The reworded
+  definition adds 712 characters over the 51-tool surface, moving the combined
+  digest to `93f32a977089dede`/45023 over the same 51 tools. Delegating
+  sessions cold-start once.
+
 - **Prefix changelog, 2026-12-20:** `Peer` joined the delegation surface:
   same-model replicas explore in parallel, synchronize conclusions through a
   capped board, and a lead replica synthesizes. One new definition adds 2016
   characters, moving the combined digest from `c64601a3d17dff5d`/44311 to
   `b90e057097188dee`/46327 over 52 tools. Delegating sessions cold-start once.
 
+- **Prefix changelog, 2026-12-21:** re-measured with both changes merged:
+  `SummonTeam` and `Peer` together bill `f5f588f8800abe77`/47039 over 52 tools.
+  Delegating sessions cold-start once.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `b90e057097188dee` over 52 tools and 46327 characters (name + description + parameter schema, in
+  `f5f588f8800abe77` over 52 tools and 47039 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

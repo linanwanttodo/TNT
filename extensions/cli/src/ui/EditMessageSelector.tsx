@@ -29,7 +29,7 @@ export function EditMessageSelector({
   const userMessages = useMemo(() => {
     return chatHistory
       .map((item, originalIndex) => ({ item, originalIndex }))
-      .filter(({ item }) => item.message.role === "user");
+      .filter(({ item }) => !item.hidden && item.message.role === "user");
   }, [chatHistory]);
 
   const [selectedIndex, setSelectedIndex] = useState(
