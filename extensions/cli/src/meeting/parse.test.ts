@@ -11,6 +11,7 @@ describe("parseMeetingCommand", () => {
       maxRounds: 6,
       maxUsd: undefined,
       maxTokens: undefined,
+      isolate: true,
       wait: false,
     });
   });
@@ -35,6 +36,7 @@ describe("parseMeetingCommand", () => {
       maxRounds: 3,
       maxUsd: 1.5,
       maxTokens: 50000,
+      isolate: true,
       wait: true,
     });
   });
@@ -76,5 +78,45 @@ describe("parseMeetingCommand", () => {
     ]) {
       expect(parseMeetingCommand(args).kind, args.join(" ")).toBe("error");
     }
+  });
+});
+
+describe("parseMeetingCommand phase 2", () => {
+  it("parses external members, --shared, merge and permission commands", () => {
+    const start = parseMeetingCommand([
+      "topic",
+      "--members",
+      "explore,acp:ext-agent",
+      "--shared",
+    ]);
+    expect(start.kind).toBe("start");
+    if (start.kind === "start") {
+      expect(start.members).toEqual(["explore", "acp:ext-agent"]);
+      expect(start.isolate).toBe(false);
+    }
+    expect(parseMeetingCommand(["merge", "ext-agent"])).toEqual({
+      kind: "merge",
+      member: "ext-agent",
+      confirm: false,
+    });
+    expect(parseMeetingCommand(["merge", "ext-agent", "--confirm"])).toEqual({
+      kind: "merge",
+      member: "ext-agent",
+      confirm: true,
+    });
+    expect(parseMeetingCommand(["permissions"])).toEqual({
+      kind: "permissions",
+    });
+    expect(parseMeetingCommand(["approve", "perm-1"])).toEqual({
+      kind: "approve",
+      requestId: "perm-1",
+      optionId: undefined,
+    });
+    expect(parseMeetingCommand(["deny", "perm-1"])).toEqual({
+      kind: "deny",
+      requestId: "perm-1",
+    });
+    expect(parseMeetingCommand(["merge"]).kind).toBe("error");
+    expect(parseMeetingCommand(["approve"]).kind).toBe("error");
   });
 });
