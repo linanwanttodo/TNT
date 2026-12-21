@@ -543,6 +543,8 @@ async function intermediateToFinalConfig({
       edit: models,
       apply: models,
       summarize: models,
+      title: [],
+      classify: [],
       autocomplete: [...tabAutocompleteModels],
       embed: newEmbedder ? [newEmbedder] : [],
       rerank: newReranker ? [newReranker] : [],
@@ -558,6 +560,8 @@ async function intermediateToFinalConfig({
       autocomplete: null,
       rerank: newReranker ?? null,
       summarize: null, // Not implemented
+      title: null,
+      classify: null,
       subagent: null,
       search: null,
       commitMessage: null,

@@ -11,6 +11,7 @@ import {
 } from "../permissions/autoMode.js";
 import { ACCEPT_EDITS_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import { checkToolPermission } from "../permissions/permissionChecker.js";
+import { resolveRoleModel } from "../services/modelRouting.js";
 import type { PreprocessedToolCall } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
 
@@ -72,13 +73,20 @@ async function resolveAutoModeDecision(
     }
   }
 
+  // The classifier is a low-risk, high-volume call, so a configured
+  // `roles: ["classify"]` model answers it; the conversation's model is the
+  // fallback. Routing lives here, not in autoMode.ts, because that module is
+  // imported by the permission layer and must not pull in the service graph.
+  const routed = resolveRoleModel("classify", { model, llmApi }, () =>
+    engineServices().model.getState(),
+  );
   const verdict = await classifyAutoAction({
     toolName: toolCall.name,
     toolArgs: toolCall.arguments,
     history: history ?? [],
     actionIndex: history?.length ?? 0,
-    llmApi,
-    model,
+    llmApi: routed.llmApi,
+    model: routed.model,
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
       : AbortSignal.timeout(30_000),
