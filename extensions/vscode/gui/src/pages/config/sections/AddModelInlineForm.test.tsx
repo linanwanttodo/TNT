@@ -20,8 +20,11 @@ test("inline form saves via settings/addModel and lands in the mirror", async ()
     />,
   );
   const request = vi.spyOn(ideMessenger, "request");
-  // Honest scope: CLI-selectable, $secret/IDE-picker caveats shown.
-  expect(screen.getByText(/selectable in the CLI/)).toBeTruthy();
+  // Honest scope: selectable in the IDE picker and the CLI, key in the
+  // shared secret store.
+  expect(
+    screen.getByText(/selectable in the IDE picker and the CLI/),
+  ).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("Model name"), {
     target: { value: "my-model" },

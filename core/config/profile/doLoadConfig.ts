@@ -26,6 +26,7 @@ import { getConfigJsonPath, getConfigYamlPath } from "../../util/paths";
 import { localPathOrUriToPath } from "../../util/pathToUri";
 import { IdeInfoService } from "../../util/IdeInfoService";
 import { TTS } from "../../util/tts";
+import { applySettingsModelsToConfig } from "../applySettingsModels";
 import { getWorkspaceTntRuleDotFiles } from "../getWorkspaceTntRuleDotFiles";
 import { loadTntConfigFromJson } from "../load";
 import { CodebaseRulesCache } from "../markdown/loadCodebaseRules";
@@ -159,6 +160,23 @@ export default async function doLoadConfig(options: {
   // Remove ability have undefined errors, just have an array
   errors = [...(errors ?? [])];
 
+  // Unified-settings models join the runtime table on both loader paths,
+  // so a model added on the settings page is selectable and runnable in
+  // the editor exactly as in the CLI. An explicitly overridden config
+  // (programmatic/test use) stays exactly what the caller declared.
+  let settingsDefaultModel: string | undefined;
+  if (!overrideConfigYaml && !overrideConfigJson) {
+    const applied = await applySettingsModelsToConfig(newConfig, {
+      ide,
+      uniqueId,
+      llmLogger,
+    });
+    settingsDefaultModel = applied.defaultModelName;
+    for (const warning of applied.warnings) {
+      errors.push({ fatal: false, message: warning });
+    }
+  }
+
   // Load rules and always include the RulesContextProvider
   const { rules, errors: rulesErrors } = await loadRules(ide);
   errors.push(...rulesErrors);
@@ -199,7 +217,11 @@ export default async function doLoadConfig(options: {
   });
 
   // Rectify model selections for each role
-  newConfig = rectifySelectedModelsFromGlobalContext(newConfig, profileId);
+  newConfig = rectifySelectedModelsFromGlobalContext(
+    newConfig,
+    profileId,
+    settingsDefaultModel,
+  );
 
   // Add things from MCP servers
   const mcpManager = MCPManagerSingleton.getInstance();

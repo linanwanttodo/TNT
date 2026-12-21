@@ -20,13 +20,13 @@ const ROLE_OPTIONS = [
  * translucent dialog in this surface; the dialog form remains only for
  * onboarding). Saves through the host-validated `settings/addModel`
  * channel: the model lands in the user layer of unified settings and
- * the API key goes to secret storage as a model-level `$secret`
+ * the API key goes to the shared secret store as a model-level `$secret`
  * reference — it is never echoed back or written to settings.json.
  *
- * Scope: the CLI merges settings models into its runtime model
- * table, so a saved model is selectable there; a $secret key stays
- * in this editor's secret storage, which the CLI cannot read, and
- * the IDE model picker still comes from config. The form says so.
+ * Scope: settings models merge into the runtime model table on both
+ * surfaces, so a saved model is selectable in the IDE picker and the
+ * CLI, and its $secret key resolves from the shared secret store in
+ * both. The form says so.
  */
 export function AddModelInlineForm({
   existingNames,
@@ -155,8 +155,8 @@ export function AddModelInlineForm({
       </h2>
       <p className="agent-settings-subtitle">
         {zh
-          ? "模型保存在 settings.json，CLI 可直接选用；但密钥存入编辑器 secret 存储，CLI 无法读取（CLI 使用请改用 $env 引用），IDE 模型选择器仍来自 config。"
-          : "The model is saved to settings.json and is selectable in the CLI. Note: the API key goes to this editor's secret storage, which the CLI cannot read (use a $env reference for CLI use), and the IDE model picker still comes from config."}
+          ? "模型保存在 settings.json，IDE 模型选择器与 CLI 均可直接选用；密钥存入共享密钥库（$secret），不回显、不写入 settings.json。"
+          : "The model is saved to settings.json and is selectable in the IDE picker and the CLI. The API key goes to the shared secret store ($secret); it is never echoed or written to settings.json."}
       </p>
       <div className="agent-settings-group">
         <SettingsRow
@@ -201,8 +201,8 @@ export function AddModelInlineForm({
           title="API Key"
           description={
             zh
-              ? "存入系统密钥存储（$secret），不回显、不写 settings.json"
-              : "Stored in secret storage ($secret); never echoed or written to settings.json"
+              ? "存入共享密钥库（$secret），不回显、不写 settings.json"
+              : "Stored in the shared secret store ($secret); never echoed or written to settings.json"
           }
         >
           <input

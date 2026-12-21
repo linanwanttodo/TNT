@@ -541,6 +541,12 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
+  /** Pinned to the top of the Agent window session rail. */
+  pinned?: boolean;
+  /** Soft-deleted: hidden unless "Include Archived" is on. */
+  archived?: boolean;
+  /** Marked unread from the Agent window rail; cleared on open. */
+  unread?: boolean;
   /**
    * Delegation/model fields mirrored from the session on save, so list
    * views (/resume, /subagents) can filter without loading every
@@ -1587,6 +1593,13 @@ export interface ModelDescription {
   underlyingProviderName: string;
   model: string;
   apiKey?: string;
+  /**
+   * Whether a key is configured, without the key itself. Settings-sourced
+   * models serialize with an empty apiKey (the resolved $secret/plaintext
+   * value never enters the webview); pickers key their enabled state off
+   * this instead.
+   */
+  hasApiKey?: boolean;
 
   apiBase?: string;
   apiKeyLocation?: string;
