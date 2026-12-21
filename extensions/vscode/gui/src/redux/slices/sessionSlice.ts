@@ -266,6 +266,12 @@ type SessionState = {
       updatedAt: number;
     }
   >;
+  /**
+   * A stop was requested and the engine has not settled yet. The turn is
+   * still active - this is the honest in-between state, instead of the UI
+   * pretending the turn ended the moment stop was pressed.
+   */
+  engineTurnStopping: boolean;
 };
 
 export const INITIAL_SESSION_STATE: SessionState = {
@@ -290,6 +296,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
   engineTurnActive: false,
+  engineTurnStopping: false,
   sessionRunStates: {},
 };
 
@@ -780,6 +787,7 @@ export const sessionSlice = createSlice({
       state.contextPercentage = undefined;
       state.tokenBreakdown = undefined;
       state.engineTurnActive = false;
+      state.engineTurnStopping = false;
       state.messageTimestamps = {};
 
       // Local command output belongs to the session it ran in and is
@@ -1131,6 +1139,12 @@ export const sessionSlice = createSlice({
     },
     setEngineTurnActive: (state, action: PayloadAction<boolean>) => {
       state.engineTurnActive = action.payload;
+      if (!action.payload) {
+        state.engineTurnStopping = false;
+      }
+    },
+    setEngineTurnStopping: (state, action: PayloadAction<boolean>) => {
+      state.engineTurnStopping = action.payload;
     },
     resolveEnginePermission: (
       state,
@@ -1209,7 +1223,10 @@ export const sessionSlice = createSlice({
     setIsPruned: (state, action: PayloadAction<boolean>) => {
       state.isPruned = action.payload;
     },
-    setContextPercentage: (state, action: PayloadAction<number>) => {
+    setContextPercentage: (
+      state,
+      action: PayloadAction<number | undefined>,
+    ) => {
       state.contextPercentage = action.payload;
     },
     setTokenBreakdown: (
@@ -1325,6 +1342,7 @@ export const {
   engineEventReceived,
   resolveEnginePermission,
   setEngineTurnActive,
+  setEngineTurnStopping,
 } = sessionSlice.actions;
 
 export const { selectIsGatheringContext } = sessionSlice.selectors;

@@ -88,7 +88,13 @@ describe("localized system commands", () => {
     expect(helpCommands[0].category).toBe("system");
 
     const skills = service.getCommands().find((c) => c.name === "skills");
-    expect(skills?.subcommands?.map((child) => child.name)).toEqual(["help"]);
+    // Management verbs from the descriptor, then the installed skill names.
+    expect(skills?.subcommands?.map((child) => child.name)).toEqual([
+      "list",
+      "enable",
+      "disable",
+      "help",
+    ]);
     expect(service.getConflicts()).toEqual([]);
   });
 

@@ -45,6 +45,7 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     { tool: "ListSubagents", permission: "allow" },
     { tool: "AssignTeamModel", permission: "allow" },
     { tool: "SummonTeam", permission: "allow" },
+    { tool: "Peer", permission: "allow" },
     // Workflow is the confirmation gate for a whole fan-out: the ask shows
     // the plan (name, phases, concurrency, budget) from the tool preview
     // before any agent starts, unlike a single Subagent dispatch.
@@ -133,6 +134,7 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "ListSubagents", permission: "allow" },
   { tool: "AssignTeamModel", permission: "allow" },
   { tool: "SummonTeam", permission: "allow" },
+  { tool: "Peer", permission: "allow" },
   // A workflow dispatches writing agents; plan mode excludes it outright.
   { tool: "Workflow", permission: "exclude" },
   { tool: "TaskCreate", permission: "allow" },
@@ -184,6 +186,7 @@ export const ACCEPT_EDITS_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "ListSubagents", permission: "allow" },
   { tool: "AssignTeamModel", permission: "allow" },
   { tool: "SummonTeam", permission: "allow" },
+  { tool: "Peer", permission: "allow" },
   // Workflow is the confirmation gate for a whole fan-out: the ask shows
   // the plan (name, phases, concurrency, budget) from the tool preview
   // before any agent starts, unlike a single Subagent dispatch.

@@ -78,6 +78,7 @@ describe("sessionSlice streamUpdate", () => {
     isSessionMetadataLoading: false,
     compactionLoading: {},
     engineTurnActive: false,
+    engineTurnStopping: false,
     sessionRunStates: {},
   });
 
