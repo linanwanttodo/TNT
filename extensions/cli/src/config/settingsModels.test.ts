@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 
 import type { AssistantUnrolled } from "@tnt/config-yaml";
+import { createSharedSecretStore } from "core/settings/sharedSecretStore.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { settingsPath } from "./settings.js";
@@ -111,7 +112,27 @@ describe("settings models in the CLI runtime table (I17)", () => {
     });
   });
 
-  it("$secret model is listed with a warning and no key in the CLI", async () => {
+  it("$secret model resolves its key from the shared secret store", async () => {
+    createSharedSecretStore(process.env.TNT_GLOBAL_DIR!).store(
+      "model:secret-model",
+      "shared-secret-key",
+    );
+    writeSettings({
+      models: [
+        {
+          name: "secret-model",
+          provider: "openai",
+          model: "gpt-z",
+          apiKey: { $secret: "model:secret-model" },
+        },
+      ],
+    });
+    const merged = await mergeSettingsModels(emptyConfig(), project);
+    const model = merged.models?.find((m) => m?.name === "secret-model");
+    expect(model?.apiKey).toBe("shared-secret-key");
+  });
+
+  it("a $secret missing from the shared store is listed keyless with a warning", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       writeSettings({
