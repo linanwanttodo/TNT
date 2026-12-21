@@ -27,6 +27,14 @@ import {
   type Locale,
 } from "@/lib/i18n";
 import { withBasePath } from "@/lib/basePath";
+import {
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_URL,
+  absoluteUrl,
+  ogImageUrl,
+} from "@/lib/seo";
 import "../docs.css";
 
 interface Props {
@@ -60,20 +68,128 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!doc) return {};
 
   const current = pageSlug.join("/");
+  const title = doc.frontmatter.title
+    ? `${doc.frontmatter.title} | ${locale === "zh" ? "TNT 文档" : "TNT Docs"}`
+    : locale === "zh"
+      ? "TNT 文档"
+      : "TNT Docs";
+  const description =
+    normalizeDescription(doc.frontmatter.description) || SITE_DESCRIPTION;
+  const keywords = pageKeywords(doc.frontmatter.keywords);
+  const canonical = absoluteUrl(docPath(locale, current));
+  const englishUrl = absoluteUrl(docPath("en", current));
+  const chineseUrl = absoluteUrl(docPath("zh", current));
   return {
-    title: doc.frontmatter.title
-      ? `${doc.frontmatter.title} | ${locale === "zh" ? "TNT 文档" : "TNT Docs"}`
-      : locale === "zh"
-        ? "TNT 文档"
-        : "TNT Docs",
-    description: doc.frontmatter.description || "",
+    title,
+    description,
+    keywords,
     alternates: {
-      canonical: withBasePath(docPath(locale, current)),
+      canonical,
       languages: {
-        en: withBasePath(docPath("en", current)),
-        "zh-CN": withBasePath(docPath("zh", current)),
+        en: englishUrl,
+        "zh-CN": chineseUrl,
+        "x-default": englishUrl,
       },
     },
+    openGraph: {
+      type: current === "index" ? "website" : "article",
+      siteName: SITE_NAME,
+      title,
+      description,
+      url: canonical,
+      locale: locale === "zh" ? "zh_CN" : "en_US",
+      alternateLocale: [locale === "zh" ? "en_US" : "zh_CN"],
+      images: [
+        {
+          url: ogImageUrl(),
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImageUrl()],
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+  };
+}
+
+function normalizeDescription(value: unknown): string {
+  return typeof value === "string"
+    ? value.replace(/\*\*/g, "").replace(/\s+/g, " ").trim()
+    : "";
+}
+
+function pageKeywords(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    const keywords = value.filter(
+      (item): item is string => typeof item === "string" && item.trim() !== "",
+    );
+    if (keywords.length > 0) return keywords;
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    return value
+      .split(",")
+      .map((keyword) => keyword.trim())
+      .filter(Boolean);
+  }
+  return SITE_KEYWORDS;
+}
+
+function pageStructuredData(opts: {
+  title: string;
+  description: string;
+  keywords: string[];
+  locale: Locale;
+  canonical: string;
+}) {
+  const { title, description, keywords, locale, canonical } = opts;
+  const home = absoluteUrl(locale === "zh" ? "/zh" : "/");
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        headline: title,
+        name: title,
+        description,
+        inLanguage: locale === "zh" ? "zh-CN" : "en",
+        url: canonical,
+        mainEntityOfPage: { "@type": "WebPage", "@id": canonical },
+        keywords: keywords.join(", "),
+        isPartOf: {
+          "@type": "WebSite",
+          "@id": `${SITE_URL}/#website`,
+          name: SITE_NAME,
+          url: SITE_URL,
+        },
+        publisher: { "@id": `${SITE_URL}/#organization` },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: locale === "zh" ? "TNT 文档" : "TNT Docs",
+            item: home,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: title,
+            item: canonical,
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -127,32 +243,53 @@ export default async function DocsPage({ params }: Props) {
 
   const currentSlug = slugPath.join("/");
   const { prev, next } = getPageNavigation(docsNav, currentSlug, titleMap);
+  const pageTitle = doc.frontmatter.title
+    ? `${doc.frontmatter.title} | ${locale === "zh" ? "TNT 文档" : "TNT Docs"}`
+    : locale === "zh"
+      ? "TNT 文档"
+      : "TNT Docs";
+  const structuredData = pageStructuredData({
+    title: pageTitle,
+    description:
+      normalizeDescription(doc.frontmatter.description) || SITE_DESCRIPTION,
+    keywords: pageKeywords(doc.frontmatter.keywords),
+    locale,
+    canonical: absoluteUrl(docPath(locale, currentSlug)),
+  });
 
   return (
-    <DocsShell
-      locale={locale}
-      currentSlug={currentSlug}
-      headings={headings}
-      titleMap={titleMap}
-      docsNav={docsNav}
-    >
-      {doc.frontmatter.title && (
-        <div className="mb-2 flex items-start justify-between gap-4">
-          <h1 className="text-[2rem] font-semibold tracking-tight text-black/90 dark:text-white/90">
-            {doc.frontmatter.title}
-          </h1>
-          <CopyPageButton slug={currentSlug} locale={locale} />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+      <DocsShell
+        locale={locale}
+        currentSlug={currentSlug}
+        headings={headings}
+        titleMap={titleMap}
+        docsNav={docsNav}
+      >
+        {doc.frontmatter.title && (
+          <div className="mb-2 flex items-start justify-between gap-4">
+            <h1 className="text-[2rem] font-semibold tracking-tight text-black/90 dark:text-white/90">
+              {doc.frontmatter.title}
+            </h1>
+            <CopyPageButton slug={currentSlug} locale={locale} />
+          </div>
+        )}
+        {doc.frontmatter.description && (
+          <p className="mb-8 border-b border-black/[0.06] pb-8 text-lg leading-relaxed text-black/50 dark:border-white/[0.06] dark:text-white/50">
+            {doc.frontmatter.description.replace(/\*\*/g, "")}
+          </p>
+        )}
+        <div className="docs-content max-w-3xl">{content}</div>
+        <div className="max-w-3xl">
+          <PageNav prev={prev} next={next} locale={locale} />
         </div>
-      )}
-      {doc.frontmatter.description && (
-        <p className="mb-8 border-b border-black/[0.06] pb-8 text-lg leading-relaxed text-black/50 dark:border-white/[0.06] dark:text-white/50">
-          {doc.frontmatter.description.replace(/\*\*/g, "")}
-        </p>
-      )}
-      <div className="docs-content max-w-3xl">{content}</div>
-      <div className="max-w-3xl">
-        <PageNav prev={prev} next={next} locale={locale} />
-      </div>
-    </DocsShell>
+      </DocsShell>
+    </>
   );
 }
