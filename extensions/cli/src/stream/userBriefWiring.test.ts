@@ -126,8 +126,11 @@ describe("the brief in the turn path", () => {
 
   it("sends the brief immediately before the user message", async () => {
     const sent = await run();
-    const last = sent.chatHistory.at(-1);
-    const before = sent.chatHistory.at(-2);
+    // Harness reminders are hidden model-only rows appended after the prompt;
+    // the user-facing history ends at the user message and its brief.
+    const visible = sent.chatHistory.filter((item) => !item.hidden);
+    const last = visible.at(-1);
+    const before = visible.at(-2);
 
     expect(last?.message.role).toBe("user");
     expect(String(last?.message.content)).toBe(USER_TEXT);
@@ -140,13 +143,14 @@ describe("the brief in the turn path", () => {
   it("sends the history unchanged when the toggle is off", async () => {
     setUserBriefEnabled(false);
     const sent = await run();
+    const visible = sent.chatHistory.filter((item) => !item.hidden);
 
-    expect(sent.chatHistory).toHaveLength(3);
+    expect(visible).toHaveLength(3);
     expect(
       sent.chatHistory.some((item) =>
         isUserBriefContent(String(item.message.content ?? "")),
       ),
     ).toBe(false);
-    expect(String(sent.chatHistory.at(-1)?.message.content)).toBe(USER_TEXT);
+    expect(String(visible.at(-1)?.message.content)).toBe(USER_TEXT);
   });
 });

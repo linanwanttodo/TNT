@@ -27,6 +27,32 @@ describe("ModelSelect", () => {
     expect(await screen.findByText("API.DEEPSEEK.COM")).toBeInTheDocument();
   });
 
+  it("enables a settings model whose key stays host-side (hasApiKey)", async () => {
+    const { user, store, ideMessenger } = await renderWithProviders(
+      <ModelSelect />,
+    );
+
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "deepseek-chat",
+      provider: "deepseek",
+      title: "added-in-settings",
+      underlyingProviderName: "deepseek",
+      apiBase: "https://api.deepseek.com",
+      // Serialized exactly as the host sends a settings-sourced model:
+      // no key in the webview, hasApiKey carries the enabled state.
+      apiKey: "",
+      hasApiKey: true,
+      sourceFile: "settings.json",
+    } as never);
+
+    await user.click(screen.getByTestId("model-select-button"));
+    const matches = await screen.findAllByText("added-in-settings");
+    const option = matches[matches.length - 1];
+    const row = option.closest("[role='option']") ?? option.parentElement;
+    expect(row?.getAttribute("aria-disabled")).not.toBe("true");
+    expect(row?.hasAttribute("disabled")).toBe(false);
+  });
+
   it("keeps the 128K context preset for models with a larger window", async () => {
     const { user, store, ideMessenger } = await renderWithProviders(
       <ModelSelect />,

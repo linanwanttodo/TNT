@@ -1,4 +1,3 @@
-import { RunResult } from "sqlite3";
 import { v4 as uuidv4 } from "uuid";
 
 import { isSupportedLanceDbCpuTargetForLinux } from "../config/util";
@@ -14,7 +13,11 @@ import { getUriPathBasename } from "../util/uri";
 
 import { basicChunker } from "./chunk/basic.js";
 import { chunkDocument, shouldChunk } from "./chunk/chunk.js";
-import { DatabaseConnection, SqliteDb } from "./refreshIndex.js";
+import {
+  DatabaseConnection,
+  runInTransaction,
+  SqliteDb,
+} from "./refreshIndex.js";
 import {
   CodebaseIndex,
   IndexResultType,
@@ -24,7 +27,7 @@ import {
 } from "./types";
 
 import type * as LanceType from "vectordb";
-import { tagToString } from "./utils";
+import { lanceTableNameForTag } from "./utils";
 
 interface LanceDbRow {
   uuid: string;
@@ -82,7 +85,7 @@ export class LanceDbIndex implements CodebaseIndex {
   }
 
   tableNameForTag(tag: IndexTag) {
-    return tagToString(tag).replace(/[^\w-_.]/g, "");
+    return lanceTableNameForTag(tag);
   }
 
   private async createSqliteCacheTable(db: DatabaseConnection) {
@@ -378,22 +381,25 @@ export class LanceDbIndex implements CodebaseIndex {
 
     await markComplete(results.removeTag, IndexResultType.RemoveTag);
 
-    for (const { path, cacheKey } of results.del) {
-      await sqliteDb.run(
-        "DELETE FROM lance_db_cache WHERE cacheKey = ? AND path = ? AND artifact_id = ?",
-        cacheKey,
-        path,
-        this.artifactId,
-      );
-      accumulatedProgress += 1 / results.del.length / 3;
+    await runInTransaction(sqliteDb, async () => {
+      for (const { path, cacheKey } of results.del) {
+        await sqliteDb.run(
+          "DELETE FROM lance_db_cache WHERE cacheKey = ? AND path = ? AND artifact_id = ?",
+          cacheKey,
+          path,
+          this.artifactId,
+        );
+      }
+      await markComplete(results.del, IndexResultType.Delete);
+    });
+    accumulatedProgress += results.del.length > 0 ? 1 / 3 : 0;
+    if (results.del.length > 0) {
       yield {
         progress: accumulatedProgress,
-        desc: `Removing ${getUriPathBasename(path)}`,
+        desc: `Removing ${getUriPathBasename(results.del[results.del.length - 1].path)}`,
         status: "indexing",
       };
     }
-
-    await markComplete(results.del, IndexResultType.Delete);
 
     yield {
       progress: 1,
@@ -497,53 +503,22 @@ export class LanceDbIndex implements CodebaseIndex {
     db: DatabaseConnection,
     rows: LanceDbRow[],
   ): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      db.db.serialize(() => {
-        db.db.exec("BEGIN", (err: Error | null) => {
-          if (err) {
-            reject(new Error("error creating transaction", { cause: err }));
-          }
-        });
-
-        const sql =
-          "INSERT INTO lance_db_cache (uuid, cacheKey, path, artifact_id, vector, startLine, endLine, contents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        rows.map((r) => {
-          db.db.run(
-            sql,
-            [
-              r.uuid,
-              r.cachekey,
-              r.path,
-              this.artifactId,
-              JSON.stringify(r.vector),
-              r.startLine,
-              r.endLine,
-              r.contents,
-            ],
-            (result: RunResult, err: Error) => {
-              if (err) {
-                reject(
-                  new Error("error inserting into lance_db_cache table", {
-                    cause: err,
-                  }),
-                );
-              }
-            },
-          );
-        });
-        db.db.exec("COMMIT", (err: Error | null) => {
-          if (err) {
-            reject(
-              new Error(
-                "error while committing insert into lance_db_rows transaction",
-                { cause: err },
-              ),
-            );
-          } else {
-            resolve();
-          }
-        });
-      });
+    await runInTransaction(db, async () => {
+      for (const r of rows) {
+        await db.run(
+          "INSERT INTO lance_db_cache (uuid, cacheKey, path, artifact_id, vector, startLine, endLine, contents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          [
+            r.uuid,
+            r.cachekey,
+            r.path,
+            this.artifactId,
+            JSON.stringify(r.vector),
+            r.startLine,
+            r.endLine,
+            r.contents,
+          ],
+        );
+      }
     });
   }
 

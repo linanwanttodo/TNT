@@ -4,6 +4,7 @@ import {
   calculateContextBudget,
   calculateMaxOutputTokens,
   CONTEXT_POLICY_REGISTRY,
+  resolveContextPolicy,
 } from "./contextPolicy.js";
 
 describe("calculateContextBudget", () => {
@@ -68,5 +69,43 @@ describe("calculateMaxOutputTokens", () => {
 
   it("returns zero when the input has exhausted the safe output space", () => {
     expect(calculateMaxOutputTokens(16_000, 16_000, 4_000)).toBe(0);
+  });
+});
+
+describe("resolveContextPolicy", () => {
+  it("returns the defaults when nothing is configured", () => {
+    expect(resolveContextPolicy()).toEqual(CONTEXT_POLICY_REGISTRY.default);
+  });
+
+  it("applies user thresholds", () => {
+    expect(
+      resolveContextPolicy({
+        compactRatio: 0.8,
+        retainRatio: 0.25,
+        compactCeilingTokens: 150_000,
+        keepRecentTokens: 16_000,
+        outputHeadroomTokens: 128,
+      }),
+    ).toEqual({
+      compactRatio: 0.8,
+      retainRatio: 0.25,
+      outputHeadroomTokens: 128,
+      compactCeilingTokens: 150_000,
+      retainCeilingTokens: 16_000,
+    });
+  });
+
+  it("drops values that cannot produce a budget instead of throwing", () => {
+    const policy = resolveContextPolicy({
+      compactRatio: 1.5,
+      retainRatio: 0,
+      compactCeilingTokens: -10,
+      keepRecentTokens: Number.NaN,
+    });
+    expect(policy.compactRatio).toBe(0.9);
+    expect(policy.retainRatio).toBe(0.16);
+    expect(policy.compactCeilingTokens).toBeUndefined();
+    expect(policy.retainCeilingTokens).toBe(32_000);
+    expect(() => calculateContextBudget(200_000, 32_000, policy)).not.toThrow();
   });
 });

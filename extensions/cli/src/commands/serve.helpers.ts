@@ -20,6 +20,7 @@ import { services } from "../services/index.js";
 import { runAgentTurn } from "../session/controller.js";
 import { updateSessionTitle } from "../session/index.js";
 import { StreamCallbacks } from "../stream/streamChatResponse.types.js";
+import { stopAllBackgroundSubagents } from "../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
 import { formatError } from "../utils/formatError.js";
 import { getGitDiffSnapshot } from "../utils/git.js";
@@ -47,9 +48,9 @@ export function shouldQueueInitialPrompt(
     return false;
   }
 
-  // If there are any non-system messages, we already have conversation context
+  // If there are any visible non-system messages, we already have conversation context
   const hasConversation = history.some(
-    (item) => item.message.role !== "system",
+    (item) => !item.hidden && item.message.role !== "system",
   );
   return !hasConversation;
 }
@@ -101,13 +102,17 @@ export async function endServedSession(
  */
 export async function prepareServedPrompt(
   message: string,
-  context?: { model?: ModelConfig },
+  context?: { model?: ModelConfig; signal?: AbortSignal },
 ): Promise<{
   text: string;
   blocked: boolean;
   blockReason?: string;
 }> {
-  const promptHook = await fireUserPromptSubmit(message).catch(() => null);
+  const promptHook = await (
+    context?.signal
+      ? fireUserPromptSubmit(message, context.signal)
+      : fireUserPromptSubmit(message)
+  ).catch(() => null);
   if (promptHook?.blocked) {
     return {
       text: message,
@@ -310,7 +315,7 @@ export async function titleServeSessionIfUntitled(
 /** The session's first prompt as a one-line title candidate. */
 function firstUserText(history: Session["history"]): string | undefined {
   for (const item of history) {
-    if (item.message.role !== "user") continue;
+    if (item.hidden || item.message.role !== "user") continue;
     const content = item.message.content;
     const text =
       typeof content === "string"
@@ -343,6 +348,40 @@ export interface ServerState {
   serverRunning: boolean;
   pendingPermission: PendingPermission | null;
   systemMessage?: string;
+}
+
+/**
+ * Pause the served run: background subagents outlive turns so pausing ends
+ * them even between turns, then any in-flight processing is aborted and the
+ * reply body returned.
+ */
+export function pauseServedRun(state: ServerState): {
+  success: boolean;
+  message: string;
+} {
+  state.lastActivity = Date.now();
+
+  // Background runs outlive turns; pausing ends them even between turns.
+  const stoppedBackground = stopAllBackgroundSubagents();
+  if (!state.isProcessing) {
+    return {
+      success: stoppedBackground > 0,
+      message:
+        stoppedBackground > 0
+          ? `Stopped ${stoppedBackground} background run(s)`
+          : "No active processing to pause",
+    };
+  }
+
+  // Abort the current processing
+  if (state.currentAbortController) {
+    state.currentAbortController.abort();
+  }
+
+  // Set isProcessing to false
+  state.isProcessing = false;
+
+  return { success: true, message: "Agent run paused" };
 }
 
 /**

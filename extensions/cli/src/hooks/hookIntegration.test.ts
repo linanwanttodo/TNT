@@ -88,7 +88,9 @@ describe("fireHook integration points", () => {
   });
 
   it("fires PostToolUseFailure with the error", async () => {
-    await firePostToolUseFailure("Bash", {}, "tool-3", "boom", true);
+    await firePostToolUseFailure("Bash", {}, "tool-3", "boom", {
+      isInterrupt: true,
+    });
 
     const input = fireEvent.mock.calls[0][0];
     expect(input.hook_event_name).toBe("PostToolUseFailure");

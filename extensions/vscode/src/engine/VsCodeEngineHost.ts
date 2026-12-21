@@ -28,12 +28,14 @@ import { HookService } from "../../../cli/src/hooks/HookService";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import { classifyAutoAction } from "core/permissions/autoMode";
 import {
-  applyOverlayPolicies,
-  modePolicies,
-  PermissionEngine,
-} from "core/permissions/engine";
+  ACCEPT_EDITS_MODE_POLICIES,
+  BYPASS_PERMISSIONS_POLICIES,
+  DONT_ASK_MODE_POLICIES,
+  PLAN_MODE_POLICIES,
+  getDefaultToolPolicies,
+} from "core/permissions/defaultPolicies";
+import { PermissionEngine } from "core/permissions/engine";
 import type { ToolPermissionManager } from "core/permissions/permissionManager";
-import { resolvePermissionPrecedence } from "core/permissions/rules";
 import { SettingsRuleRepository } from "core/permissions/settingsRules";
 import {
   isAbsolutePolicyMode,
@@ -156,6 +158,7 @@ export interface VsCodeEngineHostOptions {
   model: ModelDescription;
   mode: PermissionMode;
   agentMode: EngineAgentMode;
+  permissionEngine?: PermissionEngine;
   emit: (event: AgentEvent) => void;
   persist?: (session: Session) => void;
   tools?: readonly CliTool[];
@@ -164,12 +167,6 @@ export interface VsCodeEngineHostOptions {
   llmApi?: BaseLlmApi;
   systemMessage?: string;
   workspaceRoot?: string;
-  /**
-   * The session's permission engine, held by the host across turns so
-   * approvals, the denial tracker and mode switches are per-session
-   * state. Created here when the caller does not supply one.
-   */
-  permissionEngine?: PermissionEngine;
 }
 
 /**
@@ -348,38 +345,6 @@ export class HostChatHistory {
   }
 }
 
-/**
- * GUI tool-settings overlay policies. Applied by the engine only in
- * non-absolute modes: plan/bypass/dontAsk/acceptEdits tables are the
- * whole answer and a tool setting must not widen or narrow them.
- */
-export function overlayPoliciesFor(
-  toolPolicies?: Record<string, string>,
-  toolGroups?: Record<string, string>,
-  toolNames: readonly string[] = VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
-): ToolPermissionPolicy[] {
-  const builtInOff = toolGroups?.["Built-In"] === "exclude";
-  const overlay: ToolPermissionPolicy[] = [];
-  for (const [tool, setting] of Object.entries(toolPolicies ?? {})) {
-    if (builtInOff) continue;
-    overlay.push({
-      tool,
-      permission:
-        setting === "disabled"
-          ? "exclude"
-          : setting === "allowedWithoutPermission"
-            ? "allow"
-            : "ask",
-    });
-  }
-  if (builtInOff) {
-    for (const name of toolNames) {
-      overlay.push({ tool: name, permission: "exclude" });
-    }
-  }
-  return overlay;
-}
-
 function finiteNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
@@ -496,20 +461,113 @@ export function accumulateSessionUsage(
   session.usage = next;
 }
 
+export function overlayPoliciesFor(
+  toolPolicies?: Record<string, string>,
+  toolGroups?: Record<string, string>,
+  toolNames: readonly string[] = VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
+): ToolPermissionPolicy[] {
+  const builtInOff = toolGroups?.["Built-In"] === "exclude";
+  const overlay: ToolPermissionPolicy[] = [];
+  for (const [tool, setting] of Object.entries(toolPolicies ?? {})) {
+    if (builtInOff) continue;
+    overlay.push({
+      tool,
+      permission:
+        setting === "disabled"
+          ? "exclude"
+          : setting === "allowedWithoutPermission"
+            ? "allow"
+            : "ask",
+    });
+  }
+  if (builtInOff) {
+    for (const name of toolNames) {
+      overlay.push({ tool: name, permission: "exclude" });
+    }
+  }
+  return overlay;
+}
+
 export function policiesForMode(
   mode: PermissionMode,
   toolPolicies?: Record<string, string>,
   toolGroups?: Record<string, string>,
   toolNames: readonly string[] = VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
 ): ToolPermissionPolicy[] {
-  if (isAbsolutePolicyMode(mode)) {
-    return modePolicies(mode);
+  let base: ToolPermissionPolicy[];
+  switch (mode) {
+    case "acceptEdits":
+      base = [...ACCEPT_EDITS_MODE_POLICIES];
+      break;
+    case "plan":
+      base = [...PLAN_MODE_POLICIES];
+      break;
+    case "bypassPermissions":
+      base = [...BYPASS_PERMISSIONS_POLICIES];
+      break;
+    case "dontAsk":
+      // Same table as the CLI: every would-ask tool is excluded, so the
+      // turn never prompts. Falling through to the default table here
+      // silently turned dontAsk into Manual in the editor.
+      base = [...DONT_ASK_MODE_POLICIES];
+      break;
+    default:
+      base = getDefaultToolPolicies();
   }
-  const base = resolvePermissionPrecedence({});
-  return applyOverlayPolicies(
-    base,
-    overlayPoliciesFor(toolPolicies, toolGroups, toolNames),
-  );
+
+  const builtInOff = toolGroups?.["Built-In"] === "exclude";
+  const overrides = new Map<string, ToolPermissionPolicy["permission"]>();
+  for (const [tool, setting] of Object.entries(toolPolicies ?? {})) {
+    if (builtInOff) {
+      continue;
+    }
+    overrides.set(
+      tool,
+      setting === "disabled"
+        ? "exclude"
+        : setting === "allowedWithoutPermission"
+          ? "allow"
+          : // dontAsk never prompts: an explicit per-tool "ask" setting
+            // tightens to exclude instead of reintroducing a prompt the
+            // mode promises not to show. An explicit allow still wins,
+            // like an --allow opt-in.
+            mode === "dontAsk"
+            ? "exclude"
+            : "ask",
+    );
+  }
+  if (builtInOff) {
+    for (const name of toolNames) {
+      overrides.set(name, "exclude");
+    }
+  }
+  if (overrides.size === 0) {
+    return base;
+  }
+
+  const merged = base.map((policy) => {
+    const override = overrides.get(policy.tool);
+    if (override === undefined) {
+      return policy;
+    }
+    const next: ToolPermissionPolicy = { ...policy, permission: override };
+    delete (next as { readOnlyOnly?: boolean }).readOnlyOnly;
+    return next;
+  });
+  const known = new Set(merged.map((policy) => policy.tool));
+  const extra: ToolPermissionPolicy[] = [];
+  for (const [tool, permission] of overrides) {
+    if (!known.has(tool)) {
+      extra.push({ tool, permission } as ToolPermissionPolicy);
+    }
+  }
+  // First match wins, so a specific override must precede a wildcard row
+  // (bypass mode is only a wildcard) or it would never be reached.
+  const wildcard = merged.findIndex((policy) => policy.tool === "*");
+  if (wildcard === -1) {
+    return [...merged, ...extra];
+  }
+  return [...merged.slice(0, wildcard), ...extra, ...merged.slice(wildcard)];
 }
 
 /**
@@ -805,16 +863,28 @@ function servedHistory(
   return history;
 }
 
+interface HostEngine {
+  services: EngineServices;
+  chatHistory: HostChatHistory;
+  permissionManager: ToolPermissionManager;
+  permissionEngine: PermissionEngine;
+  modelConfig: ModelConfig;
+  llmApi: BaseLlmApi;
+  workspaceRoot: string;
+  hookService?: HookService;
+  currentMode(): PermissionMode;
+}
+
 /**
- * Runs one turn on the shared engine against this host's session, model and
- * permission state. Events leave through `options.emit`; approvals arrive
- * through `permissionManager.approveRequest/rejectRequest`. Async because
- * the tool table, hooks and MCP connections resolve before the request is
- * built, as they do at CLI startup.
+ * The service set one hosted operation runs against. A turn and a manual
+ * compaction build the same set, so both read the same session, model,
+ * permission and prompt state the shared engine expects. Async because the
+ * tool table, hooks and MCP connections resolve before the request is built,
+ * as they do at CLI startup.
  */
-export async function startVsCodeEngineTurn(
+async function createHostEngine(
   options: VsCodeEngineHostOptions,
-): Promise<VsCodeEngineTurn> {
+): Promise<HostEngine> {
   const chatHistory = new HostChatHistory(options.session.history);
   const modelConfig = modelConfigFor(options.model);
   const llmApi = options.llmApi ?? llmApiFor(options.model);
@@ -897,7 +967,7 @@ export async function startVsCodeEngineTurn(
     hooks: hookService
       ? {
           isReady: () => hookService.isReady(),
-          fireEvent: (input) => hookService.fireEvent(input),
+          fireEvent: (input, signal) => hookService.fireEvent(input, signal),
           commonFields: () => ({
             session_id: options.session.sessionId,
             // The host session has no transcript file; hooks that audit a
@@ -910,8 +980,8 @@ export async function startVsCodeEngineTurn(
       : undefined,
     mcp: mcpService
       ? {
-          runTool: (name, args, serverName) =>
-            mcpService.runTool(name, args, serverName),
+          runTool: (name, args, serverName, signal) =>
+            mcpService.runTool(name, args, serverName, signal),
         }
       : undefined,
     tools: tools as unknown as { name: string }[],
@@ -938,6 +1008,41 @@ export async function startVsCodeEngineTurn(
       },
     },
   };
+
+  return {
+    services,
+    chatHistory,
+    permissionManager,
+    permissionEngine,
+    modelConfig,
+    llmApi,
+    workspaceRoot,
+    hookService,
+    currentMode: () => permissionEngine.currentMode,
+  };
+}
+
+/**
+ * Runs one turn on the shared engine against this host's session, model and
+ * permission state. Events leave through `options.emit`; approvals arrive
+ * through `permissionManager.approveRequest/rejectRequest`. Async because
+ * the tool table, hooks and MCP connections resolve before the request is
+ * built, as they do at CLI startup.
+ */
+export async function startVsCodeEngineTurn(
+  options: VsCodeEngineHostOptions,
+): Promise<VsCodeEngineTurn> {
+  const host = await createHostEngine(options);
+  const {
+    chatHistory,
+    permissionManager,
+    permissionEngine,
+    modelConfig,
+    llmApi,
+    workspaceRoot,
+    hookService,
+    services,
+  } = host;
 
   let hookNotes: string[] = [];
   const runHookLifecycle = async (): Promise<string | undefined> => {
@@ -1045,5 +1150,59 @@ export async function startVsCodeEngineTurn(
     permissionEngine,
     chatHistory,
     currentMode: () => permissionEngine.currentMode,
+  };
+}
+
+export interface VsCodeManualCompactionResult {
+  /** The history to persist: compacted prefix plus everything after it. */
+  history: ChatHistoryItem[];
+  compactionIndex: number;
+  /** The summary did not shrink the history, so the original was kept. */
+  abandoned?: boolean;
+}
+
+/**
+ * Manual compaction on the shared engine: the same summarizer, retain
+ * budget and summary checkpoint the engine's automatic compaction uses, run
+ * against this host's session and model. `index` bounds the compacted
+ * prefix; messages after it are kept verbatim. `instructions` are appended to
+ * the summarizer prompt (`/compact <instructions>`). The caller persists
+ * `result.history`; an aborted signal rejects and nothing is written.
+ */
+export async function compactVsCodeEngineHistory(
+  options: VsCodeEngineHostOptions & {
+    index?: number;
+    instructions?: string;
+    abortController?: AbortController;
+  },
+): Promise<VsCodeManualCompactionResult> {
+  const host = await createHostEngine(options);
+  const fullHistory = options.session.history;
+  const end =
+    options.index === undefined
+      ? fullHistory.length
+      : Math.min(Math.max(options.index + 1, 0), fullHistory.length);
+  const prefix = fullHistory.slice(0, end);
+  const suffix = fullHistory.slice(end);
+
+  const { compactChatHistory } =
+    await import("../../../cli/src/compaction/index");
+  const { summarizeWithEngine } =
+    await import("../../../cli/src/stream/summarizeWithEngine");
+
+  const result = await runInWorkspaceScope(host.workspaceRoot, () =>
+    runWithEngineServices(host.services, () =>
+      compactChatHistory(prefix, host.modelConfig, host.llmApi, {
+        abortController: options.abortController,
+        instructions: options.instructions,
+        summarize: summarizeWithEngine,
+      }),
+    ),
+  );
+
+  return {
+    history: [...result.compactedHistory, ...suffix],
+    compactionIndex: result.compactionIndex,
+    ...(result.abandoned ? { abandoned: true } : {}),
   };
 }

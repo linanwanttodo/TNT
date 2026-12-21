@@ -3,6 +3,8 @@ import type {
   WorkflowAgentOutcome,
   WorkflowAgentRequest,
   WorkflowDispatch,
+  WorkflowProgressReporter,
+  WorkflowToolCallInfo,
 } from "core/workflow/index.js";
 
 import { createLlmApi } from "../config/index.js";
@@ -54,6 +56,13 @@ export type ResolveAgentState = (
 
 export interface WorkflowDispatchDeps {
   resolveAgentState: ResolveAgentState;
+  /**
+   * Bind dispatch to one resolved roster: member names resolve only
+   * inside this team (and it counts as the active team), so a same-named
+   * member of another roster can never be substituted. Used by the
+   * team-summon workflow path, which already resolved its team.
+   */
+  boundTeam?: TeamDefinition;
   modelServiceState: () => Promise<ModelServiceState>;
   parentSessionId: () => string | undefined;
   execute?: typeof executeSubAgent;
@@ -222,6 +231,210 @@ function narrowedAllowlist(
   return base.filter((name) => !excluded.has(name));
 }
 
+interface DispatchContext {
+  state: ModelServiceState;
+  dispatchable?: DispatchableAgent;
+  executorResolves: boolean;
+  parentSessionId: string;
+  modelLabel?: string;
+}
+
+async function resolveDispatchContext(
+  deps: WorkflowDispatchDeps,
+  req: WorkflowAgentRequest,
+): Promise<DispatchContext> {
+  const modelServiceState = await deps.modelServiceState();
+  const teams = deps.boundTeam
+    ? [deps.boundTeam]
+    : deps.teams
+      ? deps.teams()
+      : loadTeams(workspaceRoot());
+  const activeTeamName = deps.boundTeam
+    ? deps.boundTeam.name
+    : deps.activeTeamName
+      ? deps.activeTeamName()
+      : getSessionActiveTeam();
+  const resolved = resolveAgent(
+    deps.resolveAgentState,
+    req,
+    modelServiceState,
+    teams,
+    activeTeamName,
+  );
+  const state = req.model
+    ? applyModelOverride(resolved, req.model, modelServiceState)
+    : resolved.state;
+  const parentSessionId = deps.parentSessionId();
+  if (!parentSessionId) {
+    throw new Error(t("workflow.noActiveSession"));
+  }
+  return {
+    state,
+    dispatchable: resolved.dispatchable ?? undefined,
+    executorResolves: resolved.executorResolves,
+    parentSessionId,
+    modelLabel: state.model?.model ?? state.model?.name,
+  };
+}
+
+// The runtime validates the outcome against req.schema, so the schema
+// must reach the model: without it the agent answers in prose and the
+// run fails validation it never knew about.
+function buildWorkflowBrief(
+  req: WorkflowAgentRequest,
+  dispatchable: DispatchableAgent | undefined,
+): ReturnType<typeof composeSubagentBrief> {
+  const prompt =
+    req.schema === undefined
+      ? req.prompt
+      : `${req.prompt}\n\n---\nYour final answer must be a single JSON value (no prose, no markdown fences) conforming to this JSON Schema:\n${JSON.stringify(req.schema, null, 2)}`;
+  return composeSubagentBrief({
+    memberName: req.agentType ?? "general-purpose",
+    description: req.label,
+    prompt,
+    restriction: dispatchable?.restriction,
+    deniedTools: dispatchable?.deniedTools,
+  });
+}
+
+// Live detail for the timeline: the resolved model is known before
+// dispatch; tool calls and output stream in from the executor's
+// history/output callbacks. Token usage is only known at settle
+// (the executor reports it in the result), so none is reported live.
+function createDispatchReporters(
+  execute: typeof executeSubAgent,
+  report: WorkflowProgressReporter,
+  modelLabel: string | undefined,
+  attempt: number,
+): {
+  toolCalls: Map<string, WorkflowToolCallInfo>;
+  onOutputUpdate: (output: string) => void;
+  onHistoryUpdate: (
+    history: Parameters<
+      NonNullable<Parameters<typeof execute>[0]["onHistoryUpdate"]>
+    >[0],
+  ) => void;
+} {
+  if (modelLabel) {
+    report({ model: modelLabel });
+  }
+  if (attempt > 1) {
+    report({ outputDelta: "\n" });
+  }
+  const toolCalls = new Map<string, WorkflowToolCallInfo>();
+  let previousOutput = "";
+  const onOutputUpdate = (output: string) => {
+    const delta = output.startsWith(previousOutput)
+      ? output.slice(previousOutput.length)
+      : output;
+    previousOutput = output;
+    if (delta) {
+      report({ outputDelta: delta });
+    }
+  };
+  const onHistoryUpdate: (
+    history: Parameters<
+      NonNullable<Parameters<typeof execute>[0]["onHistoryUpdate"]>
+    >[0],
+  ) => void = (history) => {
+    for (const item of history) {
+      for (const state of item.toolCallStates ?? []) {
+        const status: WorkflowToolCallInfo["status"] =
+          state.status === "done"
+            ? "completed"
+            : state.status === "errored" || state.status === "canceled"
+              ? "failed"
+              : "running";
+        const name = state.toolCall.function.name;
+        const existing = toolCalls.get(state.toolCallId);
+        if (!existing || existing.status !== status || existing.name !== name) {
+          const call = { id: state.toolCallId, name, status };
+          toolCalls.set(state.toolCallId, call);
+          report({ toolCall: call });
+        }
+      }
+    }
+  };
+  return { toolCalls, onOutputUpdate, onHistoryUpdate };
+}
+
+function createDispatchAbort(signal: AbortSignal): AbortController {
+  const abortController = new AbortController();
+  if (signal.aborted) {
+    abortController.abort();
+  } else {
+    signal.addEventListener("abort", () => abortController.abort(), {
+      once: true,
+    });
+  }
+  return abortController;
+}
+
+function resolveDispatchAllowedTools(
+  context: DispatchContext,
+): string[] | undefined {
+  if (context.executorResolves) {
+    return context.dispatchable?.allowedTools
+      ? [...context.dispatchable.allowedTools]
+      : undefined;
+  }
+  return context.dispatchable
+    ? narrowedAllowlist(context.dispatchable)
+    : undefined;
+}
+
+function buildDispatchError(
+  result: SubAgentResult,
+  modelLabel: string | undefined,
+  toolCalls: Map<string, WorkflowToolCallInfo>,
+): Error {
+  // Carry the failed child's usage on the rejection: the core
+  // runtime books `error.usage` against the budget, so a run of
+  // expensive failures cannot spend past the cap uncounted.
+  return Object.assign(
+    new Error(result.error ?? result.response ?? t("workflow.agentFailed")),
+    {
+      ...(result.usage?.sessionId
+        ? { sessionId: result.usage.sessionId, sessionOpenable: true }
+        : {}),
+      ...(modelLabel ? { model: modelLabel } : {}),
+      ...(toolCalls.size > 0 ? { toolCalls: [...toolCalls.values()] } : {}),
+      ...(result.usage
+        ? {
+            usage: {
+              promptTokens: result.usage.promptTokens,
+              completionTokens: result.usage.completionTokens,
+              costUsd: result.usage.costUsd,
+            },
+          }
+        : {}),
+    },
+  );
+}
+
+function buildDispatchOutcome(
+  result: SubAgentResult,
+  modelLabel: string | undefined,
+  toolCalls: Map<string, WorkflowToolCallInfo>,
+): WorkflowAgentOutcome {
+  return {
+    text: result.response,
+    sessionId: result.usage?.sessionId,
+    // Child sessions are persisted by the executor, so the id names a
+    // session a surface can reopen.
+    sessionOpenable: result.usage?.sessionId ? true : undefined,
+    model: modelLabel,
+    toolCalls: toolCalls.size > 0 ? [...toolCalls.values()] : undefined,
+    usage: result.usage
+      ? {
+          promptTokens: result.usage.promptTokens,
+          completionTokens: result.usage.completionTokens,
+          costUsd: result.usage.costUsd,
+        }
+      : undefined,
+  };
+}
+
 export function createWorkflowDispatch(
   deps: WorkflowDispatchDeps,
 ): WorkflowDispatch {
@@ -229,114 +442,49 @@ export function createWorkflowDispatch(
   return async (
     req: WorkflowAgentRequest,
     signal: AbortSignal,
+    report: WorkflowProgressReporter = () => {},
   ): Promise<WorkflowAgentOutcome> => {
     if (req.isolation !== undefined && req.isolation !== "worktree") {
       throw new Error(
         t("workflow.unsupportedIsolation", { isolation: req.isolation }),
       );
     }
-    const modelServiceState = await deps.modelServiceState();
-    const teams = deps.teams ? deps.teams() : loadTeams(workspaceRoot());
-    const activeTeamName = deps.activeTeamName
-      ? deps.activeTeamName()
-      : getSessionActiveTeam();
-    const resolved = resolveAgent(
-      deps.resolveAgentState,
-      req,
-      modelServiceState,
-      teams,
-      activeTeamName,
-    );
-    const agent = req.model
-      ? applyModelOverride(resolved, req.model, modelServiceState)
-      : resolved.state;
-
-    const parentSessionId = deps.parentSessionId();
-    if (!parentSessionId) {
-      throw new Error(t("workflow.noActiveSession"));
-    }
-
-    const dispatchable = resolved.dispatchable;
-    // The runtime validates the outcome against req.schema, so the
-    // schema must reach the model: without it the agent answers in
-    // prose and the run fails validation it never knew about.
-    const prompt =
-      req.schema === undefined
-        ? req.prompt
-        : `${req.prompt}\n\n---\nYour final answer must be a single JSON value (no prose, no markdown fences) conforming to this JSON Schema:\n${JSON.stringify(req.schema, null, 2)}`;
-    const brief = composeSubagentBrief({
-      memberName: req.agentType ?? "general-purpose",
-      description: req.label,
-      prompt,
-      restriction: dispatchable?.restriction,
-      deniedTools: dispatchable?.deniedTools,
-    });
-
-    const abortController = new AbortController();
-    if (signal.aborted) {
-      abortController.abort();
-    } else {
-      signal.addEventListener("abort", () => abortController.abort(), {
-        once: true,
-      });
-    }
-
+    const context = await resolveDispatchContext(deps, req);
+    const brief = buildWorkflowBrief(req, context.dispatchable);
+    const { toolCalls, onOutputUpdate, onHistoryUpdate } =
+      createDispatchReporters(execute, report, context.modelLabel, req.attempt);
+    const abortController = createDispatchAbort(signal);
     const result: SubAgentResult = await execute({
-      agent,
+      agent: context.state,
       prompt: brief.prompt,
-      parentSessionId,
+      parentSessionId: context.parentSessionId,
       abortController,
-      maxTurns: dispatchable?.maxTurns,
-      allowedTools: resolved.executorResolves
-        ? dispatchable?.allowedTools
-          ? [...dispatchable.allowedTools]
-          : undefined
-        : dispatchable
-          ? narrowedAllowlist(dispatchable)
-          : undefined,
-      permissionMode: dispatchable?.permissionMode,
-      skills: dispatchable?.skills,
+      maxTurns: context.dispatchable?.maxTurns,
+      allowedTools: resolveDispatchAllowedTools(context),
+      permissionMode: context.dispatchable?.permissionMode,
+      skills: context.dispatchable?.skills,
+      onOutputUpdate,
+      onHistoryUpdate,
       isolation:
-        req.isolation === "worktree" ? "worktree" : dispatchable?.isolation,
+        req.isolation === "worktree"
+          ? "worktree"
+          : context.dispatchable?.isolation,
     });
-
     if (!result.success) {
-      // Carry the failed child's usage on the rejection: the core
-      // runtime books `error.usage` against the budget, so a run of
-      // expensive failures cannot spend past the cap uncounted.
-      throw Object.assign(
-        new Error(result.error ?? result.response ?? t("workflow.agentFailed")),
-        result.usage
-          ? {
-              usage: {
-                promptTokens: result.usage.promptTokens,
-                completionTokens: result.usage.completionTokens,
-                costUsd: result.usage.costUsd,
-              },
-            }
-          : {},
-      );
+      throw buildDispatchError(result, context.modelLabel, toolCalls);
     }
-    return {
-      text: result.response,
-      sessionId: result.usage?.sessionId,
-      usage: result.usage
-        ? {
-            promptTokens: result.usage.promptTokens,
-            completionTokens: result.usage.completionTokens,
-            costUsd: result.usage.costUsd,
-          }
-        : undefined,
-    };
+    return buildDispatchOutcome(result, context.modelLabel, toolCalls);
   };
 }
 
 /** Dispatch wired to the live services, for the tool and slash commands. */
 export function hostWorkflowDispatch(
   resolveAgentState: ResolveAgentState,
+  boundTeam?: TeamDefinition,
 ): WorkflowDispatch {
   return createWorkflowDispatch({
     resolveAgentState,
+    boundTeam,
     modelServiceState: () =>
       serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL),
     parentSessionId: () => services.chatHistory.getSessionId() || undefined,

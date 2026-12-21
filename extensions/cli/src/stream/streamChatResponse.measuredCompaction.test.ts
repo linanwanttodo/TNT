@@ -24,6 +24,11 @@ const decide = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock("../compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
+  compactionUsage: vi.fn(() => ({
+    inputTokens: 0,
+    compactAtTokens: 1000,
+    contextLimit: 10_000,
+  })),
   findCompactionIndex: vi.fn(() => null),
   getAutoCompactMessage: vi.fn(() => "compacting"),
   shouldAutoCompact: decide,

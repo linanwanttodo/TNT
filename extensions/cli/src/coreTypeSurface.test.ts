@@ -14,7 +14,11 @@ import { describe, expect, it } from "vitest";
  * That is the shape a ratchet is for: the numbers below are a decision, not a
  * measurement to keep up with. A round that needs another export adds one and
  * moves the number in the same commit, which is the one moment anyone looks at
- * how large this surface has become.
+ * how large this surface has become. Measured 2026-12-19: the skill catalog
+ * added two optional fields to Skill (2340 -> 2345). Measured 2026-12-20: the
+ * shared command registry added its re-export and exports (2345 -> 2360), and
+ * merging main with the skill catalog's group fields took it to 2368; merging
+ * main's later attachment surface on top took it to 2389.
  */
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -36,11 +40,16 @@ describe("the public type surface the CLI compiles against", () => {
     // on an empty one - and zero reads as a clean pass.
     expect(lines.length).toBeGreaterThanOrEqual(2_000);
     // Measured 2026-12-20: merging main after the command-registry round,
-    // the phase-2 command vocabulary, and the session metadata mirrors grew
-    // the file to 2384 lines. The permission-core branch adds
-    // permissionPreview and permissionEscalationReason to ToolCallState
-    // (9 lines): 2384 -> 2393.
-    expect(lines.length).toBeLessThanOrEqual(2_393);
+    // the phase-2 command vocabulary, the session metadata mirrors, the
+    // workflow and meeting vocabulary and the autonomous heartbeat grew the
+    // file to 2399 lines (the skill catalog's group fields included); merging
+    // the hidden marker on ChatHistoryItem and the editor host's known
+    // context window on ILLM brought the split count to 2406; the Agent
+    // window session rail metadata (pinned/archived/unread) added six more,
+    // bringing it to 2412; the unified settings model/secret additions added
+    // seven more, bringing it to 2419 lines; the permission preview/escalation
+    // fields and the merged main additions bring it to 2428 lines.
+    expect(lines.length).toBeLessThanOrEqual(2_428);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

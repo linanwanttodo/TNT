@@ -75,6 +75,9 @@ import { cancelStream } from "../../redux/thunks/cancelStream";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
 import { ExploreDialogWatcher } from "./ExploreDialogWatcher";
 import { useAutoScroll } from "./useAutoScroll";
+import { WorkflowPanel } from "../../components/workflow/WorkflowPanel";
+import { WorkflowStream } from "../../components/workflow/WorkflowStream";
+import { useWorkflowEvents } from "../../hooks/useWorkflowEvents";
 import { translate, useTranslation } from "../../i18n";
 
 function formatRelativeTime(timestamp?: number): string | undefined {
@@ -204,6 +207,14 @@ export function Chat() {
       ?.usageSummary ?? UI_SETTING_DEFAULTS.usageSummary;
   const showContextUsage = usageSummary !== "never";
   const [contextUsageOpen, setContextUsageOpen] = useState(false);
+  const contextPanelOpenRequests = useAppSelector(
+    (state) => state.ui.contextPanelOpenRequests,
+  );
+  useEffect(() => {
+    if (contextPanelOpenRequests > 0) {
+      setContextUsageOpen(true);
+    }
+  }, [contextPanelOpenRequests]);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -275,6 +286,7 @@ export function Chat() {
   }, []);
 
   useAutoScroll(stepsDivRef, history);
+  useWorkflowEvents();
 
   useEffect(() => {
     // Cmd + Backspace to delete current step
@@ -581,8 +593,8 @@ export function Chat() {
         {!isInEdit && <TabBar ref={tabsRef} />}
         {widget}
       </div>
-
       <div className="agent-main">
+        {!isInEdit && <WorkflowPanel />}
         <section className="agent-conversation" ref={stepsDivRef}>
           {!isEmpty && <DeprecationBanner dismissable={true} />}
           {!isEmpty && highlights}
@@ -646,6 +658,10 @@ export function Chat() {
             localCommandMessages
               .filter((msg) => msg.anchor >= visibleHistory.length)
               .map(renderLocalCommandMessage)}
+          {/* Workflow confirm/run cards + local completion notices live in
+              the conversation stream; notices are GUI-only and never enter
+              session history / model context. */}
+          <WorkflowStream />
         </section>
       </div>
 

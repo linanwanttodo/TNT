@@ -1,5 +1,6 @@
 import { CompletionOptions } from "@tnt/config-yaml";
 import type { ToolStatus } from "core/index.js";
+import type { TurnTimeInjector } from "core/util/timeContext.js";
 import type { ChatCompletionCreateParamsStreaming } from "openai/resources.mjs";
 
 import type { TerminationReason } from "../loop/termination.js";
@@ -146,6 +147,11 @@ export interface StreamRunOverrides {
   readonly agentType?: string;
   /** The session this run owns, the second dimension of its usage row. */
   readonly sessionId?: string;
+  /**
+   * Clock source for the turn's time and runtime reminders. Left unset, each
+   * turn builds one from the system wall and monotonic clocks.
+   */
+  readonly turnTimeInjector?: TurnTimeInjector;
 }
 
 export function getDefaultCompletionOptions(
