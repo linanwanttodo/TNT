@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ChatHistoryItem } from "core/index.js";
+import type { PermissionEngine } from "core/permissions/engine.js";
 
 import type { HookEventResult, HookInput } from "../hooks/types.js";
 import type { ToolPermissionManager } from "../permissions/permissionManager.js";
@@ -78,6 +79,12 @@ export interface EngineServices {
     "isHeadless" | "getState" | "getCurrentMode"
   > & {
     /**
+     * Mirror the engine's current policy table into host state after
+     * an "always" grant re-resolves it. Hosts that read the engine
+     * state directly (VS Code) need no mirror and omit this.
+     */
+    refreshFromEngine?: () => void;
+    /**
      * Move the host's permission mode (EnterPlanMode/ExitPlanMode). A host
      * that leaves this unset keeps its mode fixed for the turn; the plan
      * tools then report the switch they could not make.
@@ -93,6 +100,12 @@ export interface EngineServices {
   emit?: (event: AgentEvent) => void;
   /** A host prompter for approvals. Unset keeps the CLI's interactive one. */
   permissionManager?: ToolPermissionManager;
+  /**
+   * The session's permission engine (mode, rules, approvals, denial
+   * tracker, prompt manager as one instance). Hosts with per-session
+   * state supply it; unset keeps the CLI service's engine.
+   */
+  permissionEngine?: PermissionEngine;
   /** Where hook events fire. Unset keeps the CLI's HookService singleton. */
   hooks?: HooksPort;
   /** Where MCP tool calls run. Unset keeps the CLI's MCPService singleton. */

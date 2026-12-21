@@ -19,6 +19,7 @@ import { logger } from "../utils/logger.js";
 
 import {
   checkToolPermissionApproval,
+  permissionEngine,
   ToolResultWithStatus,
 } from "./permissionFlow.js";
 import { StreamCallbacks } from "./streamChatResponse.types.js";
@@ -45,32 +46,6 @@ function repairAndValidateCall(
     }
   }
   validateToolCallArgs(call, tool);
-}
-
-/**
- * Applies a PreToolUse or approved PermissionRequest hook's rewritten input.
- * The rewrite revalidates and re-preprocesses the call, so the input that
- * executes is the one the rules layer judged.
- */
-async function applyUpdatedArguments(
-  effectiveCall: PreprocessedToolCall,
-  updatedArguments: unknown,
-  tool: Tool,
-): Promise<PreprocessedToolCall> {
-  if (updatedArguments === undefined) {
-    return effectiveCall;
-  }
-  const rewritten: PreprocessedToolCall = {
-    ...effectiveCall,
-    arguments: updatedArguments,
-    argumentsStr: JSON.stringify(updatedArguments),
-    preprocessResult: undefined,
-  };
-  repairAndValidateCall(rewritten, tool);
-  if (tool.preprocess) {
-    rewritten.preprocessResult = await tool.preprocess(rewritten.arguments);
-  }
-  return rewritten;
 }
 
 export async function preprocessStreamedToolCalls(
@@ -174,6 +149,32 @@ export async function preprocessStreamedToolCalls(
   return { preprocessedCalls, errorChatEntries };
 }
 
+/**
+ * Applies a PreToolUse or approved PermissionRequest hook's rewritten input.
+ * The rewrite revalidates and re-preprocesses the call, so the input that
+ * executes is the one the rules layer judged.
+ */
+async function applyUpdatedArguments(
+  effectiveCall: PreprocessedToolCall,
+  updatedArguments: unknown,
+  tool: Tool,
+): Promise<PreprocessedToolCall> {
+  if (updatedArguments === undefined) {
+    return effectiveCall;
+  }
+  const rewritten: PreprocessedToolCall = {
+    ...effectiveCall,
+    arguments: updatedArguments,
+    argumentsStr: JSON.stringify(updatedArguments),
+    preprocessResult: undefined,
+  };
+  repairAndValidateCall(rewritten, tool);
+  if (tool.preprocess) {
+    rewritten.preprocessResult = await tool.preprocess(rewritten.arguments);
+  }
+  return rewritten;
+}
+
 function recordCanceledCall(options: {
   index: number;
   call: PreprocessedToolCall;
@@ -232,7 +233,7 @@ async function approveAndDispatchCall(options: {
     succeeded: boolean,
     error?: unknown,
   ) => string | undefined;
-}): Promise<boolean> {
+}): Promise<{ rejected: boolean; stopStream?: boolean }> {
   const {
     index,
     call,
@@ -271,7 +272,7 @@ async function approveAndDispatchCall(options: {
         entriesByIndex,
         message: preHook.blockReason ?? `Hook blocked ${call.name}`,
       });
-      return false;
+      return { rejected: false };
     }
 
     let effectiveCall = await applyUpdatedArguments(
@@ -312,6 +313,7 @@ async function approveAndDispatchCall(options: {
         (denialReason === "policy"
           ? `Command blocked by security policy`
           : MARKER_PERMISSION_DENIED);
+
       recordCanceledCall({
         index,
         call,
@@ -319,7 +321,7 @@ async function approveAndDispatchCall(options: {
         entriesByIndex,
         message: deniedMessage,
       });
-      return true;
+      return { rejected: true, stopStream: permissionResult.stopStream };
     }
 
     // A PermissionRequest hook's rewrite is applied only after the rules layer
@@ -329,6 +331,26 @@ async function approveAndDispatchCall(options: {
       permissionResult.updatedArguments,
       call.tool,
     );
+
+    // Final recheck immediately before dispatch: a mode switch or rule reload
+    // while the prompt/hook was pending must not let an excluded call run.
+    const activeEngine = permissionEngine();
+    if (
+      activeEngine &&
+      activeEngine.ownsPolicyTable(permissionState.policies)
+    ) {
+      const latest = activeEngine.check(effectiveCall);
+      if (latest.permission === "exclude") {
+        recordCanceledCall({
+          index,
+          call,
+          callbacks,
+          entriesByIndex,
+          message: latest.reason ?? "Command blocked by security policy",
+        });
+        return { rejected: true };
+      }
+    }
 
     // Immediately mark as calling for instant UI feedback
     try {
@@ -351,7 +373,7 @@ async function approveAndDispatchCall(options: {
       signal: execution?.signal,
       contextWindow: execution?.contextWindow,
     });
-    return false;
+    return { rejected: false };
   } catch (error) {
     const errorMessage = `Error checking permissions for ${call.name}: ${
       error instanceof Error ? error.message : String(error)
@@ -379,7 +401,7 @@ async function approveAndDispatchCall(options: {
         "errored",
       );
     } catch {}
-    return false;
+    return { rejected: false };
   }
 }
 
@@ -420,6 +442,7 @@ export async function executeStreamedToolCalls(
   },
 ): Promise<{
   hasRejection: boolean;
+  stopStream?: boolean;
   chatHistoryEntries: ToolResultWithStatus[];
 }> {
   // Permissions are checked sequentially and in order, because a rejection has
@@ -444,12 +467,26 @@ export async function executeStreamedToolCalls(
   const execPromises: Array<Promise<void>> = [];
 
   let hasRejection = false;
+  let stopStream = false;
 
   // Permission phase (sequential)
   for (const { index, call } of indexedCalls) {
+    if (stopStream) {
+      // "Deny & stop": remaining calls in the batch never start.
+      const message =
+        "Cancelled: the user denied a tool call and stopped the turn.";
+      entriesByIndex.set(index, {
+        role: "tool",
+        tool_call_id: call.id,
+        content: message,
+        status: "canceled",
+      });
+      callbacks?.onToolResult?.(message, call.name, "canceled", call.id);
+      continue;
+    }
     // Do not cancel subsequent tools after a rejection; handle each independently
     const planned = plannedByIndex.get(index);
-    const rejected = await approveAndDispatchCall({
+    const outcome = await approveAndDispatchCall({
       index,
       call,
       plannedKeys: planned?.keys ?? [],
@@ -461,8 +498,11 @@ export async function executeStreamedToolCalls(
       execPromises,
       onToolOutcome,
     });
-    if (rejected) {
+    if (outcome.rejected) {
       hasRejection = true;
+    }
+    if (outcome.stopStream) {
+      stopStream = true;
     }
   }
 
@@ -485,6 +525,7 @@ export async function executeStreamedToolCalls(
 
   return {
     hasRejection,
+    stopStream,
     chatHistoryEntries,
   };
 }

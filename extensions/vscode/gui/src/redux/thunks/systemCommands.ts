@@ -298,7 +298,10 @@ export const executeSystemCommand = createAsyncThunk<
           // Same channel the mode picker uses; ModeSelect also re-sends
           // on change, but send here too so the host hears it even when
           // the picker is unmounted.
-          void extra.ideMessenger.request("permissions/setMode", { mode });
+          void extra.ideMessenger.request("permissions/setMode", {
+            mode,
+            sessionId: getState().session.id,
+          });
           dispatch(
             addLocalCommandMessage({
               text: `Permission mode set to **${mode}**.`,

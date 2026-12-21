@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { isPermissionMode } from "core/permissions/types";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
   clearDanglingMessages,
@@ -7,6 +8,7 @@ import {
   setEngineTurnActive,
   setInactive,
   setInlineErrorMessage,
+  setPermissionMode,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
 import { computeContextPercentage } from "../util/contextPercentage";
@@ -88,6 +90,16 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         dispatch(setInactive());
       }
       throw new Error(result.error);
+    }
+
+    // Tool-driven switches (EnterPlanMode/ExitPlanMode) live in the host
+    // engine; mirror its authoritative mode back into the visible session
+    // so the next turn does not send a stale mode.
+    if (
+      getState().session.id === sessionId &&
+      isPermissionMode(result.content.mode)
+    ) {
+      dispatch(setPermissionMode(result.content.mode));
     }
 
     // The user may have switched sessions while this turn ran (parallel

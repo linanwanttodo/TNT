@@ -106,23 +106,36 @@ export function createAgentEventStream(
       toolArgs,
       requestId,
       preview,
-      toolCallId,
+      details,
     ) => {
       publish({
         type: "permission.requested",
         requestId,
-        toolCallId,
+        toolCallId: details?.toolCallId,
         toolName,
         toolArgs,
         preview,
+        escalationReason: details?.escalationReason,
       });
       inner?.onToolPermissionRequest?.(
         toolName,
         toolArgs,
         requestId,
         preview,
-        toolCallId,
+        details,
       );
+    },
+
+    onToolPermissionResolved: (requestId, result) => {
+      publish({
+        type: "permission.resolved",
+        requestId,
+        approved: result.approved,
+        decision: result.decision,
+        timedOut: result.timedOut,
+        aborted: result.aborted,
+      });
+      inner?.onToolPermissionResolved?.(requestId, result);
     },
 
     onSystemMessage: (message) => {

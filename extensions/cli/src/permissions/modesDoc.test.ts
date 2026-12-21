@@ -20,8 +20,26 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 
 const DOC = path.join(packageRoot, "spec", "modes.md");
-const TYPES = path.join(here, "types.ts");
-const POLICIES = path.join(here, "defaultPolicies.ts");
+const TYPES = path.resolve(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "core",
+  "permissions",
+  "types.ts",
+);
+const POLICIES = path.resolve(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "core",
+  "permissions",
+  "defaultPolicies.ts",
+);
 const COMPOSER = path.join(packageRoot, "src", "ui", "UserInput.tsx");
 const STATUS_BAR = path.join(
   packageRoot,
@@ -160,7 +178,16 @@ describe("spec/modes.md agrees with the permission sources", () => {
 
   it("documents the auto classifier where it is implemented", () => {
     const auto = read(
-      path.join(packageRoot, "src", "permissions", "autoMode.ts"),
+      path.resolve(
+        here,
+        "..",
+        "..",
+        "..",
+        "..",
+        "core",
+        "permissions",
+        "autoMode.ts",
+      ),
     );
     expect(/^## `auto`/m.test(doc)).toBe(true);
     expect(/AUTO_SAFE_TOOLS/.test(doc)).toBe(

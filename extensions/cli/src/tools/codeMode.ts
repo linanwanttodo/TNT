@@ -138,15 +138,34 @@ Write operations are not available in scripts. Each tools.* call goes through th
               toolArgs: unknown,
               requestId: string,
               preview: unknown,
-              toolCallId?: string,
+              details?: { toolCallId?: string; escalationReason?: string },
             ) =>
               publishChild({
                 type: "permission.requested",
                 requestId,
-                toolCallId,
+                toolCallId: details?.toolCallId,
                 toolName,
                 toolArgs,
                 preview,
+                escalationReason: details?.escalationReason,
+                parentToolCallId,
+              }),
+            onToolPermissionResolved: (
+              requestId: string,
+              result: {
+                approved: boolean;
+                timedOut?: boolean;
+                aborted?: boolean;
+                decision?: string;
+              },
+            ) =>
+              publishChild({
+                type: "permission.resolved",
+                requestId,
+                approved: result.approved,
+                decision: result.decision,
+                timedOut: result.timedOut,
+                aborted: result.aborted,
                 parentToolCallId,
               }),
           }
