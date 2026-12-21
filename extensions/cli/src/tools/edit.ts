@@ -8,6 +8,7 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
   calculateLinesOfCodeDiff,
@@ -33,7 +34,6 @@ import {
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
 import { generateDiff } from "./writeFile.js";
-import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 export function validateAndResolveFilePath(args: any): {
   originalPath: string;

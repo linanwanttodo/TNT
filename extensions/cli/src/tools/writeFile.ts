@@ -4,6 +4,7 @@ import { createTwoFilesPatch } from "diff";
 
 import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
   calculateLinesOfCodeDiff,
@@ -19,7 +20,6 @@ import {
   readWorkspaceTextFileIfExists,
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
-import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 export function generateDiff(
   oldContent: string,

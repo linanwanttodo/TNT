@@ -22,6 +22,7 @@ import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
 import type { QuizItemAnswer } from "../../services/QuizService.js";
 import { turnRunnerService } from "../../services/TurnRunnerService.js";
+import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
 import {
   createSession,
   resumeSession,
@@ -29,7 +30,6 @@ import {
   getCurrentSessionId,
   updateSessionHistory,
 } from "../../session/index.js";
-import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
 import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
 import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
 import { clearSeriesSectionBaselines } from "../../stream/systemPromptSeries.js";
