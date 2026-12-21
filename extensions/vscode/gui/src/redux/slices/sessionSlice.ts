@@ -56,6 +56,10 @@ import {
   type AcpModesState,
   type AcpSessionState,
 } from "../../components/modelSelection/acpTypes";
+import {
+  normalizeAskQuestions,
+  type AskQuestionItem,
+} from "../../pages/gui/ToolCallDiv/askQuestionModel";
 import { toolCallCtxItemToCtxItemWithId } from "../../pages/gui/ToolCallDiv/utils";
 import { addToolCallDeltaToState, isEditTool } from "../../util/toolCallState";
 import { RootState } from "../store";
@@ -277,6 +281,24 @@ type SessionState = {
   /** A shared-engine turn is running in the extension host. */
   engineTurnActive: boolean;
   /**
+   * An AskQuestion the host is blocked on, from the `question.requested`
+   * engine event. Answered through `agent/questionResponse`, mirroring
+   * how permission requests resolve through `agent/permissionResponse`.
+   */
+  pendingQuestion?: {
+    requestId: string;
+    questions: AskQuestionItem[];
+    /** The AskQuestion tool call this ask belongs to, when the host says. */
+    toolCallId?: string;
+  };
+  /**
+   * Real start/finish stamps from engine tool events, keyed by tool call
+   * id, so rows can show an honest elapsed time. Kept outside history
+   * because the persisted history that replaces the live projection does
+   * not carry them.
+   */
+  toolCallTimings?: Record<string, { startedAt?: number; finishedAt?: number }>;
+  /**
    * Per-session run status from real engine events, keyed by sessionId.
    * The host runs turns per session in parallel; this is what the Agent
    * window rail dots / running counter render. Sessions never seen this
@@ -332,6 +354,8 @@ export const INITIAL_SESSION_STATE: SessionState = {
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
   engineTurnActive: false,
+  pendingQuestion: undefined,
+  toolCallTimings: {},
   engineTurnStopping: false,
   sessionRunStates: {},
   kernelId: NATIVE_KERNEL_ID,
@@ -833,6 +857,8 @@ export const sessionSlice = createSlice({
       state.engineTurnActive = false;
       state.engineTurnStopping = false;
       state.messageTimestamps = {};
+      state.pendingQuestion = undefined;
+      state.toolCallTimings = {};
 
       // A fresh session starts on the native kernel, unlocked. Loading a
       // persisted session restores its locked external kernel (if any)
@@ -1311,6 +1337,14 @@ export const sessionSlice = createSlice({
         break;
       }
     },
+    clearPendingQuestion: (
+      state,
+      action: PayloadAction<{ requestId: string }>,
+    ) => {
+      if (state.pendingQuestion?.requestId === action.payload.requestId) {
+        state.pendingQuestion = undefined;
+      }
+    },
     engineEventReceived: (state, action: PayloadAction<AgentEvent>) => {
       const event = action.payload;
       // Record the real per-session status for every session, so the
@@ -1345,6 +1379,33 @@ export const sessionSlice = createSlice({
         state.history as ProjectedHistoryItem[],
         action.payload,
       ) as typeof state.history;
+      if (event.type === "question.requested") {
+        // The event carries the full `questions` set plus the legacy
+        // single-question fields; normalizeAskQuestions reads either
+        // shape and drops anything unusable.
+        const questions = normalizeAskQuestions(event);
+        if (questions.length > 0) {
+          state.pendingQuestion = {
+            requestId: event.requestId,
+            questions,
+            ...(event.toolCallId ? { toolCallId: event.toolCallId } : {}),
+          };
+        }
+      } else if (event.type === "question.answered") {
+        if (state.pendingQuestion?.requestId === event.requestId) {
+          state.pendingQuestion = undefined;
+        }
+      } else if (event.type === "tool.started" && event.toolCallId) {
+        state.toolCallTimings ??= {};
+        const timing = state.toolCallTimings[event.toolCallId] ?? {};
+        timing.startedAt ??= event.timestamp;
+        state.toolCallTimings[event.toolCallId] = timing;
+      } else if (event.type === "tool.finished" && event.toolCallId) {
+        state.toolCallTimings ??= {};
+        const timing = state.toolCallTimings[event.toolCallId] ?? {};
+        timing.finishedAt = event.timestamp;
+        state.toolCallTimings[event.toolCallId] = timing;
+      }
       if (
         event.type === "turn.completed" ||
         event.type === "turn.interrupted" ||
@@ -1352,6 +1413,8 @@ export const sessionSlice = createSlice({
       ) {
         state.isStreaming = false;
         state.engineTurnActive = false;
+        // The host is no longer blocked on an answer once the turn ends.
+        state.pendingQuestion = undefined;
       }
     },
     setInlineErrorMessage: (
@@ -1482,6 +1545,7 @@ export const {
   engineEventReceived,
   resolveEnginePermission,
   setEngineTurnActive,
+  clearPendingQuestion,
   setEngineTurnStopping,
   setKernels,
   setKernelSelection,

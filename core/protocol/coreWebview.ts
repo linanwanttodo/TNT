@@ -15,7 +15,7 @@ import type {
   MeetingHostState,
   MeetingMergePlanView,
 } from "../meeting/types.js";
-import type { AgentEvent } from "./agentEvents.js";
+import type { AgentEvent, AgentQuizItemAnswer } from "./agentEvents.js";
 import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
 
@@ -246,6 +246,23 @@ export interface McpManageResult {
   warning?: string;
 }
 
+/**
+ * The GUI's answer to a `question.requested` engine event, mirroring how
+ * `agent/permissionResponse` answers `permission.requested`. `answers`
+ * carries the per-question detail in request order; `answer` is the folded
+ * string (plain for one question, Q/A blocks for a set) and may be sent
+ * alone for the legacy single-question shape. `cancelled: true` settles
+ * the ask as an error instead of an answer.
+ */
+export interface AgentQuestionResponse {
+  sessionId: string;
+  requestId: string;
+  answer?: string;
+  isCustomAnswer?: boolean;
+  answers?: AgentQuizItemAnswer[];
+  cancelled?: boolean;
+}
+
 export interface AgentTurnRequest {
   sessionId: string;
   history: ChatHistoryItem[];
@@ -386,6 +403,8 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
     },
     void,
   ];
+  /** The GUI's answer to a `question.requested` engine event. */
+  "agent/questionResponse": [AgentQuestionResponse, void];
   /**
    * ACP shell: the session's kernel is either TNT native or an external
    * ACP agent. External sessions are opened before the first prompt; once

@@ -16,7 +16,7 @@ import { createHistoryItem } from "core/util/messageConversion";
 import { buildSystemMessageSections } from "../../../cli/src/agent/systemMessage";
 import type { SystemMessageSection } from "../../../cli/src/agent/systemMessage";
 import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageSections";
-import type { EngineServices } from "../../../cli/src/engine/context";
+import type { EngineServices, QuizPort } from "../../../cli/src/engine/context";
 import { runWithEngineServices } from "../../../cli/src/engine/context";
 import {
   fireSessionStart,
@@ -46,6 +46,13 @@ import { WorkspaceBoundary } from "core/permissions/workspacePath";
 import { SettingsService } from "core/settings/service";
 import { getTntGlobalPath } from "core/util/paths";
 import {
+  QuizService,
+  type QuestionRequestedEvent,
+  type QuizAnswer,
+  type QuizItemAnswer,
+  type QuizQuestion,
+} from "../../../cli/src/services/QuizService";
+import {
   startAgentTurn,
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
@@ -55,9 +62,11 @@ import {
   applyPatchTool,
   parseApplyPatch,
 } from "../../../cli/src/tools/applyPatch";
+import { askQuestionTool } from "../../../cli/src/tools/askQuestion";
 import { astSearchTool } from "../../../cli/src/tools/astSearch";
 import { browserTool } from "../../../cli/src/tools/browser";
 import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
+import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
 import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
 import { completionTool } from "../../../cli/src/tools/completion";
 import { computerTool } from "../../../cli/src/tools/computer";
@@ -84,6 +93,7 @@ import { referencesTool } from "../../../cli/src/tools/references";
 import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
 import { searchCodeTool } from "../../../cli/src/tools/searchCode";
 import { toolSearchTool } from "../../../cli/src/tools/selection/search";
+import { todoTool } from "../../../cli/src/tools/todo";
 import { skillsTool } from "../../../cli/src/tools/skills";
 import { sortToolsByName } from "../../../cli/src/tools/stableOrder";
 import {
@@ -106,9 +116,8 @@ import { writeFileTool } from "../../../cli/src/tools/writeFile";
 
 /**
  * The built-in tools this host offers without resolving anything first:
- * the same surface the CLI registry composes, minus the tools that are
- * another branch's work (Todo, AskQuestion, CheckBackgroundJob), the team
- * cluster whose run state is process-global (SummonTeam, AssignTeamModel,
+ * the same surface the CLI registry composes, minus the team cluster
+ * whose run state is process-global (SummonTeam, AssignTeamModel,
  * TaskCreate/Get/List/Update), and the platform-only tools (Exit and the
  * --id agent reports). The async factories (Skills, Subagent,
  * ListSubagents), the beta-gated UploadArtifact and the dynamic MCP tools
@@ -136,6 +145,7 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   enterPlanModeTool,
   exitPlanModeTool,
   codebaseSearchTool,
+  checkBackgroundJobTool,
   definitionTool,
   diagnosticsTool,
   documentSymbolTool,
@@ -146,6 +156,8 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   callHierarchyTool,
   importGraphTool,
   toolSearchTool,
+  todoTool,
+  askQuestionTool,
   taskOutputTool,
   taskStopTool,
   sendMessageTool,
@@ -160,6 +172,8 @@ export interface VsCodeEngineHostOptions {
   agentMode: EngineAgentMode;
   permissionEngine?: PermissionEngine;
   emit: (event: AgentEvent) => void;
+  /** Unanswered AskQuestion timeout; defaults to DEFAULT_QUIZ_TIMEOUT_MS. */
+  quizTimeoutMs?: number;
   persist?: (session: Session) => void;
   tools?: readonly CliTool[];
   toolPolicies?: Record<string, string>;
@@ -342,6 +356,172 @@ export class HostChatHistory {
       }
     }
     return undefined;
+  }
+}
+
+/** An AskQuestion ask the GUI has to answer, identified for the reply. */
+export interface HostQuizRequest {
+  requestId: string;
+  toolCallId?: string;
+  questions: QuizQuestion[];
+}
+
+/** How long an unanswered AskQuestion waits before the tool call errors. */
+export const DEFAULT_QUIZ_TIMEOUT_MS = 15 * 60 * 1000;
+
+/**
+ * The quiz port for one hosted turn: a per-turn `QuizService` instance (not
+ * the CLI singleton) whose asks leave through `onRequest` and settle through
+ * `answer`/`cancel`. `QuizService` itself never rejects, so this wrapper
+ * owns settlement: an answer resolves, a cancel or the timeout rejects, and
+ * a late answer after either is refused instead of resolving a dead ask.
+ * Asks are serialized - the GUI shows one card at a time, and the service's
+ * timestamp request ids would collide on parallel asks.
+ */
+export class HostQuiz implements QuizPort {
+  private readonly service = new QuizService();
+  private readonly pending = new Map<
+    string,
+    { reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> }
+  >();
+  private queue: Promise<unknown> = Promise.resolve();
+  /**
+   * Set by cancelAll. This port belongs to one turn, so once the turn
+   * is interrupted or over, no ask may raise a card again: asks still
+   * queued behind the pending one (invisible to `pending`, which only
+   * holds the raised ask) check this before raising, and later asks
+   * reject immediately instead of waiting out the timeout.
+   */
+  private cancelledReason: string | undefined;
+
+  constructor(
+    private readonly onRequest?: (request: HostQuizRequest) => void,
+    private readonly timeoutMs: number = DEFAULT_QUIZ_TIMEOUT_MS,
+    /** Fires once per ask however it settled, so the GUI can clear its card. */
+    private readonly onSettled?: (requestId: string) => void,
+  ) {}
+
+  askQuestions(
+    questions: QuizQuestion[],
+    context?: { toolCallId?: string },
+  ): Promise<QuizAnswer> {
+    if (this.cancelledReason !== undefined) {
+      return Promise.reject(new Error(this.cancelledReason));
+    }
+    const ask = () => {
+      if (this.cancelledReason !== undefined) {
+        return Promise.reject(new Error(this.cancelledReason));
+      }
+      return this.askOnce(questions, context?.toolCallId);
+    };
+    const result = this.queue.then(ask, ask);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+
+  /** Settle an ask with the GUI's answer; false if it already settled. */
+  answer(
+    requestId: string,
+    answer: string,
+    isCustomAnswer = false,
+    answers?: QuizItemAnswer[],
+  ): boolean {
+    if (!this.pending.has(requestId)) {
+      return false;
+    }
+    return this.service.answerQuestion(
+      requestId,
+      answer,
+      isCustomAnswer,
+      answers,
+    );
+  }
+
+  /** Settle an ask as an error; false if it already settled. */
+  cancel(requestId: string, reason?: string): boolean {
+    const pending = this.pending.get(requestId);
+    if (!pending) {
+      return false;
+    }
+    this.pending.delete(requestId);
+    if (pending.timer) {
+      clearTimeout(pending.timer);
+    }
+    pending.reject(
+      new Error(reason ?? "AskQuestion was cancelled before it was answered."),
+    );
+    this.onSettled?.(requestId);
+    return true;
+  }
+
+  /**
+   * Settle every outstanding ask, e.g. when the turn is interrupted:
+   * the raised ask through `pending`, and queued asks through the
+   * cancelled flag they check before raising.
+   */
+  cancelAll(reason?: string): void {
+    this.cancelledReason ??=
+      reason ?? "AskQuestion was cancelled before it was answered.";
+    for (const requestId of [...this.pending.keys()]) {
+      this.cancel(requestId, this.cancelledReason);
+    }
+  }
+
+  private askOnce(
+    questions: QuizQuestion[],
+    toolCallId?: string,
+  ): Promise<QuizAnswer> {
+    return new Promise<QuizAnswer>((resolve, reject) => {
+      // The service emits synchronously inside askQuestions, so the request
+      // id is known before the GUI is told - a reply can never race ahead
+      // of the pending entry it settles.
+      let requestId = "";
+      const capture = (event: QuestionRequestedEvent) => {
+        requestId = event.requestId;
+      };
+      this.service.once("questionRequested", capture);
+      const answered = this.service.askQuestions(questions);
+      if (!requestId) {
+        reject(new Error("AskQuestion could not be raised."));
+        return;
+      }
+
+      const timer =
+        this.timeoutMs > 0 && Number.isFinite(this.timeoutMs)
+          ? setTimeout(() => {
+              this.cancel(
+                requestId,
+                "AskQuestion timed out waiting for an answer. " +
+                  "Proceed without it, or ask again if the answer matters.",
+              );
+            }, this.timeoutMs)
+          : undefined;
+      timer?.unref?.();
+      this.pending.set(requestId, { reject, timer });
+
+      answered.then(
+        (answer) => {
+          if (this.pending.delete(requestId)) {
+            if (timer) {
+              clearTimeout(timer);
+            }
+            resolve(answer);
+            this.onSettled?.(requestId);
+          }
+        },
+        (error: unknown) => {
+          if (this.pending.delete(requestId)) {
+            if (timer) {
+              clearTimeout(timer);
+            }
+            reject(error instanceof Error ? error : new Error(String(error)));
+            this.onSettled?.(requestId);
+          }
+        },
+      );
+
+      this.onRequest?.({ requestId, toolCallId, questions });
+    });
   }
 }
 
@@ -712,6 +892,8 @@ export interface VsCodeEngineTurn {
   permissionManager: ToolPermissionManager;
   permissionEngine: PermissionEngine;
   chatHistory: HostChatHistory;
+  /** Settle AskQuestion asks raised through the quiz port. */
+  quiz: HostQuiz;
   /** The permission mode as it stands now; plan tools can move it mid-turn. */
   currentMode(): PermissionMode;
 }
@@ -868,6 +1050,7 @@ interface HostEngine {
   chatHistory: HostChatHistory;
   permissionManager: ToolPermissionManager;
   permissionEngine: PermissionEngine;
+  quiz: HostQuiz;
   modelConfig: ModelConfig;
   llmApi: BaseLlmApi;
   workspaceRoot: string;
@@ -891,6 +1074,52 @@ async function createHostEngine(
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
   const modelState = { llmApi, model: modelConfig, assistant: null };
 
+  // The host stamps every event the surface sees, engine- and quiz-raised
+  // alike, so seq stays a total order for the turn even though the quiz
+  // port raises its events outside the engine's own sequence.
+  let seq = 0;
+  let turnId = "turn-pending";
+  const emit = (event: AgentEvent): void => {
+    if (event.turnId) turnId = event.turnId;
+    seq += 1;
+    options.emit({ ...event, seq });
+  };
+  const emitQuizEvent = (
+    event:
+      | {
+          type: "question.requested";
+          requestId: string;
+          toolCallId?: string;
+          question: string;
+          options?: readonly string[];
+          defaultAnswer?: string;
+          questions: QuizQuestion[];
+        }
+      | { type: "question.answered"; requestId: string },
+  ): void => {
+    emit({
+      ...event,
+      sessionId: options.session.sessionId,
+      turnId,
+      timestamp: Date.now(),
+    } as AgentEvent);
+  };
+  const quiz = new HostQuiz(
+    (request) => {
+      const first = request.questions[0];
+      emitQuizEvent({
+        type: "question.requested",
+        requestId: request.requestId,
+        toolCallId: request.toolCallId,
+        question: first?.question ?? "",
+        options: first?.options,
+        defaultAnswer: first?.defaultAnswer,
+        questions: request.questions,
+      });
+    },
+    options.quizTimeoutMs,
+    (requestId) => emitQuizEvent({ type: "question.answered", requestId }),
+  );
   const [hookService, mcpService] = await Promise.all([
     hookServiceFor(workspaceRoot).catch(() => undefined),
     mcpServiceFor(workspaceRoot).catch(() => undefined),
@@ -960,8 +1189,10 @@ async function createHostEngine(
     model: {
       getState: () => modelState as never,
     },
-    emit: options.emit,
+    emit,
     permissionManager,
+    quiz,
+    todoHistory: chatHistory,
     permissionEngine,
     hooks: hookService
       ? {
@@ -1013,6 +1244,7 @@ async function createHostEngine(
     chatHistory,
     permissionManager,
     permissionEngine,
+    quiz,
     modelConfig,
     llmApi,
     workspaceRoot,
@@ -1036,6 +1268,7 @@ export async function startVsCodeEngineTurn(
     chatHistory,
     permissionManager,
     permissionEngine,
+    quiz,
     modelConfig,
     llmApi,
     workspaceRoot,
@@ -1097,7 +1330,7 @@ export async function startVsCodeEngineTurn(
 
   if (blockedReason !== undefined) {
     chatHistory.addAssistantMessage(blockedReason);
-    options.emit({
+    services.emit?.({
       type: "notice",
       message: blockedReason,
       sessionId: options.session.sessionId,
@@ -1118,6 +1351,7 @@ export async function startVsCodeEngineTurn(
       permissionManager,
       permissionEngine,
       chatHistory,
+      quiz,
       currentMode: () => permissionEngine.currentMode,
     };
   }
@@ -1138,16 +1372,21 @@ export async function startVsCodeEngineTurn(
       }),
     ),
   );
-
   void controller.done
     .then((text) => finishTurn(text))
-    .catch(() => finishTurn(""));
+    .catch(() => finishTurn(""))
+    .finally(() => {
+      // No ask outlives its turn: settle any straggler instead of leaving
+      // its timer (and the GUI card it raised) behind.
+      quiz.cancelAll("AskQuestion was cancelled because the turn ended.");
+    });
 
   return {
     controller,
     permissionManager,
     permissionEngine,
     chatHistory,
+    quiz,
     currentMode: () => permissionEngine.currentMode,
   };
 }

@@ -89,6 +89,41 @@ describe("Glob", () => {
     expect(output.toLowerCase()).toContain("more");
   });
 
+  it("excludes node_modules even without a .gitignore naming it", async () => {
+    write("src/keep.ts");
+    write("node_modules/pkg/index.ts");
+
+    const output = await run({ pattern: "**/*.ts" });
+
+    expect(output).toContain("keep.ts");
+    expect(output).not.toContain("node_modules");
+  });
+
+  it("finds node_modules files when the pattern names them", async () => {
+    write("node_modules/pkg/index.ts");
+
+    const output = await run({ pattern: "node_modules/**/*.ts" });
+
+    expect(output).toContain("index.ts");
+  });
+
+  it("honours a smaller head_limit from the caller", async () => {
+    write("a.ts");
+    write("b.ts");
+    write("c.ts");
+
+    const output = await run({ pattern: "**/*.ts", head_limit: 1 });
+
+    expect(output.split("\n").filter((l) => l.endsWith(".ts"))).toHaveLength(1);
+    expect(output).toContain("2 more files not listed");
+  });
+
+  it("structures a missing search root instead of surfacing ripgrep raw", async () => {
+    await expect(
+      run({ pattern: "**/*.ts", path: "no-such-dir" }),
+    ).rejects.toThrow(/Error: path does not exist:[\s\S]*Next step:/);
+  });
+
   it("refuses an empty pattern instead of walking the tree", async () => {
     await expect(run({ pattern: "   " })).rejects.toThrow(/pattern/);
   });
