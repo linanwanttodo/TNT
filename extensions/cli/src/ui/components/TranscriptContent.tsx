@@ -189,7 +189,9 @@ export const TranscriptContent: React.FC<TranscriptContentProps> = ({
   const processedChatHistory = React.useMemo(
     () =>
       chatHistory.filter(
-        (item) => item.message.role !== "system" || item.message.content,
+        (item) =>
+          !item.hidden &&
+          (item.message.role !== "system" || item.message.content),
       ),
     [chatHistory],
   );

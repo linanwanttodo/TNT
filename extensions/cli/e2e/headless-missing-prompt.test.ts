@@ -30,6 +30,7 @@ models:
   - name: gpt-4
     model: gpt-4
     provider: openai
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("default"))}
     roles:
       - chat`,
@@ -67,6 +68,7 @@ models:
   - name: gpt-4
     model: gpt-4
     provider: openai
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("default"))}
     roles:
       - chat`,
@@ -106,6 +108,7 @@ models:
   - name: gpt-4
     model: gpt-4
     provider: openai
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("default"))}
     roles:
       - chat`,
@@ -141,6 +144,7 @@ models:
   - name: gpt-4
     model: gpt-4
     provider: openai
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("default"))}
     roles:
       - chat`,
@@ -176,6 +180,7 @@ models:
   - name: gpt-4
     model: gpt-4
     provider: openai
+    contextLength: 128000
 ${fixtureApiKeyLine("    ", fixtureKey("default"))}
     roles:
       - chat`,

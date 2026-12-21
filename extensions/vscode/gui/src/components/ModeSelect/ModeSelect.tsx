@@ -4,6 +4,7 @@ import {
   ClipboardDocumentListIcon,
   HandRaisedIcon,
   PencilSquareIcon,
+  QuestionMarkCircleIcon,
   ShieldExclamationIcon,
   SparklesIcon,
 } from "@heroicons/react/24/outline";
@@ -35,8 +36,11 @@ const MODE_OPTIONS: {
     label: "Bypass permissions",
     Icon: ShieldExclamationIcon,
   },
+  { value: "dontAsk", label: "Don't ask", Icon: QuestionMarkCircleIcon },
 ];
 
+// dontAsk is selectable but not in the cycle, matching the CLI: it is a
+// deliberate choice, not a stop on the way around.
 const MODE_CYCLE: AgentPermissionMode[] = [
   "default",
   "acceptEdits",
@@ -62,7 +66,8 @@ export function ModeSelect() {
 
   const cycleMode = useCallback(() => {
     const index = MODE_CYCLE.indexOf(mode);
-    const next = MODE_CYCLE[(index + 1) % MODE_CYCLE.length];
+    const next =
+      index >= 0 ? MODE_CYCLE[(index + 1) % MODE_CYCLE.length] : "default";
     dispatch(setPermissionMode(next));
     if (!document.activeElement?.classList?.contains("ProseMirror")) {
       mainEditor?.commands.focus();

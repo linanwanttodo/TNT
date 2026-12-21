@@ -114,18 +114,34 @@ import { sortToolsByName } from "./stableOrder.js";
  * merged digest to 5f40b401ddad43fa/44120 over the same 51 tools. It sits in
  * every session's prefix, so the cold start is paid once on the next request.
  *
+ * 2026-12-19: `Skills` gained an optional `group` argument and dropped the
+ * required `skill_name`, so a folded skill catalog group can be expanded and a
+ * chosen skill read through the same tool. The schema adds 191 characters on
+ * top of the merged Read and Workflow surface, moving the digest from
+ * 5f40b401ddad43fa/44120 to c64601a3d17dff5d/44311 over the same 51 tools.
+ * 2026-12-19: `SummonTeam` now runs a generated workflow script over the
+ * roster instead of dispatching the lead to orchestrate turn by turn, and
+ * its description says so (mode semantics are structural, member intercom
+ * is frozen, TNT_TEAM_LEGACY=1 restores the legacy path, the user confirms
+ * the run first). Deliberate wording change: 712 more characters move the
+ * combined static surface to 93f32a977089dede/45023 over 51 tools.
+ *
+ * 2026-12-20: `Peer` joined the delegation surface: same-model replicas explore
+ * in parallel, synchronize conclusions through a capped board, and a lead
+ * replica synthesizes. One new definition adds 2016 characters, moving the
+ * combined digest to b90e057097188dee/46327 over 52 tools.
+ *
  * 2026-12-20: the IDE tool-expansion batch changed the descriptions and
  * parameter schemas of `ApplyPatch`, `AskQuestion`, `CheckBackgroundJob`,
  * `Edit`, `Glob`, `MultiEdit`, `Read`, `Search`, `Bash` and `Todo` (workspace
- * roots, spill and inline caps, validation, and background-job semantics). On
- * the merged 51-tool surface (Workflow included), the wording and schema add
- * 1620 characters, moving the digest from 5f40b401ddad43fa/44120 to
- * 087e14d360732d38/45740 over the same 51 tools. The CLI and IDE share this
- * surface, so every session cold-starts once on the next request.
+ * roots, spill and inline caps, validation, and background-job semantics).
+ * Merged with the main Skills/SummonTeam/Peer surface above, the combined
+ * digest is 80de54d365859ecd/48659 over the same 52 tools. The CLI and IDE
+ * share this surface, so every session cold-starts once on the next request.
  */
-const PREFIX_FINGERPRINT = "087e14d360732d38";
-const PREFIX_CHARACTERS = 45_740;
-const PREFIX_TOOLS = 51;
+const PREFIX_FINGERPRINT = "80de54d365859ecd";
+const PREFIX_CHARACTERS = 48_659;
+const PREFIX_TOOLS = 52;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

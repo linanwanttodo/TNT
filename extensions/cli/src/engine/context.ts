@@ -46,7 +46,7 @@ export interface TodoHistoryPort {
  */
 export interface HooksPort {
   isReady(): boolean;
-  fireEvent(input: HookInput): Promise<HookEventResult>;
+  fireEvent(input: HookInput, signal?: AbortSignal): Promise<HookEventResult>;
   /**
    * The session-level fields every hook input carries, as this host knows
    * them. Unset, the CLI's current session supplies them.
@@ -69,6 +69,7 @@ export interface McpPort {
     name: string,
     args: Record<string, any>,
     serverName?: string,
+    signal?: AbortSignal,
   ): Promise<unknown>;
 }
 

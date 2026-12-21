@@ -5,6 +5,7 @@ import {
   migrateUnifiedSettings,
 } from "core/settings/migration";
 import { SettingsService } from "core/settings/service";
+import { createSharedSecretStore } from "core/settings/sharedSecretStore";
 import { getTntGlobalPath } from "core/util/paths";
 import * as vscode from "vscode";
 
@@ -13,6 +14,7 @@ import { SecretStorage } from "../stubs/SecretStorage";
 import {
   createSecretStoreAdapter,
   createSettingsHandlers,
+  createSharedSecretAdapter,
   redactSettingsForWebview,
   type SettingsServiceLike,
 } from "./settingsHandlers";
@@ -30,6 +32,12 @@ export interface RegisterSettingsHostOptions {
   onWebview: SettingsOnWebview;
   /** Push a message to the webview (fire-and-forget, like `agent/event`). */
   send: (messageType: "settings/changed", data: unknown) => void;
+  /**
+   * Called when settings that feed the runtime model table change
+   * (models/providers/model), so the host reloads config and the picker
+   * reflects them without a restart.
+   */
+  onModelsChanged?: () => void;
 }
 
 /**
@@ -50,8 +58,13 @@ export function registerSettingsHost(
   const globalDir = getTntGlobalPath();
   const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-  const secretAdapter = createSecretStoreAdapter(
-    new SecretStorage(opts.context),
+  // $secret lives in the shared store under the global directory, so a
+  // key saved here resolves in the CLI (and vice versa). The editor's
+  // legacy encrypted storage remains a read-only fallback that migrates
+  // on first read.
+  const secretAdapter = createSharedSecretAdapter(
+    createSharedSecretStore(globalDir),
+    createSecretStoreAdapter(new SecretStorage(opts.context)),
   );
   const service = new SettingsService({
     globalDir,
@@ -105,6 +118,18 @@ export function registerSettingsHost(
       // the refusal looks like a dead control (re-audit #20).
       ...(errors && errors.length > 0 ? { errors } : {}),
     });
+    if (
+      changedKeys.some(
+        (key) =>
+          key === "models" ||
+          key.startsWith("models.") ||
+          key === "providers" ||
+          key.startsWith("providers.") ||
+          key === "model",
+      )
+    ) {
+      opts.onModelsChanged?.();
+    }
   };
   // TntSettings is a closed interface; the webview channel speaks
   // Record<string, unknown>, so adapt at this boundary.
@@ -135,6 +160,7 @@ export function registerSettingsHost(
     prepareAddModel: (model) => service.prepareAddModel(model),
     commitAddModel: (model, secretName) =>
       service.commitAddModel(model, secretName),
+    removeModel: (modelName) => service.removeModel(modelName),
   };
 
   const handlers = createSettingsHandlers({
@@ -158,6 +184,9 @@ export function registerSettingsHost(
     handlers.saveModelSecret(msg.data),
   );
   opts.onWebview("settings/addModel", (msg) => handlers.addModel(msg.data));
+  opts.onWebview("settings/deleteModel", (msg) =>
+    handlers.deleteModel(msg.data),
+  );
 
   const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
     // Watch broadcasts carry the full merged settings: broadcast()

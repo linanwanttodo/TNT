@@ -24,6 +24,7 @@ import {
   chatChunkFromDelta,
   customFetch,
   embedding,
+  finishReasonFromProvider,
   normalizeUsage,
   usageChatChunk,
 } from "../util.js";
@@ -493,7 +494,7 @@ export class GeminiApi implements BaseLlmApi {
               type: "function",
               function: {
                 name: delta.function.name,
-                arguments: delta.function.arguments ?? "",
+                arguments: delta.function?.arguments ?? "",
               },
             });
           }
@@ -531,7 +532,7 @@ export class GeminiApi implements BaseLlmApi {
     signal?: AbortSignal,
   ): AsyncGenerator<ChatCompletionChunk> {
     let usage: CompletionUsage | undefined = undefined;
-    let finishReason: ChatCompletionChunk.Choice["finish_reason"] = null;
+    let finishReason: string | undefined;
     let sawToolCall = false;
     // Parallel calls in one turn each need their own index, or downstream
     // merging collapses them into a single call.
@@ -555,7 +556,7 @@ export class GeminiApi implements BaseLlmApi {
 
       const candidate = chunk?.candidates?.[0];
       if (candidate?.finishReason) {
-        finishReason = mapFinishReason(candidate.finishReason);
+        finishReason = candidate.finishReason;
       }
       const contentParts = candidate?.content?.parts;
       if (contentParts) {
@@ -614,11 +615,12 @@ export class GeminiApi implements BaseLlmApi {
     yield chatChunkFromDelta({
       model,
       delta: {},
-      // A plain STOP after function calls is a tool-call turn.
+      // MAX_TOKENS is a truncation, not a finish: keep the candidate's own
+      // reason instead of letting the stream end as an implied "stop". A
+      // plain STOP after function calls is a tool-call turn.
       finish_reason:
-        sawToolCall && (finishReason === null || finishReason === "stop")
-          ? "tool_calls"
-          : (finishReason ?? "stop"),
+        finishReasonFromProvider(finishReason, sawToolCall) ??
+        (sawToolCall ? "tool_calls" : "stop"),
     });
     if (usage) {
       yield usageChatChunk({ model, usage });
@@ -756,23 +758,5 @@ export class GeminiApi implements BaseLlmApi {
       created: 0,
       owned_by: "google",
     }));
-  }
-}
-
-function mapFinishReason(
-  reason: string,
-): ChatCompletionChunk.Choice["finish_reason"] {
-  switch (reason) {
-    case "MAX_TOKENS":
-      return "length";
-    case "SAFETY":
-    case "BLOCKLIST":
-    case "PROHIBITED_CONTENT":
-    case "SPII":
-    case "RECITATION":
-      return "content_filter";
-    case "STOP":
-    default:
-      return "stop";
   }
 }

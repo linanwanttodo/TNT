@@ -33,7 +33,7 @@ describe("the AskQuestion tool", () => {
     ).resolves.toBe('User selected option 2: "Beta"');
     expect(ask).toHaveBeenCalledWith(
       [{ question: "Pick", options: ["Alpha", "Beta"] }],
-      { toolCallId: undefined },
+      undefined,
     );
   });
 
@@ -62,7 +62,7 @@ describe("the AskQuestion tool", () => {
         { question: "First", options: ["a", "b"], header: "One" },
         { question: "Second", freeText: true, header: "Two" },
       ],
-      { toolCallId: undefined },
+      undefined,
     );
   });
 
@@ -150,5 +150,32 @@ describe("the AskQuestion tool", () => {
         questions: [{ question: "Pick", options: ["a", 2] }],
       }),
     ).rejects.toThrow("questions[0].options[1] must be a non-empty string");
+  });
+
+  it("hands the turn signal to the quiz wait so a stop ends it", async () => {
+    const controller = new AbortController();
+    const ask = vi
+      .spyOn(quizService, "askQuestions")
+      .mockImplementation((_questions, signal) => {
+        expect(signal).toBe(controller.signal);
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        });
+      });
+
+    const running = askQuestionTool.run(
+      { question: "Pick", options: ["Alpha", "Beta"] },
+      {
+        toolCallId: "call-1",
+        parallelToolCallCount: 1,
+        signal: controller.signal,
+      },
+    );
+    controller.abort();
+
+    await expect(running).rejects.toThrow();
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
