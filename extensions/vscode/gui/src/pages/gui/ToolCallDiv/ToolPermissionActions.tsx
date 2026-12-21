@@ -21,6 +21,36 @@ interface ToolPermissionActionsProps {
   toolCallId: string;
 }
 
+const NON_SCOPED_SAFE_TOOLS = new Set([
+  "AskQuestion",
+  "CheckBackgroundJob",
+  "Checklist",
+  "CodebaseSearch",
+  "Completion",
+  "Diagnostics",
+  "EnterPlanMode",
+  "Exit",
+  "Glob",
+  "ListSubagents",
+  "Skills",
+  "Status",
+  "TaskGet",
+  "TaskList",
+  "TaskOutput",
+  "Todo",
+  "ToolSearch",
+  "WebSearch",
+]);
+const SCOPED_ARGUMENT_KEYS = [
+  "filepath",
+  "file_path",
+  "path",
+  "dirpath",
+  "url",
+  "pattern",
+  "query",
+];
+
 /**
  * The approval prompt. Options mirror the CLI exactly: allow once,
  * allow for this session, always (writes a rule to settings), deny and
@@ -40,10 +70,34 @@ export function ToolPermissionActions({
     findToolCallById(store.session.history, toolCallId),
   );
 
+  const toolName = toolCallState?.toolCall?.function?.name;
+  const toolArgs = (toolCallState?.parsedArgs ?? {}) as Record<string, unknown>;
+  // Keep the prompt honest: session/always only make sense when the call
+  // can actually be scoped. These mirror the core approval store and
+  // generatePolicyRule; unsupported choices are disabled, not silent no-ops.
+  const canRememberSession =
+    !toolName ||
+    ["Bash", "Edit", "MultiEdit", "Write", "Delete", "NotebookEdit"].includes(
+      toolName,
+    );
+  const nonEmpty = (value: unknown): boolean =>
+    typeof value === "string" && value.trim() !== "";
+  const canPersistAlways =
+    !toolName ||
+    NON_SCOPED_SAFE_TOOLS.has(toolName) ||
+    (toolName === "Bash"
+      ? nonEmpty(toolArgs.command)
+      : toolName === "ApplyPatch"
+        ? typeof toolArgs.patch === "string" &&
+          /\*\*\* (?:Update|Add|Delete) File:/.test(toolArgs.patch)
+        : SCOPED_ARGUMENT_KEYS.some((key) => nonEmpty(toolArgs[key])));
   const actions = [
     () => void dispatch(approveToolCall({ toolCallId, decision: "once" })),
-    () => void dispatch(approveToolCall({ toolCallId, decision: "session" })),
     () =>
+      canRememberSession &&
+      void dispatch(approveToolCall({ toolCallId, decision: "session" })),
+    () =>
+      canPersistAlways &&
       void dispatch(
         approveToolCall({ toolCallId, always: true, decision: "always" }),
       ),
@@ -103,6 +157,12 @@ export function ToolPermissionActions({
           type="button"
           className="agent-permission-action"
           data-kind="session"
+          disabled={!canRememberSession}
+          title={
+            canRememberSession
+              ? undefined
+              : "This tool's calls cannot be safely scoped for the session; approve once or deny."
+          }
           onClick={actions[1]}
         >
           <ClockIcon className="h-3 w-3" />
@@ -112,6 +172,12 @@ export function ToolPermissionActions({
           type="button"
           className="agent-permission-action"
           data-kind="always"
+          disabled={!canPersistAlways}
+          title={
+            canPersistAlways
+              ? undefined
+              : "This call has no safe scope to save as a permanent rule; approve once or deny."
+          }
           onClick={actions[2]}
         >
           <CheckBadgeIcon className="h-3 w-3" />

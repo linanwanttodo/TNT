@@ -914,16 +914,15 @@ async function createHostEngine(
       toolGroups: options.toolGroups,
       tools,
     });
-  // Turn-start mode/overlay sync; a mid-turn setMode switchMode()s the
-  // same engine, so later tool calls are judged under the new mode.
+  // Turn-start overlay sync; a mid-turn setMode switchMode()s the same
+  // engine, so later tool calls are judged under the new mode. The engine's
+  // mode is authoritative for an existing session: tool-driven switches
+  // (EnterPlanMode/ExitPlanMode) must not be undone by a stale webview mode
+  // on the next turn. The caller reports the current mode back to the GUI.
   permissionEngine.setOverlayPolicies(
     overlayPoliciesFor(options.toolPolicies, options.toolGroups, toolNames),
   );
-  if (permissionEngine.currentMode !== options.mode) {
-    permissionEngine.switchMode(options.mode);
-  } else {
-    permissionEngine.reload();
-  }
+  permissionEngine.reload();
   permissionEngine.setClassifier((context) =>
     classifyAutoAction({
       ...context,

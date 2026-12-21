@@ -45,21 +45,30 @@ export class ToolPermissionService
   extends BaseService<ToolPermissionServiceState>
   implements ServiceWithDependencies
 {
-  readonly engine = new PermissionEngine({
-    mode: "auto",
-    boundary: cliWorkspaceBoundary,
-    checkContext: cliPermissionCheckContext,
-    approvals: cliSessionApprovalStore,
-    manager: toolPermissionManager,
-    // Lazy: constructing the repository runs the one-time settings
-    // migration, which must not happen at import time.
-    ruleRepository: {
-      loadPolicies: () => permissionRuleRepository().loadPolicies(),
-      appendAllowRule: (rule: string) =>
-        permissionRuleRepository().appendAllowRule(rule),
-    },
-    logger,
-  });
+  private engineInstance: PermissionEngine | undefined;
+
+  /**
+   * Built on first use, not at import time: constructing the rule repository
+   * runs the one-time settings migration/backup, and `services/index.ts`
+   * instantiates this service at module load before onboarding/trust.
+   */
+  get engine(): PermissionEngine {
+    if (!this.engineInstance) {
+      const repository = permissionRuleRepository();
+      this.engineInstance = new PermissionEngine({
+        mode: "auto",
+        boundary: cliWorkspaceBoundary,
+        checkContext: cliPermissionCheckContext,
+        approvals: cliSessionApprovalStore,
+        manager: toolPermissionManager,
+        // The real repository carries watch(), so external settings edits
+        // reload the CLI engine like the VS Code host's instance.
+        ruleRepository: repository,
+        logger,
+      });
+    }
+    return this.engineInstance;
+  }
 
   constructor() {
     super("ToolPermissionService", {
@@ -106,10 +115,9 @@ export class ToolPermissionService
     // settings edit) is visible to the next reader, not just to
     // callers that remembered to refresh.
     if (
-      this.engine &&
-      (this.engine.state.permissions.policies !==
+      this.engine.state.permissions.policies !==
         this.currentState.permissions.policies ||
-        this.engine.currentMode !== this.currentState.currentMode)
+      this.engine.currentMode !== this.currentState.currentMode
     ) {
       this.syncFromEngine();
     }

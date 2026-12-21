@@ -17,7 +17,13 @@ const MAX_SESSIONS = 20;
 const MAX_KEYS_PER_SESSION = 500;
 const MAX_FULL_ACCESS_SESSIONS = 20;
 
-const FILE_SCOPED_TOOLS = new Set(["Edit", "MultiEdit", "Write"]);
+const FILE_SCOPED_TOOLS = new Set([
+  "Edit",
+  "MultiEdit",
+  "Write",
+  "Delete",
+  "NotebookEdit",
+]);
 
 export interface SessionApprovalStoreOptions {
   /** Supplies the current session id when a call does not name one. */

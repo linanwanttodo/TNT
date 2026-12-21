@@ -11,6 +11,7 @@ import {
   DONT_ASK_MODE_POLICIES,
   PLAN_MODE_POLICIES,
 } from "./defaultPolicies";
+import { isDestructiveCall } from "./destructiveCommands";
 import {
   checkToolPermission,
   type PermissionCheckContext,
@@ -180,11 +181,7 @@ export class PermissionEngine {
 
   /** Re-resolve the policy table from current inputs + rule repository. */
   resolve(): ToolPermissionPolicy[] {
-    if (this.options.agentPoliciesExclusive && this.agentPolicies.length > 0) {
-      // Even an exclusive agent table does not override the user's deny
-      // rules (audit #16).
-      this.policies = [...this.denyPolicies(), ...this.agentPolicies];
-    } else if (isAbsolutePolicyMode(this.mode)) {
+    if (isAbsolutePolicyMode(this.mode)) {
       // Absolute modes answer from their own table for allow/ask, but
       // deny rules survive every mode (audit #16): a settings deny, a
       // flag exclude, or a GUI-disabled tool must not silently stop
@@ -192,7 +189,26 @@ export class PermissionEngine {
       // where the deny is the user's explicit standing instruction and
       // bypass only waives prompting. Settings allow/ask rules and
       // overlay widenings are still dropped in absolute modes.
-      this.policies = [...this.denyPolicies(), ...modePolicies(this.mode)];
+      //
+      // An exclusive agent-file table narrows this table; it must never
+      // widen an absolute mode. Its non-allow rules (the generated
+      // excludes for tools outside the agent's list, plus any agent asks)
+      // are prepended, while its allows leave the mode table in charge.
+      const agentNarrowing = this.options.agentPoliciesExclusive
+        ? this.agentPolicies.filter((policy) => policy.permission !== "allow")
+        : [];
+      this.policies = [
+        ...this.denyPolicies(),
+        ...agentNarrowing,
+        ...modePolicies(this.mode),
+      ];
+    } else if (
+      this.options.agentPoliciesExclusive &&
+      this.agentPolicies.length > 0
+    ) {
+      // Even an exclusive agent table does not override the user's deny
+      // rules (audit #16).
+      this.policies = [...this.denyPolicies(), ...this.agentPolicies];
     } else {
       this.policies = resolvePermissionPrecedence({
         commandLineFlags: this.flagOverrides,
@@ -286,9 +302,9 @@ export class PermissionEngine {
    */
   async persistAllowRule(toolName: string, args: unknown): Promise<void> {
     if (!this.options.ruleRepository) return;
-    await this.options.ruleRepository.appendAllowRule(
-      generatePolicyRule(toolName, args),
-    );
+    const rule = generatePolicyRule(toolName, args);
+    if (!rule) return;
+    await this.options.ruleRepository.appendAllowRule(rule);
     this.resolve();
   }
 
@@ -323,8 +339,13 @@ export class PermissionEngine {
       return { approved: false, decision: "deny", check };
     }
 
+    const destructive = isDestructiveCall(
+      toolCall.name,
+      toolCall.arguments,
+      this.boundary,
+    );
     if (
-      this.approvals.hasFullAccess() ||
+      (this.approvals.hasFullAccess() && !destructive) ||
       this.approvals.has(toolCall.name, toolCall.arguments)
     ) {
       return { approved: true, decision: "session", check };
@@ -333,8 +354,12 @@ export class PermissionEngine {
     if (this.mode === "auto" && !this.isHeadless) {
       const verdict = await this.classify(toolCall, options);
       if (verdict?.outcome === "allow") {
+        const latest = this.check(toolCall);
+        if (latest.permission === "exclude") {
+          return { approved: false, decision: "deny", check: latest };
+        }
         this.denialTracker.noteSuccess();
-        return { approved: true, decision: "once", check };
+        return { approved: true, decision: "once", check: latest };
       }
       if (verdict?.outcome === "block") {
         this.denialTracker.noteDenial();
@@ -360,6 +385,13 @@ export class PermissionEngine {
         });
 
     if (result.approved) {
+      // A mode switch or rule reload while the prompt/classifier was in
+      // flight re-resolves the table. A call the current table now excludes
+      // must not run on the strength of the old answer.
+      const latest = this.check(toolCall);
+      if (latest.permission === "exclude") {
+        return { approved: false, decision: "deny", check: latest };
+      }
       const decision =
         result.decision ?? (result.remember ? "session" : "once");
       if (decision === "session" || decision === "always") {
@@ -442,8 +474,15 @@ export function applyOverlayPolicies(
         (policy) =>
           matchesTool(policy, entry.tool) && policy.permission !== "exclude",
       );
-      if (index >= 0) result.splice(index, 0, rest);
-      else result.push(rest);
+      if (index >= 0) {
+        result.splice(index, 0, rest);
+      } else {
+        // No entry for this tool yet: insert before the wildcard fallback,
+        // never after it (first-match would otherwise never reach it).
+        const catchAll = result.findIndex((policy) => policy.tool === "*");
+        if (catchAll >= 0) result.splice(catchAll, 0, rest);
+        else result.push(rest);
+      }
       continue;
     }
     const index = result.findIndex(

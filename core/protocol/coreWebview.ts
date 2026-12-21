@@ -368,7 +368,7 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   /** Runs one engine turn; events stream back as `agent/event`. */
   "agent/runTurn": [
     AgentTurnRequest,
-    { turnId: string; history: ChatHistoryItem[] },
+    { turnId: string; history: ChatHistoryItem[]; mode?: PermissionMode },
   ];
   "agent/interruptTurn": [{ sessionId: string }, void];
   "agent/permissionResponse": [

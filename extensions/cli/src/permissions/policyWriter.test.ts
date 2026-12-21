@@ -89,15 +89,15 @@ describe("policyWriter", () => {
       ).toBe("Bash(git -c alias.wipe=clean wipe)");
     });
 
-    it("should fallback to display name for bash tools without command", () => {
-      expect(generatePolicyRule("Bash", {})).toBe("Bash");
-      expect(generatePolicyRule("Bash", { command: "" })).toBe("Bash");
-      expect(generatePolicyRule("Bash", { command: "   " })).toBe("Bash");
+    it("refuses to persist a rule when Bash has no command to scope", () => {
+      expect(generatePolicyRule("Bash", {})).toBeUndefined();
+      expect(generatePolicyRule("Bash", { command: "" })).toBeUndefined();
+      expect(generatePolicyRule("Bash", { command: "   " })).toBeUndefined();
     });
 
     it("should use exact tool names without normalization", () => {
-      expect(generatePolicyRule("bash", { command: "ls" })).toBe("bash");
-      expect(generatePolicyRule("BASH", { command: "pwd" })).toBe("BASH");
+      expect(generatePolicyRule("bash", { command: "ls" })).toBeUndefined();
+      expect(generatePolicyRule("BASH", { command: "pwd" })).toBeUndefined();
       expect(generatePolicyRule("read", { file_path: "/test" })).toBe(
         "read(/test)",
       );
