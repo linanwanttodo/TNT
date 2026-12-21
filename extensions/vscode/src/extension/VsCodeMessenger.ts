@@ -145,8 +145,7 @@ export class VsCodeMessenger {
       model: llm.model,
       apiKey: llm.apiKey,
       apiBase: llm.apiBase,
-      contextLength: (llm as { knownContextLength?: number })
-        .knownContextLength,
+      contextLength: llm.knownContextLength,
       completionOptions: llm.completionOptions,
       requestOptions: llm.requestOptions,
       baseAgentSystemMessage: llm.baseAgentSystemMessage,
