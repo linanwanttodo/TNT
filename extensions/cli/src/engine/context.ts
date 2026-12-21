@@ -24,7 +24,7 @@ import { getCurrentSessionId } from "../session/index.js";
 export interface QuizPort {
   askQuestions(
     questions: QuizQuestion[],
-    context?: { toolCallId?: string },
+    context?: { toolCallId?: string; signal?: AbortSignal },
   ): Promise<QuizAnswer>;
 }
 
