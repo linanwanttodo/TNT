@@ -77,6 +77,46 @@ export async function readWorkspaceTextFileIfExists(
   }
 }
 
+/**
+ * A symlink inside the workspace can point anywhere. Writing through it would
+ * edit a file the user never opened, so the resolved target has to stay inside
+ * the resolved workspace root. New files are checked through their parent.
+ */
+function assertWriteStaysInWorkspace(absolute: string): void {
+  const lexicalRoot = path.resolve(workspaceRoot());
+  const lexicalRelative = path.relative(lexicalRoot, absolute);
+  // An absolute path the caller named outside the workspace is their choice;
+  // what this guard rejects is a path that looks local and resolves elsewhere.
+  if (lexicalRelative.startsWith("..") || path.isAbsolute(lexicalRelative)) {
+    return;
+  }
+  let root: string;
+  try {
+    root = fs.realpathSync(lexicalRoot);
+  } catch {
+    return;
+  }
+  let target: string;
+  try {
+    target = fs.realpathSync(absolute);
+  } catch {
+    try {
+      target = path.join(
+        fs.realpathSync(path.dirname(absolute)),
+        path.basename(absolute),
+      );
+    } catch {
+      return;
+    }
+  }
+  const relative = path.relative(root, target);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error(
+      `Refusing to write ${absolute}: it resolves outside the workspace through a symlink.`,
+    );
+  }
+}
+
 export interface WorkspaceWrite {
   realPath: string;
   client: boolean;
@@ -101,6 +141,7 @@ export async function writeWorkspaceTextFile(
   if (options.createParent) {
     fs.mkdirSync(path.dirname(absolute), { recursive: true });
   }
+  assertWriteStaysInWorkspace(absolute);
   writeFileAtomically(absolute, content);
   return { realPath: absolute, client: false };
 }
