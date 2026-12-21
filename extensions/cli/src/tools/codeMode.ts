@@ -3,8 +3,8 @@ import * as path from "node:path";
 
 import { runCodeScript, type CodeModeResult } from "core/codemode/runner.js";
 
-import { loadSettings } from "../config/settings.js";
 import { env } from "../config/env.js";
+import { loadSettings } from "../config/settings.js";
 import { engineServices, runWithEngineServices } from "../engine/context.js";
 import { logger } from "../utils/logger.js";
 import { runInWorkspaceScope, workspaceRoot } from "../utils/workspaceScope.js";
