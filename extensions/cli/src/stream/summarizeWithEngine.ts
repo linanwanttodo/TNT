@@ -1,5 +1,4 @@
 import type { ModelConfig } from "@tnt/config-yaml";
-import type { BaseLlmApi } from "@tnt/openai-adapters";
 
 import type { SummarizeHistory } from "../compaction/index.js";
 import { engineServices } from "../engine/context.js";

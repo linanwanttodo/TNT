@@ -8,8 +8,9 @@ import { engineServices } from "../engine/context.js";
 import { logger } from "../utils/logger.js";
 import { resolveWithin } from "../utils/pathGuard.js";
 
-import { getCurrentSessionId } from "./index.js";
 import { ensureSessionRoot, getSessionRoot } from "./paths.js";
+
+import { getCurrentSessionId } from "./index.js";
 
 /**
  * File contents before a turn's first write, so rewinding to an earlier

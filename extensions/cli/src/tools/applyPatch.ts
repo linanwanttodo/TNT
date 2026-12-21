@@ -8,6 +8,7 @@ import {
   resolveWithinWorkspace,
 } from "../permissions/workspacePath.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 import { markFileAsSeen } from "./fileState.js";
 import { formatToolError } from "./toolOutput.js";
@@ -16,7 +17,6 @@ import {
   readWorkspaceTextFileIfExists,
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
-import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 /**
  * A patch that names several files at once.

@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 import { markFileAsSeen } from "./fileState.js";
 import { Tool } from "./types.js";
@@ -10,7 +11,6 @@ import {
   readWorkspaceTextFile,
   writeWorkspaceTextFile,
 } from "./workspaceFiles.js";
-import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 type CellType = "code" | "markdown";
 type EditMode = "replace" | "insert" | "delete";
