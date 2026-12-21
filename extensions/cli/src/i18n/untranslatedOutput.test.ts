@@ -288,7 +288,8 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // by the composer. Retains `AskQuestion`'s new `questions` array field
   // validation (up from 6 to 15 before this batch).
   // 90: the IDE tool-expansion batch plus Code Mode's empty-script refusal.
-  tools: 90,
+  // 91: the workspace writer refuses a symlink that resolves outside it.
+  tools: 91,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose
