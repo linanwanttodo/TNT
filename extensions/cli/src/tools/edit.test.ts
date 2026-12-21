@@ -128,6 +128,39 @@ describe("editTool", () => {
       );
     });
 
+    it("names the lines of every match when old_string is not unique", async () => {
+      markFileAsSeen(testFilePath);
+
+      const error = await editTool.preprocess!({
+        file_path: testFilePath,
+        old_string: "world",
+        new_string: "universe",
+        replace_all: false,
+      }).catch((e) => e);
+
+      // "world" sits on lines 1 and 3 of the fixture; without the positions
+      // the model has to search the file itself for disambiguating context.
+      expect(error.message).toContain("Error: old_string is not unique");
+      expect(error.message).toContain("lines 1, 3");
+      expect(error.message).toContain("Next step:");
+      expect(error.message).toContain("replace_all=true");
+    });
+
+    it("structures a miss as what, why and next step, keeping the context", async () => {
+      markFileAsSeen(testFilePath);
+      vi.mocked(fs.readFileSync).mockReturnValue("Different content");
+
+      const error = await editTool.preprocess!({
+        file_path: testFilePath,
+        old_string: "Not found",
+        new_string: "Hi there",
+      }).catch((e) => e);
+
+      expect(error.message).toMatch(
+        /^Error: old_string was not found[\s\S]*Why: Searched for the line "Not found"[\s\S]*Next step: read .* again/,
+      );
+    });
+
     it("should throw error if old_string and new_string are the same", async () => {
       markFileAsSeen(testFilePath);
 

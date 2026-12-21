@@ -28,7 +28,6 @@ import {
 } from "core/protocol/passThrough";
 import { stripImages } from "core/util/messageContent";
 import * as path from "path";
-
 import {
   attachmentRefForPath,
   readAttachment,
@@ -133,17 +132,6 @@ export class VsCodeMessenger {
   private settingsModelsReloadQueued = false;
   private readonly workflowHost: VsCodeWorkflowHost;
 
-  /** In-flight composer side calls, abortable by webview message id. */
-  private readonly composerAborts = new Map<string, AbortController>();
-  /**
-   * Turn/compaction mutual exclusion per session. Both rewrite the
-   * stored history, and whichever saved last would silently win. Each
-   * side acquires synchronously, before its first await: registering a
-   * turn only once it starts left a window (config/model loading) in
-   * which /compact saw no turn and ran concurrently with it.
-   */
-  private readonly sessionWork = new SessionWorkGate();
-
   private async selectedChatModel(): Promise<ModelDescription> {
     const configHandler = await this.configHandlerPromise;
     const { config } = await configHandler.loadConfig();
@@ -166,6 +154,17 @@ export class VsCodeMessenger {
       baseChatSystemMessage: llm.baseChatSystemMessage,
     };
   }
+
+  /** In-flight composer side calls, abortable by webview message id. */
+  private readonly composerAborts = new Map<string, AbortController>();
+  /**
+   * Turn/compaction mutual exclusion per session. Both rewrite the
+   * stored history, and whichever saved last would silently win. Each
+   * side acquires synchronously, before its first await: registering a
+   * turn only once it starts left a window (config/model loading) in
+   * which /compact saw no turn and ran concurrently with it.
+   */
+  private readonly sessionWork = new SessionWorkGate();
 
   /**
    * Cross-window writer lease identity for this extension host. Two
@@ -989,10 +988,13 @@ export class VsCodeMessenger {
     });
 
     this.onWebview("agent/interruptTurn", (msg) => {
-      // Settle pending prompts first so the engine is not left waiting
-      // on an approval nobody will answer after the interrupt.
+      // Settle a pending AskQuestion and pending approvals first, or the
+      // interrupted turn stays parked on a card nobody will answer.
       const turn = this.engineTurns.operationFor(msg.data.sessionId);
       if (turn && !("kind" in turn)) {
+        turn.quiz.cancelAll(
+          "AskQuestion was cancelled because the turn was interrupted.",
+        );
         turn.permissionManager.cancelAll("aborted");
       }
       // Pending entries record the intent; running turns interrupt now;
@@ -1001,6 +1003,21 @@ export class VsCodeMessenger {
       // Background runs are session-owned and outlive turns; an explicit
       // stop ends this session's runs whenever they were dispatched.
       stopAllBackgroundSubagents(msg.data.sessionId);
+    });
+
+    this.onWebview("agent/questionResponse", (msg) => {
+      const turn = this.engineTurns.operationFor(msg.data.sessionId);
+      if (!turn || "kind" in turn) return;
+      if (msg.data.cancelled) {
+        turn.quiz.cancel(msg.data.requestId);
+      } else {
+        turn.quiz.answer(
+          msg.data.requestId,
+          msg.data.answer ?? "",
+          msg.data.isCustomAnswer ?? false,
+          msg.data.answers,
+        );
+      }
     });
 
     // Mode switches are live: the session engine re-resolves its table
