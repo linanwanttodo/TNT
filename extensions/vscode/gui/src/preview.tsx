@@ -31,6 +31,16 @@ import {
   workflowListReceived,
 } from "./redux/slices/workflowSlice";
 import { ENGINE_BUILTIN_TOOLS } from "./util/builtinTools";
+import {
+  AGENT_ROLES,
+  AgentAvatar,
+  KernelIcon,
+  WorkflowIcon,
+} from "./components/icons/AgentAvatar";
+import {
+  MOCK_ACP_KERNELS,
+  mockAcpConfigOptions,
+} from "./context/MockIdeMessenger";
 import { setSettingsMirror } from "./util/settingsMirror";
 
 const model = {
@@ -756,6 +766,33 @@ function previewSettingsPayload() {
 
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "chat";
+
+// ACP selector demo: ?screen=selector is an empty session (clicking the
+// model pill opens the kernel level); &kernel=claude-code pre-selects the
+// external kernel so the composer icon + dynamic options show.
+if (screen === "selector" || screen === "icons") {
+  store.dispatch(sessionSlice.actions.setKernels(MOCK_ACP_KERNELS));
+  const kernel = params.get("kernel");
+  if (kernel && kernel !== "tnt") {
+    store.dispatch(
+      sessionSlice.actions.setKernelSelection({
+        kernelId: kernel,
+        sessionState: {
+          kernelId: kernel,
+          configOptions: mockAcpConfigOptions(),
+          modes: {
+            currentModeId: "default",
+            availableModes: [
+              { id: "default", name: "Default" },
+              { id: "plan", name: "Plan" },
+            ],
+          },
+          agentName: "Claude Code",
+        },
+      }),
+    );
+  }
+}
 const tab =
   params.get("tab") ?? (screen === "general" ? "appearance" : "models");
 
@@ -835,7 +872,7 @@ function historyItem(role: "user" | "assistant", content: string, id: string) {
   };
 }
 
-if (screen !== "empty") {
+if (screen !== "empty" && screen !== "selector" && screen !== "icons") {
   store.dispatch(
     sessionSlice.actions.newSession({
       sessionId: "preview-session",
@@ -1387,7 +1424,27 @@ if (params.get("expand")) {
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <Wrapper>
-      {screen === "meeting" ? (
+      {screen === "icons" ? (
+        <div style={{ padding: 24, display: "grid", gap: 16 }}>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            {AGENT_ROLES.map((role) => (
+              <figure key={role} style={{ margin: 0, textAlign: "center" }}>
+                <AgentAvatar role={role} size={56} />
+                <figcaption style={{ fontSize: 12 }}>{role}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+            <WorkflowIcon size={32} />
+            <KernelIcon kernelId="tnt" name="TNT" size={32} />
+            <KernelIcon kernelId="claude-code" name="Claude Code" size={32} />
+            <KernelIcon kernelId="codex" name="Codex" size={32} />
+            <KernelIcon kernelId="gemini" name="Gemini" size={32} />
+            <KernelIcon kernelId="custom" name="Custom ACP" size={32} />
+          </div>
+          <Chat />
+        </div>
+      ) : screen === "meeting" ? (
         <MeetingPage />
       ) : screen === "automation" ? (
         <Automation />
