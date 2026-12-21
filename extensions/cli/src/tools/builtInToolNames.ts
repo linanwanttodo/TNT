@@ -46,6 +46,7 @@ export const BUILT_IN_TOOL_NAMES = [
   "SendMessage",
   "AssignTeamModel",
   "SummonTeam",
+  "Peer",
   "Skills",
   "UploadArtifact",
   "Diff",

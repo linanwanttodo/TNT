@@ -401,14 +401,22 @@ data` section (mask values rather than quoting them), a temp-directory exception
   `codeMode` / `TNT_CODE_MODE`, but it is part of the static registry digest
   like every built-in. Delegating sessions cold-start once.
 
+- **Prefix changelog, 2026-12-20:** `Peer` joined the delegation surface:
+  same-model replicas explore in parallel, synchronize conclusions through a
+  capped board, and a lead replica synthesizes. One new definition adds 2016
+  characters, moving the combined digest from `c64601a3d17dff5d`/44311 to
+  `b90e057097188dee`/46327 over 52 tools. Delegating sessions cold-start once.
+  Combined with Code Mode's `Code` tool on top of the 46550/52-tool surface,
+  the merged surface moves to `371a346976ae69dc`/48566 over 53 tools.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `f8806d94f7b18873` over 52 tools and 46550 characters (name + description + parameter schema, in
+  `371a346976ae69dc` over 53 tools and 48566 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 52 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  All 53 are in `ALL_BUILT_IN_TOOLS`: the four the request
   assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is

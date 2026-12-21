@@ -237,7 +237,7 @@ describe("the copy the rest of the CLI prints", () => {
  * - diagnostics: the `Error reading/list/searching` prefixes in `tools`, the
  *   `Failed to fetch diff/state: <status>` throws in the remote hooks, the storage and
  *   artifact `... failed ():` lines, `HTTP <status> from <url>`, `Client for <name> not
- *   available` / `Connection <name> not found` (internal state), and the three
+ *   available` / `Connection <name> not found` (internal state), and the five
  *   `Request aborted` markers in `utils/exponentialBackoff.ts`, which a test asserts by text;
  * - control flow that never reaches a reader: `Exiting due to validation errors`, and
  *   `Rule file not found`, which its own `catch` immediately re-throws as a read failure;
@@ -286,9 +286,11 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // turns it into the inline "Image not attached" note. 13: compaction
   // cancellation throws its own internal abort error.
   ui: 13,
-  // 12: the public URL guard moved its six refusal throws into
-  // core/util/publicHttpUrl.ts, and exponential backoff raises two internal
-  // "Request aborted" errors when a retry sleep is cancelled.
+  // 12: the public URL guard's six refusal throws moved to
+  // core/util/publicHttpUrl.ts with the guard itself; the two retry-wait
+  // abort gates in exponentialBackoff.ts raise internal "Request aborted"
+  // errors like the rest of that module, which tests assert by text; utils
+  // still may not import the table.
   utils: 12,
   // 3: generated team-script guards in `workflow/teamScript.ts` (missing
   // lead, empty plan and every-member-failed messages).

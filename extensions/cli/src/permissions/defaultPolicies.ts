@@ -50,6 +50,7 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     // member starts. A user who sets SummonTeam to "allow" opts out
     // deliberately, as with Workflow.
     { tool: "SummonTeam", permission: "ask" },
+    { tool: "Peer", permission: "allow" },
     // Workflow is the confirmation gate for a whole fan-out: the ask shows
     // the plan (name, phases, concurrency, budget) from the tool preview
     // before any agent starts, unlike a single Subagent dispatch.
@@ -143,6 +144,7 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   // SummonTeam dispatches writing members through a workflow script; plan
   // mode excludes it outright, like Workflow.
   { tool: "SummonTeam", permission: "exclude" },
+  { tool: "Peer", permission: "allow" },
   // A workflow dispatches writing agents; plan mode excludes it outright.
   { tool: "Workflow", permission: "exclude" },
   // Code scripts only reach read-only tools, each re-checked per call.
@@ -197,6 +199,7 @@ export const ACCEPT_EDITS_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "AssignTeamModel", permission: "allow" },
   // Same fan-out confirmation gate as Workflow (see the default table).
   { tool: "SummonTeam", permission: "ask" },
+  { tool: "Peer", permission: "allow" },
   // Workflow is the confirmation gate for a whole fan-out: the ask shows
   // the plan (name, phases, concurrency, budget) from the tool preview
   // before any agent starts, unlike a single Subagent dispatch.

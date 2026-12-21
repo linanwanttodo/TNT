@@ -23,6 +23,7 @@ import { handleMcp } from "./mcp.js";
 import { handleMeeting } from "./meeting.js";
 import { handleJobs, handleTodos } from "./misc.js";
 import { handleOutputStyle } from "./outputStyle.js";
+import { handlePeerCommand } from "./peer.js";
 import { handlePlugins } from "./plugins.js";
 import { handleProfile } from "./profile.js";
 import {
@@ -75,6 +76,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     "output-style": handleOutputStyle,
     team: handleTeamCommand,
     meeting: handleMeeting,
+    peer: (args) => handlePeerCommand(args),
     loop: handleLoop,
     ide: (args) => handleIdeCommand(args),
     profile: handleProfile,

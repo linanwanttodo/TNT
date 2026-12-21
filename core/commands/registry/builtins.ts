@@ -91,6 +91,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
       { name: "create", description: "Create a team roster" },
     ],
   }),
+  builtin("peer", "cmd.peer"),
   builtin("loop", "cmd.loop"),
   builtin("meeting", "cmd.meeting", {
     subcommands: [
