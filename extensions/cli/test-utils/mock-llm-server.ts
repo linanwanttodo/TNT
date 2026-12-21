@@ -2,7 +2,7 @@ import * as fs from "fs/promises";
 import * as http from "http";
 import * as path from "path";
 
-import { CLITestContext } from "./cli-helpers.js";
+import { CLITestContext, isHarnessReminderMessage } from "./cli-helpers.js";
 
 export interface MockLLMServerOptions {
   /** The response to send for chat completions. Can be a string or a function that returns a response based on the request. */
@@ -105,7 +105,9 @@ export async function createMockLLMServer(
         const requestBody = requestData.body;
         // Find the last user message (there may be system messages before it)
         const userMessages =
-          requestBody?.messages?.filter((m: any) => m.role === "user") || [];
+          requestBody?.messages?.filter(
+            (m: any) => m.role === "user" && !isHarnessReminderMessage(m),
+          ) || [];
         const prompt = userMessages[userMessages.length - 1]?.content || "";
 
         const responseText =

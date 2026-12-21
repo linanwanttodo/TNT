@@ -89,12 +89,26 @@ export interface InterruptedSettlePlan {
   keepPartial: boolean;
 }
 
+/** Index of the last item the reader can see; hidden harness rows do not count. */
+function lastVisibleIndex(
+  history: readonly ChatHistoryItem[],
+  before = history.length,
+): number {
+  for (let index = before - 1; index >= 0; index--) {
+    if (history[index].hidden !== true) {
+      return index;
+    }
+  }
+  return -1;
+}
+
 /**
  * How an aborted turn settles, decided once the engine has actually
  * returned - not at Esc time, when the engine may still append to the
  * history being rolled back. A turn with no answer gives the message back
  * for editing; a turn that produced text, reasoning, or tool calls keeps
- * the partial answer.
+ * the partial answer. Hidden harness reminders (user-role rows with
+ * `hidden: true`) are model-only and never the turn being rolled back.
  */
 export function planInterruptedSettle(
   history: readonly ChatHistoryItem[],
@@ -105,7 +119,8 @@ export function planInterruptedSettle(
     return { keepPartial: true };
   }
 
-  const last = history[history.length - 1];
+  const lastIndex = lastVisibleIndex(history);
+  const last = history[lastIndex];
   if (!last) {
     return { keepPartial: false };
   }
@@ -119,7 +134,8 @@ export function planInterruptedSettle(
     !last.message.content &&
     !last.toolCallStates?.length
   ) {
-    const previous = history[history.length - 2];
+    const previousIndex = lastVisibleIndex(history, lastIndex);
+    const previous = history[previousIndex];
     if (previous?.message.role === "user") {
       const content =
         typeof previous.message.content === "string"
@@ -132,24 +148,30 @@ export function planInterruptedSettle(
   return { keepPartial: true };
 }
 
-/** History with the rolled-back tail removed, per the settle plan. */
+/**
+ * History with the rolled-back tail removed, per the settle plan. Trailing
+ * hidden reminders go with the turn they followed.
+ */
 export function applyRollback(
   history: readonly ChatHistoryItem[],
 ): ChatHistoryItem[] {
-  const last = history[history.length - 1];
+  const lastIndex = lastVisibleIndex(history);
+  const last = history[lastIndex];
   if (!last) {
     return [...history];
   }
   if (last.message.role === "user") {
-    return history.slice(0, -1);
+    return history.slice(0, lastIndex);
   }
   if (
     last.message.role === "assistant" &&
     !last.message.content &&
-    !last.toolCallStates?.length &&
-    history[history.length - 2]?.message.role === "user"
+    !last.toolCallStates?.length
   ) {
-    return history.slice(0, -2);
+    const previousIndex = lastVisibleIndex(history, lastIndex);
+    if (history[previousIndex]?.message.role === "user") {
+      return history.slice(0, previousIndex);
+    }
   }
   return [...history];
 }

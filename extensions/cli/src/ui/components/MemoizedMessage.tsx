@@ -224,6 +224,9 @@ function buildMessageDisplay(item: ChatHistoryItem) {
 
 export const MemoizedMessage = memo<MemoizedMessageProps>(
   ({ item, index }) => {
+    if (item.hidden) {
+      return null;
+    }
     const theme = useTheme();
     const { message, toolCallStates, conversationSummary } = item;
     const isUser = message.role === "user";

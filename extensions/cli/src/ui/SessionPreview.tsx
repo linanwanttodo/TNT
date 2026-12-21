@@ -95,6 +95,9 @@ export function SessionPreview({
   const previewMessages = useMemo(() => {
     return chatHistory
       .filter((item) => {
+        // Model-only context is not part of the visible conversation.
+        if (item.hidden) return false;
+
         // Skip system messages
         if (item.message.role === "system") return false;
 

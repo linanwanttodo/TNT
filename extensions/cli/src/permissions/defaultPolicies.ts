@@ -44,7 +44,12 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     { tool: "Subagent", permission: "allow" },
     { tool: "ListSubagents", permission: "allow" },
     { tool: "AssignTeamModel", permission: "allow" },
-    { tool: "SummonTeam", permission: "allow" },
+    // SummonTeam now runs a generated workflow script over the roster, so
+    // it takes the same confirmation gate as Workflow: the ask shows the
+    // team, mode, members and limits from the tool preview before any
+    // member starts. A user who sets SummonTeam to "allow" opts out
+    // deliberately, as with Workflow.
+    { tool: "SummonTeam", permission: "ask" },
     { tool: "Peer", permission: "allow" },
     // Workflow is the confirmation gate for a whole fan-out: the ask shows
     // the plan (name, phases, concurrency, budget) from the tool preview
@@ -133,7 +138,9 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "Subagent", permission: "allow" },
   { tool: "ListSubagents", permission: "allow" },
   { tool: "AssignTeamModel", permission: "allow" },
-  { tool: "SummonTeam", permission: "allow" },
+  // SummonTeam dispatches writing members through a workflow script; plan
+  // mode excludes it outright, like Workflow.
+  { tool: "SummonTeam", permission: "exclude" },
   { tool: "Peer", permission: "allow" },
   // A workflow dispatches writing agents; plan mode excludes it outright.
   { tool: "Workflow", permission: "exclude" },
@@ -185,7 +192,8 @@ export const ACCEPT_EDITS_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "Subagent", permission: "allow" },
   { tool: "ListSubagents", permission: "allow" },
   { tool: "AssignTeamModel", permission: "allow" },
-  { tool: "SummonTeam", permission: "allow" },
+  // Same fan-out confirmation gate as Workflow (see the default table).
+  { tool: "SummonTeam", permission: "ask" },
   { tool: "Peer", permission: "allow" },
   // Workflow is the confirmation gate for a whole fan-out: the ask shows
   // the plan (name, phases, concurrency, budget) from the tool preview

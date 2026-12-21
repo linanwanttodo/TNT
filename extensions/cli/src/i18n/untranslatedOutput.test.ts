@@ -260,6 +260,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // returning an empty list, so a refused key and a silent vendor differ.
   config: 3,
   mcp: 1,
+  // 1: meeting's remaining refusal for a member without a kernel; the
+  // runner's refusals go through t().
+  meeting: 1,
   // 10: the plugin enablement actions moved out of the web-UI services into
   // plugins/ with their raw throws; the marketplace paths still go through t().
   plugins: 10,
@@ -291,6 +294,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // errors like the rest of that module, which tests assert by text; utils
   // still may not import the table.
   utils: 12,
+  // 3: generated team-script guards in `workflow/teamScript.ts` (missing
+  // lead, empty plan and every-member-failed messages).
+  workflow: 3,
 };
 
 /**

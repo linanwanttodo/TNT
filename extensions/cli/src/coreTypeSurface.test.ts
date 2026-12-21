@@ -43,11 +43,12 @@ describe("the public type surface the CLI compiles against", () => {
     // the phase-2 command vocabulary, the session metadata mirrors, and the
     // workflow and meeting vocabulary grew the file to 2394 lines; the skill
     // catalog's group fields and the autonomous heartbeat brought it to 2399.
-    // The unified settings model/secret additions took the split count to 2406,
-    // and the editor host's known context window added one line to ILLM
-    // (2406 -> 2407; split("\n").length counts the trailing newline's empty
-    // entry).
-    expect(lines.length).toBeLessThanOrEqual(2_407);
+    // The unified settings model/secret additions and the hidden marker on
+    // ChatHistoryItem for append-only harness reminders, plus merging main's
+    // editor host known context window on ILLM, brought the file to 2412 lines
+    // (split count 2413; split("\n").length counts the trailing newline's
+    // empty entry).
+    expect(lines.length).toBeLessThanOrEqual(2_413);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

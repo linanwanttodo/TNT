@@ -41,6 +41,11 @@ function splitChatHistoryItem(
   item: ChatHistoryItem,
   terminalWidth: number,
 ): ChatHistoryItem[] {
+  // Model-only context never renders, so there is nothing to split.
+  if (item.hidden) {
+    return [];
+  }
+
   // Don't split non-text messages or messages with tool calls
   if (item.toolCallStates?.length || typeof item.message.content !== "string") {
     return [item];
