@@ -62,6 +62,13 @@ export interface SettingsContext {
   outputHeadroomTokens?: number;
   defaultContextLength?: number;
   ollamaContextLength?: number;
+  /**
+   * Fraction of the compaction trigger at which a background summary is
+   * prepared so the trigger itself does not block (default 0.7; 0 off).
+   */
+  prepareRatio?: number;
+  /** Background summary timeout in milliseconds. */
+  prepareTimeoutMs?: number;
 }
 
 export interface SettingsUi {
@@ -516,6 +523,8 @@ export function validateSettingsLayer(
         outputHeadroomTokens: z.number().finite(),
         defaultContextLength: z.number().finite(),
         ollamaContextLength: z.number().finite(),
+        prepareRatio: z.number().finite(),
+        prepareTimeoutMs: z.number().finite(),
       };
       for (const [field, schema] of Object.entries(fields)) {
         if (value[field] === undefined) continue;

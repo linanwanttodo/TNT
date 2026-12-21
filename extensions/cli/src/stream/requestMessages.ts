@@ -12,10 +12,20 @@ import type { ChatCompletionMessageParam } from "openai/resources.mjs";
  */
 const UPDATE_OPEN = "<system-update>";
 const UPDATE_CLOSE = "</system-update>";
+const REMINDER_OPEN = "<system-reminder>";
+const REMINDER_CLOSE = "</system-reminder>";
 
 export function formatInHistoryUpdate(text: string): string {
   const trimmed = text.trim();
   return trimmed === "" ? "" : `${UPDATE_OPEN}\n${trimmed}\n${UPDATE_CLOSE}`;
+}
+
+/** Marks request-tail context as the harness's own note, not user input. */
+export function formatTailReminder(text: string): string {
+  const trimmed = text.trim();
+  return trimmed === ""
+    ? ""
+    : `${REMINDER_OPEN}\n${trimmed}\n${REMINDER_CLOSE}`;
 }
 
 export interface InHistoryUpdate {
@@ -122,7 +132,11 @@ export function composeRequestMessages(
     const conversion = convertFromUnifiedHistory([
       chatHistory[index],
     ]) as unknown as ChatCompletionMessageParam[];
-    if (!environmentDelivered && chatHistory[index].message.role === "user") {
+    if (
+      !environmentDelivered &&
+      chatHistory[index].message.role === "user" &&
+      !chatHistory[index].hidden
+    ) {
       const firstUser = conversion.findIndex(
         (message) => message.role === "user",
       );

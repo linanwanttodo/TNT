@@ -16,7 +16,14 @@ import type { ChatCompletionTool } from "openai/resources/chat/completions.mjs";
 
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import {
+  AsyncCompactionManager,
+  mergePreparedCompaction,
+  type AsyncCompactionInfo,
+} from "../compaction/asyncCompaction.js";
+import { compactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
+import {
   compactChatHistory,
+  compactionUsage,
   findCompactionIndex,
   getAutoCompactMessage,
   shouldAutoCompact,
@@ -79,6 +86,60 @@ function setCompactionState(
   state: AutoCompactionState,
 ): void {
   compactionStateBySession.set(session, state);
+}
+
+/**
+ * Background summary preparation, keyed by session. Preparing never
+ * touches the foreground history or its cached prefix; the prepared
+ * result is swapped in at the trigger with later items appended.
+ */
+const asyncCompaction = new AsyncCompactionManager();
+
+export function getAsyncCompactionStatus(
+  session: Session = currentEngineSession(),
+): AsyncCompactionInfo {
+  return asyncCompaction.status(session);
+}
+
+/** Stop cancels a background summary too, not just the foreground turn. */
+export function cancelAsyncCompaction(
+  session: Session = currentEngineSession(),
+): boolean {
+  return asyncCompaction.cancel(session);
+}
+
+function prepareRatio(): number {
+  const env = process.env.TNT_COMPACT_PREPARE_RATIO;
+  if (env !== undefined && env.trim() !== "") {
+    const parsed = Number(env);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed < 1) return parsed;
+  }
+  return compactionSettingsOverrides().prepareRatio ?? 0.7;
+}
+
+function prepareTimeoutMs(): number {
+  const env = process.env.TNT_COMPACT_PREPARE_TIMEOUT_MS;
+  if (env !== undefined && env.trim() !== "") {
+    const parsed = Number(env);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return compactionSettingsOverrides().prepareTimeoutMs ?? 180_000;
+}
+
+async function resolveSystemMessageTokens(
+  provided: string | undefined,
+  model: ModelConfig,
+): Promise<number> {
+  const resolved =
+    provided ??
+    (await engineServices().systemMessage.getSystemMessage(
+      engineServices().toolPermissions.getState().currentMode,
+    ));
+  const { countChatHistoryItemTokens } = await import("../utils/tokenizer.js");
+  return countChatHistoryItemTokens(
+    { message: { role: "system", content: resolved }, contextItems: [] },
+    model,
+  );
 }
 
 type StateUpdater<T> = (updater: T | ((previous: T) => T)) => void;
@@ -252,7 +313,11 @@ export async function handleAutoCompaction(
 
   // An interrupt that arrived before this call is a decision, not an error:
   // the caller stopped the turn and the history must stay exactly as it is.
+  const session = currentEngineSession();
   if (abortController?.signal.aborted) {
+    // The user stopped: a background summary must not finish behind
+    // their back and swap history later.
+    asyncCompaction.cancel(session);
     return {
       chatHistory,
       compactionIndex: findCompactionIndex(chatHistory),
@@ -261,7 +326,6 @@ export async function handleAutoCompaction(
     };
   }
 
-  const session = currentEngineSession();
   const initialGeneration = engineHistoryGeneration();
   let compactionState = getCompactionState(session);
   if (compactionState.inFlight) {
@@ -307,12 +371,47 @@ export async function handleAutoCompaction(
       }));
 
   if (!overThreshold && !breakerOpen) {
+    maybePrepareCompaction({
+      session,
+      chatHistory,
+      model,
+      llmApi,
+      systemMessage: providedSystemMessage,
+      tools,
+      prefixKey,
+      isHeadless,
+      callbacks,
+    });
     return {
       chatHistory,
       compactionIndex: null,
       wasCompacted: false,
       summarized: false,
     };
+  }
+
+  // At the trigger, a prepared summary swaps in without a blocking
+  // model call. Anything unusable falls through to the synchronous
+  // path below, unchanged.
+  if (overThreshold && !force) {
+    const applied = await tryApplyPreparedCompaction({
+      session,
+      chatHistory,
+      model,
+      llmApi,
+      systemMessage: providedSystemMessage,
+      tools,
+      prefixKey,
+      expectedGeneration: initialGeneration,
+      abortController,
+      isHeadless,
+      callbacks,
+    });
+    if (applied) return applied;
+  } else if (force) {
+    // A forced compaction summarizes the history as it stands; a
+    // preparation of an older snapshot is not that.
+    asyncCompaction.cancel(session);
   }
 
   const toolResultCompaction = compactToolCallOutputs(chatHistory);
@@ -395,6 +494,7 @@ export async function handleAutoCompaction(
     };
   }
 
+  asyncCompaction.cancel(session);
   compactionState = {
     ...(forceBypass ? recordForceBypassUsed(compactionState) : compactionState),
     inFlight: true,
@@ -407,26 +507,8 @@ export async function handleAutoCompaction(
   try {
     // Get system message to calculate its token count for compaction pruning
     // Use provided message if available, otherwise fetch it (for backward compatibility)
-    const systemMessage =
-      providedSystemMessage ??
-      (async () => {
-        return engineServices().systemMessage.getSystemMessage(
-          engineServices().toolPermissions.getState().currentMode,
-        );
-      })();
-    const resolvedSystemMessage =
-      typeof systemMessage === "string" ? systemMessage : await systemMessage;
-
-    const { countChatHistoryItemTokens } =
-      await import("../utils/tokenizer.js");
-    const systemMessageTokens = countChatHistoryItemTokens(
-      {
-        message: {
-          role: "system",
-          content: resolvedSystemMessage,
-        },
-        contextItems: [],
-      },
+    const systemMessageTokens = await resolveSystemMessageTokens(
+      providedSystemMessage,
       model,
     );
 
@@ -588,4 +670,211 @@ export async function handleAutoCompaction(
       summarized: false,
     };
   }
+}
+
+interface PrepareArgs {
+  session: Session;
+  chatHistory: ChatHistoryItem[];
+  model: ModelConfig;
+  llmApi: BaseLlmApi;
+  systemMessage?: string;
+  tools?: ChatCompletionTool[];
+  prefixKey?: string;
+  isHeadless: boolean;
+  callbacks?: AutoCompactionCallbacks;
+}
+
+/**
+ * Start a background summary once usage passes the prepare fraction of
+ * the trigger. Returns immediately; the foreground round is untouched.
+ */
+function maybePrepareCompaction(args: PrepareArgs): void {
+  const ratio = prepareRatio();
+  if (ratio <= 0) return;
+  if (typeof compactionUsage !== "function") return;
+  const usage = compactionUsage({
+    chatHistory: args.chatHistory,
+    model: args.model,
+    systemMessage: args.systemMessage,
+    tools: args.tools,
+    measured: measuredRequestFor(args.prefixKey),
+    prefixKey: args.prefixKey,
+  });
+  if (usage.inputTokens < usage.compactAtTokens * ratio) return;
+
+  const before = asyncCompaction.status(args.session);
+  const prepared = asyncCompaction.maybePrepare(
+    args.session,
+    args.chatHistory,
+    async (signal) => {
+      const preCompact = await firePreCompact("auto", null, signal);
+      if (preCompact.blocked) {
+        logger.info(
+          "PreCompact hook refused the background summary; not preparing",
+        );
+        return undefined;
+      }
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      signal.addEventListener("abort", onAbort, { once: true });
+      try {
+        const systemMessageTokens = await resolveSystemMessageTokens(
+          args.systemMessage,
+          args.model,
+        );
+        return await compactChatHistory(
+          args.chatHistory,
+          args.model,
+          args.llmApi,
+          {
+            abortController: controller,
+            systemMessageTokens,
+            tools: args.tools,
+            summarize: summarizeWithEngine,
+          },
+        );
+      } finally {
+        signal.removeEventListener("abort", onAbort);
+      }
+    },
+    { timeoutMs: prepareTimeoutMs() },
+  );
+  if (prepared && before.status === "idle") {
+    logger.info("Preparing context summary in the background", {
+      inputTokens: usage.inputTokens,
+      compactAtTokens: usage.compactAtTokens,
+    });
+    if (!args.isHeadless) {
+      args.callbacks?.onSystemMessage?.(
+        "Preparing context summary in the background...",
+      );
+    }
+  }
+}
+
+interface ApplyArgs extends PrepareArgs {
+  expectedGeneration: number;
+  abortController?: AbortController;
+}
+
+/**
+ * Swap in a prepared summary at the trigger. Returns the compaction
+ * outcome, or undefined to fall back to synchronous compaction.
+ */
+async function tryApplyPreparedCompaction(args: ApplyArgs): Promise<
+  | {
+      chatHistory: ChatHistoryItem[];
+      compactionIndex: number | null;
+      wasCompacted: boolean;
+      summarized: boolean;
+    }
+  | undefined
+> {
+  const prepared = asyncCompaction.get(args.session);
+  if (
+    !prepared ||
+    prepared.status === "failed" ||
+    prepared.status === "blocked"
+  ) {
+    if (prepared) asyncCompaction.take(args.session);
+    return undefined;
+  }
+
+  if (prepared.status === "preparing") {
+    // Already underway: waiting out the remainder is still shorter
+    // than starting a synchronous summary from zero. A user stop
+    // cancels it instead.
+    const aborted = new Promise<"aborted">((resolve) => {
+      if (args.abortController?.signal.aborted) resolve("aborted");
+      args.abortController?.signal.addEventListener(
+        "abort",
+        () => resolve("aborted"),
+        { once: true },
+      );
+    });
+    const outcome = await Promise.race([
+      prepared.promise.then(() => "done" as const),
+      aborted,
+    ]);
+    if (outcome === "aborted") {
+      asyncCompaction.cancel(args.session);
+      return {
+        chatHistory: args.chatHistory,
+        compactionIndex: findCompactionIndex(args.chatHistory),
+        wasCompacted: false,
+        summarized: false,
+      };
+    }
+  }
+
+  asyncCompaction.take(args.session);
+  if (prepared.status !== "ready" || !prepared.result) {
+    if (prepared.error) {
+      logger.warn(
+        "Background summary failed; falling back to synchronous compaction",
+        { error: formatError(prepared.error) },
+      );
+    }
+    return undefined;
+  }
+
+  const merged = mergePreparedCompaction(prepared, args.chatHistory);
+  if (!merged) {
+    logger.info(
+      "Prepared summary no longer matches the history; discarding it",
+    );
+    return undefined;
+  }
+  // A large tail arrived while preparing: the merged history is still
+  // over the trigger, so a synchronous pass on the current history is
+  // the honest outcome rather than installing a stale summary.
+  if (
+    shouldAutoCompact({
+      chatHistory: merged,
+      model: args.model,
+      systemMessage: args.systemMessage,
+      tools: args.tools,
+      measured: undefined,
+      prefixKey: args.prefixKey,
+    })
+  ) {
+    logger.info(
+      "Prepared summary leaves the history over the trigger; discarding it",
+    );
+    return undefined;
+  }
+
+  const persisted = replaceEngineHistoryIfGeneration(
+    args.expectedGeneration,
+    merged,
+  );
+  if (!persisted) {
+    const latestHistory = currentEngineSession().history;
+    return {
+      chatHistory: latestHistory,
+      compactionIndex: findCompactionIndex(latestHistory),
+      wasCompacted: false,
+      summarized: false,
+    };
+  }
+
+  const state = getCompactionState(args.session);
+  setCompactionState(args.session, recordCompactionSuccess(state));
+  const compactionIndex = findCompactionIndex(merged);
+  handleCompactionSuccess(
+    { compactedHistory: merged, compactionIndex },
+    args.isHeadless,
+    args.callbacks,
+  );
+  logger.info("Applied background-prepared context summary", {
+    snapshotLength: prepared.snapshot.length,
+    tailLength: args.chatHistory.length - prepared.snapshot.length,
+    waitedMs: Date.now() - prepared.startedAt,
+  });
+  return {
+    chatHistory: merged,
+    compactionIndex,
+    wasCompacted: true,
+    summarized: true,
+  };
 }
