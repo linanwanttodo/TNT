@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 48 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(48);
+  it("covers the 49 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(49);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(48);
+    ).toBe(49);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
