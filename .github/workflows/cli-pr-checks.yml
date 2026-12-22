@@ -159,6 +159,18 @@ jobs:
           cd extensions/vscode
           npx vitest run src/hostBoundary.test.ts
 
+      # The webview has its own dependencies and TypeScript project; the release
+      # workflow already installs and builds it, so PRs check the same surface.
+      - name: Install the webview dependencies
+        run: |
+          cd extensions/vscode/gui
+          npm ci --no-audit --no-fund
+
+      - name: Typecheck the webview
+        run: |
+          cd extensions/vscode/gui
+          npm run tsc:check
+
   test:
     strategy:
       matrix:

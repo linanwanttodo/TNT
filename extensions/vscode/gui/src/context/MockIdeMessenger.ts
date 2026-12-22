@@ -82,6 +82,8 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           subagent: [],
           search: [],
           commitMessage: [],
+          title: [],
+          classify: [],
         },
         selectedModelByRole: {
           chat: null,
@@ -94,6 +96,8 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
           subagent: null,
           search: null,
           commitMessage: null,
+          title: null,
+          classify: null,
         },
         rules: [],
       },
