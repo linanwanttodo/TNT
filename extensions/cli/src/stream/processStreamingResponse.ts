@@ -140,6 +140,13 @@ export async function processStreamingResponse(
   } = options;
 
   let chatHistory = options.chatHistory;
+  // The request header owns the system prompt. A seeded leading system item
+  // (serve's session snapshot, or a history reloaded from the live service)
+  // would otherwise be sent a second time and counted twice against the window.
+  const strippedLeadingSystem = chatHistory[0]?.message.role === "system";
+  if (strippedLeadingSystem) {
+    chatHistory = chatHistory.slice(1);
+  }
 
   // Prune the oldest turns until the request fits the window, counting the
   // system message, its updates, the environment and the tool list. Still too
@@ -170,10 +177,19 @@ export async function processStreamingResponse(
   const openaiChatHistory = composeRequestMessages({
     chatHistory,
     systemMessage,
-    updates: systemMessageUpdates.map((text, index) => ({
-      text,
-      at: systemMessageUpdateAnchors?.[index] ?? Number.MAX_SAFE_INTEGER,
-    })),
+    updates: systemMessageUpdates.map((text, index) => {
+      const anchor =
+        systemMessageUpdateAnchors?.[index] ?? Number.MAX_SAFE_INTEGER;
+      return {
+        text,
+        at:
+          strippedLeadingSystem &&
+          anchor > 0 &&
+          anchor < Number.MAX_SAFE_INTEGER
+            ? anchor - 1
+            : anchor,
+      };
+    }),
     environmentContext,
   }) as ChatCompletionMessageParam[];
   const requestStartTime = Date.now();

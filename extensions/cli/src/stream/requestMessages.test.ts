@@ -64,6 +64,21 @@ describe("composeRequestMessages", () => {
     });
   });
 
+  it("does not repeat a seeded leading system item the header carries", () => {
+    const messages = composeRequestMessages({
+      chatHistory: convertToUnifiedHistory([
+        { role: "system", content: "SEEDED SYSTEM" },
+        { role: "user", content: "hi" },
+      ]),
+      systemMessage: "HEADER SYSTEM",
+    });
+
+    expect(messages.filter((message) => message.role === "system")).toEqual([
+      { role: "system", content: "HEADER SYSTEM" },
+    ]);
+    expect(messages.slice(1)).toEqual([{ role: "user", content: "hi" }]);
+  });
+
   it("delivers the environment in the first user message", () => {
     const messages = composeRequestMessages({
       chatHistory: historyOf(

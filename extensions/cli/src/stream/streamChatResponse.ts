@@ -331,7 +331,10 @@ async function runStreamChatResponse(
           text: section.text,
         }));
       state.systemPrompt.sections ??= createSectionBaselines();
+      // A seeded leading system item is not on the wire (the header carries
+      // the prompt), so it cannot keep an appended section update retained.
       const retainedHistory = chatHistory
+        .slice(chatHistory[0]?.message.role === "system" ? 1 : 0)
         .map((item) => {
           const content = item.message.content;
           if (typeof content === "string") return content;
