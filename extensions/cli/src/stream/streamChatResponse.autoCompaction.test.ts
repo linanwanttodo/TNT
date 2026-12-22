@@ -46,6 +46,7 @@ vi.mock("../session/index.js", () => ({
 
 vi.mock("../utils/tokenizer.js", () => ({
   countChatHistoryItemTokens: vi.fn(() => 100), // Mock return value
+  getModelContextLimit: vi.fn(() => 8192),
 }));
 
 vi.mock("../utils/formatError.js", () => ({

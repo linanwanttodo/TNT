@@ -29,6 +29,7 @@ import {
   shouldAutoCompact,
 } from "../compaction/index.js";
 import { measuredRequestFor } from "../compaction/measuredContext.js";
+import { compactedResultExcerptCharsForTool } from "../compaction/resultExcerptBudget.js";
 import type { OutputFormat } from "../config/outputFormat.js";
 import { engineServices } from "../engine/context.js";
 import { firePreCompact } from "../hooks/fireHook.js";
@@ -39,6 +40,7 @@ import {
 } from "../session/index.js";
 import { formatError } from "../utils/formatError.js";
 import { logger } from "../utils/logger.js";
+import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { summarizeWithEngine } from "./summarizeWithEngine.js";
 
@@ -414,7 +416,11 @@ export async function handleAutoCompaction(
     asyncCompaction.cancel(session);
   }
 
-  const toolResultCompaction = compactToolCallOutputs(chatHistory);
+  const contextLimit = getModelContextLimit(model);
+  const toolResultCompaction = compactToolCallOutputs(chatHistory, undefined, {
+    maxExcerptCharsForTool: (toolName) =>
+      compactedResultExcerptCharsForTool(toolName, contextLimit),
+  });
   const historyAfterToolResultCompaction = toolResultCompaction.history;
   const compactionIndex = findCompactionIndex(historyAfterToolResultCompaction);
   let expectedGeneration = initialGeneration;

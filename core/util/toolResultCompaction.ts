@@ -21,6 +21,20 @@ export interface ToolHistoryCompactionResult {
   truncatedCount: number;
 }
 
+export interface ToolHistoryCompactionOptions {
+  /**
+   * Per-tool excerpt size for an older result. Returning undefined or an
+   * unusable number falls back to DEFAULT_TOOL_RESULT_EXCERPT_CHARS.
+   */
+  maxExcerptCharsForTool?: (toolName: string) => number | undefined;
+}
+
+function excerptBudget(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) && value >= 1
+    ? Math.floor(value)
+    : DEFAULT_TOOL_RESULT_EXCERPT_CHARS;
+}
+
 function isProtectedToolName(name: string | undefined): boolean {
   const words = (name ?? "")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -43,12 +57,15 @@ function isProtectedToolName(name: string | undefined): boolean {
   );
 }
 
-function truncateToolResultContent(content: string): string | undefined {
+function truncateToolResultContent(
+  content: string,
+  budgetChars: number = DEFAULT_TOOL_RESULT_EXCERPT_CHARS,
+): string | undefined {
   // Head, key lines from the middle, and tail, with the omitted size
   // stated. The excerpt is deterministic and idempotent, so re-running
   // compaction over the same history never rewrites an already-trimmed
   // result - that rewrite would invalidate the cached request prefix.
-  const excerpt = excerptToolOutput(content, DEFAULT_TOOL_RESULT_EXCERPT_CHARS);
+  const excerpt = excerptToolOutput(content, excerptBudget(budgetChars));
   if (!excerpt.excerpted) {
     // A legacy head/tail excerpt is already within budget; leave it as is
     // rather than reshaping history that earlier requests already sent.
@@ -117,6 +134,7 @@ export function compactToolResults(
 export function compactToolCallOutputs(
   history: ChatHistoryItem[],
   keepRecent: number = DEFAULT_TOOL_RESULT_KEEP_RECENT,
+  options: ToolHistoryCompactionOptions = {},
 ): ToolHistoryCompactionResult {
   let remaining = Math.max(0, keepRecent);
   let truncatedCount = 0;
@@ -153,6 +171,7 @@ export function compactToolCallOutputs(
 
       const truncated = truncateToolResultContent(
         output.map((entry) => entry.content).join("\n"),
+        options.maxExcerptCharsForTool?.(state.toolCall.function.name),
       );
       if (truncated === undefined) {
         continue;
