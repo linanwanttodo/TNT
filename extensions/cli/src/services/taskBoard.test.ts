@@ -96,4 +96,48 @@ describe("task board", () => {
     expect(formatTaskBoard(items)).toContain("todo");
     expect(formatTaskBoard(items)).toContain("write");
   });
+
+  it("maps delegated runs alongside todos, jobs and team tasks", () => {
+    const items = projectTaskBoard({
+      subagents: [
+        { runId: "run-1", agentType: "reviewer", status: "running" },
+        { runId: "run-2", agentType: "tester", status: "waiting_input" },
+        { runId: "run-3", agentType: "fixer", status: "done" },
+        { runId: "run-4", agentType: "explorer", status: "failed" },
+      ],
+    });
+
+    expect(items).toEqual([
+      {
+        id: "subagent-run-1",
+        source: "subagent",
+        title: "reviewer",
+        status: "active",
+        cancelable: false,
+      },
+      {
+        id: "subagent-run-2",
+        source: "subagent",
+        title: "tester",
+        status: "pending",
+        cancelable: false,
+      },
+      {
+        id: "subagent-run-3",
+        source: "subagent",
+        title: "fixer",
+        status: "done",
+        cancelable: false,
+      },
+      {
+        id: "subagent-run-4",
+        source: "subagent",
+        title: "explorer",
+        status: "failed",
+        cancelable: false,
+      },
+    ]);
+    expect(formatTaskBoard(items)).toContain("subagent");
+    expect(formatTaskBoard(items)).toContain("reviewer");
+  });
 });

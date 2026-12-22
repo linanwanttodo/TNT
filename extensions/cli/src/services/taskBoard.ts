@@ -1,6 +1,12 @@
 import type { ChatHistoryItem, TeamTaskView } from "core/index.js";
 
-import { getCurrentTeamRunId, listTeamTasks } from "../session/index.js";
+import {
+  getCurrentSessionId,
+  getCurrentTeamRunId,
+  listTeamTasks,
+} from "../session/index.js";
+import { listSubagentLedger } from "../subagent/runtime/ledger.js";
+import type { SubagentRunStatus } from "../subagent/runtime/spawner.js";
 import { readTodoState, type Todo } from "../tools/todo.js";
 
 import { backgroundJobService } from "./BackgroundJobService.js";
@@ -9,13 +15,14 @@ import type { BackgroundJob } from "./BackgroundJobService.js";
 /**
  * One row for every kind of work the agent is tracking.
  *
- * The main agent's todos, background shell jobs and the team's shared tasks
- * lived in three places with three status vocabularies, so a user asking "what
- * is still running?" had to know which one to look at. A board item normalizes
- * the three into the same four states and keeps the source, so the UI can show
- * one list without hiding where an item can be cancelled.
+ * The main agent's todos, background shell jobs, the team's shared tasks and
+ * delegated subagent runs lived apart with their own status vocabularies, so a
+ * user asking "what is still running?" had to know which one to look at. A
+ * board item normalizes all four into the same four states and keeps the
+ * source, so the UI can show one list without hiding where an item can be
+ * cancelled.
  */
-export type BoardSource = "todo" | "job" | "team";
+export type BoardSource = "todo" | "job" | "team" | "subagent";
 export type BoardStatus = "pending" | "active" | "done" | "failed";
 
 export interface BoardItem {
@@ -31,6 +38,11 @@ export interface BoardInput {
   todos?: Todo[];
   jobs?: BackgroundJob[];
   tasks?: TeamTaskView[];
+  subagents?: Array<{
+    runId: string;
+    agentType: string;
+    status: SubagentRunStatus;
+  }>;
 }
 
 function todoStatus(todo: Todo): BoardStatus {
@@ -66,6 +78,23 @@ function teamStatus(task: TeamTaskView): BoardStatus {
   }
 }
 
+function subagentStatus(status: SubagentRunStatus): BoardStatus {
+  switch (status) {
+    case "pending":
+    case "waiting_input":
+      return "pending";
+    case "running":
+      return "active";
+    case "done":
+      return "done";
+    case "failed":
+    case "cancelled":
+      return "failed";
+    default:
+      return "pending";
+  }
+}
+
 export function projectTaskBoard(input: BoardInput): BoardItem[] {
   const items: BoardItem[] = [];
   for (const todo of input.todos ?? []) {
@@ -95,10 +124,21 @@ export function projectTaskBoard(input: BoardInput): BoardItem[] {
       cancelable: false,
     });
   }
+  for (const run of input.subagents ?? []) {
+    items.push({
+      id: `subagent-${run.runId}`,
+      source: "subagent",
+      title: run.agentType,
+      status: subagentStatus(run.status),
+      cancelable: false,
+    });
+  }
   return items;
 }
 
-/** Gather the three live sources; history is injectable for replay/tests. */
+const MAX_SUBAGENT_BOARD_ITEMS = 20;
+
+/** Gather the four live sources; history is injectable for replay/tests. */
 export function buildTaskBoard(history?: ChatHistoryItem[]): BoardItem[] {
   let todos: Todo[] = [];
   try {
@@ -115,10 +155,25 @@ export function buildTaskBoard(history?: ChatHistoryItem[]): BoardItem[] {
     tasks = [];
   }
 
+  let subagents: Array<{
+    runId: string;
+    agentType: string;
+    status: SubagentRunStatus;
+  }> = [];
+  try {
+    subagents = listSubagentLedger(getCurrentSessionId()).slice(
+      0,
+      MAX_SUBAGENT_BOARD_ITEMS,
+    );
+  } catch {
+    subagents = [];
+  }
+
   return projectTaskBoard({
     todos,
     jobs: backgroundJobService.getAllJobs(),
     tasks,
+    subagents,
   });
 }
 
@@ -128,7 +183,7 @@ export function formatTaskBoard(items: BoardItem[]): string {
   return items
     .map(
       (item) =>
-        `${item.status.padEnd(7)} ${item.source.padEnd(4)}  ${item.title
+        `${item.status.padEnd(7)} ${item.source.padEnd(8)}  ${item.title
           .slice(0, Math.min(width, 80))
           .padEnd(Math.min(width, 80))}  ${item.id}`,
     )
