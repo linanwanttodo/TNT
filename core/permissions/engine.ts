@@ -151,7 +151,11 @@ export class PermissionEngine {
         boundary: this.boundary,
       });
     this.denialTracker = options.denialTracker ?? new AutoDenialTracker();
-    this.manager = options.manager ?? new ToolPermissionManager();
+    this.manager =
+      options.manager ??
+      new ToolPermissionManager({
+        sessionIdProvider: () => options.sessionId ?? "default",
+      });
     this.flagOverrides = options.flagOverrides ?? {};
     this.agentPolicies = options.agentPolicies ?? [];
     this.overlayPolicies = options.overlayPolicies ?? [];
@@ -464,7 +468,11 @@ export function applyOverlayPolicies(
 ): ToolPermissionPolicy[] {
   const result = [...base];
   const matchesTool = (policy: ToolPermissionPolicy, tool: string) =>
-    policy.tool === tool || policy.tool.startsWith(`${tool}(`);
+    policy.subject !== undefined ||
+    policy.tool === tool ||
+    policy.tool.startsWith(`${tool}(`);
+  const isCatchAll = (policy: ToolPermissionPolicy) =>
+    policy.tool === "*" && !policy.subject;
   for (const entry of overlay) {
     if (entry.permission === "exclude") {
       const { readOnlyAllow, readOnlyOnly, ...rest } = entry;
@@ -479,32 +487,39 @@ export function applyOverlayPolicies(
       } else {
         // No entry for this tool yet: insert before the wildcard fallback,
         // never after it (first-match would otherwise never reach it).
-        const catchAll = result.findIndex((policy) => policy.tool === "*");
+        const catchAll = result.findIndex(isCatchAll);
         if (catchAll >= 0) result.splice(catchAll, 0, rest);
         else result.push(rest);
       }
       continue;
     }
     const index = result.findIndex(
-      (policy) => policy.tool === entry.tool && policy.permission !== "exclude",
+      (policy) =>
+        !policy.subject &&
+        policy.tool === entry.tool &&
+        policy.permission !== "exclude",
     );
     if (index >= 0) {
       result[index] = { ...result[index], ...entry };
     } else if (
       result.some(
         (policy) =>
-          policy.tool === entry.tool && policy.permission === "exclude",
+          !policy.subject &&
+          policy.tool === entry.tool &&
+          policy.permission === "exclude",
       )
     ) {
       // A bare deny for this tool exists; the overlay widening goes
       // after it and therefore never answers first.
       const denyIndex = result.findIndex(
         (policy) =>
-          policy.tool === entry.tool && policy.permission === "exclude",
+          !policy.subject &&
+          policy.tool === entry.tool &&
+          policy.permission === "exclude",
       );
       result.splice(denyIndex + 1, 0, entry);
     } else {
-      const catchAll = result.findIndex((policy) => policy.tool === "*");
+      const catchAll = result.findIndex(isCatchAll);
       if (catchAll >= 0) result.splice(catchAll, 0, entry);
       else result.push(entry);
     }

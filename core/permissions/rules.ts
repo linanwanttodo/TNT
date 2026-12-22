@@ -56,6 +56,22 @@ export function parseToolPattern(
   pattern: string,
   permission: PermissionPolicy,
 ): ToolPermissionPolicy {
+  // Typed rules name the subject instead of the tool, so one line covers every
+  // tool that takes it: `command:git status*`, `path:src/**`, `domain:api...`.
+  const typed = pattern.trim().match(/^(command|path|domain):([\s\S]*)$/);
+  if (typed) {
+    const subjectPattern = typed[2].trim();
+    if (subjectPattern === "") {
+      throw new Error(`Invalid tool pattern: ${pattern}`);
+    }
+    return {
+      tool: "*",
+      permission,
+      subject: typed[1] as "command" | "path" | "domain",
+      subjectPattern,
+    };
+  }
+
   // The argument text is everything between the first "(" and the final
   // ")". It has to allow ")" inside: a Bash rule is the command line the
   // user read, and a shell command may contain a subshell.

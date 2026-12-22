@@ -20,6 +20,7 @@ function read(...segments: string[]): string {
 const readme = read("README.md");
 const entry = [
   read("src", "index.ts"),
+  read("src", "commands", "auditCli.ts"),
   read("src", "commands", "doctorCli.ts"),
   read("src", "commands", "pluginCli.ts"),
 ].join("\n");
@@ -58,6 +59,7 @@ describe("README quick start agrees with the command surface", () => {
         "schedule",
         "doctor",
         "plugin",
+        "audit",
       ]),
     );
   });

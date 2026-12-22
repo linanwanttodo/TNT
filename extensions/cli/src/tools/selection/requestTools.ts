@@ -66,7 +66,7 @@ export async function getRequestTools(
   const autoModeActive = wireBasis.mode === "auto";
   for (const tool of availableTools) {
     const result = checkToolPermission(
-      { name: tool.name, arguments: {} },
+      { name: tool.name, arguments: {}, tool },
       wireBasis.permissions,
     );
 

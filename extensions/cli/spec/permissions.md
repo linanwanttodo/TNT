@@ -44,6 +44,42 @@ Policies match tool names, and the first matching policy wins:
 When several command-line flags match one tool, `--exclude` is pushed before `--ask`
 before `--allow`, so the most restrictive flag wins.
 
+### Typed rules
+
+Three prefixes name the argument instead of the tool, so one line answers for every
+tool that takes it. They work in `settings.json`, `permissions.yaml`,
+`--allow`/`--ask`/`--exclude`, and keep `Tool(arg)` unchanged:
+
+- `command:<glob>` — `Bash` calls whose command matches. Allow rules use the same
+  segment shape as `Bash(...)` (`command:git *` allows `git status` but not a chained
+  command or redirection); restrictive rules fire when any segment matches.
+- `path:<glob>` — file tools (`Read`, `Write`, `Edit`, `MultiEdit`, `ApplyPatch`,
+  `Delete`, `NotebookEdit`, ...) whose path matches the resolved location, including
+  `..` and symlink checks. An allow rule must cover every path a patch names; a
+  restrictive rule fires when any path matches.
+- `domain:<glob>` — `Fetch` by URL host (case-insensitive) and `WebSearch` by its
+  `domains` entries. An allow rule requires every requested domain to match; a
+  restrictive rule fires when any does.
+
+A typed rule whose argument is absent does not match, so `path:` does not answer a
+tool-listing probe that carries no path.
+
+## Audit trail
+
+Every human decision on an `ask` is appended to
+`<global-dir>/audit/permissions.jsonl` as one JSON object per line: timestamp,
+session id, tool name, `approved` / `denied` / `timed_out`, whether the answer was
+kept for the session, and the call (capped at 4,000 characters). A failed append
+is logged and ignored: the audit is evidence, not a second permission system.
+
+```bash
+tnt audit                  # newest decisions, all sessions
+tnt audit --session        # only the current session
+tnt audit --session <id> --limit 20 --json
+```
+
+The file is append-only; `tnt audit` never rewrites it.
+
 ## Command-line flags
 
 Each of `--allow`, `--ask`, and `--exclude` takes one tool matching pattern per

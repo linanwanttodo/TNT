@@ -5,6 +5,7 @@ import "./startup/init.js";
 
 import { Command, Option } from "commander";
 
+import { registerAuditCommand } from "./commands/auditCli.js";
 import { registerDoctorCommand } from "./commands/doctorCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import {
@@ -573,6 +574,7 @@ program
     await review({ ...options, format: requestedFormat });
   });
 
+registerAuditCommand(program);
 registerDoctorCommand(program);
 registerPluginCommand(program);
 

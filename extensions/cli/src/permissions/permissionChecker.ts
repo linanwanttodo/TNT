@@ -11,6 +11,7 @@ import type {
   PermissionCheckResult,
   ToolCallRequest,
   ToolPermissions,
+  ToolPolicyVerdict,
 } from "core/permissions/types.js";
 
 import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
@@ -46,7 +47,7 @@ registerCliToolCatalog(
     return {
       readonly: tool.readonly,
       evaluateToolCallPolicy: tool.evaluateToolCallPolicy
-        ? (basePolicy, args) =>
+        ? (basePolicy: ToolPolicyVerdict, args: Record<string, any>) =>
             tool.evaluateToolCallPolicy!(basePolicy as any, args) as any
         : undefined,
     };

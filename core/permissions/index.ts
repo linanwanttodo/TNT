@@ -9,6 +9,7 @@ export * from "./defaultPolicies";
 export * from "./rules";
 export * from "./permissionChecker";
 export * from "./permissionManager";
+export * from "./auditLog";
 export * from "./sessionApprovals";
 export * from "./autoMode";
 export * from "./searchIgnore";
