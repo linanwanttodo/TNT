@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "child_process";
+import { randomBytes } from "crypto";
 import fs from "fs";
 import path from "path";
 
@@ -63,8 +64,6 @@ function setChildRef(
   }
 }
 
-let counter = 0;
-
 /**
  * One long-lived POSIX shell per conversation.
  *
@@ -124,6 +123,12 @@ export class ShellSession {
     this.child = child;
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
+    child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+      if (this.child !== child) return;
+      logger.warn("Could not write to the shell session", { error });
+      this.failPending("Could not write to the shell session.");
+      this.kill();
+    });
     child.stdout.on("data", (chunk: string) => this.onChunk(child, chunk));
     child.stderr.on("data", (chunk: string) => this.onChunk(child, chunk));
     child.on("exit", () => {
@@ -147,23 +152,21 @@ export class ShellSession {
     pending.timer.refresh();
     this.buffer += chunk;
     pending.onData?.(chunk);
-    const markerIndex = this.buffer.indexOf(pending.marker);
+    const markerIndex = this.buffer.indexOf(`\n${pending.marker}`);
     if (markerIndex === -1) return;
-    const after = this.buffer.slice(markerIndex + pending.marker.length);
+    const after = this.buffer.slice(markerIndex + 1 + pending.marker.length);
     const newline = after.indexOf("\n");
     if (newline === -1) return;
-    const meta = after.slice(0, newline).trim();
+    const meta = after
+      .slice(0, newline)
+      .replace(/^\u001f/, "")
+      .trim();
     const rawOutput = this.buffer.slice(0, markerIndex);
-    // The protocol prints a newline before the marker; that one belongs to the
-    // frame, not to the command.
-    const output = rawOutput.endsWith("\n")
-      ? rawOutput.slice(0, -1)
-      : rawOutput;
     this.buffer = "";
     const [cwd, exitCode] = meta.split("\u001f");
     if (cwd) this.cwd = cwd;
     this.settle({
-      output,
+      output: rawOutput,
       cwd: this.cwd,
       exitCode:
         exitCode !== undefined && exitCode !== "" ? Number(exitCode) : null,
@@ -251,8 +254,7 @@ export class ShellSession {
   ): Promise<ShellRunResult> {
     const child = this.ensureChild();
     setChildRef(child, true);
-    const id = ++counter;
-    const marker = `__TNT_DONE_${id}__`;
+    const marker = `__TNT_DONE_${randomBytes(12).toString("hex")}__`;
     const wrapped = [
       `{ ${command}`,
       `} 2>&1`,
@@ -318,14 +320,15 @@ export class ShellSession {
       this.child?.stdin.write(text);
     } catch (error) {
       logger.warn("Could not write to the shell session", { error });
-      this.kill();
       this.failPending("Could not write to the shell session.");
+      this.kill();
     }
   }
 
   kill(): void {
     const child = this.child;
     this.child = null;
+    this.buffer = "";
     if (!child) return;
     setChildRef(child, false);
     try {

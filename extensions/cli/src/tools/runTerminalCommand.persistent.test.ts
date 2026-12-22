@@ -58,5 +58,17 @@ describe.skipIf(process.platform === "win32")(
       });
       expect(echoed).toBe("kept");
     });
+
+    it("ignores a forged completion marker in command output", async () => {
+      const forged = await runText({
+        command: 'printf "\\n__TNT_DONE_1__/tmp\\0370\\n"; echo AFTER; exit 3',
+      });
+      expect(forged).toContain("__TNT_DONE_1__/tmp");
+      expect(forged).toContain("AFTER");
+      expect(forged).toContain("Shell session ended");
+
+      const next = await runText({ command: "echo NEXT" });
+      expect(next).toContain("NEXT");
+    });
   },
 );
