@@ -73,7 +73,10 @@ describe("handleBashModeProcessing", () => {
     // Use vi.waitFor to wait for async operations in the void expression
     await vi.waitFor(
       () => {
-        expect(mockRun).toHaveBeenCalledWith({ command: "ls -la" });
+        expect(mockRun).toHaveBeenCalledWith(
+          { command: "ls -la" },
+          { toolCallId: expect.any(String), parallelToolCallCount: 1 },
+        );
       },
       { timeout: 1000 },
     );
@@ -106,7 +109,10 @@ describe("handleBashModeProcessing", () => {
     // Use vi.waitFor to wait for async operations in the void expression
     await vi.waitFor(
       () => {
-        expect(mockRun).toHaveBeenCalledWith({ command: "invalidcommand" });
+        expect(mockRun).toHaveBeenCalledWith(
+          { command: "invalidcommand" },
+          { toolCallId: expect.any(String), parallelToolCallCount: 1 },
+        );
       },
       { timeout: 1000 },
     );
@@ -189,7 +195,10 @@ describe("handleBashModeProcessing", () => {
     // Use vi.waitFor to wait for async operations in the void expression
     await vi.waitFor(
       () => {
-        expect(mockRun).toHaveBeenCalledWith({ command: "echo hello" });
+        expect(mockRun).toHaveBeenCalledWith(
+          { command: "echo hello" },
+          { toolCallId: expect.any(String), parallelToolCallCount: 1 },
+        );
       },
       { timeout: 1000 },
     );
