@@ -107,18 +107,35 @@ async function runInPersistentShell(
   }
 }
 
+/**
+ * Windows PowerShell reports a failed native program as exit code 1 instead
+ * of the program's own code. Carry `$LASTEXITCODE` out on a new line (so a
+ * trailing `# comment` on the command cannot swallow the statement) after the
+ * command finishes normally; `exit` inside the command still wins.
+ */
+export function windowsCommandWithExitCode(command: string): string {
+  return `${command}\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }`;
+}
+
 // Helper function to use login shell on Unix/macOS and PowerShell on Windows and available shell in WSL
 // Trust model: `command` is the model/user terminal tool call, which the CLI
 // is explicitly asked to execute - running it through a shell IS the product.
 // The spawn is array-form around a fixed shell binary with the command as a
 // single argument, so the shell sees exactly the one command and nothing else
-// is concatenated around it.
+// is concatenated around it. Windows appends one exit-code propagation line
+// after that command so the shell process reports the program's own code.
 function getShellCommand(command: string): { shell: string; args: string[] } {
   if (process.platform === "win32") {
     // Windows: Use PowerShell
     return {
       shell: "powershell.exe",
-      args: ["-NoLogo", "-ExecutionPolicy", "Bypass", "-Command", command],
+      args: [
+        "-NoLogo",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        windowsCommandWithExitCode(command),
+      ],
     };
   }
 

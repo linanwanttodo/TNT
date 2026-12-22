@@ -189,13 +189,16 @@ function checkToolCalls(
         );
       }
     }
-    if (want.resultContains) {
-      const result = results.get(call.id) ?? "";
-      if (!result.includes(want.resultContains)) {
-        failures.push(
-          `${want.name} #${index + 1} result does not contain ${JSON.stringify(want.resultContains)}; got ${JSON.stringify(result.slice(0, 200))}`,
-        );
-      }
+    const result = results.get(call.id) ?? "";
+    if (want.resultContains && !result.includes(want.resultContains)) {
+      failures.push(
+        `${want.name} #${index + 1} result does not contain ${JSON.stringify(want.resultContains)}; got ${JSON.stringify(result.slice(0, 200))}`,
+      );
+    }
+    if (want.resultNotContains && result.includes(want.resultNotContains)) {
+      failures.push(
+        `${want.name} #${index + 1} result unexpectedly contains ${JSON.stringify(want.resultNotContains)}`,
+      );
     }
   });
 

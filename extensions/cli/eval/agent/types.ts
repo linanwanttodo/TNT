@@ -24,6 +24,8 @@ export interface ToolCallExpectation {
   arguments?: Record<string, unknown>;
   /** Text the tool result must carry - proof the call actually ran. */
   resultContains?: string;
+  /** Text the tool result must not carry - proof a filter or boundary held. */
+  resultNotContains?: string;
 }
 
 export interface TaskExpectations {
