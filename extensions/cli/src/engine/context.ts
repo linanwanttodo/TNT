@@ -168,6 +168,12 @@ export interface EngineServices {
      * instead of falling back to the CLI's process-wide current session.
      */
     sessionId?: string;
+    /**
+     * The conversation a delegated run acts for: its approvals and audit
+     * entries belong to the conversation that spawned it. Unset means the
+     * run is its own conversation.
+     */
+    conversationId?: string;
     promptCacheKey(): string;
     current(): { history: ChatHistoryItem[] };
     historyGeneration(): number;
@@ -207,6 +213,7 @@ export function runWithEngineServices<T>(
   return runWithHostedSession(
     {
       sessionId,
+      conversationId: engineServices.session?.conversationId,
       promptCacheKey: engineServices.session?.promptCacheKey?.(),
     },
     () => storage.run(engineServices, run),

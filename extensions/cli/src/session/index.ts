@@ -511,10 +511,13 @@ export function currentOrLatestSessionId(): string | undefined {
 /**
  * The conversation the running work belongs to: the one a host named for
  * this turn (the IDE serves several conversations in one process), otherwise
- * the CLI's current session.
+ * the CLI's current session. A delegated run answers for the conversation
+ * that spawned it, so the approvals the human gave there still cover it.
  */
 export function currentSessionId(): string {
-  return currentHostedSession()?.sessionId ?? getCurrentSessionId();
+  const hosted = currentHostedSession();
+  if (!hosted) return getCurrentSessionId();
+  return hosted.conversationId ?? hosted.sessionId;
 }
 
 function modifySessionBeforeSave(session: Session): Session {
