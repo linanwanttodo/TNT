@@ -1,5 +1,5 @@
 <Tabs>
-  <Tab title="macOS / Linux">
+  <Tab title="Linux">
     ```bash
     curl -fsSL https://github.com/linanwanttodo/TNT/releases/latest/download/install.sh | bash
     ```
@@ -7,6 +7,16 @@
   <Tab title="Windows">
     ```powershell
     irm https://github.com/linanwanttodo/TNT/releases/latest/download/install.ps1 | iex
+    ```
+  </Tab>
+  <Tab title="macOS">
+    The current releases carry no macOS archive: the release workflow builds
+    Linux and Windows archives only. The installer says so on macOS and names
+    the newest release that still shipped one. A checkout installs there
+    today:
+
+    ```bash
+    git clone https://github.com/linanwanttodo/TNT.git && cd TNT && bash extensions/cli/scripts/install-local.sh
     ```
   </Tab>
 </Tabs>
