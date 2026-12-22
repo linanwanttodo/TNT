@@ -17,6 +17,13 @@ import type {
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { loadSettings } from "../config/settings.js";
+import {
+  fireSessionEnd,
+  fireSessionStart,
+  fireStop,
+  fireUserPromptSubmit,
+  takeSessionStartContext,
+} from "../hooks/fireHook.js";
 import type { PermissionMode } from "../permissions/types.js";
 import { setAdditionalWorkspaceDirectories } from "../permissions/workspacePath.js";
 import {
@@ -30,6 +37,7 @@ import {
   type AgentTurnController,
 } from "../session/controller.js";
 import {
+  getCurrentSession,
   saveSession,
   selectSession,
   loadOrCreateSessionById,
@@ -37,7 +45,9 @@ import {
   getSessionUsage,
 } from "../session/index.js";
 import { assertSessionId } from "../session/paths.js";
+import { prepareTurn, requestHistory } from "../session/prepareTurn.js";
 import { sessionStore } from "../session/store.js";
+import { titleSessionIfUntitled } from "../session/title.js";
 import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
 import { getVersion } from "../startup/version.js";
 import {
@@ -48,6 +58,7 @@ import { readTodoState } from "../tools/todo.js";
 import { setWorkspaceFileService } from "../tools/workspaceFiles.js";
 import { sameDirectory } from "../utils/canonicalPath.js";
 import { logger } from "../utils/logger.js";
+import { composeServedPrompt } from "../utils/promptNotes.js";
 import {
   countChatHistoryTokens,
   getModelContextLimit,
@@ -364,8 +375,22 @@ async function prepareSession(
 
   if (!session) throw sessionNotFound(state.sessionId);
 
-  await services.chatHistory.initialize(session, false);
+  await prepareTurn({ session, initializeChatHistory: true });
   state.prepared = true;
+
+  // ACP runs the same lifecycle hooks as the TUI, headless and serve; a hooks
+  // file written for one surface must not be silently inert in this one. A
+  // session can open before a model is configured, so the name is optional.
+  let modelName: string | undefined;
+  try {
+    modelName = modelState().model.model;
+  } catch {
+    // No model yet: hooks still run, without the model field.
+  }
+  await fireSessionStart(
+    kind === "new" ? "startup" : "resume",
+    modelName,
+  ).catch(() => {});
 }
 
 function userContentBlocks(content: MessageContent): acp.ContentBlock[] {
@@ -643,11 +668,26 @@ export async function runAcpWorker(
     let stopReason: acp.StopReason = "end_turn";
     let interrupted = false;
 
+    const promptHook = await fireUserPromptSubmit(prompt.text ?? "").catch(
+      () => null,
+    );
+    if (promptHook?.blocked) {
+      return { stopReason: "refusal" } satisfies acp.PromptResponse;
+    }
+    const notes = [
+      takeSessionStartContext(),
+      promptHook?.additionalContext,
+    ].filter((note): note is string => Boolean(note));
+
     const mentions = prompt.text ? expandMentions(prompt.text) : null;
+    const baseContent =
+      typeof prompt.content === "string" && notes.length > 0
+        ? composeServedPrompt(prompt.content, notes)
+        : prompt.content;
     services.chatHistory.addUserMessage(
       mentions
-        ? contentWithAttachments(prompt.content, mentions.attachments)
-        : prompt.content,
+        ? contentWithAttachments(baseContent, mentions.attachments)
+        : baseContent,
       mentions?.contextItems ?? [],
     );
 
@@ -661,7 +701,7 @@ export async function runAcpWorker(
 
     const controller = startAgentTurn({
       sessionId,
-      chatHistory: services.chatHistory.getHistoryForLLM(),
+      chatHistory: requestHistory(services.chatHistory.getHistoryForLLM()),
       model,
       llmApi,
       abortController,
@@ -707,8 +747,9 @@ export async function runAcpWorker(
     });
 
     state.active = controller;
+    let response = "";
     try {
-      await controller.done;
+      response = await controller.done;
     } catch (error) {
       if (abortController.signal.aborted) {
         stopReason = "cancelled";
@@ -735,6 +776,16 @@ export async function runAcpWorker(
       } catch (error) {
         logger.warn("Could not send an ACP usage update", { error });
       }
+    }
+
+    if (!interrupted && response) {
+      await titleSessionIfUntitled({
+        session: getCurrentSession(),
+        assistantResponse: response,
+        llmApi,
+        model,
+      }).catch(() => undefined);
+      await fireStop(response).catch(() => {});
     }
 
     saveSession();
@@ -819,6 +870,7 @@ export async function runAcpWorker(
   app.onRequest(acp.methods.agent.session.close, async () => {
     state.active?.interrupt("user_abort");
     await getTerminalRunner()?.dispose?.();
+    await fireSessionEnd("other").catch(() => {});
     sessionStore.releaseLease(sessionId);
     return {};
   });

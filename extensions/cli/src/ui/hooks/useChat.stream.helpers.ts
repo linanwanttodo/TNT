@@ -1,11 +1,11 @@
 import type { ChatHistoryItem, ToolCallState, ToolStatus } from "core/index.js";
 
 import { services } from "../../services/index.js";
-import { getCurrentSession, updateSessionTitle } from "../../session/index.js";
+import { getCurrentSession } from "../../session/index.js";
+import { requestHistory } from "../../session/prepareTurn.js";
+import { titleSessionIfUntitled } from "../../session/title.js";
 import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
 import { logger } from "../../utils/logger.js";
-
-import { generateSessionTitle } from "./useChat.helpers.js";
 
 interface CreateStreamCallbacksOptions {
   setChatHistory: React.Dispatch<React.SetStateAction<ChatHistoryItem[]>>;
@@ -143,17 +143,12 @@ export function createStreamCallbacks(
       }
       // Generate session title after first assistant response
       if (content && llmApi && model) {
-        const currentSession = getCurrentSession();
-        const generatedTitle = await generateSessionTitle(
-          content,
+        await titleSessionIfUntitled({
+          session: getCurrentSession(),
+          assistantResponse: content,
           llmApi,
           model,
-          currentSession.title,
-        );
-
-        if (generatedTitle) {
-          updateSessionTitle(generatedTitle);
-        }
+        });
       }
     },
 
@@ -393,9 +388,8 @@ export async function executeStreaming({
       currentCompactionIndex !== null &&
       currentCompactionIndex !== undefined
     ) {
-      const historyForLLM = getHistoryForLLM(
-        chatHistory,
-        currentCompactionIndex,
+      const historyForLLM = requestHistory(
+        getHistoryForLLM(chatHistory, currentCompactionIndex),
       );
 
       await runAgentTurn({
@@ -410,7 +404,7 @@ export async function executeStreaming({
       // Service-driven streaming; history updates occur via ChatHistoryService
     } else {
       await runAgentTurn({
-        chatHistory,
+        chatHistory: requestHistory(chatHistory),
         model,
         llmApi,
         abortController: controller,

@@ -2,7 +2,6 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import chalk from "chalk";
 import { ChatHistoryItem, Session } from "core";
-import { ChatDescriber } from "core/util/chatDescriber.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { describeChangedFiles } from "../agent/changedFiles.js";
@@ -13,7 +12,6 @@ import { compactHistoryOnce } from "../compaction/manual.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
 import type { OutputFormat } from "../config/outputFormat.js";
 import { loadSettings } from "../config/settings.js";
-import { engineServices } from "../engine/context.js";
 import { runCompletionNotify } from "../hooks/completionNotify.js";
 import {
   fireSessionEnd,
@@ -31,7 +29,6 @@ import {
 } from "../loop/termination.js";
 import type { TurnBudgetLimits } from "../loop/turnBudget.js";
 import { initializeServices, services } from "../services/index.js";
-import { resolveRoleModel } from "../services/modelRouting.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import {
   AgentFileServiceState,
@@ -39,12 +36,14 @@ import {
   SERVICE_NAMES,
 } from "../services/types.js";
 import {
+  getCurrentSession,
   getLastSessionSaveFailure,
   getSessionUsage,
   loadSession,
   updateSessionHistory,
-  updateSessionTitle,
 } from "../session/index.js";
+import { requestHistory } from "../session/prepareTurn.js";
+import { titleSessionIfUntitled } from "../session/title.js";
 import { safeStderr, safeStdout } from "../startup/init.js";
 import type { StreamCallbacks } from "../stream/streamChatResponse.types.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
@@ -231,10 +230,11 @@ async function getStreamingResponse(
     },
   };
 
-  const history =
+  const history = requestHistory(
     compactionIndex !== null && compactionIndex !== undefined
       ? services.chatHistory.getHistoryForLLM(compactionIndex)
-      : services.chatHistory.getHistory();
+      : services.chatHistory.getHistory(),
+  );
 
   // The flag wins over the environment setting; neither present, the default binds.
   const deadlineSeconds =
@@ -410,18 +410,14 @@ async function handleTitleGeneration(
   try {
     if (!assistantResponse) return;
 
-    const routed = resolveRoleModel("title", { model, llmApi }, () =>
-      engineServices().model.getState(),
-    );
-    const generatedTitle = await ChatDescriber.describeWithBaseLlmApi(
-      routed.llmApi,
-      routed.model,
+    const title = await titleSessionIfUntitled({
+      session: getCurrentSession(),
       assistantResponse,
-    );
-
-    if (generatedTitle) {
-      updateSessionTitle(generatedTitle);
-      logger.debug("Generated session title:", generatedTitle);
+      llmApi,
+      model,
+    });
+    if (title) {
+      logger.debug("Generated session title:", title);
     }
   } catch (error) {
     // Don't fail the response if title generation fails
