@@ -5,6 +5,7 @@ import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  inlineLimitForTool,
   maxInlineToolResultChars,
   spillOversizedToolResult,
 } from "./toolResultStorage.js";
@@ -79,6 +80,28 @@ describe("spillOversizedToolResult", () => {
     // An explicit override wins over the window in both directions.
     process.env.TNT_MAX_TOOL_RESULT_CHARS = "30000";
     expect(maxInlineToolResultChars(8_192)).toBe(30_000);
+  });
+
+  it("bounds a result by its class share of the window", async () => {
+    delete process.env.TNT_MAX_TOOL_RESULT_CHARS;
+    process.env.RESULT_BUDGET_SEARCH = "0.02";
+    expect(inlineLimitForTool("Search", 100_000)).toBeLessThanOrEqual(2_000);
+    expect(inlineLimitForTool("Read", 100_000)).toBe(12_500);
+
+    const content = "a".repeat(5_000);
+    const spilled = await spillOversizedToolResult({
+      toolName: "Search",
+      callId: "call_budget",
+      content,
+      contextWindow: 100_000,
+    });
+    expect(spilled.length).toBeLessThan(content.length);
+    delete process.env.RESULT_BUDGET_SEARCH;
+  });
+
+  it("keeps an explicit small cap tighter than the class budget", () => {
+    process.env.TNT_MAX_TOOL_RESULT_CHARS = "1000";
+    expect(inlineLimitForTool("Read", 100_000)).toBe(1_000);
   });
 
   it("hands a result within the limit straight through", async () => {

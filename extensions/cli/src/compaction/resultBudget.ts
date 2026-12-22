@@ -5,7 +5,7 @@
  * text: a read is often the thing the next edit needs verbatim, while a search
  * list is a set of pointers that survives aggressive shortening. The ratios are
  * a starting point, overridable per class with
- * `TNT_RESULT_BUDGET_READ`/`_COMMAND`/`_SEARCH`/`_IMAGE`/`_OTHER` (a fraction
+ * `RESULT_BUDGET_READ`/`_COMMAND`/`_SEARCH`/`_IMAGE`/`_OTHER` (a fraction
  * of the window, clamped to 0.01-0.5).
  */
 export type ResultClass = "read" | "command" | "search" | "image" | "other";
@@ -49,7 +49,7 @@ function ratioFromEnv(
   resultClass: ResultClass,
   env: NodeJS.ProcessEnv,
 ): number {
-  const raw = env[`TNT_RESULT_BUDGET_${resultClass.toUpperCase()}`];
+  const raw = env[`RESULT_BUDGET_${resultClass.toUpperCase()}`];
   if (raw === undefined || raw.trim() === "") {
     return DEFAULT_RATIOS[resultClass];
   }
