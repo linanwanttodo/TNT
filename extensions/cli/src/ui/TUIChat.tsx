@@ -216,6 +216,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onShowTeamTasksSelector: () => navigateTo("teamTasks"),
     onLoadSession: (id: string) => loadSessionRef.current(id),
     onShowJobsSelector: () => navigateTo("jobs"),
+    onShowTaskBoard: () => navigateTo("taskBoard"),
     onShowExportSelector: () => navigateTo("export"),
     onReload: handleReload,
     onClear: handleClear,

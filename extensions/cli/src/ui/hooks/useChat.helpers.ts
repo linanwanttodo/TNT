@@ -51,6 +51,7 @@ interface ProcessSlashCommandResultOptions {
   onShowTeamTasksSelector?: () => void;
   onLoadSession?: (sessionId: string) => void | Promise<void>;
   onShowJobsSelector?: () => void;
+  onShowTaskBoard?: () => void;
   onShowExportSelector?: () => void;
   onClear?: () => void;
 }
@@ -74,6 +75,7 @@ export function processSlashCommandResult({
   onShowTeamTasksSelector,
   onLoadSession,
   onShowJobsSelector,
+  onShowTaskBoard,
   onShowExportSelector,
   onClear,
 }: ProcessSlashCommandResultOptions): string | null {
@@ -119,6 +121,7 @@ export function processSlashCommandResult({
     [result.openSubagentsSelector, onShowSubagentsSelector],
     [result.openTeamTasksSelector, onShowTeamTasksSelector],
     [result.openJobsSelector, onShowJobsSelector],
+    [result.openTaskBoard, onShowTaskBoard],
     [result.openExportSelector, onShowExportSelector],
   ];
   for (const [requested, open] of selectorOpeners) {

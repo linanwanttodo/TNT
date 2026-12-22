@@ -36,6 +36,7 @@ import {
 } from "./sessions.js";
 import { handleExport, handleImport } from "./sessionTransfer.js";
 import { handleImportSkill, handleSkills } from "./skills.js";
+import { handleTaskBoard } from "./taskBoard.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
 import { handleWorkflow, handleWorkflows } from "./workflow.js";
@@ -89,6 +90,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
       return { openUpdateSelector: true };
     },
     jobs: handleJobs,
+    tasks: handleTaskBoard,
     cost: handleCost,
     todos: handleTodos,
     skills: (args) => handleSkills(args),

@@ -30,6 +30,7 @@ export interface UseChatProps {
   onShowTeamTasksSelector?: () => void;
   onLoadSession?: (sessionId: string) => void | Promise<void>;
   onShowJobsSelector?: () => void;
+  onShowTaskBoard?: () => void;
   onShowExportSelector?: () => void;
   onReload?: () => Promise<void>;
   onClear?: () => void;
