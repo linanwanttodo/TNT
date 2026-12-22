@@ -27,16 +27,16 @@ describe("tool result budgets", () => {
 
   it("accepts per-class overrides and clamps them", () => {
     expect(
-      resultBudgetRatio("read", { TNT_RESULT_BUDGET_READ: "0.3" } as never),
+      resultBudgetRatio("read", { RESULT_BUDGET_READ: "0.3" } as never),
     ).toBe(0.3);
     expect(
-      resultBudgetRatio("read", { TNT_RESULT_BUDGET_READ: "9" } as never),
+      resultBudgetRatio("read", { RESULT_BUDGET_READ: "9" } as never),
     ).toBe(0.5);
     expect(
-      resultBudgetRatio("read", { TNT_RESULT_BUDGET_READ: "0" } as never),
+      resultBudgetRatio("read", { RESULT_BUDGET_READ: "0" } as never),
     ).toBe(0.01);
     expect(
-      resultBudgetRatio("read", { TNT_RESULT_BUDGET_READ: "nope" } as never),
+      resultBudgetRatio("read", { RESULT_BUDGET_READ: "nope" } as never),
     ).toBe(0.2);
   });
 

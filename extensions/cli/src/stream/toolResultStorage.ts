@@ -3,6 +3,7 @@ import * as path from "path";
 
 import { excerptToolOutput } from "core/util/toolOutputExcerpt.js";
 
+import { resultBudgetForTool } from "../compaction/resultBudget.js";
 import { logger } from "../utils/logger.js";
 import { pruneOldest } from "../utils/pruneOldest.js";
 import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
@@ -27,6 +28,28 @@ export function maxInlineToolResultChars(contextWindow?: number): number {
   );
 }
 
+/**
+ * One result must not crowd out the rest of the conversation. The class-based
+ * budget is a fraction of the window (Read keeps more than Search), while
+ * `TNT_MAX_TOOL_RESULT_CHARS` remains the operator's absolute cap. The lower
+ * of the two wins, so an explicit small override can only tighten the budget.
+ * Per-class overrides use `RESULT_BUDGET_<CLASS>` as a fraction of the window.
+ */
+export function inlineLimitForTool(
+  toolName: string,
+  contextWindow?: number,
+): number {
+  const generic = maxInlineToolResultChars(contextWindow);
+  if (
+    contextWindow === undefined ||
+    !Number.isFinite(contextWindow) ||
+    contextWindow <= 0
+  ) {
+    return generic;
+  }
+  return Math.min(generic, resultBudgetForTool(toolName, contextWindow));
+}
+
 function safeFileName(callId: string): string {
   return callId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64) || "result";
 }
@@ -47,7 +70,7 @@ export async function spillOversizedToolResult(options: {
   contextWindow?: number;
 }): Promise<string> {
   const { content, toolName, callId } = options;
-  const limit = maxInlineToolResultChars(options.contextWindow);
+  const limit = inlineLimitForTool(toolName, options.contextWindow);
   if (content.length <= limit) {
     return content;
   }
