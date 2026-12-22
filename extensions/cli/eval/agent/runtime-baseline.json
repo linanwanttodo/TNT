@@ -4,31 +4,19 @@
       "id": "read-and-answer",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Read"
-      ]
+      "tools": ["Read"]
     },
     {
       "id": "multi-file-edit",
       "passed": true,
       "mainRequests": 5,
-      "tools": [
-        "Read",
-        "Read",
-        "Edit",
-        "Edit"
-      ]
+      "tools": ["Read", "Read", "Edit", "Edit"]
     },
     {
       "id": "run-tests-and-fix",
       "passed": true,
       "mainRequests": 5,
-      "tools": [
-        "Bash",
-        "Read",
-        "Edit",
-        "Bash"
-      ]
+      "tools": ["Bash", "Read", "Edit", "Bash"]
     },
     {
       "id": "permission-denied",
@@ -40,214 +28,139 @@
       "id": "find-and-fix",
       "passed": true,
       "mainRequests": 4,
-      "tools": [
-        "Search",
-        "Read",
-        "Edit"
-      ]
+      "tools": ["Search", "Read", "Edit"]
     },
     {
       "id": "verify-after-edit",
       "passed": true,
       "mainRequests": 8,
-      "tools": [
-        "Read",
-        "Edit",
-        "Bash",
-        "Edit",
-        "Bash"
-      ]
+      "tools": ["Read", "Edit", "Bash", "Edit", "Bash"]
     },
     {
       "id": "verify-failure-exits-nonzero",
       "passed": true,
       "mainRequests": 5,
-      "tools": [
-        "Read",
-        "Edit"
-      ]
+      "tools": ["Read", "Edit"]
     },
     {
       "id": "verify-skips-read-only",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Read"
-      ]
+      "tools": ["Read"]
     },
     {
       "id": "verify-combined-checks",
       "passed": true,
       "mainRequests": 4,
-      "tools": [
-        "Read",
-        "Edit",
-        "Bash"
-      ]
+      "tools": ["Read", "Edit", "Bash"]
     },
     {
       "id": "verify-unrelated-command-ignored",
       "passed": true,
       "mainRequests": 6,
-      "tools": [
-        "Read",
-        "Edit",
-        "Bash",
-        "Bash"
-      ]
+      "tools": ["Read", "Edit", "Bash", "Bash"]
     },
     {
       "id": "create-module-and-wire-it",
       "passed": true,
       "mainRequests": 5,
-      "tools": [
-        "Write",
-        "Read",
-        "Edit",
-        "Edit"
-      ]
+      "tools": ["Write", "Read", "Edit", "Edit"]
     },
     {
       "id": "todo-plan-and-fix",
       "passed": true,
       "mainRequests": 6,
-      "tools": [
-        "Todo",
-        "Read",
-        "Edit",
-        "Bash",
-        "Todo"
-      ]
+      "tools": ["Todo", "Read", "Edit", "Bash", "Todo"]
     },
     {
       "id": "edit-rejects-stale-old-string",
       "passed": true,
       "mainRequests": 5,
-      "tools": [
-        "Read",
-        "Edit",
-        "Read",
-        "Edit"
-      ]
+      "tools": ["Read", "Edit", "Read", "Edit"]
     },
     {
       "id": "apply-patch-multiple-files",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "ApplyPatch"
-      ]
+      "tools": ["ApplyPatch"]
     },
     {
       "id": "read-file-section",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Read"
-      ]
+      "tools": ["Read"]
     },
     {
       "id": "background-job-listing",
       "passed": true,
       "mainRequests": 3,
-      "tools": [
-        "Bash",
-        "CheckBackgroundJob"
-      ]
+      "tools": ["Bash", "CheckBackgroundJob"]
     },
     {
       "id": "permission-allow-safe-command",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Bash"
-      ]
+      "tools": ["Bash"]
     },
     {
       "id": "search-file-pattern",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Search"
-      ]
+      "tools": ["Search"]
     },
     {
       "id": "glob-finds-ts-files",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Glob"
-      ]
+      "tools": ["Glob"]
     },
     {
       "id": "multiedit-two-changes",
       "passed": true,
       "mainRequests": 3,
-      "tools": [
-        "Read",
-        "MultiEdit"
-      ]
+      "tools": ["Read", "MultiEdit"]
     },
     {
       "id": "delete-file-moves-to-trash",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Delete"
-      ]
+      "tools": ["Delete"]
     },
     {
       "id": "list-directory-entries",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "List"
-      ]
+      "tools": ["List"]
     },
     {
       "id": "apply-patch-failure-leaves-files",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "ApplyPatch"
-      ]
+      "tools": ["ApplyPatch"]
     },
     {
       "id": "bash-nonzero-exit-shown",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Bash"
-      ]
+      "tools": ["Bash"]
     },
     {
       "id": "bash-truncated-output-keeps-exit",
       "passed": true,
       "mainRequests": 2,
-      "tools": [
-        "Bash"
-      ]
+      "tools": ["Bash"]
     },
     {
       "id": "checklist-plan-and-fix",
       "passed": true,
       "mainRequests": 6,
-      "tools": [
-        "Checklist",
-        "Read",
-        "Edit",
-        "Bash",
-        "Checklist"
-      ]
+      "tools": ["Checklist", "Read", "Edit", "Bash", "Checklist"]
     },
     {
       "id": "write-overwrites-existing-file",
       "passed": true,
       "mainRequests": 3,
-      "tools": [
-        "Read",
-        "Write"
-      ]
+      "tools": ["Read", "Write"]
     },
     {
       "id": "permission-exclude-blocks-tool",
@@ -259,24 +172,13 @@
       "id": "missing-file-recovery",
       "passed": true,
       "mainRequests": 4,
-      "tools": [
-        "Read",
-        "List",
-        "Read"
-      ]
+      "tools": ["Read", "List", "Read"]
     },
     {
       "id": "rename-across-three-files",
       "passed": true,
       "mainRequests": 7,
-      "tools": [
-        "Read",
-        "Read",
-        "Read",
-        "Edit",
-        "Edit",
-        "Edit"
-      ]
+      "tools": ["Read", "Read", "Read", "Edit", "Edit", "Edit"]
     }
   ]
 }
