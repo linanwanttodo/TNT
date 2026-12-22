@@ -62,6 +62,20 @@ describe("rtk binary integration", () => {
     ).toBeUndefined();
   });
 
+  it("keeps rtk enabled when the setup default is stubbed away", async () => {
+    // vitest.setup.ts defaults TNT_DISABLE_RTK to "1" when unset for
+    // hermeticity. Deleting the variable through stubEnv must keep rtk
+    // enabled: the default must not be re-applied after the stub.
+    writeFakeRtk();
+    stubHome();
+    execFileMock.mockImplementation(async () => ({
+      stdout: "rtk git status\n",
+    }));
+
+    expect(process.env.TNT_DISABLE_RTK).toBeUndefined();
+    expect(await rewriteCommandWithRtk("git status")).toBe("rtk git status");
+  });
+
   it("rewrites through rtk and falls back when it has no rewrite", async () => {
     const bin = writeFakeRtk();
     execFileMock.mockImplementation(async (file: string, args: string[]) => ({

@@ -3,6 +3,14 @@ import { vi } from "vitest";
 import { resetConsoleOverrides } from "./src/startup/init.js";
 import { fixtureKey } from "./test-utils/fixtureCredentials.js";
 
+// The suite must be hermetic on machines that have the rtk binary installed:
+// systemMessage suites would otherwise pick up the injected rtk-guidance
+// section. Default to disabled unless the developer explicitly opts in.
+// Applied once at setup time; vi.stubEnv("TNT_DISABLE_RTK", undefined) in a
+// test deletes the variable entirely, so tests that exercise the enabled
+// path (src/utils/rtk.test.ts) still see rtk enabled.
+process.env.TNT_DISABLE_RTK ??= "1";
+
 // Disable telemetry for tests
 process.env.TNT_ENABLE_TELEMETRY = "0";
 process.env.TNT_ALLOW_ANONYMOUS_TELEMETRY = "0";

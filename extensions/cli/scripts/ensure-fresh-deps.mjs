@@ -12,7 +12,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = resolve(HERE, "../../..");
@@ -26,7 +26,9 @@ const TARGETS = [
   { name: "terminal-security", dir: "packages/terminal-security" },
   { name: "config-yaml", dir: "packages/config-yaml" },
   { name: "openai-adapters", dir: "packages/openai-adapters" },
-  { name: "core", dir: "core" },
+  // core has no src/ directory: its sources sit directly under the package
+  // root, so its newest source is computed over *.ts files there instead.
+  { name: "core", dir: "core", packageRootSources: true },
   {
     name: "@tnt/sdk",
     dir: "packages/sdk/typescript",
@@ -51,6 +53,44 @@ function newestMtime(dir, skipNodeModules = true) {
   if (!existsSync(dir)) return newest;
   walk(dir);
   return newest;
+}
+
+// Generated output inside a package root must never count as a source
+// timestamp: newer dist/ or coverage/ files would mask a stale build.
+const GENERATED_DIRS = new Set(["node_modules", "dist", "coverage"]);
+
+function isTsFile(name) {
+  return name.endsWith(".ts");
+}
+
+/** Newest mtime of *.ts files under dir (recursive), or 0 when none exist. */
+export function newestTsMtime(dir) {
+  let newest = 0;
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) {
+        if (GENERATED_DIRS.has(entry.name)) continue;
+        walk(full);
+      } else if (isTsFile(entry.name)) {
+        const mtime = statSync(full).mtimeMs;
+        if (mtime > newest) newest = mtime;
+      }
+    }
+  };
+  if (!existsSync(dir)) return newest;
+  walk(dir);
+  return newest;
+}
+
+/**
+ * Newest mtime of a target's source files. Packages keep their sources under
+ * src/; a target with packageRootSources keeps them directly under the
+ * package root, so it is measured over its *.ts files instead.
+ */
+export function newestSourceMtime(pkgDir, target) {
+  if (target.packageRootSources) return newestTsMtime(pkgDir);
+  return newestMtime(join(pkgDir, "src"));
 }
 
 function main() {
@@ -124,7 +164,7 @@ function main() {
       );
     }
 
-    const srcNewest = newestMtime(join(pkgDir, "src"));
+    const srcNewest = newestSourceMtime(pkgDir, target);
     const distNewest = newestMtime(join(pkgDir, "dist"));
     const stale = distNewest === 0 || (srcNewest > 0 && srcNewest > distNewest);
     if (!stale) continue;
@@ -154,4 +194,8 @@ function main() {
   }
 }
 
-main();
+// Run only when executed directly; importing the module (for tests) must not
+// trigger rebuilds.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main();
+}
