@@ -77,6 +77,7 @@ describe("CLI typed permission rules", () => {
       description: "Plugin-provided action",
       parameters: { type: "object", properties: {} },
       isBuiltIn: false,
+      interruptible: "self",
       evaluateToolCallPolicy: () => "disabled",
       run: async () => "ok",
     };
