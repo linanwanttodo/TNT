@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Guard against stale build artifacts ("老代码带入").
  *
@@ -8,6 +7,9 @@
  * mtime, and rebuilds anything stale (or missing) BEFORE the CLI build runs.
  * It is wired as a prebuild/pretypecheck hook so a plain `npm run build`
  * can never bundle yesterday's artifacts.
+ *
+ * Invoked through `node`, never as a binary: a shebang line breaks the module
+ * when a test imports it and Windows checks the file out with CRLF endings.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
