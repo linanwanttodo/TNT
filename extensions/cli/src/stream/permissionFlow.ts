@@ -4,6 +4,7 @@ import { ChatCompletionToolMessageParam } from "openai/resources/chat/completion
 
 import { engineServices } from "../engine/context.js";
 import { fireNotification, firePermissionRequest } from "../hooks/fireHook.js";
+import { recordAutomaticPermissionDecision } from "../permissions/auditTrail.js";
 import { isDestructiveCall } from "../permissions/destructiveCommands.js";
 import { checkToolPermission } from "../permissions/permissionChecker.js";
 import {
@@ -244,6 +245,33 @@ interface AskPermissionContext {
   signal?: AbortSignal;
 }
 
+function currentPermissionMode(engine: PermissionEngine | undefined): string {
+  try {
+    return (
+      engine?.currentMode ?? engineServices().toolPermissions.getCurrentMode()
+    );
+  } catch {
+    return "unknown";
+  }
+}
+
+function recordAutomaticDecision(
+  toolCall: PreprocessedToolCall,
+  decision: "approved" | "denied",
+  source: "auto" | "policy" | "hook",
+  engine: PermissionEngine | undefined,
+  reason?: string,
+): void {
+  recordAutomaticPermissionDecision({
+    toolName: toolCall.name,
+    toolArgs: toolCall.preprocessResult?.args ?? toolCall.arguments,
+    decision,
+    source,
+    mode: currentPermissionMode(engine),
+    ...(reason ? { reason } : {}),
+  });
+}
+
 async function resolveAskPermission(
   ctx: AskPermissionContext,
   permissionCheck: PermissionCheckResult,
@@ -280,6 +308,13 @@ async function resolveAskPermission(
     if (!engine || callerTable) return undefined;
     const latest = engine.check(toolCall);
     if (latest.permission === "exclude") {
+      recordAutomaticDecision(
+        toolCall,
+        "denied",
+        "policy",
+        engine,
+        latest.reason,
+      );
       return {
         approved: false,
         denialReason: "policy",
@@ -291,10 +326,13 @@ async function resolveAskPermission(
       modeAtStart === "auto" &&
       engine.currentMode !== "auto"
     ) {
+      const message =
+        "Permission mode changed while the call was being approved.";
+      recordAutomaticDecision(toolCall, "denied", "policy", engine, message);
       return {
         approved: false,
         denialReason: "policy",
-        message: "Permission mode changed while the call was being approved.",
+        message,
       };
     }
     return undefined;
@@ -306,7 +344,16 @@ async function resolveAskPermission(
     fullAccessApplies,
     permissionCheck,
   );
-  if (headlessRefusal) return headlessRefusal;
+  if (headlessRefusal) {
+    recordAutomaticDecision(
+      toolCall,
+      "denied",
+      "policy",
+      engine,
+      headlessRefusal.message,
+    );
+    return headlessRefusal;
+  }
 
   const hookResult = await firePermissionRequest(
     toolCall.name,
@@ -324,6 +371,15 @@ async function resolveAskPermission(
     );
     if (verdict.approved) {
       return stalePolicyRefusal() ?? verdict;
+    }
+    if (verdict.denialReason === "policy") {
+      recordAutomaticDecision(
+        toolCall,
+        "denied",
+        "policy",
+        engine,
+        verdict.message,
+      );
     }
     return verdict;
   }
@@ -361,8 +417,18 @@ async function resolveAskPermission(
     );
     if (autoVerdict) {
       if (autoVerdict.approved) {
-        return stalePolicyRefusal(true) ?? autoVerdict;
+        const refusal = stalePolicyRefusal(true);
+        if (refusal) return refusal;
+        recordAutomaticDecision(toolCall, "approved", "auto", engine);
+        return autoVerdict;
       }
+      recordAutomaticDecision(
+        toolCall,
+        "denied",
+        "auto",
+        engine,
+        autoVerdict.message,
+      );
       return autoVerdict;
     }
   }
@@ -458,6 +524,13 @@ export async function checkToolPermissionApproval(
     );
   }
   if (permissionCheck.permission === "exclude") {
+    recordAutomaticDecision(
+      toolCall,
+      "denied",
+      "policy",
+      engine,
+      permissionCheck.reason,
+    );
     return {
       approved: false,
       denialReason: "policy",
@@ -465,6 +538,7 @@ export async function checkToolPermissionApproval(
     };
   }
 
+  recordAutomaticDecision(toolCall, "denied", "policy", engine);
   return { approved: false, denialReason: "policy" };
 }
 

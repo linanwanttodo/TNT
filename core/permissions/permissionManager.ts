@@ -71,6 +71,7 @@ export class ToolPermissionManager extends EventEmitter {
       sessionId,
       toolName: toolCall.name,
       decision,
+      source: "manual",
       ...(remember ? { remember: true } : {}),
       toolArgs: toolCall.arguments,
     });

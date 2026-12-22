@@ -130,4 +130,27 @@ describe("permission audit", () => {
 
     expect(readPermissionAudit()).toEqual([]);
   });
+
+  it("records automatic source and capped reason fields", () => {
+    recordPermissionDecision({
+      sessionId: "session-a",
+      toolName: "Bash",
+      decision: "denied",
+      source: "auto",
+      mode: "auto",
+      reason: `blocked: ${"why ".repeat(400)}`,
+      toolArgs: { command: "rm -rf build" },
+    });
+
+    const entries = readPermissionAudit({ sessionId: "session-a" });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      toolName: "Bash",
+      decision: "denied",
+      source: "auto",
+      mode: "auto",
+    });
+    expect(entries[0]?.reason).toContain("blocked: why");
+    expect(entries[0]?.reason?.length).toBeLessThanOrEqual(1_020);
+  });
 });
