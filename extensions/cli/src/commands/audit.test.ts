@@ -6,14 +6,16 @@ import { recordPermissionDecision } from "core/permissions/auditLog.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const output = vi.hoisted(() => ({ text: "" }));
-const session = vi.hoisted(() => ({ id: "session-a" }));
+const session: { id: string | undefined } = vi.hoisted(() => ({
+  id: "session-a" as string | undefined,
+}));
 vi.mock("../startup/init.js", () => ({
   safeStdout: (text: string) => {
     output.text += text;
   },
 }));
 vi.mock("../session/index.js", () => ({
-  getCurrentSessionId: () => session.id,
+  currentOrLatestSessionId: () => session.id,
 }));
 
 import { auditCommand } from "./audit.js";
@@ -99,6 +101,15 @@ describe("tnt audit", () => {
     const entries = JSON.parse(output.text);
     expect(entries).toHaveLength(1);
     expect(entries[0].arguments).toContain("one");
+  });
+
+  it("shows nothing when a session is requested but none can be named", async () => {
+    record("Bash", "one", "session-a");
+    session.id = undefined;
+
+    await auditCommand({ json: true, session: true });
+
+    expect(JSON.parse(output.text)).toEqual([]);
   });
 
   it("prints a table and a message when nothing was recorded", async () => {

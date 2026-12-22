@@ -9,6 +9,7 @@ import {
   clearLastSessionSaveFailure,
   clearSession,
   createSession,
+  currentOrLatestSessionId,
   getCurrentSession,
   getLastSessionSaveFailure,
   getSessionHistoryGeneration,
@@ -121,6 +122,34 @@ describe("SessionManager", () => {
       const session2 = getCurrentSession();
 
       expect(session1).toBe(session2); // Same reference
+    });
+  });
+
+  describe("currentOrLatestSessionId", () => {
+    it("answers the newest saved session when this process holds none", () => {
+      mockSessionStore.list.mockReturnValue([
+        { sessionId: "saved-1", updatedAt: "2026-12-22T10:00:00Z" },
+        { sessionId: "saved-2", updatedAt: "2026-12-21T10:00:00Z" },
+      ]);
+
+      expect(currentOrLatestSessionId()).toBe("saved-1");
+      expect(mockSessionStore.list).toHaveBeenCalledWith({ limit: 1 });
+      // Resolving the id must not invent a session the way getCurrentSessionId does.
+      expect(hasSession()).toBe(false);
+    });
+
+    it("answers the session this process already holds", () => {
+      createSession([], "live-1");
+      mockSessionStore.list.mockReturnValue([{ sessionId: "saved-1" }]);
+
+      expect(currentOrLatestSessionId()).toBe("live-1");
+      expect(mockSessionStore.list).not.toHaveBeenCalled();
+    });
+
+    it("answers nothing when no session is held or saved", () => {
+      mockSessionStore.list.mockReturnValue([]);
+
+      expect(currentOrLatestSessionId()).toBeUndefined();
     });
   });
 

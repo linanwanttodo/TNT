@@ -4,7 +4,7 @@ import {
 } from "core/permissions/auditLog.js";
 
 import { t } from "../i18n/index.js";
-import { getCurrentSessionId } from "../session/index.js";
+import { currentOrLatestSessionId } from "../session/index.js";
 import { safeStdout } from "../startup/init.js";
 
 export interface AuditOptions {
@@ -22,7 +22,7 @@ function resolveSessionId(
   if (!option) return undefined;
   if (typeof option === "string") return option;
   try {
-    return getCurrentSessionId();
+    return currentOrLatestSessionId();
   } catch {
     return undefined;
   }
@@ -64,12 +64,19 @@ export async function auditCommand(options: AuditOptions = {}): Promise<void> {
   const limit = Number.parseInt(options.limit ?? "", 10);
   const since = parseTimeBound(options.since, "--since");
   const until = parseTimeBound(options.until, "--until");
-  const entries = readPermissionAudit({
-    sessionId: resolveSessionId(options.session),
-    ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-    ...(since === undefined ? {} : { since }),
-    ...(until === undefined ? {} : { until }),
-  });
+  const sessionId = resolveSessionId(options.session);
+  // A requested session that cannot be named matches nothing. Reading the
+  // whole trail instead would answer a narrower question with other sessions'
+  // decisions.
+  const sessionUnresolved = Boolean(options.session) && sessionId === undefined;
+  const entries = sessionUnresolved
+    ? []
+    : readPermissionAudit({
+        ...(sessionId === undefined ? {} : { sessionId }),
+        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+        ...(since === undefined ? {} : { since }),
+        ...(until === undefined ? {} : { until }),
+      });
 
   if (options.json) {
     safeStdout(`${JSON.stringify(entries, null, 2)}\n`);
