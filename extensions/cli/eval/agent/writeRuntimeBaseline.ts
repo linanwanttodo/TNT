@@ -24,11 +24,17 @@ if (!input) {
 
 const outcomes = JSON.parse(fs.readFileSync(input, "utf8")) as TaskOutcome[];
 const baseline = runtimeBaselineFromOutcomes(outcomes);
-fs.writeFileSync(
-  runtimeBaselinePath(),
-  `${JSON.stringify(baseline, null, 2)}\n`,
-  "utf8",
-);
-process.stdout.write(
-  `wrote ${baseline.tasks.length} tasks to ${runtimeBaselinePath()}\n`,
-);
+const file = runtimeBaselinePath();
+
+// The repository's formatting check reads this file, so it is written the way
+// the formatter would write it rather than as raw JSON.stringify output.
+let contents = `${JSON.stringify(baseline, null, 2)}\n`;
+try {
+  const { format } = await import("prettier");
+  contents = await format(contents, { parser: "json" });
+} catch {
+  // Prettier is a development dependency; a checkout without it still gets a
+  // valid file, and the formatting check fixes it later.
+}
+fs.writeFileSync(file, contents, "utf8");
+process.stdout.write(`wrote ${baseline.tasks.length} tasks to ${file}\n`);
