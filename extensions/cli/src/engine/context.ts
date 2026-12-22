@@ -14,6 +14,10 @@ import type { QuizAnswer, QuizQuestion } from "../services/QuizService.js";
 import type { SystemMessageService } from "../services/SystemMessageService.js";
 import type { ToolPermissionService } from "../services/ToolPermissionService.js";
 import { getCurrentSessionId } from "../session/index.js";
+import {
+  currentHostedSession,
+  runWithHostedSession,
+} from "../session/sessionScope.js";
 
 /**
  * Where AskQuestion sends its questions. The CLI fallback is the process-wide
@@ -186,12 +190,27 @@ const storage = new AsyncLocalStorage<EngineServices>();
 /**
  * Run one turn against an explicit service set. The fallback keeps the CLI's
  * existing behaviour for every caller that does not supply one.
+ *
+ * A service set that names its session also names the conversation the
+ * running work belongs to, so the stores keyed by session id - the task
+ * board, the permission trail, the approvals - stay apart when one process
+ * serves several conversations.
  */
 export function runWithEngineServices<T>(
   engineServices: EngineServices,
   run: () => T,
 ): T {
-  return storage.run(engineServices, run);
+  const sessionId = engineServices.session?.sessionId;
+  if (!sessionId) {
+    return storage.run(engineServices, run);
+  }
+  return runWithHostedSession(
+    {
+      sessionId,
+      promptCacheKey: engineServices.session?.promptCacheKey?.(),
+    },
+    () => storage.run(engineServices, run),
+  );
 }
 
 export function engineServices(): EngineServices {
@@ -211,7 +230,7 @@ export function hasEngineServices(): boolean {
  * process serves one session at a time).
  */
 export function currentEngineSessionId(): string {
-  const hosted = storage.getStore()?.session?.sessionId;
+  const hosted = currentHostedSession()?.sessionId;
   if (hosted) {
     return hosted;
   }

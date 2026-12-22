@@ -1,7 +1,7 @@
 import type { ChatHistoryItem, TeamTaskView } from "core/index.js";
 
 import {
-  getCurrentSessionId,
+  currentSessionId,
   getCurrentTeamRunId,
   listTeamTasks,
 } from "../session/index.js";
@@ -138,8 +138,23 @@ export function projectTaskBoard(input: BoardInput): BoardItem[] {
 
 const MAX_SUBAGENT_BOARD_ITEMS = 20;
 
-/** Gather the four live sources; history is injectable for replay/tests. */
-export function buildTaskBoard(history?: ChatHistoryItem[]): BoardItem[] {
+/**
+ * Gather the four live sources for one session.
+ *
+ * Every source is filtered by the session that owns it: the background job
+ * service is a process-wide singleton, the ledger holds every session's
+ * delegated runs in one file, and a host can serve several conversations in
+ * one process. Without the filter a session's board lists the work of another
+ * conversation, and cancelling from it stops a job the reader does not own.
+ *
+ * `history` is the history the todo list replays from; it belongs to the
+ * session the board is for. `sessionId` names that session and defaults to
+ * the CLI's current one.
+ */
+export function buildTaskBoard(
+  history?: ChatHistoryItem[],
+  sessionId: string = currentSessionId(),
+): BoardItem[] {
   let todos: Todo[] = [];
   try {
     todos = readTodoState(history).todos;
@@ -149,8 +164,8 @@ export function buildTaskBoard(history?: ChatHistoryItem[]): BoardItem[] {
 
   let tasks: TeamTaskView[] = [];
   try {
-    const runId = getCurrentTeamRunId();
-    if (runId) tasks = listTeamTasks(runId);
+    const runId = getCurrentTeamRunId(sessionId);
+    if (runId) tasks = listTeamTasks(runId, sessionId);
   } catch {
     tasks = [];
   }
@@ -161,7 +176,7 @@ export function buildTaskBoard(history?: ChatHistoryItem[]): BoardItem[] {
     status: SubagentRunStatus;
   }> = [];
   try {
-    subagents = listSubagentLedger(getCurrentSessionId()).slice(
+    subagents = listSubagentLedger(sessionId).slice(
       0,
       MAX_SUBAGENT_BOARD_ITEMS,
     );
@@ -171,7 +186,7 @@ export function buildTaskBoard(history?: ChatHistoryItem[]): BoardItem[] {
 
   return projectTaskBoard({
     todos,
-    jobs: backgroundJobService.getAllJobs(),
+    jobs: backgroundJobService.getJobsForSession(sessionId),
     tasks,
     subagents,
   });

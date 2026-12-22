@@ -108,6 +108,49 @@ rows remain readable until their flat file is gone.
 `transcript_path` in hook input points at the v2 `session.jsonl` when it exists,
 otherwise at the legacy `.json` file. The path is stable for the session.
 
+## Isolation between sessions
+
+One process can serve more than one conversation. The IDE extension host runs
+many sessions in one process, and the ACP supervisor starts one worker process
+per session. Every store keyed by a session id therefore has to answer for one
+session only.
+
+A host names the conversation a turn belongs to with `runWithEngineServices`:
+the services it supplies carry the session id, and that id is what the stores
+below read. The CLI serves one conversation per process and names it with its
+session singleton.
+
+Scoped to the session:
+
+- The task board lists the todos, background jobs, team tasks and delegated
+  runs of the session it was asked for. `buildTaskBoard` filters the background
+  job service, the subagent ledger and the team-run ledger by that id, and the
+  board UI cancels a job with the id of the session that owns it.
+- The permission audit trail and the session approval store stamp the session
+  the running turn names, so a decision, the approval it belongs to and the
+  trail it leaves in stay in one session's filter.
+- The current team run is per session: opening a run in one session does not
+  make it the current run of another session in the same process.
+
+Process-wide on purpose, or with a limit that is written down:
+
+- The background job service is one instance per process. Every job carries the
+  id of the session that started it, and the model-facing read, refresh and
+  cancel paths filter by that id; the unscoped access is the human's own job
+  UI and the teardown path.
+- The subagent ledger is one file (`subagent-runs.json`) for every session, and
+  every entry carries the id of the session that owns the run. The in-process
+  read is filtered by that id. The cross-process write is not merged yet: two
+  worker processes writing the file at the same time can overwrite each other's
+  entries.
+- The measured context numbers are keyed by the prompt cache key. A hosted turn
+  names the key of its own conversation, so the numbers it measures stay with
+  that conversation and two hosted sessions in one process do not read each
+  other's.
+- File checkpoints are written under the CLI's current session id. The rewind
+  that restores them is a CLI surface and reads the same id, so the two agree;
+  a hosted session that edits files shares the CLI's checkpoint file.
+
 ## Known limits
 
 - One writer per session; concurrent turns are serialized by the lease, not
@@ -117,3 +160,5 @@ otherwise at the legacy `.json` file. The path is stable for the session.
   compactness.
 - `sessions.json` is not repaired; old rows disappear from listings when their
   file is gone.
+- Two processes writing the subagent ledger at the same time can overwrite each
+  other's entries; the file is per state root, not per session.

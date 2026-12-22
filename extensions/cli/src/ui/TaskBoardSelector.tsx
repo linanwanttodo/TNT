@@ -1,6 +1,7 @@
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useState } from "react";
 
+import { currentEngineSessionId } from "../engine/context.js";
 import { backgroundJobService } from "../services/BackgroundJobService.js";
 import { buildTaskBoard, type BoardItem } from "../services/taskBoard.js";
 import { getCurrentSession } from "../session/index.js";
@@ -22,15 +23,19 @@ function statusColor(theme: Theme, item: BoardItem): string {
 
 export function TaskBoardSelector({ onCancel }: TaskBoardSelectorProps) {
   const theme = useTheme();
-  const [items, setItems] = useState<BoardItem[]>(() => buildTaskBoard());
+  const [items, setItems] = useState<BoardItem[]>(() =>
+    buildTaskBoard(undefined, currentEngineSessionId()),
+  );
   const [selected, setSelected] = useState(0);
   const [notice, setNotice] = useState<string | undefined>();
 
   const refresh = () => {
     try {
-      setItems(buildTaskBoard(getCurrentSession().history));
+      setItems(
+        buildTaskBoard(getCurrentSession().history, currentEngineSessionId()),
+      );
     } catch {
-      setItems(buildTaskBoard());
+      setItems(buildTaskBoard(undefined, currentEngineSessionId()));
     }
   };
 
@@ -48,7 +53,7 @@ export function TaskBoardSelector({ onCancel }: TaskBoardSelectorProps) {
       const item = items[selected];
       if (item?.source === "job" && item.cancelable) {
         setNotice(
-          backgroundJobService.cancelJob(item.id)
+          backgroundJobService.cancelJob(item.id, currentEngineSessionId())
             ? "Job cancelled"
             : "Job already stopped",
         );

@@ -5,13 +5,14 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../session/index.js", () => ({
+  currentSessionId: vi.fn(() => "board-session"),
   getCurrentSessionId: vi.fn(() => "board-session"),
   getCurrentTeamRunId: vi.fn(() => undefined),
   listTeamTasks: vi.fn(() => []),
 }));
 
 vi.mock("./BackgroundJobService.js", () => ({
-  backgroundJobService: { getAllJobs: vi.fn(() => []) },
+  backgroundJobService: { getJobsForSession: vi.fn(() => []) },
 }));
 
 import {

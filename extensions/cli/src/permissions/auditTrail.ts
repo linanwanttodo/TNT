@@ -6,10 +6,14 @@ import {
 
 import * as sessionModule from "../session/index.js";
 
-function currentSessionId(): string {
+/**
+ * The session the decision belongs to. A host can serve several
+ * conversations in one process, so the session is the one the running turn
+ * names, not the CLI's process-wide current session.
+ */
+function resolveSessionId(): string {
   try {
-    const getter = sessionModule.getCurrentSessionId;
-    return typeof getter === "function" ? getter() : "default";
+    return sessionModule.currentSessionId();
   } catch {
     return "default";
   }
@@ -29,7 +33,7 @@ export function recordAutomaticPermissionDecision(input: {
   reason?: string;
 }): void {
   recordPermissionDecision({
-    sessionId: currentSessionId(),
+    sessionId: resolveSessionId(),
     toolName: input.toolName,
     decision: input.decision,
     source: input.source,
