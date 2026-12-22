@@ -53,6 +53,7 @@ import {
   type QuizQuestion,
 } from "../../../cli/src/services/QuizService";
 import {
+  requestHistory,
   startAgentTurn,
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
@@ -1476,7 +1477,7 @@ export async function startVsCodeEngineTurn(
     runWithEngineServices(services, () =>
       startAgentTurn({
         sessionId: options.session.sessionId,
-        chatHistory: servedHistory(chatHistory, hookNotes),
+        chatHistory: requestHistory(servedHistory(chatHistory, hookNotes)),
         model: modelConfig,
         llmApi,
         runOverrides: {

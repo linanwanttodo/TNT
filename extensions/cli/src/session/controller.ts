@@ -19,6 +19,8 @@ import type {
   StreamRunOverrides,
 } from "../stream/streamChatResponse.types.js";
 
+export { requestHistory } from "./prepareTurn.js";
+
 export interface AgentTurnOptions {
   chatHistory: ChatHistoryItem[];
   model: ModelConfig;

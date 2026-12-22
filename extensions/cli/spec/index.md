@@ -53,6 +53,7 @@ High level concepts / features should have a spec when possible. Good examples o
 Every document in this directory, so a reader holding one file can find the rest:
 
 - [Engine and UI boundaries](./architecture-boundaries.md)
+- [Host adapters and `prepareTurn`](./host-adapters.md)
 - [Agent Client Protocol (ACP)](./acp.md)
 - [Session files](./sessions.md)
 - [Configuration Loading Behavior Specification](./config-loading.md)

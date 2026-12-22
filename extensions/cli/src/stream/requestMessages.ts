@@ -129,6 +129,14 @@ export function composeRequestMessages(
     }
     if (index === chatHistory.length) break;
 
+    // A host may seed the session with the same system prompt the request
+    // header carries (`tnt serve` does), and the service history reloads it
+    // on every round. The header is authoritative; repeating the item here
+    // would send two system messages.
+    if (index === 0 && chatHistory[index].message.role === "system") {
+      continue;
+    }
+
     const conversion = convertFromUnifiedHistory([
       chatHistory[index],
     ]) as unknown as ChatCompletionMessageParam[];
