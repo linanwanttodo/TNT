@@ -230,6 +230,12 @@ describe("tnt doctor", () => {
     expect(report.index.present).toBe(true);
     expect(report.index.sqliteBytes).toBeGreaterThan(0);
     expect(report.index.note).toContain("not readable");
+    // The database handle must be closed before the report returns; Windows
+    // refuses to remove a directory whose sqlite file is still open.
+    expect(() =>
+      fs.rmSync(root, { recursive: true, force: true }),
+    ).not.toThrow();
+    fs.mkdirSync(root, { recursive: true });
   });
 
   it("formatBytes picks readable units", () => {

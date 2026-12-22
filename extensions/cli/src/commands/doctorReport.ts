@@ -132,7 +132,15 @@ async function collectIndexReport(root: string): Promise<DoctorIndexReport> {
 
   try {
     const sqlite3 = (await import("sqlite3")).default;
-    const db = new sqlite3.Database(sqlitePath, sqlite3.OPEN_READONLY);
+    const db = await new Promise<InstanceType<typeof sqlite3.Database>>(
+      (resolve, reject) => {
+        const opened = new sqlite3.Database(
+          sqlitePath,
+          sqlite3.OPEN_READONLY,
+          (error) => (error ? reject(error) : resolve(opened)),
+        );
+      },
+    );
     const get = (sql: string) =>
       new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
         db.get(sql, (error, row) =>
@@ -182,7 +190,11 @@ async function collectIndexReport(root: string): Promise<DoctorIndexReport> {
       const freePages = Number(Object.values(freelist ?? {})[0] ?? 0);
       if (pageBytes > 0) report.reclaimableBytes = pageBytes * freePages;
     } finally {
-      db.close();
+      // sqlite3 closes asynchronously; waiting for the callback releases the
+      // OS handle before a caller (or Windows test cleanup) removes the file.
+      await new Promise<void>((resolve) => {
+        db.close(() => resolve());
+      });
     }
   } catch (error) {
     report.note = `index database not readable read-only: ${
