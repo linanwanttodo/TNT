@@ -417,8 +417,15 @@ data` section (mask values rather than quoting them), a temp-directory exception
   and schema move the digest from `f5f588f8800abe77`/47039 to
   `80de54d365859ecd`/48659 over the same 52 tools.
 
+- **Prefix changelog, 2026-12-22:** `Bash` gained an optional `fresh` flag so
+  a command can run in a one-shot shell instead of the conversation's
+  persistent shell. The schema adds 244 characters, moving the digest from
+  `217ffef74912d810`/50186 to `f096b8a526b0f634`/50430 over the same 53
+  tools. The persistent shell keeps cwd and exported variables between
+  commands.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `217ffef74912d810` over 53 tools and 50186 characters (name + description + parameter schema, in
+  `f096b8a526b0f634` over 53 tools and 50430 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

@@ -1,6 +1,6 @@
 import type { ChatHistoryItem } from "core/index.js";
 
-import { backgroundJobService } from "../services/BackgroundJobService.js";
+import { jobManager } from "../services/JobManager.js";
 import { getSessionUsage } from "../session/index.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 
@@ -229,10 +229,10 @@ export async function gracefulExit(code: number = 0): Promise<void> {
   displaySessionUsage();
 
   try {
-    const runningJobs = backgroundJobService.getRunningJobCount();
+    const runningJobs = jobManager.getRunningJobCount();
     if (runningJobs > 0) {
       logger.debug(`Killing ${runningJobs} background job(s) on exit`);
-      backgroundJobService.killAllJobs();
+      jobManager.killAllJobs();
     }
   } catch (err) {
     logger.debug("Background job cleanup error (ignored)", err as any);

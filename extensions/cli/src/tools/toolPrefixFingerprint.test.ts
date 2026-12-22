@@ -160,9 +160,15 @@ import { sortToolsByName } from "./stableOrder.js";
  * characters and one tool: the combined digest is
  * 217ffef74912d810/50186 over 53 tools. The CLI and IDE share this surface,
  * so every session cold-starts once on the next request.
+ *
+ * 2026-12-22: `Bash` gained an optional `fresh` flag so a command can run in
+ * a one-shot shell instead of the conversation's persistent shell, moving the
+ * digest from 217ffef74912d810/50186 to the measured persistent-shell shape
+ * over the same 53 tools. The persistent shell keeps cwd and exported
+ * variables between commands.
  */
-const PREFIX_FINGERPRINT = "217ffef74912d810";
-const PREFIX_CHARACTERS = 50_186;
+const PREFIX_FINGERPRINT = "f096b8a526b0f634";
+const PREFIX_CHARACTERS = 50_430;
 const PREFIX_TOOLS = 53;
 
 const ARCHITECTURE_DOC = path.resolve(
