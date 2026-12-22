@@ -19,7 +19,7 @@
 - `extensions/cli/src/stream/streamChatResponse.ts` 接入：
   - 非压缩回合创建 `VerificationPhase`，在 `onToolOutcome` 中先观察工具结果，再记录连续失败提示；
   - 每轮工具批次带递增批次号；
-  - 当 `!shouldContinue && !shouldAutoContinue` 时询问验证阶段：需要重试则以 `<system-reminder>` 包裹的隐藏 user 项注入检查提示并 `continue`，并保留 `onRoundBoundary`；重试耗尽则 `finish("verification_failed")`。
+  - 当模型不再调用工具且未处于自动续跑时询问验证阶段：需要重试则以 `<system-reminder>` 包裹的隐藏 user 项注入检查提示并 `continue`，并保留 `onRoundBoundary`；重试耗尽则 `finish("verification_failed")`。
 - `extensions/cli/src/tools/runTerminalCommand.ts`：一次性 shell 路径在非零退出且无 stderr（此前会正常 resolve 且丢失退出码）时，也在截断后加上 `Exit code N` 前缀，与持久 shell 路径一致，并保证长输出的退出状态不被截掉。
 - 文档与基准：`extensions/cli/eval/agent/EVAL.md` 新增两条验证契约说明与任务行；`tasks.ts` 新增 `verify-after-edit` 和 `verify-failure-exits-nonzero`。
 
