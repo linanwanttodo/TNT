@@ -153,6 +153,7 @@ describe("the CI dependency document", () => {
     }
     // Two scheduled workflows today; an empty walk would agree with no rows.
     expect(Object.keys(scheduled).sort()).toEqual([
+      "agent-eval-nightly.yml",
       "delete-stale-branches.yaml",
       "stale-issue-helper.yaml",
     ]);
