@@ -9,7 +9,7 @@ import {
 import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import { wrapWithSandbox } from "../sandbox/policy.js";
-import { backgroundJobService } from "../services/BackgroundJobService.js";
+import { jobManager } from "../services/JobManager.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import {
   isGitCommitCommand,
@@ -18,26 +18,19 @@ import {
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
 import { rewriteCommandWithRtk } from "../utils/rtk.js";
-import {
-  envOrScaledOutputChars,
-  parseEnvNumber,
-  truncateOutputFromStart,
-} from "../utils/truncateOutput.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
-import { getTerminalRunner } from "./terminalRunner.js";
 import {
-  formatToolError,
-  inlineToolResultMaxChars,
-  spillNote,
-} from "./toolOutput.js";
+  getBashMaxChars,
+  getBashMaxLines,
+  presentBashOutput,
+} from "./bashOutput.js";
+import { getShellSession, shouldUseShellSession } from "./shellSession.js";
+import { getTerminalRunner } from "./terminalRunner.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolRunContext } from "./types.js";
 
-// Output truncation defaults, tuned for a 200k window and scaled to the
-// model's window at run time. 30k chars is about 7.5k tokens: every byte
-// past this rides in every later request of the session.
-const DEFAULT_BASH_MAX_CHARS = 30000;
-const DEFAULT_BASH_MAX_LINES = 1000;
+export { presentBashOutput };
 
 /**
  * When running on Windows, but inside WSL, shell commands need to run using the WSL environment.
@@ -61,21 +54,6 @@ export function isRunningInWsl(): boolean {
   }
 }
 
-function getBashMaxChars(contextWindow?: number): number {
-  return envOrScaledOutputChars(
-    process.env.TNT_BASH_MAX_OUTPUT_CHARS,
-    DEFAULT_BASH_MAX_CHARS,
-    contextWindow,
-  );
-}
-
-function getBashMaxLines(): number {
-  return parseEnvNumber(
-    process.env.TNT_BASH_MAX_OUTPUT_LINES,
-    DEFAULT_BASH_MAX_LINES,
-  );
-}
-
 export function resolveBashTimeoutMs(timeout?: number): number {
   // The spec's shell-mode timeout: 180 seconds of no output by default,
   // capped at ten minutes when the call supplies one. The floor matters as
@@ -95,60 +73,38 @@ export function resolveBashTimeoutMs(timeout?: number): number {
   return TIMEOUT_MS;
 }
 
-function parallelLimitNote(
-  output: string,
-  parallelCount: number,
-  baseMaxChars: number,
-  baseMaxLines: number,
-): string {
-  if (parallelCount <= 1) return output;
-  return (
-    output +
-    `\n\n(Note: output limit reduced due to ${parallelCount} parallel tool calls. ` +
-    `Single-tool limit: ${baseMaxChars.toLocaleString()} characters or ${baseMaxLines.toLocaleString()} lines.)`
-  );
-}
-
-/**
- * The output as the model receives it: the tail inside the inline budget,
- * and - when anything was cut - a note saying how much and where the whole
- * output was spilled. Truncating without the spill used to destroy the head
- * of a build log irretrievably; the model then re-ran the command piped
- * through head/tail to recover it, paying for the run twice.
- *
- * The inline budget is the session's 25k tool-result cap (toolOutput.ts),
- * not this tool's own 30k ceiling: past the session cap the stream layer
- * head-previews the result, which would discard exactly the tail kept here.
- * Headroom is reserved for the notes appended after the cut.
- */
-export function presentBashOutput(
-  output: string,
-  limits: { maxChars: number; maxLines: number; parallelCount: number },
-): string {
-  const { maxLines, parallelCount } = limits;
-  const inlineBudget = Math.max(
-    500,
-    Math.min(limits.maxChars, inlineToolResultMaxChars() - 800),
-  );
-  const truncation = truncateOutputFromStart(output, {
-    maxChars: inlineBudget,
-    maxLines,
-  });
-  if (!truncation.wasTruncated) {
-    return truncation.output;
+async function runInPersistentShell(
+  command: string,
+  options: {
+    timeout?: number;
+    signal?: AbortSignal;
+    maxChars: number;
+    maxLines: number;
+    parallelCount: number;
+  },
+): Promise<string> {
+  emitBashToolStarted();
+  try {
+    const result = await getShellSession().run(command, {
+      timeoutMs: resolveBashTimeoutMs(options.timeout),
+      signal: options.signal,
+    });
+    let output = presentBashOutput(result.output, {
+      maxChars: options.maxChars,
+      maxLines: options.maxLines,
+      parallelCount: options.parallelCount,
+    });
+    if (
+      result.exitCode !== undefined &&
+      result.exitCode !== null &&
+      result.exitCode !== 0
+    ) {
+      output = `Exit code ${result.exitCode}\n${output}`;
+    }
+    return output;
+  } finally {
+    emitBashToolEnded();
   }
-  const omittedChars = Math.max(0, output.length - truncation.output.length);
-  const note = spillNote({
-    toolName: "Bash",
-    fullContent: output,
-    omittedDescription: `about ${omittedChars.toLocaleString()} of ${output.length.toLocaleString()} characters were omitted from the start; the end of the output is shown`,
-  });
-  return parallelLimitNote(
-    `${truncation.output}\n\n${note}`,
-    parallelCount,
-    getBashMaxChars(),
-    getBashMaxLines(),
-  );
 }
 
 // Helper function to use login shell on Unix/macOS and PowerShell on Windows and available shell in WSL
@@ -189,7 +145,7 @@ export async function runCommandInBackground(
   error?: string;
 }> {
   const command = (await rewriteCommandWithRtk(rawCommand)) ?? rawCommand;
-  const job = backgroundJobService.createJob(command, "shell", sessionId);
+  const job = jobManager.createJob(command, "shell", sessionId);
   if (!job) {
     return {
       success: false,
@@ -198,12 +154,7 @@ export async function runCommandInBackground(
   }
 
   const { shell, args } = getShellCommand(command);
-  const child = backgroundJobService.startJob(
-    job.id,
-    shell,
-    args,
-    workspaceRoot(),
-  );
+  const child = jobManager.startJob(job.id, shell, args, workspaceRoot());
 
   if (!child) {
     return {
@@ -254,6 +205,11 @@ WHAT COMES BACK:
         description:
           "Optional timeout in seconds of no output (default 180, max 600). Use this parameter for commands that take longer than the default timeout.",
       },
+      fresh: {
+        type: "boolean",
+        description:
+          "Run in a one-shot shell instead of the conversation's persistent shell. The persistent shell keeps cwd and exported variables between commands; use this only when a command must not affect that state.",
+      },
       run_in_background: {
         type: "boolean",
         description:
@@ -300,11 +256,12 @@ WHAT COMES BACK:
     args: {
       command: string;
       timeout?: number;
+      fresh?: boolean;
       run_in_background?: boolean;
     },
     context?: ToolRunContext,
   ): Promise<string> => {
-    const { command: rawCommand, timeout, run_in_background } = args;
+    const { command: rawCommand, timeout, fresh, run_in_background } = args;
     if (context?.signal?.aborted) {
       return "[Command not started: the run reached its time limit.]";
     }
@@ -388,6 +345,18 @@ WHAT COMES BACK:
       }
     }
 
+    // The conversation's shell keeps cwd and exported variables between calls.
+    // `fresh` and Windows keep the one-shot path below.
+    if (!fresh && shouldUseShellSession()) {
+      return runInPersistentShell(command, {
+        timeout,
+        signal: context?.signal,
+        maxChars,
+        maxLines,
+        parallelCount,
+      });
+    }
+
     emitBashToolStarted();
 
     const terminalOutput: string = await new Promise((resolve, reject) => {
@@ -445,7 +414,7 @@ WHAT COMES BACK:
         child.stdout.removeListener("data", onStdout);
         child.stderr.removeListener("data", onStderr);
 
-        const job = backgroundJobService.createJobWithProcess(
+        const job = jobManager.createJobWithProcess(
           command,
           child as ChildProcess,
           stdout,

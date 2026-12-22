@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach } from "vitest";
+import { afterAll, afterEach, beforeEach } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
 import { runInWorkspaceScope } from "../utils/workspaceScope.js";
@@ -16,6 +16,17 @@ import {
 } from "./runTerminalCommand.js";
 
 const runText = textRun(runTerminalCommandTool);
+
+// These tests mock the one-shot spawn and assert its process control; the
+// persistent shell has its own suite in shellSession.test.ts.
+const previousPersistent = process.env.TNT_PERSISTENT_SHELL;
+beforeEach(() => {
+  process.env.TNT_PERSISTENT_SHELL = "0";
+});
+afterAll(() => {
+  if (previousPersistent === undefined) delete process.env.TNT_PERSISTENT_SHELL;
+  else process.env.TNT_PERSISTENT_SHELL = previousPersistent;
+});
 
 describe("runTerminalCommandTool", () => {
   const isWindows = process.platform === "win32";
