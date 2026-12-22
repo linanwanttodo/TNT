@@ -1,4 +1,5 @@
 import { EXTENDED_TASKS } from "./tasksExtended.js";
+import { WORKFLOW_TASKS } from "./tasksWorkflows.js";
 import type { AgentEvalTask } from "./types.js";
 
 /**
@@ -482,4 +483,5 @@ export const TASKS: AgentEvalTask[] = [
   },
 
   ...EXTENDED_TASKS,
+  ...WORKFLOW_TASKS,
 ];

@@ -94,20 +94,25 @@ npx tsx eval/agent/runEval.ts --json
 `eval/agent/runEval.ts` prints one line per task:
 
 ```
-agent eval (12 tasks, scripted model)
-PASS read-and-answer                  1 tools   2 turns  2.9s
-PASS multi-file-edit                  4 tools   5 turns  3.0s
-PASS run-tests-and-fix                4 tools   5 turns  3.3s
-PASS permission-denied                0 tools   1 turns  3.1s
-PASS find-and-fix                     3 tools   4 turns  3.0s
-PASS verify-after-edit                5 tools   8 turns  3.5s
-PASS verify-failure-exits-nonzero     2 tools   5 turns  2.0s
-PASS verify-skips-read-only           1 tools   2 turns  2.9s
-PASS verify-combined-checks           3 tools   4 turns  3.3s
-PASS verify-unrelated-command-ignored 4 tools   6 turns  2.9s
-PASS create-module-and-wire-it        4 tools   5 turns  2.8s
-PASS todo-plan-and-fix                5 tools   6 turns  2.6s
-12/12 passed
+agent eval (17 tasks, scripted model)
+PASS read-and-answer                    1 tools   2 turns  2.9s
+PASS multi-file-edit                    4 tools   5 turns  3.0s
+PASS run-tests-and-fix                  4 tools   5 turns  3.3s
+PASS permission-denied                  0 tools   1 turns  3.1s
+PASS find-and-fix                       3 tools   4 turns  3.0s
+PASS verify-after-edit                  5 tools   8 turns  3.5s
+PASS verify-failure-exits-nonzero       2 tools   5 turns  2.0s
+PASS verify-skips-read-only             1 tools   2 turns  2.9s
+PASS verify-combined-checks             3 tools   4 turns  3.3s
+PASS verify-unrelated-command-ignored   4 tools   6 turns  2.9s
+PASS create-module-and-wire-it          4 tools   5 turns  2.8s
+PASS todo-plan-and-fix                  5 tools   6 turns  2.6s
+PASS edit-rejects-stale-old-string      4 tools   5 turns  3.0s
+PASS apply-patch-multiple-files         1 tools   2 turns  2.4s
+PASS read-file-section                  1 tools   2 turns  2.5s
+PASS background-job-listing             2 tools   3 turns  2.5s
+PASS permission-allow-safe-command      1 tools   2 turns  2.5s
+17/17 passed
 ```
 
 The floor is **every task passes**. There is no partial score to argue with:
@@ -139,6 +144,7 @@ not a substitute for one.
 - `catalog.ts` - categories and the covered set
 - `tasks.ts` - the baseline fixtures and their scripts
 - `tasksExtended.ts` - the verification-edge, new-module and todo fixtures
+- `tasksWorkflows.ts` - the edit recovery, patch, section, background job and permission fixtures
 - `harness.ts` - stage, run, read evidence, report
 - `agentEval.test.ts` - the guard the unit suite runs
 - `runEval.ts` - read the baseline by hand
