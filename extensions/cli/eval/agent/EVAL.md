@@ -88,7 +88,27 @@ one task by hand:
 ```bash
 npx tsx eval/agent/runEval.ts --task find-and-fix
 npx tsx eval/agent/runEval.ts --json
+npx tsx eval/agent/runEval.ts --baseline
 ```
+
+## The recorded runtime baseline
+
+`runtime-baseline.json` records what a passing run actually costs: how many
+model turns each task took and which tools it drove. The suite compares every
+run against it, so a change that makes a task cheaper, more expensive, or
+driven by different tools shows up as a failed guard with the task named -
+a difference nobody sees in a report.
+
+A change on purpose is a new recorded baseline:
+
+```bash
+npx tsx eval/agent/runEval.ts --json > outcomes.json
+npx tsx eval/agent/writeRuntimeBaseline.ts outcomes.json
+```
+
+The diff of that file is the review artifact: it shows which task got
+cheaper, which one grew a step, and which one started driving a tool it did
+not drive before.
 
 ## Reading the baseline
 
@@ -164,3 +184,6 @@ not a substitute for one.
 - `harness.ts` - stage, run, read evidence, report
 - `agentEval.test.ts` - the guard the unit suite runs
 - `runEval.ts` - read the baseline by hand
+- `runtimeBaseline.ts` - the recorded outcome baseline and the comparison
+- `runtime-baseline.json` - the recorded outcome of the last passing run
+- `writeRuntimeBaseline.ts` - record a new baseline after a deliberate change

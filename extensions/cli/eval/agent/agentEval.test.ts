@@ -7,6 +7,11 @@ import {
   uncoveredCategories,
 } from "./catalog.js";
 import { formatReport, runAgentTask } from "./harness.js";
+import {
+  compareRuntimeBaseline,
+  formatRuntimeDiff,
+  loadRuntimeBaseline,
+} from "./runtimeBaseline.js";
 import { TASKS } from "./tasks.js";
 import type { TaskOutcome } from "./types.js";
 
@@ -50,4 +55,11 @@ describe("agent eval baseline", () => {
       ).toEqual([]);
     }, 120_000);
   }
+
+  it("costs the same turns and drives the same tools as the recorded baseline", () => {
+    const differences = compareRuntimeBaseline(loadRuntimeBaseline(), outcomes);
+    expect(formatRuntimeDiff(differences)).toBe(
+      "the run matches the runtime baseline",
+    );
+  });
 });
