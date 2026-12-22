@@ -20,10 +20,16 @@ vi.mock("./index.js", () => ({
   },
   services: {
     model: {
-      getAvailableChatModels: vi.fn(() => []),
-      getCurrentModelIndex: vi.fn(() => -1),
-      switchModel: vi.fn(),
-      getModelInfo: vi.fn(),
+      // applyProviderSetup now confirms the reload put the new entry in the
+      // running list; the wizard cases below only check the YAML it wrote.
+      getAvailableChatModels: vi.fn(() => [
+        { name: "claude-sonnet-4-5", provider: "anthropic", index: 0 },
+        { name: "gpt-4.1", provider: "openai", index: 1 },
+        { name: "gpt-5.2", provider: "openai", index: 2 },
+      ]),
+      getCurrentModelIndex: vi.fn(() => 0),
+      switchModel: vi.fn().mockResolvedValue({}),
+      getModelInfo: vi.fn(() => ({ provider: "openai", name: "gpt-4.1" })),
     },
     config: {
       getState: () => ({ configPath: state.configPath }),

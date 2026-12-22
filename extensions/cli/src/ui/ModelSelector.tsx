@@ -39,6 +39,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         const modelOptions: ModelOption[] = availableModels.map((model) => ({
           id: `${model.provider}-${model.name}-${model.index}`,
           name: model.name,
+          displaySuffix: model.provider ? `  (${model.provider})` : undefined,
           index: model.index,
           provider: model.provider,
         }));
@@ -81,6 +82,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       loading={loading}
       error={error}
       loadingMessage={t("models.loading")}
+      searchable
       notice={models.length === 0 ? t("models.none") : undefined}
       currentId={
         models.find((model) => model.index === currentModelIndex)?.id ?? null

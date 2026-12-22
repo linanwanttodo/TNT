@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import {
   AssistantUnrolled,
   decodePackageIdentifier,
@@ -10,6 +12,7 @@ import { loadMarkdownRulesWithMetadata } from "../agent/systemMessage.js";
 import { BaseCommandOptions } from "../commands/BaseCommandOptions.js";
 import { isStringRule } from "../config/hubLoader.js";
 import { loadConfiguration } from "../config/loader.js";
+import { defaultConfigPath } from "../config/modelSelection.js";
 import { t } from "../i18n/index.js";
 import { getErrorString } from "../utils/error.js";
 import { logger } from "../utils/logger.js";
@@ -253,12 +256,22 @@ export class ConfigService
       init.isHeadless,
     );
 
+    // The loader reads the default config.yaml when no --config path was
+    // given, so the service has to record that file: without it a later
+    // reload - a model added from the TUI, for one - had no path to re-read
+    // and left the running process with the model list it started with.
+    const resolvedConfigPath =
+      configPath ??
+      (result.source.type === "local-config-yaml"
+        ? defaultConfigPath()
+        : undefined);
+
     // Config URI persistence is now handled by the streamlined loader
     logger.debug("ConfigService initialized successfully");
 
     const state = {
       config: withModel,
-      configPath,
+      configPath: resolvedConfigPath,
       selectedModel: result.selectedModel ?? null,
     };
     this.setState(state);
@@ -307,7 +320,13 @@ export class ConfigService
   async reload(
     init: Omit<ConfigServiceInit, "configPath">,
   ): Promise<ConfigServiceState> {
-    if (!this.currentState.configPath) {
+    // A run that started before any config.yaml existed recorded no path. By
+    // the time it reloads, the interactive setup may have written the default
+    // file, and that file is what the loader now reads.
+    const configPath =
+      this.currentState.configPath ??
+      (fs.existsSync(defaultConfigPath()) ? defaultConfigPath() : undefined);
+    if (!configPath) {
       throw new Error(t("services.noConfigPathForReload"));
     }
 
@@ -315,7 +334,7 @@ export class ConfigService
 
     return this.switchConfig({
       ...init,
-      configPath: this.currentState.configPath,
+      configPath,
     });
   }
 

@@ -26,8 +26,10 @@ afterEach(() => {
   mounted.length = 0;
 });
 
-function renderScreen() {
-  const onComplete = vi.fn();
+function renderScreen(
+  complete: (setup: unknown) => void | Promise<void> = () => {},
+) {
+  const onComplete = vi.fn(complete);
   const onCancel = vi.fn();
   // The screen reads keys through the app's parser, so the provider that
   // owns the parser has to be mounted, as it is in both real entry points.
@@ -178,6 +180,32 @@ describe("ProviderSetupScreen", () => {
 
     tree.stdin.write("http://127.0.0.1:9000/v1\r");
     await waitForFrame(tree, (frame) => frame.includes("API key"));
+  });
+
+  // The reported failure: the model was not saved and the screen closed with
+  // nothing on it. A rejected write now leaves the box and the reason on it.
+  it("keeps the box open and shows why saving failed", async () => {
+    const { tree, onComplete } = renderScreen(async () => {
+      throw new Error("provider rejected the key");
+    });
+
+    await pressUntil(tree, "5", (frame) => frame.includes("❯ 5)"));
+    await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
+    await pressUntil(tree, "\r", (frame) => frame.includes("API key"));
+    await typeIntoField(tree, "sk-test", (frame) =>
+      frame.includes("*".repeat("sk-test".length)),
+    );
+    await pressUntil(tree, "\r", (frame) => frame.includes("Model name"));
+    await typeIntoField(tree, "qwen2.5-coder");
+
+    const frame = await pressUntil(tree, "\r", (next) =>
+      next.includes("Saving the model failed"),
+    );
+
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "qwen2.5-coder" }),
+    );
+    expect(frame).toContain("provider rejected the key");
   });
 
   it("takes a bare newline as Enter", async () => {
