@@ -202,14 +202,17 @@ WHAT COMES BACK:
       );
       emitBashToolStarted();
       try {
-        const result = await runner.run(
-          {
-            shell,
-            args,
-            cwd: workspaceRoot(),
-            timeoutMs,
-          },
-          context?.signal,
+        const result = await withSandboxNoticeOn(
+          notice,
+          runner.run(
+            {
+              shell,
+              args,
+              cwd: workspaceRoot(),
+              timeoutMs,
+            },
+            context?.signal,
+          ),
         );
         let output = presentBashOutput(result.output, {
           maxChars,

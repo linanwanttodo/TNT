@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   bubblewrapBinary,
-  buildSandboxArgs,
   wrapWithSandbox,
   type SandboxPolicy,
 } from "./policy.js";
@@ -37,12 +36,39 @@ afterEach(() => {
 
 const bwrap = bubblewrapBinary();
 
+/**
+ * A fixed, minimal invocation used only to ask whether bubblewrap can run on
+ * this machine at all. It is deliberately independent of buildSandboxArgs, so
+ * a regression in the argument construction fails the enforcement cases below
+ * instead of silently skipping them.
+ */
+function bubblewrapProbeArgs(workspace: string): string[] {
+  return [
+    "--die-with-parent",
+    "--new-session",
+    "--unshare-all",
+    "--ro-bind",
+    "/",
+    "/",
+    "--proc",
+    "/proc",
+    "--dev",
+    "/dev",
+    "--ro-bind",
+    workspace,
+    workspace,
+    "--chdir",
+    workspace,
+    "--",
+  ];
+}
+
 function sandboxUsable(): boolean {
   if (!bwrap) return false;
   const probe = policy({ level: "read-only" });
   const result = spawnSync(
     bwrap,
-    [...buildSandboxArgs(probe, probe.workspace), "/bin/true"],
+    [...bubblewrapProbeArgs(probe.workspace), "/bin/true"],
     { timeout: 10_000 },
   );
   return result.status === 0;
@@ -111,6 +137,25 @@ describe.skipIf(!usable)("bubblewrap enforcement", () => {
     expect(devnull).toBe("DEVNULL-OK");
     expect(pidNamespace).toBeTruthy();
     expect(pidNamespace).not.toBe(fs.readlinkSync("/proc/self/ns/pid"));
+  });
+
+  it("hides host processes from /proc and keeps a private writable /tmp", () => {
+    const sample = policy({ level: "workspace-write" });
+    const probe = path.join(
+      os.tmpdir(),
+      `tnt-sandbox-private-tmp-${process.pid}-${Date.now()}`,
+    );
+
+    const result = runSandbox(
+      sample,
+      `test -d /proc/${process.pid} && echo HOST-PID-VISIBLE || echo HOST-PID-HIDDEN; printf t > '${probe}' && echo TMP-OK`,
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("HOST-PID-HIDDEN");
+    expect(result.stdout).toContain("TMP-OK");
+    // The file landed in the sandbox's own tmpfs, not on the host.
+    expect(fs.existsSync(probe)).toBe(false);
   });
 
   it("shares the host network only when network is on", () => {

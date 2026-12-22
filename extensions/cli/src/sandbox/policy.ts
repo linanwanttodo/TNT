@@ -98,6 +98,10 @@ export interface SandboxedCommand {
  * The workspace is bound after the root for the same reason: that bind is
  * the one that makes the workspace writable, and it has to be the last word
  * on that path.
+ *
+ * /tmp is a private tmpfs placed between the two: a temporary file stays
+ * inside the sandbox, and a workspace that lives under /tmp still gets its
+ * own bind afterwards.
  */
 export function buildSandboxArgs(policy: SandboxPolicy, cwd: string): string[] {
   const workspaceBind = policy.level === "read-only" ? "--ro-bind" : "--bind";
@@ -113,6 +117,11 @@ export function buildSandboxArgs(policy: SandboxPolicy, cwd: string): string[] {
     "/proc",
     "--dev",
     "/dev",
+    // A private, writable /tmp: after the root bind so it is the last word on
+    // that path, and before the workspace bind so a workspace under /tmp still
+    // gets its own mount.
+    "--tmpfs",
+    "/tmp",
     workspaceBind,
     policy.workspace,
     policy.workspace,
@@ -198,7 +207,7 @@ export function withSandboxNotice(
 
 /**
  * `withSandboxNotice` for a pending command result, whose rejection may be a
- * model-facing string message as well as an Error.
+ * model-facing string message or an Error whose message becomes the result.
  */
 export function withSandboxNoticeOn<T>(
   notice: string | undefined,
@@ -211,9 +220,13 @@ export function withSandboxNoticeOn<T>(
         ? withSandboxNotice(notice, value)
         : value) as T,
     (error: unknown) => {
-      throw typeof error === "string"
-        ? withSandboxNotice(notice, error)
-        : error;
+      if (typeof error === "string") {
+        throw withSandboxNotice(notice, error);
+      }
+      if (error instanceof Error) {
+        error.message = withSandboxNotice(notice, error.message);
+      }
+      throw error;
     },
   );
 }

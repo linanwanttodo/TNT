@@ -6,7 +6,7 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
-import { bubblewrapBinary, buildSandboxArgs } from "../sandbox/policy.js";
+import { bubblewrapBinary } from "../sandbox/policy.js";
 import { jobManager } from "../services/JobManager.js";
 import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
@@ -53,17 +53,37 @@ function tempDir(prefix: string): string {
 
 const bwrap = bubblewrapBinary();
 
+/**
+ * A fixed, minimal invocation used only to ask whether bubblewrap can run on
+ * this machine. Kept independent of buildSandboxArgs so a regression in the
+ * argument construction fails the enforcement cases instead of skipping them.
+ */
+function bubblewrapProbeArgs(workspace: string): string[] {
+  return [
+    "--die-with-parent",
+    "--new-session",
+    "--unshare-all",
+    "--ro-bind",
+    "/",
+    "/",
+    "--proc",
+    "/proc",
+    "--dev",
+    "/dev",
+    "--ro-bind",
+    workspace,
+    workspace,
+    "--chdir",
+    workspace,
+    "--",
+  ];
+}
+
 function sandboxUsable(): boolean {
   if (!bwrap) return false;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-tool-probe-"));
   try {
-    const args = [
-      ...buildSandboxArgs(
-        { level: "read-only", network: true, workspace: dir },
-        dir,
-      ),
-      "/bin/true",
-    ];
+    const args = [...bubblewrapProbeArgs(dir), "/bin/true"];
     return spawnSync(bwrap, args, { timeout: 10_000 }).status === 0;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -148,6 +168,19 @@ describe("sandbox notice in the Bash tool result", () => {
 
     expect(result.split("\n")[0]).toMatch(/^\[sandbox\] .*editor terminal/);
     expect(result).toContain("done");
+  });
+
+  it("keeps the editor terminal warning when the runner rejects", async () => {
+    process.env.TNT_SANDBOX = "read-only";
+    setTerminalRunner({
+      run: async () => {
+        throw new Error("terminal.create failed");
+      },
+    });
+
+    await expect(runText({ command: "printf done" })).rejects.toThrow(
+      /^\[sandbox\] .*editor terminal[\s\S]*terminal\.create failed/,
+    );
   });
 
   it("stays quiet when no level was requested", async () => {

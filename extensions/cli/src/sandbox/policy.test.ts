@@ -217,6 +217,11 @@ describe("sandbox policy", () => {
     await expect(
       withSandboxNoticeOn(undefined, Promise.reject("failed")),
     ).rejects.toBe("failed");
+    const error = new Error("it failed");
+    await expect(
+      withSandboxNoticeOn("[sandbox] x", Promise.reject(error)),
+    ).rejects.toBe(error);
+    expect(error.message).toBe("[sandbox] x\nit failed");
   });
 });
 
@@ -250,22 +255,24 @@ describe("buildSandboxArgs", () => {
     expect(args).not.toContain("--share-net");
   });
 
-  it("binds the read-only root before /proc, /dev and the workspace", () => {
+  it("binds the read-only root before /proc, /dev, /tmp and the workspace", () => {
     const sample = policy();
     const args = buildSandboxArgs(sample, sample.workspace);
     const rootBind = args.indexOf("--ro-bind");
     expect(args.slice(rootBind, rootBind + 3)).toEqual(["--ro-bind", "/", "/"]);
     const proc = args.indexOf("--proc");
     const dev = args.indexOf("--dev");
+    const tmp = args.indexOf("--tmpfs");
     const workspaceBind = args.findIndex(
       (arg, index) => arg === "--bind" && args[index + 1] === sample.workspace,
     );
     expect(rootBind).toBeGreaterThanOrEqual(0);
     expect(rootBind).toBeLessThan(proc);
     expect(rootBind).toBeLessThan(dev);
-    expect(proc).toBeLessThan(workspaceBind);
-    expect(dev).toBeLessThan(workspaceBind);
-    expect(args).not.toContain("--tmpfs");
+    expect(proc).toBeLessThan(tmp);
+    expect(dev).toBeLessThan(tmp);
+    expect(args.slice(tmp, tmp + 2)).toEqual(["--tmpfs", "/tmp"]);
+    expect(tmp).toBeLessThan(workspaceBind);
     expect(args).toContain("--die-with-parent");
     expect(args).toContain("--new-session");
   });
