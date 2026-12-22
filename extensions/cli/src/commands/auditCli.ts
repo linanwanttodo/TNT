@@ -15,11 +15,15 @@ export function registerAuditCommand(program: Command): void {
     )
     .option("--json", "Output in JSON format")
     .option("--limit <count>", "Show only the newest count entries")
+    .option("--since <time>", "Only entries at or after this time")
+    .option("--until <time>", "Only entries at or before this time")
     .action(
       async (options: {
         session?: boolean | string;
         json?: boolean;
         limit?: string;
+        since?: string;
+        until?: string;
       }) => {
         const { auditCommand } = await import("./audit.js");
         await auditCommand(options);

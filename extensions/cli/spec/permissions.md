@@ -80,7 +80,13 @@ is evidence, not a second permission system.
 tnt audit                  # newest decisions, all sessions
 tnt audit --session        # only the current session
 tnt audit --session <id> --limit 20 --json
+tnt audit --since 2026-12-22T00:00:00Z --until 2026-12-23T00:00:00Z
 ```
+
+The table shows timestamp, decision, tool, session, source (defaulting to
+`manual` for older entries without a source field) and call; `--json` returns
+the stored entries unchanged. `--since` and `--until` accept any date/time
+string that `Date.parse` understands and include both endpoints.
 
 The file is append-only; `tnt audit` never rewrites it.
 

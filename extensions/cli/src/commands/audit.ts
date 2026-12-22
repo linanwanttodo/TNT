@@ -12,6 +12,8 @@ export interface AuditOptions {
   session?: boolean | string;
   json?: boolean;
   limit?: string;
+  since?: string;
+  until?: string;
 }
 
 function resolveSessionId(
@@ -26,6 +28,18 @@ function resolveSessionId(
   }
 }
 
+function parseTimeBound(
+  value: string | undefined,
+  option: string,
+): number | undefined {
+  if (value === undefined) return undefined;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) {
+    throw new Error(t("audit.invalidTime", { option, value }));
+  }
+  return time;
+}
+
 function formatEntry(entry: PermissionAuditEntry): string {
   const argumentsText = entry.arguments ?? "";
   const preview =
@@ -37,6 +51,7 @@ function formatEntry(entry: PermissionAuditEntry): string {
     entry.decision.padEnd(9),
     entry.toolName.padEnd(14),
     entry.sessionId,
+    (entry.source ?? "manual").padEnd(6),
     preview,
   ].join("  ");
 }
@@ -47,9 +62,13 @@ function formatEntry(entry: PermissionAuditEntry): string {
  */
 export async function auditCommand(options: AuditOptions = {}): Promise<void> {
   const limit = Number.parseInt(options.limit ?? "", 10);
+  const since = parseTimeBound(options.since, "--since");
+  const until = parseTimeBound(options.until, "--until");
   const entries = readPermissionAudit({
     sessionId: resolveSessionId(options.session),
     ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+    ...(since === undefined ? {} : { since }),
+    ...(until === undefined ? {} : { until }),
   });
 
   if (options.json) {

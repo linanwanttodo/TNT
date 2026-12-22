@@ -106,11 +106,13 @@ export function recordPermissionDecision(entry: {
   }
 }
 
-/** Entries newest last, optionally only one session's. */
+/** Entries newest last, optionally filtered by session and an inclusive epoch-ms time range. */
 export function readPermissionAudit(
   options: {
     limit?: number;
     sessionId?: string;
+    since?: number;
+    until?: number;
   } = {},
 ): PermissionAuditEntry[] {
   const file = permissionAuditPath();
@@ -131,6 +133,12 @@ export function readPermissionAudit(
         continue;
       }
       if (options.sessionId && entry.sessionId !== options.sessionId) continue;
+      if (options.since !== undefined || options.until !== undefined) {
+        const time = Date.parse(entry.timestamp);
+        if (!Number.isFinite(time)) continue;
+        if (options.since !== undefined && time < options.since) continue;
+        if (options.until !== undefined && time > options.until) continue;
+      }
       entries.push(entry);
     } catch {
       // A torn tail or a hand edit skips one line, not the whole history.

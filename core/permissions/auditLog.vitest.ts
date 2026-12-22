@@ -153,4 +153,79 @@ describe("permission audit", () => {
     expect(entries[0]?.reason).toContain("blocked: why");
     expect(entries[0]?.reason?.length).toBeLessThanOrEqual(1_020);
   });
+
+  it("filters by inclusive since and until bounds", () => {
+    const timestamps = [
+      "2026-12-20T10:00:00.000Z",
+      "2026-12-21T10:00:00.000Z",
+      "2026-12-22T10:00:00.000Z",
+      "2026-12-23T10:00:00.000Z",
+    ];
+    fs.mkdirSync(path.dirname(permissionAuditPath()), { recursive: true });
+    fs.appendFileSync(
+      permissionAuditPath(),
+      timestamps
+        .map((timestamp, index) =>
+          JSON.stringify({
+            timestamp,
+            sessionId: "session-a",
+            toolName: `Tool${index}`,
+            decision: "approved",
+          }),
+        )
+        .join("\n") + "\n",
+    );
+
+    const tools = (options: Parameters<typeof readPermissionAudit>[0]) =>
+      readPermissionAudit(options).map((entry) => entry.toolName);
+
+    expect(
+      tools({
+        since: Date.parse("2026-12-21T10:00:00.000Z"),
+        until: Date.parse("2026-12-22T10:00:00.000Z"),
+      }),
+    ).toEqual(["Tool1", "Tool2"]);
+    expect(tools({ since: Date.parse("2026-12-22T10:00:00.000Z") })).toEqual([
+      "Tool2",
+      "Tool3",
+    ]);
+    expect(tools({ until: Date.parse("2026-12-21T10:00:00.000Z") })).toEqual([
+      "Tool0",
+      "Tool1",
+    ]);
+    expect(
+      tools({
+        since: Date.parse("2026-12-21T10:00:00.000Z"),
+        sessionId: "session-b",
+      }),
+    ).toEqual([]);
+  });
+
+  it("skips entries with unparseable timestamps when a time bound is set", () => {
+    fs.mkdirSync(path.dirname(permissionAuditPath()), { recursive: true });
+    fs.appendFileSync(
+      permissionAuditPath(),
+      [
+        {
+          timestamp: "not-a-date",
+          sessionId: "session-a",
+          toolName: "Bad",
+          decision: "approved",
+        },
+        {
+          timestamp: "2026-12-22T10:00:00.000Z",
+          sessionId: "session-a",
+          toolName: "Good",
+          decision: "approved",
+        },
+      ]
+        .map((entry) => JSON.stringify(entry))
+        .join("\n") + "\n",
+    );
+
+    expect(readPermissionAudit({ since: 0 }).map((e) => e.toolName)).toEqual([
+      "Good",
+    ]);
+    expect(readPermissionAudit()).toHaveLength(2);
+  });
 });
