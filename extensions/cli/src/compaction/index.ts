@@ -30,6 +30,7 @@ import {
   measuredInputTokens,
 } from "./measuredContext.js";
 import { buildSummaryRequest } from "./prefixPreservation.js";
+import { compactedResultExcerptCharsForTool } from "./resultExcerptBudget.js";
 
 /**
  * The dynamic compaction budget for a window: trigger at
@@ -428,10 +429,13 @@ export async function compactChatHistory(
   } = options || {};
   const prompt = compactionPrompt(instructions);
 
+  const contextLimit = getModelContextLimit(model);
   const historyToUse = toolResultsCompacted
     ? chatHistory
-    : compactToolCallOutputs(chatHistory).history;
-  const contextLimit = getModelContextLimit(model);
+    : compactToolCallOutputs(chatHistory, undefined, {
+        maxExcerptCharsForTool: (toolName) =>
+          compactedResultExcerptCharsForTool(toolName, contextLimit),
+      }).history;
   const maxTokens = getModelMaxTokens(model);
   const contextBudget = compactionBudgetForWindow(contextLimit);
   const { summaryHistory, retainedHistory } = splitHistoryAtRetainBudget(

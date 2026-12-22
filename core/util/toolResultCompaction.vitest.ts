@@ -199,3 +199,86 @@ describe("compactToolResults", () => {
     expect(messages[0].content).toBe("original body");
   });
 });
+
+describe("compactToolCallOutputs budgets", () => {
+  function historyWithOutput(
+    id: string,
+    toolName: string,
+    body: string,
+  ): ChatHistoryItem {
+    return {
+      message: { role: "assistant", content: "" },
+      contextItems: [],
+      toolCallStates: [
+        {
+          toolCallId: id,
+          toolCall: {
+            id,
+            type: "function",
+            function: { name: toolName, arguments: "{}" },
+          },
+          status: "done",
+          parsedArgs: {},
+          output: [
+            {
+              content: body,
+              name: `Tool Result: ${toolName}`,
+              description: "Tool execution result",
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  it("excerpts old results to a per-tool budget", () => {
+    const body = "line of old output\n".repeat(400);
+    const history = [
+      historyWithOutput("search-1", "Search", body),
+      historyWithOutput("read-1", "Read", body),
+    ];
+    const budgets: Record<string, number> = { Search: 600, Read: 1800 };
+
+    const { history: out, truncatedCount } = compactToolCallOutputs(
+      history,
+      0,
+      { maxExcerptCharsForTool: (name) => budgets[name] },
+    );
+
+    expect(truncatedCount).toBe(2);
+    const searchContent = out[0].toolCallStates?.[0].output?.[0].content ?? "";
+    const readContent = out[1].toolCallStates?.[0].output?.[0].content ?? "";
+    expect(searchContent).toMatch(/omitted \d+ chars/);
+    expect(readContent).toMatch(/omitted \d+ chars/);
+    expect(searchContent.length).toBeLessThan(1000);
+    expect(readContent.length).toBeLessThan(2200);
+    expect(readContent.length).toBeGreaterThan(searchContent.length);
+    expect(history[0].toolCallStates?.[0].output?.[0].content).toBe(body);
+  });
+
+  it("falls back to the default excerpt when the budget is unusable", () => {
+    const body = "line of old output\n".repeat(400);
+    const history = [historyWithOutput("old-1", "Search", body)];
+
+    const missing = compactToolCallOutputs(history, 0, {
+      maxExcerptCharsForTool: () => undefined,
+    });
+    const zero = compactToolCallOutputs(history, 0, {
+      maxExcerptCharsForTool: () => 0,
+    });
+    const nan = compactToolCallOutputs(history, 0, {
+      maxExcerptCharsForTool: () => Number.NaN,
+    });
+    const defaultResult = compactToolCallOutputs(history, 0);
+
+    const defaultContent =
+      defaultResult.history[0].toolCallStates?.[0].output?.[0].content ?? "";
+    for (const result of [missing, zero, nan]) {
+      expect(result.truncatedCount).toBe(1);
+      const content = result.history[0].toolCallStates?.[0].output?.[0].content;
+      expect(content).toMatch(/omitted \d+ chars/);
+      expect(content?.length ?? 0).toBeGreaterThan(3000);
+      expect(content).toBe(defaultContent);
+    }
+  });
+});

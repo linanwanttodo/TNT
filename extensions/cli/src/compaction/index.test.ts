@@ -428,6 +428,62 @@ describe("compaction", () => {
       ).not.toMatch(/omitted \d+ chars/);
     });
 
+    it("tightens old tool excerpts by class on a small context window", async () => {
+      const mockStreamResponse = vi.mocked(streamChatResponse);
+      let summaryRequestHistory: ChatHistoryItem[] = [];
+      mockStreamResponse.mockImplementation(async (history) => {
+        summaryRequestHistory = history;
+        return "Summary";
+      });
+
+      const body = "line of old output\n".repeat(400);
+      const names = ["Search", "Read", "Todo", "Todo", "Todo", "Todo", "Todo"];
+      const rawMessages: any[] = [{ role: "user", content: "Start" }];
+      names.forEach((name, index) => {
+        const id = `call-${index}`;
+        rawMessages.push(
+          {
+            role: "assistant",
+            content: "",
+            tool_calls: [
+              {
+                id,
+                type: "function",
+                function: { name, arguments: "{}" },
+              },
+            ],
+          },
+          {
+            role: "tool",
+            content: index < 2 ? body : `result-${index}`,
+            tool_call_id: id,
+          },
+        );
+      });
+      rawMessages.push({ role: "user", content: "Next" });
+
+      const history: ChatHistoryItem[] = convertToUnifiedHistory(rawMessages);
+      const model = {
+        ...mockModel,
+        defaultCompletionOptions: { contextLength: 8_000, maxTokens: 2048 },
+      } as ModelConfig;
+
+      await compactChatHistory(history, model, mockLlmApi, { summarize });
+
+      const outputFor = (id: string) =>
+        summaryRequestHistory
+          .flatMap((item) => item.toolCallStates ?? [])
+          .find((state) => state.toolCallId === id)?.output?.[0]?.content ?? "";
+      const searchOutput = outputFor("call-0");
+      const readOutput = outputFor("call-1");
+
+      expect(searchOutput).toMatch(/omitted \d+ chars/);
+      expect(readOutput).toMatch(/omitted \d+ chars/);
+      expect(searchOutput.length).toBeLessThan(1200);
+      expect(readOutput.length).toBeLessThan(2400);
+      expect(readOutput.length).toBeGreaterThan(searchOutput.length);
+    });
+
     it("should compact chat history successfully", async () => {
       const mockStreamResponse = vi.mocked(streamChatResponse);
       const mockContent = "This is a summary of the conversation";
