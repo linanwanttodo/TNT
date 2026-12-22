@@ -45,6 +45,8 @@ export interface SlashCommandResult {
   /** Load this session instead of the current one, e.g. returning to a parent. */
   loadSessionId?: string;
   openJobsSelector?: boolean;
+  /** Open the unified task board (todos, jobs and team tasks). */
+  openTaskBoard?: boolean;
   openExportSelector?: boolean;
   openThemeSelector?: boolean;
   openConfigSelector?: boolean;

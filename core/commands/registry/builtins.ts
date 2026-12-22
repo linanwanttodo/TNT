@@ -110,6 +110,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("rename", "cmd.rename"),
   builtin("exit", "cmd.exit", { surfaces: ["cli"] }),
   builtin("jobs", "cmd.jobs"),
+  builtin("tasks", "cmd.tasks"),
   builtin("cost", "cmd.cost"),
   builtin("sessions", "cmd.sessions"),
   builtin("subagents", "cmd.subagents"),
