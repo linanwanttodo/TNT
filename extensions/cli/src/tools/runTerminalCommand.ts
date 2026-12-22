@@ -33,7 +33,7 @@ import {
   runCommandInBackground,
   runInPersistentShell,
 } from "./commandRuntime.js";
-import { reportOutcome, reportShellOutcome } from "./runOutcome.js";
+import { reportOutcome } from "./runOutcome.js";
 import {
   getShellCommand,
   isRunningInWsl,
