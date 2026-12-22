@@ -298,6 +298,50 @@ describe("ConfigService", () => {
       expect(reloaded.configPath).toBe(defaultConfigPath());
     });
 
+    test("reloads the default file as a default file so settings models stay merged", async () => {
+      vi.mocked(configLoader.loadConfiguration).mockResolvedValue({
+        config: mockConfig as any,
+        source: { type: "local-config-yaml" } as any,
+      });
+      await service.doInitialize({
+        configPath: undefined,
+        apiClient: mockApiClient as any,
+        agentFileState: mockAgentFileState,
+      });
+
+      await service.reload({
+        apiClient: mockApiClient as any,
+        agentFileState: mockAgentFileState,
+      });
+
+      // Passing the default file's path made the loader treat it as an
+      // explicit --config and skip the unified-settings model merge.
+      expect(
+        vi.mocked(configLoader.loadConfiguration).mock.calls.at(-1)?.[0],
+      ).toBe(undefined);
+    });
+
+    test("keeps an explicit --config file explicit on reload", async () => {
+      vi.mocked(configLoader.loadConfiguration).mockResolvedValue({
+        config: mockConfig as any,
+        source: { type: "cli-flag", path: "/config.yaml" } as any,
+      });
+      await service.doInitialize({
+        configPath: "/config.yaml",
+        apiClient: mockApiClient as any,
+        agentFileState: mockAgentFileState,
+      });
+
+      await service.reload({
+        apiClient: mockApiClient as any,
+        agentFileState: mockAgentFileState,
+      });
+
+      expect(
+        vi.mocked(configLoader.loadConfiguration).mock.calls.at(-1)?.[0],
+      ).toBe("/config.yaml");
+    });
+
     test("reloads the default file when the setup wrote it after startup", async () => {
       vi.mocked(configLoader.loadConfiguration).mockResolvedValue({
         config: mockConfig as any,

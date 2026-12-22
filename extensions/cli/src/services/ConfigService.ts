@@ -11,7 +11,7 @@ import { DefaultApiInterface } from "@tnt/sdk/dist/api/dist/index.js";
 import { loadMarkdownRulesWithMetadata } from "../agent/systemMessage.js";
 import { BaseCommandOptions } from "../commands/BaseCommandOptions.js";
 import { isStringRule } from "../config/hubLoader.js";
-import { loadConfiguration } from "../config/loader.js";
+import { loadConfiguration, type ConfigSource } from "../config/loader.js";
 import { defaultConfigPath } from "../config/modelSelection.js";
 import { t } from "../i18n/index.js";
 import { getErrorString } from "../utils/error.js";
@@ -42,6 +42,14 @@ export class ConfigService
   extends BaseService<ConfigServiceState>
   implements ServiceWithDependencies
 {
+  /**
+   * Which source the last load resolved. A reload has to go back through the
+   * same route: an explicit --config file is passed again, while the default
+   * config.yaml goes back as a default file so unified-settings models are
+   * merged in as they were on startup.
+   */
+  private configSourceType: ConfigSource["type"] | undefined;
+
   constructor() {
     super("ConfigService", {
       config: null,
@@ -265,6 +273,7 @@ export class ConfigService
       (result.source.type === "local-config-yaml"
         ? defaultConfigPath()
         : undefined);
+    this.configSourceType = result.source.type;
 
     // Config URI persistence is now handled by the streamlined loader
     logger.debug("ConfigService initialized successfully");
@@ -320,13 +329,21 @@ export class ConfigService
   async reload(
     init: Omit<ConfigServiceInit, "configPath">,
   ): Promise<ConfigServiceState> {
+    // An explicit --config file stays explicit: its model table is exactly
+    // what that file declares. The default config.yaml goes back through the
+    // loader as a default file, because passing its path made the loader take
+    // it for an explicit one and drop the unified-settings models on reload.
+    const explicitPath =
+      this.configSourceType === "cli-flag"
+        ? this.currentState.configPath
+        : undefined;
     // A run that started before any config.yaml existed recorded no path. By
     // the time it reloads, the interactive setup may have written the default
     // file, and that file is what the loader now reads.
-    const configPath =
-      this.currentState.configPath ??
-      (fs.existsSync(defaultConfigPath()) ? defaultConfigPath() : undefined);
-    if (!configPath) {
+    const hasDefaultFile =
+      this.configSourceType === "local-config-yaml" ||
+      fs.existsSync(defaultConfigPath());
+    if (!explicitPath && !hasDefaultFile) {
       throw new Error(t("services.noConfigPathForReload"));
     }
 
@@ -334,7 +351,7 @@ export class ConfigService
 
     return this.switchConfig({
       ...init,
-      configPath,
+      configPath: explicitPath,
     });
   }
 
