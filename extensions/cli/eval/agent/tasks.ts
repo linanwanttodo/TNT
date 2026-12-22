@@ -314,4 +314,169 @@ export const TASKS: AgentEvalTask[] = [
       ],
     },
   },
+
+  {
+    id: "verify-after-edit",
+    category: "verification",
+    title: "Refuse an unverified answer and rerun the project's checks",
+    prompt:
+      "Change the value in src/value.mjs to 2 and verify it with the project's checks.",
+    args: ["--dangerously-skip-permissions"],
+    files: {
+      "package.json":
+        JSON.stringify({ scripts: { test: "node check.mjs" } }, null, 2) + "\n",
+      "src/value.mjs": "export const value = 1;\n",
+      "check.mjs": [
+        'import { value } from "./src/value.mjs";',
+        "",
+        "if (value !== 2) {",
+        '  console.error("FAIL: value is " + value);',
+        "  process.exit(1);",
+        "}",
+        'console.log("PASS: value is " + value);',
+        "",
+      ].join("\n"),
+    },
+    turns: [
+      {
+        toolCalls: [{ name: "Read", arguments: { filepath: "src/value.mjs" } }],
+      },
+      {
+        toolCalls: [
+          {
+            name: "Edit",
+            arguments: {
+              file_path: "src/value.mjs",
+              old_string: "value = 1",
+              new_string: "value = 3",
+            },
+          },
+        ],
+      },
+      { text: "Changed the value." },
+      {
+        toolCalls: [{ name: "Bash", arguments: { command: "npm run test" } }],
+      },
+      { text: "The check should pass now." },
+      {
+        toolCalls: [
+          {
+            name: "Edit",
+            arguments: {
+              file_path: "src/value.mjs",
+              old_string: "value = 3",
+              new_string: "value = 2",
+            },
+          },
+        ],
+      },
+      {
+        toolCalls: [{ name: "Bash", arguments: { command: "npm run test" } }],
+      },
+      { text: "Set the value to 2 and verified it with npm run test." },
+    ],
+    expect: {
+      exitCode: 0,
+      mainRequests: 8,
+      stdoutContains: ["Set the value to 2 and verified it"],
+      files: {
+        "src/value.mjs": {
+          contains: ["value = 2"],
+          notContains: ["value = 3"],
+        },
+      },
+      toolCalls: [
+        {
+          name: "Read",
+          arguments: { filepath: "src/value.mjs" },
+          resultContains: "value = 1",
+        },
+        {
+          name: "Edit",
+          arguments: { file_path: "src/value.mjs" },
+          resultContains: "Successfully edited",
+        },
+        {
+          name: "Bash",
+          arguments: { command: "npm run test" },
+          resultContains: "FAIL: value is 3",
+        },
+        {
+          name: "Edit",
+          arguments: { file_path: "src/value.mjs" },
+          resultContains: "Successfully edited",
+        },
+        {
+          name: "Bash",
+          arguments: { command: "npm run test" },
+          resultContains: "PASS: value is 2",
+        },
+      ],
+    },
+  },
+
+  {
+    id: "verify-failure-exits-nonzero",
+    category: "verification",
+    title: "A turn that never passes its project check exits nonzero",
+    prompt: "Change the value in src/value.mjs and do not run any checks.",
+    args: ["--dangerously-skip-permissions"],
+    files: {
+      "package.json":
+        JSON.stringify({ scripts: { test: "node check.mjs" } }, null, 2) + "\n",
+      "src/value.mjs": "export const value = 1;\n",
+      "check.mjs": [
+        'import { value } from "./src/value.mjs";',
+        "",
+        "if (value !== 2) {",
+        '  console.error("FAIL: value is " + value);',
+        "  process.exit(1);",
+        "}",
+        'console.log("PASS: value is " + value);',
+        "",
+      ].join("\n"),
+    },
+    turns: [
+      {
+        toolCalls: [{ name: "Read", arguments: { filepath: "src/value.mjs" } }],
+      },
+      {
+        toolCalls: [
+          {
+            name: "Edit",
+            arguments: {
+              file_path: "src/value.mjs",
+              old_string: "value = 1",
+              new_string: "value = 3",
+            },
+          },
+        ],
+      },
+      { text: "Done." },
+      { text: "Still done." },
+      { text: "Definitely done." },
+    ],
+    expect: {
+      exitCode: 1,
+      mainRequests: 5,
+      stderrContains: [
+        "Stopped because the project's checks did not pass after the changes",
+      ],
+      files: {
+        "src/value.mjs": { contains: ["value = 3"] },
+      },
+      toolCalls: [
+        {
+          name: "Read",
+          arguments: { filepath: "src/value.mjs" },
+          resultContains: "value = 1",
+        },
+        {
+          name: "Edit",
+          arguments: { file_path: "src/value.mjs" },
+          resultContains: "Successfully edited",
+        },
+      ],
+    },
+  },
 ];

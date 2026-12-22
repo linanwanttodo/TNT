@@ -22,7 +22,10 @@ import {
   permissionEngine,
   ToolResultWithStatus,
 } from "./permissionFlow.js";
-import { StreamCallbacks } from "./streamChatResponse.types.js";
+import {
+  StreamCallbacks,
+  ToolOutcomeHandler,
+} from "./streamChatResponse.types.js";
 import { dispatchApprovedCall, noteToolUpdate } from "./toolDispatch.js";
 function repairAndValidateCall(
   call: ToolCall | PreprocessedToolCall,
@@ -228,11 +231,7 @@ async function approveAndDispatchCall(options: {
   isHeadless?: boolean;
   entriesByIndex: Map<number, ToolResultWithStatus>;
   execPromises: Array<Promise<void>>;
-  onToolOutcome?: (
-    toolName: string,
-    succeeded: boolean,
-    error?: unknown,
-  ) => string | undefined;
+  onToolOutcome?: ToolOutcomeHandler;
 }): Promise<{ rejected: boolean; stopStream?: boolean }> {
   const {
     index,
@@ -421,11 +420,7 @@ export async function executeStreamedToolCalls(
    * returned string rides in the failing call's tool result as the streak's
    * change-course guidance.
    */
-  onToolOutcome?: (
-    toolName: string,
-    succeeded: boolean,
-    error?: unknown,
-  ) => string | undefined,
+  onToolOutcome?: ToolOutcomeHandler,
   /**
    * Execution context. `permissions` left unset uses the process-wide policy;
    * a delegated run passes its own narrowed policy, so the check at execution

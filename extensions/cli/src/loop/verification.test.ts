@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bashOutputFailed,
+  checkOutputExcerpt,
   isProjectEditTool,
+  matchProjectChecks,
   projectChecksFromPackageJson,
   projectChecksFromScripts,
   verificationPrompt,
@@ -74,5 +77,57 @@ describe("verification phase", () => {
     state.plan(projectChecksFromScripts({ test: "vitest run" }));
     expect(state.satisfied).toBe(true);
     expect(verificationPrompt(state)).toBeUndefined();
+  });
+
+  it("requires the checks again after a later edit", () => {
+    const state = new VerificationState();
+    state.plan(projectChecksFromScripts({ test: "vitest run" }));
+    state.noteEdit();
+    state.record({ checkId: "npm:test", ok: true });
+    expect(state.satisfied).toBe(true);
+
+    state.noteEdit();
+    expect(state.satisfied).toBe(false);
+    expect(verificationPrompt(state)).toContain("npm run test");
+  });
+
+  it("matches the checks a shell command actually ran", () => {
+    const checks = projectChecksFromScripts({
+      typecheck: "tsc --noEmit",
+      lint: "eslint .",
+      test: "vitest run",
+      build: "tsup",
+    });
+
+    const ids = (command: string) =>
+      matchProjectChecks(command, checks).map((check) => check.id);
+
+    expect(ids("npm run test")).toEqual(["npm:test"]);
+    expect(ids("npm test -- --runInBand")).toEqual(["npm:test"]);
+    expect(ids("cd . && npm run lint && npm test")).toEqual([
+      "npm:lint",
+      "npm:test",
+    ]);
+    expect(ids("pnpm run typecheck")).toEqual(["npm:typecheck"]);
+    expect(ids("yarn build")).toEqual(["npm:build"]);
+    expect(ids("npm.cmd run test")).toEqual(["npm:test"]);
+    expect(ids("npm run test:unit")).toEqual([]);
+    expect(ids("echo test")).toEqual([]);
+  });
+
+  it("recognizes a persistent shell's non-zero exit prefix", () => {
+    expect(bashOutputFailed("Exit code 1\nFAIL")).toBe(true);
+    expect(bashOutputFailed("Exit code 2")).toBe(true);
+    expect(bashOutputFailed("Exit code 0\nPASS")).toBe(false);
+    expect(bashOutputFailed("tests passed")).toBe(false);
+    expect(bashOutputFailed(undefined)).toBe(false);
+  });
+
+  it("keeps the tail of a long check output", () => {
+    const excerpt = checkOutputExcerpt(`${"x".repeat(2000)}TAIL`, 100);
+    expect(excerpt).toBeDefined();
+    expect(excerpt?.startsWith("...")).toBe(true);
+    expect(excerpt?.endsWith("TAIL")).toBe(true);
+    expect(excerpt?.length).toBeLessThanOrEqual(103);
   });
 });

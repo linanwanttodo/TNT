@@ -13,7 +13,10 @@ import {
   executeStreamedToolCalls,
   preprocessStreamedToolCalls,
 } from "./streamChatResponse.helpers.js";
-import { StreamCallbacks } from "./streamChatResponse.types.js";
+import {
+  StreamCallbacks,
+  ToolOutcomeHandler,
+} from "./streamChatResponse.types.js";
 
 // The selection policy lives with the tool layer; exported here because the
 // stream engine and its mocks already import it through this module.
@@ -37,11 +40,7 @@ interface HandleToolCallsOptions {
    * A permission denial is not a tool failure, so it is deliberately not
    * reported here.
    */
-  onToolOutcome?: (
-    toolName: string,
-    succeeded: boolean,
-    error?: unknown,
-  ) => string | undefined;
+  onToolOutcome?: ToolOutcomeHandler;
   /**
    * Permissions to enforce. Left unset, the process-wide policy is used.
    */

@@ -563,11 +563,16 @@ WHAT COMES BACK:
 
         let output = stdout;
         if (stderr) {
-          output = stdout + `\nStderr: ${stderr}`;
+          output = `${output}\nStderr: ${stderr}`;
         }
-
+        const presented = presentBashOutput(output, {
+          maxChars,
+          maxLines,
+          parallelCount,
+        });
+        // Prefix after truncation so the exit status survives a long output.
         resolve(
-          presentBashOutput(output, { maxChars, maxLines, parallelCount }),
+          code === 0 ? presented : `Exit code ${code ?? 1}\n${presented}`,
         );
       });
 

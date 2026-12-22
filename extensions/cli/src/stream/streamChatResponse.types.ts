@@ -18,6 +18,19 @@ export interface ToolPermissionRequestDetails {
   escalationReason?: string;
 }
 
+/** What a finished tool call carries for observers beyond pass/fail. */
+export interface ToolOutcomeDetails {
+  arguments?: Record<string, unknown>;
+  output?: string;
+}
+
+export type ToolOutcomeHandler = (
+  toolName: string,
+  succeeded: boolean,
+  error?: unknown,
+  details?: ToolOutcomeDetails,
+) => string | undefined;
+
 export interface StreamCallbacks {
   onContent?: (content: string) => void;
   /**
