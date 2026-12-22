@@ -47,6 +47,7 @@ import {
   recordSessionSaveFailure,
   type SaveSessionResult,
 } from "./saveStatus.js";
+import { currentHostedSession } from "./sessionScope.js";
 import {
   SessionLeaseError,
   sessionStore,
@@ -505,6 +506,15 @@ export function currentOrLatestSessionId(): string | undefined {
     logger.error("Error resolving the latest session id:", error);
     return undefined;
   }
+}
+
+/**
+ * The conversation the running work belongs to: the one a host named for
+ * this turn (the IDE serves several conversations in one process), otherwise
+ * the CLI's current session.
+ */
+export function currentSessionId(): string {
+  return currentHostedSession()?.sessionId ?? getCurrentSessionId();
 }
 
 function modifySessionBeforeSave(session: Session): Session {
@@ -1110,8 +1120,12 @@ export const MAX_TEAM_RUN_MEMBERS = 16;
  * the lead and clears it when the lead finishes, so the executor can attribute
  * every Subagent call the lead makes without either tool passing a context
  * through the model's tool arguments.
+ *
+ * The pointer is per session: the runs themselves live in the owning
+ * session's ledger, and one session's current run must not answer for another
+ * session's.
  */
-let currentTeamRunId: string | undefined;
+const currentTeamRunIds = new Map<string, string>();
 const teamRunSessions = new Map<string, string>();
 const teamRunScope = new AsyncLocalStorage<{
   runId: string;
@@ -1279,8 +1293,16 @@ function taskView(task: TeamTask, tasks: readonly TeamTask[]): TeamTaskView {
   };
 }
 
-export function listTeamTasks(runId: string): TeamTaskView[] {
-  const run = currentRun();
+/**
+ * The tasks of one team run, as the session that owns the run sees them.
+ * `sessionId` names the session to answer for; without it the run of the
+ * session the caller is working in applies.
+ */
+export function listTeamTasks(
+  runId: string,
+  sessionId?: string,
+): TeamTaskView[] {
+  const run = currentRun(sessionId);
   if (!run || run.runId !== runId || run.status !== "running") return [];
   const tasks = run.tasks ?? [];
   return tasks.map((task) => taskView(task, tasks));
@@ -1485,7 +1507,7 @@ export function beginTeamRun(options: BeginTeamRunOptions): TeamRunRecord {
     SessionManager.getInstance().getCurrentSession().sessionId;
   mutateTeamRuns((runs) => [...runs, run], sessionId);
   teamRunSessions.set(run.runId, sessionId);
-  currentTeamRunId = run.runId;
+  currentTeamRunIds.set(sessionId, run.runId);
   return run;
 }
 
@@ -1509,17 +1531,32 @@ export function getSessionTeamRuns(): TeamRunRecord[] {
   }));
 }
 
-export function getCurrentTeamRunId(): string | undefined {
-  return teamRunScope.getStore()?.runId ?? currentTeamRunId;
+/**
+ * The run this session has open. `sessionId` names the session to answer
+ * for; without it the run of the session the caller is working in applies.
+ */
+export function getCurrentTeamRunId(sessionId?: string): string | undefined {
+  const scope = teamRunScope.getStore();
+  if (scope && sessionId === undefined) {
+    return scope.runId;
+  }
+  const target =
+    sessionId ??
+    scope?.sessionId ??
+    SessionManager.getInstance().getSessionId();
+  return currentTeamRunIds.get(target);
 }
 
-function currentRun(): TeamRunRecord | undefined {
-  const runId = getCurrentTeamRunId();
+function currentRun(sessionId?: string): TeamRunRecord | undefined {
+  const runId = getCurrentTeamRunId(sessionId);
   if (!runId) return undefined;
   const scope = teamRunScope.getStore();
-  const session = scope
-    ? loadSessionById(scope.sessionId)
-    : SessionManager.getInstance().getCurrentSession();
+  const target =
+    sessionId ??
+    scope?.sessionId ??
+    SessionManager.getInstance().getSessionId();
+  const session =
+    loadSessionById(target) ?? SessionManager.getInstance().getCurrentSession();
   return session?.teamRuns?.find((run) => run.runId === runId);
 }
 
@@ -1632,15 +1669,17 @@ export function finishTeamRun(runId: string, status: TeamRunStatus): void {
     teamRunSessions.get(runId),
   );
   teamRunSessions.delete(runId);
-  if (currentTeamRunId === runId) {
-    currentTeamRunId = undefined;
+  for (const [sessionId, currentRunId] of currentTeamRunIds) {
+    if (currentRunId === runId) {
+      currentTeamRunIds.delete(sessionId);
+    }
   }
 }
 
 /** Test and /clear seam: forget the ledger and any in-flight run id. */
 export function clearSessionTeamRuns(): void {
-  currentTeamRunId = undefined;
   const sessionId = SessionManager.getInstance().getCurrentSession().sessionId;
+  currentTeamRunIds.delete(sessionId);
   for (const [runId, ownerSessionId] of teamRunSessions) {
     if (ownerSessionId === sessionId) teamRunSessions.delete(runId);
   }

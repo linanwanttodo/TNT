@@ -12,21 +12,20 @@ import { cliWorkspaceBoundary } from "./workspacePath.js";
 export { SessionApprovalStore } from "core/permissions/sessionApprovals.js";
 
 /**
- * Resolve the CLI session id lazily and tolerate test doubles that mock the
+ * Resolve the session id lazily and tolerate test doubles that mock the
  * session module without this export. Importing the binding eagerly made any
  * test that imports the permission flow fail at module load.
  */
-function currentSessionId(): string {
+function resolveSessionId(): string {
   try {
-    const getter = sessionModule.getCurrentSessionId;
-    return typeof getter === "function" ? getter() : "default";
+    return sessionModule.currentSessionId();
   } catch {
     return "default";
   }
 }
 
 export const cliSessionApprovalStore = new SessionApprovalStore({
-  sessionIdProvider: currentSessionId,
+  sessionIdProvider: resolveSessionId,
   boundary: cliWorkspaceBoundary,
 });
 

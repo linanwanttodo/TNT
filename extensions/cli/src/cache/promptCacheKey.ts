@@ -1,6 +1,7 @@
 import type { Session } from "core/index.js";
 
 import { getCurrentSession } from "../session/index.js";
+import { currentHostedSession } from "../session/sessionScope.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -21,8 +22,16 @@ export function promptCacheKeyForSession(
 /**
  * Cache key for the conversation this process is working on, or undefined when
  * no session exists yet (startup probes can issue requests before one is open).
+ *
+ * A host that serves several conversations in one process names the key of the
+ * conversation the turn belongs to, so the cached prefix and the measured
+ * numbers that go with it stay with that conversation.
  */
 export function currentPromptCacheKey(): string | undefined {
+  const hosted = currentHostedSession()?.promptCacheKey;
+  if (hosted) {
+    return hosted;
+  }
   try {
     return promptCacheKeyForSession(getCurrentSession());
   } catch (error) {

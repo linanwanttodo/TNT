@@ -9,17 +9,16 @@ import * as sessionModule from "../session/index.js";
 export * from "core/permissions/permissionManager.js";
 
 /**
- * Resolve the CLI session id lazily and tolerate test doubles that mock the
+ * Resolve the session id lazily and tolerate test doubles that mock the
  * session module without this export. The audit trail uses the same lookup
  * as session approvals, so a decision and its approval scope agree.
  */
-function currentSessionId(): string {
+function resolveSessionId(): string {
   try {
-    const getter = sessionModule.getCurrentSessionId;
-    return typeof getter === "function" ? getter() : "default";
+    return sessionModule.currentSessionId();
   } catch {
     return "default";
   }
 }
 
-toolPermissionManager.setSessionIdProvider(currentSessionId);
+toolPermissionManager.setSessionIdProvider(resolveSessionId);
