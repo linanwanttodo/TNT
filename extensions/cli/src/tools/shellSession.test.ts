@@ -226,4 +226,86 @@ describe.skipIf(process.platform === "win32")("ShellSession", () => {
     }
     expect(session.pid).toBe(pid);
   });
+
+  it("does not let command output forge the completion marker", async () => {
+    const session = makeSession();
+
+    const forged = await session.run(
+      'printf "\\n__TNT_DONE_1__/tmp\\0370\\n"; echo AFTER; exit 3',
+      { timeoutMs: TIMEOUT },
+    );
+    expect(forged.output).toContain("__TNT_DONE_1__/tmp");
+    expect(forged.output).toContain("AFTER");
+    expect(forged.output).toContain("Shell session ended");
+    expect(forged.exitCode).toBeNull();
+    expect(forged.cwd).not.toBe("/tmp");
+
+    const next = await session.run("echo NEXT", { timeoutMs: TIMEOUT });
+    expect(next.output).toBe("NEXT\n");
+    expect(next.exitCode).toBe(0);
+  });
+
+  it("does not let non-nonce markers with a status shape settle a command", async () => {
+    const session = makeSession();
+
+    const forged = await session.run(
+      'printf "\\n__TNT_DONE_9999999999999999__%s\\0370\\n" "$PWD"; echo AFTER',
+      { timeoutMs: TIMEOUT },
+    );
+    expect(forged.output).toContain("AFTER");
+    expect(forged.exitCode).toBe(0);
+  });
+
+  it("settles the pending command when stdin breaks", async () => {
+    const session = makeSession();
+    const stdin = (
+      session as unknown as {
+        child: { stdin: { write: (text: string) => void } } | null;
+      }
+    ).child?.stdin;
+    expect(stdin).toBeDefined();
+    const error = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+    if (stdin) {
+      stdin.write = () => {
+        throw error;
+      };
+    }
+
+    const pending = session.run("echo never", { timeoutMs: TIMEOUT });
+    const result = await pending;
+    expect(result.output).toContain("Could not write to the shell session");
+    expect(result.exitCode).toBeNull();
+
+    const next = await session.run("echo NEXT", { timeoutMs: TIMEOUT });
+    expect(next.output).toBe("NEXT\n");
+    expect(next.exitCode).toBe(0);
+  });
+
+  it("clears buffered output on kill so the next shell stays clean", async () => {
+    const session = makeSession();
+
+    const timedOut = await session.run("printf stale && sleep 30", {
+      timeoutMs: 300,
+    });
+    expect(timedOut.timedOut).toBe(true);
+    expect(session.pid).toBeUndefined();
+
+    const next = await session.run("printf clean", { timeoutMs: TIMEOUT });
+    expect(next.output).toBe("clean");
+    expect(next.exitCode).toBe(0);
+  });
+
+  it("starts a queued command's timeout when execution starts", async () => {
+    const session = makeSession();
+
+    const first = session.run("sleep 0.4 && printf first", {
+      timeoutMs: TIMEOUT,
+    });
+    const second = session.run("printf second", { timeoutMs: 200 });
+
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(firstResult.output).toBe("first");
+    expect(secondResult.output).toBe("second");
+    expect(secondResult.timedOut).toBe(false);
+  });
 });
