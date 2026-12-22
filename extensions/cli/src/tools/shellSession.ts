@@ -91,6 +91,7 @@ export class ShellSession {
   private cwd: string;
   private tail: Promise<void> = Promise.resolve();
   private disposed = false;
+  private notice: string | undefined;
   readonly shell: string;
 
   constructor(initialCwd: string) {
@@ -107,6 +108,15 @@ export class ShellSession {
     return this.child !== null && !this.child.killed;
   }
 
+  /**
+   * Why the shell is not running under the requested sandbox, when it is not.
+   * Kept apart from the child's streams: the command protocol reads its
+   * result markers from stdout, so a notice written there would corrupt them.
+   */
+  get sandboxNotice(): string | undefined {
+    return this.notice;
+  }
+
   private ensureChild(): ChildProcessWithoutNullStreams {
     if (this.child && this.alive) return this.child;
     const sandbox = wrapWithSandbox(
@@ -115,6 +125,7 @@ export class ShellSession {
       sandboxPolicyFromEnv(),
       this.cwd,
     );
+    this.notice = sandbox.notice;
     const child = spawn(sandbox.command, sandbox.args, {
       cwd: this.cwd,
       env: process.env,

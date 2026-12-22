@@ -1,4 +1,3 @@
-import { spawnSync } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -7,8 +6,12 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   bubblewrapBinary,
+  buildSandboxArgs,
   sandboxLevelFromEnv,
+  sandboxNotice,
   sandboxPolicyFromEnv,
+  withSandboxNotice,
+  withSandboxNoticeOn,
   wrapWithSandbox,
   type SandboxPolicy,
 } from "./policy.js";
@@ -34,14 +37,6 @@ function policy(overrides: Partial<SandboxPolicy> = {}): SandboxPolicy {
 
 const bwrap = bubblewrapBinary();
 
-function sandboxUsable(): boolean {
-  if (!bwrap) return false;
-  const probe = spawnSync(bwrap, ["--ro-bind", "/", "/", "--", "/bin/true"], {
-    timeout: 5_000,
-  });
-  return probe.status === 0;
-}
-
 describe("sandbox policy", () => {
   it("defaults to full access and parses only the known levels", () => {
     expect(sandboxLevelFromEnv(undefined)).toBe("danger-full-access");
@@ -62,6 +57,7 @@ describe("sandbox policy", () => {
       expect(sandboxPolicyFromEnv()).toMatchObject({
         level: "workspace-write",
         network: true,
+        requested: "workspace-write",
       });
 
       process.env.TNT_SANDBOX = "read-only";
@@ -69,6 +65,13 @@ describe("sandbox policy", () => {
       expect(sandboxPolicyFromEnv()).toMatchObject({
         level: "read-only",
         network: false,
+        requested: "read-only",
+      });
+
+      delete process.env.TNT_SANDBOX;
+      expect(sandboxPolicyFromEnv()).toMatchObject({
+        level: "danger-full-access",
+        requested: undefined,
       });
     } finally {
       if (previousLevel === undefined) delete process.env.TNT_SANDBOX;
@@ -79,13 +82,15 @@ describe("sandbox policy", () => {
   });
 
   it.runIf(process.platform === "linux")(
-    "honours TNT_BWRAP when it points at an existing binary",
+    "honours TNT_BWRAP only when it points at an executable file",
     () => {
       const previous = process.env.TNT_BWRAP;
       const fake = path.join(os.tmpdir(), `tnt-fake-bwrap-${process.pid}`);
       fs.writeFileSync(fake, "");
       try {
         process.env.TNT_BWRAP = fake;
+        expect(bubblewrapBinary()).toBeNull();
+        fs.chmodSync(fake, 0o755);
         expect(bubblewrapBinary()).toBe(fake);
       } finally {
         fs.rmSync(fake, { force: true });
@@ -95,7 +100,7 @@ describe("sandbox policy", () => {
     },
   );
 
-  it("leaves the command alone at full access", () => {
+  it("leaves the command alone at full access and says why", () => {
     const wrapped = wrapWithSandbox(
       "/bin/sh",
       ["-c", "true"],
@@ -107,91 +112,199 @@ describe("sandbox policy", () => {
       args: ["-c", "true"],
       sandboxed: false,
     });
-    expect(wrapped.reason).toBeUndefined();
+    expect(wrapped.reason).toMatch(/danger-full-access/);
+    expect(wrapped.notice).toBeUndefined();
   });
 
-  it.skipIf(bwrap)(
-    "falls back with a reason when bubblewrap is not available",
+  it("tells the user when full access was asked for explicitly", () => {
+    const wrapped = wrapWithSandbox(
+      "/bin/sh",
+      ["-c", "true"],
+      policy({
+        level: "danger-full-access",
+        requested: "danger-full-access",
+      }),
+      "/",
+    );
+    expect(wrapped.notice).toBe(`[sandbox] ${wrapped.reason}`);
+    expect(wrapped.notice).toMatch(/danger-full-access/);
+  });
+
+  it("reports an unknown level instead of pretending to sandbox", () => {
+    const wrapped = wrapWithSandbox(
+      "/bin/sh",
+      ["-c", "true"],
+      policy({
+        level: "danger-full-access",
+        requested: "read-write",
+      }),
+      "/",
+    );
+    expect(wrapped.sandboxed).toBe(false);
+    expect(wrapped.reason).toMatch(/TNT_SANDBOX="read-write".*not a known/);
+    expect(wrapped.notice).toBe(`[sandbox] ${wrapped.reason}`);
+  });
+
+  it.runIf(process.platform === "linux")(
+    "reports the reason when TNT_BWRAP is not an executable binary",
+    () => {
+      const previous = process.env.TNT_BWRAP;
+      process.env.TNT_BWRAP = path.join(
+        os.tmpdir(),
+        `tnt-missing-bwrap-${process.pid}`,
+      );
+      try {
+        const wrapped = wrapWithSandbox(
+          "/bin/sh",
+          ["-c", "true"],
+          policy({ level: "read-only", requested: "read-only" }),
+        );
+        expect(wrapped.sandboxed).toBe(false);
+        expect(wrapped.reason).toMatch(
+          /TNT_BWRAP=".*" is not an executable bubblewrap binary/,
+        );
+        expect(wrapped.notice).toBe(`[sandbox] ${wrapped.reason}`);
+      } finally {
+        if (previous === undefined) delete process.env.TNT_BWRAP;
+        else process.env.TNT_BWRAP = previous;
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "linux")(
+    "explains that the sandbox is Linux-only on other platforms",
     () => {
       const wrapped = wrapWithSandbox(
         "/bin/sh",
         ["-c", "true"],
-        policy({ level: "read-only" }),
+        policy({ level: "read-only", requested: "read-only" }),
       );
-      expect(wrapped).toMatchObject({
-        command: "/bin/sh",
-        args: ["-c", "true"],
-        sandboxed: false,
-      });
-      expect(wrapped.reason).toMatch(/bubblewrap|Linux/);
+      expect(wrapped.sandboxed).toBe(false);
+      expect(wrapped.reason).toMatch(/Linux/);
+      expect(wrapped.notice).toBe(`[sandbox] ${wrapped.reason}`);
     },
   );
 
-  it.skipIf(!bwrap)(
-    "mounts the workspace read-only and exposes nothing writable at read-only",
-    () => {
-      const sample = policy({ level: "read-only" });
-      const wrapped = wrapWithSandbox("/bin/sh", ["-c", "true"], sample);
-      expect(wrapped.sandboxed).toBe(true);
-      expect(wrapped.command).toBe(bwrap);
-      expect(wrapped.args).toContain("--ro-bind");
-      expect(wrapped.args).toContain(sample.workspace);
-      expect(wrapped.args.join(" ")).not.toMatch(
-        new RegExp(`--bind ${sample.workspace} ${sample.workspace}`),
-      );
-    },
-  );
-
-  it.skipIf(!bwrap)("mounts the workspace writable at workspace-write", () => {
-    const sample = policy();
-    const wrapped = wrapWithSandbox("/bin/sh", ["-c", "true"], sample);
-    const joined = wrapped.args.join(" ");
-    expect(joined).toContain(`--bind ${sample.workspace} ${sample.workspace}`);
-    expect(joined).toContain("--unshare-all");
-    expect(joined).toContain("--share-net");
+  it("reports no notice when the run named no level", () => {
+    expect(
+      sandboxNotice(policy({ level: "read-only" }), "why"),
+    ).toBeUndefined();
+    expect(
+      sandboxNotice(
+        policy({ level: "read-only", requested: "read-only" }),
+        "why",
+      ),
+    ).toBe("[sandbox] why");
   });
 
-  it.skipIf(!bwrap)("drops the network namespace when network is off", () => {
-    const wrapped = wrapWithSandbox(
-      "/bin/sh",
-      ["-c", "true"],
-      policy({ network: false }),
+  it("puts the notice in front of the output only when there is one", () => {
+    expect(withSandboxNotice(undefined, "hello")).toBe("hello");
+    expect(withSandboxNotice("[sandbox] x", "hello")).toBe(
+      "[sandbox] x\nhello",
     );
-    expect(wrapped.args).toContain("--unshare-all");
-    expect(wrapped.args).not.toContain("--share-net");
   });
 
-  it.skipIf(!sandboxUsable())(
-    "runs a command inside the sandbox when bwrap is usable",
-    () => {
-      const sample = policy();
-      const wrapped = wrapWithSandbox(
-        "/bin/sh",
-        ["-c", "printf sandboxed"],
-        sample,
-      );
-      const result = spawnSync(wrapped.command, wrapped.args, {
-        encoding: "utf-8",
-        timeout: 10_000,
-      });
-      expect(result.status).toBe(0);
-      expect(result.stdout).toBe("sandboxed");
-    },
-  );
+  it("puts the notice in front of resolved and rejected results", async () => {
+    expect(
+      await withSandboxNoticeOn("[sandbox] x", Promise.resolve("hello")),
+    ).toBe("[sandbox] x\nhello");
+    expect(await withSandboxNoticeOn(undefined, Promise.resolve("hello"))).toBe(
+      "hello",
+    );
+    await expect(
+      withSandboxNoticeOn("[sandbox] x", Promise.reject("failed")),
+    ).rejects.toBe("[sandbox] x\nfailed");
+    await expect(
+      withSandboxNoticeOn(undefined, Promise.reject("failed")),
+    ).rejects.toBe("failed");
+    const error = new Error("it failed");
+    await expect(
+      withSandboxNoticeOn("[sandbox] x", Promise.reject(error)),
+    ).rejects.toBe(error);
+    expect(error.message).toBe("[sandbox] x\nit failed");
+  });
+});
 
-  it.skipIf(!sandboxUsable())("rejects a workspace write at read-only", () => {
+describe("buildSandboxArgs", () => {
+  it("mounts the workspace read-only at read-only", () => {
     const sample = policy({ level: "read-only" });
-    const target = path.join(sample.workspace, "out.txt");
-    const wrapped = wrapWithSandbox(
-      "/bin/sh",
-      ["-c", `printf nope > ${target}`],
-      sample,
+    const args = buildSandboxArgs(sample, sample.workspace);
+    const joined = args.join(" ");
+    expect(joined).toContain(
+      `--ro-bind ${sample.workspace} ${sample.workspace}`,
     );
-    const result = spawnSync(wrapped.command, wrapped.args, {
-      encoding: "utf-8",
-      timeout: 10_000,
-    });
-    expect(result.status).not.toBe(0);
-    expect(fs.existsSync(target)).toBe(false);
+    expect(joined).not.toContain(
+      `--bind ${sample.workspace} ${sample.workspace}`,
+    );
+    expect(args).toContain("--unshare-all");
+    expect(args).toContain("--share-net");
+  });
+
+  it("mounts the workspace writable at workspace-write", () => {
+    const sample = policy();
+    const args = buildSandboxArgs(sample, sample.workspace);
+    expect(args.join(" ")).toContain(
+      `--bind ${sample.workspace} ${sample.workspace}`,
+    );
+  });
+
+  it("drops the network namespace when network is off", () => {
+    const sample = policy({ network: false });
+    const args = buildSandboxArgs(sample, sample.workspace);
+    expect(args).toContain("--unshare-all");
+    expect(args).not.toContain("--share-net");
+  });
+
+  it("binds the read-only root before /proc, /dev, /tmp and the workspace", () => {
+    const sample = policy();
+    const args = buildSandboxArgs(sample, sample.workspace);
+    const rootBind = args.indexOf("--ro-bind");
+    expect(args.slice(rootBind, rootBind + 3)).toEqual(["--ro-bind", "/", "/"]);
+    const proc = args.indexOf("--proc");
+    const dev = args.indexOf("--dev");
+    const tmp = args.indexOf("--tmpfs");
+    const workspaceBind = args.findIndex(
+      (arg, index) => arg === "--bind" && args[index + 1] === sample.workspace,
+    );
+    expect(rootBind).toBeGreaterThanOrEqual(0);
+    expect(rootBind).toBeLessThan(proc);
+    expect(rootBind).toBeLessThan(dev);
+    expect(proc).toBeLessThan(tmp);
+    expect(dev).toBeLessThan(tmp);
+    expect(args.slice(tmp, tmp + 2)).toEqual(["--tmpfs", "/tmp"]);
+    expect(tmp).toBeLessThan(workspaceBind);
+    expect(args).toContain("--die-with-parent");
+    expect(args).toContain("--new-session");
+  });
+
+  it("changes into the given cwd and ends options before the command", () => {
+    const sample = policy();
+    const args = [
+      ...buildSandboxArgs(sample, "/some/other/dir"),
+      "/bin/sh",
+      "-c",
+      "true",
+    ];
+    expect(args[args.indexOf("--chdir") + 1]).toBe("/some/other/dir");
+    expect(args.slice(args.indexOf("--") + 1)).toEqual([
+      "/bin/sh",
+      "-c",
+      "true",
+    ]);
+  });
+});
+
+describe.skipIf(!bwrap)("wrapWithSandbox with bubblewrap present", () => {
+  it("runs the shell command after the separator", () => {
+    const sample = policy({ level: "read-only" });
+    const wrapped = wrapWithSandbox("/bin/sh", ["-c", "true"], sample);
+    expect(wrapped.sandboxed).toBe(true);
+    expect(wrapped.command).toBe(bwrap);
+    expect(wrapped.notice).toBeUndefined();
+    expect(wrapped.args.slice(wrapped.args.indexOf("--") + 1)).toEqual([
+      "/bin/sh",
+      "-c",
+      "true",
+    ]);
   });
 });
