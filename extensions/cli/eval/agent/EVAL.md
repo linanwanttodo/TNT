@@ -19,7 +19,8 @@ chat-completions endpoint, runs the built CLI in headless mode, and then checks
 three kinds of evidence:
 
 - **tool results** the engine fed back to the model (proof a call ran, or the
-  refusal it got);
+  refusal it got; a task can require a fragment with `resultContains` and forbid
+  one with `resultNotContains`);
 - **file bytes** on disk (proof the edit landed, or did not);
 - **CLI output and exit status** (proof the run ended the way it claimed).
 
@@ -94,7 +95,7 @@ npx tsx eval/agent/runEval.ts --json
 `eval/agent/runEval.ts` prints one line per task:
 
 ```
-agent eval (17 tasks, scripted model)
+agent eval (30 tasks, scripted model)
 PASS read-and-answer                    1 tools   2 turns  2.9s
 PASS multi-file-edit                    4 tools   5 turns  3.0s
 PASS run-tests-and-fix                  4 tools   5 turns  3.3s
@@ -112,7 +113,20 @@ PASS apply-patch-multiple-files         1 tools   2 turns  2.4s
 PASS read-file-section                  1 tools   2 turns  2.5s
 PASS background-job-listing             2 tools   3 turns  2.5s
 PASS permission-allow-safe-command      1 tools   2 turns  2.5s
-17/17 passed
+PASS search-file-pattern                1 tools   2 turns  2.6s
+PASS glob-finds-ts-files                1 tools   2 turns  2.6s
+PASS multiedit-two-changes              2 tools   3 turns  2.6s
+PASS delete-file-moves-to-trash         1 tools   2 turns  2.6s
+PASS list-directory-entries             1 tools   2 turns  2.7s
+PASS apply-patch-failure-leaves-files   1 tools   2 turns  2.8s
+PASS bash-nonzero-exit-shown            1 tools   2 turns  2.6s
+PASS bash-truncated-output-keeps-exit   1 tools   2 turns  3.1s
+PASS checklist-plan-and-fix             5 tools   6 turns  2.6s
+PASS write-overwrites-existing-file     2 tools   3 turns  2.5s
+PASS permission-exclude-blocks-tool     0 tools   1 turns  2.4s
+PASS missing-file-recovery              3 tools   4 turns  2.5s
+PASS rename-across-three-files          6 tools   7 turns  2.6s
+30/30 passed
 ```
 
 The floor is **every task passes**. There is no partial score to argue with:
@@ -145,6 +159,8 @@ not a substitute for one.
 - `tasks.ts` - the baseline fixtures and their scripts
 - `tasksExtended.ts` - the verification-edge, new-module and todo fixtures
 - `tasksWorkflows.ts` - the edit recovery, patch, section, background job and permission fixtures
+- `tasksCommands.ts` - the search/glob, multi-edit, delete, list, failed patch and exit-status fixtures
+- `tasksFinal.ts` - the checklist, overwrite, exclusion, missing-file and three-file rename fixtures
 - `harness.ts` - stage, run, read evidence, report
 - `agentEval.test.ts` - the guard the unit suite runs
 - `runEval.ts` - read the baseline by hand

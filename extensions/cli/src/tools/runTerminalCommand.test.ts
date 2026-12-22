@@ -13,6 +13,7 @@ import {
   presentBashOutput,
   resolveBashTimeoutMs,
   runTerminalCommandTool,
+  windowsCommandWithExitCode,
 } from "./runTerminalCommand.js";
 
 const runText = textRun(runTerminalCommandTool);
@@ -405,4 +406,22 @@ describe("Bash timeout, spill and background start", () => {
       }
     },
   );
+});
+
+describe("Windows exit-code propagation", () => {
+  it("appends the LASTEXITCODE statement after the command on a new line", () => {
+    expect(windowsCommandWithExitCode("node fail.mjs")).toBe(
+      "node fail.mjs\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }",
+    );
+    expect(windowsCommandWithExitCode("Write-Output ok # trailing")).toContain(
+      "\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }",
+    );
+  });
+
+  it("reports a native program's own exit code", async () => {
+    const result = await runText({
+      command: 'node -e "process.exit(3)"',
+    });
+    expect(result).toContain("Exit code 3");
+  });
 });
