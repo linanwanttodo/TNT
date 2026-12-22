@@ -6,9 +6,11 @@ import { v4 as uuidv4 } from "uuid";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  clearLastSessionSaveFailure,
   clearSession,
   createSession,
   getCurrentSession,
+  getLastSessionSaveFailure,
   getSessionHistoryGeneration,
   getSessionPersistenceSnapshot,
   hasSession,
@@ -89,6 +91,7 @@ describe("SessionManager", () => {
     mockFs.statSync.mockReturnValue({ mtime: new Date() } as any);
 
     // Ensure each test starts with a fresh session
+    clearLastSessionSaveFailure();
     clearSession();
   });
 
@@ -346,6 +349,57 @@ describe("SessionManager", () => {
       // After modification, system messages are filtered out
       expect(savedData.history).toHaveLength(1);
       expect(savedData.history[0].message.role).toBe("user");
+    });
+
+    it("retries a transient write failure before succeeding", () => {
+      getCurrentSession().history = [
+        { message: { role: "user", content: "Hello" }, contextItems: [] },
+      ];
+      mockSessionStore.sync.mockImplementationOnce(() => {
+        throw Object.assign(new Error("EBUSY: resource busy or locked"), {
+          code: "EBUSY",
+        });
+      });
+
+      expect(saveSession()).toEqual({ ok: true, skipped: null });
+      expect(mockSessionStore.sync).toHaveBeenCalledTimes(2);
+      expect(getLastSessionSaveFailure()).toBeNull();
+    });
+
+    it("reports how many attempts a persistent transient failure took", () => {
+      getCurrentSession().history = [
+        { message: { role: "user", content: "Hello" }, contextItems: [] },
+      ];
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        mockSessionStore.sync.mockImplementationOnce(() => {
+          throw Object.assign(new Error("EAGAIN: try again"), {
+            code: "EAGAIN",
+          });
+        });
+      }
+
+      const result = saveSession();
+
+      expect(result).toMatchObject({ ok: false, attempts: 3 });
+      expect(mockSessionStore.sync).toHaveBeenCalledTimes(3);
+      expect(getLastSessionSaveFailure()?.code).toBe("EAGAIN");
+    });
+
+    it("fails immediately on a non-transient write error", () => {
+      getCurrentSession().history = [
+        { message: { role: "user", content: "Hello" }, contextItems: [] },
+      ];
+      mockSessionStore.sync.mockImplementationOnce(() => {
+        throw Object.assign(new Error("EACCES: permission denied, open"), {
+          code: "EACCES",
+        });
+      });
+
+      const result = saveSession();
+
+      expect(result).toMatchObject({ ok: false, attempts: 1 });
+      expect(mockSessionStore.sync).toHaveBeenCalledTimes(1);
+      expect(getLastSessionSaveFailure()?.code).toBe("EACCES");
     });
   });
 

@@ -546,6 +546,7 @@ const en = {
   "session.currentGoal": "Current goal: {goal}",
   "session.goalCleared": "Goal cleared",
   "session.goalSet": "Goal set: {goal}",
+  "session.saveFailedStatus": "Save failed: {reason}",
   "session.fileNotFound": "File not found: {path}",
   "session.invalidFile":
     "Invalid session file: expected a valid TNT exported session (version 1).",
@@ -1792,6 +1793,7 @@ const zhCN: Record<TranslationKey, string> = {
   "session.currentGoal": "当前目标：{goal}",
   "session.goalCleared": "目标已清除",
   "session.goalSet": "目标已设置：{goal}",
+  "session.saveFailedStatus": "保存失败：{reason}",
   "session.fileNotFound": "文件不存在：{path}",
   "session.invalidFile": "会话文件无效：需要 TNT 导出的合法会话（版本 1）。",
   "plugin.none": "未安装任何插件。",

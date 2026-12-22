@@ -276,7 +276,9 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // when another writer changed the transcript under a save, and the retention
   // option validation in `pruneSubagentSessions` added two more (developer
   // diagnostics); the other 6 are the existing session-store refusals.
-  session: 10,
+  // 11: the store refuses a session whose visible history outgrew the size cap
+  // instead of writing it without bound; the message is read by the operator.
+  session: 11,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
   // 2: one queued team member dispatch refuses to park on the FIFO after its
