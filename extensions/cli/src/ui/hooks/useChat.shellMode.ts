@@ -125,7 +125,7 @@ export const handleBashModeProcessing = async (
 
   // Execute the approved command asynchronously - don't block UI
   void runTerminalCommandTool
-    .run(finalArgs)
+    .run(finalArgs, { toolCallId, parallelToolCallCount: 1 })
     .then((result) => {
       const content = typeof result === "string" ? result : result.content;
       services.chatHistory.addToolResult(toolCallId, content, "done");

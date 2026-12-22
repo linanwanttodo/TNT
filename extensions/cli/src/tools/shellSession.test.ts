@@ -227,6 +227,22 @@ describe.skipIf(process.platform === "win32")("ShellSession", () => {
     expect(session.pid).toBe(pid);
   });
 
+  it("streams the command's output without the completion marker", async () => {
+    const session = makeSession();
+    const chunks: string[] = [];
+    const result = await session.run(
+      "printf 'first\\n'; sleep 0.2; printf 'second\\n'",
+      {
+        timeoutMs: TIMEOUT,
+        onData: (chunk) => chunks.push(chunk),
+      },
+    );
+    const streamed = chunks.join("");
+    expect(streamed).toContain("first");
+    expect(streamed).toContain("second");
+    expect(streamed).not.toContain("__TNT_DONE_");
+    expect(result.output).toContain("second");
+  });
   it("does not let command output forge the completion marker", async () => {
     const session = makeSession();
 

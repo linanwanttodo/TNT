@@ -5,7 +5,7 @@ import {
   type ToolPolicy,
 } from "@tnt/terminal-security";
 
-import { currentEngineSessionId, engineServices } from "../engine/context.js";
+import { currentEngineSessionId } from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import {
   unappliedSandboxNotice,
@@ -33,6 +33,7 @@ import {
   runCommandInBackground,
   runInPersistentShell,
 } from "./commandRuntime.js";
+import { LiveToolOutput } from "./liveOutput.js";
 import { reportOutcome } from "./runOutcome.js";
 import {
   getShellCommand,
@@ -266,7 +267,15 @@ WHAT COMES BACK:
     const shellCommand = getShellCommand(command);
     // The sandbox wraps the shell so its children inherit the mounts.
     const sandbox = wrapWithSandbox(shellCommand.shell, shellCommand.args);
-    const pendingOutput = new Promise<string>((resolve, reject) => {
+    const pendingOutput = new Promise<string>((resolveRaw, reject) => {
+      // The running output is published while the command works, so a slow
+      // command is visibly slow instead of blank until it ends.
+      const liveOutput = new LiveToolOutput(context);
+      const resolve = (value: string): void => {
+        liveOutput.flush();
+        liveOutput.dispose();
+        resolveRaw(value);
+      };
       // Its own process group so stopping the command stops what it started.
       const child = spawn(sandbox.command, sandbox.args, {
         cwd: workspaceRoot(),
@@ -365,17 +374,7 @@ WHAT COMES BACK:
       };
 
       const showCurrentOutput = () => {
-        if (!context?.toolCallId) return;
-        try {
-          const currentOutput = stdout + (stderr ? `\nStderr: ${stderr}` : "");
-          engineServices().chatHistory.addToolResult(
-            context.toolCallId,
-            currentOutput,
-            "calling",
-          );
-        } catch {
-          // Ignore errors during streaming updates
-        }
+        liveOutput.replace(stdout + (stderr ? `\nStderr: ${stderr}` : ""));
       };
 
       // The run's deadline reaches the command through the abort signal. Without

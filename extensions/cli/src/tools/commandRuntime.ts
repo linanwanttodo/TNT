@@ -6,6 +6,7 @@ import { rewriteCommandWithRtk } from "../utils/rtk.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { presentBashOutput } from "./bashOutput.js";
+import { LiveToolOutput } from "./liveOutput.js";
 import { reportShellOutcome } from "./runOutcome.js";
 import { getShellCommand, resolveBashTimeoutMs } from "./shellCommand.js";
 import { getShellSession } from "./shellSession.js";
@@ -23,11 +24,13 @@ export async function runInPersistentShell(
   },
 ): Promise<string> {
   emitBashToolStarted();
+  const liveOutput = new LiveToolOutput(options.context);
   try {
     const session = getShellSession();
     const result = await session.run(command, {
       timeoutMs: resolveBashTimeoutMs(options.timeout),
       signal: options.signal,
+      onData: (chunk) => liveOutput.append(chunk),
     });
     let output = presentBashOutput(result.output, {
       maxChars: options.maxChars,
@@ -47,6 +50,8 @@ export async function runInPersistentShell(
     reportShellOutcome(options.context, result);
     return withSandboxNotice(session.sandboxNotice, output);
   } finally {
+    liveOutput.flush();
+    liveOutput.dispose();
     emitBashToolEnded();
   }
 }

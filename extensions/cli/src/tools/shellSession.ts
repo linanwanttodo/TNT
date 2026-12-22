@@ -64,6 +64,32 @@ function setChildRef(
   }
 }
 
+interface ShellPending {
+  marker: string;
+  resolve: (result: ShellRunResult) => void;
+  onData?: (chunk: string) => void;
+  /** How much of the buffer has already been handed to `onData`. */
+  emitted: number;
+  timedOut: boolean;
+  aborted: boolean;
+  timer: NodeJS.Timeout;
+  cleanup: () => void;
+}
+
+/**
+ * The bytes at the end of the buffer that could still grow into the
+ * completion marker. A chunk boundary can split the marker, so those bytes
+ * are withheld until the next chunk settles the question.
+ */
+function partialMarkerLength(buffer: string, marker: string): number {
+  const full = `\n${marker}`;
+  const max = Math.min(buffer.length, full.length - 1);
+  for (let length = max; length > 0; length--) {
+    if (buffer.endsWith(full.slice(0, length))) return length;
+  }
+  return 0;
+}
+
 /**
  * One long-lived POSIX shell per conversation.
  *
@@ -77,17 +103,7 @@ function setChildRef(
 export class ShellSession {
   private child: ChildProcessWithoutNullStreams | null = null;
   private buffer = "";
-  private pending:
-    | {
-        marker: string;
-        resolve: (result: ShellRunResult) => void;
-        onData?: (chunk: string) => void;
-        timedOut: boolean;
-        aborted: boolean;
-        timer: NodeJS.Timeout;
-        cleanup: () => void;
-      }
-    | undefined;
+  private pending: ShellPending | undefined;
   private cwd: string;
   private tail: Promise<void> = Promise.resolve();
   private disposed = false;
@@ -162,9 +178,15 @@ export class ShellSession {
     if (!pending) return;
     pending.timer.refresh();
     this.buffer += chunk;
-    pending.onData?.(chunk);
     const markerIndex = this.buffer.indexOf(`\n${pending.marker}`);
-    if (markerIndex === -1) return;
+    if (markerIndex === -1) {
+      this.streamOutput(
+        pending,
+        this.buffer.length - partialMarkerLength(this.buffer, pending.marker),
+      );
+      return;
+    }
+    this.streamOutput(pending, markerIndex);
     const after = this.buffer.slice(markerIndex + 1 + pending.marker.length);
     const newline = after.indexOf("\n");
     if (newline === -1) return;
@@ -186,6 +208,20 @@ export class ShellSession {
     });
   }
 
+  /**
+   * Hands the command's output to the caller as it arrives.
+   *
+   * The completion marker is protocol rather than output, so it never
+   * reaches the caller; a marker split across two chunks is held back until
+   * the next chunk shows whether it was the real one.
+   */
+  private streamOutput(pending: ShellPending, length: number): void {
+    if (length <= pending.emitted) return;
+    const text = this.buffer.slice(pending.emitted, length);
+    pending.emitted = length;
+    pending.onData?.(text);
+  }
+
   private failPending(message: string): void {
     const pending = this.pending;
     if (!pending) {
@@ -193,6 +229,7 @@ export class ShellSession {
       return;
     }
     const output = this.buffer;
+    this.streamOutput(pending, output.length);
     this.buffer = "";
     this.settle({
       output: `${output}\n[Shell session ended: ${message}]`,
@@ -280,6 +317,7 @@ export class ShellSession {
         if (!pending) return;
         pending.timedOut = true;
         const output = this.buffer;
+        this.streamOutput(pending, output.length);
         this.buffer = "";
         this.kill();
         this.settle({
@@ -299,6 +337,7 @@ export class ShellSession {
         if (!pending) return;
         pending.aborted = true;
         const output = this.buffer;
+        this.streamOutput(pending, output.length);
         this.buffer = "";
         this.kill();
         this.settle({
@@ -315,6 +354,7 @@ export class ShellSession {
         marker,
         resolve,
         onData: options.onData,
+        emitted: 0,
         timedOut: false,
         aborted: false,
         timer,
@@ -361,6 +401,7 @@ export class ShellSession {
     this.disposed = true;
     const pending = this.pending;
     const output = this.buffer;
+    if (pending) this.streamOutput(pending, output.length);
     this.buffer = "";
     this.kill();
     if (pending) {
