@@ -116,4 +116,119 @@ describe("loadProjectChecks", () => {
     expect(loadProjectChecks(missing)).toEqual([]);
     expect(loadProjectChecks(broken)).toEqual([]);
   });
+
+  it("reads a Go module's checks", () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, "go.mod"), "module example.com/x\n");
+
+    expect(loadProjectChecks(dir)).toEqual([
+      {
+        id: "go:test",
+        kind: "test",
+        command: "go test ./...",
+        required: true,
+      },
+      {
+        id: "go:vet",
+        kind: "lint",
+        command: "go vet ./...",
+        required: false,
+      },
+      {
+        id: "go:build",
+        kind: "build",
+        command: "go build ./...",
+        required: false,
+      },
+    ]);
+  });
+
+  it("reads a Gradle project's checks through its wrapper", () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, "build.gradle.kts"), "plugins {}\n");
+    fs.writeFileSync(path.join(dir, "gradlew"), "#!/bin/sh\n");
+
+    const checks = loadProjectChecks(dir);
+    expect(checks.map((check) => check.id)).toEqual([
+      "gradle:test",
+      "gradle:build",
+    ]);
+    expect(checks[0].command).toContain("gradlew");
+    expect(checks[0].command.endsWith("test")).toBe(true);
+  });
+
+  it("reads a Gradle project without a wrapper through gradle", () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, "build.gradle"), "plugins {}\n");
+
+    expect(loadProjectChecks(dir).map((check) => check.command)).toEqual([
+      "gradle test",
+      "gradle build",
+    ]);
+  });
+
+  it("reads a Python project that configures pytest", () => {
+    const dir = tempDir();
+    fs.writeFileSync(
+      path.join(dir, "pyproject.toml"),
+      "[project]\nname = 'x'\n\n[tool.pytest.ini_options]\naddopts = '-q'\n",
+    );
+
+    expect(loadProjectChecks(dir)).toEqual([
+      {
+        id: "pytest:test",
+        kind: "test",
+        command: "pytest",
+        required: true,
+      },
+    ]);
+  });
+
+  it("reads the lint and typecheck tools a Python project configures", () => {
+    const dir = tempDir();
+    fs.writeFileSync(
+      path.join(dir, "pyproject.toml"),
+      "[tool.pytest]\n\n[tool.ruff]\nline-length = 88\n\n[tool.mypy]\nstrict = true\n",
+    );
+
+    expect(loadProjectChecks(dir).map((check) => check.id)).toEqual([
+      "pytest:test",
+      "ruff:lint",
+      "mypy:typecheck",
+    ]);
+  });
+
+  it("reads a Python project whose layout names pytest", () => {
+    const dir = tempDir();
+    fs.writeFileSync(
+      path.join(dir, "setup.py"),
+      "from setuptools import setup\n",
+    );
+    fs.writeFileSync(
+      path.join(dir, "test_thing.py"),
+      "def test_thing():\n    pass\n",
+    );
+
+    expect(loadProjectChecks(dir).map((check) => check.id)).toEqual([
+      "pytest:test",
+    ]);
+  });
+
+  it("declares no checks for a Python project without a test convention", () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, "requirements.txt"), "requests\n");
+
+    expect(loadProjectChecks(dir)).toEqual([]);
+  });
+
+  it("prefers an explicit test target over the Python convention", () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, "pyproject.toml"), "[project]\n");
+    fs.mkdirSync(path.join(dir, "tests"));
+    fs.writeFileSync(path.join(dir, "Makefile"), "test:\n\techo test\n");
+
+    expect(loadProjectChecks(dir).map((check) => check.id)).toEqual([
+      "make:test",
+    ]);
+  });
 });
