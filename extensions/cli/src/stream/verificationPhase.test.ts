@@ -13,6 +13,7 @@ vi.mock("../utils/logger.js", () => ({
   },
 }));
 
+import type { ToolRunOutcome } from "../tools/types.js";
 import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import {
@@ -44,6 +45,10 @@ function edit() {
 
 function bash(command: string, output: string) {
   return { arguments: { command }, output };
+}
+
+function bashOutcome(command: string, output: string, outcome: ToolRunOutcome) {
+  return { arguments: { command }, output, outcome };
 }
 
 describe("VerificationPhase", () => {
@@ -86,6 +91,94 @@ describe("VerificationPhase", () => {
       phase.observe("Edit", true, edit(), 1);
       phase.observe("Bash", true, bash("echo test passed", "test"), 2);
       expect(phase.decide().kind).toBe("prompt");
+    });
+  });
+
+  it("fails a check whose command timed out", () => {
+    const dir = workspaceWithScripts({ test: "node check.mjs" });
+    runInWorkspaceScope(dir, () => {
+      const phase = new VerificationPhase();
+      phase.observe("Edit", true, edit(), 1);
+      phase.observe(
+        "Bash",
+        true,
+        bashOutcome(
+          "npm run test",
+          "running\n\n[Command timed out after 180 seconds of no output.]",
+          {
+            status: "timeout",
+            reason: "the command timed out before it reported a result",
+          },
+        ),
+        2,
+      );
+      const decision = phase.decide();
+      expect(decision.kind).toBe("prompt");
+      const prompt = decision.kind === "prompt" ? decision.prompt : "";
+      expect(prompt).toContain("do not pass");
+      expect(prompt).toContain(
+        "the command timed out before it reported a result",
+      );
+    });
+  });
+
+  it("fails a check whose output says the command timed out", () => {
+    const dir = workspaceWithScripts({ test: "node check.mjs" });
+    runInWorkspaceScope(dir, () => {
+      const phase = new VerificationPhase();
+      phase.observe("Edit", true, edit(), 1);
+      phase.observe(
+        "Bash",
+        true,
+        bash(
+          "npm run test",
+          "running\n\n[Command timed out after 180 seconds of no output.]",
+        ),
+        2,
+      );
+      const decision = phase.decide();
+      expect(decision.kind).toBe("prompt");
+      const prompt = decision.kind === "prompt" ? decision.prompt : "";
+      expect(prompt).toContain("do not pass");
+      expect(prompt).toContain(
+        "the command timed out before it reported a result",
+      );
+    });
+  });
+
+  it("leaves a check that was moved to the background owed", () => {
+    const dir = workspaceWithScripts({ test: "node check.mjs" });
+    runInWorkspaceScope(dir, () => {
+      const phase = new VerificationPhase();
+      phase.observe("Edit", true, edit(), 1);
+      phase.observe(
+        "Bash",
+        true,
+        bashOutcome(
+          "npm run test",
+          "Command started in background. Job ID: job-1",
+          {
+            status: "background",
+            reason:
+              "the command was started in the background and has not reported a result yet",
+          },
+        ),
+        2,
+      );
+      const decision = phase.decide();
+      expect(decision.kind).toBe("prompt");
+      const prompt = decision.kind === "prompt" ? decision.prompt : "";
+      expect(prompt).toContain("have not verified them");
+    });
+  });
+
+  it("accepts a check the project runs by its own command", () => {
+    const dir = workspaceWithScripts({ test: "vitest run" });
+    runInWorkspaceScope(dir, () => {
+      const phase = new VerificationPhase();
+      phase.observe("Edit", true, edit(), 1);
+      phase.observe("Bash", true, bash("npx vitest run", "PASS"), 2);
+      expect(phase.decide().kind).toBe("done");
     });
   });
 

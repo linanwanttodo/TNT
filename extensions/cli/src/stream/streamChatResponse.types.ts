@@ -10,7 +10,7 @@ import {
   getReasoningOverride,
   restoreReasoningOverride,
 } from "../session/reasoningOverride.js";
-import { ToolCallPreview } from "../tools/types.js";
+import { ToolCallPreview, ToolRunOutcome } from "../tools/types.js";
 
 /** Extra per-request fields a surface may need alongside a permission prompt. */
 export interface ToolPermissionRequestDetails {
@@ -22,6 +22,8 @@ export interface ToolPermissionRequestDetails {
 export interface ToolOutcomeDetails {
   arguments?: Record<string, unknown>;
   output?: string;
+  /** How the run ended, when it did not end normally. */
+  outcome?: ToolRunOutcome;
 }
 
 export type ToolOutcomeHandler = (

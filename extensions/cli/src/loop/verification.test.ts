@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   bashOutputFailed,
   checkOutputExcerpt,
+  commandResult,
   isProjectEditTool,
   matchProjectChecks,
   projectChecksFromPackageJson,
@@ -115,6 +116,138 @@ describe("verification phase", () => {
     expect(ids("echo test")).toEqual([]);
   });
 
+  it("recognizes the ways a project runs its own check", () => {
+    const checks = projectChecksFromScripts({
+      typecheck: "tsc --noEmit",
+      lint: "eslint .",
+      test: "vitest run",
+      build: "tsup",
+    });
+
+    const ids = (command: string) =>
+      matchProjectChecks(command, checks).map((check) => check.id);
+
+    expect(ids("vitest run")).toEqual(["npm:test"]);
+    expect(ids("npx vitest run")).toEqual(["npm:test"]);
+    expect(ids("npx --yes vitest run")).toEqual(["npm:test"]);
+    expect(ids("pnpm exec vitest run")).toEqual(["npm:test"]);
+    expect(ids("npm exec vitest run")).toEqual(["npm:test"]);
+    expect(ids("npm run --prefix . test")).toEqual(["npm:test"]);
+    expect(ids("npm --prefix . run test")).toEqual(["npm:test"]);
+    expect(ids("vitest run --coverage")).toEqual(["npm:test"]);
+    expect(ids("eslint .")).toEqual(["npm:lint"]);
+    expect(ids("tsc --noEmit")).toEqual(["npm:typecheck"]);
+    expect(ids("./node_modules/.bin/vitest run")).toEqual(["npm:test"]);
+  });
+
+  it("does not let another command settle a check", () => {
+    const checks = projectChecksFromScripts({
+      test: "vitest run",
+      "test:unit": "vitest run unit",
+    });
+
+    const ids = (command: string) =>
+      matchProjectChecks(command, checks).map((check) => check.id);
+
+    expect(ids("echo test")).toEqual([]);
+    expect(ids("npm run test:unit")).toEqual([]);
+    expect(ids("vitest run unit")).toEqual([]);
+    expect(ids("vitest")).toEqual([]);
+    expect(ids("echo vitest run")).toEqual([]);
+  });
+
+  it("reads a command that did not finish as a failure", () => {
+    expect(
+      commandResult(
+        "some output\n\n[Command timed out after 180 seconds of no output. Next step: re-run with a larger timeout.]",
+        undefined,
+      ),
+    ).toEqual({
+      kind: "fail",
+      reason: "the command timed out before it reported a result",
+    });
+    expect(
+      commandResult(
+        "some output\n\n[Command stopped: the run reached its time limit.]",
+        undefined,
+      ).kind,
+    ).toBe("fail");
+    expect(
+      commandResult("some output\n\nTerminated by signal SIGTERM.", undefined)
+        .kind,
+    ).toBe("fail");
+    expect(
+      commandResult("some output\n\n[Shell session closed.]", undefined).kind,
+    ).toBe("fail");
+    expect(
+      commandResult(
+        "Not executed: the run reached its time limit before this call started.",
+        undefined,
+      ).kind,
+    ).toBe("fail");
+    expect(commandResult("Exit code 1\nFAIL", undefined).kind).toBe("fail");
+    expect(commandResult("PASS", undefined).kind).toBe("pass");
+  });
+
+  it("leaves a command that runs in the background unsettled", () => {
+    expect(
+      commandResult(
+        'Command started in background. Job ID: job-1\nUse CheckBackgroundJob("job-1") to check its status and output.',
+        undefined,
+      ).kind,
+    ).toBe("pending");
+    expect(
+      commandResult(
+        "Command moved to background. Job ID: job-1\nOutput so far:\n",
+        undefined,
+      ).kind,
+    ).toBe("pending");
+    expect(
+      commandResult(undefined, {
+        status: "background",
+        reason: "the command is still running",
+      }).kind,
+    ).toBe("pending");
+  });
+
+  it("trusts the report of the run over the text it returned", () => {
+    expect(
+      commandResult("PASS", {
+        status: "timeout",
+        reason: "the command timed out before it reported a result",
+      }),
+    ).toEqual({
+      kind: "fail",
+      reason: "the command timed out before it reported a result",
+    });
+    expect(
+      commandResult("PASS", {
+        status: "aborted",
+        reason: "the command was stopped before it reported a result",
+      }).kind,
+    ).toBe("fail");
+  });
+
+  it("names the command the project runs in the prompt", () => {
+    const state = new VerificationState();
+    state.noteEdit();
+    state.plan(projectChecksFromScripts({ test: "vitest run" }));
+
+    const prompt = verificationPrompt(state);
+    expect(prompt).toContain("vitest run");
+    expect(prompt).toContain("npm run test");
+  });
+
+  it("runs a script with the package manager the project uses", () => {
+    const checks = projectChecksFromPackageJson({
+      packageManager: "pnpm@9.1.0",
+      scripts: { test: "vitest run" },
+    });
+
+    expect(checks[0].command).toBe("pnpm run test");
+    expect(checks[0].script?.body).toBe("vitest run");
+  });
+
   it("matches Cargo, justfile and Makefile test commands", () => {
     const checks = [
       {
@@ -154,6 +287,20 @@ describe("verification phase", () => {
     expect(bashOutputFailed("Exit code 0\nPASS")).toBe(false);
     expect(bashOutputFailed("tests passed")).toBe(false);
     expect(bashOutputFailed(undefined)).toBe(false);
+  });
+
+  it("recognizes a command that timed out or was stopped", () => {
+    expect(
+      bashOutputFailed(
+        "output\n\n[Command timed out after 180 seconds of no output. Next step: re-run.]",
+      ),
+    ).toBe(true);
+    expect(
+      bashOutputFailed(
+        "output\n\n[Command stopped: the run reached its time limit.]",
+      ),
+    ).toBe(true);
+    expect(bashOutputFailed("output\nPASS")).toBe(false);
   });
 
   it("keeps the tail of a long check output", () => {
