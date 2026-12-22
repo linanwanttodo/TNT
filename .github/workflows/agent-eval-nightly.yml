@@ -1,0 +1,100 @@
+name: Agent Eval Nightly
+
+# The agent baseline runs on every pull request, so a regression is caught
+# before it lands. This workflow runs the same suite on a schedule, against a
+# freshly built bundle, and compares the run with the recorded runtime
+# baseline: a task that starts costing more turns, or driving different tools,
+# is reported even when every task still passes.
+on:
+  schedule:
+    # Nightly, off the hour when CI is busiest.
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: extensions/cli/package-lock.json
+
+      - name: Setup packages
+        uses: ./.github/actions/setup-packages
+      - name: Setup core component
+        uses: ./.github/actions/setup-component
+        with:
+          component: core
+          include-root: true
+
+      - name: Build core
+        run: |
+          cd core
+          npm run build
+
+      - name: Build the SDK that the CLI bundles
+        shell: bash
+        env:
+          npm_config_script_shell: bash
+        run: |
+          cd packages/sdk/typescript
+          npm install --no-audit --no-fund
+          cd api
+          npm install --no-audit --no-fund
+          cd ..
+          npm run build
+
+      - name: Install dependencies
+        run: |
+          cd extensions/cli
+          npm ci --include=optional
+
+      - name: Build
+        run: |
+          cd extensions/cli
+          npm run build
+
+      # The search and glob tools register only when ripgrep is on PATH, so a
+      # runner without it silently measures a different tool catalog.
+      - name: Provide ripgrep for the Search and Glob tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v rg >/dev/null 2>&1; then
+            rg --version | head -1
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ripgrep
+          rg --version | head -1
+
+      - name: Run the agent baseline
+        run: |
+          cd extensions/cli
+          npx tsx eval/agent/runEval.ts --json > outcomes.json
+
+      - name: Compare the run with the recorded baseline
+        run: |
+          cd extensions/cli
+          npx tsx eval/agent/compareBaseline.ts outcomes.json
+
+      - name: Upload the run outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-eval-outcomes
+          path: extensions/cli/outcomes.json
