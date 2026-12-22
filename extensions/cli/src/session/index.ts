@@ -43,6 +43,11 @@ import {
 } from "./paths.js";
 import { repairDanglingToolCalls } from "./repairDanglingToolCalls.js";
 import {
+  clearLastSessionSaveFailure,
+  recordSessionSaveFailure,
+  type SaveSessionResult,
+} from "./saveStatus.js";
+import {
   SessionLeaseError,
   sessionStore,
   type SessionSource,
@@ -542,29 +547,67 @@ function hasSessionContent(session: Session): boolean {
 }
 
 /**
- * Save the current session to file
+ * Save the current session to file.
+ *
+ * The result says what happened so the caller can surface a failed write; the
+ * failure is also recorded for the surfaces that subscribe to it or check it
+ * at exit.
  */
-export function saveSession(): void {
-  try {
-    const manager = SessionManager.getInstance();
-    if (!manager.hasSession()) {
-      return;
-    }
+const RETRYABLE_SAVE_CODES = new Set(["EBUSY", "EAGAIN", "ETXTBSY", "EINTR"]);
 
-    const session = manager.getCurrentSession();
-    if (!hasSessionContent(session)) {
-      return;
-    }
+const SAVE_ATTEMPTS = 3;
 
-    const sessionToSave = getSessionPersistenceSnapshot(session);
-    // The live session owns its transcript while this process is writing it;
-    // a detached save (import, subagent) only checks the lease in the store.
-    acquireActiveLease(session.sessionId);
-    historyAdapter.save(sessionToSave);
-  } catch (error) {
-    logger.error("Error saving session:", error);
-  }
+function isRetryableSaveError(error: Error): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return typeof code === "string" && RETRYABLE_SAVE_CODES.has(code);
 }
+
+export function saveSession(): SaveSessionResult {
+  let lastError: Error | undefined;
+  let attempts = 0;
+  for (let attempt = 1; attempt <= SAVE_ATTEMPTS; attempt += 1) {
+    attempts = attempt;
+    try {
+      const manager = SessionManager.getInstance();
+      if (!manager.hasSession()) {
+        return { ok: true, skipped: "no-session" };
+      }
+
+      const session = manager.getCurrentSession();
+      if (!hasSessionContent(session)) {
+        return { ok: true, skipped: "empty" };
+      }
+
+      const sessionToSave = getSessionPersistenceSnapshot(session);
+      // The live session owns its transcript while this process is writing it;
+      // a detached save (import, subagent) only checks the lease in the store.
+      acquireActiveLease(session.sessionId);
+      historyAdapter.save(sessionToSave);
+      clearLastSessionSaveFailure();
+      return { ok: true, skipped: null };
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      if (!isRetryableSaveError(lastError) || attempt === SAVE_ATTEMPTS) break;
+      logger.warn("Retrying a session save after a transient write error", {
+        attempt,
+        code: (lastError as NodeJS.ErrnoException).code,
+      });
+    }
+  }
+
+  const normalized = lastError ?? new Error("Session save failed");
+  logger.error("Error saving session:", normalized);
+  recordSessionSaveFailure(normalized);
+  return { ok: false, error: normalized, attempts };
+}
+
+export {
+  clearLastSessionSaveFailure,
+  getLastSessionSaveFailure,
+  subscribeSessionSaveStatus,
+  type SaveSessionResult,
+  type SessionSaveFailure,
+} from "./saveStatus.js";
 
 /**
  * Load session from current terminal's session file

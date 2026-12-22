@@ -35,6 +35,7 @@ import {
 } from "./components/BottomStatusBar.js";
 import { GoalIndicator } from "./components/GoalIndicator.js";
 import { modeBadge } from "./components/ModeIndicator.js";
+import { SessionSaveWarning } from "./components/SessionSaveWarning.js";
 import { SuggestionOverlay } from "./components/SuggestionOverlay.js";
 import {
   expandPastePlaceholders,
@@ -458,6 +459,7 @@ const ComposerFooter: React.FC<{
           </Box>
         </Box>
       </Box>
+      <SessionSaveWarning />
     </Box>
   );
 };
