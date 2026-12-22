@@ -3,19 +3,32 @@ import os from "os";
 import path from "path";
 
 export type PermissionAuditDecision = "approved" | "denied" | "timed_out";
+export type PermissionAuditSource = "manual" | "auto" | "policy" | "hook";
 
 export interface PermissionAuditEntry {
   timestamp: string;
   sessionId: string;
   toolName: string;
   decision: PermissionAuditDecision;
+  /** Who answered: the human, the auto classifier or a policy refusal. */
+  source?: PermissionAuditSource;
   remember?: boolean;
   mode?: string;
+  reason?: string;
   /** The call the human answered, capped; never a credential store dump. */
   arguments?: string;
 }
 
 const MAX_ARGUMENT_CHARS = 4_000;
+const MAX_REASON_CHARS = 1_000;
+
+function capReason(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > MAX_REASON_CHARS
+    ? `${trimmed.slice(0, MAX_REASON_CHARS)}... [truncated]`
+    : trimmed;
+}
 
 /**
  * The state root, read on every call so tests and `TNT_GLOBAL_DIR` overrides
@@ -60,17 +73,22 @@ export function recordPermissionDecision(entry: {
   sessionId: string;
   toolName: string;
   decision: PermissionAuditDecision;
+  source?: PermissionAuditSource;
   remember?: boolean;
   mode?: string;
+  reason?: string;
   toolArgs?: unknown;
 }): void {
+  const reason = capReason(entry.reason);
   const record: PermissionAuditEntry = {
     timestamp: new Date().toISOString(),
     sessionId: entry.sessionId,
     toolName: entry.toolName,
     decision: entry.decision,
+    ...(entry.source ? { source: entry.source } : {}),
     ...(entry.remember ? { remember: true } : {}),
     ...(entry.mode ? { mode: entry.mode } : {}),
+    ...(reason ? { reason } : {}),
     ...(entry.toolArgs === undefined
       ? {}
       : { arguments: capArguments(entry.toolArgs) }),

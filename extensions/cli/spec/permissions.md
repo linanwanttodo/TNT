@@ -68,9 +68,13 @@ tool-listing probe that carries no path.
 
 Every human decision on an `ask` is appended to
 `<global-dir>/audit/permissions.jsonl` as one JSON object per line: timestamp,
-session id, tool name, `approved` / `denied` / `timed_out`, whether the answer was
-kept for the session, and the call (capped at 4,000 characters). A failed append
-is logged and ignored: the audit is evidence, not a second permission system.
+session id, tool name, `approved` / `denied` / `timed_out`, `source` (`manual`,
+`auto`, `policy` or `hook`), whether the answer was kept for the session, the
+permission mode and reason when one applies, and the call (capped at 4,000
+characters). Automatic decisions are recorded too: auto-mode classifier allows
+and denials, policy exclusions, stale-policy refusals and headless ask refusals
+carry the mode they ran under. A failed append is logged and ignored: the audit
+is evidence, not a second permission system.
 
 ```bash
 tnt audit                  # newest decisions, all sessions

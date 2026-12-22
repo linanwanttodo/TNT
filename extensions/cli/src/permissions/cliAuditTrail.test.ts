@@ -48,6 +48,7 @@ describe("the CLI permission manager audit binding", () => {
       sessionId: "session-cli-audit",
       toolName: "Bash",
       decision: "approved",
+      source: "manual",
     });
     expect(entries[0].arguments).toContain("git status");
   });
