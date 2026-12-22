@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { TaskOutcome } from "./types.js";
 
@@ -24,7 +25,7 @@ export interface RuntimeBaseline {
 
 export function runtimeBaselinePath(): string {
   return path.join(
-    path.dirname(new URL(import.meta.url).pathname),
+    path.dirname(fileURLToPath(import.meta.url)),
     "runtime-baseline.json",
   );
 }
