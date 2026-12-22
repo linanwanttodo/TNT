@@ -83,6 +83,9 @@ export class VerificationState {
   /** A project file was changed this turn. */
   noteEdit(): void {
     this.changed = true;
+    // A recorded result describes the tree as it was when that command ran;
+    // a later edit can invalidate it, so the checks are owed again.
+    this.results.clear();
   }
 
   get hasEdits(): boolean {
@@ -175,4 +178,91 @@ export function projectChecksFromPackageJson(
   const scripts = (packageJson as { scripts?: unknown }).scripts;
   if (!scripts || typeof scripts !== "object") return [];
   return projectChecksFromScripts(scripts as Record<string, string>);
+}
+
+const COMMAND_SEPARATOR = /\s*(?:&&|\|\||[;|\n])\s*/;
+
+function scriptNameRunInSegment(segment: string): string | undefined {
+  const tokens = segment
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => token.replace(/^["']|["']$/g, ""));
+  let index = 0;
+  while (
+    index < tokens.length &&
+    /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[index])
+  ) {
+    index += 1;
+  }
+  const binary = (tokens[index] ?? "")
+    .replace(/^.*[\\/]/, "")
+    .replace(/\.(?:cmd|exe)$/i, "")
+    .toLowerCase();
+  index += 1;
+  const nextNonFlag = (): string | undefined => {
+    while (index < tokens.length && tokens[index].startsWith("-")) {
+      index += 1;
+    }
+    const token = tokens[index];
+    index += 1;
+    return token;
+  };
+  if (binary === "npm") {
+    const subcommand = nextNonFlag();
+    if (subcommand === "run" || subcommand === "run-script") {
+      return nextNonFlag();
+    }
+    if (subcommand === "test" || subcommand === "t" || subcommand === "tst") {
+      return "test";
+    }
+    return undefined;
+  }
+  if (binary === "pnpm" || binary === "yarn" || binary === "bun") {
+    const subcommand = nextNonFlag();
+    if (subcommand === "run" || subcommand === "run-script") {
+      return nextNonFlag();
+    }
+    return subcommand;
+  }
+  return undefined;
+}
+
+/** The planned checks a shell command actually ran. */
+export function matchProjectChecks(
+  command: string,
+  checks: readonly ProjectCheck[],
+): ProjectCheck[] {
+  if (command.trim() === "" || checks.length === 0) return [];
+  const scripts = new Set<string>();
+  for (const segment of command.split(COMMAND_SEPARATOR)) {
+    const script = scriptNameRunInSegment(segment);
+    if (script) scripts.add(script);
+  }
+  return checks.filter((check) => {
+    if (!check.id.startsWith("npm:")) return false;
+    return scripts.has(check.id.slice("npm:".length));
+  });
+}
+
+/**
+ * The persistent shell reports a non-zero exit as an output prefix while the
+ * tool itself resolves successfully; the prefix is what turns that output into
+ * a failed check.
+ */
+export function bashOutputFailed(output: string | undefined): boolean {
+  return (
+    typeof output === "string" && /^Exit code [1-9]\d*(?:\r?\n|$)/.test(output)
+  );
+}
+
+/** Keep a check failure readable in the retry prompt. */
+export function checkOutputExcerpt(
+  output: string | undefined,
+  maxChars = 800,
+): string | undefined {
+  const text = output?.trim();
+  if (!text) return undefined;
+  if (text.length <= maxChars) return text;
+  return `...${text.slice(-maxChars)}`;
 }

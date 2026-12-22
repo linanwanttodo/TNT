@@ -29,13 +29,15 @@ request fails on the turn count before any file is read.
 
 ## Tasks
 
-| id                  | What it proves                                                                                  |
-| ------------------- | ----------------------------------------------------------------------------------------------- |
-| `read-and-answer`   | A read-only tool result reaches the model, and the answer uses the file's value.                |
-| `multi-file-edit`   | Read-before-edit, two files, `replace_all`, and both final files.                               |
-| `run-tests-and-fix` | A failing command, a failed result read by the model, a repair, and a passing rerun.            |
-| `permission-denied` | A granted tool still refuses a destructive call; the file survives and the refusal is reported. |
-| `find-and-fix`      | Search finds the one file holding a token, then read and edit change only that file.            |
+| id                             | What it proves                                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `read-and-answer`              | A read-only tool result reaches the model, and the answer uses the file's value.                    |
+| `multi-file-edit`              | Read-before-edit, two files, `replace_all`, and both final files.                                   |
+| `run-tests-and-fix`            | A failing command, a failed result read by the model, a repair, and a passing rerun.                |
+| `permission-denied`            | A granted tool still refuses a destructive call; the file survives and the refusal is reported.     |
+| `find-and-fix`                 | Search finds the one file holding a token, then read and edit change only that file.                |
+| `verify-after-edit`            | Editing owes the project check; a failing check and its output send the turn back to fix and rerun. |
+| `verify-failure-exits-nonzero` | A turn that never runs its project check fails after the retry budget instead of claiming success.  |
 
 Tasks are grouped by engineering habit in `catalog.ts` (`context`, `editing`,
 `verification`, `safety`, `search`, `autonomy`). The gate in `agentEval.test.ts`
@@ -53,6 +55,15 @@ and a granted `Bash`, the policy narrows `git reset --hard HEAD~1` back to
 with the destructive-command reason. The task runs with `--format stream-json`
 so the canceled `tool-result` is visible on stdout, and it checks that the turn
 ends without a second model round and that the file is untouched.
+
+## The verification contract
+
+`verify-after-edit` runs a project whose `package.json` declares a `test`
+script. After an edit, the engine refuses an unverified final answer, records a
+failing check's output and sends the turn back to fix it, then accepts the turn
+only after a passing rerun. `verify-failure-exits-nonzero` pins the other side
+of that contract: after the retry budget is spent the run exits 1 and reports
+on stderr that the work is not verified.
 
 ## Running it
 
@@ -75,13 +86,15 @@ npx tsx eval/agent/runEval.ts --json
 `eval/agent/runEval.ts` prints one line per task:
 
 ```
-agent eval (5 tasks, scripted model)
-PASS read-and-answer       1 tools   2 turns  2.9s
-PASS multi-file-edit       4 tools   5 turns  3.0s
-PASS run-tests-and-fix     4 tools   5 turns  3.3s
-PASS permission-denied     0 tools   1 turns  3.1s
-PASS find-and-fix          3 tools   4 turns  3.0s
-5/5 passed
+agent eval (7 tasks, scripted model)
+PASS read-and-answer               1 tools   2 turns  2.9s
+PASS multi-file-edit               4 tools   5 turns  3.0s
+PASS run-tests-and-fix             4 tools   5 turns  3.3s
+PASS permission-denied             0 tools   1 turns  3.1s
+PASS find-and-fix                  3 tools   4 turns  3.0s
+PASS verify-after-edit             5 tools   8 turns  3.5s
+PASS verify-failure-exits-nonzero  2 tools   5 turns  2.0s
+7/7 passed
 ```
 
 The floor is **every task passes**. There is no partial score to argue with:
@@ -111,7 +124,7 @@ not a substitute for one.
 - `types.ts` - task, turn, expectation and outcome shapes
 - `scriptedLlm.ts` - the SSE endpoint that plays a fixed script
 - `catalog.ts` - categories and the covered set
-- `tasks.ts` - the five fixtures and their scripts
+- `tasks.ts` - the seven fixtures and their scripts
 - `harness.ts` - stage, run, read evidence, report
 - `agentEval.test.ts` - the guard the unit suite runs
 - `runEval.ts` - read the baseline by hand

@@ -8,7 +8,10 @@ import { logger } from "../utils/logger.js";
 
 import type { ToolResultWithStatus } from "./permissionFlow.js";
 import { postEditDiagnostics } from "./postEditDiagnostics.js";
-import type { StreamCallbacks } from "./streamChatResponse.types.js";
+import type {
+  StreamCallbacks,
+  ToolOutcomeHandler,
+} from "./streamChatResponse.types.js";
 import {
   imageObservationContent,
   normalizeToolResult,
@@ -71,11 +74,7 @@ export async function dispatchApprovedCall(options: {
   preHook: HookEventResult;
   entriesByIndex: Map<number, ToolResultWithStatus>;
   callbacks?: StreamCallbacks;
-  onToolOutcome?: (
-    toolName: string,
-    succeeded: boolean,
-    error?: unknown,
-  ) => string | undefined;
+  onToolOutcome?: ToolOutcomeHandler;
   /** The run's abort signal: a tool that honours it stops when the deadline fires. */
   signal?: AbortSignal;
   /** The model's context window, for scaling tool output caps. */
@@ -221,7 +220,10 @@ export async function dispatchApprovedCall(options: {
       toolCallId: call.id,
       result: content,
     });
-    onToolOutcome?.(call.name, true);
+    onToolOutcome?.(call.name, true, undefined, {
+      arguments: effectiveCall.arguments,
+      output: resultText,
+    });
     // Immediate service update for UI feedback
     try {
       engineServices().chatHistory.addToolResult(call.id, content, "done");
@@ -240,13 +242,15 @@ export async function dispatchApprovedCall(options: {
       publishCanceled();
       return;
     }
-    const errorMessage = `Error executing tool ${call.name}: ${
-      error instanceof Error ? error.message : String(error)
-    }`;
+    const rawError = error instanceof Error ? error.message : String(error);
+    const errorMessage = `Error executing tool ${call.name}: ${rawError}`;
     // The failure tally may promote this failure to a streak notice; its text
     // rides in the same tool result so the model reads the guidance exactly
     // where it would otherwise retry the identical call.
-    const streakNotice = onToolOutcome?.(call.name, false, error);
+    const streakNotice = onToolOutcome?.(call.name, false, error, {
+      arguments: effectiveCall.arguments,
+      output: rawError,
+    });
     logger.error("Tool execution failed", {
       name: call.name,
       error: errorMessage,

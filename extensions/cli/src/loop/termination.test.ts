@@ -24,6 +24,7 @@ describe("exitCodeForTermination", () => {
     ["stream_stall", 1],
     ["context_unrecoverable", 1],
     ["request_timeout", 1],
+    ["verification_failed", 1],
   ];
 
   it.each(cases)("maps %s to %i", (reason, expected) => {
@@ -38,6 +39,7 @@ describe("exitCodeForTermination", () => {
       "stream_stall",
       "context_unrecoverable",
       "request_timeout",
+      "verification_failed",
     ];
     expect(truncations.map(exitCodeForTermination)).toEqual(
       truncations.map(() => 1),

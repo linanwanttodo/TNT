@@ -71,6 +71,7 @@ import {
   takeForcedCompaction,
   type TurnState,
 } from "./turnState.js";
+import { VerificationPhase } from "./verificationPhase.js";
 
 /**
  * Compaction re-prices the cached prefix, so keeping the section baselines
@@ -224,6 +225,10 @@ async function runStreamChatResponse(
     promptCacheKey,
     runOverrides?.systemMessage,
   );
+  // Compaction summarizes a prefix; it is not a turn that owes the project's
+  // checks. Every other turn observes its own edits and check runs.
+  const verification = isCompacting ? undefined : new VerificationPhase();
+  let toolBatch = 0;
 
   // The tool array is part of the cached prefix, so it is pinned for the whole
   // turn and rebuilt only when the turn itself starts again. A mid-turn mode
@@ -718,6 +723,7 @@ async function runStreamChatResponse(
     handleContentDisplay(content, callbacks, isHeadless);
 
     // Handle tool calls and check for early return. This updates history via ChatHistoryService.
+    const outcomeBatch = ++toolBatch;
     const shouldReturn = await handleToolCalls({
       toolCalls,
       chatHistory,
@@ -751,7 +757,8 @@ async function runStreamChatResponse(
       llmApi,
       model,
       signal: abortController?.signal,
-      onToolOutcome: (toolName, succeeded, error) => {
+      onToolOutcome: (toolName, succeeded, error, details) => {
+        verification?.observe(toolName, succeeded, details, outcomeBatch);
         const notice = state.toolFailures.record(toolName, succeeded, error);
         if (notice) {
           logger.warn("Tool repeatedly failing", {
@@ -890,6 +897,24 @@ async function runStreamChatResponse(
     // compaction). Goes through finish so the caller still learns the turn
     // ended, rather than the loop breaking quietly.
     if (!shouldContinue && !shouldAutoContinue) {
+      if (verification) {
+        const decision = verification.decide();
+        if (decision.kind === "failed") {
+          return finish("verification_failed");
+        }
+        if (decision.kind === "prompt") {
+          const content = formatTailReminder(decision.prompt);
+          if (content !== "") {
+            chatHistory = appendHiddenHistoryItem(chatHistory, {
+              message: { role: "user", content },
+              contextItems: [],
+              hidden: true,
+            });
+          }
+          await callbacks?.onRoundBoundary?.();
+          continue;
+        }
+      }
       return finish("no_tool_calls");
     }
 
