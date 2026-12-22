@@ -8,6 +8,7 @@ import {
   matchProjectChecks,
   projectChecksFromPackageJson,
   projectChecksFromScripts,
+  type ProjectCheck,
   verificationPrompt,
   VerificationState,
 } from "./verification.js";
@@ -138,6 +139,55 @@ describe("verification phase", () => {
     expect(ids("eslint .")).toEqual(["npm:lint"]);
     expect(ids("tsc --noEmit")).toEqual(["npm:typecheck"]);
     expect(ids("./node_modules/.bin/vitest run")).toEqual(["npm:test"]);
+  });
+
+  it("matches the checks a project that is not an npm project declares", () => {
+    const checks: ProjectCheck[] = [
+      {
+        id: "go:test",
+        kind: "test",
+        command: "go test ./...",
+        required: true,
+      },
+      {
+        id: "go:vet",
+        kind: "lint",
+        command: "go vet ./...",
+        required: false,
+      },
+      {
+        id: "pytest:test",
+        kind: "test",
+        command: "pytest",
+        required: true,
+      },
+      {
+        id: "ruff:lint",
+        kind: "lint",
+        command: "ruff check .",
+        required: false,
+      },
+      {
+        id: "gradle:test",
+        kind: "test",
+        command: "./gradlew test",
+        required: true,
+      },
+    ];
+
+    const ids = (command: string) =>
+      matchProjectChecks(command, checks).map((check) => check.id);
+
+    expect(ids("go test ./...")).toEqual(["go:test"]);
+    expect(ids("go test ./pkg/...")).toEqual(["go:test"]);
+    expect(ids("go vet ./...")).toEqual(["go:vet"]);
+    expect(ids("pytest")).toEqual(["pytest:test"]);
+    expect(ids("pytest -q tests/")).toEqual(["pytest:test"]);
+    expect(ids("ruff check .")).toEqual(["ruff:lint"]);
+    expect(ids("./gradlew test")).toEqual(["gradle:test"]);
+    expect(ids("./gradlew check")).toEqual([]);
+    expect(ids("echo pytest")).toEqual([]);
+    expect(ids("pytest-x")).toEqual([]);
   });
 
   it("does not let another command settle a check", () => {

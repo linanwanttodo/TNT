@@ -415,12 +415,15 @@ function scriptNameRunInSegment(segment: string): string | undefined {
 
 function segmentRunsCommand(segment: string, command: string): boolean {
   const expected = command.trim().split(/\s+/).filter(Boolean);
-  if (expected.length < 2) return false;
+  if (expected.length === 0) return false;
   const tokens = segmentTokens(segment);
   const start = skipEnvAssignments(tokens);
   const binary = tokens[start];
   if (!binary) return false;
   if (normalizeBinary(binary) !== normalizeBinary(expected[0])) return false;
+  // A check that names one tool is matched on that tool alone: `pytest` and
+  // `pytest --cov` are the same check, and `pytest-x` is another tool.
+  if (expected.length < 2) return true;
   return nextPositional(tokens, start + 1) === expected[1];
 }
 
