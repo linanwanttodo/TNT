@@ -49,6 +49,7 @@ You should use this tool to notify the user whenever the state of your work chan
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "never",
   run: async (args: { status: string }): Promise<string> => {
     try {
       // Get agent ID from --id flag

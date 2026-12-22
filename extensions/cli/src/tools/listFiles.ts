@@ -6,8 +6,9 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 import { toDisplayPath } from "../utils/displayPath.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
+import { throwIfAborted } from "./abort.js";
 import { formatToolArgument } from "./formatters.js";
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
 
 // List files in a directory
 export const listFilesTool: Tool = {
@@ -27,6 +28,7 @@ export const listFilesTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   preprocess: async (args) => {
     // A call with no path lists the project the run is already in, which is what
     // the preview below always said it would do - before, the missing path
@@ -65,7 +67,11 @@ export const listFilesTool: Tool = {
       ],
     };
   },
-  run: async (args: { dirpath: string }): Promise<string> => {
+  run: async (
+    args: { dirpath: string },
+    context?: ToolRunContext,
+  ): Promise<string> => {
+    throwIfAborted(context?.signal);
     try {
       const files = fs.readdirSync(args.dirpath);
       const fileDetails = files.map((file) => {

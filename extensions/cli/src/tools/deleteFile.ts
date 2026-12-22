@@ -147,6 +147,7 @@ Directories need recursive: true; deleting one without it is refused rather than
   },
   readonly: false,
   isBuiltIn: true,
+  interruptible: "never",
   preprocess: async (args) => {
     const filepath = args?.filepath;
     if (typeof filepath !== "string") {

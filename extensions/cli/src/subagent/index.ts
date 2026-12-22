@@ -6,6 +6,7 @@ export const SUBAGENT_TOOL_META: Tool = {
   description: "Use a subagent to handle a specialized task.",
   readonly: false,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["description", "prompt", "subagent_name"],
@@ -64,6 +65,7 @@ export const ASSIGN_TEAM_MODEL_TOOL_META: Tool = {
     "Set the model a team member runs on for subsequent dispatches. Only works while a team is active: the member must be on that team, and the model must be one of the configured models. The member's persona is unchanged, the assignment lasts for this session (including a resume), and it does not affect work already running.",
   readonly: false,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["member", "model"],
@@ -100,6 +102,7 @@ export const SUMMON_TEAM_TOOL_META: Tool = {
     "Run a team on a task. A team is a roster of role templates; SummonTeam generates a workflow script from the roster and runs it deterministically, and this tool returns the lead's synthesized report. In auto mode the lead first plans assignments and chooses which of the selected members are needed; parallel dispatches every selected member together; serial runs them one at a time in order, handing each the previous reports. Members cannot message each other during the run, and they do not see this conversation, so state a self-contained goal. Use it for work that needs several experts; dispatch a single expert with Subagent instead, and write your own orchestration with the Workflow tool (roster members are available there as agentType role templates). No prior /team activation is needed: name a roster with team, or let the active or only roster be used. The user confirms the run (team, mode, members, limits) before it starts. Set TNT_TEAM_LEGACY=1 to restore the legacy lead-driven dispatch, where the lead plans and dispatches members itself and member briefs apply.",
   readonly: false,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     properties: {
@@ -145,6 +148,7 @@ export const LIST_SUBAGENTS_TOOL_META: Tool = {
     "List the specialized agents available for delegation, with a one-line description of each.",
   readonly: true,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     properties: {},
@@ -159,6 +163,7 @@ export const TASK_OUTPUT_TOOL_META: Tool = {
     "Read one delegated run's status and final report, or list the parent session's live and persisted child runs.",
   readonly: true,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     properties: {
@@ -180,6 +185,7 @@ export const TASK_STOP_TOOL_META: Tool = {
     "Stop a running delegated child without stopping the parent turn.",
   readonly: false,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["run_id"],
@@ -197,6 +203,7 @@ export const SEND_MESSAGE_TOOL_META: Tool = {
     "Send a short steer to a child session, ask the parent for input, or share a brief with the active team. Child-to-parent messages pause the child until the parent replies.",
   readonly: false,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["message"],

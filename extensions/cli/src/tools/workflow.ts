@@ -54,6 +54,7 @@ Limits: concurrency defaults to 8, at most 200 agents per run, and budgetUsd/bud
 Only the script's return value comes back to you, plus a usage summary. Return a compact synthesis, not raw agent reports. The user confirms the plan (the actual script, effective concurrency and budget; meta is shown as script-declared) before the run starts. Saved workflows live in .tnt/workflows/<name>.ts (project) or ~/.tnt/workflows/<name>.ts (global) and can be run by passing name without a script.`,
   readonly: false,
   isBuiltIn: true,
+  interruptible: "signal",
   parameters: {
     type: "object",
     properties: {
@@ -183,6 +184,7 @@ export function formatWorkflowToolResult(result: WorkflowRunResult): string {
 
 export const workflowTool = async (): Promise<Tool> => ({
   ...WORKFLOW_TOOL_META,
+  interruptible: "signal",
   preprocess: async (args: WorkflowToolArgs) => {
     const input = resolveWorkflowToolInput(args);
     return {

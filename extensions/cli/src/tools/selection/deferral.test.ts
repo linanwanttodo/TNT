@@ -21,6 +21,7 @@ function tool(name: string, description = "does something", padding = 0): Tool {
     parameters: { type: "object", properties: {} },
     readonly: true,
     isBuiltIn: false,
+    interruptible: "never",
     run: async () => "",
   };
 }
@@ -179,6 +180,7 @@ function builtin(
     parameters: { type: "object", properties: {} },
     readonly: true,
     isBuiltIn: true,
+    interruptible: "never",
     run: async () => "",
   };
 }

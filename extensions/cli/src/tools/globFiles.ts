@@ -8,6 +8,7 @@ import { t } from "../i18n/index.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
+import { throwIfAborted } from "./abort.js";
 import { formatToolArgument } from "./formatters.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
 import {
@@ -16,7 +17,7 @@ import {
   inlineToolResultMaxChars,
   spillToolOutput,
 } from "./toolOutput.js";
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
 
 const execFilePromise = util.promisify(execFile);
 
@@ -76,6 +77,7 @@ export const globFilesTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   preprocess: async (args) => {
     const pattern =
       typeof args?.pattern === "string" ? args.pattern.trim() : "";
@@ -99,11 +101,15 @@ export const globFilesTool: Tool = {
       ],
     };
   },
-  run: async (args: {
-    pattern: string;
-    path?: string;
-    head_limit?: number;
-  }): Promise<string> => {
+  run: async (
+    args: {
+      pattern: string;
+      path?: string;
+      head_limit?: number;
+    },
+    context?: ToolRunContext,
+  ): Promise<string> => {
+    throwIfAborted(context?.signal);
     const pattern = (args.pattern ?? "").trim();
     if (!pattern) {
       throw new Error(

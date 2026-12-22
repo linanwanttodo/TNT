@@ -263,6 +263,7 @@ WHAT COMES BACK:
   },
   readonly: false,
   isBuiltIn: true,
+  interruptible: "signal",
   evaluateToolCallPolicy: (
     basePolicy: ToolPolicy,
     parsedArgs: Record<string, unknown>,
@@ -304,6 +305,9 @@ WHAT COMES BACK:
     context?: ToolRunContext,
   ): Promise<string> => {
     const { command: rawCommand, timeout, run_in_background } = args;
+    if (context?.signal?.aborted) {
+      return "[Command not started: the run reached its time limit.]";
+    }
     // Capture the owning session now: moveToBackground can fire from a
     // UI event whose async context no longer names this turn's session,
     // and the job must belong to the session that started the command.
@@ -432,9 +436,7 @@ WHAT COMES BACK:
         if (isResolved) return;
         isResolved = true;
 
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
+        clearTimeout(timeoutId);
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
 
         // Detach stdout/stderr listeners so they don't accumulate in local
@@ -473,9 +475,7 @@ WHAT COMES BACK:
       backgroundSignalManager.on("backgroundRequested", moveToBackground);
 
       const resetTimeout = () => {
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
+        clearTimeout(timeoutId);
         timeoutId = setTimeout(() => {
           if (isResolved) return;
           isResolved = true;
@@ -510,9 +510,7 @@ WHAT COMES BACK:
       const stopOnAbort = () => {
         if (isResolved) return;
         isResolved = true;
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
+        clearTimeout(timeoutId);
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
         terminate();
         let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
@@ -563,9 +561,7 @@ WHAT COMES BACK:
         if (isResolved) return;
         isResolved = true;
 
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
+        clearTimeout(timeoutId);
 
         backgroundSignalManager.removeListener(
           "backgroundRequested",
@@ -613,9 +609,7 @@ WHAT COMES BACK:
         if (isResolved) return;
         isResolved = true;
 
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
+        clearTimeout(timeoutId);
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
         reject(
           formatToolError({

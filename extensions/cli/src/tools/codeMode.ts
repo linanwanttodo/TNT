@@ -91,6 +91,7 @@ The script is an async function body (top-level await/return). No filesystem, ne
 Write operations are not available in scripts. Each tools.* call goes through the normal permission policy; a denied call throws a catchable PermissionDenied error, and repeated denied calls cut the run off. At most 100 tool calls per script. Return a compact synthesis, not raw tool output.`,
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   parameters: {
     type: "object",
     required: ["script"],

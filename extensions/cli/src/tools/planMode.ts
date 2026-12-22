@@ -36,6 +36,7 @@ In plan mode you may read everything and write documentation, but a write to cod
   },
   readonly: false,
   isBuiltIn: true,
+  interruptible: "never",
   run: async (): Promise<string> => {
     if (!enterPlanProfile()) {
       return "Plan mode could not be switched on in this host; ask the user to switch the permission mode to plan instead.";
@@ -58,6 +59,7 @@ Do not call this to answer a question or to report research. If no code was goin
   },
   readonly: false,
   isBuiltIn: true,
+  interruptible: "never",
   run: async (): Promise<string> => {
     if (!exitPlanProfile()) {
       return "Plan mode could not be switched off in this host; ask the user to switch the permission mode back instead.";

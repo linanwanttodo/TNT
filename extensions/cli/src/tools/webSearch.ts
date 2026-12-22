@@ -7,6 +7,7 @@ import {
   resolveConfiguredSearchEndpoint,
 } from "../utils/urlGuard.js";
 
+import { throwIfAborted } from "./abort.js";
 import { Tool, ToolRunContext } from "./types.js";
 
 const DEFAULT_SEARCH_URL = "https://html.duckduckgo.com/html/";
@@ -329,7 +330,7 @@ async function searchBuiltInEndpoints(
     if (signal?.aborted) throw error;
     loggerDebugSearchFailure("Exa", error);
   }
-  signal?.throwIfAborted();
+  throwIfAborted(signal);
   try {
     return await searchPublicHtml(query, count, signal);
   } catch (error) {
@@ -369,6 +370,7 @@ Exa is tried first and DuckDuckGo is the keyless fallback. Set EXA_API_KEY to ra
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   preprocess: async (args) => ({
     args,
     preview: [
@@ -386,7 +388,7 @@ Exa is tried first and DuckDuckGo is the keyless fallback. Set EXA_API_KEY to ra
     },
     context?: ToolRunContext,
   ): Promise<string> => {
-    context?.signal?.throwIfAborted();
+    throwIfAborted(context?.signal);
     const query = typeof args.query === "string" ? args.query.trim() : "";
     if (!query) {
       throw new TntError(

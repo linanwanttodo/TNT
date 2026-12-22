@@ -9,6 +9,7 @@ import {
   parseEnvNumber,
 } from "../utils/truncateOutput.js";
 
+import { throwIfAborted } from "./abort.js";
 import { markFileAsSeen } from "./fileState.js";
 import { formatToolArgument } from "./formatters.js";
 import { formatToolError } from "./toolOutput.js";
@@ -321,6 +322,7 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   preprocess: async (args) => {
     let { filepath } = args;
     if (filepath.startsWith("./")) {
@@ -347,6 +349,7 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
     },
     context?: ToolRunContext,
   ): Promise<ToolResult | string> => {
+    throwIfAborted(context?.signal);
     try {
       let { filepath } = args;
       if (filepath.startsWith("./")) {

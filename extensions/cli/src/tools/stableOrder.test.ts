@@ -11,6 +11,7 @@ function tool(name: string): Tool {
     parameters: { type: "object", properties: {} },
     readonly: true,
     isBuiltIn: true,
+    interruptible: "never",
     run: async () => "",
   };
 }

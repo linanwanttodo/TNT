@@ -14,6 +14,7 @@ export const PEER_TOOL_META: Tool = {
     "Explore one question with several replicas of your own model in parallel, then get back a lead synthesis. Use it when a question benefits from independent angles at once - comparing approaches, hunting how an answer breaks, checking a design from several sides - and a single line of investigation would anchor on the first plausible answer. Each replica explores read-only from a different angle, posts only its conclusion to a shared board (capped per message; tool output never crosses), reads the others' conclusions in the next round, and a lead replica synthesizes agreement, disagreement and a recommendation. Replicas cannot modify files or delegate further. Cost is replicas x rounds + 1 model calls, checked against max_total_calls before anything runs; the result is a compact digest, not the replica transcripts. Prefer a single Subagent for one well-scoped task, and SummonTeam when named experts with different personas or models should do the work. /peer is the user-triggered form of this tool.",
   readonly: false,
   isBuiltIn: true,
+  interruptible: "self",
   parameters: {
     type: "object",
     required: ["task"],

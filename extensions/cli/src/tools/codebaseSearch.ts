@@ -3,6 +3,7 @@ import { localPathOrUriToPath } from "core/util/pathToUri.js";
 
 import { scaledOutputChars } from "../utils/truncateOutput.js";
 
+import { throwIfAborted } from "./abort.js";
 import { Tool, ToolRunContext } from "./types.js";
 
 const DEFAULT_RESULT_COUNT = 8;
@@ -31,6 +32,7 @@ export const codebaseSearchTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   preprocess: async (args) => {
     const query = String(args?.query ?? "").trim();
     if (!query) {
@@ -51,6 +53,7 @@ export const codebaseSearchTool: Tool = {
     args: { query: string; n?: number },
     context?: ToolRunContext,
   ) => {
+    throwIfAborted(context?.signal);
     const query = String(args?.query ?? "").trim();
     if (!query) {
       throw new TntError(TntErrorReason.Unspecified, "query is required");
