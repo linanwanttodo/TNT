@@ -91,7 +91,7 @@ export function TaskBoardSelector({ onCancel }: TaskBoardSelectorProps) {
             <Text color={statusColor(theme, item)}>
               {item.status.padEnd(7)}
             </Text>
-            <Text color={theme.border.focus}>{item.source.padEnd(4)}</Text>
+            <Text color={theme.border.focus}>{item.source.padEnd(8)}</Text>
             <Text>{item.title.slice(0, 70)}</Text>
             <Text color={theme.text.subtle}>{item.id}</Text>
           </Box>
