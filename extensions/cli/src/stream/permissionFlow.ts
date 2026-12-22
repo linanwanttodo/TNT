@@ -384,13 +384,25 @@ async function resolveAskPermission(
     return verdict;
   }
   if (decision?.behavior === "deny") {
-    return { approved: false, denialReason: "policy" };
+    const message = decision.message ?? hookResult.blockReason;
+    recordAutomaticDecision(toolCall, "denied", "hook", engine, message);
+    return {
+      approved: false,
+      denialReason: "policy",
+      ...(message ? { message } : {}),
+    };
   }
   // A hook that exits 2 fails closed: refusing is safer than treating an
   // ambiguous block as permission, and headless runs have no prompt to fall
   // through to.
   if (hookResult.blocked) {
-    return { approved: false, denialReason: "policy" };
+    const message = hookResult.blockReason;
+    recordAutomaticDecision(toolCall, "denied", "hook", engine, message);
+    return {
+      approved: false,
+      denialReason: "policy",
+      ...(message ? { message } : {}),
+    };
   }
 
   // Answered once in this session is enough for this exact call; a hook still
