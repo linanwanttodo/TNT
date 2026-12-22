@@ -69,7 +69,10 @@ describe("a searchable selector", () => {
 
     // "gpt-4.1" and "gpt-4o" both match; Down moves to the second, and Enter
     // must take that one even though the parent still says index 0.
-    await pressUntil(tree, "gpt", (frame) => frame.includes("gpt-4o"));
+    // Wait for the filter to land: "gpt-4o" is already on screen before the
+    // query applies, so waiting for it alone lets Down arrive first and move
+    // the highlight on the unfiltered list.
+    await pressUntil(tree, "gpt", (frame) => !frame.includes("claude-sonnet"));
     await pressUntil(tree, "\u001b[B", (frame) => frame.includes("➤ gpt-4o"));
     await pressUntilMet(tree, "\r", () => onSelect.mock.calls.length > 0);
 
@@ -104,7 +107,7 @@ describe("a searchable selector", () => {
   it("cancels on Escape while a query is held", async () => {
     const { tree, onCancel } = renderSelector();
 
-    await pressUntil(tree, "gpt", (frame) => frame.includes("gpt-4o"));
+    await pressUntil(tree, "gpt", (frame) => !frame.includes("claude-sonnet"));
     await pressUntilMet(tree, "\u001b", () => onCancel.mock.calls.length > 0);
 
     expect(onCancel).toHaveBeenCalledOnce();

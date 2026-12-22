@@ -56,6 +56,36 @@ permissions:
     - Bash(rm -rf*)
 ```
 
+## Audit trail
+
+Every permission decision is appended to
+`~/.tnt/audit/permissions.jsonl`, one JSON object per line. The decisions a
+user answers and the ones the modes, the policies or a hook take on their own
+are all recorded. `tnt audit` reads that file back:
+
+```bash
+tnt audit                  # newest decisions, all sessions
+tnt audit --session        # only the current session
+tnt audit --session <id> --limit 20 --json
+tnt audit --since 2026-12-22T00:00:00Z --until 2026-12-23T00:00:00Z
+```
+
+The table shows the timestamp, the decision, the tool, the session, the source
+of the decision and the call it was made for.
+
+| Option | Effect |
+| --- | --- |
+| `--session [id]` | only one session; the current one when no id is given |
+| `--json` | print the stored entries as JSON instead of a table |
+| `--limit <count>` | show only the newest count entries |
+| `--since <time>` | only entries at or after this time |
+| `--until <time>` | only entries at or before this time |
+
+`--since` and `--until` accept any date and time string the date parser
+understands, and both endpoints are included.
+
+The file is append-only: `tnt audit` reads it and never rewrites it.
+
 ## How this connects to modes
 
 The mode is the strongest layer. `plan` mode forces read only behaviour with
