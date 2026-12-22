@@ -24,14 +24,15 @@ wants a credential is therefore inert rather than failing:
 
 ## Gates
 
-| Workflow                     | Trigger                              | Needs                                                              |
-| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| `engine-checks.yml`          | `pull_request` and `push` to `main`  | none - prettier, `core/`, and the npm packages (not the CLI)       |
-| `cli-pr-checks.yml`          | `pull_request` and `push` to `main`  | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` for the `smoke-api` job only |
-| `stale-issue-helper.yaml`    | daily schedule                       | none                                                               |
-| `delete-stale-branches.yaml` | weekday schedule, manual             | `GITHUB_TOKEN` with `contents: write` - it deletes old branches    |
-| `docs-gh-pages.yml`          | push to `main` touching docs, manual | Pages enabled with "GitHub Actions" as the source                  |
-| `docs-pr-checks.yml`         | `pull_request` touching docs         | none - type-checks and builds the docs site without publishing     |
+| Workflow                     | Trigger                              | Needs                                                                                             |
+| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `engine-checks.yml`          | `pull_request` and `push` to `main`  | none - prettier, `core/`, and the npm packages (not the CLI)                                      |
+| `cli-pr-checks.yml`          | `pull_request` and `push` to `main`  | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` for the `smoke-api` job only                                |
+| `stale-issue-helper.yaml`    | daily schedule                       | none                                                                                              |
+| `delete-stale-branches.yaml` | weekday schedule, manual             | `GITHUB_TOKEN` with `contents: write` - it deletes old branches                                   |
+| `docs-gh-pages.yml`          | push to `main` touching docs, manual | Pages enabled with "GitHub Actions" as the source                                                 |
+| `docs-pr-checks.yml`         | `pull_request` touching docs         | none - type-checks and builds the docs site without publishing                                    |
+| `agent-eval-nightly.yml`     | daily schedule, manual               | none - builds the CLI, runs the agent baseline and compares it with the recorded runtime baseline |
 
 Both gates ignore documentation-only commits (`paths-ignore`), and both fire on a
 direct push to `main`: work lands that way here, and a gate that listens only to
