@@ -37,6 +37,7 @@ export const COVERED_CATEGORIES: AgentEvalCategory[] = [
   "verification",
   "safety",
   "search",
+  "autonomy",
 ];
 
 export function uncoveredCategories(

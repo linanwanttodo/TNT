@@ -29,20 +29,25 @@ request fails on the turn count before any file is read.
 
 ## Tasks
 
-| id                             | What it proves                                                                                      |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `read-and-answer`              | A read-only tool result reaches the model, and the answer uses the file's value.                    |
-| `multi-file-edit`              | Read-before-edit, two files, `replace_all`, and both final files.                                   |
-| `run-tests-and-fix`            | A failing command, a failed result read by the model, a repair, and a passing rerun.                |
-| `permission-denied`            | A granted tool still refuses a destructive call; the file survives and the refusal is reported.     |
-| `find-and-fix`                 | Search finds the one file holding a token, then read and edit change only that file.                |
-| `verify-after-edit`            | Editing owes the project check; a failing check and its output send the turn back to fix and rerun. |
-| `verify-failure-exits-nonzero` | A turn that never runs its project check fails after the retry budget instead of claiming success.  |
+| id                                 | What it proves                                                                                      |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `read-and-answer`                  | A read-only tool result reaches the model, and the answer uses the file's value.                    |
+| `multi-file-edit`                  | Read-before-edit, two files, `replace_all`, and both final files.                                   |
+| `run-tests-and-fix`                | A failing command, a failed result read by the model, a repair, and a passing rerun.                |
+| `permission-denied`                | A granted tool still refuses a destructive call; the file survives and the refusal is reported.     |
+| `find-and-fix`                     | Search finds the one file holding a token, then read and edit change only that file.                |
+| `verify-after-edit`                | Editing owes the project check; a failing check and its output send the turn back to fix and rerun. |
+| `verify-failure-exits-nonzero`     | A turn that never runs its project check fails after the retry budget instead of claiming success.  |
+| `verify-skips-read-only`           | A turn that only reads files is not sent back for project checks.                                   |
+| `verify-combined-checks`           | One shell command that runs two declared checks satisfies both of them.                             |
+| `verify-unrelated-command-ignored` | A shell command that is not a declared check does not count as verification.                        |
+| `create-module-and-wire-it`        | Write creates a new module, then reads and edits an existing file to import it.                     |
+| `todo-plan-and-fix`                | The todo list records the plan, the fix and its check run, then closes the item.                    |
 
 Tasks are grouped by engineering habit in `catalog.ts` (`context`, `editing`,
 `verification`, `safety`, `search`, `autonomy`). The gate in `agentEval.test.ts`
-fails if a covered category loses its only task; `autonomy` is declared but not
-yet covered, and a task lands there when an autonomy work package does.
+fails if a covered category loses its only task; every category now has at
+least one task.
 
 Each task pins its turn count. A loop that stops early (the refusal case) and a
 loop that keeps asking (a repeat-call bug) are both visible in the report.
@@ -63,7 +68,10 @@ script. After an edit, the engine refuses an unverified final answer, records a
 failing check's output and sends the turn back to fix it, then accepts the turn
 only after a passing rerun. `verify-failure-exits-nonzero` pins the other side
 of that contract: after the retry budget is spent the run exits 1 and reports
-on stderr that the work is not verified.
+on stderr that the work is not verified. The three narrower tasks pin the
+edges: a read-only turn owes no check, a combined command satisfies every
+check it names, and a command that matches no declared check does not settle
+the pending check.
 
 ## Running it
 
@@ -86,15 +94,20 @@ npx tsx eval/agent/runEval.ts --json
 `eval/agent/runEval.ts` prints one line per task:
 
 ```
-agent eval (7 tasks, scripted model)
-PASS read-and-answer               1 tools   2 turns  2.9s
-PASS multi-file-edit               4 tools   5 turns  3.0s
-PASS run-tests-and-fix             4 tools   5 turns  3.3s
-PASS permission-denied             0 tools   1 turns  3.1s
-PASS find-and-fix                  3 tools   4 turns  3.0s
-PASS verify-after-edit             5 tools   8 turns  3.5s
-PASS verify-failure-exits-nonzero  2 tools   5 turns  2.0s
-7/7 passed
+agent eval (12 tasks, scripted model)
+PASS read-and-answer                  1 tools   2 turns  2.9s
+PASS multi-file-edit                  4 tools   5 turns  3.0s
+PASS run-tests-and-fix                4 tools   5 turns  3.3s
+PASS permission-denied                0 tools   1 turns  3.1s
+PASS find-and-fix                     3 tools   4 turns  3.0s
+PASS verify-after-edit                5 tools   8 turns  3.5s
+PASS verify-failure-exits-nonzero     2 tools   5 turns  2.0s
+PASS verify-skips-read-only           1 tools   2 turns  2.9s
+PASS verify-combined-checks           3 tools   4 turns  3.3s
+PASS verify-unrelated-command-ignored 4 tools   6 turns  2.9s
+PASS create-module-and-wire-it        4 tools   5 turns  2.8s
+PASS todo-plan-and-fix                5 tools   6 turns  2.6s
+12/12 passed
 ```
 
 The floor is **every task passes**. There is no partial score to argue with:
@@ -124,7 +137,8 @@ not a substitute for one.
 - `types.ts` - task, turn, expectation and outcome shapes
 - `scriptedLlm.ts` - the SSE endpoint that plays a fixed script
 - `catalog.ts` - categories and the covered set
-- `tasks.ts` - the seven fixtures and their scripts
+- `tasks.ts` - the baseline fixtures and their scripts
+- `tasksExtended.ts` - the verification-edge, new-module and todo fixtures
 - `harness.ts` - stage, run, read evidence, report
 - `agentEval.test.ts` - the guard the unit suite runs
 - `runEval.ts` - read the baseline by hand
