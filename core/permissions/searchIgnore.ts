@@ -35,6 +35,12 @@ export function policySearchIgnorePatterns(
   const patterns = new Set<string>();
   for (const policy of permissions.policies) {
     if (policy.permission !== "exclude") continue;
+    if (policy.subject === "path") {
+      const glob = (policy.subjectPattern ?? "").replace(/^\.\//, "");
+      if (glob.trim() !== "") patterns.add(glob);
+      continue;
+    }
+    if (policy.subject) continue;
     if (!FILE_SCOPED_TOOLS.has(policy.tool)) continue;
     const matches = policy.argumentMatches;
     if (typeof matches !== "object" || matches === null) continue;

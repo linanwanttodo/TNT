@@ -13,9 +13,11 @@ import { isReadOnlyCommand } from "./readOnlyCommand";
 import type {
   PermissionCheckResult,
   PermissionPolicy,
+  PermissionToolInfo,
   ToolCallRequest,
   ToolPermissionPolicy,
   ToolPermissions,
+  ToolPolicyVerdict,
 } from "./types";
 import {
   defaultWorkspaceBoundary,
@@ -23,21 +25,7 @@ import {
   type WorkspaceBoundary,
 } from "./workspacePath";
 
-/**
- * The dynamic-policy verdict vocabulary tools answer with. Kept as a
- * local union so core does not depend on a host tool package for a type.
- */
-export type ToolPolicyVerdict =
-  "allowedWithoutPermission" | "allowedWithPermission" | "disabled";
-
-/** What the checker needs to know about a tool, injected by the host. */
-export interface PermissionToolInfo {
-  readonly?: boolean;
-  evaluateToolCallPolicy?: (
-    basePolicy: ToolPolicyVerdict,
-    args: Record<string, any>,
-  ) => ToolPolicyVerdict;
-}
+export type { PermissionToolInfo, ToolPolicyVerdict };
 
 export interface PermissionCheckContext {
   /** Host tool catalog; absent tools simply get no dynamic evaluation. */
@@ -518,6 +506,140 @@ export function matchesArguments(
   return true;
 }
 
+function pathSubjectValues(
+  args: Record<string, any>,
+  patchPaths?: (patch: string) => string[],
+): { values: string[]; patchPresent: boolean } {
+  const values = new Set<string>();
+  for (const key of ["filepath", "file_path", "path", "dirpath"]) {
+    const value = args[key];
+    if (typeof value === "string" && value.trim() !== "") values.add(value);
+  }
+  if (Array.isArray(args.paths)) {
+    for (const value of args.paths) {
+      if (typeof value === "string" && value.trim() !== "") values.add(value);
+    }
+  }
+  const patchPresent = typeof args.patch === "string";
+  if (patchPresent) {
+    for (const value of resolvePatchPaths(args.patch, patchPaths)) {
+      if (value.trim() !== "") values.add(value);
+    }
+  }
+  return { values: [...values], patchPresent };
+}
+
+function domainSubjectValues(
+  toolName: string,
+  args: Record<string, any>,
+): string[] {
+  if (toolName === "Fetch" && typeof args.url === "string") {
+    try {
+      const hostname = new URL(args.url).hostname.toLowerCase();
+      return hostname === "" ? [] : [hostname];
+    } catch {
+      return [];
+    }
+  }
+  if (toolName === "WebSearch" && Array.isArray(args.domains)) {
+    return args.domains
+      .filter(
+        (value: unknown): value is string =>
+          typeof value === "string" && value.trim() !== "",
+      )
+      .map((value: string) => value.trim().toLowerCase());
+  }
+  return [];
+}
+
+/**
+ * Typed rules (`command:`, `path:`, `domain:`) match a subject rather than a
+ * tool name. The existing matchers are reused so a typed rule cannot be weaker
+ * than its tool-scoped equivalent: command rules keep Bash segment and
+ * redirection safety, path rules keep workspace resolution and symlink checks,
+ * and an allow must cover every subject while a restrictive rule fires on any.
+ */
+function matchesSubjectRule(
+  policy: ToolPermissionPolicy,
+  toolCall: ToolCallRequest,
+  boundary: WorkspaceBoundary,
+  patchPaths?: (patch: string) => string[],
+): boolean {
+  const subject = policy.subject;
+  const pattern = policy.subjectPattern;
+  if (!subject || !pattern) return false;
+  const args = toolCall.arguments ?? {};
+
+  if (subject === "command") {
+    if (
+      toolCall.name !== "Bash" ||
+      typeof args.command !== "string" ||
+      args.command.trim() === ""
+    ) {
+      return false;
+    }
+    return policy.permission === "allow"
+      ? bashCommandMatches(args.command, pattern)
+      : bashCommandMatchesAnySegment(args.command, pattern);
+  }
+
+  if (subject === "path") {
+    const { values, patchPresent } = pathSubjectValues(args, patchPaths);
+    if (values.length === 0) {
+      return policy.permission !== "allow" && patchPresent;
+    }
+    const matches = values.map((value) =>
+      pathRuleMatches(value, pattern, boundary),
+    );
+    return policy.permission === "allow"
+      ? matches.every(Boolean)
+      : matches.some(Boolean);
+  }
+
+  if (subject === "domain") {
+    const values = domainSubjectValues(toolCall.name, args);
+    if (values.length === 0) return false;
+    const normalizedPattern = pattern.toLowerCase();
+    const matches = values.map((value) =>
+      globMatches(normalizedPattern, value),
+    );
+    return policy.permission === "allow"
+      ? matches.every(Boolean)
+      : matches.some(Boolean);
+  }
+
+  return false;
+}
+
+function matchesPolicy(
+  policy: ToolPermissionPolicy,
+  toolCall: ToolCallRequest,
+  boundary: WorkspaceBoundary,
+  patchPaths?: (patch: string) => string[],
+): boolean {
+  if (policy.subject) {
+    return matchesSubjectRule(policy, toolCall, boundary, patchPaths);
+  }
+  return (
+    matchesToolPattern(
+      toolCall.name,
+      policy.tool,
+      toolCall.arguments,
+      policy.permission,
+    ) &&
+    matchesArguments(
+      toolCall.arguments,
+      policy.argumentMatches,
+      policy.permission,
+      {
+        boundary,
+        toolName: toolCall.name,
+        patchPaths,
+      },
+    )
+  );
+}
+
 /**
  * Converts CLI's PermissionPolicy to core's ToolPolicy
  */
@@ -704,24 +826,7 @@ export function checkToolPermission(
   let matchedPolicy = undefined;
 
   for (const policy of policies) {
-    if (
-      matchesToolPattern(
-        toolCall.name,
-        policy.tool,
-        toolCall.arguments,
-        policy.permission,
-      ) &&
-      matchesArguments(
-        toolCall.arguments,
-        policy.argumentMatches,
-        policy.permission,
-        {
-          boundary,
-          toolName: toolCall.name,
-          patchPaths: context.patchPaths,
-        },
-      )
-    ) {
+    if (matchesPolicy(policy, toolCall, boundary, context.patchPaths)) {
       basePermission = policy.permission;
       matchedPolicy = policy;
       break;
@@ -774,8 +879,15 @@ export function checkToolPermission(
   );
   if (workspaceVerdict) return workspaceVerdict;
 
-  // Check if tool has dynamic policy evaluation
-  const tool = context.catalog?.(toolCall.name);
+  // Check if tool has dynamic policy evaluation. A call carrying its own tool
+  // (MCP, plugin, or another host-provided definition the built-in catalog
+  // cannot know) answers from that object; an empty placeholder falls back to
+  // the catalog so existing host wrappers keep their dynamic checks.
+  const directTool = toolCall.tool;
+  const tool =
+    directTool?.evaluateToolCallPolicy || directTool?.readonly !== undefined
+      ? directTool
+      : (context.catalog?.(toolCall.name) ?? directTool);
   if (tool?.evaluateToolCallPolicy) {
     // Convert CLI permission to core policy
     const basePolicy = permissionPolicyToToolPolicy(basePermission);

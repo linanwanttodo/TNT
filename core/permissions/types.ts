@@ -80,6 +80,14 @@ export interface ToolPermissionPolicy {
   /** Optional argument matching patterns. If not specified, applies to all calls to this tool */
   argumentMatches?: Record<string, any>;
   /**
+   * A typed rule (`command:`, `path:`, `domain:`) names a subject instead of a
+   * tool, so one rule can answer for every tool that takes that subject.
+   * `tool` is `"*"` for these rules.
+   */
+  subject?: "command" | "path" | "domain";
+  /** The glob the subject must match. */
+  subjectPattern?: string;
+  /**
    * Only commands that cannot write may run. Set by read-only modes for
    * terminal tools, where the arguments decide whether the call is safe.
    */
@@ -129,9 +137,32 @@ export interface AdvertiseBasis {
   readonly mode: PermissionMode;
 }
 
+/**
+ * The dynamic-policy verdict vocabulary tools answer with. Kept in the shared
+ * types so a call request can carry its own tool without depending on the
+ * checker module.
+ */
+export type ToolPolicyVerdict =
+  "allowedWithoutPermission" | "allowedWithPermission" | "disabled";
+
+/** What the checker needs to know about a tool, injected by the host. */
+export interface PermissionToolInfo {
+  readonly?: boolean;
+  evaluateToolCallPolicy?: (
+    basePolicy: ToolPolicyVerdict,
+    args: Record<string, any>,
+  ) => ToolPolicyVerdict;
+}
+
 export interface ToolCallRequest {
   name: string;
   arguments: Record<string, any>;
+  /**
+   * The tool that will run this call, when the caller has it (MCP, plugin and
+   * other dynamically described tools are absent from the built-in catalog).
+   * The checker prefers it over the catalog lookup for dynamic policies.
+   */
+  tool?: PermissionToolInfo;
   preview?: ToolCallPreview[];
   /**
    * The stream's tool call id, when the request comes from one. Surfaces pair
