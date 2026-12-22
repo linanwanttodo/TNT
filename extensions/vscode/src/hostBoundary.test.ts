@@ -85,6 +85,7 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "subagent/backgroundRuns": { "src/extension/VsCodeMessenger.ts": 1 },
   "subagent/builtInAgents": { "src/commands/managementData.ts": 1 },
   "subagent/markdownAgents": { "src/commands/managementData.ts": 1 },
+  "tools/advisor": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/applyPatch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/askQuestion": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/astSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
