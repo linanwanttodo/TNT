@@ -4,6 +4,7 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
 
+import { ToolAbortError, throwIfAborted } from "./abort.js";
 import { cachedFetch, rememberFetch } from "./fetchCache.js";
 import { createGuardedFetch, urlRefusal } from "./fetchUrlGuard.js";
 import { Tool, ToolRunContext } from "./types.js";
@@ -63,6 +64,7 @@ export const fetchTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   preprocess: async (args) => {
     return {
       preview: [
@@ -78,6 +80,7 @@ export const fetchTool: Tool = {
     args: { url: string; offset?: number },
     context?: ToolRunContext,
   ): Promise<string> => {
+    throwIfAborted(context?.signal);
     const { url } = args;
     const pageSize = getFetchMaxChars(context?.contextWindow);
     const requested = Number.isInteger(args.offset)
@@ -100,6 +103,7 @@ export const fetchTool: Tool = {
         { url },
         { fetch: guardedFetch },
       );
+      throwIfAborted(context?.signal);
 
       if (contextItems.length === 0) {
         throw new TntError(
@@ -119,7 +123,7 @@ export const fetchTool: Tool = {
       rememberFetch(url, combinedContent);
       return pageOf(combinedContent, offset, pageSize);
     } catch (error) {
-      if (error instanceof TntError) {
+      if (error instanceof TntError || error instanceof ToolAbortError) {
         throw error;
       }
       throw new Error(

@@ -14,6 +14,7 @@ import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
+import { throwIfAborted } from "./abort.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
 import { Tool, ToolRunContext } from "./types.js";
 
@@ -490,6 +491,7 @@ export const astSearchTool: Tool = {
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   /**
    * A search reads whatever the pattern matches, including files outside the
    * project when the caller names a target there. The rule that allows Search
@@ -524,6 +526,7 @@ export const astSearchTool: Tool = {
     args: AstSearchArgs,
     context?: ToolRunContext,
   ): Promise<string> => {
+    throwIfAborted(context?.signal);
     const request = parseScanRequest(args);
     if (typeof request === "string") return request;
 

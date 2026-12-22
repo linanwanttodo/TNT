@@ -29,6 +29,7 @@ function noTeam(): string {
 
 export const taskCreateTool: Tool = {
   ...TASK_CREATE_TOOL_META,
+  interruptible: "never",
   run: async (
     args: {
       subject: string;
@@ -70,6 +71,7 @@ export const taskCreateTool: Tool = {
 
 export const taskListTool: Tool = {
   ...TASK_LIST_TOOL_META,
+  interruptible: "never",
   run: async () => {
     const runId = activeTeam();
     if (!runId) return noTeam();
@@ -79,6 +81,7 @@ export const taskListTool: Tool = {
 
 export const taskGetTool: Tool = {
   ...TASK_GET_TOOL_META,
+  interruptible: "never",
   run: async ({ task_id }: { task_id: string }) => {
     const runId = activeTeam();
     if (!runId) return noTeam();
@@ -89,6 +92,7 @@ export const taskGetTool: Tool = {
 
 export const taskUpdateTool: Tool = {
   ...TASK_UPDATE_TOOL_META,
+  interruptible: "never",
   run: async (
     args: { task_id: string; status: string; owner?: string },
     context?: ToolRunContext,

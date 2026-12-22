@@ -96,6 +96,7 @@ export const assignTeamModelTool = async (): Promise<Tool> => {
 
   return {
     ...ASSIGN_TEAM_MODEL_TOOL_META,
+    interruptible: "self",
 
     run: async (args: any) => {
       const activeTeamName = getSessionActiveTeam();

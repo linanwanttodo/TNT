@@ -218,6 +218,7 @@ Guidelines:
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "self",
   run: async (
     args: AskQuestionArgs,
     context?: ToolRunContext,

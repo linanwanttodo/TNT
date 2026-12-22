@@ -583,6 +583,7 @@ export const summonTeamTool = async (): Promise<Tool> => {
 
   return {
     ...SUMMON_TEAM_TOOL_META,
+    interruptible: "self",
     description:
       SUMMON_TEAM_TOOL_META.description +
       " For deterministic multi-stage or large fan-out work, prefer the Workflow tool: roster members are available there as agentType role templates, and intermediate results stay out of your context.",

@@ -13,6 +13,7 @@ import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
 import { workspaceRoot } from "../utils/workspaceScope.js";
 
+import { throwIfAborted } from "./abort.js";
 import {
   defaultSearchExcludes,
   formatToolError,
@@ -20,7 +21,7 @@ import {
   sortSearchLines,
   spillToolOutput,
 } from "./toolOutput.js";
-import { Tool } from "./types.js";
+import { Tool, ToolRunContext } from "./types.js";
 
 export { defaultSearchExcludes, sortSearchLines } from "./toolOutput.js";
 
@@ -267,6 +268,7 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
   },
   readonly: true,
   isBuiltIn: true,
+  interruptible: "signal",
   /**
    * A search reads whatever the pattern matches, including files outside the
    * project when the caller names a target there. The rule that allows Search
@@ -310,12 +312,16 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
       ],
     };
   },
-  run: async (args: {
-    pattern: string;
-    path?: string;
-    file_pattern?: string;
-    head_limit?: number;
-  }): Promise<string> => {
+  run: async (
+    args: {
+      pattern: string;
+      path?: string;
+      file_pattern?: string;
+      head_limit?: number;
+    },
+    context?: ToolRunContext,
+  ): Promise<string> => {
+    throwIfAborted(context?.signal);
     if (typeof args.pattern !== "string" || args.pattern === "") {
       throw new TntError(
         TntErrorReason.Unspecified,

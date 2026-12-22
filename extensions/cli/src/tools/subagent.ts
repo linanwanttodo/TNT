@@ -210,6 +210,7 @@ export const subagentTool = async (
 
   return {
     ...SUBAGENT_TOOL_META,
+    interruptible: "self",
 
     description: generateSubagentToolDescription(),
 
@@ -397,6 +398,7 @@ export const listSubagentsTool = async (
 
   return {
     ...LIST_SUBAGENTS_TOOL_META,
+    interruptible: "self",
     run: async () => {
       const agents = ModelService.getSubagentModels(modelServiceState);
       const lines = agents

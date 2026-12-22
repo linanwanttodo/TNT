@@ -157,6 +157,7 @@ export const notebookEditTool: Tool = {
   },
   readonly: false,
   isBuiltIn: true,
+  interruptible: "never",
   preprocess: async (args) => ({
     args,
     preview: [

@@ -55,6 +55,7 @@ function findRun(
 
 export const taskOutputTool: Tool = {
   ...TASK_OUTPUT_TOOL_META,
+  interruptible: "self",
   run: async (args: {
     run_id?: string;
     session_id?: string;
@@ -101,6 +102,7 @@ export const taskOutputTool: Tool = {
 
 export const taskStopTool: Tool = {
   ...TASK_STOP_TOOL_META,
+  interruptible: "self",
   run: async ({ run_id }: { run_id: string }) => {
     if (!run_id) return "TaskStop needs a run_id.";
     return stopSubagentRun(run_id, parentSessionId())
@@ -184,6 +186,7 @@ async function shareBrief(input: {
 
 export const sendMessageTool: Tool = {
   ...SEND_MESSAGE_TOOL_META,
+  interruptible: "self",
   run: async (args: {
     run_id?: string;
     session_id?: string;

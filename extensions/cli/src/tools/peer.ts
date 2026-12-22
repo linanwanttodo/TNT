@@ -99,6 +99,7 @@ export const peerTool = async (): Promise<Tool> => {
 
   return {
     ...PEER_TOOL_META,
+    interruptible: "self",
 
     preprocess: async (args: any) => {
       const normalized = normalizePeerRequest({
