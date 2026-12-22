@@ -25,6 +25,7 @@ import {
   getBashMaxLines,
   presentBashOutput,
 } from "./bashOutput.js";
+import { reportOutcome, reportShellOutcome } from "./runOutcome.js";
 import { getShellSession, shouldUseShellSession } from "./shellSession.js";
 import { getTerminalRunner } from "./terminalRunner.js";
 import { formatToolError } from "./toolOutput.js";
@@ -77,7 +78,7 @@ async function runInPersistentShell(
   command: string,
   options: {
     timeout?: number;
-    signal?: AbortSignal;
+    context?: ToolRunContext;
     maxChars: number;
     maxLines: number;
     parallelCount: number;
@@ -87,20 +88,20 @@ async function runInPersistentShell(
   try {
     const result = await getShellSession().run(command, {
       timeoutMs: resolveBashTimeoutMs(options.timeout),
-      signal: options.signal,
+      signal: options.context?.signal,
     });
     let output = presentBashOutput(result.output, {
       maxChars: options.maxChars,
       maxLines: options.maxLines,
       parallelCount: options.parallelCount,
     });
-    if (
-      result.exitCode !== undefined &&
-      result.exitCode !== null &&
-      result.exitCode !== 0
-    ) {
+    if (result.exitCode) {
       output = `Exit code ${result.exitCode}\n${output}`;
     }
+    // The shell resolves with the text of a run that never finished, and
+    // that text reads like a result: say how it ended instead of leaving
+    // the caller to guess from the output.
+    reportShellOutcome(options.context, result);
     return output;
   } finally {
     emitBashToolEnded();
@@ -280,6 +281,7 @@ WHAT COMES BACK:
   ): Promise<string> => {
     const { command: rawCommand, timeout, fresh, run_in_background } = args;
     if (context?.signal?.aborted) {
+      reportOutcome(context, "aborted");
       return "[Command not started: the run reached its time limit.]";
     }
     // Capture the owning session now: moveToBackground can fire from a
@@ -302,6 +304,7 @@ WHAT COMES BACK:
           }),
         );
       }
+      reportOutcome(context, "background");
       return `Command started in background. Job ID: ${started.jobId}\nUse CheckBackgroundJob("${started.jobId}") to check its status and output.`;
     }
 
@@ -340,10 +343,12 @@ WHAT COMES BACK:
           parallelCount,
         });
         if (result.backgroundJobId) {
+          reportOutcome(context, "background");
           return `Command moved to background. Job ID: ${result.backgroundJobId}\nOutput so far:\n${output}\nUse CheckBackgroundJob("${result.backgroundJobId}") to check status. The editor terminal stays open, so answer any prompt there.`;
         }
         if (result.signal) {
           output += `\n\nTerminated by signal ${result.signal}.`;
+          reportOutcome(context, "terminated");
         } else if (
           result.exitCode !== undefined &&
           result.exitCode !== null &&
@@ -355,6 +360,7 @@ WHAT COMES BACK:
           output += `\n\n[Command timed out after ${Math.round(
             timeoutMs / 1000,
           )} seconds of no output. Next step: re-run with a larger timeout (max 600), or with run_in_background=true and poll CheckBackgroundJob.]`;
+          reportOutcome(context, "timeout");
         }
         return output;
       } finally {
@@ -367,7 +373,7 @@ WHAT COMES BACK:
     if (!fresh && shouldUseShellSession()) {
       return runInPersistentShell(command, {
         timeout,
-        signal: context?.signal,
+        context,
         maxChars,
         maxLines,
         parallelCount,
@@ -445,10 +451,12 @@ WHAT COMES BACK:
             maxLines,
             parallelCount,
           });
+          reportOutcome(context, "background");
           resolve(
             `Command moved to background. Job ID: ${job.id}\nOutput so far:\n${outputSoFar}\nUse CheckBackgroundJob("${job.id}") to check status.`,
           );
         } else {
+          reportOutcome(context, "background");
           resolve(
             `Failed to move to background (job limit reached). Command continues in foreground.\nOutput so far: ${presentBashOutput(
               stdout,
@@ -468,6 +476,7 @@ WHAT COMES BACK:
           terminate();
           let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
           output += `\n\n[Command timed out after ${TIMEOUT_MS / 1000} seconds of no output. Next step: re-run with a larger timeout (max 600), or with run_in_background=true and poll CheckBackgroundJob.]`;
+          reportOutcome(context, "timeout");
 
           resolve(
             presentBashOutput(output, { maxChars, maxLines, parallelCount }),
@@ -501,6 +510,7 @@ WHAT COMES BACK:
         terminate();
         let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
         output += "\n\n[Command stopped: the run reached its time limit.]";
+        reportOutcome(context, "aborted");
         resolve(
           presentBashOutput(output, { maxChars, maxLines, parallelCount }),
         );

@@ -116,7 +116,11 @@ describe("PreToolUse decisions at execution time", () => {
     );
     expect(run).toHaveBeenCalledWith(
       { normalizedPath: "/rewritten.txt" },
-      { toolCallId: "call_1", parallelToolCallCount: 1 },
+      {
+        toolCallId: "call_1",
+        parallelToolCallCount: 1,
+        reportOutcome: expect.any(Function),
+      },
     );
     expect(chatHistoryEntries[0]?.status).toBe("done");
   });
@@ -155,7 +159,11 @@ describe("PreToolUse decisions at execution time", () => {
     });
     expect(run).toHaveBeenCalledWith(
       { normalizedPath: "/rewritten.txt" },
-      { toolCallId: "call_1", parallelToolCallCount: 1 },
+      {
+        toolCallId: "call_1",
+        parallelToolCallCount: 1,
+        reportOutcome: expect.any(Function),
+      },
     );
     expect(chatHistoryEntries[0]?.status).toBe("done");
   });

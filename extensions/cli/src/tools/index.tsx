@@ -12,6 +12,7 @@ import type {
   ToolCall,
   ToolParametersSchema,
   ToolRunContext,
+  ToolRunOutcome,
   ToolRunResult,
 } from "./types.js";
 
@@ -82,6 +83,12 @@ export async function executeToolCall(
     parallelToolCallCount: number;
     signal?: AbortSignal;
     contextWindow?: number;
+    /**
+     * Told how the run ended when it did not end normally. A tool that
+     * timed out or was stopped still resolves, so its text alone cannot
+     * tell the caller what happened.
+     */
+    onOutcome?: (outcome: ToolRunOutcome) => void;
   } = {
     parallelToolCallCount: 1,
   },
@@ -91,6 +98,10 @@ export async function executeToolCall(
   // The run gave up before this call started: report it as not run rather than
   // spawning work whose result nothing will read.
   if (options.signal?.aborted) {
+    options.onOutcome?.({
+      status: "aborted",
+      reason: "the run reached its time limit before this call started",
+    });
     return `Not executed: the run reached its time limit before this call started.`;
   }
 
@@ -109,6 +120,7 @@ export async function executeToolCall(
       parallelToolCallCount: options.parallelToolCallCount,
       contextWindow: options.contextWindow,
       signal: options.signal,
+      reportOutcome: options.onOutcome,
     };
 
     // IMPORTANT: if preprocessed args are present, uses preprocessed args instead of original args

@@ -35,6 +35,21 @@ export interface PreprocessToolCallResult {
   context?: { toolCallId: string };
 }
 
+/**
+ * How a tool's run ended when it did not end normally.
+ *
+ * A command that times out, is stopped or is killed still resolves, and its
+ * text alone cannot be told apart from a real result. The tool says which
+ * happened here, so a caller does not have to guess from the output.
+ */
+export type ToolRunStatus = "timeout" | "aborted" | "terminated" | "background";
+
+export interface ToolRunOutcome {
+  status: ToolRunStatus;
+  /** A short sentence naming the cause, shown where the result is reported. */
+  reason: string;
+}
+
 export interface ToolRunContext {
   toolCallId: string;
   /**
@@ -55,6 +70,12 @@ export interface ToolRunContext {
    * assuming the tool died with the deadline.
    */
   signal?: AbortSignal;
+  /**
+   * Reports how the run ended when it did not end normally. The tool still
+   * resolves with its text, so the outcome would otherwise be invisible: a
+   * timeout and a success look alike in the output alone.
+   */
+  reportOutcome?: (outcome: ToolRunOutcome) => void;
 }
 
 /**

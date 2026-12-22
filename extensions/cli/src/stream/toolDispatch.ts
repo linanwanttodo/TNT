@@ -3,7 +3,7 @@ import { firePostToolUse, firePostToolUseFailure } from "../hooks/fireHook.js";
 import type { HookEventResult } from "../hooks/types.js";
 import { executeToolCall } from "../tools/index.js";
 import { ExecutionGate } from "../tools/specs/gate.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
+import type { PreprocessedToolCall, ToolRunOutcome } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
 
 import type { ToolResultWithStatus } from "./permissionFlow.js";
@@ -120,6 +120,11 @@ export async function dispatchApprovedCall(options: {
     return;
   }
 
+  // How the run ended, when it did not end normally: a command that
+  // timed out or was stopped still resolves, and its text alone reads
+  // like a result.
+  let outcome: ToolRunOutcome | undefined;
+
   try {
     logger.debug("Executing tool", {
       name: effectiveCall.name,
@@ -140,6 +145,9 @@ export async function dispatchApprovedCall(options: {
           parallelToolCallCount: parallelCount,
           signal,
           contextWindow,
+          onOutcome: (reported) => {
+            outcome = reported;
+          },
         });
       },
       { signal },
@@ -223,6 +231,7 @@ export async function dispatchApprovedCall(options: {
     onToolOutcome?.(call.name, true, undefined, {
       arguments: effectiveCall.arguments,
       output: resultText,
+      ...(outcome ? { outcome } : {}),
     });
     // Immediate service update for UI feedback
     try {
@@ -250,6 +259,7 @@ export async function dispatchApprovedCall(options: {
     const streakNotice = onToolOutcome?.(call.name, false, error, {
       arguments: effectiveCall.arguments,
       output: rawError,
+      ...(outcome ? { outcome } : {}),
     });
     logger.error("Tool execution failed", {
       name: call.name,

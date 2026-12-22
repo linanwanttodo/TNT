@@ -9,6 +9,7 @@ import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TerminationReason } from "../loop/termination.js";
+import type { ToolRunOutcome } from "../tools/types.js";
 import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { streamChatResponse } from "./streamChatResponse.js";
@@ -22,7 +23,11 @@ interface Outcome {
   name: string;
   succeeded: boolean;
   error?: unknown;
-  details?: { arguments?: Record<string, unknown>; output?: string };
+  details?: {
+    arguments?: Record<string, unknown>;
+    output?: string;
+    outcome?: ToolRunOutcome;
+  };
 }
 
 interface TestRound {
@@ -317,6 +322,39 @@ describe("streamChatResponse verification phase", () => {
     const failureRequest = JSON.stringify(sent[3].messages);
     expect(failureRequest).toContain("do not pass");
     expect(failureRequest).toContain("FAIL: expected 2");
+  });
+
+  it("fails a check whose command timed out", async () => {
+    const dir = workspaceWithScripts({ test: "node check.mjs" });
+    const llmApi = scriptedApi([
+      editRound(),
+      bashRound({
+        succeeded: true,
+        details: {
+          output:
+            "running\n\n[Command timed out after 180 seconds of no output.]",
+          outcome: {
+            status: "timeout",
+            reason: "the command timed out before it reported a result",
+          },
+        },
+      }),
+      answerRound("It should pass."),
+      bashRound({ succeeded: true, details: { output: "PASS" } }),
+      answerRound("It passes now."),
+    ]);
+    const reasons: TerminationReason[] = [];
+
+    await run(dir, llmApi, reasons);
+
+    expect(reasons).toEqual(["no_tool_calls"]);
+    const sent = requests(llmApi);
+    expect(sent).toHaveLength(5);
+    const failureRequest = JSON.stringify(sent[3].messages);
+    expect(failureRequest).toContain("do not pass");
+    expect(failureRequest).toContain(
+      "the command timed out before it reported a result",
+    );
   });
 
   it("ends as verification_failed after the retry budget is spent", async () => {

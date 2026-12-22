@@ -1,7 +1,7 @@
 import { loadProjectChecks } from "../loop/projectChecks.js";
 import {
-  bashOutputFailed,
-  checkOutputExcerpt,
+  commandResult,
+  failureOutput,
   isProjectEditTool,
   matchProjectChecks,
   verificationPrompt,
@@ -57,8 +57,27 @@ export class VerificationPhase {
     const matched = matchProjectChecks(command, this.state.checks);
     if (matched.length === 0) return;
 
-    const ok = succeeded && !bashOutputFailed(details.output);
-    const output = ok ? undefined : checkOutputExcerpt(details.output);
+    // A command that timed out, was stopped or was moved to the background
+    // resolves with text that reads like a result. What the tool reported
+    // about the run decides, not the text alone.
+    const result = commandResult(details.output, details.outcome);
+    if (result.kind === "pending") {
+      // The command is still running: the check has not reported a result,
+      // so it stays owed instead of being settled by a command in flight.
+      logger.debug("Verification check has not reported a result", {
+        command,
+        checks: matched.map((check) => check.id),
+        reason: result.reason,
+      });
+      return;
+    }
+    const ok = succeeded && result.kind === "pass";
+    const output = ok
+      ? undefined
+      : failureOutput(
+          details.output,
+          result.kind === "fail" ? result.reason : undefined,
+        );
     for (const check of matched) {
       this.state.record({ checkId: check.id, ok, output });
     }

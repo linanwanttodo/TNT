@@ -15,6 +15,7 @@ import {
   runTerminalCommandTool,
   windowsCommandWithExitCode,
 } from "./runTerminalCommand.js";
+import type { ToolRunOutcome } from "./types.js";
 
 const runText = textRun(runTerminalCommandTool);
 
@@ -302,6 +303,55 @@ describe("runTerminalCommandTool", () => {
 
       expect(Date.now() - started).toBeLessThan(5_000);
       expect(result).toContain("the run reached its time limit");
+    });
+
+    it("reports how a run that was stopped ended", async () => {
+      const controller = new AbortController();
+      const outcomes: ToolRunOutcome[] = [];
+      const pending = runTerminalCommandTool.run!(
+        { command: sleepCommand },
+        {
+          toolCallId: "call-3",
+          parallelToolCallCount: 1,
+          signal: controller.signal,
+          reportOutcome: (outcome) => outcomes.push(outcome),
+        },
+      );
+      setTimeout(() => controller.abort(), 200);
+
+      await pending;
+
+      // The text of a stopped run reads like a result; the report is what
+      // tells the caller that nothing was verified.
+      expect(outcomes).toEqual([
+        {
+          status: "aborted",
+          reason: "the command was stopped before it reported a result",
+        },
+      ]);
+    });
+
+    it("reports how a run that timed out ended", async () => {
+      const outcomes: ToolRunOutcome[] = [];
+
+      const result = String(
+        await runTerminalCommandTool.run!(
+          { command: sleepCommand, timeout: 1 },
+          {
+            toolCallId: "call-4",
+            parallelToolCallCount: 1,
+            reportOutcome: (outcome) => outcomes.push(outcome),
+          },
+        ),
+      );
+
+      expect(result).toContain("timed out");
+      expect(outcomes).toEqual([
+        {
+          status: "timeout",
+          reason: "the command timed out before it reported a result",
+        },
+      ]);
     });
   });
 
