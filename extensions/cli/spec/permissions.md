@@ -72,9 +72,9 @@ session id, tool name, `approved` / `denied` / `timed_out`, `source` (`manual`,
 `auto`, `policy` or `hook`), whether the answer was kept for the session, the
 permission mode and reason when one applies, and the call (capped at 4,000
 characters). Automatic decisions are recorded too: auto-mode classifier allows
-and denials, policy exclusions, stale-policy refusals and headless ask refusals
-carry the mode they ran under. A failed append is logged and ignored: the audit
-is evidence, not a second permission system.
+and denials, policy exclusions, stale-policy refusals, headless ask refusals
+and hook denials carry the mode they ran under. A failed append is logged and
+ignored: the audit is evidence, not a second permission system.
 
 ```bash
 tnt audit                  # newest decisions, all sessions
