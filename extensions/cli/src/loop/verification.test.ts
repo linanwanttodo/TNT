@@ -115,6 +115,39 @@ describe("verification phase", () => {
     expect(ids("echo test")).toEqual([]);
   });
 
+  it("matches Cargo, justfile and Makefile test commands", () => {
+    const checks = [
+      {
+        id: "cargo:test",
+        kind: "test" as const,
+        command: "cargo test",
+        required: true,
+      },
+      {
+        id: "just:test",
+        kind: "test" as const,
+        command: "just test",
+        required: true,
+      },
+      {
+        id: "make:test",
+        kind: "test" as const,
+        command: "make test",
+        required: true,
+      },
+    ];
+    const ids = (command: string) =>
+      matchProjectChecks(command, checks).map((check) => check.id);
+
+    expect(ids("cargo test --workspace")).toEqual(["cargo:test"]);
+    expect(ids("cargo +nightly test")).toEqual(["cargo:test"]);
+    expect(ids("just test -- --nocapture")).toEqual(["just:test"]);
+    expect(ids("cd . && make -j4 test")).toEqual(["make:test"]);
+    expect(ids("make -f custom.mk test")).toEqual(["make:test"]);
+    expect(ids("cargo build")).toEqual([]);
+    expect(ids("make test-unit")).toEqual([]);
+  });
+
   it("recognizes a persistent shell's non-zero exit prefix", () => {
     expect(bashOutputFailed("Exit code 1\nFAIL")).toBe(true);
     expect(bashOutputFailed("Exit code 2")).toBe(true);

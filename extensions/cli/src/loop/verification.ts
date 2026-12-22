@@ -182,12 +182,45 @@ export function projectChecksFromPackageJson(
 
 const COMMAND_SEPARATOR = /\s*(?:&&|\|\||[;|\n])\s*/;
 
-function scriptNameRunInSegment(segment: string): string | undefined {
-  const tokens = segment
+const FLAGS_WITH_VALUE = new Set([
+  "-f",
+  "--file",
+  "--makefile",
+  "-C",
+  "--directory",
+  "-o",
+  "--old-file",
+  "--assume-old",
+  "-W",
+  "--what-if",
+  "--new-file",
+  "-I",
+  "--include-dir",
+  "-j",
+  "--jobs",
+  "--config",
+  "-Z",
+  "--justfile",
+  "-d",
+  "--working-directory",
+  "--set",
+  "--dotenv-path",
+  "--shell",
+  "--shell-arg",
+  "--chooser",
+  "--command",
+  "--color",
+]);
+
+function segmentTokens(segment: string): string[] {
+  return segment
     .trim()
     .split(/\s+/)
     .filter(Boolean)
     .map((token) => token.replace(/^["']|["']$/g, ""));
+}
+
+function skipEnvAssignments(tokens: string[]): number {
   let index = 0;
   while (
     index < tokens.length &&
@@ -195,10 +228,31 @@ function scriptNameRunInSegment(segment: string): string | undefined {
   ) {
     index += 1;
   }
-  const binary = (tokens[index] ?? "")
+  return index;
+}
+
+function normalizeBinary(token: string): string {
+  return token
     .replace(/^.*[\\/]/, "")
     .replace(/\.(?:cmd|exe)$/i, "")
     .toLowerCase();
+}
+
+function nextPositional(tokens: string[], start: number): string | undefined {
+  let index = start;
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (!token.startsWith("-") && !token.startsWith("+")) return token;
+    const hasInlineValue = token.includes("=");
+    index += !hasInlineValue && FLAGS_WITH_VALUE.has(token) ? 2 : 1;
+  }
+  return undefined;
+}
+
+function scriptNameRunInSegment(segment: string): string | undefined {
+  const tokens = segmentTokens(segment);
+  let index = skipEnvAssignments(tokens);
+  const binary = normalizeBinary(tokens[index] ?? "");
   index += 1;
   const nextNonFlag = (): string | undefined => {
     while (index < tokens.length && tokens[index].startsWith("-")) {
@@ -228,21 +282,37 @@ function scriptNameRunInSegment(segment: string): string | undefined {
   return undefined;
 }
 
+function segmentRunsCommand(segment: string, command: string): boolean {
+  const expected = command.trim().split(/\s+/).filter(Boolean);
+  if (expected.length < 2) return false;
+  const tokens = segmentTokens(segment);
+  const start = skipEnvAssignments(tokens);
+  const binary = tokens[start];
+  if (!binary) return false;
+  if (normalizeBinary(binary) !== normalizeBinary(expected[0])) return false;
+  return nextPositional(tokens, start + 1) === expected[1];
+}
+
 /** The planned checks a shell command actually ran. */
 export function matchProjectChecks(
   command: string,
   checks: readonly ProjectCheck[],
 ): ProjectCheck[] {
   if (command.trim() === "" || checks.length === 0) return [];
-  const scripts = new Set<string>();
+  const matched = new Set<string>();
   for (const segment of command.split(COMMAND_SEPARATOR)) {
     const script = scriptNameRunInSegment(segment);
-    if (script) scripts.add(script);
+    if (script) matched.add(`npm:${script}`);
+    for (const check of checks) {
+      if (
+        !check.id.startsWith("npm:") &&
+        segmentRunsCommand(segment, check.command)
+      ) {
+        matched.add(check.id);
+      }
+    }
   }
-  return checks.filter((check) => {
-    if (!check.id.startsWith("npm:")) return false;
-    return scripts.has(check.id.slice("npm:".length));
-  });
+  return checks.filter((check) => matched.has(check.id));
 }
 
 /**
