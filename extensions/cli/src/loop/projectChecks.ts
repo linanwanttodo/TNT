@@ -49,10 +49,16 @@ function gradleChecks(root: string): ProjectCheck[] {
   ].find((name) => readTextIfFile(path.join(root, name)) !== undefined);
   if (!manifest) return [];
   // The wrapper is the version the project pinned, so it is the command to
-  // run; a project without one uses whatever Gradle is on the PATH.
-  const wrapperName = process.platform === "win32" ? "gradlew.bat" : "gradlew";
-  const wrapper = exists(path.join(root, wrapperName));
-  const gradle = wrapper
+  // run; a project without one uses whatever Gradle is on the PATH. Unix
+  // repos often carry only `gradlew`, so its name is accepted as a wrapper
+  // on Windows too and invoked through the shell that finds it.
+  const wrapperName =
+    exists(path.join(root, "gradlew")) || exists(path.join(root, "gradlew.bat"))
+      ? process.platform === "win32"
+        ? "gradlew.bat"
+        : "gradlew"
+      : undefined;
+  const gradle = wrapperName
     ? process.platform === "win32"
       ? wrapperName
       : `./${wrapperName}`
