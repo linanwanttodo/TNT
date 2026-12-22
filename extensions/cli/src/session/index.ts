@@ -485,6 +485,28 @@ export function getCurrentSessionId(): string {
   return SessionManager.getInstance().getSessionId();
 }
 
+/**
+ * The session a command running outside a conversation should name: the one
+ * this process already holds, otherwise the newest saved session.
+ *
+ * Unlike getCurrentSessionId this never creates a session. A command such as
+ * `tnt audit --session` starts with no conversation, and asking for "the
+ * current session" there produced a fresh UUID that matched no recorded
+ * decision - the filter silently answered nothing.
+ */
+export function currentOrLatestSessionId(): string | undefined {
+  const manager = SessionManager.getInstance();
+  if (manager.hasSession()) {
+    return manager.getSessionId();
+  }
+  try {
+    return sessionStore.list({ limit: 1 })[0]?.sessionId;
+  } catch (error) {
+    logger.error("Error resolving the latest session id:", error);
+    return undefined;
+  }
+}
+
 function modifySessionBeforeSave(session: Session): Session {
   const filteredHistory = session.history.filter((item) => {
     return item.message.role !== "system";

@@ -11,7 +11,7 @@ export function registerAuditCommand(program: Command): void {
     .description("Show the permission decision trail")
     .option(
       "--session [id]",
-      "Only this session (the current one when no id is given)",
+      "Only this session (the running one, or the newest saved session, when no id is given)",
     )
     .option("--json", "Output in JSON format")
     .option("--limit <count>", "Show only the newest count entries")
