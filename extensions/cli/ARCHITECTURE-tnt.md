@@ -424,8 +424,15 @@ data` section (mask values rather than quoting them), a temp-directory exception
   tools. The persistent shell keeps cwd and exported variables between
   commands.
 
+- **Prefix changelog, 2026-12-23:** `Advisor` joined the registry: the agent
+  can ask a reviewer model to read the conversation and answer with findings.
+  One new definition adds 681 characters (474 of description, 197 of schema,
+  the name and separators), moving the digest from `f096b8a526b0f634`/50430 to
+  `f11357b18fde9016`/51111 over 54 tools. It sits in every session's prefix,
+  so the cold start is paid once on the next request.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `f096b8a526b0f634` over 53 tools and 50430 characters (name + description + parameter schema, in
+  `f11357b18fde9016` over 54 tools and 51111 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

@@ -2,6 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { modelRolesSchema } from "@tnt/config-yaml";
+
 import { writeFileAtomically } from "../util/atomicWrite";
 
 import {
@@ -186,16 +188,7 @@ export interface AddModelInput {
   roles?: string[];
 }
 
-export const MODEL_ROLE_VALUES = [
-  "chat",
-  "edit",
-  "apply",
-  "summarize",
-  "autocomplete",
-  "embed",
-  "rerank",
-  "subagent",
-] as const;
+export const MODEL_ROLE_VALUES = modelRolesSchema.options;
 
 function cleanModelField(field: string, value: unknown, max = 200): string {
   if (typeof value !== "string") {

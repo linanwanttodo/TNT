@@ -1,4 +1,8 @@
-import type { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
+import {
+  modelRolesSchema,
+  type AssistantUnrolled,
+  type ModelConfig,
+} from "@tnt/config-yaml";
 
 import type { SettingsModel, TntSettings } from "./schema";
 import type { SecretStorePort } from "./secrets";
@@ -15,17 +19,7 @@ import { createSharedSecretStore } from "./sharedSecretStore";
  * secret store) — the surfaces cannot drift apart.
  */
 
-const MODEL_ROLES = new Set([
-  "chat",
-  "autocomplete",
-  "embed",
-  "rerank",
-  "edit",
-  "apply",
-  "summarize",
-  "subagent",
-  "search",
-]);
+const MODEL_ROLES = new Set<string>(modelRolesSchema.options);
 
 /** Marker stamped on converted entries; serialization keys off it. */
 export const SETTINGS_MODEL_SOURCE_FILE = "settings.json";

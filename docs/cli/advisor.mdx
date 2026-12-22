@@ -1,0 +1,78 @@
+---
+title: "Advisor"
+description: "Ask a reviewer model to look at the work before the agent calls it done."
+---
+
+The `Advisor` tool gives the agent a second pair of eyes on its own work. The
+agent calls it with the conversation in front of it; a reviewer model reads a
+bounded digest of the last turns and the tool calls, and answers with concrete
+findings instead of doing the work itself.
+
+The reviewer reads and answers only. It cannot edit files, run commands or
+approve anything, and nothing it says is executed.
+
+## What the agent sees
+
+Each finding arrives as its own element, marked with the reviewer's confidence:
+
+```xml
+<advisory severity="concern" guidance="weigh, don't blindly obey">
+The Windows path in the new branch was never run.
+</advisory>
+```
+
+`severity` is `nit`, `concern` or `blocker`. The findings are advice: the agent
+weighs each one against the evidence and ignores the ones that do not apply.
+
+An empty answer means the reviewer found nothing worth saying, not that it
+failed.
+
+## Choosing the reviewer
+
+By default the session's own model reviews its own work, with the reviewer's
+prompt. That is a useful second pass, and the tool says so in the result.
+
+For a real second opinion, configure a different model and tag it:
+
+```yaml
+models:
+  - name: main
+    provider: anthropic
+    model: claude-sonnet-4-5
+    roles: [chat]
+  - name: reviewer
+    provider: anthropic
+    model: claude-opus-4-6
+    roles: [advisor]
+```
+
+The first model that declares `roles: [advisor]` is used as the reviewer. If it
+is the same model as the session's own, the review still runs on the session
+model and is labelled as such rather than counted as a second opinion.
+
+The reviewer is built from the model entry's own `provider`, `model`, `apiBase`
+and `apiKey`, so it can point at a different provider than the session model.
+
+## Noise control
+
+A reviewer that repeats itself is worse than no reviewer, so the advisor keeps
+the review small:
+
+- content-free answers such as "Stop." or "LGTM" are dropped;
+- a finding that repeats one already delivered in the same session at the same
+  or a lower severity is dropped, while an escalation to a stronger severity is
+  kept;
+- one review carries at most eight findings.
+
+## Failures are silent
+
+The review runs with its own 60 second timeout and stops early when the turn is
+aborted. A reviewer that is unavailable, times out, or answers outside the
+expected JSON contract contributes nothing: the agent is told the review was not
+usable and the turn continues as if no review had been asked for.
+
+## Availability
+
+`Advisor` is a built-in tool in both the CLI and the VS Code extension, allowed
+by default in every permission mode. It only reads the conversation, so it is
+also available in plan mode.
