@@ -54,6 +54,34 @@ permissions:
     - Bash(rm -rf*)
 ```
 
+## 审计记录
+
+每一条权限决定都会以每行一个 JSON 对象的形式追加到
+`~/.tnt/audit/permissions.jsonl`。用户手动回答的决定，以及模式、策略或 hook
+自行做出的决定，都会被记录。`tnt audit` 会读取该文件：
+
+```bash
+tnt audit                  # 最新的决定，包含所有会话
+tnt audit --session        # 只看当前会话
+tnt audit --session <id> --limit 20 --json
+tnt audit --since 2026-12-22T00:00:00Z --until 2026-12-23T00:00:00Z
+```
+
+表格会显示时间、决定、工具、会话、决定的来源以及对应的调用。
+
+| 选项 | 作用 |
+| --- | --- |
+| `--session [id]` | 只看一个会话；不带 id 时为当前会话 |
+| `--json` | 以 JSON 输出原始记录，而不是表格 |
+| `--limit <count>` | 只显示最新的若干条记录 |
+| `--since <time>` | 只显示不早于该时间的记录 |
+| `--until <time>` | 只显示不晚于该时间的记录 |
+
+`--since` 和 `--until` 接受日期解析器能识别的任意日期时间字符串，且都包含
+两个端点。
+
+该文件只追加不重写：`tnt audit` 只读取它。
+
 ## 与模式的关系
 
 模式是最强的层。`plan` 模式强制只读行为，`auto` 由分类器决定原本需要询问的调用，

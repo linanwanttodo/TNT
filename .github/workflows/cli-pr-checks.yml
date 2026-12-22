@@ -159,6 +159,14 @@ jobs:
           cd extensions/vscode
           npx vitest run src/hostBoundary.test.ts
 
+      # The extension ships its own test suite (`npm test`). Only the import
+      # ledger above used to run here, so a failure in the rest of the suite
+      # stayed invisible until someone ran it by hand.
+      - name: Run the extension test suite
+        run: |
+          cd extensions/vscode
+          npm test
+
       # The webview has its own dependencies and TypeScript project; the release
       # workflow already installs and builds it, so PRs check the same surface.
       - name: Install the webview dependencies
