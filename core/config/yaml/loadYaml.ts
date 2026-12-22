@@ -198,6 +198,7 @@ export async function configYamlToTntConfig(options: {
       classify: [],
       subagent: [],
       search: [],
+      advisor: [],
       commitMessage: [],
     },
     selectedModelByRole: {
@@ -212,6 +213,7 @@ export async function configYamlToTntConfig(options: {
       classify: null,
       subagent: null,
       search: null,
+      advisor: null,
       commitMessage: null,
     },
     rules: [],

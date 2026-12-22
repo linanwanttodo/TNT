@@ -3,6 +3,7 @@ import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
 import type { MCPServiceState, ModelServiceState } from "../services/types.js";
 import { getCurrentTeamRunId } from "../session/index.js";
 
+import { advisorTool } from "./advisor.js";
 import { ALL_BUILT_IN_TOOLS } from "./allBuiltIns.js";
 import { applyPatchTool } from "./applyPatch.js";
 import { askQuestionTool } from "./askQuestion.js";
@@ -98,6 +99,7 @@ const BASE_BUILTIN_TOOLS: Tool[] = [
   writeChecklistTool,
   checkBackgroundJobTool,
   askQuestionTool,
+  advisorTool,
   browserTool,
   computerTool,
   enterPlanModeTool,

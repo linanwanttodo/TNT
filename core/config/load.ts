@@ -550,6 +550,7 @@ async function intermediateToFinalConfig({
       rerank: newReranker ? [newReranker] : [],
       subagent: [],
       search: [],
+      advisor: [],
       commitMessage: models,
     },
     selectedModelByRole: {
@@ -564,6 +565,7 @@ async function intermediateToFinalConfig({
       classify: null,
       subagent: null,
       search: null,
+      advisor: null,
       commitMessage: null,
     },
     rules: [],

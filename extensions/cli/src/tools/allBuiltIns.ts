@@ -8,6 +8,7 @@ import {
   TASK_STOP_TOOL_META,
 } from "../subagent/index.js";
 
+import { advisorTool } from "./advisor.js";
 import { applyPatchTool } from "./applyPatch.js";
 import { askQuestionTool } from "./askQuestion.js";
 import { astSearchTool } from "./astSearch.js";
@@ -58,6 +59,7 @@ import { writeFileTool } from "./writeFile.js";
 
 // putting in here for circular import issue
 export const ALL_BUILT_IN_TOOLS = [
+  advisorTool,
   applyPatchTool,
   askQuestionTool,
   astSearchTool,

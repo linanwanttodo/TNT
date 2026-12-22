@@ -25,6 +25,7 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     { tool: "Browser", permission: "ask" },
     { tool: "Computer", permission: "ask" },
     { tool: "AskQuestion", permission: "allow" },
+    { tool: "Advisor", permission: "allow" },
     { tool: "EnterPlanMode", permission: "allow" },
     { tool: "ExitPlanMode", permission: "ask" },
     { tool: "Checklist", permission: "allow" },
@@ -112,6 +113,7 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "Browser", permission: "ask" },
   { tool: "Computer", permission: "ask" },
   { tool: "AskQuestion", permission: "allow" },
+  { tool: "Advisor", permission: "allow" },
   // Entering plan mode only narrows what may happen, so it needs no prompt;
   // leaving it is what allows changes again, and that one is asked for.
   { tool: "EnterPlanMode", permission: "allow" },
@@ -178,6 +180,7 @@ export const ACCEPT_EDITS_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "Browser", permission: "ask" },
   { tool: "Computer", permission: "ask" },
   { tool: "AskQuestion", permission: "allow" },
+  { tool: "Advisor", permission: "allow" },
   { tool: "EnterPlanMode", permission: "allow" },
   { tool: "ExitPlanMode", permission: "ask" },
   { tool: "Checklist", permission: "allow" },

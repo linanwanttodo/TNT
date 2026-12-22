@@ -26,6 +26,7 @@ export const EMPTY_CONFIG: BrowserSerializedTntConfig = {
     embed: [],
     subagent: [],
     search: [],
+    advisor: [],
     commitMessage: [],
   },
   selectedModelByRole: {
@@ -40,6 +41,7 @@ export const EMPTY_CONFIG: BrowserSerializedTntConfig = {
     embed: null,
     subagent: null,
     search: null,
+    advisor: null,
     commitMessage: null,
   },
   rules: [],

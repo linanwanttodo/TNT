@@ -11,6 +11,7 @@
  */
 import fs from "fs";
 
+import { modelRolesSchema } from "@tnt/config-yaml";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
 import YAML from "yaml";
@@ -30,16 +31,11 @@ import type {
 
 import { SERVICE_NAMES, serviceContainer, services } from "./index.js";
 
-/** The roles a model entry may declare, mirroring @tnt/config-yaml's schema. */
-export const MODEL_ROLES = [
-  "chat",
-  "edit",
-  "apply",
-  "autocomplete",
-  "embed",
-  "rerank",
-  "subagent",
-] as const;
+/**
+ * The roles a model entry may declare: the schema's own list, so the form
+ * cannot offer a role the config rejects, nor refuse one the config accepts.
+ */
+export const MODEL_ROLES = modelRolesSchema.options;
 
 /** One config.yaml model entry, as the settings page edits it. */
 export interface DeclaredModel {

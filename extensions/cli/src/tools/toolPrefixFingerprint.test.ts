@@ -166,10 +166,17 @@ import { sortToolsByName } from "./stableOrder.js";
  * digest from 217ffef74912d810/50186 to the measured persistent-shell shape
  * over the same 53 tools. The persistent shell keeps cwd and exported
  * variables between commands.
+ *
+ * 2026-12-23: `Advisor` joined the registry: the agent can ask a reviewer
+ * model to read the conversation and answer with findings. One new definition
+ * adds 681 characters (474 of description, 197 of schema, the name and
+ * separators), moving the digest from f096b8a526b0f634/50430 to
+ * f11357b18fde9016/51111 over 54 tools. It sits in every session's prefix, so
+ * the cold start is paid once on the next request.
  */
-const PREFIX_FINGERPRINT = "f096b8a526b0f634";
-const PREFIX_CHARACTERS = 50_430;
-const PREFIX_TOOLS = 53;
+const PREFIX_FINGERPRINT = "f11357b18fde9016";
+const PREFIX_CHARACTERS = 51_111;
+const PREFIX_TOOLS = 54;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

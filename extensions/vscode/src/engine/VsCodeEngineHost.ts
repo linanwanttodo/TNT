@@ -59,6 +59,7 @@ import {
 } from "../../../cli/src/session/controller";
 import { mcpJsonPaths } from "../../../cli/src/config/mcpConfig";
 import { MCPService } from "../../../cli/src/services/MCPService";
+import { advisorTool } from "../../../cli/src/tools/advisor";
 import {
   applyPatchTool,
   parseApplyPatch,
@@ -126,6 +127,7 @@ import { writeFileTool } from "../../../cli/src/tools/writeFile";
  * join in `resolveVsCodeEngineTools`.
  */
 export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
+  advisorTool,
   readFileTool,
   writeFileTool,
   editTool,
