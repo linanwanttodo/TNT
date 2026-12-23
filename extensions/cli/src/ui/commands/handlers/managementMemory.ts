@@ -2,10 +2,7 @@ import fs from "fs";
 import path from "path";
 
 import { memoryLocations, type MemoryLocation } from "core/memory/locations.js";
-import type {
-  MemoryHeader,
-  MemoryScope,
-} from "core/memory/memoryTypes.js";
+import type { MemoryHeader, MemoryScope } from "core/memory/memoryTypes.js";
 import {
   duplicateGroups,
   formatMemoryAge,
