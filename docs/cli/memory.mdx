@@ -1,0 +1,104 @@
+---
+title: "Memory"
+description: "Where the agent keeps what it learns between sessions, how recall picks what to inject, and the limits that bound it."
+---
+
+## Two stores
+
+The agent remembers in two forms, and both are read at the start of every
+session.
+
+| Store | Path | Shape |
+| --- | --- | --- |
+| Legacy notes | `.tnt/TNT.md`, `~/.tnt/TNT.md` | one markdown file each, appended line by line, loaded whole |
+| Memories | `.tnt/memory/`, `~/.tnt/memory/`, `~/.tnt/teams/<team>/memory/` | one file per memory, with YAML frontmatter |
+
+A new note goes into the per-file store. The legacy files stay: they hold
+everything written before it existed, and they are still injected whole, so a
+memory written months ago does not disappear when it is most needed.
+
+The team directory reuses the global teams root that team rosters already live
+in, so it sits outside the repository. `.tnt` is git-ignored and the memory
+clause forbids staging anything in it, which leaves a shared in-repo directory
+either silently local or an exception to that rule; a team's memories travel
+with the machine instead.
+
+## What one memory looks like
+
+```markdown
+---
+description: Integration tests use vitest run --pool=forks; the threads pool OOMs on CI
+type: feedback
+created: 2026-12-20
+updated: 2026-12-23
+expires: 2027-03-01
+tags: [test, ci]
+supersedes: [vitest-threads]
+---
+The default threads pool runs out of memory on the CI runner. Pass --pool=forks.
+```
+
+| Field | Meaning |
+| --- | --- |
+| `description` | what the memory is for; the only field recall searches, so it should be written for searching |
+| `type` | `user`, `feedback`, `project` or `reference`; a debugging session leans on `feedback`, a review on `reference` and `project` |
+| `updated` | the age the prompt reports; defaults to the file's modification date |
+| `created` | when it was first written; informational |
+| `expires` | optional; the memory stops being injected on this date |
+| `tags` | optional; a tag match counts for more than a name match |
+| `supersedes` | optional; slugs this memory replaces, which are archived |
+
+A file with no frontmatter is still read: it degrades to a legacy memory whose
+description is its first line and whose age is its own modification date. A
+malformed frontmatter is treated the same way, so a typo cannot hide a note.
+
+## What a session receives
+
+Two blocks, both in the volatile part of the prompt:
+
+- **The index**: one line per active memory - slug, type, age, description -
+  capped at 1500 characters. It is always there, so a memory the recall missed
+  is one file read away.
+- **The recall**: the memories that match this session, body included, up to
+  five and 6000 characters in total, with each body capped at 1500 characters.
+  Anything older than a day is marked as a snapshot to check against the current
+  code.
+
+Recall is lexical and deterministic: a small inverted index over names,
+descriptions and tags, scored by where the match landed, plus a bounded recency
+term that halves every 45 days. There is no embedding model and no extra model
+call, so the same index and the same query always produce the same order and the
+ranking is unit tested.
+
+The query is the session's context - the project path, the active team and the
+session goal - not the user's message, because the prompt is assembled before
+the message is known. That keeps the block stable for the session: a section
+whose bytes do not change is never rebilled.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Active memories per directory | 200; the oldest are archived first |
+| Body | 4000 characters; split a second fact into its own file |
+| Index block | 1500 characters |
+| Recall block | 6000 characters, at most 5 memories |
+| Snapshot warning | older than one day |
+
+Nothing is deleted by the limits. A memory that is expired, superseded or over
+the ceiling moves into `archive/` beside its directory, where `mv` undoes it.
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| `/memory list` | injection state, the legacy files, and the stored memories with their age |
+| `/memory show <n>` | the contents of a legacy file |
+| `/memory add "<note>" [--global\|--team <name>] [--type <type>] [--tags a,b]` | write one memory file; refuses a duplicate slug |
+| `/memory prune [--dry-run]` | archive expired, superseded and over-capacity memories |
+| `/memory enable` / `disable` | inject nothing from memory, or everything |
+| `/memory recall on` / `off` | inject the index only, or the index and the matching bodies |
+| `/memory max <0-10>` | how many memories may be recalled per session |
+
+The switch and the limits live in the `memory` section of the user settings file
+(`memory.enabled`, `memory.recall`, `memory.maxRecall`).
