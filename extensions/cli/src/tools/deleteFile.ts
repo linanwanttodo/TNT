@@ -2,15 +2,15 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
+import {
+  isWithinWorkspace,
+  workspaceRoot,
+} from "core/permissions/workspacePath.js";
 import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { globalDir } from "core/util/globalDir.js";
 
 import { t } from "../i18n/index.js";
-import {
-  isWithinWorkspace,
-  workspaceRoot,
-} from "../permissions/workspacePath.js";
 import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { resolveWithin } from "../utils/pathGuard.js";
 

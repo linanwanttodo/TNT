@@ -3,11 +3,11 @@ import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
 
-import { walkDir } from "core/indexing/walkDir.js";
-import FileSystemIde from "core/util/filesystem.js";
-import { getIndexSqlitePath } from "core/util/paths.js";
-import { localPathToUri } from "core/util/pathToUri.js";
-import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+import { walkDir } from "./walkDir.js";
+import FileSystemIde from "../util/filesystem.js";
+import { getIndexSqlitePath } from "../util/paths.js";
+import { localPathToUri } from "../util/pathToUri.js";
+import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
 export type ImportKind =
   "typescript" | "python" | "go" | "java" | "rust" | "cpp";

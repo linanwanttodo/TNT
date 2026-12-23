@@ -4,9 +4,26 @@ import path from "path";
 import { validateSingleEdit } from "core/edit/searchAndReplace/findAndReplaceUtils.js";
 import { executeFindAndReplace } from "core/edit/searchAndReplace/performReplace.js";
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
+import {
+  changedSinceSeen,
+  hasSeenFile,
+  markFileAsSeen,
+} from "core/tools/fileState.js";
+import { readFileTool } from "core/tools/readFile.js";
 import { MARKER_FILE_EDITED } from "core/tools/resultMarkers.js";
+import {
+  formatToolError,
+  inlineToolResultMaxChars,
+  spillNote,
+} from "core/tools/toolOutput.js";
 import { Tool } from "core/tools/types.js";
+import {
+  isWorkspaceFileServiceActive,
+  readWorkspaceTextFile,
+  writeWorkspaceTextFile,
+} from "core/tools/workspaceFiles.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { truncateOutputFromEnd } from "core/util/truncateOutput.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { t } from "../i18n/index.js";
@@ -17,22 +34,9 @@ import {
   calculateLinesOfCodeDiff,
   getLanguageFromFilePath,
 } from "../telemetry/utils.js";
-import { truncateOutputFromEnd } from "../utils/truncateOutput.js";
 
 import { rebaseSingleEdit } from "./editRebase.js";
-import { changedSinceSeen, hasSeenFile, markFileAsSeen } from "./fileState.js";
 import { EditOperation } from "./multiEdit.js";
-import { readFileTool } from "./readFile.js";
-import {
-  formatToolError,
-  inlineToolResultMaxChars,
-  spillNote,
-} from "./toolOutput.js";
-import {
-  isWorkspaceFileServiceActive,
-  readWorkspaceTextFile,
-  writeWorkspaceTextFile,
-} from "./workspaceFiles.js";
 import { generateDiff } from "./writeFile.js";
 
 export function validateAndResolveFilePath(args: any): {

@@ -6,10 +6,10 @@ import {
   DEFAULT_SECURITY_IGNORE_FILETYPES,
   isSecurityConcern,
 } from "core/indexing/ignore.js";
+import { readFileTool } from "core/tools/readFile.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { editTool } from "./edit.js";
-import { readFileTool } from "./readFile.js";
 
 /**
  * The CLI refuses to read or edit files that may hold credentials, and until now nothing in

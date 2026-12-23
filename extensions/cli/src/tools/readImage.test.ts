@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { readFileTool } from "core/tools/readFile.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { readFileTool } from "./readFile.js";
 
 let dir: string;
 

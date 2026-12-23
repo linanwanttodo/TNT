@@ -5,6 +5,12 @@ import util from "util";
 
 import { throwIfAborted } from "core/tools/abort.js";
 import { formatToolArgument } from "core/tools/formatters.js";
+import {
+  defaultSearchExcludes,
+  formatToolError,
+  inlineToolResultMaxChars,
+  spillToolOutput,
+} from "core/tools/toolOutput.js";
 import { Tool, ToolRunContext } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
@@ -13,12 +19,6 @@ import { t } from "../i18n/index.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
-import {
-  defaultSearchExcludes,
-  formatToolError,
-  inlineToolResultMaxChars,
-  spillToolOutput,
-} from "./toolOutput.js";
 
 const execFilePromise = util.promisify(execFile);
 

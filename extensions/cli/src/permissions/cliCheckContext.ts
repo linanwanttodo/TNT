@@ -1,6 +1,5 @@
 import type { PermissionCheckContext } from "core/permissions/permissionChecker.js";
-
-import { cliWorkspaceBoundary } from "./workspacePath.js";
+import { defaultWorkspaceBoundary } from "core/permissions/workspacePath.js";
 
 /**
  * The CLI check context, with the tool catalog registered lazily.
@@ -23,6 +22,6 @@ export function registerCliToolCatalog(
 
 export const cliPermissionCheckContext: PermissionCheckContext = {
   catalog: (toolName) => catalog?.(toolName),
-  boundary: cliWorkspaceBoundary,
+  boundary: defaultWorkspaceBoundary,
   patchPaths: (patch) => patchPaths?.(patch) ?? [],
 };

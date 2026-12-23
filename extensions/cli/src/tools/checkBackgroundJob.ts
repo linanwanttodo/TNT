@@ -1,14 +1,16 @@
 import { resolveCachePolicy } from "@tnt/openai-adapters";
+import {
+  inlineToolResultMaxChars,
+  spillToolOutput,
+} from "core/tools/toolOutput.js";
 import { Tool } from "core/tools/types.js";
+import { truncateOutputFromStart } from "core/util/truncateOutput.js";
 
 import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import {
   backgroundJobService,
   type BackgroundJob,
 } from "../services/BackgroundJobService.js";
-import { truncateOutputFromStart } from "../utils/truncateOutput.js";
-
-import { inlineToolResultMaxChars, spillToolOutput } from "./toolOutput.js";
 
 const POLL_INTERVAL_MS = 250;
 const MAX_BLOCK_MS = 120_000;

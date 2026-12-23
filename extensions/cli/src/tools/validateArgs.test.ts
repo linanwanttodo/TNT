@@ -1,9 +1,9 @@
+import { readFileTool } from "core/tools/readFile.js";
 import { Tool } from "core/tools/types.js";
 import { TntError } from "core/util/errors.js";
 import { describe, expect, it } from "vitest";
 
 import { multiEditTool } from "./multiEdit.js";
-import { readFileTool } from "./readFile.js";
 import {
   describeExpectedArgs,
   findArgIssues,

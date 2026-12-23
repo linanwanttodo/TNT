@@ -1,9 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { Tool, ToolRunResult } from "core/tools/types.js";
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+import { Tool, ToolRunResult } from "./types.js";
+import { TntError, TntErrorReason } from "../util/errors.js";
+import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
 import {
   isWithinWorkspace,

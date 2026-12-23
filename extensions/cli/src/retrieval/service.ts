@@ -8,11 +8,11 @@ import { LLMLogger } from "core/llm/logger.js";
 import FileSystemIde from "core/util/filesystem.js";
 import { GlobalContext } from "core/util/GlobalContext.js";
 import { localPathToUri } from "core/util/pathToUri.js";
+import { parseEnvNumber } from "core/util/truncateOutput.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { canonicalPath } from "../utils/canonicalPath.js";
 import { logger } from "../utils/logger.js";
-import { parseEnvNumber } from "../utils/truncateOutput.js";
 
 /** Stat sweeps are cheap, but a tight loop has no business hammering them. */
 const RECONCILE_MIN_INTERVAL_MS = 1_000;

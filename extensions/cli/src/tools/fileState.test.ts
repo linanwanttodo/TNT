@@ -2,6 +2,14 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import {
+  changedFilesSinceSeen,
+  changedSinceSeen,
+  forgetSeenFiles,
+  hasSeenFile,
+  markFileAsSeen,
+} from "core/tools/fileState.js";
+import { readFileTool } from "core/tools/readFile.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,15 +29,7 @@ vi.mock("../telemetry/utils.js", () => ({
 }));
 
 import { editTool } from "./edit.js";
-import {
-  changedFilesSinceSeen,
-  changedSinceSeen,
-  forgetSeenFiles,
-  hasSeenFile,
-  markFileAsSeen,
-} from "./fileState.js";
 import { multiEditTool } from "./multiEdit.js";
-import { readFileTool } from "./readFile.js";
 import { writeFileTool } from "./writeFile.js";
 
 let dir: string;

@@ -73,7 +73,7 @@ to whatever session the process happened to start with. The id travels to the
 TUI through typed options (`StartTUIChatOptions`), so a hop that drops it is a
 compile error rather than a silent fallback to the newest session.
 
-Atomicity covers the write, not the world around it. `src/tools/fileState.ts`
+Atomicity covers the write, not the world around it. `core/tools/fileState.ts`
 records what each file looked like the last time the model was shown it - by
 `Read`, and by every write the agent itself makes, so its own edit never looks
 like somebody else's change. `Edit` and `MultiEdit` refuse a file whose size,

@@ -1,10 +1,10 @@
-import type { ContextItem } from "core/index.js";
-import { ToolAbortError, throwIfAborted } from "core/tools/abort.js";
-import { fetchUrlContentImpl } from "core/tools/implementations/fetchUrlContent.js";
-import { Tool, ToolRunContext } from "core/tools/types.js";
-import { TntError, TntErrorReason } from "core/util/errors.js";
+import type { ContextItem } from "../index.js";
+import { ToolAbortError, throwIfAborted } from "./abort.js";
+import { fetchUrlContentImpl } from "./implementations/fetchUrlContent.js";
+import { Tool, ToolRunContext } from "./types.js";
+import { TntError, TntErrorReason } from "../util/errors.js";
 
-import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
+import { envOrScaledOutputChars } from "../util/truncateOutput.js";
 
 import { cachedFetch, rememberFetch } from "./fetchCache.js";
 import { createGuardedFetch, urlRefusal } from "./fetchUrlGuard.js";

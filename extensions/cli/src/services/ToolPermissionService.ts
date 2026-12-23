@@ -4,13 +4,13 @@ import type {
   ToolPermissionPolicy,
   ToolPermissions,
 } from "core/permissions/types.js";
+import { defaultWorkspaceBoundary } from "core/permissions/workspacePath.js";
 import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames.js";
 
 import { permissionRuleRepository } from "../config/settings.js";
 import { cliPermissionCheckContext } from "../permissions/cliCheckContext.js";
 import { toolPermissionManager } from "../permissions/permissionManager.js";
 import { cliSessionApprovalStore } from "../permissions/sessionApprovals.js";
-import { cliWorkspaceBoundary } from "../permissions/workspacePath.js";
 import { logger } from "../utils/logger.js";
 
 import { BaseService, ServiceWithDependencies } from "./BaseService.js";
@@ -57,7 +57,7 @@ export class ToolPermissionService
       const repository = permissionRuleRepository();
       this.engineInstance = new PermissionEngine({
         mode: "auto",
-        boundary: cliWorkspaceBoundary,
+        boundary: defaultWorkspaceBoundary,
         checkContext: cliPermissionCheckContext,
         approvals: cliSessionApprovalStore,
         manager: toolPermissionManager,

@@ -4,6 +4,7 @@ import {
   evaluateTerminalCommandSecurity,
   type ToolPolicy,
 } from "@tnt/terminal-security";
+import { formatToolError } from "core/tools/toolOutput.js";
 import { Tool, ToolRunContext } from "core/tools/types.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
@@ -44,7 +45,6 @@ import {
 } from "./shellCommand.js";
 import { shouldUseShellSession } from "./shellSession.js";
 import { getTerminalRunner } from "./terminalRunner.js";
-import { formatToolError } from "./toolOutput.js";
 
 export { presentBashOutput };
 export {

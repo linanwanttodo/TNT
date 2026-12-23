@@ -8,10 +8,9 @@ import type {
   MessageContent,
   MessagePart,
 } from "core/index.js";
+import { markFileAsSeen } from "core/tools/fileState.js";
 import { toDisplayPath } from "core/util/displayPath.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
-
-import { markFileAsSeen } from "../tools/fileState.js";
 
 /**
  * What `@path` in a prompt does. The reference expands a mention into the

@@ -2,11 +2,11 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { excerptToolOutput } from "core/util/toolOutputExcerpt.js";
+import { envOrScaledOutputChars } from "core/util/truncateOutput.js";
 
 import { resultBudgetForTool } from "../compaction/resultBudget.js";
 import { logger } from "../utils/logger.js";
 import { pruneOldest } from "../utils/pruneOldest.js";
-import { envOrScaledOutputChars } from "../utils/truncateOutput.js";
 
 /**
  * How much of a tool result the model is given inline. A search, an MCP server

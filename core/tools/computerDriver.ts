@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { TntError, TntErrorReason } from "core/util/errors.js";
+import { TntError, TntErrorReason } from "../util/errors.js";
 
 export type MouseButton = "left" | "right" | "middle";
 export type ScrollDirection = "up" | "down" | "left" | "right";

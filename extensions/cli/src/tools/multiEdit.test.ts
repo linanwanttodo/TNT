@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { forgetSeenFiles, markFileAsSeen } from "core/tools/fileState.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,7 +11,6 @@ import {
   getLanguageFromFilePath,
 } from "../telemetry/utils.js";
 
-import { forgetSeenFiles, markFileAsSeen } from "./fileState.js";
 import { multiEditTool } from "./multiEdit.js";
 import { generateDiff } from "./writeFile.js";
 
