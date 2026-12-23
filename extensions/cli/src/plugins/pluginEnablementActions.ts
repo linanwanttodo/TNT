@@ -1,13 +1,17 @@
 import path from "path";
 
 import {
+  getPluginSearchRoots,
+  getPluginsDirectory,
+} from "core/plugins/directories.js";
+
+import {
   getUserSettingsPath,
   readSettingsFile,
   writeSettingsValue,
 } from "../config/settingsFiles.js";
 import { t } from "../i18n/index.js";
 
-import { getPluginSearchRoots, getPluginsDirectory } from "./directories.js";
 import { invalidatePluginCache, loadAllPlugins } from "./loader.js";
 import { discoverInstalledPlugins } from "./manifest.js";
 import { loadKnownMarketplaces } from "./marketplaceRegistry.js";

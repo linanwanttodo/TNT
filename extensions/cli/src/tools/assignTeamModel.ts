@@ -1,3 +1,5 @@
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import { t } from "../i18n/index.js";
 import { ModelService } from "../services/ModelService.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
@@ -9,7 +11,6 @@ import {
 } from "../session/index.js";
 import { ASSIGN_TEAM_MODEL_TOOL_META } from "../subagent/index.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { Tool } from "./types.js";
 

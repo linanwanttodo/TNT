@@ -2,12 +2,12 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import {
   isWithinWorkspace,
   resolveWithinWorkspace,
 } from "../permissions/workspacePath.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import type {
   ComputerBackend,

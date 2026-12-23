@@ -101,7 +101,7 @@ describe("the bundle's eager startup graph", () => {
     if (!built) {
       ctx.skip();
     }
-    // Re-measured on this tree: 22 chunks, 1,291,895 bytes. The eager set is
+    // Re-measured on this tree: 27 chunks, 968,758 bytes. The eager set is
     // still the light startup spine - option parsing, the service container,
     // i18n, session paths, telemetry - but it now splits into more chunks and
     // carries the config-parsing stack (comment-json/yaml/esprima in service of
@@ -109,7 +109,15 @@ describe("the bundle's eager startup graph", () => {
     // LanceDbIndex + the chunker sit in a 3.8 MB chunk the launcher only
     // dynamic-imports, DocsService in a 918 KB one. The headroom is for a
     // dependency bump, not for a new startup import.
-    expect(chunks.length).toBeLessThanOrEqual(26);
+    //
+    // The 27th chunk is not a new startup import: `core/util/env` moved out of
+    // `src/` into the shared package, so the same module that used to fold into
+    // the entry chunk is now behind the package boundary and esbuild splits it
+    // into its own 1.3 KB chunk (measured 2026-12-23 across that move: 26 ->
+    // 27 chunks, 974,612 -> 968,758 bytes, because the module is shared with a
+    // lazy chunk instead of duplicated). The ceiling moves by that one chunk and
+    // the byte budget is unchanged below.
+    expect(chunks.length).toBeLessThanOrEqual(27);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 

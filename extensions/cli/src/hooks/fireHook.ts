@@ -13,10 +13,11 @@
  * signal of the run that just stopped.
  */
 
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import { engineServices, hasEngineServices } from "../engine/context.js";
 import { services } from "../services/index.js";
 import { getCurrentSession, getSessionFilePath } from "../session/index.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import type {
   ConfigChangeInput,

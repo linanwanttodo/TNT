@@ -163,11 +163,29 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_WEB_SEARCH_HOSTS",
 ];
 
+/**
+ * Env names are read where the code lives, and the shared modules that moved to
+ * `core/` are still part of this host's environment interface: the base URL and
+ * the global directory, the plugin storage roots (including the Claude Code
+ * tree read as a migration source) and the search endpoint with its allowlist.
+ * Scanning them here keeps the list a record of what this package reads rather
+ * than of what happens to sit under `src/` today.
+ */
+const SHARED_ENV_SOURCES = [
+  "core/util/env.ts",
+  "core/util/globalDir.ts",
+  "core/util/urlGuard.ts",
+  "core/plugins/directories.ts",
+].map((relative) => path.resolve(process.cwd(), "..", "..", relative));
+
 describe("environment interface", () => {
   it("reads exactly the documented set of TNT_ and CONTINUE_ names", () => {
     const packageRoot = process.cwd();
     const names = new Set<string>();
-    for (const file of sourceFiles(path.join(packageRoot, "src"))) {
+    for (const file of [
+      ...sourceFiles(path.join(packageRoot, "src")),
+      ...SHARED_ENV_SOURCES,
+    ]) {
       const content = fs.readFileSync(file, "utf-8");
       for (const match of content.matchAll(
         /(?:process\.env(?:\.|\[")|env\.)((?:TNT_|CONTINUE_|CLAUDE_CODE_)[A-Z_]+)/g,

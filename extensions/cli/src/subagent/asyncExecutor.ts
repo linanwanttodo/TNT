@@ -1,4 +1,9 @@
 import type { ChatHistoryItem } from "core/index.js";
+import {
+  clearBackgroundSubagentRegistry,
+  registerBackgroundSubagentRun,
+  unregisterBackgroundSubagentRun,
+} from "core/subagent/backgroundRuns.js";
 
 import { publishAgentEvent } from "../protocol/eventBus.js";
 import { ROOT_REALM, realmTree, type RealmId } from "../realm/realmTree.js";
@@ -10,11 +15,6 @@ import {
 } from "../session/index.js";
 import { logger } from "../utils/logger.js";
 
-import {
-  clearBackgroundSubagentRegistry,
-  registerBackgroundSubagentRun,
-  unregisterBackgroundSubagentRun,
-} from "./backgroundRuns.js";
 import { currentDispatchScope } from "./dispatchScope.js";
 import { executeSubAgent, type SubAgentResult } from "./executor.js";
 import type { AgentRunContext } from "./runContext.js";
@@ -442,6 +442,6 @@ export function clearAsyncSubagentRuns(): void {
 export {
   backgroundSubagentRunCount,
   stopAllBackgroundSubagents,
-} from "./backgroundRuns.js";
+} from "core/subagent/backgroundRuns.js";
 
 export type { SubAgentResult };

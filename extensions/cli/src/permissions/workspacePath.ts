@@ -7,8 +7,7 @@ import {
   WorkspaceBoundary,
   isWithinAttachmentsDir as coreIsWithinAttachmentsDir,
 } from "core/permissions/workspacePath.js";
-
-import { workspaceRoot as scopedWorkspaceRoot } from "../utils/workspaceScope.js";
+import { workspaceRoot as scopedWorkspaceRoot } from "core/util/workspaceScope.js";
 
 export {
   attachmentsRoot,

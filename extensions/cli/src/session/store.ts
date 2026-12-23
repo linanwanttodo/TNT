@@ -13,9 +13,9 @@ import type {
   ToolCallState,
 } from "core/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { globalDirOverride } from "core/util/globalDir.js";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
-import { globalDirOverride } from "../config/globalDir.js";
 import { canonicalPath } from "../utils/canonicalPath.js";
 import { logger } from "../utils/logger.js";
 import { resolveWithin } from "../utils/pathGuard.js";

@@ -30,17 +30,20 @@ extension - and ACP lets a third-party editor drive the CLI over stdio.
   built-in tools under `tools/`, `permissions/`, `hooks/` (`HookService`,
   `fireHook`, `hookConfig`, `types`), `agent/systemMessage` and
   `agent/systemMessageSections`, `engine/context`, `protocol/events`,
-  `services/MCPService`, `config/` (`env`, `settings`, `settingsFiles`,
-  `mcpConfig`), `compaction/manual`, `mcp/marketplace`, the plugin modules
-  (`plugins/loader`, `plugins/discover`, `plugins/installCounts`,
-  `plugins/marketplaceCommand`, `plugins/marketplaceManager`,
+  `services/MCPService`, `config/` (`settings`, `settingsFiles`, `mcpConfig`),
+  `compaction/manual`, `mcp/marketplace`, the plugin modules (`plugins/loader`,
+  `plugins/discover`, `plugins/marketplaceCommand`, `plugins/marketplaceManager`,
   `plugins/marketplaceRegistry`, `plugins/marketplaceTypes`,
   `plugins/pluginEnablementActions`, `plugins/pluginInstall`), `subagent/`
   (`agentState`, `builtInAgents`, `markdownAgents`) and `utils/` (`memoryState`,
-  `skillsState`, `urlGuard`, `workspaceScope`). The exact module/importer ledger
-  is frozen in `extensions/vscode/src/hostBoundary.test.ts`; it may only shrink
-  as the shared kernel moves into `core/`. The CLI does not import
-  `extensions/vscode`.
+  `skillsState`). The exact module/importer ledger is frozen in
+  `extensions/vscode/src/hostBoundary.test.ts`; it may only shrink as the shared
+  kernel moves into `core/`. The CLI does not import `extensions/vscode`.
+  The first batch of that move already landed: `config/env` and
+  `config/globalDir` live in `core/util/`, and `utils/{urlGuard,workspaceScope}`,
+  `plugins/{directories,installCounts}`, `tools/{toolsConfig,builtInToolNames}`
+  and `subagent/backgroundRuns` moved with them, taking the ledger from 81
+  modules and 89 edges to 73 and 80.
 - **The VS Code host** instantiates `Core` in-process in
   `extensions/vscode/src/extension/VsCodeExtension.ts`, with `VsCodeIde` as the
   editor implementation, and renders the React GUI in `extensions/vscode/gui`

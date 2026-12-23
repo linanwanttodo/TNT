@@ -1,8 +1,9 @@
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import { toDisplayPath } from "../utils/displayPath.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 /**
  * A server may answer with a file URI or an opaque scheme; show both readably.

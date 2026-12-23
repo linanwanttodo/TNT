@@ -1,10 +1,11 @@
+import { workspaceRoot } from "core/util/workspaceScope.js";
+
 import { currentEngineSessionId } from "../engine/context.js";
 import { withSandboxNotice, wrapWithSandbox } from "../sandbox/policy.js";
 import { jobManager } from "../services/JobManager.js";
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
 import { rewriteCommandWithRtk } from "../utils/rtk.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { presentBashOutput } from "./bashOutput.js";
 import { LiveToolOutput } from "./liveOutput.js";

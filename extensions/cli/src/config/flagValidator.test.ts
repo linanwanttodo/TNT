@@ -1,5 +1,6 @@
+import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames.js";
+
 import { t } from "../i18n/index.js";
-import { BUILT_IN_TOOL_NAMES } from "../tools/builtInToolNames.js";
 
 import {
   validateFlags,

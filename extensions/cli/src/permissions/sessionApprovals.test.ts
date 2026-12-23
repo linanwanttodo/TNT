@@ -1,9 +1,9 @@
 import path from "path";
 
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { getCurrentSessionId, startNewSession } from "../session/index.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import {
   clearSessionApprovals,

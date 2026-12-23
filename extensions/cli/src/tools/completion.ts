@@ -1,8 +1,9 @@
 import fs from "fs";
 import path from "path";
 
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import { COMPLETION_KINDS, getLspManager } from "../lsp/manager.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { Tool } from "./types.js";
 

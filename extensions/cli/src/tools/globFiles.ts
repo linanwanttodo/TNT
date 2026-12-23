@@ -3,10 +3,11 @@ import fs from "fs";
 import path from "path";
 import util from "util";
 
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import { engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { throwIfAborted } from "./abort.js";
 import { formatToolArgument } from "./formatters.js";

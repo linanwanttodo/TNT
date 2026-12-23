@@ -17,7 +17,7 @@ process.env.TNT_GLOBAL_DIR = fs.mkdtempSync(
   path.join(os.tmpdir(), "tnt-reconcile-home-"),
 );
 
-const { env } = await import("../config/env.js");
+const { env } = await import("core/util/env.js");
 const { RetrievalService } = await import("./service.js");
 const { SqliteDb } = await import("core/indexing/refreshIndex.js");
 

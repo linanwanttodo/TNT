@@ -1,9 +1,10 @@
 import fs from "fs";
 import path from "path";
 
+import { getPluginCacheDirectory } from "core/plugins/directories.js";
+
 import { t } from "../i18n/index.js";
 
-import { getPluginCacheDirectory } from "./directories.js";
 import { parseMarketplaceManifest } from "./marketplaceManager.js";
 import { loadKnownMarketplaces } from "./marketplaceRegistry.js";
 import { resolveWithin } from "./marketplaceSources.js";

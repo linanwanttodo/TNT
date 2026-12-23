@@ -1,6 +1,5 @@
 import { TntError, TntErrorReason } from "core/util/errors.js";
-
-import { assertConfiguredHttpUrl } from "../utils/urlGuard.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 
 const DEFAULT_ENDPOINT = "http://127.0.0.1:9222";
 const DISCOVERY_TIMEOUT_MS = 5_000;

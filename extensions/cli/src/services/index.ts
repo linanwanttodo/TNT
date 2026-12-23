@@ -1,7 +1,8 @@
+import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
+
 import { loadSettings } from "../config/settings.js";
 import { HookService } from "../hooks/HookService.js";
 import { t } from "../i18n/index.js";
-import { setBetaUploadArtifactToolEnabled } from "../tools/toolsConfig.js";
 import { logger } from "../utils/logger.js";
 
 import { AgentFileService } from "./AgentFileService.js";

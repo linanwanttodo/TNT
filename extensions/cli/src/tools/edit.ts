@@ -5,6 +5,7 @@ import { validateSingleEdit } from "core/edit/searchAndReplace/findAndReplaceUti
 import { executeFindAndReplace } from "core/edit/searchAndReplace/performReplace.js";
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
@@ -15,7 +16,6 @@ import {
   getLanguageFromFilePath,
 } from "../telemetry/utils.js";
 import { truncateOutputFromEnd } from "../utils/truncateOutput.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { rebaseSingleEdit } from "./editRebase.js";
 import { changedSinceSeen, hasSeenFile, markFileAsSeen } from "./fileState.js";

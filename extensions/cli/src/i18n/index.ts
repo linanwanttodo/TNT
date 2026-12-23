@@ -10,8 +10,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
-
-import { env } from "../config/env.js";
+import { env } from "core/util/env.js";
 
 export type Locale = "en" | "zh-CN";
 

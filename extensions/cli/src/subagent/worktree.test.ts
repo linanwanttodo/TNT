@@ -3,9 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { cleanupSubagentWorktree, createSubagentWorktree } from "./worktree.js";
 
