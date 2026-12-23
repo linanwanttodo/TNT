@@ -83,6 +83,9 @@ TNT and built against this repository's `core/`.
   quick pick and workspace state.
 - The GUI lives at `extensions/vscode/gui` and is built in place with Vite. The
   packaged extension loads `gui/assets/index.js` and `gui/assets/index.css`.
+  `gui/assets`, `gui/fonts` and `gui/logos` are build output and stay out of
+  version control; `npm run build:gui` in `extensions/vscode` regenerates them
+  from `gui/src` and `gui/public`.
 - Autocomplete and next edit run through the providers in `core/autocomplete`
   and `core/nextEdit`; they are not a second engine.
 - Configuration is the same local state as the CLI: `~/.tnt/config.yaml`,
