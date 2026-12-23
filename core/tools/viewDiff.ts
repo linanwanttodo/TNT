@@ -2,13 +2,13 @@ import * as child_process from "child_process";
 import * as fs from "fs";
 import * as util from "util";
 
-import { Tool, ToolRunContext } from "core/tools/types.js";
-import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+import { Tool, ToolRunContext } from "./types.js";
+import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
 import {
   envOrScaledOutputChars,
   truncateOutputFromEnd,
-} from "../utils/truncateOutput.js";
+} from "../util/truncateOutput.js";
 
 // Output truncation defaults
 const DEFAULT_DIFF_MAX_CHARS = 50000;

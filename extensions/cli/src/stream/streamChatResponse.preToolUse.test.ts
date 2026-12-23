@@ -1,13 +1,13 @@
 import path from "path";
 
 import type { HookEventResult } from "core/hooks/types.js";
+import { workspaceRoot } from "core/permissions/workspacePath.js";
+import { readFileTool } from "core/tools/readFile.js";
 import type { PreprocessedToolCall, Tool } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toolPermissionManager } from "../permissions/permissionManager.js";
-import { workspaceRoot } from "../permissions/workspacePath.js";
 import { services } from "../services/index.js";
-import { readFileTool } from "../tools/readFile.js";
 import { runTerminalCommandTool } from "../tools/runTerminalCommand.js";
 import { writeFileTool } from "../tools/writeFile.js";
 

@@ -2,8 +2,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { runCodeScript, type CodeModeResult } from "core/codemode/runner.js";
+import { fetchTool } from "core/tools/fetch.js";
 import { listFilesTool } from "core/tools/listFiles.js";
+import { readFileTool } from "core/tools/readFile.js";
 import type { Tool } from "core/tools/types.js";
+import { viewDiffTool } from "core/tools/viewDiff.js";
 import { env } from "core/util/env.js";
 import {
   runInWorkspaceScope,
@@ -18,11 +21,8 @@ import { astSearchTool } from "./astSearch.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { codebaseSearchTool } from "./codebaseSearch.js";
 import { diagnosticsTool } from "./diagnostics.js";
-import { fetchTool } from "./fetch.js";
 import { globFilesTool } from "./globFiles.js";
-import { readFileTool } from "./readFile.js";
 import { searchCodeTool } from "./searchCode.js";
-import { viewDiffTool } from "./viewDiff.js";
 
 /**
  * Code Mode read-only pilot: one `Code` tool whose script composes the

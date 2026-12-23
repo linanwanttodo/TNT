@@ -35,6 +35,17 @@ import { describe, expect, it } from "vitest";
  * to 63 / 69. The plan for the rest is `plans/kernel-migration.md` in the crew
  * artifacts.
  *
+ * The third batch took the file and retrieval tools, which only imported the
+ * output helpers and each other: `utils/truncateOutput`, the `tools/{fileState,
+ * toolOutput,workspaceFiles,readFile,fetchCache,fetchUrlGuard,fetch,viewDiff,
+ * browserClient,browser,computerDriver,imageCompression,computer,importGraph}`
+ * group and `retrieval/importGraph` now live in `core/tools`, `core/util` and
+ * `core/indexing`. `extensions/cli/src/permissions/workspacePath.ts` is gone
+ * too: it was a second `WorkspaceBoundary` wrapping the async workspace scope
+ * next to core's process-wide one, so core's default boundary now follows that
+ * scope and the CLI callers use it directly. That took the ledger from 63
+ * modules / 69 edges to 57 / 63.
+ *
  * The companion typecheck config (`tsconfig.host.json`) compiles these CLI
  * sources as part of the VS Code program so their types are checked too.
  */
@@ -89,28 +100,23 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/applyPatch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/askQuestion": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/astSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/browser": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/callHierarchy": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/checkBackgroundJob": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codebaseSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codeMode": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/completion": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/computer": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/definition": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/deleteFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/diagnostics": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/documentSymbol": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/edit": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/fetch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/findSymbol": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/globFiles": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/hover": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/importGraph": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/mcp": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/multiEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/notebookEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/planMode": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/readFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/references": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/runTerminalCommand": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/searchCode": { "src/engine/VsCodeEngineHost.ts": 1 },
@@ -120,7 +126,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/subagentControls": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/todo": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/uploadArtifact": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/viewDiff": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/webSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/writeFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "utils/memoryState": { "src/commands/managementData.ts": 1 },

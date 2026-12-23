@@ -170,14 +170,21 @@ const ENVIRONMENT_INTERFACE = [
  * `core/` are still part of this host's environment interface: the base URL and
  * the global directory, the plugin storage roots (including the Claude Code
  * tree read as a migration source) and the search endpoint with its allowlist.
- * Scanning them here keeps the list a record of what this package reads rather
- * than of what happens to sit under `src/` today.
+ * The file and retrieval tools carried their own tuning knobs with them - the
+ * browser endpoint, the fetch, diff, read and tool-result caps - so they are
+ * scanned here too. Scanning them keeps the list a record of what this package
+ * reads rather than of what happens to sit under `src/` today.
  */
 const SHARED_ENV_SOURCES = [
   "core/util/env.ts",
   "core/util/globalDir.ts",
   "core/util/urlGuard.ts",
   "core/plugins/directories.ts",
+  "core/tools/browserClient.ts",
+  "core/tools/fetch.ts",
+  "core/tools/readFile.ts",
+  "core/tools/toolOutput.ts",
+  "core/tools/viewDiff.ts",
 ].map((relative) => path.resolve(process.cwd(), "..", "..", relative));
 
 describe("environment interface", () => {

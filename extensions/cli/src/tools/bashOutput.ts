@@ -1,10 +1,9 @@
+import { inlineToolResultMaxChars, spillNote } from "core/tools/toolOutput.js";
 import {
   envOrScaledOutputChars,
   parseEnvNumber,
   truncateOutputFromStart,
-} from "../utils/truncateOutput.js";
-
-import { inlineToolResultMaxChars, spillNote } from "./toolOutput.js";
+} from "core/util/truncateOutput.js";
 
 // Output truncation defaults, tuned for a 200k window and scaled to the
 // model's window at run time. 30k chars is about 7.5k tokens: every byte

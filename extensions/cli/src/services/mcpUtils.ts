@@ -1,8 +1,7 @@
 import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { decodeFQSN, getTemplateVariables } from "@tnt/config-yaml";
-
-import { parseEnvNumber } from "../utils/truncateOutput.js";
+import { parseEnvNumber } from "core/util/truncateOutput.js";
 
 /**
  * Check if an error is an authentication error that should trigger token refresh

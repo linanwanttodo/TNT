@@ -1,12 +1,12 @@
-import type { ContextItem } from "core/index.js";
-import { fetchUrlContentImpl } from "core/tools/implementations/fetchUrlContent.js";
+import type { ContextItem } from "../index.js";
+import { fetchUrlContentImpl } from "./implementations/fetchUrlContent.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchTool } from "./fetch.js";
 import { clearFetchCache } from "./fetchCache.js";
 
 // Mock the core fetchUrlContent implementation
-vi.mock("core/tools/implementations/fetchUrlContent.js", () => ({
+vi.mock("./implementations/fetchUrlContent.js", () => ({
   fetchUrlContentImpl: vi.fn(),
 }));
 

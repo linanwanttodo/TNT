@@ -2,9 +2,9 @@ import * as fs from "fs";
 
 import { resolveCachePolicy } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { parseEnvNumber } from "core/util/truncateOutput.js";
 
 import { getSessionFilePath } from "../session/index.js";
-import { parseEnvNumber } from "../utils/truncateOutput.js";
 
 /**
  * A warm prefix is the whole reason old tool results are worth carrying: while the

@@ -1,9 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { globalDir } from "core/util/globalDir.js";
+import { globalDir } from "../util/globalDir.js";
 
-import { parseEnvNumber } from "../utils/truncateOutput.js";
+import { parseEnvNumber } from "../util/truncateOutput.js";
 
 /**
  * The shape every tool failure takes on its way back to the model.

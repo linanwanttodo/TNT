@@ -73,23 +73,23 @@ import {
 } from "../../../cli/src/tools/applyPatch";
 import { askQuestionTool } from "../../../cli/src/tools/askQuestion";
 import { astSearchTool } from "../../../cli/src/tools/astSearch";
-import { browserTool } from "../../../cli/src/tools/browser";
+import { browserTool } from "core/tools/browser";
 import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
 import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
 import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
 import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
 import { completionTool } from "../../../cli/src/tools/completion";
-import { computerTool } from "../../../cli/src/tools/computer";
+import { computerTool } from "core/tools/computer";
 import { definitionTool } from "../../../cli/src/tools/definition";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
 import { diagnosticsTool } from "../../../cli/src/tools/diagnostics";
 import { documentSymbolTool } from "../../../cli/src/tools/documentSymbol";
 import { editTool } from "../../../cli/src/tools/edit";
-import { fetchTool } from "../../../cli/src/tools/fetch";
+import { fetchTool } from "core/tools/fetch";
 import { findSymbolTool } from "../../../cli/src/tools/findSymbol";
 import { globFilesTool } from "../../../cli/src/tools/globFiles";
 import { hoverTool } from "../../../cli/src/tools/hover";
-import { importGraphTool } from "../../../cli/src/tools/importGraph";
+import { importGraphTool } from "core/tools/importGraph";
 import { listFilesTool } from "core/tools/listFiles";
 import { mcpToolsFromConnections } from "../../../cli/src/tools/mcp";
 import { multiEditTool } from "../../../cli/src/tools/multiEdit";
@@ -98,7 +98,7 @@ import {
   enterPlanModeTool,
   exitPlanModeTool,
 } from "../../../cli/src/tools/planMode";
-import { readFileTool } from "../../../cli/src/tools/readFile";
+import { readFileTool } from "core/tools/readFile";
 import { referencesTool } from "../../../cli/src/tools/references";
 import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
 import { searchCodeTool } from "../../../cli/src/tools/searchCode";
@@ -119,7 +119,7 @@ import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig";
 import type { Tool as CliTool } from "core/tools/types";
 import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
 import { runInWorkspaceScope } from "core/util/workspaceScope";
-import { viewDiffTool } from "../../../cli/src/tools/viewDiff";
+import { viewDiffTool } from "core/tools/viewDiff";
 import { webSearchTool } from "../../../cli/src/tools/webSearch";
 import { writeChecklistTool } from "core/tools/writeChecklist";
 import { writeFileTool } from "../../../cli/src/tools/writeFile";

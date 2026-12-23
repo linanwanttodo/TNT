@@ -298,7 +298,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 90, not 91: `listFiles` moved to core/tools/ with its refusal of a path
   // outside the workspace, leaving the workspace writer's symlink refusal and
   // the rest of the tool throws counted here.
-  tools: 90,
+  // 54, not 90: the file and retrieval tools (`Read`, `Fetch`, `ViewDiff`,
+  // `Browser`, `Computer`, `ImportGraph` and their helpers) moved to core with
+  // the 36 messages they throw; the counted directories only see what is left.
+  tools: 54,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose

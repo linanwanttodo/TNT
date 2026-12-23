@@ -512,9 +512,9 @@ data` section (mask values rather than quoting them), a temp-directory exception
   fails on a tool with no policy in either mode list and on a policy naming a tool nobody is
   offered (unless declared conditional), and `tools/toolGuidance.test.ts` pins the working rules
   that ship inside tool descriptions.
-- Writes are bounded twice: `permissions/workspacePath.ts` is consulted by the policy layer
+- Writes are bounded twice: `core/permissions/workspacePath.ts` is consulted by the policy layer
   (`workspaceOnly`, judging every path a patch names) and by the tools themselves;
-  `tools/fileState.ts` still guards whole-file writes, while exact edits and hunks are
+  `core/tools/fileState.ts` still guards whole-file writes, while exact edits and hunks are
   replayed against current contents so unrelated external changes are preserved.
 - Approval keys are per tool and per resolved path (`permissions/sessionApprovals.ts`), so an
   approved edit never becomes an approved overwrite. `ApplyPatch` is the multi-file case: one call,
@@ -624,7 +624,7 @@ than 250 files so an empty scan cannot pass.
 - The three prompt-canon choices are closed: citations are a bare `path:line` (readable, greppable,
   no fence), `Read` keeps its line-number prefix because a citation has to be checkable, and mode
   selection is the immediate, unannounced behaviour described above. The prefix cost of the
-  numbering is measured and recorded at `tools/readFile.ts` (`+9.57%` on a 2,000-line file). The
+  numbering is measured and recorded at `core/tools/readFile.ts` (`+9.57%` on a 2,000-line file). The
   ruling is that the caps are judged on what is actually sent: the refusal stays a judgement on the
   raw bytes on disk, so no readable file becomes refused, while the numbered body is trimmed to the
   same character cap from the tail and the bounds sentence says how much came back. A saturated read

@@ -2,12 +2,11 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { HookEventResult } from "core/hooks/types.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { readFileTool } from "core/tools/readFile.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { describe, expect, it, vi } from "vitest";
-
-import { readFileTool } from "../tools/readFile.js";
 
 import { streamChatResponse } from "./streamChatResponse.js";
 

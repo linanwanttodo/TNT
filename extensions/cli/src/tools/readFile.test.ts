@@ -2,13 +2,12 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { changedSinceSeen, forgetSeenFiles } from "core/tools/fileState.js";
+import { readFileTool, readRange } from "core/tools/readFile.js";
 import { TntError } from "core/util/errors.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
-
-import { changedSinceSeen, forgetSeenFiles } from "./fileState.js";
-import { readFileTool, readRange } from "./readFile.js";
 
 const runText = textRun(readFileTool);
 

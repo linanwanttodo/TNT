@@ -5,7 +5,7 @@ import * as path from "path";
  * it. This is a pure string judgment on the resolved path: it does not follow
  * symbolic links, so a link inside the root that points outside it is not
  * caught here. Callers that need symlink semantics must re-check the result
- * against the filesystem (see permissions/workspacePath.ts).
+ * against the filesystem (see core/permissions/workspacePath.ts).
  *
  * The check exists so a path that reaches an fs call is anchored to a root at
  * resolution time, instead of being resolved against the process cwd and only

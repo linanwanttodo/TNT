@@ -4,26 +4,28 @@ import * as path from "path";
 import * as util from "util";
 
 import type { ToolPolicy } from "@tnt/terminal-security";
+import { isWithinWorkspace } from "core/permissions/workspacePath.js";
 import { throwIfAborted } from "core/tools/abort.js";
-import { Tool, ToolRunContext } from "core/tools/types.js";
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { workspaceRoot } from "core/util/workspaceScope.js";
-import { findUp } from "find-up";
-
-import { engineServices } from "../engine/context.js";
-import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
-import { isWithinWorkspace } from "../permissions/workspacePath.js";
-import { parseEnvNumber } from "../utils/truncateOutput.js";
-
 import {
   defaultSearchExcludes,
   formatToolError,
   inlineToolResultMaxChars,
   sortSearchLines,
   spillToolOutput,
-} from "./toolOutput.js";
+} from "core/tools/toolOutput.js";
+import { Tool, ToolRunContext } from "core/tools/types.js";
+import { TntError, TntErrorReason } from "core/util/errors.js";
+import { parseEnvNumber } from "core/util/truncateOutput.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
+import { findUp } from "find-up";
 
-export { defaultSearchExcludes, sortSearchLines } from "./toolOutput.js";
+import { engineServices } from "../engine/context.js";
+import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
+
+export {
+  defaultSearchExcludes,
+  sortSearchLines,
+} from "core/tools/toolOutput.js";
 
 const execFilePromise = util.promisify(child_process.execFile);
 

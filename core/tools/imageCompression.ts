@@ -1,4 +1,4 @@
-import { TntError, TntErrorReason } from "core/util/errors.js";
+import { TntError, TntErrorReason } from "../util/errors.js";
 
 import {
   commandExists,

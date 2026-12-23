@@ -1,9 +1,9 @@
 import type { HookEventResult } from "core/hooks/types.js";
+import { readFileTool } from "core/tools/readFile.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toolPermissionManager } from "../permissions/permissionManager.js";
-import { readFileTool } from "../tools/readFile.js";
 
 const fireHooks = vi.hoisted(() => ({
   firePreToolUse: vi.fn(
