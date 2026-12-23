@@ -1,0 +1,1 @@
+node scripts/check-commit-authorship.js --message-file "$1"
