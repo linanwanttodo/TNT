@@ -1,6 +1,7 @@
+import { ToolCall } from "core/tools/types.js";
+
 import type { LoopDetector } from "../loop/loopDetector.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
-import { ToolCall } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
 
 import { StreamCallbacks } from "./streamChatResponse.types.js";

@@ -39,7 +39,7 @@ ACP session worker. Every surface reaches
 it through `session/controller.ts`, which is the only production importer of the loop (the
 summarizer is the documented exception). The controller stamps each turn with a session id, a turn
 id, and a monotonic sequence, then maps `StreamCallbacks` to the typed events in
-`protocol/events.ts` through `stream/eventAdapter.ts`. `tnt serve` exposes that contract at
+`core/protocol/agentEvents.ts` through `stream/eventAdapter.ts`. `tnt serve` exposes that contract at
 `GET /events` as server-sent events while keeping the polling endpoints for the current remote
 client. `tnt --acp` runs a supervisor that spawns one single-session worker process per editor
 session; the supervisor forwards the same event contract as ACP session/update and forwards

@@ -1,7 +1,7 @@
+import { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToolPermissionManager } from "../permissions/permissionManager.js";
-import { PreprocessedToolCall } from "../tools/types.js";
 
 import { requestUserPermission } from "./permissionFlow.js";
 

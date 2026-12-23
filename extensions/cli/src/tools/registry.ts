@@ -1,4 +1,8 @@
+import { listFilesTool } from "core/tools/listFiles.js";
+import { sortToolsByName } from "core/tools/stableOrder.js";
 import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
+import type { Tool } from "core/tools/types.js";
+import { writeChecklistTool } from "core/tools/writeChecklist.js";
 
 import { t } from "../i18n/index.js";
 import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
@@ -29,7 +33,6 @@ import { findSymbolTool } from "./findSymbol.js";
 import { globFilesTool } from "./globFiles.js";
 import { hoverTool } from "./hover.js";
 import { importGraphTool } from "./importGraph.js";
-import { listFilesTool } from "./listFiles.js";
 import { mcpToolsFromConnections } from "./mcp.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
@@ -42,7 +45,6 @@ import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { checkIfRipgrepIsInstalled, searchCodeTool } from "./searchCode.js";
 import { toolSearchTool } from "./selection/search.js";
 import { skillsTool } from "./skills.js";
-import { sortToolsByName } from "./stableOrder.js";
 import { statusTool } from "./status.js";
 import { listSubagentsTool, subagentTool } from "./subagent.js";
 import {
@@ -58,12 +60,10 @@ import {
   taskUpdateTool,
 } from "./teamTasks.js";
 import { todoTool } from "./todo.js";
-import type { Tool } from "./types.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
 import { viewDiffTool } from "./viewDiff.js";
 import { webSearchTool } from "./webSearch.js";
 import { workflowTool } from "./workflow.js";
-import { writeChecklistTool } from "./writeChecklist.js";
 import { writeFileTool } from "./writeFile.js";
 
 /**

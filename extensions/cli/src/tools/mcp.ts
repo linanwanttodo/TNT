@@ -1,6 +1,12 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import type {
+  ParameterSchema,
+  Tool,
+  ToolRunContext,
+} from "core/tools/types.js";
+
 import { engineServices, hasEngineServices } from "../engine/context.js";
 import { services } from "../services/index.js";
 import type { MCPConnectionInfo, MCPTool } from "../services/types.js";
@@ -125,7 +131,6 @@ export function convertMcpToolToInternalTool(
  */
 export { clearMcpSharedTools, getMcpSharedTools } from "./specs/concurrency.js";
 import { registerMcpSharedTool } from "./specs/concurrency.js";
-import type { ParameterSchema, Tool, ToolRunContext } from "./types.js";
 
 /** The subset of a CallToolResult's content blocks this renderer reads. */
 interface McpContentBlock {

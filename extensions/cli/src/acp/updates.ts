@@ -1,6 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk";
-
-import type { AgentEvent } from "../protocol/events.js";
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 
 const TOOL_KINDS: Record<string, acp.ToolKind> = {
   Read: "read",

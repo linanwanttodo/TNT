@@ -24,8 +24,16 @@ import { describe, expect, it } from "vitest";
  * node builtins: `config/env` and `config/globalDir` (now `core/util/`), the
  * `utils/{urlGuard,workspaceScope}` helpers, `plugins/{directories,installCounts}`,
  * `tools/{toolsConfig,builtInToolNames}` and `subagent/backgroundRuns`. That
- * change took the ledger from 81 modules / 89 edges to 73 modules / 80 edges;
- * the plan for the rest is `plans/kernel-migration.md` in the crew artifacts.
+ * change took the ledger from 81 modules / 89 edges to 73 / 80.
+ *
+ * The second batch took the type definitions and the tool modules that only
+ * imported each other: `tools/types`, `tools/{stableOrder,writeChecklist}`,
+ * `tools/{listFiles,abort,formatters,resultMarkers}`, `services/QuizService`,
+ * `hooks/types`, `subagent/builtInAgents` and `team/restrictions` now live in
+ * `core/`, and `protocol/events` is gone - it existed only to re-export
+ * `core/protocol/agentEvents`. That took the ledger from 71 modules / 78 edges
+ * to 63 / 69. The plan for the rest is `plans/kernel-migration.md` in the crew
+ * artifacts.
  *
  * The companion typecheck config (`tsconfig.host.json`) compiles these CLI
  * sources as part of the VS Code program so their types are checked too.
@@ -54,7 +62,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/hookConfig": { "src/commands/managementData.ts": 1 },
-  "hooks/types": { "src/commands/managementData.ts": 1 },
   "mcp/marketplace": { "src/plugins/pluginManager.ts": 1 },
   "plugins/discover": { "src/plugins/pluginManager.ts": 1 },
   "plugins/loader": {
@@ -72,17 +79,11 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
     "src/plugins/pluginManager.ts": 1,
   },
   "plugins/pluginInstall": { "src/plugins/pluginManager.ts": 1 },
-  "protocol/events": {
-    "src/engine/VsCodeEngineHost.test.ts": 1,
-    "src/engine/VsCodeEngineHost.ts": 1,
-  },
   "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "services/QuizService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/controller": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/index": { "src/extension/VsCodeMessenger.ts": 1 },
   "stream/summarizeWithEngine": { "src/engine/VsCodeEngineHost.ts": 1 },
   "subagent/agentState": { "src/commands/managementData.ts": 1 },
-  "subagent/builtInAgents": { "src/commands/managementData.ts": 1 },
   "subagent/markdownAgents": { "src/commands/managementData.ts": 1 },
   "tools/advisor": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/applyPatch": { "src/engine/VsCodeEngineHost.ts": 1 },
@@ -105,7 +106,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/globFiles": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/hover": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/importGraph": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/listFiles": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/mcp": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/multiEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/notebookEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
@@ -116,15 +116,12 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/searchCode": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/selection/search": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/skills": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/stableOrder": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/subagent": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/subagentControls": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/todo": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/types": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/uploadArtifact": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/viewDiff": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/webSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/writeChecklist": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/writeFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "utils/memoryState": { "src/commands/managementData.ts": 1 },
   "utils/skillsState": { "src/commands/managementData.ts": 1 },

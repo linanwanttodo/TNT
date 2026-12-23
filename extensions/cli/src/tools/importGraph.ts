@@ -1,9 +1,9 @@
+import { Tool } from "core/tools/types.js";
+
 import {
   getImportGraphService,
   type ImportGraphService,
 } from "../retrieval/importGraph.js";
-
-import { Tool } from "./types.js";
 
 const MAX_HITS = 100;
 

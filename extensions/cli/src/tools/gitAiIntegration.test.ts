@@ -1,6 +1,5 @@
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import type { PreprocessedToolCall } from "./types.js";
 
 import { executeToolCall } from "./index.js";
 

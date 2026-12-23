@@ -1,3 +1,6 @@
+import { listFilesTool } from "core/tools/listFiles.js";
+import { writeChecklistTool } from "core/tools/writeChecklist.js";
+
 import {
   ASSIGN_TEAM_MODEL_TOOL_META,
   LIST_SUBAGENTS_TOOL_META,
@@ -30,7 +33,6 @@ import { findSymbolTool } from "./findSymbol.js";
 import { globFilesTool } from "./globFiles.js";
 import { hoverTool } from "./hover.js";
 import { importGraphTool } from "./importGraph.js";
-import { listFilesTool } from "./listFiles.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
 import { PEER_TOOL_META } from "./peerMeta.js";
@@ -54,7 +56,6 @@ import { uploadArtifactTool } from "./uploadArtifact.js";
 import { viewDiffTool } from "./viewDiff.js";
 import { webSearchTool } from "./webSearch.js";
 import { WORKFLOW_TOOL_META } from "./workflow.js";
-import { writeChecklistTool } from "./writeChecklist.js";
 import { writeFileTool } from "./writeFile.js";
 
 // putting in here for circular import issue

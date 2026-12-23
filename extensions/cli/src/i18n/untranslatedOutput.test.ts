@@ -270,9 +270,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 10: the plugin enablement actions moved out of the web-UI services into
   // plugins/ with their raw throws; the marketplace paths still go through t().
   plugins: 10,
-  // 6: the web-UI native adapters are deleted with the frontend; what is
-  // left are the config-adjacent refusals that were always here.
-  services: 6,
+  // 5, not 6: `QuizService` moved to core/services/ with its "askQuestions needs
+  // at least one question" refusal; what is left are the config-adjacent
+  // refusals that were always here.
+  services: 5,
   // 10: the session store's lease rewrite added two CONFLICT diagnostics
   // when another writer changed the transcript under a save, and the retention
   // option validation in `pruneSubagentSessions` added two more (developer
@@ -291,8 +292,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // by the composer. Retains `AskQuestion`'s new `questions` array field
   // validation (up from 6 to 15 before this batch).
   // 90: the IDE tool-expansion batch plus Code Mode's empty-script refusal.
-  // 91: the workspace writer refuses a symlink that resolves outside it.
-  tools: 91,
+  // 90, not 91: `listFiles` moved to core/tools/ with its refusal of a path
+  // outside the workspace, leaving the workspace writer's symlink refusal and
+  // the rest of the tool throws counted here.
+  tools: 90,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose

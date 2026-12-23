@@ -13,12 +13,6 @@
  * signal of the run that just stopped.
  */
 
-import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
-
-import { engineServices, hasEngineServices } from "../engine/context.js";
-import { services } from "../services/index.js";
-import { getCurrentSession, getSessionFilePath } from "../session/index.js";
-
 import type {
   ConfigChangeInput,
   HookEventResult,
@@ -41,7 +35,12 @@ import type {
   UserPromptSubmitInput,
   WorktreeCreateInput,
   WorktreeRemoveInput,
-} from "./types.js";
+} from "core/hooks/types.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
+import { engineServices, hasEngineServices } from "../engine/context.js";
+import { services } from "../services/index.js";
+import { getCurrentSession, getSessionFilePath } from "../session/index.js";
 
 const NOOP_RESULT: HookEventResult = { blocked: false, results: [] };
 

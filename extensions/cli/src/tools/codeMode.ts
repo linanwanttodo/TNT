@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { runCodeScript, type CodeModeResult } from "core/codemode/runner.js";
+import { listFilesTool } from "core/tools/listFiles.js";
+import type { Tool } from "core/tools/types.js";
 import { env } from "core/util/env.js";
 import {
   runInWorkspaceScope,
@@ -18,10 +20,8 @@ import { codebaseSearchTool } from "./codebaseSearch.js";
 import { diagnosticsTool } from "./diagnostics.js";
 import { fetchTool } from "./fetch.js";
 import { globFilesTool } from "./globFiles.js";
-import { listFilesTool } from "./listFiles.js";
 import { readFileTool } from "./readFile.js";
 import { searchCodeTool } from "./searchCode.js";
-import type { Tool } from "./types.js";
 import { viewDiffTool } from "./viewDiff.js";
 
 /**

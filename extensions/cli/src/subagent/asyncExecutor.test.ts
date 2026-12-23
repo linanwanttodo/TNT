@@ -1,10 +1,10 @@
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
 } from "../protocol/eventBus.js";
-import type { AgentEvent } from "../protocol/events.js";
 
 const executeSubAgent = vi.hoisted(() => vi.fn());
 const saveSubagentSession = vi.hoisted(() =>

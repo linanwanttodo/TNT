@@ -1,3 +1,5 @@
+import type { SubagentRestriction } from "core/team/restrictions.js";
+
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   BYPASS_PERMISSIONS_POLICIES,
@@ -13,7 +15,6 @@ import type {
   ToolPermissions,
 } from "../permissions/types.js";
 import type { RealmId } from "../realm/realmTree.js";
-import type { SubagentRestriction } from "../team/restrictions.js";
 
 export type { SubagentRestriction };
 

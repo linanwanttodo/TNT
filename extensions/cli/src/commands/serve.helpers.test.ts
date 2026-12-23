@@ -26,7 +26,7 @@ vi.mock("../stream/streamChatResponse.js", () => ({ streamChatResponse }));
 const hooks = vi.hoisted(() => {
   const ok = async (
     ..._args: unknown[]
-  ): Promise<Partial<import("../hooks/types.js").HookEventResult>> => ({
+  ): Promise<Partial<import("core/hooks/types.js").HookEventResult>> => ({
     blocked: false,
     results: [],
   });

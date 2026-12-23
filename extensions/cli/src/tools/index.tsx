@@ -1,11 +1,4 @@
 // @ts-ignore
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { ChatCompletionTool } from "openai/resources.mjs";
-
-import { services } from "../services/index.js";
-import { telemetryService } from "../telemetry/telemetryService.js";
-import { logger } from "../utils/logger.js";
-
 import type {
   PreprocessedToolCall,
   Tool,
@@ -14,7 +7,13 @@ import type {
   ToolRunContext,
   ToolRunOutcome,
   ToolRunResult,
-} from "./types.js";
+} from "core/tools/types.js";
+import { TntError, TntErrorReason } from "core/util/errors.js";
+import { ChatCompletionTool } from "openai/resources.mjs";
+
+import { services } from "../services/index.js";
+import { telemetryService } from "../telemetry/telemetryService.js";
+import { logger } from "../utils/logger.js";
 
 export type { Tool, ToolCall, ToolParametersSchema, ToolRunResult };
 

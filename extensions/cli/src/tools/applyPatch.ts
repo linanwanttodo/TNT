@@ -1,6 +1,7 @@
 import fs from "fs";
 
 import { describeSearchFailure } from "core/edit/searchAndReplace/findSearchMatch.js";
+import { Tool } from "core/tools/types.js";
 
 import { t } from "../i18n/index.js";
 import {
@@ -12,7 +13,6 @@ import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 import { markFileAsSeen } from "./fileState.js";
 import { formatToolError } from "./toolOutput.js";
-import { Tool } from "./types.js";
 import {
   readWorkspaceTextFileIfExists,
   writeWorkspaceTextFile,

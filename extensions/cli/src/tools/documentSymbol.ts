@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
 
+import { Tool } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { getLspManager } from "../lsp/manager.js";
 
 import { symbolKindName } from "./lspSymbolKinds.js";
-import { Tool } from "./types.js";
 
 /**
  * The outline of one file: what it declares and where. It is the cheap first

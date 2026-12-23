@@ -1,7 +1,7 @@
+import { builtInAgentByName } from "core/subagent/builtInAgents.js";
 import { describe, expect, it } from "vitest";
 
 import { checkToolPermission } from "../permissions/permissionChecker.js";
-import { builtInAgentByName } from "../subagent/builtInAgents.js";
 import { narrowPermissions } from "../subagent/runContext.js";
 
 import { DEFAULT_TEAMS } from "./defaultTeams.js";

@@ -1,6 +1,5 @@
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { describe, expect, it } from "vitest";
-
-import type { AgentEvent } from "../protocol/events.js";
 
 import {
   eventToUpdate,

@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 /* eslint-disable max-statements   */
 import type { ChatHistoryItem, Session } from "core/index.js";
+import type { QuizItemAnswer } from "core/services/QuizService.js";
 import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { useApp } from "ink";
@@ -22,7 +23,6 @@ import { t } from "../../i18n/index.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
 import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
-import type { QuizItemAnswer } from "../../services/QuizService.js";
 import { turnRunnerService } from "../../services/TurnRunnerService.js";
 import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
 import {

@@ -1,3 +1,4 @@
+import { Tool } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { getLspManager } from "../lsp/manager.js";
@@ -8,7 +9,6 @@ import {
 
 import { describeLspUri } from "./lspLocations.js";
 import { symbolKindName } from "./lspSymbolKinds.js";
-import { Tool } from "./types.js";
 
 /**
  * Asks the project's language servers where a name is defined. This answers with

@@ -1,6 +1,5 @@
+import type { Tool } from "core/tools/types.js";
 import { describe, expect, it } from "vitest";
-
-import type { Tool } from "../types.js";
 
 import { formatToolMatches, matchDeferredTools, rankTools } from "./search.js";
 

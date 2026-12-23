@@ -31,7 +31,7 @@ import {
   takeSessionStartContext,
 } from "../../../cli/src/hooks/fireHook";
 import { HookService } from "../../../cli/src/hooks/HookService";
-import type { AgentEvent } from "../../../cli/src/protocol/events";
+import type { AgentEvent } from "core/protocol/agentEvents";
 import { classifyAutoAction } from "core/permissions/autoMode";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
@@ -58,7 +58,7 @@ import {
   type QuizAnswer,
   type QuizItemAnswer,
   type QuizQuestion,
-} from "../../../cli/src/services/QuizService";
+} from "core/services/QuizService";
 import {
   requestHistory,
   startAgentTurn,
@@ -90,7 +90,7 @@ import { findSymbolTool } from "../../../cli/src/tools/findSymbol";
 import { globFilesTool } from "../../../cli/src/tools/globFiles";
 import { hoverTool } from "../../../cli/src/tools/hover";
 import { importGraphTool } from "../../../cli/src/tools/importGraph";
-import { listFilesTool } from "../../../cli/src/tools/listFiles";
+import { listFilesTool } from "core/tools/listFiles";
 import { mcpToolsFromConnections } from "../../../cli/src/tools/mcp";
 import { multiEditTool } from "../../../cli/src/tools/multiEdit";
 import { notebookEditTool } from "../../../cli/src/tools/notebookEdit";
@@ -105,7 +105,7 @@ import { searchCodeTool } from "../../../cli/src/tools/searchCode";
 import { toolSearchTool } from "../../../cli/src/tools/selection/search";
 import { todoTool } from "../../../cli/src/tools/todo";
 import { skillsTool } from "../../../cli/src/tools/skills";
-import { sortToolsByName } from "../../../cli/src/tools/stableOrder";
+import { sortToolsByName } from "core/tools/stableOrder";
 import {
   listSubagentsTool,
   subagentTool,
@@ -116,12 +116,12 @@ import {
   taskStopTool,
 } from "../../../cli/src/tools/subagentControls";
 import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig";
-import type { Tool as CliTool } from "../../../cli/src/tools/types";
+import type { Tool as CliTool } from "core/tools/types";
 import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
 import { runInWorkspaceScope } from "core/util/workspaceScope";
 import { viewDiffTool } from "../../../cli/src/tools/viewDiff";
 import { webSearchTool } from "../../../cli/src/tools/webSearch";
-import { writeChecklistTool } from "../../../cli/src/tools/writeChecklist";
+import { writeChecklistTool } from "core/tools/writeChecklist";
 import { writeFileTool } from "../../../cli/src/tools/writeFile";
 
 /**

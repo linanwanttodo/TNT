@@ -1,15 +1,14 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { Tool } from "core/tools/types.js";
+import { toDisplayPath } from "core/util/displayPath.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { currentEngineSessionId } from "../engine/context.js";
 import { ensureSessionScopedDir } from "../session/paths.js";
-import { toDisplayPath } from "../utils/displayPath.js";
 import { logger } from "../utils/logger.js";
 import { resolveWithin } from "../utils/pathGuard.js";
-
-import { Tool } from "./types.js";
 
 const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
 const MAX_SESSION_BYTES = 500 * 1024 * 1024;

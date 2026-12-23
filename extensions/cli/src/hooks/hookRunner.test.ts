@@ -2,17 +2,17 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterAll, describe, expect, it } from "vitest";
-
-import { HookFixtures } from "../../test-utils/hookFixtures.js";
-
-import { runHooks } from "./hookRunner.js";
 import type {
   HookHandler,
   HooksConfig,
   PreToolUseInput,
   SessionStartInput,
-} from "./types.js";
+} from "core/hooks/types.js";
+import { afterAll, describe, expect, it } from "vitest";
+
+import { HookFixtures } from "../../test-utils/hookFixtures.js";
+
+import { runHooks } from "./hookRunner.js";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-hooks-"));
 const fixtures = new HookFixtures(workDir);

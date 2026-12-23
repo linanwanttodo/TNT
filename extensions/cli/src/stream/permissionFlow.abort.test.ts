@@ -1,7 +1,10 @@
+import {
+  linkedAbortController,
+  PreprocessedToolCall,
+} from "core/tools/types.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { ToolPermissionManager } from "../permissions/permissionManager.js";
-import { linkedAbortController, PreprocessedToolCall } from "../tools/types.js";
 
 import { requestUserPermission } from "./permissionFlow.js";
 

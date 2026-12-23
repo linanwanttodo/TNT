@@ -2,13 +2,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import type { HookHandler, HooksConfig, HookInput } from "core/hooks/types.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { HookFixtures } from "../../test-utils/hookFixtures.js";
 import { logger } from "../utils/logger.js";
 
 import { runHooks } from "./hookRunner.js";
-import type { HookHandler, HooksConfig, HookInput } from "./types.js";
 
 vi.mock("../utils/logger.js", () => ({
   logger: {

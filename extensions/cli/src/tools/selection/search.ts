@@ -1,5 +1,5 @@
-import { sortToolsByName } from "../stableOrder.js";
-import type { Tool } from "../types.js";
+import { sortToolsByName } from "core/tools/stableOrder.js";
+import type { Tool } from "core/tools/types.js";
 
 import { isDeferredTool, TOOL_SEARCH_NAME } from "./deferral.js";
 

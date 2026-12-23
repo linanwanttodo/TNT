@@ -22,7 +22,7 @@ vi.mock("../../../cli/src/config/index.js", async (importOriginal) => {
 });
 
 import { PermissionEngine } from "core/permissions/engine";
-import type { AgentEvent } from "../../../cli/src/protocol/events";
+import type { AgentEvent } from "core/protocol/agentEvents";
 import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames";
 import {
   accumulateSessionUsage,

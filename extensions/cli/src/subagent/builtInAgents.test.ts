@@ -2,10 +2,6 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { describe, expect, it } from "vitest";
-
-import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
-
 import {
   BEST_OF_N_AGENT,
   BROWSER_AGENT,
@@ -18,7 +14,10 @@ import {
   SHELL_AGENT,
   VERIFICATION_AGENT,
   builtInAgentByName,
-} from "./builtInAgents.js";
+} from "core/subagent/builtInAgents.js";
+import { describe, expect, it } from "vitest";
+
+import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
 
 describe("built-in agents", () => {
   it("offers the nine roles by the names the listing tool shows", () => {

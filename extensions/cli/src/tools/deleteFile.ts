@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
+import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { globalDir } from "core/util/globalDir.js";
 
@@ -12,8 +13,6 @@ import {
 } from "../permissions/workspacePath.js";
 import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { resolveWithin } from "../utils/pathGuard.js";
-
-import { Tool } from "./types.js";
 
 /**
  * A deletion this CLI performs is recoverable: the path is moved into the

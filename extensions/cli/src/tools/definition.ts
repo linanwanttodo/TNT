@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
 
+import { Tool } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { getLspManager } from "../lsp/manager.js";
 
 import { describeLspUri } from "./lspLocations.js";
-import { Tool } from "./types.js";
 
 const MAX_LOCATIONS = 50;
 
