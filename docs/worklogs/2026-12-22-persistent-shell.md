@@ -53,10 +53,44 @@
   `TNT_SANDBOX=workspace-write` 下持久 shell 与工具级用例 14 例通过；
   `npx tsc --noEmit`、Prettier 与 ESLint 通过。
 
+## 持久 shell 的“移到后台”（2026-12-23）
+
+一次性路径早就能按 Ctrl+B 把命令交给后台作业，持久 shell 不能：命令在唯一
+的那个 shell 的前台跑，工具调用要等它结束才返回。这一轮让持久 shell 也能交出
+前台。
+
+- `ShellSession` 增加 `canDetach` / `detach` / `stopDetached`：
+  - `detach` 立即以 `{ detached: true, exitCode: null }` 结算调用方的 promise，
+    命令继续在那个 shell 里跑，后续输出转交后台作业；
+  - 串行链（`tail`）直到真正的哨兵行到达才释放，所以下一条命令仍然等它跑完，
+    不会和它交错；
+  - 移出前台后停止空闲计时与回合 abort：命令已属于后台作业，回合结束不再是
+    停止它的理由；
+  - `stopDetached` 杀掉进程组并以 `aborted` 结算，下一次命令重新拉起 shell；
+  - 输出只在“已经不可能再是哨兵行前缀”的位置交给调用方，伪造或分片的哨兵
+    不会漏进后台作业的输出。
+- `runInPersistentShell` 监听 `backgroundRequested`：建会话作用域的作业、
+  写入已有输出、注册取消钩子，并返回与一次性路径同形的
+  `Command moved to background. Job ID: ...`，同时 `reportOutcome("background")`。
+  作业数达到上限或 shell 已无运行中的命令时如实回退到前台，并在结果里说明。
+- `BackgroundJobService` / `JobManager` 增加作业层入口 `markJobRunning`、
+  `registerCancelHook`、`appendOutput`、`completeJob`、`failJob`：取消一个
+  detach 出来的作业会真的停掉那条命令，而不是只把行标成 `cancelled`；
+  `failJob` 也不再覆盖已取消的作业。
+
+测试（Windows 跳过）：
+
+- `shellSession.test.ts` 新增 4 例：detach 提前结算且串行链仍被持有、别的调用方
+  无法 detach、空闲时无可 detach、`stopDetached` 之后下一条命令可用。
+- `runTerminalCommand.persistent.test.ts` 新增 4 例：返回作业 id 且作业里有已有
+  输出、退出码 7 落到作业上；下一条命令等 detach 的那条跑完；取消作业真的停掉
+  命令；作业上限时回退前台。
+- `extensions/cli` 全量套件通过（727 个文件；仅 `eval/agent/agentEval.test.ts`
+  需要先构建 `dist/tnt.js`，属于环境依赖）；`npx tsc --noEmit`、ESLint 与
+  Prettier 通过。
+
 ## 未完成
 
-- 持久 shell 运行期间按 Ctrl+B 的“移到后台”尚不支持：该命令仍在当前 shell
-  里跑完或超时；一次性路径与显式后台作业不受影响。
 - Windows 仍走一次性路径（没有等效的持久 POSIX shell）。
 - ShellSession 每个会话只保留一个，并发调用按顺序排队；排队的命令不单独计时，
   等待时间计入前一条命令的完成时间。
