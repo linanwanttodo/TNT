@@ -21,7 +21,11 @@ process.env.USERPROFILE = home;
 vi.mock("core/util/workspaceScope.js", () => ({
   workspaceRoot: () => tmp,
 }));
-vi.mock("../utils/memoryState.js", () => ({ isMemoryEnabled: () => false }));
+vi.mock("../utils/memoryState.js", () => ({
+  isMemoryEnabled: () => false,
+  isMemoryRecallEnabled: () => false,
+  memoryMaxRecall: () => 5,
+}));
 vi.mock("../utils/rtk.js", () => ({
   findRtkBinary: () => null,
   RTK_GUIDANCE: "",

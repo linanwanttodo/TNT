@@ -29,6 +29,8 @@ vi.mock("../config/hubLoader.js", () => ({
 // a property of the text rather than of the machine running the suite.
 vi.mock("../utils/memoryState.js", () => ({
   isMemoryEnabled: () => true,
+  isMemoryRecallEnabled: () => true,
+  memoryMaxRecall: () => 5,
 }));
 
 /**
@@ -47,28 +49,29 @@ vi.mock("../utils/memoryState.js", () => ({
  * `ARCHITECTURE-tnt.md`, which this file reads as text: an intentional prefix
  * change cannot be committed without a line saying so.
  */
-// 2026-12-19: the Skills clause gained a sentence about expanding a folded
-// catalog group in the same tool; 137 characters moved all four shapes on top
-// of main's honesty, tool-use and UI contracts.
+// 2026-12-24: the Memory clause now names the per-file memory store beside the
+// two legacy TNT.md files; 577 characters moved all four shapes. The memory
+// index and recall sections this change adds are volatile and are not part of
+// the digest, which `memorySections.test.ts` holds with a byte comparison.
 const FROZEN_SPINE = [
-  { label: "tui", names: "base", chars: 15826, digest: "e4d621069b73705d" },
+  { label: "tui", names: "base", chars: 16403, digest: "e5806432860b297f" },
   {
     label: "tui-json",
     names: "base,jsonOutput",
-    chars: 16242,
-    digest: "095ac6e14d0ab4be",
+    chars: 16819,
+    digest: "054a32f48dac472a",
   },
   {
     label: "headless",
     names: "base,headless",
-    chars: 16333,
-    digest: "fda5493a397142c5",
+    chars: 16910,
+    digest: "9deea29a9faea68c",
   },
   {
     label: "headless-json",
     names: "base,headless,jsonOutput",
-    chars: 16749,
-    digest: "0138e04966fc6ff2",
+    chars: 17326,
+    digest: "0f29142b5b22fb0e",
   },
 ];
 
