@@ -61,6 +61,7 @@ import {
   type PermissionEngine,
 } from "core/permissions/engine";
 import { isPermissionMode, type PermissionMode } from "core/permissions/types";
+import { forgetSessionTeamState } from "../../../cli/src/session/index";
 import { stopAllBackgroundSubagents } from "../../../cli/src/subagent/backgroundRuns";
 import {
   compactVsCodeEngineHistory,
@@ -1704,11 +1705,21 @@ export class VsCodeMessenger {
             this.finalizedTurns.delete(sessionId);
             this.leases().release(sessionId, this.leaseOwnerId);
             this.heldLeases.delete(sessionId);
+            forgetSessionTeamState(sessionId);
           }
         }
         if (messageType === "history/clear") {
           for (const sessionId of [...this.heldLeases]) {
             this.leases().release(sessionId, this.leaseOwnerId);
+          }
+          // Every session this window kept state for is going away.
+          const closed = new Set([
+            ...this.heldLeases,
+            ...this.deferredSaves.keys(),
+            ...this.finalizedTurns.keys(),
+          ]);
+          for (const sessionId of closed) {
+            forgetSessionTeamState(sessionId);
           }
           this.heldLeases.clear();
           this.deferredSaves.clear();

@@ -80,6 +80,7 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "services/QuizService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/controller": { "src/engine/VsCodeEngineHost.ts": 1 },
+  "session/index": { "src/extension/VsCodeMessenger.ts": 1 },
   "stream/summarizeWithEngine": { "src/engine/VsCodeEngineHost.ts": 1 },
   "subagent/agentState": { "src/commands/managementData.ts": 1 },
   "subagent/backgroundRuns": { "src/extension/VsCodeMessenger.ts": 1 },
