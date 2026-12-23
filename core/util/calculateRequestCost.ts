@@ -86,6 +86,30 @@ function matchAnthropicPricing(model: string): {
   return null;
 }
 
+/** Per-million-token prices for one model, including the cache read/write spread. */
+export interface ModelTokenPrices {
+  input: number;
+  output: number;
+  cacheWrite: number;
+  cacheRead: number;
+}
+
+/**
+ * The price table entry for a model, per million tokens, or undefined when no
+ * table covers it. Only a table that prices cache writes and reads has an
+ * answer: a provider whose table has no cache column cannot be reasoned about
+ * in cache terms, and guessing a spread would invent a decision.
+ */
+export function modelTokenPrices(
+  provider: string,
+  model: string,
+): ModelTokenPrices | undefined {
+  if (provider.toLowerCase() !== "anthropic") {
+    return undefined;
+  }
+  return matchAnthropicPricing(model) ?? undefined;
+}
+
 /**
  * The provider's cache-read price as a fraction of its full input price, for
  * models with a known table; undefined otherwise. Callers weighing a cache
