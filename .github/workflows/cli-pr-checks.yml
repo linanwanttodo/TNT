@@ -190,8 +190,9 @@ jobs:
             node-version: 24
           - os: windows-latest
             node-version: 24
-          # macOS runners are temporarily unavailable; restore this entry once
-          # the rest of the work lands.
+          # macOS runners are unavailable in this repository: a restore on
+          # 2026-12-23 queued for over 40 minutes without ever receiving a
+          # runner and was cancelled. Restore this entry once a runner exists.
           # - os: macos-latest
           #   node-version: 24
       fail-fast: false
