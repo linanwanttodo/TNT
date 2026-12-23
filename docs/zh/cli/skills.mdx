@@ -38,6 +38,35 @@ description: Write release notes for a version. Use when the user asks for a cha
 frontmatter 中的 `name` 和 `description` 是必填项；正文是自由文本，文件夹中的
 其他文件可以作为参考资料使用。
 
+## 仅在显式调用时使用
+
+在 frontmatter 里加上 `disable-model-invocation: true`，技能就不会进入智能体
+自主选择的目录。技能本身仍然存在，被点名时照常运行：用 `/skills <name>` 或直接
+`/<name>` 调用，但智能体不会自行选中它。适用于带副作用的流程，或者只有人明确
+要求时才应开始的操作手册。
+
+```markdown title="~/.tnt/skills/production-deploy/SKILL.md"
+---
+name: production-deploy
+description: Deploy to production. Use only when the user explicitly asks for a production deploy.
+disable-model-invocation: true
+---
+```
+
+带此标记的技能在 `/skills` 中显示为 `[仅显式调用]`。
+
+## 冲突与链接
+
+搜索路径按上面的顺序读取，先出现的同名技能保留名称，靠后的同名技能不会加载：
+工作区的 `.tnt/skills` 优先于 `.claude/skills`，两者都优先于 `~/.tnt/skills`。
+插件提供的技能排在最后。
+
+技能文件夹可以是符号链接，这样一份检出就能在多个项目间共用。链接指向技能目录
+之外时技能仍然会加载，`/skills` 会列出该技能以及它实际指向的目录。
+
+上述两种情况都会出现在 `/skills` 的警告区：写明加载了哪个文件、跳过了哪个文件，
+被覆盖的技能因此可见，而不是悄悄消失。
+
 ## 管理技能
 
 | 命令 | 作用 |
