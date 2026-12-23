@@ -28,6 +28,7 @@ const SCAN_DIRS = [
   "e2e",
   "test-utils",
   path.resolve(packageRoot, "..", "..", "core", "commands", "registry"),
+  path.resolve(packageRoot, "..", "..", "core", "prompt"),
 ];
 
 const DYNAMIC_KEY_PREFIXES: string[] = ["profile.desc."];
