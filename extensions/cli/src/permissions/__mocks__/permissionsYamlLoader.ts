@@ -1,8 +1,7 @@
 import path from "path";
 
+import { env } from "core/util/env.js";
 import { vi } from "vitest";
-
-import { env } from "../../config/env.js";
 
 export const permissionsYamlPath = vi.fn(() =>
   path.resolve(path.join(env.continueHome, "permissions.yaml")),

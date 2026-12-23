@@ -3,9 +3,8 @@ import fs from "fs";
 import path from "path";
 
 import chalk from "chalk";
+import { env } from "core/util/env.js";
 import winston from "winston";
-
-import { env } from "../config/env.js";
 
 const { combine, timestamp, printf, errors } = winston.format;
 

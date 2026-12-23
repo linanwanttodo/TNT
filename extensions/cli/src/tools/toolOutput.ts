@@ -1,7 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { globalDir } from "../config/globalDir.js";
+import { globalDir } from "core/util/globalDir.js";
+
 import { parseEnvNumber } from "../utils/truncateOutput.js";
 
 /**

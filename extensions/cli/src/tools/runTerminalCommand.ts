@@ -4,6 +4,7 @@ import {
   evaluateTerminalCommandSecurity,
   type ToolPolicy,
 } from "@tnt/terminal-security";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { currentEngineSessionId } from "../engine/context.js";
 import { t } from "../i18n/index.js";
@@ -22,7 +23,6 @@ import {
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
 import { rewriteCommandWithRtk } from "../utils/rtk.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import {
   getBashMaxChars,

@@ -1,4 +1,5 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { createLlmApi } from "../config/index.js";
 import {
@@ -52,7 +53,6 @@ import {
 } from "../subagent/report.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { logger } from "../utils/logger.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { linkedAbortController, Tool, ToolRunContext } from "./types.js";
 

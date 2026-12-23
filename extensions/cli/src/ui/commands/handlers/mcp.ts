@@ -1,9 +1,10 @@
+import { assertPublicHttpUrl } from "core/util/urlGuard.js";
+
 import { t } from "../../../i18n/index.js";
 import {
   resolveRegistryServer,
   type RegistryServerEntry,
 } from "../../../mcp/marketplace.js";
-import { assertPublicHttpUrl } from "../../../utils/urlGuard.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**

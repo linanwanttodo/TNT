@@ -3,13 +3,12 @@ import fsPromises from "fs/promises";
 import * as path from "path";
 
 import { parseMarkdownRule } from "@tnt/config-yaml";
+import { env } from "core/util/env.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 import ignoreWalk from "ignore-walk";
 import { z } from "zod";
 
-import { env } from "../config/env.js";
-
 import { isSkillEnabled } from "./skillsState.js";
-import { workspaceRoot } from "./workspaceScope.js";
 
 // ignore-walk ships as CommonJS and Node cannot synthesize a named export for
 // it, so the walker has to come off the default import instead.

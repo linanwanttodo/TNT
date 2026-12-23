@@ -1,6 +1,6 @@
 import fs from "fs";
 
-import { workspaceRoot } from "../utils/workspaceScope.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 
 /**
  * The three filesystem stances a run can have.

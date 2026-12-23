@@ -1,6 +1,6 @@
 import path from "path";
 
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 /**
  * Formats a single tool argument for display

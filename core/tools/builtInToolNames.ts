@@ -1,9 +1,13 @@
 /**
- * Static list of built-in tool names.
- * Kept separate from allBuiltIns.ts to avoid circular dependency:
- * ToolPermissionService -> allBuiltIns -> runTerminalCommand -> services/index -> ToolPermissionService
+ * Static list of built-in tool names, shared by every host.
  *
- * When adding a new built-in tool, update both this list and ALL_BUILT_IN_TOOLS in allBuiltIns.ts.
+ * It stays a list of strings rather than a re-export of the tool table because
+ * the permission layer reads it without loading the tools: in the CLI the
+ * import chain would run allBuiltIns -> runTerminalCommand -> services/index ->
+ * ToolPermissionService and close a cycle on itself.
+ *
+ * When adding a new built-in tool, update both this list and the host registry
+ * (the CLI's `tools/allBuiltIns.ts`).
  */
 export const BUILT_IN_TOOL_NAMES = [
   "ApplyPatch",

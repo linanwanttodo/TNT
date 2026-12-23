@@ -3,13 +3,12 @@ import { Agent as HttpsAgent } from "https";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import {
   HttpMcpServer,
   SseMcpServer,
   StdioMcpServer,
 } from "node_modules/@tnt/config-yaml/dist/schemas/mcp/index.js";
-
-import { assertConfiguredHttpUrl } from "../utils/urlGuard.js";
 
 import { MCPConnectionInfo } from "./types.js";
 

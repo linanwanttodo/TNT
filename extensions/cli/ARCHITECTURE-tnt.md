@@ -484,7 +484,7 @@ data` section (mask values rather than quoting them), a temp-directory exception
 
 - Registration: `tools/registry.ts` composes what exists (capability gates and the stable order the
   request is billed in), `tools/mcp.ts` owns MCP naming and translation, and `tools/index.tsx` is the
-  public facade that parses, converts and executes a call. Names: `tools/builtInToolNames.ts`;
+  public facade that parses, converts and executes a call. Names: `core/tools/builtInToolNames.ts`;
   instances for display and policy lookups: `tools/allBuiltIns.ts`.
 - Selection: `tools/selection/` owns what one request advertises. `deferral.ts` decides whether MCP
   schemas are replaced by `ToolSearch` (a tenth of the model's window, or an explicit

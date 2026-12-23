@@ -2,10 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { env } from "core/util/env.js";
 import { TntError } from "core/util/errors.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { env } from "../config/env.js";
 import { getRetrievalService } from "../retrieval/service.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 

@@ -1,3 +1,5 @@
+import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
+
 import { t } from "../i18n/index.js";
 import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
 import type { MCPServiceState, ModelServiceState } from "../services/types.js";
@@ -56,7 +58,6 @@ import {
   taskUpdateTool,
 } from "./teamTasks.js";
 import { todoTool } from "./todo.js";
-import { isBetaUploadArtifactToolEnabled } from "./toolsConfig.js";
 import type { Tool } from "./types.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
 import { viewDiffTool } from "./viewDiff.js";

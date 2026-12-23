@@ -1,5 +1,7 @@
 import * as path from "path";
 
+import { globalDir } from "core/util/globalDir.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 import {
   assertWorkflowName as assertWorkflowNameCore,
   listSavedWorkflows as listSavedWorkflowsCore,
@@ -11,9 +13,7 @@ import {
   type SavedWorkflowDirs,
 } from "core/workflow/index.js";
 
-import { globalDir } from "../config/globalDir.js";
 import { t } from "../i18n/index.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 /**
  * CLI binding for the core saved-workflow store (`core/workflow/saved.ts`,

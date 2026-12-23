@@ -2,11 +2,12 @@ import * as child_process from "child_process";
 import * as fs from "fs";
 import * as util from "util";
 
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import {
   envOrScaledOutputChars,
   truncateOutputFromEnd,
 } from "../utils/truncateOutput.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { Tool, ToolRunContext } from "./types.js";
 

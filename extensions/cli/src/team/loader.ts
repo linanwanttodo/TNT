@@ -2,8 +2,8 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { parseMarkdownRule } from "@tnt/config-yaml";
+import { env } from "core/util/env.js";
 
-import { env } from "../config/env.js";
 import { logger } from "../utils/logger.js";
 
 import { DEFAULT_TEAMS } from "./defaultTeams.js";

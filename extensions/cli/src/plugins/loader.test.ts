@@ -2,11 +2,13 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import {
+  getPluginCacheDirectory,
+  getPluginsDirectory,
+} from "core/plugins/directories.js";
+import { env } from "core/util/env.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { env } from "../config/env.js";
-
-import { getPluginCacheDirectory, getPluginsDirectory } from "./directories.js";
 import {
   invalidatePluginCache,
   isBlockedMarketplaceName,

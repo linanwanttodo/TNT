@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { sessionApprovalKey } from "../permissions/sessionApprovals.js";
@@ -9,7 +10,6 @@ import {
   isWithinWorkspace,
   workspaceRoot as permissionRoot,
 } from "../permissions/workspacePath.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { astSearchTool } from "./astSearch.js";
 import { globFilesTool } from "./globFiles.js";

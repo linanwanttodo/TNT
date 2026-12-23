@@ -1,5 +1,6 @@
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
+
 import { messageQueue, type QueuedMessage } from "../stream/messageQueue.js";
-import { stopAllBackgroundSubagents } from "../subagent/backgroundRuns.js";
 import { logger } from "../utils/logger.js";
 
 export type RunTurn = (

@@ -1,10 +1,10 @@
 import chalk from "chalk";
+import { env } from "core/util/env.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 
-import { env } from "../config/env.js";
 import { formatError } from "../utils/formatError.js";
 import { getGitDiffSnapshot } from "../utils/git.js";
 import { logger } from "../utils/logger.js";
-import { assertConfiguredHttpUrl } from "../utils/urlGuard.js";
 
 import type { StorageSyncServiceState } from "./types.js";
 
