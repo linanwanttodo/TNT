@@ -579,6 +579,70 @@ describe("Advisor tool", () => {
     expect(result).toContain("Fallback hit.");
     expect(result).toContain("ghost");
     expect(result).toContain("not configured");
+    expect(result).toContain("Configured models: session.");
+  });
+
+  it("lists the configured models when the agent names an unknown one", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Fallback hit." }] }),
+    );
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: {
+          models: [
+            model({ name: "session" }),
+            model({ name: "reviewer", roles: ["advisor"] }),
+          ],
+        },
+      },
+      { model: "ghost" },
+      "agent-missing-list-session",
+      { mode: "agent" },
+    );
+
+    expect(result).toContain("Configured models: session, reviewer.");
+  });
+
+  it("says no models are configured when the agent names an unknown one and none exist", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Fallback hit." }] }),
+    );
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: { models: [] },
+      },
+      { model: "ghost" },
+      "agent-missing-empty-session",
+      { mode: "agent" },
+    );
+
+    expect(result).toContain("ghost");
+    expect(result).toContain("No models are configured.");
+  });
+
+  it("lists the configured models when model mode points at an unknown one", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Fallback hit." }] }),
+    );
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: {
+          models: [model({ name: "session" }), model({ name: "strong" })],
+        },
+      },
+      {},
+      "model-missing-list-session",
+      { mode: "model", model: "gone" },
+    );
+
+    expect(result).toContain("gone");
+    expect(result).toContain("Configured models: session, strong.");
   });
 
   it("keeps the default choice in agent mode when no model is named", async () => {

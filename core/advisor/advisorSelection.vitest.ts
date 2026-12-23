@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelConfig } from "@tnt/config-yaml";
 
 import {
+  configuredReviewerNames,
   findConfiguredModel,
   isAdvisorMode,
   selectAdvisorModel,
@@ -236,5 +237,24 @@ describe("selectAdvisorModel", () => {
       source: "explicit",
       separate: true,
     });
+  });
+});
+
+describe("configuredReviewerNames", () => {
+  it("lists the configured reviewer names once, falling back to the model id", () => {
+    expect(
+      configuredReviewerNames([
+        session,
+        reviewer,
+        model({ name: "", model: "gpt-4o-mini" }),
+        reviewer,
+        null,
+      ]),
+    ).toEqual(["session", "reviewer", "gpt-4o-mini"]);
+  });
+
+  it("lists no reviewer names when nothing is configured", () => {
+    expect(configuredReviewerNames(undefined)).toEqual([]);
+    expect(configuredReviewerNames([null])).toEqual([]);
   });
 });
