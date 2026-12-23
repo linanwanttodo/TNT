@@ -34,7 +34,7 @@ import { writeSelectedModelName } from "../config/modelSelection.js";
 
 import { listChatModels, switchChatModel } from "./modelCatalog.js";
 
-describe("the model list the web UI shows", () => {
+describe("the model list the /model command shows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     modelService.getAvailableChatModels.mockReturnValue([

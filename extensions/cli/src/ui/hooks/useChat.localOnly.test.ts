@@ -5,8 +5,8 @@ import { getSessionNotices, clearSessionNotices } from "../sessionNotices.js";
 import { processSlashCommandResult } from "./useChat.helpers.js";
 
 /**
- * A command answer that belongs to the screen (a pairing URL with its token,
- * a status line) must never be appended to the conversation — the session
+ * A command answer that belongs to the screen (a local server URL, a status
+ * line) must never be appended to the conversation — the session
  * file is what every surface reads — and it must not be projected into a
  * remote client either. It becomes a terminal row anchored where it was typed.
  */
@@ -24,7 +24,7 @@ describe("screen-only slash results", () => {
     const next = processSlashCommandResult({
       result: {
         localOnly: true,
-        output: "Web UI listening on http://127.0.0.1:3000/#token=secret",
+        output: "Server started on http://localhost:3000",
       },
       chatHistory: history,
       setChatHistory,
@@ -35,7 +35,7 @@ describe("screen-only slash results", () => {
     expect(getSessionNotices()).toEqual([
       {
         id: expect.any(Number),
-        text: "Web UI listening on http://127.0.0.1:3000/#token=secret",
+        text: "Server started on http://localhost:3000",
         historyLength: 1,
       },
     ]);
