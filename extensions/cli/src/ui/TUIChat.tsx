@@ -163,8 +163,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
 
   const handleShowStatusMessage = useCallback((message: string) => {
     setStatusMessage(message);
-    // Short confirmations can fade quickly; a message carrying a URL (the
-    // /webui answer with its token) has to stay around long enough to copy.
+    // Short confirmations can fade quickly; a message carrying a URL has to
+    // stay around long enough to copy.
     const ttl = message.length > 60 ? 20000 : 3000;
     setTimeout(() => {
       setStatusMessage((current) => (current === message ? "" : current));

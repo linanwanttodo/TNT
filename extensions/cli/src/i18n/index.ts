@@ -603,7 +603,7 @@ const en = {
   "worktree.sessions": "[{count} session(s)]",
   "worktree.created": "Worktree created at {path}",
   "worktree.startHint":
-    "Start a session in this directory (cd {path}; tnt) or send from the WebUI composer.",
+    "Start a session in this directory (cd {path}; tnt) or open the folder in VS Code and use the TNT panel.",
   "worktree.createFailed": "Could not create worktree: {message}",
   "worktree.removeUsage": "Usage: /worktree remove <path> [--force]",
   "worktree.removed": "Removed worktree {path}",
@@ -1870,7 +1870,7 @@ const zhCN: Record<TranslationKey, string> = {
   "worktree.sessions": "［{count} 个会话使用］",
   "worktree.created": "worktree 已创建：{path}",
   "worktree.startHint":
-    "在该目录启动会话（cd {path}; tnt）或在 WebUI composer 发送。",
+    "在该目录启动会话（cd {path}; tnt），或在 VS Code 中打开该文件夹并使用 TNT 面板。",
   "worktree.createFailed": "创建 worktree 失败：{message}",
   "worktree.removeUsage": "用法：/worktree remove <路径> [--force]",
   "worktree.removed": "已移除 worktree：{path}",

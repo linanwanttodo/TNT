@@ -14,7 +14,7 @@ Use the existing settings rows, cards, buttons, selects, dialogs, dropdown menus
 
 ## Layout
 
-Desktop Web UI uses the existing app shell with a settings sidebar and a scrollable content region. Narrow layouts collapse to the existing responsive settings navigation. Interactive controls have default, hover, focus, active, disabled, loading and error states.
+The VS Code webview GUI uses the existing app shell with a settings sidebar and a scrollable content region. Narrow layouts collapse to the existing responsive settings navigation. Interactive controls have default, hover, focus, active, disabled, loading and error states.
 
 ## Motion
 
@@ -22,4 +22,4 @@ State transitions stay within 150-250 ms and respect `prefers-reduced-motion`. M
 
 ## Verification
 
-Visual checks cover dark and light themes, desktop and narrow widths, and localized labels. Interactive changes require exercised local state changes through the running Web UI or automated service tests.
+Visual checks cover dark and light themes, desktop and narrow widths, and localized labels. Interactive changes require exercised local state changes through the running VS Code webview or automated service tests.
