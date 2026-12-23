@@ -151,6 +151,7 @@
                         "summarize",
                         "subagent",
                         "search",
+                        "advisor",
                         "commitMessage"
                       ]
                     }
@@ -648,6 +649,7 @@
                             "summarize",
                             "subagent",
                             "search",
+                            "advisor",
                             "commitMessage"
                           ]
                         }
