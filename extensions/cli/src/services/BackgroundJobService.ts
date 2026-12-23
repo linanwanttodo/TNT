@@ -104,6 +104,7 @@ export class BackgroundJobService {
   private processes: Map<string, ChildProcess> = new Map();
   private polled: Map<string, { sessionId: string; job: PolledJob }> =
     new Map();
+  private cancelHooks: Map<string, () => void> = new Map();
   private listeners = new Set<() => void>();
   private version = 0;
 
@@ -399,6 +400,7 @@ export class BackgroundJobService {
       job.endTime = new Date();
       this.processes.delete(jobId);
       this.polled.delete(jobId);
+      this.cancelHooks.delete(jobId);
       this.notify();
     }
   }
@@ -406,13 +408,38 @@ export class BackgroundJobService {
   failJob(jobId: string, error: string): void {
     const job = this.jobs.get(jobId);
     if (job) {
+      // A cancelled job's outcome is the cancellation: a command stopped that
+      // way also ends badly, and that report must not overwrite the decision
+      // the human made.
+      if (job.status === "cancelled") {
+        return;
+      }
       job.status = "failed";
       job.error = error;
       job.endTime = new Date();
       this.processes.delete(jobId);
       this.polled.delete(jobId);
+      this.cancelHooks.delete(jobId);
       this.notify();
     }
+  }
+
+  /** Mark a pending job whose command is already running. */
+  markJobRunning(jobId: string): void {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "pending") return;
+    job.status = "running";
+    this.notify();
+  }
+
+  /**
+   * How to stop a job whose command runs inside a process this service does
+   * not own: a run detached out of the persistent shell. Without it,
+   * cancelling the job would only relabel the row while the command kept
+   * running in that shell.
+   */
+  registerCancelHook(jobId: string, hook: () => void): void {
+    this.cancelHooks.set(jobId, hook);
   }
 
   /**
@@ -447,8 +474,18 @@ export class BackgroundJobService {
       if (cancelled) void cancelled.catch(() => {});
     }
 
+    // A run detached out of the persistent shell owns no process here, so
+    // stopping it means asking that shell to stop the command. The row is
+    // marked cancelled first: a stopped command also ends badly, and that
+    // report must not overwrite the decision the human made.
     job.status = "cancelled";
     job.endTime = new Date();
+    const cancelHook = this.cancelHooks.get(jobId);
+    if (cancelHook) {
+      this.cancelHooks.delete(jobId);
+      cancelHook();
+    }
+
     this.notify();
     return true;
   }
@@ -510,6 +547,16 @@ export class BackgroundJobService {
       }
     }
     this.polled.clear();
+
+    for (const [jobId, hook] of this.cancelHooks) {
+      hook();
+      const job = this.jobs.get(jobId);
+      if (job) {
+        job.status = "cancelled";
+        job.endTime = new Date();
+      }
+    }
+    this.cancelHooks.clear();
     this.notify();
   }
 }

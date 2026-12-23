@@ -10,6 +10,7 @@ import {
   ShellSession,
   getShellSession,
   resetShellSessionsForTests,
+  type ShellRunResult,
 } from "./shellSession.js";
 
 const sessions: ShellSession[] = [];
@@ -323,5 +324,98 @@ describe.skipIf(process.platform === "win32")("ShellSession", () => {
     expect(firstResult.output).toBe("first");
     expect(secondResult.output).toBe("second");
     expect(secondResult.timedOut).toBe(false);
+  });
+
+  it("resolves a detached run early and still streams its output", async () => {
+    const session = makeSession();
+    const token = {};
+    const started = Date.now();
+    const pending = session.run("sleep 0.4 && printf done", {
+      timeoutMs: TIMEOUT,
+      token,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const chunks: string[] = [];
+    let finished: ShellRunResult | undefined;
+    const detached = session.detach(
+      {
+        onOutput: (chunk) => chunks.push(chunk),
+        onFinish: (result) => {
+          finished = result;
+        },
+      },
+      token,
+    );
+
+    expect(detached).toBeDefined();
+    expect(detached?.outputSoFar).toBe("");
+    const early = await pending;
+    expect(early.detached).toBe(true);
+    expect(early.exitCode).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1_000);
+
+    // The serial chain is still held by the detached command, so the next
+    // command waits for it instead of interleaving with it.
+    const next = await session.run("printf second", { timeoutMs: TIMEOUT });
+    expect(next.output).toBe("second");
+    expect(next.exitCode).toBe(0);
+    expect(finished?.exitCode).toBe(0);
+    expect(finished?.output).toBe("done");
+    expect(chunks.join("")).toBe("done");
+  });
+
+  it("does not detach a run that another caller owns", async () => {
+    const session = makeSession();
+    const token = {};
+    const pending = session.run("sleep 0.2 && printf ok", {
+      timeoutMs: TIMEOUT,
+      token,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(session.canDetach({})).toBe(false);
+    expect(session.detach({ onFinish: () => {} }, {})).toBeUndefined();
+
+    const result = await pending;
+    expect(result.detached).toBeUndefined();
+    expect(result.output).toBe("ok");
+  });
+
+  it("reports that nothing can be detached when the session is idle", () => {
+    const session = makeSession();
+    expect(session.canDetach()).toBe(false);
+    expect(session.detach({ onFinish: () => {} })).toBeUndefined();
+  });
+
+  it("stops a detached run and frees the next command", async () => {
+    const session = makeSession();
+    const token = {};
+    const pending = session.run("printf started; sleep 30", {
+      timeoutMs: TIMEOUT,
+      token,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    let finished: ShellRunResult | undefined;
+    expect(
+      session.detach(
+        {
+          onFinish: (result) => {
+            finished = result;
+          },
+        },
+        token,
+      ),
+    ).toBeDefined();
+    const early = await pending;
+    expect(early.detached).toBe(true);
+
+    expect(session.stopDetached(token)).toBe(true);
+    const next = await session.run("printf alive", { timeoutMs: TIMEOUT });
+    expect(next.output).toBe("alive");
+    expect(next.exitCode).toBe(0);
+    expect(finished?.aborted).toBe(true);
+    expect(finished?.output).toContain("the background job was cancelled");
   });
 });

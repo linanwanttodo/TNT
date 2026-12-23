@@ -16,6 +16,8 @@ export interface ShellRunOptions {
   signal?: AbortSignal;
   /** Called with the output so far when the command finishes a chunk. */
   onData?: (chunk: string) => void;
+  /** Identifies this run, so only its own caller can move it to the background. */
+  token?: object;
 }
 
 export interface ShellRunResult {
@@ -24,6 +26,25 @@ export interface ShellRunResult {
   cwd: string;
   timedOut: boolean;
   aborted: boolean;
+  /** True when the caller's promise resolved early because the run detached. */
+  detached?: boolean;
+}
+
+/**
+ * Where a detached run's output and outcome go. The caller that moved the run
+ * to the background owns them from then on; the shell keeps its serial chain
+ * held until the command actually finishes, so the next command still waits.
+ */
+export interface ShellDetachHandlers {
+  /** Receives the command's output as it arrives after the detach. */
+  onOutput?: (chunk: string) => void;
+  /** Called once, when the detached command's marker arrives or the shell dies. */
+  onFinish: (result: ShellRunResult) => void;
+}
+
+export interface ShellDetachment {
+  /** The output the command had produced before it was detached. */
+  outputSoFar: string;
 }
 
 function resolveShell(): string {
@@ -68,12 +89,21 @@ interface ShellPending {
   marker: string;
   resolve: (result: ShellRunResult) => void;
   onData?: (chunk: string) => void;
-  /** How much of the buffer has already been handed to `onData`. */
+  /** How much of the buffer has already been handed to the caller. */
   emitted: number;
   timedOut: boolean;
   aborted: boolean;
   timer: NodeJS.Timeout;
   cleanup: () => void;
+  /** The caller's handle on this run; only that caller may detach it. */
+  token?: object;
+  /** Releases the serial chain; it runs when the command really finished. */
+  release: () => void;
+  detached: boolean;
+  /** How much of the buffer the detached handlers have already received. */
+  detachedAppended: number;
+  onDetachedOutput?: (chunk: string) => void;
+  onDetachedFinish?: (result: ShellRunResult) => void;
 }
 
 /**
@@ -176,17 +206,19 @@ export class ShellSession {
     if (this.child !== child) return;
     const pending = this.pending;
     if (!pending) return;
-    pending.timer.refresh();
+    // A detached run is no longer watched for inactivity: it belongs to a
+    // background job now, which keeps running until the command ends.
+    if (!pending.detached) pending.timer.refresh();
     this.buffer += chunk;
     const markerIndex = this.buffer.indexOf(`\n${pending.marker}`);
     if (markerIndex === -1) {
-      this.streamOutput(
+      this.emitOutput(
         pending,
         this.buffer.length - partialMarkerLength(this.buffer, pending.marker),
       );
       return;
     }
-    this.streamOutput(pending, markerIndex);
+    this.emitOutput(pending, markerIndex);
     const after = this.buffer.slice(markerIndex + 1 + pending.marker.length);
     const newline = after.indexOf("\n");
     if (newline === -1) return;
@@ -209,17 +241,95 @@ export class ShellSession {
   }
 
   /**
-   * Hands the command's output to the caller as it arrives.
+   * Hands the command's output to whoever is watching it.
    *
    * The completion marker is protocol rather than output, so it never
    * reaches the caller; a marker split across two chunks is held back until
-   * the next chunk shows whether it was the real one.
+   * the next chunk shows whether it was the real one. A detached run's output
+   * goes to the handlers that took the run over instead.
    */
-  private streamOutput(pending: ShellPending, length: number): void {
-    if (length <= pending.emitted) return;
-    const text = this.buffer.slice(pending.emitted, length);
+  private emitOutput(pending: ShellPending, length: number): void {
+    const emitted = pending.detached
+      ? pending.detachedAppended
+      : pending.emitted;
+    if (length <= emitted) return;
+    const text = this.buffer.slice(emitted, length);
+    if (pending.detached) {
+      pending.detachedAppended = length;
+      pending.onDetachedOutput?.(text);
+      return;
+    }
     pending.emitted = length;
     pending.onData?.(text);
+  }
+
+  /**
+   * Whether this run can be moved out of the foreground. A run whose marker
+   * has already arrived is about to settle, so moving it now would file
+   * protocol bytes as its own output.
+   */
+  canDetach(token?: object): boolean {
+    const pending = this.pending;
+    if (!pending || this.disposed || pending.detached) return false;
+    if (token !== undefined && pending.token !== token) return false;
+    return !this.buffer.includes(`\n${pending.marker}`);
+  }
+
+  /**
+   * Move the pending run out of the foreground: the caller's promise resolves
+   * at once with a detached result, while the command keeps running and its
+   * output and real completion go to the handlers. The serial chain stays held
+   * until the marker actually arrives, so a later command cannot interleave.
+   *
+   * The inactivity timer and the turn's abort signal are dropped, as they are
+   * on the one-shot path: the command belongs to a background job now, and the
+   * end of the turn is no longer a reason to stop it.
+   */
+  detach(
+    handlers: ShellDetachHandlers,
+    token?: object,
+  ): ShellDetachment | undefined {
+    if (!this.canDetach(token)) return undefined;
+    const pending = this.pending!;
+    const outputSoFar = this.buffer;
+    pending.detached = true;
+    pending.detachedAppended = outputSoFar.length;
+    pending.onDetachedOutput = handlers.onOutput;
+    pending.onDetachedFinish = handlers.onFinish;
+    clearTimeout(pending.timer);
+    pending.cleanup();
+    pending.resolve({
+      output: outputSoFar,
+      exitCode: null,
+      cwd: this.cwd,
+      timedOut: false,
+      aborted: false,
+      detached: true,
+    });
+    return { outputSoFar };
+  }
+
+  /**
+   * Stop the detached run, if this token still owns it. The command is killed
+   * with the rest of the shell and the session's next command starts a fresh
+   * one; the outcome reaches the handlers like any other stopped command.
+   */
+  stopDetached(token: object): boolean {
+    const pending = this.pending;
+    if (!pending || !pending.detached || pending.token !== token) return false;
+    pending.aborted = true;
+    const output = this.buffer;
+    this.emitOutput(pending, output.length);
+    this.buffer = "";
+    this.kill();
+    this.settle({
+      output: `${output}\n\n[Command stopped: the background job was cancelled.]`,
+      cwd: this.cwd,
+      exitCode: null,
+      timedOut: false,
+      aborted: true,
+    });
+    return true;
   }
 
   private failPending(message: string): void {
@@ -229,7 +339,7 @@ export class ShellSession {
       return;
     }
     const output = this.buffer;
-    this.streamOutput(pending, output.length);
+    this.emitOutput(pending, output.length);
     this.buffer = "";
     this.settle({
       output: `${output}\n[Shell session ended: ${message}]`,
@@ -247,7 +357,12 @@ export class ShellSession {
     clearTimeout(pending.timer);
     pending.cleanup();
     if (this.child) setChildRef(this.child, false);
-    pending.resolve(result);
+    if (pending.detached) {
+      pending.onDetachedFinish?.(result);
+    } else {
+      pending.resolve(result);
+    }
+    pending.release();
   }
 
   async run(
@@ -262,17 +377,26 @@ export class ShellSession {
     this.tail = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let released = false;
+    const releaseTail = (): void => {
+      if (released) return;
+      released = true;
+      release();
+    };
     try {
       await previous;
       if (this.disposed) {
+        releaseTail();
         return this.closedResult();
       }
       if (options.signal?.aborted) {
+        releaseTail();
         return this.abortedResult();
       }
-      return await this.runNow(command, options);
-    } finally {
-      release();
+      return await this.runNow(command, options, releaseTail);
+    } catch (error) {
+      releaseTail();
+      throw error;
     }
   }
 
@@ -299,6 +423,7 @@ export class ShellSession {
   private async runNow(
     command: string,
     options: ShellRunOptions,
+    releaseTail: () => void,
   ): Promise<ShellRunResult> {
     const child = this.ensureChild();
     setChildRef(child, true);
@@ -317,7 +442,7 @@ export class ShellSession {
         if (!pending) return;
         pending.timedOut = true;
         const output = this.buffer;
-        this.streamOutput(pending, output.length);
+        this.emitOutput(pending, output.length);
         this.buffer = "";
         this.kill();
         this.settle({
@@ -337,7 +462,7 @@ export class ShellSession {
         if (!pending) return;
         pending.aborted = true;
         const output = this.buffer;
-        this.streamOutput(pending, output.length);
+        this.emitOutput(pending, output.length);
         this.buffer = "";
         this.kill();
         this.settle({
@@ -359,6 +484,10 @@ export class ShellSession {
         aborted: false,
         timer,
         cleanup: () => options.signal?.removeEventListener("abort", onAbort),
+        token: options.token,
+        release: releaseTail,
+        detached: false,
+        detachedAppended: 0,
       };
       this.write(wrapped);
     });
@@ -401,7 +530,7 @@ export class ShellSession {
     this.disposed = true;
     const pending = this.pending;
     const output = this.buffer;
-    if (pending) this.streamOutput(pending, output.length);
+    if (pending) this.emitOutput(pending, output.length);
     this.buffer = "";
     this.kill();
     if (pending) {
