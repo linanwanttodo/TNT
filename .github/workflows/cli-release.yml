@@ -25,8 +25,9 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux-x64
-          # macOS runners are temporarily unavailable; restore these entries
-          # once the rest of the work lands.
+          # macOS runners are unavailable in this repository: a restore on
+          # 2026-12-23 queued for over 40 minutes without ever receiving a
+          # runner and was cancelled. Restore these entries once a runner exists.
           # - os: macos-15-intel
           #   platform: darwin-x64
           # - os: macos-15
