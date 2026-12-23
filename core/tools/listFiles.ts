@@ -1,10 +1,10 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { workspaceRoot } from "core/util/workspaceScope.js";
+import { TntError, TntErrorReason } from "../util/errors.js";
+import { workspaceRoot } from "../util/workspaceScope.js";
 
-import { toDisplayPath } from "../utils/displayPath.js";
+import { toDisplayPath } from "../util/displayPath.js";
 
 import { throwIfAborted } from "./abort.js";
 import { formatToolArgument } from "./formatters.js";

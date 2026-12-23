@@ -1,4 +1,4 @@
-import type { AgentEvent } from "./events.js";
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 
 /**
  * Process-wide fan-out for surfaces that are not the caller of the run, such as

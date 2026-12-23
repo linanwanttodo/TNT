@@ -1,14 +1,14 @@
 import path from "path";
 
+import type { HookEventResult } from "core/hooks/types.js";
+import type { PreprocessedToolCall, Tool } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { HookEventResult } from "../hooks/types.js";
 import { toolPermissionManager } from "../permissions/permissionManager.js";
 import { workspaceRoot } from "../permissions/workspacePath.js";
 import { services } from "../services/index.js";
 import { readFileTool } from "../tools/readFile.js";
 import { runTerminalCommandTool } from "../tools/runTerminalCommand.js";
-import type { PreprocessedToolCall, Tool } from "../tools/types.js";
 import { writeFileTool } from "../tools/writeFile.js";
 
 import { executeStreamedToolCalls } from "./streamChatResponse.helpers.js";

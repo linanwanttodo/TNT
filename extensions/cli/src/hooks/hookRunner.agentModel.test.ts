@@ -1,3 +1,9 @@
+import type {
+  AgentHookHandler,
+  HookHandler,
+  HooksConfig,
+  PreToolUseInput,
+} from "core/hooks/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const captured = vi.hoisted(() => ({
@@ -67,12 +73,6 @@ vi.mock("../utils/logger.js", () => ({
 }));
 
 import { runHooks } from "./hookRunner.js";
-import type {
-  AgentHookHandler,
-  HookHandler,
-  HooksConfig,
-  PreToolUseInput,
-} from "./types.js";
 
 function input(): PreToolUseInput {
   return {

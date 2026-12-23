@@ -1,4 +1,4 @@
-import { BUILT_IN_AGENTS } from "../subagent/builtInAgents.js";
+import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
 
 /**
  * One row of the composer's suggestion overlay. The same list carries commands

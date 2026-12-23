@@ -1,4 +1,5 @@
 import { resolveCachePolicy } from "@tnt/openai-adapters";
+import { Tool } from "core/tools/types.js";
 
 import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import {
@@ -8,7 +9,6 @@ import {
 import { truncateOutputFromStart } from "../utils/truncateOutput.js";
 
 import { inlineToolResultMaxChars, spillToolOutput } from "./toolOutput.js";
-import { Tool } from "./types.js";
 
 const POLL_INTERVAL_MS = 250;
 const MAX_BLOCK_MS = 120_000;

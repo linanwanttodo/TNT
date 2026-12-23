@@ -1,9 +1,9 @@
+import type { Tool } from "core/tools/types.js";
+
 import {
   enterPlanProfile,
   exitPlanProfile,
 } from "../permissions/planProfile.js";
-
-import type { Tool } from "./types.js";
 
 /**
  * Plan mode as something the agent asks for instead of something the user has

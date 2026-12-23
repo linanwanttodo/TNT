@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import type { ToolRunOutcome } from "core/tools/types.js";
 import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterAll, afterEach, beforeEach } from "vitest";
 
@@ -15,7 +16,6 @@ import {
   runTerminalCommandTool,
   windowsCommandWithExitCode,
 } from "./runTerminalCommand.js";
-import type { ToolRunOutcome } from "./types.js";
 
 const runText = textRun(runTerminalCommandTool);
 

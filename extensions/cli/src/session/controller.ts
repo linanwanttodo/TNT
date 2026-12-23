@@ -1,6 +1,7 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import { captureRunSnapshot } from "../config/snapshot.js";
@@ -11,7 +12,6 @@ import {
 } from "../loop/termination.js";
 import type { TurnBudgetLimits } from "../loop/turnBudget.js";
 import { publishAgentEvent } from "../protocol/eventBus.js";
-import type { AgentEvent } from "../protocol/events.js";
 import { createAgentEventStream } from "../stream/eventAdapter.js";
 import { streamChatResponse } from "../stream/streamChatResponse.js";
 import type {

@@ -1,7 +1,7 @@
+import { EventGate, createEventSequence } from "core/protocol/agentEvents.js";
 import { describe, expect, it } from "vitest";
 
 import { createCommandId } from "./commands.js";
-import { EventGate, createEventSequence } from "./events.js";
 
 describe("agent event sequence", () => {
   it("stamps one turn with a monotonic seq and a stable identity", () => {

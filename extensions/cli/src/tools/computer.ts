@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { Tool, ToolRunResult } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
@@ -21,7 +22,6 @@ import {
   pngSize,
   type CompressedImage,
 } from "./imageCompression.js";
-import { Tool, ToolRunResult } from "./types.js";
 
 const MAX_WAIT_MS = 10_000;
 const MAX_TYPE_CHARS = 20_000;

@@ -1,3 +1,4 @@
+import { quizService } from "core/services/QuizService.js";
 import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
 
 import { loadSettings } from "../config/settings.js";
@@ -15,7 +16,6 @@ import { FileIndexService } from "./FileIndexService.js";
 import { GitAiIntegrationService } from "./GitAiIntegrationService.js";
 import { MCPService } from "./MCPService.js";
 import { ModelService } from "./ModelService.js";
-import { quizService } from "./QuizService.js";
 import { ResourceMonitoringService } from "./ResourceMonitoringService.js";
 import { serviceContainer } from "./ServiceContainer.js";
 import { StorageSyncService } from "./StorageSyncService.js";

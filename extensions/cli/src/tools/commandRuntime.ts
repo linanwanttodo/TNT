@@ -1,3 +1,4 @@
+import type { ToolRunContext } from "core/tools/types.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { currentEngineSessionId } from "../engine/context.js";
@@ -12,7 +13,6 @@ import { LiveToolOutput } from "./liveOutput.js";
 import { reportOutcome, reportShellOutcome } from "./runOutcome.js";
 import { getShellCommand, resolveBashTimeoutMs } from "./shellCommand.js";
 import { getShellSession, type ShellRunResult } from "./shellSession.js";
-import type { ToolRunContext } from "./types.js";
 
 export async function runInPersistentShell(
   command: string,

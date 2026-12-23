@@ -1,8 +1,7 @@
 import type { ChatHistoryItem, ContextItemWithId } from "core/index.js";
+import type { Tool } from "core/tools/types.js";
 
 import { engineServices } from "../engine/context.js";
-
-import type { Tool } from "./types.js";
 
 export interface Todo {
   id: number;

@@ -1,11 +1,10 @@
 import fs from "fs";
 import path from "path";
 
+import { Tool } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { getLspManager } from "../lsp/manager.js";
-
-import { Tool } from "./types.js";
 
 /**
  * Reads what a language server says about a position: a type signature, a doc

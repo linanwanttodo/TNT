@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
@@ -10,7 +11,6 @@ import {
 } from "../permissions/workspacePath.js";
 
 import { connectBrowser, type BrowserClient } from "./browserClient.js";
-import { Tool } from "./types.js";
 
 const MAX_TEXT_CHARS = 8_000;
 const MAX_LINKS = 25;

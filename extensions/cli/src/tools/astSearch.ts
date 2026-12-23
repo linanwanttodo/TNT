@@ -3,6 +3,8 @@ import fs from "fs";
 import path from "path";
 import util from "util";
 
+import { throwIfAborted } from "core/tools/abort.js";
+import { Tool, ToolRunContext } from "core/tools/types.js";
 import type {
   CompiledStructuralPattern,
   StructuralMatch,
@@ -14,9 +16,7 @@ import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
 
-import { throwIfAborted } from "./abort.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
-import { Tool, ToolRunContext } from "./types.js";
 
 const execFilePromise = util.promisify(execFile);
 

@@ -553,7 +553,7 @@ object is left untouched, so returning to the parent restores exactly what it
 had. The narrowing appends its exclusions ahead of any star rule, because the
 checker takes the first matching policy.
 
-`src/subagent/builtInAgents.ts` is what declares a restriction. A configured agent
+`core/subagent/builtInAgents.ts` is what declares a restriction. A configured agent
 is a model entry with the `subagent` role, which fits models a user chooses and not
 a role defined by what it does, so built-ins are appended to the registry on top of
 the model the session already runs, and a configured agent that takes the same name

@@ -1,4 +1,6 @@
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
+import { MARKER_FILE_CREATED } from "core/tools/resultMarkers.js";
+import { Tool, ToolCallPreview } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { createTwoFilesPatch } from "diff";
 
@@ -13,8 +15,6 @@ import {
 import { truncateOutputFromEnd } from "../utils/truncateOutput.js";
 
 import { changedSinceSeen, markFileAsSeen } from "./fileState.js";
-import { MARKER_FILE_CREATED } from "./resultMarkers.js";
-import { Tool, ToolCallPreview } from "./types.js";
 import {
   isWorkspaceFileServiceActive,
   readWorkspaceTextFileIfExists,

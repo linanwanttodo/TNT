@@ -1,4 +1,5 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import type { Tool, ToolRunContext } from "core/tools/types.js";
 
 import { createLlmApi } from "../config/index.js";
 import { t } from "../i18n/index.js";
@@ -14,7 +15,6 @@ import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
 import { executeSubAgent } from "../subagent/executor.js";
 
 import { PEER_TOOL_META } from "./peerMeta.js";
-import type { Tool, ToolRunContext } from "./types.js";
 
 /**
  * Tools a peer replica must never hold, on top of the no-writes restriction.

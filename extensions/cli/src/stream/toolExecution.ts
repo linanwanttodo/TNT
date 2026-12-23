@@ -1,3 +1,5 @@
+import { MARKER_PERMISSION_DENIED } from "core/tools/resultMarkers.js";
+import { PreprocessedToolCall, ToolCall } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { ChatCompletionToolMessageParam } from "openai/resources/chat/completions.mjs";
 
@@ -11,10 +13,8 @@ import {
   validateToolCallArgs,
 } from "../tools/index.js";
 import { repairToolInput } from "../tools/inputRepair.js";
-import { MARKER_PERMISSION_DENIED } from "../tools/resultMarkers.js";
 import { withoutDelegationTools } from "../tools/selection/deferral.js";
 import { planToolCalls } from "../tools/specs/planner.js";
-import { PreprocessedToolCall, ToolCall } from "../tools/types.js";
 import { logger } from "../utils/logger.js";
 
 import {

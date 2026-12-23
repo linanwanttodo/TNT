@@ -1,7 +1,7 @@
+import { quizService, type QuizAnswer } from "core/services/QuizService.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runWithEngineServices } from "../engine/context.js";
-import { quizService, type QuizAnswer } from "../services/QuizService.js";
 
 import { askQuestionTool } from "./askQuestion.js";
 

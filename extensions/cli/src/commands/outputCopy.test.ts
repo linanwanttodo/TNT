@@ -2,10 +2,10 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { toDisplayPath } from "core/util/displayPath.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { getLocale, setLocale, t } from "../i18n/index.js";
-import { toDisplayPath } from "../utils/displayPath.js";
 
 import { formatChecksSummary } from "./checks.js";
 import { renderServerStartupHelp } from "./serve.help.js";

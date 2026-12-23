@@ -1,11 +1,10 @@
 import fs from "fs";
 import path from "path";
 
+import { Tool } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { COMPLETION_KINDS, getLspManager } from "../lsp/manager.js";
-
-import { Tool } from "./types.js";
 
 const DEFAULT_LIMIT = 20;
 

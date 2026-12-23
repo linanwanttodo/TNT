@@ -179,7 +179,7 @@ seam.
 
 ### Phase B: event boundary
 
-B1. Add `src/protocol/events.ts` and `src/protocol/commands.ts` (done).
+B1. Add `core/protocol/agentEvents.ts` and `src/protocol/commands.ts` (done).
 Events: `turn.started`, `content.delta`, `reasoning.delta`,
 `tool.started`, `tool.updated`, `tool.finished`, `permission.requested`,
 `question.requested`, `notice`, `compaction.*`, `turn.completed`,

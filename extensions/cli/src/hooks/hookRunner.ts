@@ -1,13 +1,6 @@
 import { ChildProcess, spawn } from "child_process";
 
-import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
-
-import { SERVICE_NAMES, services } from "../services/index.js";
-import type { ModelServiceState } from "../services/types.js";
-import { logger } from "../utils/logger.js";
-
-import { getMatchingHookGroups } from "./hookConfig.js";
-import { MATCHER_FIELD_MAP, NO_MATCHER_EVENTS } from "./types.js";
+import { MATCHER_FIELD_MAP, NO_MATCHER_EVENTS } from "core/hooks/types.js";
 import type {
   AgentHookHandler,
   CommandHookHandler,
@@ -19,8 +12,15 @@ import type {
   HookOutput,
   HttpHookHandler,
   PromptHookHandler,
-} from "./types.js";
-import type { HooksConfig } from "./types.js";
+} from "core/hooks/types.js";
+import type { HooksConfig } from "core/hooks/types.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
+
+import { SERVICE_NAMES, services } from "../services/index.js";
+import type { ModelServiceState } from "../services/types.js";
+import { logger } from "../utils/logger.js";
+
+import { getMatchingHookGroups } from "./hookConfig.js";
 
 const DEFAULT_COMMAND_TIMEOUT_SECONDS = 600;
 const DEFAULT_HTTP_TIMEOUT_SECONDS = 30;

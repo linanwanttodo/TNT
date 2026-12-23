@@ -1,9 +1,8 @@
 import type { ChildProcess } from "child_process";
 import { EventEmitter } from "events";
 
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-
-import type { PreprocessedToolCall } from "../tools/types.js";
 
 import { GitAiIntegrationService } from "./GitAiIntegrationService.js";
 

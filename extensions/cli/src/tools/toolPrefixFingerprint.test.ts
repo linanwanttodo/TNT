@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { sortToolsByName } from "core/tools/stableOrder.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,7 +13,6 @@ import {
 
 import { ALL_BUILT_IN_TOOLS } from "./allBuiltIns.js";
 import { SKILLS_TOOL_META } from "./skills.js";
-import { sortToolsByName } from "./stableOrder.js";
 
 /**
  * Tool definitions are billed as part of the cached prompt prefix, so a wording

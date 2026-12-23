@@ -1,8 +1,7 @@
 import { putAttachment } from "core/attachments/attachmentStore.js";
 import type { MessageContent } from "core/index.js";
+import type { ToolImage, ToolRunResult } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
-
-import type { ToolImage, ToolRunResult } from "../tools/types.js";
 
 /** A single observation is a perception step, not a photo album. */
 const MAX_IMAGES = 4;

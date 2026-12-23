@@ -4,6 +4,8 @@ import path from "path";
 import { validateSingleEdit } from "core/edit/searchAndReplace/findAndReplaceUtils.js";
 import { executeFindAndReplace } from "core/edit/searchAndReplace/performReplace.js";
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
+import { MARKER_FILE_EDITED } from "core/tools/resultMarkers.js";
+import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
@@ -21,13 +23,11 @@ import { rebaseSingleEdit } from "./editRebase.js";
 import { changedSinceSeen, hasSeenFile, markFileAsSeen } from "./fileState.js";
 import { EditOperation } from "./multiEdit.js";
 import { readFileTool } from "./readFile.js";
-import { MARKER_FILE_EDITED } from "./resultMarkers.js";
 import {
   formatToolError,
   inlineToolResultMaxChars,
   spillNote,
 } from "./toolOutput.js";
-import { Tool } from "./types.js";
 import {
   isWorkspaceFileServiceActive,
   readWorkspaceTextFile,

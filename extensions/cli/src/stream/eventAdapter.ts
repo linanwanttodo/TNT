@@ -1,10 +1,9 @@
 import type { ToolStatus } from "core/index.js";
-
 import {
   createEventSequence,
   type AgentEvent,
   type AgentEventInput,
-} from "../protocol/events.js";
+} from "core/protocol/agentEvents.js";
 
 import type { StreamCallbacks } from "./streamChatResponse.types.js";
 
