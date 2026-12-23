@@ -17,6 +17,7 @@ import { updateConfig } from "../../../redux/slices/configSlice";
 import { updateSelectedModelByRole } from "../../../redux/thunks/updateSelectedModelByRole";
 import { getMetaKeyLabel, isJetBrains } from "../../../util";
 import { useSettingsMirror } from "../../../util/settingsMirror";
+import { AdvisorSettingsBlock } from "../components/AdvisorSettingsBlock";
 import { FimSettingsBlock } from "../components/FimSettingsBlock";
 import { ModelRoleRow } from "../components/ModelRoleRow";
 
@@ -67,6 +68,7 @@ export function ModelsSection() {
       "summarize",
       "autocomplete",
       "commitMessage",
+      "advisor",
     ] as const;
     const modelsByRole = { ...config.modelsByRole };
     const selectedModelByRole = { ...config.selectedModelByRole };
@@ -346,6 +348,9 @@ export function ModelsSection() {
           />
         )}
       </div>
+
+      <h2 className="agent-settings-heading">{t("models.advisor.heading")}</h2>
+      <AdvisorSettingsBlock modelTitles={allModels.map((m) => m.title)} />
 
       <FimSettingsBlock
         modelTitles={fimModelTitles}

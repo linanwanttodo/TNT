@@ -29,8 +29,29 @@ failed.
 
 ## Choosing the reviewer
 
-By default the session's own model reviews its own work, with the reviewer's
-prompt. That is a useful second pass, and the tool says so in the result.
+The reviewer is chosen by the `advisor` setting, which both the CLI and the VS
+Code extension read from the unified settings file (`advisor.mode`):
+
+| `advisor.mode` | Reviewer |
+| --- | --- |
+| unset (default) | The first model declaring `roles: [advisor]`, otherwise the session model |
+| `session` | Always the session model, even when an advisor role exists |
+| `model` | The configured model named in `advisor.model` |
+| `agent` | The main agent names a configured model per call with the tool's `model` argument; without one, the default applies |
+
+The settings page exposes the same choice as a mode selector:
+
+- **Follow the main model**: the session model reviews its own work.
+- **Use a named model**: a model picked from every model the session can run.
+- **Let the main agent pick**: the `Advisor` call may carry a `model` name.
+
+A model named in `advisor.model` or passed by the agent that is not configured
+falls back to the session model without failing the turn; the result says which
+model was asked for and that it was not configured.
+
+With no mode set, the original rule stands: a model declaring the advisor role
+reviews, otherwise the session's own model does. That second pass is a useful
+review, and the tool says so in the result.
 
 For a real second opinion, configure a different model and tag it:
 
@@ -46,12 +67,27 @@ models:
     roles: [advisor]
 ```
 
-The first model that declares `roles: [advisor]` is used as the reviewer. If it
-is the same model as the session's own, the review still runs on the session
-model and is labelled as such rather than counted as a second opinion.
+The first model that declares `roles: [advisor]` is used as the reviewer in the
+default mode. If it is the same model as the session's own, the review still
+runs on the session model and is labelled as such rather than counted as a
+second opinion. Setting `advisor.mode` overrides the role: `session` always
+self-reviews, `model` uses `advisor.model`, and `agent` lets the main agent
+name a reviewer.
 
 The reviewer is built from the model entry's own `provider`, `model`, `apiBase`
 and `apiKey`, so it can point at a different provider than the session model.
+
+## The model argument
+
+In `agent` mode the main agent may pass `model` to name the reviewer:
+
+```json
+{ "focus": "check the retry loop", "model": "reviewer" }
+```
+
+The name is matched against configured model names (then model ids). Outside
+`agent` mode the argument is ignored. In `agent` mode without an argument, the
+default choice applies.
 
 ## Noise control
 

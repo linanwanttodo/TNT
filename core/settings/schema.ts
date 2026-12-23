@@ -43,6 +43,20 @@ export interface SettingsPermissions {
 
 export type SettingsCacheRetention = "short" | "long" | "none";
 
+export type SettingsAdvisorMode = "session" | "model" | "agent";
+
+/**
+ * How the advisor picks the model that reviews the work. `mode` unset keeps
+ * the long-standing rule: a model declaring the advisor role reviews,
+ * otherwise the session model does.
+ */
+export interface SettingsAdvisor {
+  mode?: SettingsAdvisorMode;
+  /** Configured model name used when `mode` is "model". */
+  model?: string;
+  [key: string]: unknown;
+}
+
 /**
  * Context and prompt-cache tuning. Every field is optional; an unset
  * field keeps the product default, and an invalid value is dropped
@@ -104,6 +118,7 @@ export interface TntSettings {
   userBrief?: boolean;
   team?: { autoConvoke?: boolean; [key: string]: unknown };
   memory?: { enabled?: boolean; [key: string]: unknown };
+  advisor?: SettingsAdvisor;
   tools?: {
     disabled?: string[];
     alwaysAllow?: string[];
@@ -469,6 +484,10 @@ export function validateSettingsLayer(
     "additionalDirectories",
   ]);
   checkObject("team", { autoConvoke: z.boolean() });
+  checkObject("advisor", {
+    mode: z.enum(["session", "model", "agent"]),
+    model: z.string(),
+  });
   checkObject("memory", { enabled: z.boolean() });
   checkObjectWithStringArrays("tools", {}, ["disabled", "alwaysAllow"]);
   checkObjectWithStringArrays("commands", {}, ["disabled"]);

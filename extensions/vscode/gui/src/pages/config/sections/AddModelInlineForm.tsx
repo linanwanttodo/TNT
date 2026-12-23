@@ -13,6 +13,7 @@ const ROLE_OPTIONS = [
   "autocomplete",
   "embed",
   "rerank",
+  "advisor",
 ] as const;
 
 /**

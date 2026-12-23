@@ -399,6 +399,7 @@ mock.responseHandlers = {
       "subagent",
       "search",
       "commitMessage",
+      "advisor",
     ] as const;
     let match = null;
     for (const r of roles) {

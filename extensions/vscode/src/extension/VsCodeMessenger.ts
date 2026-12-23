@@ -91,6 +91,8 @@ import { createManagementService } from "../commands/managementData";
 import { McpManager, PluginManager } from "../plugins/pluginManager";
 import { SessionWorkGate } from "../commands/sessionWorkGate";
 import { listInstalledPlugins } from "../plugins/registerPluginContributions";
+import { SettingsService } from "core/settings/service";
+import type { AdvisorSettings } from "core/advisor/advisorSelection";
 import { registerSettingsHost } from "../settings/registerSettings";
 import { createVsCodeWorkflowDispatch } from "../workflow/dispatch";
 import { createEngineSubagentTurn } from "../workflow/engineDispatch";
@@ -405,6 +407,21 @@ export class VsCodeMessenger {
       basePlanSystemMessage: llm.basePlanSystemMessage,
       baseChatSystemMessage: llm.baseChatSystemMessage,
     };
+  }
+
+  /**
+   * The advisor section of the unified settings for the workspace. Read per
+   * turn so a settings edit reaches the next turn without a reload.
+   */
+  private loadAdvisorSettings(): AdvisorSettings | undefined {
+    try {
+      return new SettingsService({
+        globalDir: globalDir(),
+        cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      }).load().settings.advisor;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -1120,6 +1137,7 @@ export class VsCodeMessenger {
           session,
           model,
           configuredModels,
+          advisorSettings: () => this.loadAdvisorSettings(),
           mode,
           permissionEngine,
           agentMode: msg.data.agentMode,
@@ -1240,6 +1258,7 @@ export class VsCodeMessenger {
       nativeRunner: createNativeMeetingRunner({
         workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         configuredModels: () => this.loadConfiguredModels(),
+        advisorSettings: () => this.loadAdvisorSettings(),
         getModel: async () => {
           const configHandler = await this.configHandlerPromise;
           const { config } = await configHandler.loadConfig();

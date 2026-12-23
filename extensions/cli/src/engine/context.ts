@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import type { AdvisorSettings } from "core/advisor/advisorSelection.js";
 import type { ChatHistoryItem } from "core/index.js";
 import type { PermissionEngine } from "core/permissions/engine.js";
 
@@ -160,6 +161,11 @@ export interface EngineServices {
   interactivePermissions?: boolean;
   /** The tools this host offers. Unset keeps the CLI's registry. */
   tools?: { name: string }[];
+  /**
+   * The advisor section of unified settings. Unset reads the CLI's settings
+   * file, so a host that keeps its own settings supplies them here.
+   */
+  advisorSettings?: () => AdvisorSettings | undefined;
   /** The conversation the turn belongs to. Unset keeps the CLI's session. */
   session?: {
     /**

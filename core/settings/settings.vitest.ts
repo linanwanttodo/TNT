@@ -938,6 +938,77 @@ describe("model secret + addModel channels (audit #20)", () => {
   });
 });
 
+describe("advisor settings", () => {
+  it("validates mode and model per field, dropping bad values", () => {
+    const valid = validateSettingsLayer(
+      { advisor: { mode: "model", model: "strong", custom: 1 } },
+      "user",
+    );
+    expect(valid.errors).toEqual([]);
+    expect(valid.settings.advisor).toEqual({
+      mode: "model",
+      model: "strong",
+      custom: 1,
+    });
+
+    const invalid = validateSettingsLayer(
+      { advisor: { mode: "role", model: 42 } },
+      "user",
+    );
+    expect(invalid.settings.advisor).toEqual({});
+    expect(invalid.errors.map((error) => error.key).sort()).toEqual([
+      "advisor.mode",
+      "advisor.model",
+    ]);
+
+    const notObject = validateSettingsLayer({ advisor: "agent" }, "user");
+    expect(notObject.settings.advisor).toBeUndefined();
+    expect(notObject.errors.map((error) => error.key)).toEqual(["advisor"]);
+  });
+
+  it("merges advisor fields key by key across layers", () => {
+    const merged = mergeSettingsLayers([
+      { kind: "user", settings: { advisor: { mode: "model", model: "a" } } },
+      { kind: "project", settings: { advisor: { model: "b" } } },
+    ]);
+    expect(merged.advisor).toEqual({ mode: "model", model: "b" });
+  });
+
+  it("lets the GUI write advisor leaves only, rejecting bad modes and whole objects", () => {
+    for (const layer of ["user", "project", "local"] as const) {
+      expect(isGuiWritableSettingsKey("advisor.mode", layer)).toBe(true);
+      expect(isGuiWritableSettingsKey("advisor.model", layer)).toBe(true);
+    }
+    expect(isGuiWritableSettingsKey("advisor", "user")).toBe(false);
+    expect(isGuiWritableSettingsKey("advisor.other", "user")).toBe(false);
+
+    expect(() =>
+      assertSettingsWriteAllowed({
+        key: "advisor.mode",
+        value: "agent",
+        layer: "user",
+        channel: "gui",
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertSettingsWriteAllowed({
+        key: "advisor.mode",
+        value: "role",
+        layer: "user",
+        channel: "gui",
+      }),
+    ).toThrow(/invalid advisor mode/);
+    expect(() =>
+      assertSettingsWriteAllowed({
+        key: "advisor",
+        value: { mode: "agent" },
+        layer: "user",
+        channel: "gui",
+      }),
+    ).toThrow(/not writable from the GUI/);
+  });
+});
+
 describe("codeMode write policy", () => {
   it("is GUI-writable as a boolean and rejected as a non-boolean", () => {
     for (const layer of ["user", "project", "local"] as const) {

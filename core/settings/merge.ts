@@ -183,6 +183,7 @@ const KEY_MERGE_FIELDS = [
   "enabledMcpServers",
   "team",
   "context",
+  "advisor",
 ] as const;
 
 function unionStrings(lower: unknown, higher: unknown): string[] | undefined {

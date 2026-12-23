@@ -1,8 +1,12 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
-import { findAdvisorModel, isSameModel } from "core/advisor/advisorModels.js";
 import { lastUserTask } from "core/advisor/advisorPrompt.js";
 import { runAdvisorReview } from "core/advisor/advisorReview.js";
+import {
+  type AdvisorSelection,
+  type AdvisorSettings,
+  selectAdvisorModel,
+} from "core/advisor/advisorSelection.js";
 import {
   deliveredNotes,
   rememberDeliveredNotes,
@@ -29,6 +33,14 @@ export interface AdvisorReviewer {
   separate: boolean;
   /** Whether a model is configured for the advisor role. */
   configured: boolean;
+  /** Where the reviewer came from. */
+  source: AdvisorSelection["source"];
+  /** Why a requested model was not used, when it was not. */
+  fallback?: AdvisorSelection["fallback"];
+  /** The model name the caller asked for, when any. */
+  requested?: string;
+  /** The advisor mode the settings named, when they named one. */
+  mode?: AdvisorSettings["mode"];
 }
 
 interface AdvisorModelState {
@@ -37,50 +49,67 @@ interface AdvisorModelState {
   assistant?: { models?: (ModelConfig | null | undefined)[] } | null;
 }
 
+export interface AdvisorReviewerOptions {
+  /** The advisor section of unified settings. */
+  settings?: AdvisorSettings | null;
+  /** The reviewer the model doing the work named for this call. */
+  agentModel?: string | null;
+}
+
 /**
  * The reviewer for this session.
  *
- * A model configured for the `advisor` role wins: that is the operator's
- * explicit choice of a stronger pair of eyes. Without one the session's own
- * model reviews its own work, which the result then states plainly.
+ * Selection follows the advisor settings: `session` always self-reviews,
+ * `model` names a configured reviewer, `agent` lets the model doing the work
+ * name one per call. With no mode set, a model declaring the advisor role
+ * reviews, otherwise the session's own model does. A named model that is not
+ * configured falls back to the session model, which the result states plainly.
  */
 export function resolveAdvisorReviewer(
   state: AdvisorModelState | null | undefined,
+  options: AdvisorReviewerOptions = {},
 ): AdvisorReviewer | null {
   if (!state) return null;
 
-  const sessionModel = state.model ?? undefined;
-  const advisorModel = findAdvisorModel(state.assistant?.models ?? []);
+  const selection = selectAdvisorModel({
+    sessionModel: state.model,
+    configuredModels: state.assistant?.models ?? [],
+    settings: options.settings,
+    agentModel: options.agentModel,
+  });
+  if (!selection) return null;
 
-  if (advisorModel) {
-    if (isSameModel(advisorModel, sessionModel)) {
-      if (state.llmApi && sessionModel) {
-        return {
-          llmApi: state.llmApi,
-          model: sessionModel,
-          separate: false,
-          configured: true,
-        };
-      }
-    } else {
-      const llmApi = createLlmApi(advisorModel);
-      if (llmApi) {
-        return {
-          llmApi,
-          model: advisorModel,
-          separate: true,
-          configured: true,
-        };
-      }
+  const failedToBuild = selection.separate;
+  if (selection.separate) {
+    const llmApi = createLlmApi(selection.model);
+    if (llmApi) {
+      return {
+        llmApi,
+        model: selection.model,
+        separate: true,
+        configured: selection.source !== "session",
+        source: selection.source,
+        ...(selection.fallback ? { fallback: selection.fallback } : {}),
+        ...(selection.requested ? { requested: selection.requested } : {}),
+        ...(options.settings?.mode ? { mode: options.settings.mode } : {}),
+      };
     }
   }
 
-  if (state.llmApi && sessionModel) {
+  if (state.llmApi && state.model) {
     return {
       llmApi: state.llmApi,
-      model: sessionModel,
+      model: state.model,
       separate: false,
-      configured: false,
+      configured:
+        !failedToBuild && selection.source !== "session" && !selection.fallback,
+      ...(failedToBuild
+        ? { source: "session" as const }
+        : selection.fallback
+          ? { source: "session" as const, fallback: selection.fallback }
+          : { source: selection.source }),
+      ...(selection.requested ? { requested: selection.requested } : {}),
+      ...(options.settings?.mode ? { mode: options.settings.mode } : {}),
     };
   }
   return null;
@@ -90,6 +119,52 @@ const NO_REVIEWER =
   "The advisor did not run: no reviewer model is available in this session.";
 const NO_USABLE_REVIEW =
   "The advisor did not return a usable review. Carry on without it.";
+
+function fallbackNotice(reviewer: AdvisorReviewer): string | null {
+  if (reviewer.fallback === "agent-model-missing") {
+    return reviewer.requested
+      ? `The model the advisor call named (${reviewer.requested}) is not configured, so the session model reviewed this work instead.`
+      : "The advisor call named no configured model, so the session model reviewed this work instead.";
+  }
+  if (reviewer.fallback === "model-missing") {
+    return reviewer.requested
+      ? `The reviewer model set in settings (${reviewer.requested}) is not configured, so the session model reviewed this work instead.`
+      : "No reviewer model is named in settings, so the session model reviewed this work instead.";
+  }
+  return null;
+}
+
+/** The provenance line after a review, or null for a second model. */
+function selfReviewNotice(reviewer: AdvisorReviewer): string | null {
+  const fallback = fallbackNotice(reviewer);
+  if (fallback) return `\n\n(${fallback})`;
+  if (reviewer.separate) return null;
+  if (reviewer.mode === "session") {
+    return "\n\n(The advisor is set to follow the session model, so this review came from the session model itself.)";
+  }
+  if (reviewer.mode === "model" || reviewer.mode === "agent") {
+    return "\n\n(The chosen reviewer is the session model, so this review came from the session model itself.)";
+  }
+  return "\n\n(No second model was configured for the advisor role, so this review came from the session model itself.)";
+}
+
+/** The result when a reviewer found nothing worth flagging. */
+function nothingToSay(reviewer: AdvisorReviewer): string {
+  if (reviewer.separate) {
+    return "The reviewer found nothing worth flagging.";
+  }
+  const fallback = fallbackNotice(reviewer);
+  if (fallback) return `${fallback} It found nothing worth flagging.`;
+  if (reviewer.mode === "session") {
+    return "The advisor is set to follow the session model, so the session model reviewed its own work and found nothing worth flagging.";
+  }
+  if (reviewer.mode === "model" || reviewer.mode === "agent") {
+    return "The chosen reviewer is the session model, so the session model reviewed its own work and found nothing worth flagging.";
+  }
+  return reviewer.configured
+    ? "The advisor role points at the session's own model, so the session model reviewed its own work and found nothing worth flagging. Configure a different model with roles: [advisor] for a second opinion."
+    : "No advisor model is configured, so the session model reviewed its own work and found nothing worth flagging. Configure a model with roles: [advisor] for a second opinion.";
+}
 
 export const advisorTool: Tool = {
   name: "Advisor",
@@ -107,14 +182,23 @@ export const advisorTool: Tool = {
         description:
           "What to look at, in your own words. Optional: without it the reviewer reads the whole conversation and picks what matters.",
       },
+      model: {
+        type: "string",
+        description:
+          "The reviewer model to use by its configured name. Optional and only used when the advisor settings let this agent pick the reviewer; the configured models available for review are listed in the advisor section of settings.",
+      },
     },
   },
   run: async (
-    args: { focus?: string },
+    args: { focus?: string; model?: string },
     context?: ToolRunContext,
   ): Promise<string> => {
     const engine = engineServices();
-    const reviewer = resolveAdvisorReviewer(engine.model.getState());
+    const settings = engine.advisorSettings?.();
+    const reviewer = resolveAdvisorReviewer(engine.model.getState(), {
+      settings,
+      agentModel: args?.model,
+    });
     if (!reviewer) {
       return NO_REVIEWER;
     }
@@ -137,18 +221,10 @@ export const advisorTool: Tool = {
       return NO_USABLE_REVIEW;
     }
     if (result.notes.length === 0) {
-      if (reviewer.separate) {
-        return "The reviewer found nothing worth flagging.";
-      }
-      return reviewer.configured
-        ? "The advisor role points at the session's own model, so the session model reviewed its own work and found nothing worth flagging. Configure a different model with roles: [advisor] for a second opinion."
-        : "No advisor model is configured, so the session model reviewed its own work and found nothing worth flagging. Configure a model with roles: [advisor] for a second opinion.";
+      return nothingToSay(reviewer);
     }
 
     rememberDeliveredNotes(sessionId, result.notes);
-    const provenance = reviewer.separate
-      ? ""
-      : "\n\n(No second model was configured for the advisor role, so this review came from the session model itself.)";
-    return `${result.text}${provenance}`;
+    return `${result.text}${selfReviewNotice(reviewer) ?? ""}`;
   },
 };

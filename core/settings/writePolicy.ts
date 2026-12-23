@@ -184,6 +184,8 @@ export function isGuiWritableSettingsKey(
       return second === "enabled" && parts.length === 2;
     case "team":
       return second === "autoConvoke" && parts.length === 2;
+    case "advisor":
+      return parts.length === 2 && (second === "mode" || second === "model");
     case "tools":
     case "commands":
     case "skills":
@@ -204,7 +206,15 @@ const GUI_STRING_KEYS = new Set([
   "reasoningEffort",
   "defaultMode",
   "permissions.defaultMode",
+  "advisor.mode",
+  "advisor.model",
 ]);
+
+const GUI_ADVISOR_MODES: Record<string, true> = {
+  session: true,
+  model: true,
+  agent: true,
+};
 
 /**
  * Enforce the write policy for one key/value/layer/channel. Throws with a
@@ -287,6 +297,16 @@ export function assertSettingsWriteAllowed(opts: {
         ) {
           throw new Error(`settings key ${key} must be an array of strings`);
         }
+      }
+      if (
+        key === "advisor.mode" &&
+        typeof value === "string" &&
+        !GUI_ADVISOR_MODES[value]
+      ) {
+        throw new Error(
+          `settings key ${key} has an invalid advisor mode: ${JSON.stringify(value)}; ` +
+            "expected one of: session, model, agent",
+        );
       }
     }
   }

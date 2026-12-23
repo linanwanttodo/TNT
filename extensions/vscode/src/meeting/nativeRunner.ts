@@ -7,6 +7,7 @@
  */
 
 import type { ModelDescription, Session } from "core";
+import type { AdvisorSettings } from "core/advisor/advisorSelection";
 import type { MemberRunner } from "core/meeting/types";
 import { createHistoryItem } from "core/util/messageConversion";
 
@@ -17,6 +18,8 @@ export interface NativeRunnerDeps {
   getModel: () => Promise<ModelDescription | undefined>;
   /** Configured models with their roles, for role-scoped tools. */
   configuredModels?: () => Promise<ModelDescription[]>;
+  /** The advisor section of unified settings for this workspace. */
+  advisorSettings?: () => AdvisorSettings | undefined;
   workspaceRoot: () => string | undefined;
 }
 
@@ -57,6 +60,7 @@ export function createNativeMeetingRunner(
       session,
       model,
       configuredModels,
+      advisorSettings: deps.advisorSettings,
       mode: "default",
       agentMode: "agent",
       workspaceRoot: member.worktreePath ?? deps.workspaceRoot(),

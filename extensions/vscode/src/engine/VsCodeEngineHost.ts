@@ -38,6 +38,7 @@ import {
 import { PermissionEngine } from "core/permissions/engine";
 import type { ToolPermissionManager } from "core/permissions/permissionManager";
 import { SettingsRuleRepository } from "core/permissions/settingsRules";
+import type { AdvisorSettings } from "core/advisor/advisorSelection";
 import {
   isAbsolutePolicyMode,
   type PermissionMode,
@@ -206,6 +207,11 @@ export interface VsCodeEngineHostOptions {
    * from this list; without it they fall back to the session model.
    */
   configuredModels?: readonly ModelDescription[];
+  /**
+   * The advisor section of unified settings. Unset reads the settings files
+   * through core's settings service for each turn.
+   */
+  advisorSettings?: () => AdvisorSettings | undefined;
   systemMessage?: string;
   workspaceRoot?: string;
 }
@@ -1217,6 +1223,20 @@ interface HostEngine {
   currentMode(): PermissionMode;
 }
 
+/** The advisor section of the unified settings for this workspace. */
+function loadAdvisorSettings(
+  workspaceRoot: string,
+): AdvisorSettings | undefined {
+  try {
+    return new SettingsService({
+      globalDir: getTntGlobalPath(),
+      cwd: workspaceRoot,
+    }).load().settings.advisor;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The service set one hosted operation runs against. A turn and a manual
  * compaction build the same set, so both read the same session, model,
@@ -1361,6 +1381,8 @@ async function createHostEngine(
     model: {
       getState: () => modelState as never,
     },
+    advisorSettings:
+      options.advisorSettings ?? (() => loadAdvisorSettings(workspaceRoot)),
     emit,
     permissionManager,
     quiz,
