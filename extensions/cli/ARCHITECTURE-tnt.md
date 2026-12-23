@@ -431,8 +431,14 @@ data` section (mask values rather than quoting them), a temp-directory exception
   `f11357b18fde9016`/51111 over 54 tools. It sits in every session's prefix,
   so the cold start is paid once on the next request.
 
+- **Prefix changelog, 2026-12-23:** `Advisor` gained an optional `model`
+  argument so the main agent can name the reviewer itself when the advisor
+  settings allow it. The schema adds 265 characters (197 to 462), moving the
+  digest to `ced27ea3d85df86b`/51376 over the same 54 tools. It sits in every
+  session's prefix, so the cold start is paid once on the next request.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `f11357b18fde9016` over 54 tools and 51111 characters (name + description + parameter schema, in
+  `ced27ea3d85df86b` over 54 tools and 51376 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

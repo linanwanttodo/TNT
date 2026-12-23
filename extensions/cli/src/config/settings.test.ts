@@ -58,6 +58,17 @@ describe("settings.json", () => {
     expect(settings.permissions?.defaultMode).toBe("plan");
   });
 
+  it("reads the advisor settings and drops invalid modes", () => {
+    write({ advisor: { mode: "model", model: "strong" } });
+    expect(loadSettings().advisor).toEqual({
+      mode: "model",
+      model: "strong",
+    });
+
+    write({ advisor: { mode: "bogus", model: "strong" } });
+    expect(loadSettings().advisor).toEqual({ model: "strong" });
+  });
+
   it("keeps model fields: settings is the unified home now", () => {
     write({
       model: "claude",

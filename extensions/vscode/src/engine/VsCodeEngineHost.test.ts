@@ -5,6 +5,22 @@ import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const reviewerApis = vi.hoisted(
+  () => new Map<string, Record<string, unknown>>(),
+);
+
+vi.mock("../../../cli/src/config/index.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../cli/src/config/index.js")>();
+  return {
+    ...actual,
+    createLlmApi: (model: Record<string, unknown>) => {
+      const api = reviewerApis.get(String(model.apiBase ?? ""));
+      return api ? (api as never) : actual.createLlmApi(model as never);
+    },
+  };
+});
+
 import { PermissionEngine } from "core/permissions/engine";
 import type { AgentEvent } from "../../../cli/src/protocol/events";
 import { BUILT_IN_TOOL_NAMES } from "../../../cli/src/tools/builtInToolNames";
@@ -1142,6 +1158,134 @@ describe("tool surface parity", () => {
       expect(toolResults(turn)).toContain(
         "The advisor role points at the session's own model",
       );
+    });
+  });
+
+  it("uses the reviewer model named in advisor settings", async () => {
+    await withIsolatedHome(async () => {
+      const workspaceRoot = tempWorkspace("");
+      const reviewer: ModelDescription = {
+        ...model,
+        title: "reviewer",
+        model: "gpt-reviewer",
+        apiBase: "test://reviewer",
+        roles: ["chat"],
+      };
+      const script: ScriptedResponse[] = [
+        { tool: "Advisor", args: {} },
+        { text: "reviewed" },
+      ];
+      const api = scriptedApi((_request, index) => script[index]);
+      const reviewerCalls: string[] = [];
+      reviewerApis.set("test://reviewer", {
+        chatCompletionNonStream: async (request: { model: string }) => {
+          reviewerCalls.push(request.model);
+          return { choices: [{ message: { content: '{"notes":[]}' } }] };
+        },
+      });
+      const turn = await startVsCodeEngineTurn({
+        session: sessionWith([
+          { message: { role: "user", content: "check it" }, contextItems: [] },
+        ]),
+        model,
+        configuredModels: [model, reviewer],
+        advisorSettings: () => ({ mode: "model", model: "reviewer" }),
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: () => undefined,
+        llmApi: api,
+      });
+      await turn.controller.done;
+      expect(toolResults(turn)).toContain(
+        "The reviewer found nothing worth flagging.",
+      );
+      expect(reviewerCalls).toEqual(["gpt-reviewer"]);
+      reviewerApis.delete("test://reviewer");
+    });
+  });
+
+  it("self-reviews in session mode even when an advisor role is configured", async () => {
+    await withIsolatedHome(async () => {
+      const workspaceRoot = tempWorkspace("");
+      const reviewer: ModelDescription = {
+        ...model,
+        title: "reviewer",
+        roles: ["advisor"],
+      };
+      const script: ScriptedResponse[] = [
+        { tool: "Advisor", args: {} },
+        { text: "reviewed" },
+      ];
+      const api = scriptedApi((_request, index) => script[index]);
+      (
+        api as unknown as {
+          chatCompletionNonStream: () => Promise<unknown>;
+        }
+      ).chatCompletionNonStream = async () => ({
+        choices: [{ message: { content: '{"notes":[]}' } }],
+      });
+      const turn = await startVsCodeEngineTurn({
+        session: sessionWith([
+          { message: { role: "user", content: "check it" }, contextItems: [] },
+        ]),
+        model,
+        configuredModels: [model, reviewer],
+        advisorSettings: () => ({ mode: "session" }),
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: () => undefined,
+        llmApi: api,
+      });
+      await turn.controller.done;
+      expect(toolResults(turn)).toContain(
+        "The advisor is set to follow the session model",
+      );
+    });
+  });
+
+  it("lets the agent pick the reviewer in agent mode", async () => {
+    await withIsolatedHome(async () => {
+      const workspaceRoot = tempWorkspace("");
+      const reviewer: ModelDescription = {
+        ...model,
+        title: "reviewer",
+        model: "gpt-reviewer",
+        apiBase: "test://reviewer",
+        roles: ["chat"],
+      };
+      const script: ScriptedResponse[] = [
+        { tool: "Advisor", args: { model: "reviewer" } },
+        { text: "reviewed" },
+      ];
+      const api = scriptedApi((_request, index) => script[index]);
+      const reviewerCalls: string[] = [];
+      reviewerApis.set("test://reviewer", {
+        chatCompletionNonStream: async (request: { model: string }) => {
+          reviewerCalls.push(request.model);
+          return { choices: [{ message: { content: '{"notes":[]}' } }] };
+        },
+      });
+      const turn = await startVsCodeEngineTurn({
+        session: sessionWith([
+          { message: { role: "user", content: "check it" }, contextItems: [] },
+        ]),
+        model,
+        configuredModels: [model, reviewer],
+        advisorSettings: () => ({ mode: "agent" }),
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: () => undefined,
+        llmApi: api,
+      });
+      await turn.controller.done;
+      expect(toolResults(turn)).toContain(
+        "The reviewer found nothing worth flagging.",
+      );
+      expect(reviewerCalls).toEqual(["gpt-reviewer"]);
+      reviewerApis.delete("test://reviewer");
     });
   });
 });

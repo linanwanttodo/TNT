@@ -44,13 +44,15 @@ function runTool(
     model: ModelConfig | null;
     assistant?: { models?: ModelConfig[] } | null;
   },
-  args: { focus?: string } = {},
+  args: { focus?: string; model?: string } = {},
   sessionId = "advisor-test-session",
+  settings?: { mode?: "session" | "model" | "agent"; model?: string },
 ): Promise<string> {
   const services = {
     chatHistory: { getHistory: () => history },
     model: { getState: () => state },
     session: { sessionId },
+    advisorSettings: () => settings,
   } as unknown as EngineServices;
   return runWithEngineServices(services, () =>
     advisorTool.run(args, { toolCallId: "call-1", parallelToolCallCount: 1 }),
@@ -147,6 +149,123 @@ describe("resolveAdvisorReviewer", () => {
     expect(reviewer).toMatchObject({
       separate: false,
       configured: false,
+    });
+  });
+
+  it("follows the session model in session mode even with an advisor role", () => {
+    const sessionApi = answer('{"notes":[]}');
+    const session = model({ name: "session" });
+    const reviewer = resolveAdvisorReviewer(
+      {
+        llmApi: sessionApi as never,
+        model: session,
+        assistant: {
+          models: [session, model({ name: "reviewer", roles: ["advisor"] })],
+        },
+      },
+      { settings: { mode: "session" } },
+    );
+
+    expect(reviewer).toMatchObject({
+      llmApi: sessionApi,
+      model: session,
+      separate: false,
+      source: "session",
+    });
+    expect(createLlmApiMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the model named in settings in model mode", () => {
+    const sessionApi = answer('{"notes":[]}');
+    const session = model({ name: "session" });
+    const chosen = model({ name: "strong" });
+    const chosenApi = answer('{"notes":[]}');
+    createLlmApiMock.mockReturnValue(chosenApi);
+
+    const reviewer = resolveAdvisorReviewer(
+      {
+        llmApi: sessionApi as never,
+        model: session,
+        assistant: { models: [session, chosen] },
+      },
+      { settings: { mode: "model", model: "strong" } },
+    );
+
+    expect(reviewer).toMatchObject({
+      llmApi: chosenApi,
+      model: chosen,
+      separate: true,
+      source: "explicit",
+    });
+    expect(createLlmApiMock).toHaveBeenCalledWith(chosen);
+  });
+
+  it("falls back to the session model when the named model is missing", () => {
+    const sessionApi = answer('{"notes":[]}');
+    const session = model({ name: "session" });
+
+    const reviewer = resolveAdvisorReviewer(
+      {
+        llmApi: sessionApi as never,
+        model: session,
+        assistant: { models: [session] },
+      },
+      { settings: { mode: "model", model: "gone" } },
+    );
+
+    expect(reviewer).toMatchObject({
+      llmApi: sessionApi,
+      model: session,
+      separate: false,
+      source: "session",
+      fallback: "model-missing",
+      requested: "gone",
+    });
+  });
+
+  it("takes the model the agent names in agent mode", () => {
+    const sessionApi = answer('{"notes":[]}');
+    const session = model({ name: "session" });
+    const picked = model({ name: "picked" });
+    const pickedApi = answer('{"notes":[]}');
+    createLlmApiMock.mockReturnValue(pickedApi);
+
+    const reviewer = resolveAdvisorReviewer(
+      {
+        llmApi: sessionApi as never,
+        model: session,
+        assistant: { models: [session, picked] },
+      },
+      { settings: { mode: "agent" }, agentModel: "picked" },
+    );
+
+    expect(reviewer).toMatchObject({
+      llmApi: pickedApi,
+      model: picked,
+      separate: true,
+      source: "agent-picked",
+    });
+  });
+
+  it("falls back when the agent names an unknown model", () => {
+    const sessionApi = answer('{"notes":[]}');
+    const session = model({ name: "session" });
+    const reviewer = resolveAdvisorReviewer(
+      {
+        llmApi: sessionApi as never,
+        model: session,
+        assistant: { models: [session] },
+      },
+      { settings: { mode: "agent" }, agentModel: "ghost" },
+    );
+
+    expect(reviewer).toMatchObject({
+      llmApi: sessionApi,
+      model: session,
+      separate: false,
+      source: "session",
+      fallback: "agent-model-missing",
+      requested: "ghost",
     });
   });
 });
@@ -305,5 +424,180 @@ describe("Advisor tool", () => {
     });
 
     expect(result).toContain("no reviewer model is available");
+  });
+
+  it("self-reviews in session mode even when an advisor role exists", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Small thing." }] }),
+    );
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: {
+          models: [
+            model({ name: "session" }),
+            model({ name: "reviewer", roles: ["advisor"] }),
+          ],
+        },
+      },
+      {},
+      "session-mode-session",
+      { mode: "session" },
+    );
+
+    expect(result).toContain("Small thing.");
+    expect(result).toContain("follow the session model");
+    expect(createLlmApiMock).not.toHaveBeenCalled();
+  });
+
+  it("says the session model reviewed when session mode finds nothing", async () => {
+    const result = await runTool(
+      {
+        llmApi: answer('{"notes":[]}'),
+        model: model({ name: "session" }),
+        assistant: {
+          models: [
+            model({ name: "session" }),
+            model({ name: "reviewer", roles: ["advisor"] }),
+          ],
+        },
+      },
+      {},
+      "session-mode-empty-session",
+      { mode: "session" },
+    );
+
+    expect(result).toContain("follow the session model");
+    expect(result).toContain("found nothing worth flagging");
+  });
+
+  it("asks the model named in settings in model mode", async () => {
+    const sessionApi = answer('{"notes":[]}');
+    const chosenApi = answer(
+      JSON.stringify({ notes: [{ severity: "concern", note: "Named hit." }] }),
+    );
+    const chosen = model({ name: "strong" });
+    createLlmApiMock.mockReturnValue(chosenApi);
+
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: { models: [model({ name: "session" }), chosen] },
+      },
+      {},
+      "model-mode-session",
+      { mode: "model", model: "strong" },
+    );
+
+    expect(result).toContain("Named hit.");
+    expect(createLlmApiMock).toHaveBeenCalledWith(chosen);
+    expect(chosenApi.chatCompletionNonStream).toHaveBeenCalled();
+    expect(sessionApi.chatCompletionNonStream).not.toHaveBeenCalled();
+  });
+
+  it("names the missing model when model mode points at an unknown one", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Fallback hit." }] }),
+    );
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: { models: [model({ name: "session" })] },
+      },
+      {},
+      "model-missing-session",
+      { mode: "model", model: "gone" },
+    );
+
+    expect(result).toContain("Fallback hit.");
+    expect(result).toContain("gone");
+    expect(result).toContain("not configured");
+    expect(result).toContain("session model");
+  });
+
+  it("uses the model the agent names in agent mode", async () => {
+    const sessionApi = answer('{"notes":[]}');
+    const picked = model({ name: "picked" });
+    const pickedApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Agent pick." }] }),
+    );
+    createLlmApiMock.mockReturnValue(pickedApi);
+
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: { models: [model({ name: "session" }), picked] },
+      },
+      { model: "picked" },
+      "agent-picked-session",
+      { mode: "agent" },
+    );
+
+    expect(result).toContain("Agent pick.");
+    expect(createLlmApiMock).toHaveBeenCalledWith(picked);
+    expect(sessionApi.chatCompletionNonStream).not.toHaveBeenCalled();
+  });
+
+  it("ignores the agent model outside agent mode", async () => {
+    const sessionApi = answer('{"notes":[]}');
+    const picked = model({ name: "picked" });
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: { models: [model({ name: "session" }), picked] },
+      },
+      { model: "picked" },
+      "agent-ignored-session",
+      { mode: "session" },
+    );
+
+    expect(createLlmApiMock).not.toHaveBeenCalled();
+    expect(sessionApi.chatCompletionNonStream).toHaveBeenCalled();
+    expect(result).toContain("found nothing worth flagging");
+  });
+
+  it("falls back and names an unknown agent model", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Fallback hit." }] }),
+    );
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: { models: [model({ name: "session" })] },
+      },
+      { model: "ghost" },
+      "agent-missing-session",
+      { mode: "agent" },
+    );
+
+    expect(result).toContain("Fallback hit.");
+    expect(result).toContain("ghost");
+    expect(result).toContain("not configured");
+  });
+
+  it("keeps the default choice in agent mode when no model is named", async () => {
+    const sessionApi = answer('{"notes":[]}');
+    const reviewerModel = model({ name: "reviewer", roles: ["advisor"] });
+    createLlmApiMock.mockReturnValue(answer('{"notes":[]}'));
+
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: { models: [model({ name: "session" }), reviewerModel] },
+      },
+      {},
+      "agent-default-session",
+      { mode: "agent" },
+    );
+
+    expect(createLlmApiMock).toHaveBeenCalledWith(reviewerModel);
+    expect(result).toBe("The reviewer found nothing worth flagging.");
   });
 });

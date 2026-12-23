@@ -1,3 +1,4 @@
+import { loadSettings } from "../config/settings.js";
 import { HookService } from "../hooks/HookService.js";
 import { t } from "../i18n/index.js";
 import { setBetaUploadArtifactToolEnabled } from "../tools/toolsConfig.js";
@@ -512,6 +513,7 @@ export const services = {
   backgroundJobs: backgroundJobService,
   quiz: quizService,
   hooks: hookService,
+  advisorSettings: () => loadSettings().advisor,
 } as const;
 
 export type ServicesType = typeof services;
