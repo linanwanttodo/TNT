@@ -94,7 +94,7 @@ jobs:
 
       - name: Upload the run outcome
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agent-eval-outcomes
           path: extensions/cli/outcomes.json
