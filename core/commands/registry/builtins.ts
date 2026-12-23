@@ -7,8 +7,8 @@ import type { CommandDescriptor } from "./types.js";
  * text, so a locale switch is picked up whenever a host rebuilds its list.
  *
  * Surface restrictions are the exception, not the rule: `ide`, `exit`,
- * `theme`, `config` and `vim` only exist in the terminal, everything else is
- * offered everywhere and each host decides how to render its action.
+ * `theme`, `config`, `vim` and `latex` only exist in the terminal, everything
+ * else is offered everywhere and each host decides how to render its action.
  */
 function builtin(
   name: string,
