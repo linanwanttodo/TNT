@@ -24,7 +24,7 @@ vi.mock("../utils/rtk.js", () => ({
   findRtkBinary: () => null,
   RTK_GUIDANCE: "",
 }));
-vi.mock("./projectDocs.js", () => ({
+vi.mock("core/prompt/projectDocs.js", () => ({
   loadProjectDocs: () => [{ label: "AGENTS.md", text: "PROJECT-DOC-BODY" }],
 }));
 vi.mock("../config/hubLoader.js", () => ({

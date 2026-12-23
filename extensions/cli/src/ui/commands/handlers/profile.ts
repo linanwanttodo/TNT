@@ -3,7 +3,7 @@ import chalk from "chalk";
 import {
   isPromptProfile,
   PROMPT_PROFILES,
-} from "../../../agent/promptProfiles.js";
+} from "core/prompt/promptProfiles.js";
 import { t } from "../../../i18n/index.js";
 import { enterPlanProfile } from "../../../permissions/planProfile.js";
 import {

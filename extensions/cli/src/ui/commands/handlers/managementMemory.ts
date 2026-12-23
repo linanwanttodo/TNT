@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import { projectDocFiles } from "../../../agent/projectDocs.js";
+import { projectDocFiles } from "core/prompt/projectDocs.js";
 import { env } from "../../../config/env.js";
 import {
   isMemoryEnabled,

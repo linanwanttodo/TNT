@@ -296,7 +296,7 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
   the file in `fileState`, so an edit after a mention is allowed while an outside
   change to it is still caught. Files the interface already attached are not paid
   for twice.
-- `src/agent/instructionIncludes.ts` reads the instruction files that sit in the
+- `core/prompt/instructionIncludes.ts` reads the instruction files that sit in the
   prefix: `AGENTS.md` (or `AGENT.md`, `CLAUDE.md`, `CODEX.md`, first one wins) with
   `AGENTS.local.md` layered on top as the uncommitted personal file, and the
   always-applied files under the managed rules directory (`/etc/tnt/rules`,

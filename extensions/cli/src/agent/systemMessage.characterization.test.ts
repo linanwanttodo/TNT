@@ -13,12 +13,12 @@ vi.mock("child_process", () => ({
     throw new Error("git is unavailable in this suite");
   }),
 }));
-vi.mock("./instructionIncludes.js", () => ({
+vi.mock("core/prompt/instructionIncludes.js", () => ({
   loadInstructionFile: vi.fn(() => "CANNED-INSTRUCTION-BODY"),
 }));
 // Discovery reads the checkout this suite happens to run in; pin it so the
 // composition under test cannot follow a machine's own AGENTS.md files.
-vi.mock("./projectDocs.js", () => ({
+vi.mock("core/prompt/projectDocs.js", () => ({
   loadProjectDocs: vi.fn(() => [
     {
       label: "AGENTS.md",
@@ -52,7 +52,7 @@ vi.mock("../config/settingsFiles.js", () => ({
 const { constructSystemMessage, buildSystemMessageSections } =
   await import("./systemMessage.js");
 
-import { joinSystemMessageSections } from "./systemMessageSections.js";
+import { joinSystemMessageSections } from "core/prompt/systemMessageSections.js";
 
 const pinnedDate = "2026-11-06";
 
@@ -109,7 +109,7 @@ describe("system message composition characterization", () => {
 
   it("plan mode inserts the plan text between base and environment", async () => {
     const actual = await constructSystemMessage("plan");
-    const { PLAN_MODE_TEXT } = await import("./promptProfiles.js");
+    const { PLAN_MODE_TEXT } = await import("core/prompt/promptProfiles.js");
     expect(actual).toBe(
       [
         await baseText(),
@@ -128,7 +128,7 @@ describe("system message composition characterization", () => {
       undefined,
       "debug",
     );
-    const { profileSection } = await import("./promptProfiles.js");
+    const { profileSection } = await import("core/prompt/promptProfiles.js");
     expect(actual).toBe(
       [
         await baseText(),
@@ -188,7 +188,7 @@ Example response format:
       "json",
       true,
     );
-    const { PLAN_MODE_TEXT } = await import("./promptProfiles.js");
+    const { PLAN_MODE_TEXT } = await import("core/prompt/promptProfiles.js");
     expect(sections.map((part) => part.name)).toEqual([
       "base",
       "planMode",
@@ -229,7 +229,7 @@ Example response format:
 describe("the section registry guards", () => {
   it("refuses duplicate ids, empty ids, and undeclared kinds", async () => {
     const { createSectionRegistry, SECTION_KINDS } =
-      await import("./systemMessageSections.js");
+      await import("core/prompt/systemMessageSections.js");
     type SectionKind = (typeof SECTION_KINDS)[number];
     const definition = (id: string, kind: string = "stable") => ({
       id,
