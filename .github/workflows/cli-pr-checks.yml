@@ -179,6 +179,15 @@ jobs:
           cd extensions/vscode/gui
           npm run tsc:check
 
+      # The webview bundle is generated, not committed, so the PR gate builds it
+      # from source here: a clean checkout has to reproduce the assets the
+      # packaged extension loads, and the release workflow is the only other
+      # place that runs this build.
+      - name: Build the webview
+        run: |
+          cd extensions/vscode/gui
+          npm run build
+
   test:
     strategy:
       matrix:
