@@ -42,6 +42,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("model", "cmd.model"),
   builtin("brief", "cmd.brief"),
   builtin("vim", "cmd.vim", { surfaces: ["cli"] }),
+  builtin("latex", "cmd.latex", { surfaces: ["cli"] }),
   builtin("think", "cmd.think", {
     // The depth is a fixed vocabulary, so completion can offer it: typing
     // `/think ` is how a reader switches without guessing the words.
