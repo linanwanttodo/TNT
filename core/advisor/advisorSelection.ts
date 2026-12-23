@@ -86,6 +86,21 @@ export function findConfiguredModel(
 }
 
 /**
+ * The configured models a reviewer may be picked from, in configured order.
+ * A model without a name is listed by its model id; repeats appear once.
+ */
+export function configuredReviewerNames(
+  models: readonly (ModelConfig | null | undefined)[] | null | undefined,
+): string[] {
+  const names: string[] = [];
+  for (const entry of models ?? []) {
+    const name = entry && (entry.name || entry.model);
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+/**
  * The model that should review this session's work, and where it came from.
  *
  * With no mode set the long-standing rule stands: a model declaring the

@@ -179,9 +179,16 @@ import { sortToolsByName } from "./stableOrder.js";
  * grows by 265 characters (197 to 462), moving the digest to
  * ced27ea3d85df86b/51376 over the same 54 tools. It sits in every session's
  * prefix, so the cold start is paid once on the next request.
+ *
+ * 2026-12-23: the `Advisor` model argument description says an unknown name
+ * falls back and the result lists the configured models, so the main agent
+ * knows where to learn the names. The schema grows by 2 characters (462 to
+ * 464), moving the digest to d34351025cd2a165/51378 over the same 54 tools.
+ * It sits in every session's prefix, so the cold start is paid once on the
+ * next request.
  */
-const PREFIX_FINGERPRINT = "ced27ea3d85df86b";
-const PREFIX_CHARACTERS = 51_376;
+const PREFIX_FINGERPRINT = "d34351025cd2a165";
+const PREFIX_CHARACTERS = 51_378;
 const PREFIX_TOOLS = 54;
 
 const ARCHITECTURE_DOC = path.resolve(

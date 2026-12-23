@@ -47,7 +47,8 @@ The settings page exposes the same choice as a mode selector:
 
 A model named in `advisor.model` or passed by the agent that is not configured
 falls back to the session model without failing the turn; the result says which
-model was asked for and that it was not configured.
+model was asked for, that it was not configured, and names the configured models
+to choose from.
 
 With no mode set, the original rule stands: a model declaring the advisor role
 reviews, otherwise the session's own model does. That second pass is a useful
@@ -85,9 +86,10 @@ In `agent` mode the main agent may pass `model` to name the reviewer:
 { "focus": "check the retry loop", "model": "reviewer" }
 ```
 
-The name is matched against configured model names (then model ids). Outside
-`agent` mode the argument is ignored. In `agent` mode without an argument, the
-default choice applies.
+The name is matched against configured model names (then model ids). A name
+that is not configured falls back to the session model, and the result lists
+the configured model names to pick from. Outside `agent` mode the argument is
+ignored. In `agent` mode without an argument, the default choice applies.
 
 ## Noise control
 

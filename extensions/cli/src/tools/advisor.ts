@@ -5,6 +5,7 @@ import { runAdvisorReview } from "core/advisor/advisorReview.js";
 import {
   type AdvisorSelection,
   type AdvisorSettings,
+  configuredReviewerNames,
   selectAdvisorModel,
 } from "core/advisor/advisorSelection.js";
 import {
@@ -41,6 +42,8 @@ export interface AdvisorReviewer {
   requested?: string;
   /** The advisor mode the settings named, when they named one. */
   mode?: AdvisorSettings["mode"];
+  /** The configured model names a caller can ask for, when a name was missed. */
+  available?: string[];
 }
 
 interface AdvisorModelState {
@@ -78,6 +81,9 @@ export function resolveAdvisorReviewer(
     agentModel: options.agentModel,
   });
   if (!selection) return null;
+  const available = selection.fallback
+    ? configuredReviewerNames(state.assistant?.models)
+    : undefined;
 
   const failedToBuild = selection.separate;
   if (selection.separate) {
@@ -90,6 +96,7 @@ export function resolveAdvisorReviewer(
         configured: selection.source !== "session",
         source: selection.source,
         ...(selection.fallback ? { fallback: selection.fallback } : {}),
+        ...(available ? { available } : {}),
         ...(selection.requested ? { requested: selection.requested } : {}),
         ...(options.settings?.mode ? { mode: options.settings.mode } : {}),
       };
@@ -108,6 +115,7 @@ export function resolveAdvisorReviewer(
         : selection.fallback
           ? { source: "session" as const, fallback: selection.fallback }
           : { source: selection.source }),
+      ...(available ? { available } : {}),
       ...(selection.requested ? { requested: selection.requested } : {}),
       ...(options.settings?.mode ? { mode: options.settings.mode } : {}),
     };
@@ -121,15 +129,20 @@ const NO_USABLE_REVIEW =
   "The advisor did not return a usable review. Carry on without it.";
 
 function fallbackNotice(reviewer: AdvisorReviewer): string | null {
+  const names = reviewer.available ?? [];
+  const list =
+    names.length > 0
+      ? ` Configured models: ${names.join(", ")}.`
+      : " No models are configured.";
   if (reviewer.fallback === "agent-model-missing") {
     return reviewer.requested
-      ? `The model the advisor call named (${reviewer.requested}) is not configured, so the session model reviewed this work instead.`
-      : "The advisor call named no configured model, so the session model reviewed this work instead.";
+      ? `The model the advisor call named (${reviewer.requested}) is not configured, so the session model reviewed this work instead.${list}`
+      : `The advisor call named no configured model, so the session model reviewed this work instead.${list}`;
   }
   if (reviewer.fallback === "model-missing") {
     return reviewer.requested
-      ? `The reviewer model set in settings (${reviewer.requested}) is not configured, so the session model reviewed this work instead.`
-      : "No reviewer model is named in settings, so the session model reviewed this work instead.";
+      ? `The reviewer model set in settings (${reviewer.requested}) is not configured, so the session model reviewed this work instead.${list}`
+      : `No reviewer model is named in settings, so the session model reviewed this work instead.${list}`;
   }
   return null;
 }
@@ -185,7 +198,7 @@ export const advisorTool: Tool = {
       model: {
         type: "string",
         description:
-          "The reviewer model to use by its configured name. Optional and only used when the advisor settings let this agent pick the reviewer; the configured models available for review are listed in the advisor section of settings.",
+          "The reviewer model to use by its configured name. Optional and only used when the advisor settings let this agent pick the reviewer; an unknown name falls back to the session model and the result lists the configured models.",
       },
     },
   },
