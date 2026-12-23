@@ -170,6 +170,16 @@ DEEPSEEK_API_KEY=... npx vitest run src/test/deepseek-cache.live.test.ts
 
 Never pipe a test run through `grep` or `head` when you need its exit code — a pipeline reports the last command.
 
+## Changing the system prompt
+
+The shared prompt in `core/llm/defaultSystemMessages.ts` is billed on every session, so it has two guards and one rule:
+
+- `extensions/cli/src/agent/systemPrefixFingerprint.test.ts` freezes the static bytes. When a change is intended, move the digests, the character counts and the prefix changelog in `extensions/cli/ARCHITECTURE-tnt.md` in the same PR.
+- `extensions/cli/src/agent/promptAudit/` holds the semantic assertions: an anchor heading, the keywords that may not be reworded away, the order they keep, and the switch gates that decide which sections appear. A prompt edit updates the row that owns the rule in `clauses.ts` or `gates.ts`.
+- Each row is proven by a counterexample in `audit.mutation.test.ts`; add one when you add a row. Never weaken a row so a rewrite passes: if the rule itself changed, change the row and the prompt together and say why in the PR.
+
+Run `npx vitest run src/agent/promptAudit` after a prompt edit, or `-t <clause-id>` for one row.
+
 # Review Process
 
 - **Initial review** — a maintainer is assigned as the primary reviewer.

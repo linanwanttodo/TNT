@@ -148,6 +148,15 @@ The prefix is assembled in build order, each part announced so it can be attribu
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
+- The bytes are not the meaning, so the prompt is also audited semantically in
+  `agent/promptAudit/`: `clauses.ts` and `gates.ts` are the table, `assert.ts` and `structure.ts`
+  are the checks, and `agent/promptAudit/audit.test.ts` runs one case per row. A clause is an
+  anchor heading plus keywords that must keep their order, so a rewrite that drops one layer of
+  the precedence chain fails by name instead of passing because the old sentence was not quoted
+  anywhere. A gate pairs a session switch - memory, headless, plan mode, profile, JSON output -
+  with the sections it is allowed to add. `agent/promptAudit/audit.mutation.test.ts` carries one
+  deliberate break per row, so a row cannot go stale without its counterexample failing. An
+  intended prompt change moves the clause row and the fingerprint digests together.
 - **Prefix changelog, 2026-12-23 (prompt precedence and memory):** the conflict
   hierarchy now puts the harness system prompt and the user's latest direct
   instruction above rule files, and the memory clause states dedupe, global
