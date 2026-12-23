@@ -10,6 +10,7 @@
   - [Prerequisites](#prerequisites)
   - [Install and Build](#install-and-build)
   - [Run TNT From Source](#run-tnt-from-source)
+  - [Build the VS Code Extension](#build-the-vs-code-extension)
   - [Preview the Documentation](#preview-the-documentation)
 - [Git Workflow](#git-workflow)
 - [What Makes a Good PR](#what-makes-a-good-pr)
@@ -82,6 +83,29 @@ cd extensions/cli
 npm run dev                                    # tsx src/dev.ts, no build needed
 npm run build && node dist/tnt.js              # the bundle the e2e suites spawn
 ```
+
+## Build the VS Code Extension
+
+The webview at `extensions/vscode/gui` is its own Vite project, and its output is
+not tracked: `gui/assets`, `gui/fonts` and `gui/logos` are generated, and the
+packaged extension loads all three at runtime. After the packages and `core/`
+are installed, a fresh clone builds them with:
+
+```bash
+cd extensions/vscode
+npm install                                    # extension and webview dependencies
+npm run build:gui                              # vite build, then copy dist/ into gui/assets, gui/fonts, gui/logos
+```
+
+`npm run build` does the same and also compiles the extension bundle. The
+webview build type-checks the `core/` sources it imports, so it fails when
+`core/node_modules` or the workspace packages are missing; run
+`node ./scripts/build-packages.js` and `cd core && npm install` first.
+
+`npm run package` copies `gui/dist` into the extension and stops at `gui build
+did not produce index.js` unless the webview was built first. Debugging the
+extension needs none of that: a development-mode host loads the webview from
+the Vite dev server, started with `npm run dev` in `extensions/vscode/gui`.
 
 ## Preview the Documentation
 
