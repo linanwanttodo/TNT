@@ -4,7 +4,7 @@
  * entry, which is what a provider-level setting means in the shell.
  *
  * The block is expanded into the flat `models:` list before the schema sees it,
- * so every downstream reader (CLI runtime, WebUI, model listing) gets ordinary
+ * so every downstream reader (CLI runtime, webview, model listing) gets ordinary
  * model entries and needs no knowledge of the shorthand.
  */
 export interface ProviderBlockModel {

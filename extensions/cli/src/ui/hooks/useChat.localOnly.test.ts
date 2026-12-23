@@ -7,8 +7,8 @@ import { processSlashCommandResult } from "./useChat.helpers.js";
 /**
  * A command answer that belongs to the screen (a pairing URL with its token,
  * a status line) must never be appended to the conversation — the session
- * file is what a shared web view reads — and it must not be projected into
- * the browser either. It becomes a terminal row anchored where it was typed.
+ * file is what every surface reads — and it must not be projected into a
+ * remote client either. It becomes a terminal row anchored where it was typed.
  */
 describe("screen-only slash results", () => {
   it("anchors the output in the transcript and leaves history untouched", () => {
