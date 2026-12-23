@@ -54,6 +54,45 @@ Reasoning streams into the transcript as it arrives and folds behind
 `Thinking...` when the turn ends. Click a folded block to open it, or press
 `Ctrl+O` to toggle every finished block. Open blocks stay open.
 
+## Math
+
+Answers often carry LaTeX. TNT renders `$...$` and `$$...$$` as Unicode when the
+expression stays inside a fixed subset, and otherwise prints the span exactly as
+written, dollar signs included. Nothing is stacked vertically, so fractions read
+`1/2` and stay readable in a narrow terminal.
+
+| Renders                | Examples                                                           |
+| ---------------------- | ------------------------------------------------------------------ |
+| Greek letters          | `\alpha`, `\Gamma`, `\epsilon`, `\varphi`                          |
+| Sub- and superscripts  | `x^2`, `a_{i+1}`, `\sum_{i=1}^{n}`                                 |
+| Operators, relations   | `\pm`, `\times`, `\cdot`, `\le`, `\ne`, `\approx`, `\in`, `\mid`   |
+| Arrows                 | `\to`, `\Rightarrow`, `\leftrightarrow`, `\mapsto`                 |
+| Fractions, roots       | `\frac{a}{b}`, `\dfrac{1}{2}`, `\sqrt{x+1}`, `\sqrt[3]{x}`         |
+| Sets and logic         | `\mathbb{R}`, `\forall`, `\exists`, `\subseteq`, `\emptyset`       |
+| Functions and limits   | `\sin x`, `\log_2 8`, `\lim_{x \to 0}`, `\max_i`, `\operatorname`   |
+| Accents and decoration | `\hat{x}`, `\vec{v}`, `\overline{AB}`, `\boxed{5}`, `\binom{n}{k}` |
+| Spacing and escapes    | `\quad`, `\,`, `\%`, `\$`, `\{`, `\!`                              |
+| Plain wrappers         | `\text{if }`, `\mathrm{d}`, `\mathbf{v}`, `\left( ... \right)`     |
+
+Passed through unchanged, with the span left as source:
+
+- environments and matrices: `\begin{matrix}`, `\begin{cases}`, `\begin{aligned}`
+- any command not in the table above, including misspellings
+- malformed input: unbalanced braces, a dangling `^` or `_`, an empty span
+- expressions longer than 4000 characters or nested more than 32 levels deep
+
+A `$$...$$` block renders on one line, newlines collapsed, and a `\\` break
+inside it becomes a line break. An inline span must open and close next to
+non-space text and stay on one line, so `$5 and $10` stays money. A span is only converted when it carries a LaTeX
+construct (`\`, `^`, `_` or `{`), which keeps `$HOME` and `$x$` in dollars.
+Fenced code blocks and inline code spans are never touched, and `\$` stays
+escaped.
+
+`/latex off` stops the conversion and remembers the choice; `/latex on` turns it
+back on. The choice is saved as `"latexMath": "off"` (or `"on"`) in
+`.tnt/settings.json` or `~/.tnt/settings.json`. Rendering is on by default, and
+with it off the transcript is printed byte for byte as before.
+
 ## Images
 
 Press `Ctrl+V` in the composer to attach an image from the clipboard. The image
