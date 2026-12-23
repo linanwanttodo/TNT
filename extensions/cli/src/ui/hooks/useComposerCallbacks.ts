@@ -11,6 +11,8 @@ export interface ComposerHandlers {
   handleInterrupt: ComposerProps["handleInterrupt"];
   handleFileAttached: ComposerProps["handleFileAttached"];
   handleEditMessage: ComposerProps["handleEditMessage"];
+  /** Reads the current session's tree; the picker calls it through a screen. */
+  handleTreeEntry: (entryId: string, mode: "switch" | "derive") => void;
   handleToolPermissionResponse: ComposerProps["handleToolPermissionResponse"];
   handleQuizAnswer: ComposerProps["handleQuizAnswer"];
   handleReload: ComposerProps["handleReload"];
@@ -52,6 +54,12 @@ export function useComposerCallbacks(handlers: ComposerHandlers) {
     },
     [],
   );
+  const treeEntry = useCallback(
+    (entryId: string, mode: "switch" | "derive") => {
+      void latest.current.handleTreeEntry(entryId, mode);
+    },
+    [],
+  );
   const toolPermission = useCallback<
     ComposerProps["handleToolPermissionResponse"]
   >((requestId, approved, createPolicy, stopStream, forSession) => {
@@ -90,6 +98,7 @@ export function useComposerCallbacks(handlers: ComposerHandlers) {
       interrupt,
       fileAttached,
       editMessage,
+      treeEntry,
       toolPermission,
       quizAnswer,
       reload,
@@ -103,6 +112,7 @@ export function useComposerCallbacks(handlers: ComposerHandlers) {
       interrupt,
       fileAttached,
       editMessage,
+      treeEntry,
       toolPermission,
       quizAnswer,
       reload,

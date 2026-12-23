@@ -20,6 +20,7 @@ import { ModelSelector } from "../ModelSelector.js";
 import { PluginsBrowser } from "../PluginsBrowser.js";
 import { TaskBoardSelector } from "../TaskBoardSelector.js";
 import { TeamTasksSelector } from "../TeamTasksSelector.js";
+import { TreeSelector } from "../TreeSelector.js";
 import { UpdateSelector } from "../UpdateSelector.js";
 
 /**
@@ -141,6 +142,18 @@ export const SCREENS: readonly ScreenDefinition[] = [
         parentSessionId={props.subagentView?.parentSessionId}
         onSelect={props.handleSessionSelect}
         onExit={props.closeCurrentScreen}
+      />
+    ),
+  },
+  {
+    id: "tree",
+    render: (props) => (
+      <TreeSelector
+        onExit={props.closeCurrentScreen}
+        onSelect={async (entryId, mode) => {
+          props.closeCurrentScreen();
+          props.handleTreeEntry?.(entryId, mode);
+        }}
       />
     ),
   },
