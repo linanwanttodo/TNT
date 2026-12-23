@@ -47,6 +47,31 @@ try an alternative approach without losing the original thread:
 tnt --fork <sessionId>      # fork on startup instead
 ```
 
+## Session tree
+
+A session is a tree, not a single line. Every turn keeps the turn it answered,
+and editing a message or rewinding keeps the turns that were left behind, so a
+session can hold several attempts side by side:
+
+```text
+/tree                       # browse the entries of this session
+```
+
+The picker lists every entry with its branch drawn beside it. `Enter` continues
+from the selected entry and `d` starts a new branch there; `Esc` closes it
+without moving. The entries of a branch the conversation leaves stay on disk, so
+the picker can return to them later.
+
+Resuming at an entry summarizes the branch being left into the new position,
+using the same brief a compaction writes, so nothing learned in that branch is
+lost when its turns stop being sent. Deriving does not summarize: it is a fresh
+attempt from that point.
+
+The summary is an ordinary entry of the session, written to the transcript with
+the switch, so it survives a restart and is part of every later request. If no
+model is available, or summarization fails, the move still happens and TNT says
+the branch was not summarized.
+
 ## Move sessions between machines
 
 ```bash

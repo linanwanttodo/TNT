@@ -70,6 +70,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("compact", "cmd.compact"),
   builtin("resume", "cmd.resume"),
   builtin("fork", "cmd.fork"),
+  builtin("tree", "cmd.tree"),
   builtin("title", "cmd.title"),
   builtin("goal", "cmd.goal"),
   builtin("plugins", "cmd.plugins", {

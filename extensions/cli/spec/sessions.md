@@ -48,12 +48,40 @@ Every later line is one record:
 | `compaction`    | the visible history after a compaction; earlier bodies stay in the log  |
 | `session-info`  | title, mode, model title, usage, goal, output style, prompt profile     |
 | `rewind`        | truncate the visible history to a message id, or clear it               |
+| `checkout`      | continue from another entry of the tree; optional branch summary        |
 | `snapshot`      | last-resort replacement for a diverged/reordered history                |
 
 The log is append-only. A tool result updates its assistant message through a
 `message-patch`; a compaction appends a `compaction` record instead of deleting
 the messages that were folded away. Loading applies the records in order and
 returns the same `Session.history` the live process holds.
+
+## Session tree
+
+`message` records carry a `parentId`, so the log is a tree even though the
+projection is one chain: a divergence (an edit after a rewind) appends the new
+tail and leaves the abandoned turns in the log as their own branch.
+
+`load` projects the chain only. `readTree` replays the whole log into nodes
+without holding every body, which is what `/tree` lists; `pathTo` returns the
+entries at one node, and `checkout` moves the conversation there.
+
+A `checkout` record names the entry the conversation continues from, and the
+projection rebuilds the history from the tree instead of truncating. The branch
+summary a switch writes is an ordinary `message` record whose parent is the
+target and whose id the checkout names in `branch`, so the summary is both a
+tree node and part of the next request. One switch therefore costs one record
+plus, at most, one summary; neither branch is copied and the transcript is not
+rewritten.
+
+A node sits behind the last compaction on its chain: `historyAt` keeps the
+summary and what it kept, and drops the turns the summary replaced.
+
+`readTree` reads the whole transcript rather than the tail past `snapshot.json`,
+because the snapshot carries only the visible chain. Sessions still in the
+legacy flat-file format are listed as a chain whose ids are positions
+(`msg-legacy-<n>`); the first branch of such a session migrates it, as any other
+write does.
 
 ## Write path
 

@@ -48,6 +48,7 @@ interface ProcessSlashCommandResultOptions {
   onShowPluginsBrowser?: () => void;
   onShowSessionSelector?: () => void;
   onShowSubagentsSelector?: () => void;
+  onShowTreeSelector?: () => void;
   onShowTeamTasksSelector?: () => void;
   onLoadSession?: (sessionId: string) => void | Promise<void>;
   onShowJobsSelector?: () => void;
@@ -72,6 +73,7 @@ export function processSlashCommandResult({
   onShowPluginsBrowser,
   onShowSessionSelector,
   onShowSubagentsSelector,
+  onShowTreeSelector,
   onShowTeamTasksSelector,
   onLoadSession,
   onShowJobsSelector,
@@ -119,6 +121,7 @@ export function processSlashCommandResult({
     [result.openModelSelector, onShowModelSelector],
     [result.openSessionSelector, onShowSessionSelector],
     [result.openSubagentsSelector, onShowSubagentsSelector],
+    [result.openTreeSelector, onShowTreeSelector],
     [result.openTeamTasksSelector, onShowTeamTasksSelector],
     [result.openJobsSelector, onShowJobsSelector],
     [result.openTaskBoard, onShowTaskBoard],

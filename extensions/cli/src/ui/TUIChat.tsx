@@ -190,6 +190,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     handleFileAttached,
     resetChatHistory,
     handleEditMessage,
+    handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
     turnStatus,
@@ -213,6 +214,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onShowConfigSelector: () => navigateTo("config"),
     onShowSessionSelector: () => navigateTo("session"),
     onShowSubagentsSelector: () => navigateTo("subagents"),
+    onShowTreeSelector: () => navigateTo("tree"),
     onShowTeamTasksSelector: () => navigateTo("teamTasks"),
     onLoadSession: (id: string) => loadSessionRef.current(id),
     onShowJobsSelector: () => navigateTo("jobs"),
@@ -416,6 +418,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     handleInterrupt,
     handleFileAttached,
     handleEditMessage,
+    handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
     handleReload,
@@ -547,6 +550,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
           diffContent={diffContent}
           chatHistory={chatHistory}
           handleEditMessage={composer.editMessage}
+          handleTreeEntry={composer.treeEntry}
           onShowEditSelector={composer.openEditSelector}
           onShowAddModelSelector={composer.openAddModel}
           onOpenPalette={composer.openPalette}

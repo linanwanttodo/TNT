@@ -33,6 +33,7 @@ import {
   handleSessions,
   handleSubagents,
   handleTitle,
+  handleTree,
 } from "./sessions.js";
 import { handleExport, handleImport } from "./sessionTransfer.js";
 import { handleImportSkill, handleSkills } from "./skills.js";
@@ -71,6 +72,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
       return { openSessionSelector: true };
     },
     fork: handleFork,
+    tree: handleTree,
     title: handleTitle,
     rename: handleTitle,
     goal: handleGoal,
