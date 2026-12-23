@@ -142,12 +142,19 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `6d7bcd9a2eb61137` for the
-  TUI (15339 characters), `5326a62b70686692` with JSON output (15755), `e595badc2988e31f` headless
-  (15846), `87aabd2b793a926e` headless + JSON (16262). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `e4d621069b73705d` for the
+  TUI (15826 characters), `095ac6e14d0ab4be` with JSON output (16242), `fda5493a397142c5` headless
+  (16333), `0138e04966fc6ff2` headless + JSON (16749). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
+- **Prefix changelog, 2026-12-23 (prompt precedence and memory):** the conflict
+  hierarchy now puts the harness system prompt and the user's latest direct
+  instruction above rule files, and the memory clause states dedupe, global
+  memory and the approval exception explicitly. The static spine grows by 487
+  characters to `e4d621069b73705d`/15826 (TUI), `095ac6e14d0ab4be`/16242 (TUI
+  JSON), `fda5493a397142c5`/16333 (headless), `0138e04966fc6ff2`/16749
+  (headless JSON) - one cold start per session.
 - **Prefix changelog, 2026-12-20 (honesty, tool-use and UI contracts):** the base spine gained
   `# Honesty and uncertainty`, `# Tool use` and `# Building user interfaces`, and plan mode now
   carries the existing tool rules. The static spine became `65a23b8bf8e73f23`/15202 (TUI),
