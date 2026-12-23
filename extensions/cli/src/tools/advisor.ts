@@ -1,12 +1,12 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
+import { lastUserTask } from "core/advisor/advisorPrompt.js";
+import { runAdvisorReview } from "core/advisor/advisorReview.js";
 import {
   type AdvisorSelection,
   type AdvisorSettings,
   selectAdvisorModel,
 } from "core/advisor/advisorSelection.js";
-import { lastUserTask } from "core/advisor/advisorPrompt.js";
-import { runAdvisorReview } from "core/advisor/advisorReview.js";
 import {
   deliveredNotes,
   rememberDeliveredNotes,
