@@ -8,7 +8,7 @@ This project is a fork derived from [Continue](https://github.com/continuedev/co
 
 ## Installation
 
-**Linux:**
+**macOS / Linux:**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/linanwanttodo/TNT/main/extensions/cli/scripts/install.sh | bash
@@ -19,10 +19,6 @@ curl -fsSL https://raw.githubusercontent.com/linanwanttodo/TNT/main/extensions/c
 ```powershell
 irm https://raw.githubusercontent.com/linanwanttodo/TNT/main/extensions/cli/scripts/install.ps1 | iex
 ```
-
-**macOS:** the current releases carry no macOS archive, because the release
-workflow builds Linux and Windows archives only. The installer says so on
-macOS and names the newest release that still shipped one.
 
 The installer downloads the prebuilt CLI from the [latest GitHub Release](https://github.com/linanwanttodo/TNT/releases/latest); only Node.js 24+ is required, npm is not. It installs to `~/.tnt/cli` (`%LOCALAPPDATA%\tnt\cli` on Windows) and links the `tnt` command into `~/.local/bin`, which keeps the CLI out of any package manager's directory.
 

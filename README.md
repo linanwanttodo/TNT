@@ -30,7 +30,7 @@ TNT is a coding agent that runs as a CLI: one engine driving the interactive ter
 
 TNT is distributed as prebuilt tarballs on [GitHub Releases](https://github.com/linanwanttodo/TNT/releases); it is **not** published on npm. The install scripts download the matching platform archive and place the `tnt` binary on your PATH.
 
-Linux:
+macOS / Linux:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/linanwanttodo/TNT/main/extensions/cli/scripts/install.sh | bash
@@ -42,10 +42,8 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/linanwanttodo/TNT/main/extensions/cli/scripts/install.ps1 | iex
 ```
 
-macOS has no published archive for the current releases: the release workflow
-builds Linux and Windows archives only, because the macOS runners are
-unavailable. The installer says so on macOS and names the newest release that
-still shipped a macOS archive; building from a checkout works there today:
+The installer picks the archive for your platform and architecture (linux-x64,
+darwin-x64, darwin-arm64, win32-x64). To build from a checkout instead:
 
 ```bash
 git clone https://github.com/linanwanttodo/TNT.git && cd TNT && bash extensions/cli/scripts/install-local.sh
@@ -70,7 +68,7 @@ the serve endpoints and the engine contract.
 
 [![GitHub Releases](https://img.shields.io/badge/Releases-181717?logo=github&logoColor=white)](https://github.com/linanwanttodo/TNT/releases) [![View source](https://img.shields.io/badge/View_source-181717?logo=github&logoColor=white)](extensions/cli)
 
-TNT builds on the final Continue 2.0.0 release. This repository develops the CLI and the VS Code extension; other editors connect through ACP. Releases are built by the `cli-release.yml` workflow for linux-x64 and win32-x64; the darwin-x64 and darwin-arm64 entries are commented out while the macOS runners are unavailable, so the current releases carry no macOS archive.
+TNT builds on the final Continue 2.0.0 release. This repository develops the CLI and the VS Code extension; other editors connect through ACP. Releases are built by the `cli-release.yml` workflow for linux-x64, darwin-x64, darwin-arm64 and win32-x64.
 
 ## Open source and acknowledgements
 

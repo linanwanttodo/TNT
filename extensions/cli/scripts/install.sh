@@ -276,25 +276,6 @@ resolve_version() {
     info "Latest release: v$VERSION"
 }
 
-# The newest release that ships an archive for this platform. The releases
-# come back newest first, so the first match is the newest release that can
-# install here.
-latest_release_with_asset() {
-    local platform="$1" arch="$2" json tags tag
-    json="$(download "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=50" 2>/dev/null || true)"
-    [ -n "$json" ] || return 1
-    tags="$(printf '%s' "$json" | grep -o '"tag_name": *"[^"]*"' | sed 's/.*: *"//; s/"$//' || true)"
-    for tag in $tags; do
-        case "$json" in
-            *"tnt-cli-$tag-$platform-$arch.tar.gz"*)
-                printf '%s' "$tag"
-                return 0
-                ;;
-        esac
-    done
-    return 1
-}
-
 # Release assets carry a sibling "<asset>.sha256". It may be absent on older
 # releases, which is not fatal; when present, a mismatch is.
 verify_checksum() {
@@ -346,22 +327,6 @@ install_cli() {
             warn "No $asset in v$VERSION; falling back to the legacy asset."
             url="https://github.com/$GITHUB_REPO/releases/download/v$VERSION/tnt-cli-v$VERSION.tar.gz"
             download "$url" "$TMP_TARBALL" || error "No downloadable asset for $PLATFORM-$ARCH in v$VERSION."
-        elif [ "$ASSET_PLATFORM" = "darwin" ]; then
-            # The release workflow builds no macOS archive while the macOS
-            # runners are unavailable, so the newest release has none either.
-            # Say which release can install here instead of failing with a
-            # bare "no asset".
-            local fallback message
-            fallback="$(latest_release_with_asset "$ASSET_PLATFORM" "$ARCH" || true)"
-            message="No macOS archive is published for v$VERSION."
-            if [ -n "$fallback" ]; then
-                message="$message The newest release with a macOS archive is $fallback; install it with:
-  TNT_VERSION=$fallback curl -fsSL https://github.com/$GITHUB_REPO/releases/latest/download/install.sh | bash"
-            fi
-            message="$message
-Or build from a checkout:
-  git clone https://github.com/$GITHUB_REPO.git && cd TNT && bash extensions/cli/scripts/install-local.sh"
-            error "$message"
         else
             error "No downloadable asset for $PLATFORM-$ARCH in v$VERSION."
         fi
