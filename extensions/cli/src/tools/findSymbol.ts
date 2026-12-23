@@ -1,9 +1,10 @@
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import { getLspManager } from "../lsp/manager.js";
 import {
   lookupLocalSymbols,
   type SymbolIndexHit,
 } from "../retrieval/symbolIndex.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { describeLspUri } from "./lspLocations.js";
 import { symbolKindName } from "./lspSymbolKinds.js";

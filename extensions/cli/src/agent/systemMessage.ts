@@ -6,8 +6,9 @@ import {
   TNT_AGENT_SYSTEM_PROMPT,
   TNT_MEMORY_CLAUSE,
 } from "core/llm/defaultSystemMessages.js";
+import { env } from "core/util/env.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { env } from "../config/env.js";
 import { processRule } from "../config/hubLoader.js";
 import type { OutputFormat } from "../config/outputFormat.js";
 import {
@@ -30,7 +31,6 @@ import { getTeam } from "../team/loader.js";
 import { logger } from "../utils/logger.js";
 import { isMemoryEnabled } from "../utils/memoryState.js";
 import { findRtkBinary, RTK_GUIDANCE } from "../utils/rtk.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { hasRtkGuidance, loadGlobalExternalRules } from "./externalRules.js";
 import { loadInstructionFile } from "./instructionIncludes.js";

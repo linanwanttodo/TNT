@@ -1,6 +1,10 @@
 /* eslint-disable max-lines, max-statements -- the dispatch lifecycle keeps start, failure and cancellation in one ordered flow */
 import type { ChatHistoryItem, Session, ToolStatus } from "core";
 import { createHistoryItem } from "core/util/messageConversion.js";
+import {
+  runInWorkspaceScope,
+  workspaceRoot as currentWorkspaceRoot,
+} from "core/util/workspaceScope.js";
 
 import {
   engineServices,
@@ -37,10 +41,6 @@ import type { SubagentRestriction } from "../team/restrictions.js";
 import { escapeEvents } from "../utils/cli.js";
 import { loadMarkdownSkills } from "../utils/loadMarkdownSkills.js";
 import { logger } from "../utils/logger.js";
-import {
-  runInWorkspaceScope,
-  workspaceRoot as currentWorkspaceRoot,
-} from "../utils/workspaceScope.js";
 
 import {
   recordSessionSubagentUsage,

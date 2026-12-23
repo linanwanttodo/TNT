@@ -2,10 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterAll, afterEach, beforeEach } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import {

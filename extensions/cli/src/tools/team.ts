@@ -1,4 +1,5 @@
 import type { TeamRunMode } from "core/index.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { t } from "../i18n/index.js";
 import { services } from "../services/index.js";
@@ -26,7 +27,6 @@ import {
   type TeamDefinition,
   type TeamMember,
 } from "../team/loader.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 import { hostWorkflowDispatch } from "../workflow/host.js";
 import { startWorkflowRun } from "../workflow/runs.js";
 import {

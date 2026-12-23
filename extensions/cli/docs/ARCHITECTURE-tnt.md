@@ -410,7 +410,7 @@ on a request that never ran.
 
 The plugin layer reads the existing ecosystem layout instead of inventing one.
 
-- `src/plugins/directories.ts` mirrors `~/.tnt/plugins/{known_marketplaces.json,
+- `core/plugins/directories.ts` mirrors `~/.tnt/plugins/{known_marketplaces.json,
 installed_plugins.json, marketplaces/<name>/, cache/<marketplace>/<plugin>/<version>/,
 data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   root, so an existing install tree is discovered without migration.

@@ -7,8 +7,7 @@ import { walkDir } from "core/indexing/walkDir.js";
 import FileSystemIde from "core/util/filesystem.js";
 import { getIndexSqlitePath } from "core/util/paths.js";
 import { localPathToUri } from "core/util/pathToUri.js";
-
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 export type ImportKind =
   "typescript" | "python" | "go" | "java" | "rust" | "cpp";

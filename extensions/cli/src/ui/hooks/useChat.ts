@@ -1,6 +1,8 @@
 /* eslint-disable max-lines */
 /* eslint-disable max-statements   */
 import type { ChatHistoryItem, Session } from "core/index.js";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { useApp } from "ink";
 import { useEffect, useRef, useState } from "react";
 
@@ -34,14 +36,12 @@ import { generatePromptSuggestion } from "../../session/promptSuggestionGenerato
 import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
 import { clearSeriesSectionBaselines } from "../../stream/systemPromptSeries.js";
 import { beginTurnUsage, endTurnUsage } from "../../stream/usageTelemetry.js";
-import { stopAllBackgroundSubagents } from "../../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
 import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
 import { formatError } from "../../utils/formatError.js";
 import { logger } from "../../utils/logger.js";
 import { composeServedPrompt } from "../../utils/promptNotes.js";
-import { assertConfiguredHttpUrl } from "../../utils/urlGuard.js";
 import { handleSlashCommands } from "../commands/index.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { notifyTurnComplete } from "../notify.js";

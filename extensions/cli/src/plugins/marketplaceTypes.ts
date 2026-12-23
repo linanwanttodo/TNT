@@ -1,6 +1,6 @@
 /**
  * On-disk shapes for the plugin marketplace, field-compatible with the layout
- * that `src/plugins/directories.ts` mirrors, so a tree written by another tool
+ * that `core/plugins/directories.ts` mirrors, so a tree written by another tool
  * can be read without migration.
  */
 

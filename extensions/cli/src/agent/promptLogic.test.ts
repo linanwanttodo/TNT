@@ -18,7 +18,7 @@ const originalUserProfile = process.env.USERPROFILE;
 process.env.HOME = home;
 process.env.USERPROFILE = home;
 
-vi.mock("../utils/workspaceScope.js", () => ({
+vi.mock("core/util/workspaceScope.js", () => ({
   workspaceRoot: () => tmp,
 }));
 vi.mock("../utils/memoryState.js", () => ({ isMemoryEnabled: () => false }));

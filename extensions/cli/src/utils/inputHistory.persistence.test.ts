@@ -1,9 +1,8 @@
 import fs from "fs";
 import path from "path";
 
+import { env } from "core/util/env.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { env } from "../config/env.js";
 
 import { InputHistory } from "./inputHistory.js";
 

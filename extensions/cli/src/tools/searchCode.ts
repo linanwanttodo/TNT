@@ -5,13 +5,13 @@ import * as util from "util";
 
 import type { ToolPolicy } from "@tnt/terminal-security";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 import { findUp } from "find-up";
 
 import { engineServices } from "../engine/context.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { throwIfAborted } from "./abort.js";
 import {

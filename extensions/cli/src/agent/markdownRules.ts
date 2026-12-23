@@ -2,11 +2,11 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { parseMarkdownRule, RuleObject } from "@tnt/config-yaml";
+import { env } from "core/util/env.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { env } from "../config/env.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import { ConfigServiceState, SERVICE_NAMES } from "../services/types.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { loadInstructionFile } from "./instructionIncludes.js";
 

@@ -1,4 +1,4 @@
-import { assertPublicHttpUrl } from "core/util/publicHttpUrl.js";
+import { assertPublicHttpUrl } from "./publicHttpUrl.js";
 
 export {
   assertConfiguredHttpUrl,
@@ -6,7 +6,7 @@ export {
   fetchConfiguredUrl,
   fetchPublicUrl,
   type PublicUrlOptions,
-} from "core/util/publicHttpUrl.js";
+} from "./publicHttpUrl.js";
 
 const DEFAULT_SEARCH_HOSTS = [
   "lite.duckduckgo.com",

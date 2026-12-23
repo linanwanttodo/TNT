@@ -2,8 +2,8 @@ import fs from "fs";
 import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { globalDir } from "core/util/globalDir.js";
 
-import { globalDir } from "../../config/globalDir.js";
 import type { RealmId } from "../../realm/realmTree.js";
 import { logger } from "../../utils/logger.js";
 

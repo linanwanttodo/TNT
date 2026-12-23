@@ -1,11 +1,12 @@
 import * as path from "path";
 
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import type { LspDiagnostic } from "../lsp/client.js";
 import { getLspManager } from "../lsp/manager.js";
 import { parseApplyPatch } from "../tools/applyPatch.js";
 import { formatDiagnostic } from "../tools/diagnostics.js";
 import { logger } from "../utils/logger.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 /** Tools whose successful run changes a file a language server can check. */
 const EDITED_ARGUMENT = {

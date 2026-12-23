@@ -110,10 +110,10 @@ import {
   taskOutputTool,
   taskStopTool,
 } from "../../../cli/src/tools/subagentControls";
-import { isBetaUploadArtifactToolEnabled } from "../../../cli/src/tools/toolsConfig";
+import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig";
 import type { Tool as CliTool } from "../../../cli/src/tools/types";
 import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
-import { runInWorkspaceScope } from "../../../cli/src/utils/workspaceScope";
+import { runInWorkspaceScope } from "core/util/workspaceScope";
 import { viewDiffTool } from "../../../cli/src/tools/viewDiff";
 import { webSearchTool } from "../../../cli/src/tools/webSearch";
 import { writeChecklistTool } from "../../../cli/src/tools/writeChecklist";

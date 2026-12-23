@@ -1,3 +1,7 @@
+import {
+  formatInstallCount,
+  getInstallCounts,
+} from "core/plugins/installCounts.js";
 import { Box, Text, useInput, type Key } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
@@ -6,10 +10,6 @@ import {
   ensureDefaultMarketplace,
   type CatalogEntry,
 } from "../plugins/discover.js";
-import {
-  formatInstallCount,
-  getInstallCounts,
-} from "../plugins/installCounts.js";
 import { loadKnownMarketplaces } from "../plugins/marketplaceRegistry.js";
 
 import { PluginDetailsView } from "./PluginDetailsView.js";

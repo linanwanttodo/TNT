@@ -7,8 +7,7 @@ import {
   trustedProjectsPath as coreTrustedProjectsPath,
   trustProject as coreTrustProject,
 } from "core/settings/trust.js";
-
-import { globalDir } from "./globalDir.js";
+import { globalDir } from "core/util/globalDir.js";
 
 /**
  * Project trust gate. The implementation lives in core's settings module

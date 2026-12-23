@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import { env } from "../../../cli/src/config/env";
+import { env } from "core/util/env";
 import { loadSettings } from "../../../cli/src/config/settings";
 import {
   deleteSettingsValue,

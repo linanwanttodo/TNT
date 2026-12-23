@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { loadInstructionFile } from "./instructionIncludes.js";
 

@@ -2,10 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { getLspManager } from "../lsp/manager.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { definitionTool } from "./definition.js";
 

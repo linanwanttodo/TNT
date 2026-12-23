@@ -15,8 +15,8 @@ import fs from "fs";
 import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { globalDir } from "core/util/globalDir.js";
 
-import { globalDir } from "../config/globalDir.js";
 import { t } from "../i18n/index.js";
 
 /**

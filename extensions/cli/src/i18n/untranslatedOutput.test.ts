@@ -304,7 +304,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // abort gates in exponentialBackoff.ts raise internal "Request aborted"
   // errors like the rest of that module, which tests assert by text; utils
   // still may not import the table.
-  utils: 12,
+  // 8: the four remaining refusals in utils/urlGuard.ts (an unset or invalid
+  // TNT_WEB_SEARCH_URL, a non-HTTP(S) scheme, a host off the allowlist) moved
+  // to core/util/urlGuard.ts with the module, so this scan no longer sees them.
+  utils: 8,
   // 3: generated team-script guards in `workflow/teamScript.ts` (missing
   // lead, empty plan and every-member-failed messages).
   workflow: 3,

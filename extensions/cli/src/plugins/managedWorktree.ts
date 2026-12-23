@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { globalDir } from "../config/globalDir.js";
+import { globalDir } from "core/util/globalDir.js";
+
 import { sessionStore } from "../session/store.js";
 import { logger } from "../utils/logger.js";
 

@@ -11,11 +11,11 @@ import {
   writeSettingsFileValue,
 } from "core/settings/service.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { globalDir } from "core/util/globalDir.js";
 
 import { t } from "../i18n/index.js";
 import { getPluginSettingsBase } from "../plugins/pluginSettings.js";
 
-import { globalDir } from "./globalDir.js";
 import { isProjectTrusted, projectConfigFiles } from "./trust.js";
 
 /**

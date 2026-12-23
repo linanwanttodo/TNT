@@ -1,9 +1,10 @@
 import { ChildProcess, spawn } from "child_process";
 
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
+
 import { SERVICE_NAMES, services } from "../services/index.js";
 import type { ModelServiceState } from "../services/types.js";
 import { logger } from "../utils/logger.js";
-import { assertConfiguredHttpUrl } from "../utils/urlGuard.js";
 
 import { getMatchingHookGroups } from "./hookConfig.js";
 import { MATCHER_FIELD_MAP, NO_MATCHER_EVENTS } from "./types.js";

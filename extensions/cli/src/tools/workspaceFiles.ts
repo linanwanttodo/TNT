@@ -2,8 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
-
-import { workspaceRoot } from "../utils/workspaceScope.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 
 /**
  * A file operation the ACP editor owns. When one is installed, reads see the

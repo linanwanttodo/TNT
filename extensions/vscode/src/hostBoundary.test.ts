@@ -14,11 +14,18 @@ import { describe, expect, it } from "vitest";
  *
  * This is a ratchet, not an approval list. The ledger below records the exact
  * current import edges as module path -> importer file -> count, measured
- * 2026-12-20. It may only shrink as A1-根治 moves the shared kernel into
+ * 2026-12-23. It may only shrink as A1-根治 moves the shared kernel into
  * `core/` (or `packages/`): moving one module to `core/` deletes its entry
  * here, and any new CLI import, new importer or extra import of an existing
  * module fails the guard. The reverse direction (CLI sources importing the VS
  * Code extension) is held at zero.
+ *
+ * The first batch of that move took the leaf modules whose only imports were
+ * node builtins: `config/env` and `config/globalDir` (now `core/util/`), the
+ * `utils/{urlGuard,workspaceScope}` helpers, `plugins/{directories,installCounts}`,
+ * `tools/{toolsConfig,builtInToolNames}` and `subagent/backgroundRuns`. That
+ * change took the ledger from 81 modules / 89 edges to 73 modules / 80 edges;
+ * the plan for the rest is `plans/kernel-migration.md` in the crew artifacts.
  *
  * The companion typecheck config (`tsconfig.host.json`) compiles these CLI
  * sources as part of the VS Code program so their types are checked too.
@@ -36,11 +43,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "agent/systemMessage": { "src/engine/VsCodeEngineHost.ts": 2 },
   "agent/systemMessageSections": { "src/engine/VsCodeEngineHost.ts": 1 },
   "compaction/index": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "config/env": {
-    "src/commands/managementData.ts": 1,
-    "src/plugins/pluginManager.ts": 1,
-  },
-  "config/globalDir": { "src/extension/VsCodeMessenger.ts": 1 },
   "config/mcpConfig": {
     "src/engine/VsCodeEngineHost.ts": 1,
     "src/plugins/pluginManager.ts": 1,
@@ -57,7 +59,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "hooks/types": { "src/commands/managementData.ts": 1 },
   "mcp/marketplace": { "src/plugins/pluginManager.ts": 1 },
   "plugins/discover": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/installCounts": { "src/plugins/pluginManager.ts": 1 },
   "plugins/loader": {
     "src/commands/managementData.ts": 1,
     "src/plugins/pluginManager.test.ts": 1,
@@ -83,7 +84,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "session/index": { "src/extension/VsCodeMessenger.ts": 1 },
   "stream/summarizeWithEngine": { "src/engine/VsCodeEngineHost.ts": 1 },
   "subagent/agentState": { "src/commands/managementData.ts": 1 },
-  "subagent/backgroundRuns": { "src/extension/VsCodeMessenger.ts": 1 },
   "subagent/builtInAgents": { "src/commands/managementData.ts": 1 },
   "subagent/markdownAgents": { "src/commands/managementData.ts": 1 },
   "tools/advisor": { "src/engine/VsCodeEngineHost.ts": 1 },
@@ -91,7 +91,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/askQuestion": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/astSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/browser": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/builtInToolNames": { "src/engine/VsCodeEngineHost.test.ts": 1 },
   "tools/callHierarchy": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/checkBackgroundJob": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codebaseSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
@@ -123,7 +122,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/subagent": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/subagentControls": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/todo": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/toolsConfig": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/types": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/uploadArtifact": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/viewDiff": { "src/engine/VsCodeEngineHost.ts": 1 },
@@ -132,8 +130,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/writeFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "utils/memoryState": { "src/commands/managementData.ts": 1 },
   "utils/skillsState": { "src/commands/managementData.ts": 1 },
-  "utils/urlGuard": { "src/plugins/pluginManager.ts": 1 },
-  "utils/workspaceScope": { "src/engine/VsCodeEngineHost.ts": 1 },
 };
 
 const SKIP_DIRECTORIES = new Set([

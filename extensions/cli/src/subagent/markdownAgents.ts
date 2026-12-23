@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { parseMarkdownRule } from "@tnt/config-yaml";
+import { globalDir } from "core/util/globalDir.js";
 import { stringify as stringifyYaml } from "yaml";
 
-import { globalDir } from "../config/globalDir.js";
 import { logger } from "../utils/logger.js";
 
 import { isSubagentEnabled, subagentStateKey } from "./agentState.js";

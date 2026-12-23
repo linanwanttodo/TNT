@@ -7,7 +7,7 @@ vi.mock("./loadMarkdownSkills.js", async (importOriginal) => {
   };
 });
 
-vi.mock("../config/env.js", () => ({
+vi.mock("core/util/env.js", () => ({
   env: {
     continueHome: "/mock/home/.continue",
   },

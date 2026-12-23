@@ -4,12 +4,12 @@ import path from "path";
 import { promisify } from "util";
 
 import chalk from "chalk";
-
-const execFileAsync = promisify(execFile);
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { formatError } from "./formatError.js";
 import { logger } from "./logger.js";
-import { workspaceRoot as currentWorkspaceRoot } from "./workspaceScope.js";
+
+const execFileAsync = promisify(execFile);
 
 interface EnvironmentConfig {
   install?: string;

@@ -1,8 +1,8 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 
 import { services } from "../../services/index.js";
 import { logger } from "../../utils/logger.js";
-import { assertConfiguredHttpUrl } from "../../utils/urlGuard.js";
 
 import { RemoteServerState } from "./useChat.types.js";
 

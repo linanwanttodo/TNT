@@ -46,7 +46,7 @@ vi.mock("../../utils/logger.js", () => ({
 }));
 
 // Mock env.js to avoid file operations
-vi.mock("../../config/env.js", () => ({
+vi.mock("core/util/env.js", () => ({
   env: {
     continueHome: "/home/test/.continue",
   },

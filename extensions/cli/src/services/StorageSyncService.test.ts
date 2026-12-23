@@ -14,7 +14,7 @@ vi.mock("../utils/logger.js", () => ({
   },
 }));
 
-vi.mock("../config/env.js", () => ({
+vi.mock("core/util/env.js", () => ({
   env: { apiBase: "https://api.test/" },
 }));
 

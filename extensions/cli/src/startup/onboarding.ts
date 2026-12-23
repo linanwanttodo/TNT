@@ -2,10 +2,10 @@ import * as fs from "fs";
 import * as path from "path";
 
 import chalk from "chalk";
+import { env } from "core/util/env.js";
 import { render } from "ink";
 import React from "react";
 
-import { env } from "../config/env.js";
 import { getApiClient } from "../config/index.js";
 import { loadConfiguration } from "../config/loader.js";
 import { defaultConfigPath } from "../config/modelSelection.js";

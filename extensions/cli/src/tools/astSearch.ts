@@ -7,12 +7,12 @@ import type {
   CompiledStructuralPattern,
   StructuralMatch,
 } from "core/util/structuralSearch.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { engineServices } from "../engine/context.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { parseEnvNumber } from "../utils/truncateOutput.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 import { throwIfAborted } from "./abort.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";

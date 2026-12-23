@@ -5,11 +5,10 @@ import { fileURLToPath } from "url";
 
 import { ConfigHandler } from "core/config/ConfigHandler.js";
 import { LLMLogger } from "core/llm/logger.js";
+import { env } from "core/util/env.js";
 import FileSystemIde from "core/util/filesystem.js";
 import { localPathToUri } from "core/util/pathToUri.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { env } from "../config/env.js";
 
 import { RetrievalService } from "./service.js";
 

@@ -3,8 +3,8 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { globalDir } from "core/util/globalDir.js";
 
-import { globalDir } from "../config/globalDir.js";
 import { t } from "../i18n/index.js";
 import {
   isWithinWorkspace,
