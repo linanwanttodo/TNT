@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n/index.js";
 
-
 describe("prompt profile i18n", () => {
   it("has copy for every offered profile, in every locale the keys exist for", () => {
     for (const profile of PROMPT_PROFILES) {

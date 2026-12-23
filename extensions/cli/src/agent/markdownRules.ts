@@ -9,7 +9,6 @@ import { serviceContainer } from "../services/ServiceContainer.js";
 import { ConfigServiceState, SERVICE_NAMES } from "../services/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
-
 async function getConfigYamlRules(): Promise<string[]> {
   // Embedded hosts run the engine without the CLI's service container; there
   // is simply no config-yaml rule set to add there, not a failure.
