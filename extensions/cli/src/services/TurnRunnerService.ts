@@ -20,7 +20,7 @@ const DEFAULT_OPTIONS: TurnRunnerOptions = {
 /**
  * Process-wide arbitration over who runs the agent turn loop.
  *
- * Any surface (TUI, serve, a future web UI) enqueues onto messageQueue and
+ * Any surface (TUI, serve) enqueues onto messageQueue and
  * calls startDraining; exactly one drain loop consumes it, so two surfaces
  * can never drive the engine at the same time. The loop wakes on the queue's
  * "messageQueued" event and falls back to polling, and exits after a stretch

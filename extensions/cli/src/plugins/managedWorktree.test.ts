@@ -6,9 +6,9 @@ import {
 } from "./managedWorktree.js";
 
 /**
- * The ref comes from the WebUI, so it must be rejected before any git call: a
- * ref starting with "-" would be parsed by git as an option instead of a
- * revision (argv injection).
+ * The ref comes from a `/worktree create` argument, so it must be rejected
+ * before any git call: a ref starting with "-" would be parsed by git as an
+ * option instead of a revision (argv injection).
  */
 describe("createManagedWorktree ref validation", () => {
   it("rejects a ref that git would parse as an option", async () => {

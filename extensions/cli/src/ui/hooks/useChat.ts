@@ -1387,7 +1387,7 @@ export function useChat({
     );
   };
 
-  // A stop request from another surface (the web UI) truncates the in-flight
+  // A stop request from another surface truncates the in-flight
   // turn the same way Esc does. The ref keeps the handler reading current
   // state rather than the mount-time closure.
   const interruptRef = useRef(handleInterrupt);

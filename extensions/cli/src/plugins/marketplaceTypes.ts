@@ -92,7 +92,7 @@ export interface MarketplacePluginEntry {
   source: PluginSource;
   version?: string;
   description?: string;
-  /** Storefront fields the web UI renders when a catalogue declares them. */
+  /** Storefront fields the VS Code webview renders from a catalogue. */
   icon?: string;
   displayName?: string;
   displayNameI18n?: Record<string, string>;
