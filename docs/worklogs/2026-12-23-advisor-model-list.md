@@ -22,7 +22,7 @@
 - core `core/advisor/advisorSelection.vitest.ts`：新增 `configuredReviewerNames` 2 例（去重与 model id 回退、空列表）；先跑失败 2 例，实现后 19/19 通过。
 - CLI `extensions/cli/src/tools/advisor.test.ts`：新增/扩展 4 处断言（agent 未知模型列出已配置、空列表提示、model 模式未知模型列出已配置、原有 fallback 断言）；先跑失败 4 例，实现后 30/30 通过。
 - 工具守卫：`toolPrefixFingerprint`、`toolRegistry`、`builtInToolNames`、`documentedSurface` 等 5 个测试文件 49 例通过。
-- Prettier 与 CLI tsc 待跑。
+- Prettier 检查通过；core `tsc --noEmit` 通过；CLI `npx tsc --noEmit` 仍报主仓库已有的 6 个与本改动无关的隐式 any 错误（`MCPService`、`ui/commands`，主仓库同样复现）。
 
 ## 边界
 
