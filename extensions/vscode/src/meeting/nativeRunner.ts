@@ -15,6 +15,8 @@ import { startVsCodeEngineTurn } from "../engine/VsCodeEngineHost";
 export interface NativeRunnerDeps {
   /** Currently selected chat model, or undefined when none is configured. */
   getModel: () => Promise<ModelDescription | undefined>;
+  /** Configured models with their roles, for role-scoped tools. */
+  configuredModels?: () => Promise<ModelDescription[]>;
   workspaceRoot: () => string | undefined;
 }
 
@@ -50,9 +52,11 @@ export function createNativeMeetingRunner(
     let usageTokens: number | undefined;
     let failure: string | undefined;
 
+    const configuredModels = await deps.configuredModels?.();
     const turn = await startVsCodeEngineTurn({
       session,
       model,
+      configuredModels,
       mode: "default",
       agentMode: "agent",
       workspaceRoot: member.worktreePath ?? deps.workspaceRoot(),

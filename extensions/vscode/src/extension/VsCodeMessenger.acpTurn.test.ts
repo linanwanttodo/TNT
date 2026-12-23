@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const testState = vi.hoisted(() => ({
   sessionsDir: "",
   stored: new Map<string, any>(),
+  config: { selectedModelByRole: {} } as Record<string, any>,
   vscode: {
     workspaceFolders: undefined as
       Array<{ uri: { fsPath: string } }> | undefined,
@@ -113,14 +114,19 @@ vi.mock("../apply", () => ({ ApplyManager: class {} }));
 vi.mock("../diff/vertical/manager", () => ({
   VerticalDiffManager: class {},
 }));
-vi.mock("../engine/VsCodeEngineHost", () => ({
-  compactVsCodeEngineHistory: vi.fn(),
-  createVsCodePermissionEngine: vi.fn(),
-  startVsCodeEngineTurn: vi.fn(),
-  llmApiFor: vi.fn(),
-  modelConfigFor: vi.fn(),
-  VSCODE_ENGINE_TOOLS: [],
-}));
+vi.mock("../engine/VsCodeEngineHost", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../engine/VsCodeEngineHost")>();
+  return {
+    compactVsCodeEngineHistory: vi.fn(),
+    configuredModelDescriptions: actual.configuredModelDescriptions,
+    createVsCodePermissionEngine: vi.fn(),
+    startVsCodeEngineTurn: vi.fn(),
+    llmApiFor: vi.fn(),
+    modelConfigFor: vi.fn(),
+    VSCODE_ENGINE_TOOLS: [],
+  };
+});
 vi.mock("../composer/composerSideCalls", () => ({
   transcribeSegment: async () => ({ text: "" }),
   suggestNextStep: async () => ({}),
@@ -161,6 +167,10 @@ import type { Session } from "core";
 import type { AgentEvent } from "core/protocol/agentEvents";
 
 import { sessionOwnership } from "../agentWindow/agentWindowState";
+import {
+  createVsCodePermissionEngine,
+  startVsCodeEngineTurn,
+} from "../engine/VsCodeEngineHost";
 import { VsCodeMessenger } from "./VsCodeMessenger";
 
 type Handler = (msg: {
@@ -194,7 +204,7 @@ function makeMessenger() {
     Promise.resolve({}) as never,
     Promise.resolve({
       loadConfig: async () => ({
-        config: { selectedModelByRole: {} },
+        config: testState.config,
       }),
     }) as never,
     {} as never,
@@ -212,6 +222,7 @@ beforeEach(() => {
     path.join(os.tmpdir(), "tnt-messenger-sessions-"),
   );
   testState.stored.clear();
+  testState.config = { selectedModelByRole: {} };
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-messenger-ws-"));
   testState.vscode.workspaceFolders = [{ uri: { fsPath: workspace } }];
   (historyManager.save as ReturnType<typeof vi.fn>).mockClear();
@@ -316,5 +327,62 @@ describe("external ACP runTurn saves", () => {
     const afterLate = testState.stored.get(sessionId) as Session;
     expect(afterLate.history).toEqual(turnResult.history);
     expect(afterLate.title).toBe("Renamed later");
+  });
+});
+
+describe("native runTurn model state", () => {
+  it("hands the host engine every configured model with its declared roles", async () => {
+    const worker = {
+      title: "worker",
+      providerName: "openai",
+      underlyingProviderName: "openai",
+      model: "gpt-4o",
+      roles: ["chat"],
+    };
+    const reviewer = {
+      title: "reviewer",
+      providerName: "openai",
+      underlyingProviderName: "openai",
+      model: "o3",
+      roles: ["advisor"],
+    };
+    testState.config = {
+      selectedModelByRole: { chat: worker },
+      modelsByRole: { chat: [worker, reviewer], advisor: [reviewer] },
+    };
+    vi.mocked(createVsCodePermissionEngine).mockReturnValue({} as never);
+    const history = [
+      { message: { role: "user", content: "hi" }, contextItems: [] },
+    ];
+    vi.mocked(startVsCodeEngineTurn).mockResolvedValue({
+      controller: {
+        done: Promise.resolve("ok"),
+        interrupt: vi.fn(),
+        turnId: "turn-1",
+      },
+      chatHistory: { getHistory: () => history },
+      currentMode: () => "auto",
+    } as never);
+
+    const result = await messenger.handlers.get("agent/runTurn")!({
+      messageId: "turn",
+      data: {
+        sessionId: "native-models-1",
+        history,
+        mode: "default",
+        agentMode: "agent",
+      },
+      senderSurface: "sidebar",
+    });
+
+    expect(result).toMatchObject({ turnId: "turn-1", mode: "auto" });
+    const options = vi.mocked(startVsCodeEngineTurn).mock.calls.at(-1)?.[0];
+    expect(options?.model.roles).toEqual(["chat"]);
+    expect(
+      options?.configuredModels?.map((entry) => [entry.title, entry.roles]),
+    ).toEqual([
+      ["worker", ["chat"]],
+      ["reviewer", ["advisor"]],
+    ]);
   });
 });

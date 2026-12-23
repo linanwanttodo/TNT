@@ -394,6 +394,10 @@ export async function configYamlToTntConfig(options: {
         continueConfig.modelsByRole.subagent.push(...llms);
       }
 
+      if (model.roles?.includes("advisor")) {
+        continueConfig.modelsByRole.advisor.push(...llms);
+      }
+
       if (model.roles?.includes("commitMessage")) {
         continueConfig.modelsByRole.commitMessage.push(...llms);
       }

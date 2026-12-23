@@ -64,6 +64,7 @@ import { isPermissionMode, type PermissionMode } from "core/permissions/types";
 import { stopAllBackgroundSubagents } from "../../../cli/src/subagent/backgroundRuns";
 import {
   compactVsCodeEngineHistory,
+  configuredModelDescriptions,
   createVsCodePermissionEngine,
   startVsCodeEngineTurn,
   VSCODE_ENGINE_TOOLS,
@@ -150,6 +151,7 @@ export class VsCodeMessenger {
       model: llm.model,
       apiKey: llm.apiKey,
       apiBase: llm.apiBase,
+      roles: llm.roles,
       contextLength: llm.contextLength,
       completionOptions: llm.completionOptions,
       requestOptions: llm.requestOptions,
@@ -395,6 +397,7 @@ export class VsCodeMessenger {
       model: llm.model,
       apiKey: llm.apiKey,
       apiBase: llm.apiBase,
+      roles: llm.roles,
       contextLength: llm.knownContextLength,
       completionOptions: llm.completionOptions,
       requestOptions: llm.requestOptions,
@@ -402,6 +405,17 @@ export class VsCodeMessenger {
       basePlanSystemMessage: llm.basePlanSystemMessage,
       baseChatSystemMessage: llm.baseChatSystemMessage,
     };
+  }
+
+  /**
+   * Every configured model with its declared roles, for role-scoped tools
+   * such as the Advisor reviewer.
+   */
+  private async loadConfiguredModels(): Promise<ModelDescription[]> {
+    const configHandler = await this.configHandlerPromise;
+    const { config } = await configHandler.loadConfig();
+    if (!config) return [];
+    return configuredModelDescriptions(config.modelsByRole);
   }
 
   /** Manual compaction through the shared engine, with host events. */
@@ -1037,6 +1051,7 @@ export class VsCodeMessenger {
           return { turnId: result.turnId, history: result.history };
         }
         const model = await this.loadChatModel();
+        const configuredModels = await this.loadConfiguredModels();
 
         let session: Session;
         try {
@@ -1104,6 +1119,7 @@ export class VsCodeMessenger {
         const turn = await startVsCodeEngineTurn({
           session,
           model,
+          configuredModels,
           mode,
           permissionEngine,
           agentMode: msg.data.agentMode,
@@ -1223,6 +1239,7 @@ export class VsCodeMessenger {
         vscode.workspace.getConfiguration("tnt").get("acp.kernels"),
       nativeRunner: createNativeMeetingRunner({
         workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        configuredModels: () => this.loadConfiguredModels(),
         getModel: async () => {
           const configHandler = await this.configHandlerPromise;
           const { config } = await configHandler.loadConfig();
@@ -1235,6 +1252,7 @@ export class VsCodeMessenger {
             model: llm.model,
             apiKey: llm.apiKey,
             apiBase: llm.apiBase,
+            roles: llm.roles,
             contextLength: llm.contextLength,
             completionOptions: llm.completionOptions,
             requestOptions: llm.requestOptions,
