@@ -128,7 +128,10 @@ Scoped to the session:
   board UI cancels a job with the id of the session that owns it.
 - The permission audit trail and the session approval store stamp the session
   the running turn names, so a decision, the approval it belongs to and the
-  trail it leaves in stay in one session's filter.
+  trail it leaves in stay in one session's filter. A delegated run answers for
+  the conversation that spawned it: its approvals and its audit entries belong
+  to that conversation, while the run keeps its own session id for the task
+  board, background jobs and the subagent ledger.
 - The current team run is per session: opening a run in one session does not
   make it the current run of another session in the same process.
 

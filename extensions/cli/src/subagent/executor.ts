@@ -23,6 +23,7 @@ import { services } from "../services/index.js";
 import { ModelServiceState } from "../services/types.js";
 import { runAgentTurn } from "../session/controller.js";
 import {
+  currentSessionId,
   finishTeamMemberRun,
   getCurrentSession,
   getCurrentTeamRunMember,
@@ -231,6 +232,16 @@ class ChildChatHistory {
  * (permission and question requests); lifecycle reaches the host through
  * the subagent.* events the executor publishes itself.
  */
+function parentConversationId(parent: EngineServices): string | undefined {
+  const hosted = parent.session?.conversationId ?? parent.session?.sessionId;
+  if (hosted) return hosted;
+  try {
+    return currentSessionId();
+  } catch {
+    return undefined;
+  }
+}
+
 function childEngineServices(options: {
   parent: EngineServices;
   agent: ModelServiceState;
@@ -284,6 +295,10 @@ function childEngineServices(options: {
       : undefined,
     session: {
       sessionId: options.childSessionId,
+      // A delegated run answers for the conversation that spawned it: the
+      // human's session approvals and the audit trail stay with that
+      // conversation, not with the child's own transcript file.
+      conversationId: parentConversationId(options.parent),
       promptCacheKey: () => options.childSessionId,
       current: () => ({ history: childHistory.getHistory() }),
       historyGeneration: () => generation,

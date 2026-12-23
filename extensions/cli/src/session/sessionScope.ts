@@ -11,6 +11,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export interface HostedSession {
   /** The conversation's id. */
   sessionId: string;
+  /**
+   * The conversation this work acts for, when it is not its own: a delegated
+   * run belongs to the conversation that spawned it, so the human's
+   * session-wide approvals and the audit trail still reach it. Unset means
+   * the work is its own conversation.
+   */
+  conversationId?: string;
   /** The prompt cache key the conversation's requests go out under. */
   promptCacheKey?: string;
 }
