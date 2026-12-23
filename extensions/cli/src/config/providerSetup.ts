@@ -19,6 +19,8 @@ import { t } from "../i18n/index.js";
 import { question } from "../utils/prompt.js";
 
 import { env } from "./env.js";
+import { defaultConfigPath } from "./modelSelection.js";
+import { loadSettings } from "./settings.js";
 
 export const CONFIG_PATH = path.join(env.continueHome, "config.yaml");
 
@@ -613,14 +615,24 @@ export function configExists(): boolean {
 }
 
 /**
- * Whether the file declares at least one model a chat can run on. The check
- * parses the document rather than scanning the text: a commented-out example
- * or a `provider:` under some other key is not a usable model, and treating
- * one as such leaves the first screen without anything to talk to.
+ * Whether an installation has at least one model a chat can run on. The runtime
+ * table a turn actually runs on is config.yaml plus the unified-settings models
+ * (the loader merges settings for every source except an explicit `--config`
+ * file, whose table stays exactly what that file declares), so a model that
+ * exists only in settings.json counts for the default config. The document is
+ * parsed rather than scanned: a commented-out example or a `provider:` under
+ * some other key is not a usable model, and treating one as such leaves the
+ * first screen without anything to talk to.
  */
 export async function checkHasAcceptableModel(
   configPath: string,
 ): Promise<boolean> {
+  if (declaresYamlModel(configPath)) return true;
+  if (configPath !== defaultConfigPath()) return false;
+  return settingsDeclareChatModel();
+}
+
+function declaresYamlModel(configPath: string): boolean {
   try {
     if (!fs.existsSync(configPath)) {
       return false;
@@ -639,6 +651,25 @@ export async function checkHasAcceptableModel(
         const provider = (entry as Record<string, unknown>).provider;
         return typeof provider === "string" && provider.trim() !== "";
       })
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A settings entry reaches the model table only with both keys (the merge
+ * skips one that lacks either), so both are required here as well.
+ */
+function settingsDeclareChatModel(): boolean {
+  try {
+    const models = loadSettings().models ?? [];
+    return models.some(
+      (entry) =>
+        typeof entry.provider === "string" &&
+        entry.provider.trim() !== "" &&
+        typeof entry.model === "string" &&
+        entry.model.trim() !== "",
     );
   } catch {
     return false;

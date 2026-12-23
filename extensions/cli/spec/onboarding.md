@@ -12,6 +12,13 @@ Completion is recorded by `~/.tnt/.onboarding_complete` - `isFirstTime` checks f
 file and `markOnboardingComplete` writes an ISO timestamp into it. The marker is only
 written when `runOnboardingFlow` returns true.
 
+The marker alone does not keep the setup away. A returning user is skipped only when
+`checkHasAcceptableModel` finds a model the chat can run on, read from the same table
+the loader builds: the `models` entries of the default `config.yaml` plus the
+unified-settings models (`provider` and `model` both set), or, for an explicit
+`--config` file, that file alone. An install whose models live only in `settings.json`
+therefore does not see the wizard again.
+
 ## When `--config` is given
 
 The config is loaded and validated first; a failure throws

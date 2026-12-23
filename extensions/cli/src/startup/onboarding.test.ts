@@ -392,6 +392,48 @@ describe("onboarding when an existing install has no model", () => {
     expect(wroteBedrockMessage()).toBe(true);
   });
 
+  test("leaves an install whose only model lives in settings alone", async () => {
+    fs.writeFileSync(
+      path.join(tempDir, ".onboarding_complete"),
+      "2026-01-01T00:00:00.000Z",
+    );
+    fs.writeFileSync(
+      path.join(tempDir, "config.yaml"),
+      "name: TNT\n# provider: openai\nmodels: []\n",
+    );
+    fs.writeFileSync(
+      path.join(tempDir, "settings.json"),
+      JSON.stringify({
+        models: [{ name: "gpt-4o", provider: "openai", model: "gpt-4o" }],
+      }),
+    );
+
+    const { initializeWithOnboarding } = await import("./onboarding.js");
+    await initializeWithOnboarding(undefined);
+
+    expect(wroteBedrockMessage()).toBe(false);
+  });
+
+  test("still runs the setup when a settings model lacks its model id", async () => {
+    fs.writeFileSync(
+      path.join(tempDir, ".onboarding_complete"),
+      "2026-01-01T00:00:00.000Z",
+    );
+    fs.writeFileSync(
+      path.join(tempDir, "config.yaml"),
+      "name: TNT\n# provider: openai\nmodels: []\n",
+    );
+    fs.writeFileSync(
+      path.join(tempDir, "settings.json"),
+      JSON.stringify({ models: [{ name: "gpt-4o", provider: "openai" }] }),
+    );
+
+    const { initializeWithOnboarding } = await import("./onboarding.js");
+    await initializeWithOnboarding(undefined);
+
+    expect(wroteBedrockMessage()).toBe(true);
+  });
+
   test("leaves a config with a model alone", async () => {
     fs.writeFileSync(
       path.join(tempDir, ".onboarding_complete"),
