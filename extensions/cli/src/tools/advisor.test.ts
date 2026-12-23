@@ -149,6 +149,9 @@ describe("resolveAdvisorReviewer", () => {
     expect(reviewer).toMatchObject({
       separate: false,
       configured: false,
+      source: "session",
+      fallback: "reviewer-unavailable",
+      requested: "reviewer",
     });
   });
 
@@ -377,6 +380,54 @@ describe("Advisor tool", () => {
     });
 
     expect(result).toContain("No advisor model is configured");
+  });
+
+  it("says the configured reviewer could not be initialized instead of claiming none is configured", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Fallback hit." }] }),
+    );
+    createLlmApiMock.mockReturnValue(null);
+
+    const result = await runTool({
+      llmApi: sessionApi,
+      model: model({ name: "session" }),
+      assistant: {
+        models: [
+          model({ name: "session" }),
+          model({ name: "reviewer", roles: ["advisor"] }),
+        ],
+      },
+    });
+
+    expect(result).toContain("Fallback hit.");
+    expect(result).toContain(
+      "The configured reviewer model (reviewer) could not be initialized",
+    );
+    expect(result).toContain("Configured models: session, reviewer.");
+    expect(result).not.toContain("No second model was configured");
+  });
+
+  it("says the chosen reviewer could not be initialized in model mode", async () => {
+    const sessionApi = answer(
+      JSON.stringify({ notes: [{ severity: "nit", note: "Fallback hit." }] }),
+    );
+    createLlmApiMock.mockReturnValue(null);
+
+    const result = await runTool(
+      {
+        llmApi: sessionApi,
+        model: model({ name: "session" }),
+        assistant: {
+          models: [model({ name: "session" }), model({ name: "strong" })],
+        },
+      },
+      {},
+      "reviewer-unavailable-session",
+      { mode: "model", model: "strong" },
+    );
+
+    expect(result).toContain("strong");
+    expect(result).toContain("could not be initialized");
   });
 
   it("fails open when the reviewer cannot answer", async () => {
