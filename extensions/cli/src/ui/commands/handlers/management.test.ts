@@ -177,6 +177,105 @@ describe("/memory", () => {
     expect(shown.output).toContain("Edit it at that path");
   });
 
+  it("adds one memory file per note and lists it with its age", () => {
+    const added = handleMemory(
+      [
+        "add",
+        "Integration",
+        "tests",
+        "need",
+        "the",
+        "forks",
+        "pool",
+        "--tags",
+        "ci",
+      ],
+      deps(),
+    );
+    const file = path.join(
+      cwd,
+      ".tnt",
+      "memory",
+      "integration-tests-need-the-forks-pool.md",
+    );
+    expect(added.output).toContain(file);
+    expect(fs.readFileSync(file, "utf-8")).toContain("type: project");
+    expect(fs.readFileSync(file, "utf-8")).toContain("tags: [ci]");
+
+    const listed = handleMemory(["list"], deps());
+    expect(listed.output).toContain("Stored memories: 1 active");
+    expect(listed.output).toContain(
+      "integration-tests-need-the-forks-pool | project | today | Integration tests need the forks pool",
+    );
+
+    // A second note about the same thing points at the file instead of
+    // writing a near-duplicate beside it.
+    const again = handleMemory(
+      ["add", "Integration", "tests", "need", "the", "forks", "pool"],
+      deps(),
+    );
+    expect(again.output).toContain("exists");
+  });
+
+  it("keeps a team memory under the team directory and rejects a traversal", () => {
+    const added = handleMemory(
+      ["add", "Reviews land within a day", "--team", "platform"],
+      deps(),
+    );
+    expect(added.output).toContain(
+      path.join(
+        globalDir,
+        "teams",
+        "platform",
+        "memory",
+        "reviews-land-within-a-day.md",
+      ),
+    );
+
+    const rejected = handleMemory(
+      ["add", "Sneaky note", "--team", "../escape"],
+      deps(),
+    );
+    expect(rejected.output).toContain("not a usable team name");
+  });
+
+  it("prunes an expired memory into the archive, dry run first", () => {
+    const dir = path.join(globalDir, "memory");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "stale.md"),
+      "---\ndescription: stale note\ntype: project\nexpires: 2020-01-01\n---\nbody\n",
+    );
+
+    const dry = handleMemory(["prune", "--dry-run"], deps());
+    expect(dry.output).toContain("would archive");
+    expect(fs.existsSync(path.join(dir, "stale.md"))).toBe(true);
+
+    const pruned = handleMemory(["prune"], deps());
+    expect(pruned.output).toContain("archived");
+    expect(fs.existsSync(path.join(dir, "stale.md"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "archive", "stale.md"))).toBe(true);
+  });
+
+  it("switches recall off without switching memory off", () => {
+    expect(handleMemory(["recall", "off"], deps()).output).toContain(
+      "recall off",
+    );
+    expect(handleMemory(["list"], deps()).output).toContain("Recall: off");
+    expect(handleMemory(["list"], deps()).output).toContain(
+      "Memory injection: enabled",
+    );
+    expect(handleMemory(["recall", "on"], deps()).output).toContain(
+      "recall on",
+    );
+    expect(handleMemory(["max", "3"], deps()).output).toContain(
+      "At most 3 memories",
+    );
+    expect(handleMemory(["max", "99"], deps()).output).toContain(
+      "Use a number from 0 to 10",
+    );
+  });
+
   it("toggles memory injection through the real state file", () => {
     expect(handleMemory(["disable"], deps()).output).toContain("disabled");
     expect(handleMemory(["list"], deps()).output).toContain(

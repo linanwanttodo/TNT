@@ -1,7 +1,3 @@
-import * as fs from "fs";
-import * as path from "path";
-
-import { loadInstructionFile } from "core/prompt/instructionIncludes.js";
 import type { PromptProfile } from "core/prompt/promptProfiles.js";
 import { collectSharedRuleSources } from "core/prompt/ruleSources.js";
 import {
@@ -35,13 +31,18 @@ import {
 } from "../session/index.js";
 import { getTeam } from "../team/loader.js";
 import { logger } from "../utils/logger.js";
-import { isMemoryEnabled } from "../utils/memoryState.js";
+import {
+  isMemoryEnabled,
+  isMemoryRecallEnabled,
+  memoryMaxRecall,
+} from "../utils/memoryState.js";
 import { findRtkBinary, RTK_GUIDANCE } from "../utils/rtk.js";
 
 import {
   getConfigYamlRules,
   loadMarkdownRulesWithMetadata,
 } from "./markdownRules.js";
+import { memoryRuleSources } from "./memorySections.js";
 
 export function environmentSection(): string {
   return defaultEnvironmentSection(currentWorkspaceRoot());
@@ -85,24 +86,17 @@ export {
   managedRulesDir,
 } from "./markdownRules.js";
 
-function memoryLayers(): RuleSource[] {
-  const layers: RuleSource[] = [];
-  if (!isMemoryEnabled()) return layers;
-  const globalMemory = path.join(env.continueHome, "TNT.md");
-  if (fs.existsSync(globalMemory)) {
-    layers.push({
-      id: "userRules:memory:global",
-      text: `Global memory from TNT.md:\n${loadInstructionFile(globalMemory)}`,
-    });
-  }
-  const projectMemory = path.join(currentWorkspaceRoot(), ".tnt", "TNT.md");
-  if (fs.existsSync(projectMemory)) {
-    layers.push({
-      id: "userRules:memory:project",
-      text: `Project memory from TNT.md:\n${loadInstructionFile(projectMemory)}`,
-    });
-  }
-  return layers;
+function memoryLayers(profile?: PromptProfile): RuleSource[] {
+  if (!isMemoryEnabled()) return [];
+  return memoryRuleSources({
+    cwd: currentWorkspaceRoot(),
+    home: env.continueHome,
+    activeTeam: getSessionActiveTeam(),
+    goal: getSessionGoal(),
+    profile,
+    recall: isMemoryRecallEnabled(),
+    maxRecall: memoryMaxRecall(),
+  });
 }
 
 function activeTeamLeadBlock(): string | undefined {
@@ -132,6 +126,7 @@ function autoConvokeBlock(): string | undefined {
 
 async function collectRuleMaterial(
   additionalRules?: string[],
+  profile?: PromptProfile,
 ): Promise<RuleSource[]> {
   const trailing: RuleSource[] = [];
   const goalBlock = goalAlignmentBlock();
@@ -147,7 +142,7 @@ async function collectRuleMaterial(
 
   return collectSharedRuleSources({
     cwd: currentWorkspaceRoot(),
-    leadingSources: memoryLayers(),
+    leadingSources: memoryLayers(profile),
     trailingSources: trailing,
     additionalRules,
     processRule,
@@ -172,7 +167,7 @@ export async function buildSystemMessageSections(
     baseText: basePromptText(isMemoryEnabled()),
     environmentText: environmentSection(),
     outputStyle: selectOutputStyle(loadAllPlugins().outputStyles),
-    ruleSources: await collectRuleMaterial(additionalRules),
+    ruleSources: await collectRuleMaterial(additionalRules, profile),
   });
 }
 
@@ -191,6 +186,6 @@ export async function constructSystemMessage(
     baseText: basePromptText(isMemoryEnabled()),
     environmentText: environmentSection(),
     outputStyle: selectOutputStyle(loadAllPlugins().outputStyles),
-    ruleSources: await collectRuleMaterial(additionalRules),
+    ruleSources: await collectRuleMaterial(additionalRules, profile),
   });
 }

@@ -142,11 +142,11 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `e4d621069b73705d` for the
-  TUI (15826 characters), `095ac6e14d0ab4be` with JSON output (16242), `fda5493a397142c5` headless
-  (16333), `0138e04966fc6ff2` headless + JSON (16749). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `e5806432860b297f` for the
+  TUI (16403 characters), `054a32f48dac472a` with JSON output (16819), `9deea29a9faea68c` headless
+  (16910), `0f29142b5b22fb0e` headless + JSON (17326). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
-  style, the user's rules and the environment block stay outside it.
+  style, the user's rules, the memory index and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
 - The bytes are not the meaning, so the prompt is also audited semantically in
   `agent/promptAudit/`: `clauses.ts` and `gates.ts` are the table, `assert.ts` and `structure.ts`
@@ -157,6 +157,13 @@ The prefix is assembled in build order, each part announced so it can be attribu
   with the sections it is allowed to add. `agent/promptAudit/audit.mutation.test.ts` carries one
   deliberate break per row, so a row cannot go stale without its counterexample failing. An
   intended prompt change moves the clause row and the fingerprint digests together.
+- **Prefix changelog, 2026-12-24 (memory store):** the Memory clause now describes one file per
+  memory under `.tnt/memory/`, `~/.tnt/memory/` and `~/.tnt/teams/<team>/memory/` beside the two
+  legacy `TNT.md` files, which are still loaded whole. The static spine grows by 577 characters to
+  `e5806432860b297f`/16403 (TUI), `054a32f48dac472a`/16819 (TUI JSON), `9deea29a9faea68c`/16910
+  (headless), `0f29142b5b22fb0e`/17326 (headless JSON) - one cold start per session. The memory
+  index and recall sections the change adds are volatile: `agent/memorySections.test.ts` asserts
+  the static spine is byte-identical with and without memories on disk.
 - **Prefix changelog, 2026-12-23 (prompt precedence and memory):** the conflict
   hierarchy now puts the harness system prompt and the user's latest direct
   instruction above rule files, and the memory clause states dedupe, global
