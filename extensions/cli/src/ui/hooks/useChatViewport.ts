@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 import type { ScrollViewMetrics } from "../components/ScrollView.js";
 import { KeypressPriority } from "../contexts/KeypressContext.js";
+import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import { dispatchClick } from "../utils/clickRegions.js";
 import { WheelFrameBatch } from "../utils/wheelFrameBatch.js";
 import { WheelScrollAccelerator } from "../utils/wheelScroll.js";
@@ -9,10 +16,21 @@ import { WheelScrollAccelerator } from "../utils/wheelScroll.js";
 import { useLayoutRevision } from "./layoutDirty.js";
 import { useKeypress, type Key } from "./useKeypress.js";
 import { useMouseEvents } from "./useMouseEvents.js";
+import {
+  useTranscriptSelection,
+  type TranscriptSelection,
+} from "./useTranscriptSelection.js";
 
 interface ChatViewportOptions {
   /** Only the chat screen owns the mouse wheel and the scroll keys. */
   isActive: boolean;
+  /**
+   * Layout of the transcript, published by the component that renders it.
+   * Hit testing a drag needs the box the rows were laid out in.
+   */
+  geometry: RefObject<TranscriptGeometry | null>;
+  /** One line of feedback for a copy, shown above the composer. */
+  onStatusMessage?: (message: string) => void;
 }
 
 interface ViewportState {
@@ -33,6 +51,8 @@ export interface ChatViewport {
   contentHeight: number;
   /** Whether the terminal is reporting mouse events to the app. */
   mouseCapture: boolean;
+  /** Drag and keyboard selection over the transcript. */
+  selection: TranscriptSelection;
   onMetrics: (metrics: ScrollViewMetrics) => void;
   scrollBy: (rows: number) => void;
   scrollTo: (row: number) => void;
@@ -67,6 +87,8 @@ function maxScrollTopOf(state: ViewportState): number {
  */
 export function useChatViewport({
   isActive,
+  geometry,
+  onStatusMessage,
 }: ChatViewportOptions): ChatViewport {
   const [state, setState] = useState<ViewportState>(INITIAL_STATE);
   // The mouse belongs to the app by default: the wheel scrolls the
@@ -164,7 +186,21 @@ export function useChatViewport({
     });
   }, []);
 
+  const visibleScrollTop = state.following
+    ? maxScrollTopOf(state)
+    : Math.min(state.scrollTop, maxScrollTopOf(state));
+
   const page = Math.max(1, state.viewportHeight - 1);
+
+  const selection = useTranscriptSelection({
+    isActive,
+    geometry: () => geometry.current,
+    contentHeight: state.contentHeight,
+    scrollTop: visibleScrollTop,
+    scrollBy,
+    onClick: dispatchClick,
+    onStatusMessage,
+  });
 
   // Wheel events arrive in bursts faster than a frame; the batch applies one
   // net delta per frame instead of one render per notch.
@@ -174,6 +210,11 @@ export function useChatViewport({
 
   const handleKeypress = useCallback(
     (key: Key): boolean | undefined => {
+      // Selection keys come first: while a range is highlighted, Shift+arrows
+      // grow it instead of moving the view under it.
+      if (selection.handleKeypress(key)) {
+        return true;
+      }
       if (key.ctrl && key.name === "t") {
         setMouseCapture((previous) => !previous);
         return true;
@@ -196,7 +237,7 @@ export function useChatViewport({
       }
       return undefined;
     },
-    [jumpToBottom, page, scrollBy, scrollTo],
+    [jumpToBottom, page, scrollBy, scrollTo, selection],
   );
 
   useKeypress(handleKeypress, {
@@ -210,22 +251,23 @@ export function useChatViewport({
         wheelBatchRef.current!.add(-wheelRef.current!.next(-1, Date.now()));
       } else if (event.name === "scroll-down") {
         wheelBatchRef.current!.add(wheelRef.current!.next(1, Date.now()));
-      } else if (event.name === "left-press") {
-        dispatchClick(event.row, event.col);
+      } else {
+        // A press is only a click once it is released without moving; the
+        // selection hook owns that distinction and calls the click path.
+        selection.handleMouse(event);
       }
     },
     { isActive: isActive && mouseCapture },
   );
 
   return {
-    scrollTop: state.following
-      ? maxScrollTopOf(state)
-      : Math.min(state.scrollTop, maxScrollTopOf(state)),
+    scrollTop: visibleScrollTop,
     following: state.following,
     maxScrollTop: maxScrollTopOf(state),
     viewportHeight: state.viewportHeight,
     contentHeight: state.contentHeight,
     mouseCapture,
+    selection,
     onMetrics,
     scrollBy,
     scrollTo,

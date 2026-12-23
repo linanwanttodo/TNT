@@ -17,6 +17,7 @@ vi.mock("ink", async (importOriginal) => {
   };
 });
 
+import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import type { ScrollViewMetrics } from "./ScrollView.js";
 import { VirtualTranscript, type VirtualItem } from "./VirtualTranscript.js";
 
@@ -143,6 +144,54 @@ describe("VirtualTranscript", () => {
       tree.rerender(<App top={103} />);
       await tick();
       expect(rendered.size).toBeLessThan(40);
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("keeps the rows a selection covers mounted while the window is elsewhere", async () => {
+    rendered.clear();
+    const onMetrics = vi.fn();
+    const tree = render(
+      <Box height={10} flexDirection="column">
+        <VirtualTranscript
+          items={items(400)}
+          scrollTop={200}
+          onMetrics={onMetrics}
+          selectionRows={{ start: 0, end: 1 }}
+        />
+      </Box>,
+    );
+
+    try {
+      await tick();
+      // A selection made far above the window still has its text in the tree,
+      // so the range can be copied; without the extra rows it would unmount.
+      expect(rendered.has(0)).toBe(true);
+      expect(rendered.has(1)).toBe(true);
+      expect(tree.lastFrame() ?? "").toContain("line 200");
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("publishes its boxes for hit testing", async () => {
+    const geometry: { current: TranscriptGeometry | null } = { current: null };
+    const tree = render(
+      <Box height={10} flexDirection="column">
+        <VirtualTranscript
+          items={items(20)}
+          scrollTop={0}
+          onMetrics={vi.fn()}
+          geometry={geometry}
+        />
+      </Box>,
+    );
+
+    try {
+      await tick();
+      expect(geometry.current?.content).toBeTruthy();
+      expect(geometry.current?.viewport).toBeTruthy();
     } finally {
       tree.unmount();
     }

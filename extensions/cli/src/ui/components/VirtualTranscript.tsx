@@ -5,9 +5,11 @@ import React, {
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 
 import { useLayoutRevision } from "../hooks/layoutDirty.js";
+import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import { scrollbarGeometry } from "../utils/scrollbar.js";
 
 import { ScrollBarColumn } from "./ScrollBarColumn.js";
@@ -38,6 +40,10 @@ interface VirtualTranscriptProps {
   showScrollbar?: boolean;
   /** Width the estimates were computed for; a resize invalidates heights. */
   width?: number;
+  /** Where the component publishes its box for mouse hit testing. */
+  geometry?: RefObject<TranscriptGeometry | null>;
+  /** Conversation rows a selection covers; they must stay mounted to copy. */
+  selectionRows?: { start: number; end: number } | null;
 }
 
 /** Extra viewports rendered above and below the visible window. */
@@ -54,6 +60,82 @@ const DEFAULT_ESTIMATE = 3;
 function clampRows(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_ESTIMATE;
   return Math.max(1, Math.min(4000, Math.round(value)));
+}
+
+interface WindowOptions {
+  /** Rows each item occupies; the estimates stand in until measured. */
+  lengths: readonly number[];
+  /** Row the first item starts on. */
+  offsets: readonly number[];
+  total: number;
+  scrollTop: number;
+  /** Zero falls back to the assumed height before the first measurement. */
+  viewportRows: number;
+  /** Conversation rows a selection covers; they must stay mounted to copy. */
+  selectionRows: { start: number; end: number } | null;
+}
+
+/**
+ * The items to mount: the slice the viewport shows plus whatever a selection
+ * covers. A selection can name rows outside the window — that is the point of a
+ * drag that crosses pages — and ink only copies and paints text that is still
+ * in the tree, so the window grows instead of dropping the range.
+ */
+function visibleWindow({
+  lengths,
+  offsets,
+  total,
+  scrollTop,
+  viewportRows,
+  selectionRows,
+}: WindowOptions): { start: number; end: number } {
+  const effectiveHeight = viewportRows || ASSUMED_VIEWPORT_ROWS;
+  const overscan = effectiveHeight * OVERSCAN_VIEWPORTS;
+  const atTail = lengths.length > 0 && scrollTop + effectiveHeight >= total - 1;
+
+  let start = 0;
+  let end = lengths.length - 1;
+
+  if (atTail) {
+    // Walk back from the end so the tail is correct even when the items above
+    // it are still estimates.
+    let covered = 0;
+    start = end;
+    while (start >= 0 && covered < effectiveHeight + overscan) {
+      covered += lengths[start] ?? 0;
+      start -= 1;
+    }
+    start = Math.max(0, start);
+  } else {
+    const windowTop = Math.max(0, scrollTop - overscan);
+    const windowBottom = scrollTop + effectiveHeight + overscan;
+    start = 0;
+    for (let index = 0; index < lengths.length; index += 1) {
+      if ((offsets[index] ?? 0) + (lengths[index] ?? 0) > windowTop) {
+        start = index;
+        break;
+      }
+    }
+    end = lengths.length - 1;
+    for (let index = start; index < lengths.length; index += 1) {
+      if ((offsets[index] ?? 0) > windowBottom) {
+        end = Math.max(start, index - 1);
+        break;
+      }
+    }
+  }
+
+  if (!selectionRows) return { start, end };
+
+  for (let index = 0; index < lengths.length; index += 1) {
+    const top = offsets[index] ?? 0;
+    const bottom = top + (lengths[index] ?? 0);
+    if (bottom <= selectionRows.start) continue;
+    if (top > selectionRows.end) break;
+    if (index < start) start = index;
+    if (index > end) end = index;
+  }
+  return { start, end };
 }
 
 /**
@@ -94,8 +176,11 @@ export const VirtualTranscript: React.FC<VirtualTranscriptProps> = ({
   onContentShift,
   showScrollbar = false,
   width = 0,
+  geometry,
+  selectionRows = null,
 }) => {
   const viewportRef = useRef<DOMElement>(null);
+  const contentRef = useRef<DOMElement>(null);
   const itemRefs = useRef(new Map<string, DOMElement>());
   const heights = useRef(new Map<string, number>());
   /**
@@ -135,46 +220,27 @@ export const VirtualTranscript: React.FC<VirtualTranscriptProps> = ({
     offsets.push(total);
     total += height;
   }
-  const effectiveHeight = viewportHeight || ASSUMED_VIEWPORT_ROWS;
-  const overscan = effectiveHeight * OVERSCAN_VIEWPORTS;
-  const atTail = items.length > 0 && scrollTop + effectiveHeight >= total - 1;
-
-  let start = 0;
-  let end = items.length - 1;
-  if (items.length > 0) {
-    if (atTail) {
-      // Walk back from the end so the tail is correct even when the items
-      // above it are still estimates.
-      let covered = 0;
-      end = items.length - 1;
-      start = end;
-      while (start >= 0 && covered < effectiveHeight + overscan) {
-        covered += rows[start];
-        start -= 1;
-      }
-      start = Math.max(0, start);
-    } else {
-      const windowTop = Math.max(0, scrollTop - overscan);
-      const windowBottom = scrollTop + effectiveHeight + overscan;
-      start = 0;
-      for (let index = 0; index < items.length; index += 1) {
-        if (offsets[index] + rows[index] > windowTop) {
-          start = index;
-          break;
-        }
-      }
-      end = items.length - 1;
-      for (let index = start; index < items.length; index += 1) {
-        if (offsets[index] > windowBottom) {
-          end = Math.max(start, index - 1);
-          break;
-        }
-      }
-    }
-  }
+  const { start, end } = visibleWindow({
+    lengths: rows,
+    offsets,
+    total,
+    scrollTop,
+    viewportRows: viewportHeight,
+    selectionRows,
+  });
 
   const offsetWithinStart = offsets[start] ?? 0;
   const rendered = items.slice(start, end + 1);
+
+  // Published for mouse hit testing: a drag is resolved against the boxes the
+  // rows were actually laid out in.
+  useLayoutEffect(() => {
+    if (!geometry) return;
+    geometry.current = {
+      content: contentRef.current,
+      viewport: viewportRef.current,
+    };
+  });
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -256,7 +322,7 @@ export const VirtualTranscript: React.FC<VirtualTranscriptProps> = ({
     onMetrics({ contentHeight: total, viewportHeight });
   });
 
-  const geometry = showScrollbar
+  const scrollGeometry = showScrollbar
     ? scrollbarGeometry(scrollTop, viewportHeight, total)
     : null;
   // The spacer keeps every mounted row at its absolute offset, so the whole
@@ -278,7 +344,12 @@ export const VirtualTranscript: React.FC<VirtualTranscriptProps> = ({
         minHeight={0}
         overflowY="hidden"
       >
-        <Box flexDirection="column" flexShrink={0} marginTop={marginTop}>
+        <Box
+          ref={contentRef}
+          flexDirection="column"
+          flexShrink={0}
+          marginTop={marginTop}
+        >
           {topSpacer > 0 && <Box height={topSpacer} />}
           {rendered.map((item) => (
             <Box
@@ -293,7 +364,7 @@ export const VirtualTranscript: React.FC<VirtualTranscriptProps> = ({
           {bottomSpacer > 0 && <Box height={bottomSpacer} />}
         </Box>
       </Box>
-      {showScrollbar && <ScrollBarColumn geometry={geometry} />}
+      {showScrollbar && <ScrollBarColumn geometry={scrollGeometry} />}
     </Box>
   );
 };

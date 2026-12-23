@@ -127,7 +127,12 @@ the palette without running anything.
 | `Tab`                 | accept the highlighted completion                     |
 | `Ctrl+V`              | attach an image from the clipboard                    |
 | `PageUp` / `PageDown` | scroll the transcript one page                        |
-| `Ctrl+T`              | toggle mouse capture (Shift+drag selects while captured) |
+| `Ctrl+T`              | toggle mouse capture (Shift+drag selects natively)    |
+| `Shift+Up` / `Shift+Down` | extend a text selection one row                    |
+| `Shift+Left` / `Shift+Right` | extend a text selection one cell               |
+| `Shift+Home` / `Shift+End` | extend a text selection to the row's edge       |
+| `Ctrl+Shift+A`        | select the whole transcript                          |
+| `Ctrl+Shift+C`        | copy the selection again                             |
 | `Home` / `End`        | jump to the start / live tail                         |
 | `Ctrl+End`            | jump to the live tail while the composer has focus    |
 | mouse wheel           | scroll the transcript                                 |
@@ -153,6 +158,36 @@ Insert mode is the composer you already know: typing, IME input, `@` and `/` wor
 `Esc` keeps interrupting a running turn and closing an open panel: while the agent streams, while a compaction runs, while the command palette or the file search is open, and while shell mode is active, `Esc` behaves exactly as it does without vim. Because vim needs that key, `Esc` no longer opens the message editor while vim keys are on; take a queued message back with `Ctrl+R` instead.
 
 Not implemented: visual mode, macros, registers, `/` and `?` search, and the `:` command line.
+
+## Selecting and copying
+
+Drag over the transcript to select text, and keep dragging past the last visible
+row: the view scrolls and the selection grows through the rows it passes, so one
+drag can span several pages. The selection is anchored to the conversation, not
+to the screen — scrolling afterwards moves the highlight with the text it was
+drawn over.
+
+Releasing the mouse copies the selection and shows how many lines went out.
+Once a range exists, `Shift`+arrow keys grow it a cell at a time, `Shift+Home`
+and `Shift+End` take it to the edge of its row, `Ctrl+Shift+A` selects the whole
+transcript, `Esc` clears the highlight and `Ctrl+Shift+C` copies it again.
+Typing into the composer drops the highlight and hands the keys back to the
+input. The copied text has the layout's gutter and trailing blanks removed; the
+indentation a code block carries is kept.
+
+The copy goes to the terminal with OSC 52 and to the system clipboard of the
+machine TNT runs on, whichever of the two answers. OSC 52 is what makes copying
+work over SSH and in containers, where no desktop clipboard is reachable; a
+platform helper (`wl-copy`, `xclip`, `xsel`, `pbcopy`, `clip`) is tried as well
+so local GUI applications see the text. When neither can take it, the selection
+is written to a file under the temporary directory and the path is reported
+above the composer. `TNT_OSC_CLIPBOARD=0` skips the OSC 52 request;
+`TNT_COPY_ON_SELECT=0` turns off copying on release and leaves only the explicit
+keys.
+
+Hold `Shift` while dragging, or press `Ctrl+T` first, to let the terminal's own
+selection take over. That path can only reach the rows on screen: TNT runs in
+the alternate buffer, so the terminal keeps no scrollback of the conversation.
 
 ## Custom key bindings
 
