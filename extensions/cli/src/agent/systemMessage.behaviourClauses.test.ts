@@ -74,7 +74,7 @@ describe("built-in prompt delivery contracts", () => {
     const message = await baseText();
     expect(message).toContain("# When rules conflict");
     expect(message).toContain(
-      "safety and per-action approval, then the user's latest instruction, then the requested scope, then completeness, then brevity",
+      "safety and per-action approval, then this system prompt and the harness rules built on it, then the user's latest direct instruction, then the user's rule files in the order stated in the userRules context, then the requested scope, then completeness within that scope, then brevity",
     );
     expect(message).toContain(
       "An explicit stop, report or hand-over from the user outranks any unfinished verification: halt all tool calls immediately and report the unfinished items as unfinished",

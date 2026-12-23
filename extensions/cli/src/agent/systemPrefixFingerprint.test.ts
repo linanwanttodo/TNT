@@ -51,24 +51,24 @@ vi.mock("../utils/memoryState.js", () => ({
 // catalog group in the same tool; 137 characters moved all four shapes on top
 // of main's honesty, tool-use and UI contracts.
 const FROZEN_SPINE = [
-  { label: "tui", names: "base", chars: 15339, digest: "6d7bcd9a2eb61137" },
+  { label: "tui", names: "base", chars: 15826, digest: "e4d621069b73705d" },
   {
     label: "tui-json",
     names: "base,jsonOutput",
-    chars: 15755,
-    digest: "5326a62b70686692",
+    chars: 16242,
+    digest: "095ac6e14d0ab4be",
   },
   {
     label: "headless",
     names: "base,headless",
-    chars: 15846,
-    digest: "e595badc2988e31f",
+    chars: 16333,
+    digest: "fda5493a397142c5",
   },
   {
     label: "headless-json",
     names: "base,headless,jsonOutput",
-    chars: 16262,
-    digest: "87aabd2b793a926e",
+    chars: 16749,
+    digest: "0138e04966fc6ff2",
   },
 ];
 
