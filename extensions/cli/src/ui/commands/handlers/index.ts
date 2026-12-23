@@ -11,6 +11,7 @@ import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
 import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
+import { handleLatex } from "./latex.js";
 import { handleLoop } from "./loop.js";
 import {
   handleAgents,
@@ -40,7 +41,6 @@ import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTaskBoard } from "./taskBoard.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
-import { handleLatex } from "./latex.js";
 import { handleVim } from "./vim.js";
 import { handleWorkflow, handleWorkflows } from "./workflow.js";
 import { handleWorktree } from "./worktree.js";
