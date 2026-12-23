@@ -399,10 +399,18 @@ const TUIChat: React.FC<TUIChatProps> = ({
   const isBashToolRunning = useBashToolRunning();
 
   const { rows } = useTerminalSize();
-  const { following, scrollTop, onMetrics, onContentShift, jumpToBottom } =
-    useChatViewport({
-      isActive: navState.currentScreen === "chat",
-    });
+  const {
+    following,
+    scrollTop,
+    onMetrics,
+    onContentShift,
+    jumpToBottom,
+    selection,
+    geometry: transcriptGeometry,
+  } = useChatViewport({
+    isActive: navState.currentScreen === "chat",
+    onStatusMessage: handleShowStatusMessage,
+  });
   const composer = useComposerCallbacks({
     handleUserMessage,
     handleInterrupt,
@@ -495,6 +503,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
           onContentShift={onContentShift}
           showScrollbar
           notices={notices}
+          geometry={transcriptGeometry}
+          selectionRows={selection.rows}
         />
 
         <Composer

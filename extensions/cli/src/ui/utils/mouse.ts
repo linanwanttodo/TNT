@@ -2,10 +2,15 @@
  * Terminal mouse reporting. Terminals only send these sequences after the app
  * asks for them; the SGR form (`\x1b[<b;x;yM`) is used because it reports
  * coordinates past column 223 and distinguishes press from release.
+ *
+ * Button-event tracking (1002) is requested alongside click tracking (1000):
+ * without it no motion report ever arrives while the button is held, so a drag
+ * could not be told apart from a click and text could only be selected a screen
+ * at a time.
  */
 
-export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1006h";
-export const MOUSE_DISABLE = "\x1b[?1000l\x1b[?1006l";
+export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
+export const MOUSE_DISABLE = "\x1b[?1000l\x1b[?1002l\x1b[?1006l";
 
 const SGR_PREFIX = "\x1b[<";
 const MAX_BUFFER = 4096;
@@ -17,6 +22,11 @@ export type MouseEventName =
   | "middle-press"
   | "scroll-up"
   | "scroll-down"
+  /** Motion with the left button held: a drag. */
+  | "left-drag"
+  | "middle-drag"
+  | "right-drag"
+  /** Motion with no button held, reported by hover-tracking terminals. */
   | "move";
 
 export interface MouseEvent {
@@ -35,7 +45,13 @@ function eventName(code: number, isRelease: boolean): MouseEventName | null {
     if ((code & 32) !== 0) return null; // horizontal wheel: ignore
     return (code & 1) === 0 ? "scroll-up" : "scroll-down";
   }
-  if ((code & 32) !== 0) return "move";
+  if ((code & 32) !== 0) {
+    const held = code & 3;
+    if (held === 0) return "left-drag";
+    if (held === 1) return "middle-drag";
+    if (held === 2) return "right-drag";
+    return "move";
+  }
   const button = code & 3;
   const phase = isRelease ? "release" : "press";
   if (button === 0) return `left-${phase}` as MouseEventName;
