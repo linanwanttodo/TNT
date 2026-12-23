@@ -102,8 +102,8 @@ the terminal cannot be measured.
 
 The prefix is assembled in build order, each part announced so it can be attributed later:
 
-1. `base` (the CLI's own text) - `agent/systemMessage.ts`
-2. `planMode` - only in plan mode, text shared with the `plan` profile (`agent/promptProfiles.ts`)
+1. `base` (the CLI's own text) - `agent/systemMessage.ts` (adapter over `core/prompt/systemMessage.ts`)
+2. `planMode` - only in plan mode, text shared with the `plan` profile (`core/prompt/promptProfiles.ts`)
 3. `promptProfile` - the task-shaped axis, skipped when the mode already supplied the plan text
 4. `headless`, `jsonOutput` - output shape
 5. `outputStyle` - a plugin-forced or session-chosen style (`ui/commands/handlers/outputStyle.ts`)

@@ -104,7 +104,7 @@ export async function prepareTurn(
     const seed = options.seedSystemMessage;
     const [{ isPromptProfile }, { constructSystemMessage }] = await Promise.all(
       [
-        import("../agent/promptProfiles.js"),
+        import("core/prompt/promptProfiles.js"),
         import("../agent/systemMessage.js"),
       ],
     );

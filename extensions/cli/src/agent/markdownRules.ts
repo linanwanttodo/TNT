@@ -2,13 +2,12 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { parseMarkdownRule, RuleObject } from "@tnt/config-yaml";
+import { loadInstructionFile } from "core/prompt/instructionIncludes.js";
 
 import { env } from "../config/env.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import { ConfigServiceState, SERVICE_NAMES } from "../services/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
-
-import { loadInstructionFile } from "./instructionIncludes.js";
 
 async function getConfigYamlRules(): Promise<string[]> {
   // Embedded hosts run the engine without the CLI's service container; there
