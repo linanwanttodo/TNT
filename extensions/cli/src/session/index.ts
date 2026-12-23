@@ -55,7 +55,10 @@ import {
   type SubagentRetentionOptions,
   type SubagentRetentionResult,
 } from "./store.js";
-import { rememberTeamWorkflowGraph } from "./teamWorkflow.js";
+import {
+  forgetTeamWorkflowGraph,
+  rememberTeamWorkflowGraph,
+} from "./teamWorkflow.js";
 import type { ToolCallCreateWorkflowCausalityGraph } from "./workflowGraph.js";
 
 // Re-export BaseSessionMetadata for external consumers
@@ -1682,11 +1685,23 @@ export function finishTeamRun(runId: string, status: TeamRunStatus): void {
 /** Test and /clear seam: forget the ledger and any in-flight run id. */
 export function clearSessionTeamRuns(): void {
   const sessionId = SessionManager.getInstance().getCurrentSession().sessionId;
+  forgetSessionTeamState(sessionId);
+  mutateTeamRuns(() => [], sessionId);
+}
+
+/**
+ * A session that no longer exists owns no team state. Drop its run pointers,
+ * its run-to-session ownership and its remembered workflow graphs so a closed
+ * or deleted session leaks nothing into a live one. The persisted ledger of a
+ * remaining session is untouched.
+ */
+export function forgetSessionTeamState(sessionId: string): void {
   currentTeamRunIds.delete(sessionId);
   for (const [runId, ownerSessionId] of teamRunSessions) {
-    if (ownerSessionId === sessionId) teamRunSessions.delete(runId);
+    if (ownerSessionId !== sessionId) continue;
+    teamRunSessions.delete(runId);
+    forgetTeamWorkflowGraph(runId);
   }
-  mutateTeamRuns(() => [], sessionId);
 }
 
 /**
@@ -2088,6 +2103,12 @@ export function getCurrentSession(): Session {
  */
 export function startNewSession(history: ChatHistoryItem[] = []): Session {
   const manager = SessionManager.getInstance();
+
+  // The session being replaced is gone as a live session: drop its team
+  // state before the switch so nothing outlives it.
+  if (manager.hasSession()) {
+    forgetSessionTeamState(manager.getSessionId());
+  }
 
   // Clear the current session from memory (don't delete the file) and stop
   // owning its transcript before switching to the new one.

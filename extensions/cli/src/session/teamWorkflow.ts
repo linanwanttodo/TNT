@@ -210,6 +210,14 @@ export function teamWorkflowGraphFor(
   return rememberedGraphs.get(runId);
 }
 
+/**
+ * A session whose runs are gone owns no graph cache either. Called when a
+ * session's team state is forgotten so its graphs do not outlive the runs.
+ */
+export function forgetTeamWorkflowGraph(runId: string): void {
+  rememberedGraphs.delete(runId);
+}
+
 /** Test seam: forget remembered graphs between session fixtures. */
 export function clearRememberedTeamWorkflowGraphs(): void {
   rememberedGraphs.clear();
