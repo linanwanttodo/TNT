@@ -48,7 +48,8 @@ The settings page exposes the same choice as a mode selector:
 A model named in `advisor.model` or passed by the agent that is not configured
 falls back to the session model without failing the turn; the result says which
 model was asked for, that it was not configured, and names the configured models
-to choose from.
+to choose from. A configured reviewer whose client cannot be initialized falls
+back to the session model the same way, and the result says so.
 
 With no mode set, the original rule stands: a model declaring the advisor role
 reviews, otherwise the session's own model does. That second pass is a useful

@@ -27,6 +27,9 @@ import type { Tool, ToolRunContext } from "./types.js";
  * the tool says which one it was rather than letting the answer imply a
  * stronger reviewer than actually read the work.
  */
+export type AdvisorReviewerFallback =
+  NonNullable<AdvisorSelection["fallback"]> | "reviewer-unavailable";
+
 export interface AdvisorReviewer {
   llmApi: BaseLlmApi;
   model: ModelConfig;
@@ -37,7 +40,7 @@ export interface AdvisorReviewer {
   /** Where the reviewer came from. */
   source: AdvisorSelection["source"];
   /** Why a requested model was not used, when it was not. */
-  fallback?: AdvisorSelection["fallback"];
+  fallback?: AdvisorReviewerFallback;
   /** The model name the caller asked for, when any. */
   requested?: string;
   /** The advisor mode the settings named, when they named one. */
@@ -81,11 +84,17 @@ export function resolveAdvisorReviewer(
     agentModel: options.agentModel,
   });
   if (!selection) return null;
-  const available = selection.fallback
+  const failedToBuild = selection.separate;
+  const fallback: AdvisorReviewerFallback | undefined = failedToBuild
+    ? "reviewer-unavailable"
+    : selection.fallback;
+  const requested = failedToBuild
+    ? selection.model.name || selection.model.model
+    : selection.requested;
+  const available = fallback
     ? configuredReviewerNames(state.assistant?.models)
     : undefined;
 
-  const failedToBuild = selection.separate;
   if (selection.separate) {
     const llmApi = createLlmApi(selection.model);
     if (llmApi) {
@@ -96,7 +105,6 @@ export function resolveAdvisorReviewer(
         configured: selection.source !== "session",
         source: selection.source,
         ...(selection.fallback ? { fallback: selection.fallback } : {}),
-        ...(available ? { available } : {}),
         ...(selection.requested ? { requested: selection.requested } : {}),
         ...(options.settings?.mode ? { mode: options.settings.mode } : {}),
       };
@@ -108,15 +116,12 @@ export function resolveAdvisorReviewer(
       llmApi: state.llmApi,
       model: state.model,
       separate: false,
-      configured:
-        !failedToBuild && selection.source !== "session" && !selection.fallback,
-      ...(failedToBuild
-        ? { source: "session" as const }
-        : selection.fallback
-          ? { source: "session" as const, fallback: selection.fallback }
-          : { source: selection.source }),
+      configured: !failedToBuild && selection.source !== "session" && !fallback,
+      ...(fallback
+        ? { source: "session" as const, fallback }
+        : { source: selection.source }),
+      ...(requested ? { requested } : {}),
       ...(available ? { available } : {}),
-      ...(selection.requested ? { requested: selection.requested } : {}),
       ...(options.settings?.mode ? { mode: options.settings.mode } : {}),
     };
   }
@@ -143,6 +148,11 @@ function fallbackNotice(reviewer: AdvisorReviewer): string | null {
     return reviewer.requested
       ? `The reviewer model set in settings (${reviewer.requested}) is not configured, so the session model reviewed this work instead.${list}`
       : `No reviewer model is named in settings, so the session model reviewed this work instead.${list}`;
+  }
+  if (reviewer.fallback === "reviewer-unavailable") {
+    return reviewer.requested
+      ? `The configured reviewer model (${reviewer.requested}) could not be initialized, so the session model reviewed this work instead.${list}`
+      : `The configured reviewer model could not be initialized, so the session model reviewed this work instead.${list}`;
   }
   return null;
 }
