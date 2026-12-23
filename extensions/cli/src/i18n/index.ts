@@ -550,6 +550,12 @@ const en = {
   "skills.unknown": 'Unknown skill "{name}". Run /skills to see the list.',
   "skills.none":
     "No skills found. Add skills under .tnt/skills or .claude/skills.",
+  "skills.explicitOnly": "explicit only",
+  "skills.diagnosticsHeader": "Skill scan warnings:",
+  "skills.duplicateDiagnostic":
+    'Skill "{name}" at {loser} is not loaded: {winner} already uses that name, and the earlier search path wins.',
+  "skills.symlinkDiagnostic":
+    'Skill "{name}" at {path} links to {target}, outside the skills directory.',
   "session.forkFailed": "Failed to create fork command: {error}",
   "session.titleUsage": "Please provide a title. Usage: /title <your title>",
   "session.titleUpdated": 'Session title updated to: "{title}"',
@@ -1822,6 +1828,12 @@ const zhCN: Record<TranslationKey, string> = {
   "language.title": "语言",
   "skills.unknown": "未知技能“{name}”。运行 /skills 查看列表。",
   "skills.none": "没有找到技能。把技能放在 .tnt/skills 或 .claude/skills 下。",
+  "skills.explicitOnly": "仅显式调用",
+  "skills.diagnosticsHeader": "技能扫描警告：",
+  "skills.duplicateDiagnostic":
+    "技能“{name}”（{loser}）未加载：名称已被 {winner} 占用，搜索顺序靠前的路径生效。",
+  "skills.symlinkDiagnostic":
+    "技能“{name}”（{path}）指向技能目录之外的 {target}。",
   "session.forkFailed": "创建 fork 命令失败：{error}",
   "session.titleUsage": "请提供标题。用法：/title <标题>",
   "session.titleUpdated": '会话标题已更新为："{title}"',
