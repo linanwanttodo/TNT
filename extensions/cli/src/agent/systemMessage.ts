@@ -1,18 +1,17 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { loadInstructionFile } from "core/prompt/instructionIncludes.js";
+import type { PromptProfile } from "core/prompt/promptProfiles.js";
+import { collectSharedRuleSources } from "core/prompt/ruleSources.js";
 import {
   defaultEnvironmentSection,
   buildSystemMessageSections as assembleSystemMessageSections,
   basePromptText,
   constructSystemMessage as assembleSystemMessage,
-  RULES_PREAMBLE,
   type RuleSource,
   type SystemMessageSection,
 } from "core/prompt/systemMessage.js";
-import { loadInstructionFile } from "core/prompt/instructionIncludes.js";
-import { collectSharedRuleSources } from "core/prompt/ruleSources.js";
-import type { PromptProfile } from "core/prompt/promptProfiles.js";
 
 import { env } from "../config/env.js";
 import { processRule } from "../config/hubLoader.js";
@@ -42,7 +41,6 @@ import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.j
 import {
   getConfigYamlRules,
   loadMarkdownRulesWithMetadata,
-  managedRulesDir,
 } from "./markdownRules.js";
 
 export function environmentSection(): string {

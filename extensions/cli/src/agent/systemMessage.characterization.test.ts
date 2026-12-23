@@ -1,3 +1,4 @@
+import { joinSystemMessageSections } from "core/prompt/systemMessageSections.js";
 import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock of this module answers with one fixed string; the
@@ -51,8 +52,6 @@ vi.mock("../config/settingsFiles.js", () => ({
 
 const { constructSystemMessage, buildSystemMessageSections } =
   await import("./systemMessage.js");
-
-import { joinSystemMessageSections } from "core/prompt/systemMessageSections.js";
 
 const pinnedDate = "2026-11-06";
 
