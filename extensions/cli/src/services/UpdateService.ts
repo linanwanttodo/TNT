@@ -172,9 +172,6 @@ const RESTART_FLAGS: Record<string, RestartFlagSpec> = {
     kind: "flag",
   },
   resumeSession: { spelling: "--resume-session", kind: "flag" },
-  // webui's `--no-open` is a negatable option: commander reports it as
-  // attribute `open` with value false when the user wrote `--no-open`.
-  open: { spelling: "--no-open", kind: "flag", emitWhenFalse: true },
   base: { spelling: "--base", kind: "value" },
   uncommitted: { spelling: "--uncommitted", kind: "flag" },
   commit: { spelling: "--commit", kind: "value" },
