@@ -14,7 +14,9 @@ fs.writeFileSync(path.join(home, ".codex", "AGENTS.md"), "GLOBAL-RULE-BODY");
 fs.writeFileSync(path.join(tmp, ".tntrules"), "TNT-RULES-BODY");
 fs.writeFileSync(path.join(tmp, "AGENTS.local.md"), "AGENTS-LOCAL-BODY");
 const originalHome = process.env.HOME;
+const originalUserProfile = process.env.USERPROFILE;
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 
 vi.mock("../utils/workspaceScope.js", () => ({
   workspaceRoot: () => tmp,
@@ -50,6 +52,7 @@ describe("prompt logic invariants", () => {
   it("states the userRules precedence in the actual load order", async () => {
     const sections = await buildSystemMessageSections("default", ["--flag"]);
     process.env.HOME = originalHome;
+    process.env.USERPROFILE = originalUserProfile;
     const sources = sections.filter((section) =>
       section.name.startsWith("userRules:"),
     );

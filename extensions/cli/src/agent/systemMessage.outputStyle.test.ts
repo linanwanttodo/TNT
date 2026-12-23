@@ -4,6 +4,8 @@ import * as path from "path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { PluginOutputStyle } from "../plugins/loader.js";
+
 // The shared test setup mocks systemMessage.js so suites never touch the
 // service container. These assertions are about the real renderer.
 const { buildOutputStyleSection, constructSystemMessage } =
@@ -19,13 +21,14 @@ describe("buildOutputStyleSection", () => {
   });
 
   it("renders the active style as its own section", () => {
-    const section = buildOutputStyleSection({
+    const style: PluginOutputStyle = {
       name: "demo:terse",
       plugin: "demo",
       description: "Short answers",
       prompt: "Answer in one line.",
       forceForPlugin: true,
-    });
+    };
+    const section = buildOutputStyleSection(style);
 
     expect(section).toContain(
       '<context name="outputStyle" source="demo:terse">',
