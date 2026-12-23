@@ -550,6 +550,7 @@ async function runStreamChatResponse(
         content,
         callbacks,
         isHeadless,
+        isCompacting,
         usage,
         reasoning,
       });
@@ -649,6 +650,7 @@ async function runStreamChatResponse(
             content: content ? `${content}\n\n[${notice}]` : `[${notice}]`,
             callbacks,
             isHeadless,
+            isCompacting,
             usage,
             reasoning,
           });
@@ -750,6 +752,7 @@ async function runStreamChatResponse(
         },
       },
       isHeadless,
+      isCompacting,
       usage,
       reasoning,
       permissions: runOverrides?.permissions,

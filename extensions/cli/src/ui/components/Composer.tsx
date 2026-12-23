@@ -55,6 +55,8 @@ interface ComposerProps {
   diffContent: string;
   chatHistory: ChatHistoryItem[];
   handleEditMessage: (messageIndex: number, newContent: string) => void;
+  /** Move to an entry of the session tree. */
+  handleTreeEntry?: (entryId: string, mode: "switch" | "derive") => void;
   onShowEditSelector: () => void;
   onShowAddModelSelector?: () => void;
   onOpenPalette?: () => void;
@@ -132,6 +134,7 @@ export const Composer: React.FC<ComposerProps> = React.memo((props) => {
         diffContent={props.diffContent}
         chatHistory={props.chatHistory}
         handleEditMessage={props.handleEditMessage}
+        handleTreeEntry={props.handleTreeEntry}
         onShowEditSelector={props.onShowEditSelector}
         onShowAddModelSelector={props.onShowAddModelSelector}
         onOpenPalette={props.onOpenPalette}

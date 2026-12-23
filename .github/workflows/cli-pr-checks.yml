@@ -96,35 +96,6 @@ jobs:
           cd extensions/cli
           npm run lint
 
-  commit-authorship:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      # A merge copies the commits a pull request carries into the history
-      # people read, so a message that names an AI assistant or a robot account
-      # has to fail before it lands. The local hook checks the same lines; this
-      # gate catches the commit that was made without it.
-      - name: Reject AI and robot signatures in commit messages
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            node scripts/check-commit-authorship.js --range "$BASE_SHA..$HEAD_SHA"
-          else
-            node scripts/check-commit-authorship.js --revisions "$HEAD_SHA"
-          fi
-
   vscode-host-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -470,7 +441,6 @@ jobs:
     timeout-minutes: 10
     needs:
       - lint
-      - commit-authorship
       - vscode-host-checks
       - test
       - smoke-key

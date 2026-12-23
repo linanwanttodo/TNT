@@ -280,7 +280,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // diagnostics); the other 6 are the existing session-store refusals.
   // 11: the store refuses a session whose visible history outgrew the size cap
   // instead of writing it without bound; the message is read by the operator.
-  session: 11,
+  // 17: branching the session tree added the checkout refusals (no such entry,
+  // transcript gone, changed on disk under the switch, flat file to convert).
+  // The composer shows the localized refusal the caller derives from the code.
+  session: 17,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
   // 2: one queued team member dispatch refuses to park on the FIFO after its
