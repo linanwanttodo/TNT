@@ -61,6 +61,7 @@ vi.mock("../diff/vertical/manager", () => ({
   VerticalDiffManager: class {},
 }));
 vi.mock("../engine/VsCodeEngineHost", () => ({
+  configuredModelDescriptions: () => [],
   startVsCodeEngineTurn: vi.fn(),
   llmApiFor: vi.fn(),
   modelConfigFor: vi.fn(),

@@ -550,7 +550,7 @@ async function intermediateToFinalConfig({
       rerank: newReranker ? [newReranker] : [],
       subagent: [],
       search: [],
-      advisor: [],
+      advisor: models.filter((model) => model.roles?.includes("advisor")),
       commitMessage: models,
     },
     selectedModelByRole: {

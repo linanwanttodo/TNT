@@ -1,8 +1,9 @@
-import type { ModelConfig } from "@tnt/config-yaml";
+import type { ModelConfig, ModelRole } from "@tnt/config-yaml";
 import { constructLlmApi, type BaseLlmApi } from "@tnt/openai-adapters";
 import type {
   ChatHistoryItem,
   ContextItemWithId,
+  ILLM,
   ModelDescription,
   Session,
   SessionUsage,
@@ -199,6 +200,12 @@ export interface VsCodeEngineHostOptions {
   toolPolicies?: Record<string, string>;
   toolGroups?: Record<string, string>;
   llmApi?: BaseLlmApi;
+  /**
+   * Every configured model with its declared roles, the way config.yaml
+   * feeds the CLI. Role-scoped tools (the Advisor reviewer) pick their model
+   * from this list; without it they fall back to the session model.
+   */
+  configuredModels?: readonly ModelDescription[];
   systemMessage?: string;
   workspaceRoot?: string;
 }
@@ -974,13 +981,48 @@ export function modelConfigFor(model: ModelDescription): ModelConfig {
     apiKey: model.apiKey,
     apiBase: model.apiBase,
     contextLength: model.contextLength,
-    roles: ["chat"],
+    roles: model.roles ?? ["chat"],
     defaultCompletionOptions: {
       maxTokens: model.completionOptions?.maxTokens,
       contextLength: model.contextLength,
     },
     requestOptions: model.requestOptions,
   } as ModelConfig;
+}
+
+/**
+ * The configured models the host engine carries, each once and with its
+ * declared roles, so shared role lookup sees the same table the CLI reads
+ * from config.yaml. The same LLM instance sits in every role bucket it
+ * belongs to, so object identity is the dedupe key.
+ */
+export function configuredModelDescriptions(
+  modelsByRole: Readonly<Partial<Record<ModelRole, readonly ILLM[]>>>,
+): ModelDescription[] {
+  const seen = new Set<ILLM>();
+  const descriptions: ModelDescription[] = [];
+  for (const roleModels of Object.values(modelsByRole)) {
+    for (const llm of roleModels ?? []) {
+      if (seen.has(llm)) continue;
+      seen.add(llm);
+      descriptions.push({
+        title: llm.title ?? llm.model,
+        provider: llm.providerName,
+        underlyingProviderName: llm.underlyingProviderName,
+        model: llm.model,
+        apiKey: llm.apiKey,
+        apiBase: llm.apiBase,
+        roles: llm.roles,
+        contextLength: llm.knownContextLength,
+        completionOptions: llm.completionOptions,
+        requestOptions: llm.requestOptions,
+        baseAgentSystemMessage: llm.baseAgentSystemMessage,
+        basePlanSystemMessage: llm.basePlanSystemMessage,
+        baseChatSystemMessage: llm.baseChatSystemMessage,
+      });
+    }
+  }
+  return descriptions;
 }
 
 export function llmApiFor(model: ModelDescription): BaseLlmApi {
@@ -1079,9 +1121,15 @@ function mcpServiceFor(workspaceRoot: string): Promise<MCPService> {
  * uses, and whatever MCP servers are connected in this workspace. Sorted
  * by name, as the CLI registry sorts, so the request prefix is stable.
  */
+type HostModelState = {
+  llmApi: BaseLlmApi;
+  model: ModelConfig;
+  assistant: { models?: (ModelConfig | null | undefined)[] } | null;
+};
+
 export async function resolveVsCodeEngineTools(options: {
   workspaceRoot: string;
-  modelState: { llmApi: BaseLlmApi; model: ModelConfig; assistant: null };
+  modelState: HostModelState;
   mcpService?: MCPService;
 }): Promise<CliTool[]> {
   const tools: CliTool[] = [...VSCODE_ENGINE_TOOLS];
@@ -1183,7 +1231,15 @@ async function createHostEngine(
   const modelConfig = modelConfigFor(options.model);
   const llmApi = options.llmApi ?? llmApiFor(options.model);
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
-  const modelState = { llmApi, model: modelConfig, assistant: null };
+  const configuredModels = options.configuredModels ?? [];
+  const modelState: HostModelState = {
+    llmApi,
+    model: modelConfig,
+    assistant:
+      configuredModels.length > 0
+        ? { models: configuredModels.map(modelConfigFor) }
+        : null,
+  };
 
   // The host stamps every event the surface sees, engine- and quiz-raised
   // alike, so seq stays a total order for the turn even though the quiz

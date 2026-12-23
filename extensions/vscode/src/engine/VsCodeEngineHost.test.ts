@@ -11,6 +11,7 @@ import { BUILT_IN_TOOL_NAMES } from "../../../cli/src/tools/builtInToolNames";
 import {
   accumulateSessionUsage,
   compactVsCodeEngineHistory,
+  configuredModelDescriptions,
   HostChatHistory,
   HostQuiz,
   modelConfigFor,
@@ -311,6 +312,38 @@ describe("VsCodeEngineHost", () => {
     expect(config.model).toBe("gpt-4o");
     expect(config.provider).toBe("openai");
     expect(config.contextLength).toBe(128_000);
+  });
+
+  it("keeps a model's declared roles in its engine config", () => {
+    expect(
+      modelConfigFor({ ...model, roles: ["chat", "advisor"] }).roles,
+    ).toEqual(["chat", "advisor"]);
+    expect(modelConfigFor(model).roles).toEqual(["chat"]);
+  });
+
+  it("collects each configured model once with its declared roles", () => {
+    const worker = {
+      title: "worker",
+      providerName: "openai",
+      underlyingProviderName: "openai",
+      model: "gpt-4o",
+      roles: ["chat"],
+    };
+    const reviewer = {
+      title: "reviewer",
+      providerName: "openai",
+      underlyingProviderName: "openai",
+      model: "o3",
+      roles: ["advisor"],
+    };
+    const models = configuredModelDescriptions({
+      chat: [worker, reviewer],
+      advisor: [reviewer],
+    } as never);
+    expect(models.map((entry) => [entry.title, entry.roles])).toEqual([
+      ["worker", ["chat"]],
+      ["reviewer", ["advisor"]],
+    ]);
   });
 
   it("keeps tool results on the assistant item", () => {
@@ -1072,6 +1105,44 @@ describe("tool surface parity", () => {
         process.env.HOME = previousHome;
       }
     }
+  });
+
+  it("lets the Advisor tool pick a model configured for the advisor role", async () => {
+    await withIsolatedHome(async () => {
+      const workspaceRoot = tempWorkspace("");
+      const tagged: ModelDescription = {
+        ...model,
+        roles: ["chat", "advisor"],
+      };
+      const script: ScriptedResponse[] = [
+        { tool: "Advisor", args: {} },
+        { text: "reviewed" },
+      ];
+      const api = scriptedApi((_request, index) => script[index]);
+      (
+        api as unknown as {
+          chatCompletionNonStream: () => Promise<unknown>;
+        }
+      ).chatCompletionNonStream = async () => ({
+        choices: [{ message: { content: '{"notes":[]}' } }],
+      });
+      const turn = await startVsCodeEngineTurn({
+        session: sessionWith([
+          { message: { role: "user", content: "check it" }, contextItems: [] },
+        ]),
+        model: tagged,
+        configuredModels: [tagged],
+        mode: "bypassPermissions",
+        agentMode: "agent",
+        workspaceRoot,
+        emit: () => undefined,
+        llmApi: api,
+      });
+      await turn.controller.done;
+      expect(toolResults(turn)).toContain(
+        "The advisor role points at the session's own model",
+      );
+    });
   });
 });
 
