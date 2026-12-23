@@ -11,11 +11,10 @@ import {
   buildSystemMessageSections,
   joinSystemMessageSections,
 } from "core/prompt/systemMessage.js";
+import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames.js";
 import { generateToolsSystemMessage } from "core/tools/systemMessageTools/buildToolsSystemMessage.js";
 import type { SystemMessageToolsFramework } from "core/tools/systemMessageTools/types.js";
 import { describe, expect, it } from "vitest";
-
-import { BUILT_IN_TOOL_NAMES } from "../../tools/builtInToolNames.js";
 
 import {
   assertClause,
