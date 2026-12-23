@@ -190,10 +190,8 @@ jobs:
             node-version: 24
           - os: windows-latest
             node-version: 24
-          # macOS runners are temporarily unavailable; restore this entry once
-          # the rest of the work lands.
-          # - os: macos-latest
-          #   node-version: 24
+          - os: macos-latest
+            node-version: 24
       fail-fast: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
