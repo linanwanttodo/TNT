@@ -120,6 +120,8 @@ cd docs-site && npm install && npm run dev     # the published site on http://lo
 
 A CLI release is a tag plus one workflow dispatch: push `v<version>` and run **Release the CLI for every desktop OS** with the same version. A tag ref pushed under a branch name is not a tag — push it as `refs/tags/v<version>`.
 
+Commit messages credit people only. `.husky/commit-msg` rejects a message whose trailer names an AI assistant or a robot account, and the CLI PR gate checks the same lines over the commits a pull request adds, so a commit made with the hook bypassed still fails CI. The dependency update bots are exempt.
+
 # What Makes a Good PR
 
 - Open or comment on an issue before writing code, so the change matches the direction.
