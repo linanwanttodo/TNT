@@ -88,9 +88,11 @@ describe("handleSkills explicit-only skills", () => {
 
     expect(listed.output).toContain("Skill scan warnings:");
     expect(listed.output).toContain(
-      'Skill "deploy" at .claude/skills/deploy/SKILL.md is not loaded',
+      `Skill "deploy" at ${path.join(".claude", "skills", "deploy", "SKILL.md")} is not loaded`,
     );
-    expect(listed.output).toContain(".tnt/skills/deploy/SKILL.md");
+    expect(listed.output).toContain(
+      path.join(".tnt", "skills", "deploy", "SKILL.md"),
+    );
   });
 
   it("reports a skill folder linked in from outside the tree", async () => {
@@ -113,6 +115,8 @@ describe("handleSkills explicit-only skills", () => {
 
     expect(listed.output).toContain("Skill scan warnings:");
     expect(listed.output).toContain("outside the skills directory");
-    expect(listed.output).toContain(skillDir);
+    // The warning prints the path the loader resolved, which is the long form
+    // on Windows even when the temp directory was handed over shortened.
+    expect(listed.output).toContain(await fs.promises.realpath(skillDir));
   });
 });

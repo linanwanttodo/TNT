@@ -227,7 +227,9 @@ Content
           kind: "symlinkOutside",
           name: "shared",
           path: path.join(".tnt", "skills", "shared", "SKILL.md"),
-          target: fs.realpathSync(sharedDir),
+          // Resolved the same way the loader resolves it: Windows reports the
+          // short form for a temp path until realpath expands it.
+          target: await fs.promises.realpath(sharedDir),
         },
       ]);
     });
