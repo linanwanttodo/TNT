@@ -3,8 +3,9 @@ import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MouseEvent } from "../utils/mouse.js";
 import type { TranscriptGeometry } from "../selection/inkSelection.js";
+import type { MouseEvent } from "../utils/mouse.js";
+
 import type { Key } from "./useKeypress.js";
 import {
   useTranscriptSelection,

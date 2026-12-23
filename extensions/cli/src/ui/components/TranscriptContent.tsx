@@ -9,9 +9,9 @@ import type { ChatHistoryItem } from "../../../../../core/index.js";
 import { t } from "../../i18n/index.js";
 import type { QueuedMessage } from "../../stream/messageQueue.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
-import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import { useTurnProgress } from "../hooks/useTurnProgress.js";
 import { IntroMessage } from "../IntroMessage.js";
+import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import {
   noticesByHistoryIndex,
   type SessionNotice,

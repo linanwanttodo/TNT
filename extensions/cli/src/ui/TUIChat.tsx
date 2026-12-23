@@ -36,7 +36,6 @@ import {
   useSubagentView,
 } from "./hooks/useTUIChatEffects.js";
 import { useIntroMessage, useSelectors } from "./hooks/useTUIChatHooks.js";
-import type { TranscriptGeometry } from "./selection/inkSelection.js";
 import { useTurnSummary } from "./hooks/useTurnSummary.js";
 import { clearSessionNotices, useSessionNotices } from "./sessionNotices.js";
 import {
@@ -400,10 +399,6 @@ const TUIChat: React.FC<TUIChatProps> = ({
   const isBashToolRunning = useBashToolRunning();
 
   const { rows } = useTerminalSize();
-  // The transcript publishes its layout here so a drag can be hit-tested
-  // against the rows that were actually drawn; it is a ref because the
-  // geometry is read inside mouse handlers, never during render.
-  const transcriptGeometry = useRef<TranscriptGeometry | null>(null);
   const {
     following,
     scrollTop,
@@ -411,9 +406,9 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onContentShift,
     jumpToBottom,
     selection,
+    geometry: transcriptGeometry,
   } = useChatViewport({
     isActive: navState.currentScreen === "chat",
-    geometry: transcriptGeometry,
     onStatusMessage: handleShowStatusMessage,
   });
   const composer = useComposerCallbacks({

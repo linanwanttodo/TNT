@@ -24,11 +24,6 @@ import {
 interface ChatViewportOptions {
   /** Only the chat screen owns the mouse wheel and the scroll keys. */
   isActive: boolean;
-  /**
-   * Layout of the transcript, published by the component that renders it.
-   * Hit testing a drag needs the box the rows were laid out in.
-   */
-  geometry: RefObject<TranscriptGeometry | null>;
   /** One line of feedback for a copy, shown above the composer. */
   onStatusMessage?: (message: string) => void;
 }
@@ -53,6 +48,11 @@ export interface ChatViewport {
   mouseCapture: boolean;
   /** Drag and keyboard selection over the transcript. */
   selection: TranscriptSelection;
+  /**
+   * Where the transcript publishes its layout for hit testing. Owned here
+   * because both the drag and the component that draws the rows need it.
+   */
+  geometry: RefObject<TranscriptGeometry | null>;
   onMetrics: (metrics: ScrollViewMetrics) => void;
   scrollBy: (rows: number) => void;
   scrollTo: (row: number) => void;
@@ -87,10 +87,10 @@ function maxScrollTopOf(state: ViewportState): number {
  */
 export function useChatViewport({
   isActive,
-  geometry,
   onStatusMessage,
 }: ChatViewportOptions): ChatViewport {
   const [state, setState] = useState<ViewportState>(INITIAL_STATE);
+  const geometry = useRef<TranscriptGeometry | null>(null);
   // The mouse belongs to the app by default: the wheel scrolls the
   // transcript viewport and a click expands a folded thought or places the
   // caret. Ctrl+T lends it back to the terminal for native drag-select;
@@ -268,6 +268,7 @@ export function useChatViewport({
     contentHeight: state.contentHeight,
     mouseCapture,
     selection,
+    geometry,
     onMetrics,
     scrollBy,
     scrollTo,

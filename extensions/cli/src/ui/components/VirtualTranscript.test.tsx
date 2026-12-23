@@ -18,6 +18,7 @@ vi.mock("ink", async (importOriginal) => {
 });
 
 import type { TranscriptGeometry } from "../selection/inkSelection.js";
+
 import type { ScrollViewMetrics } from "./ScrollView.js";
 import { VirtualTranscript, type VirtualItem } from "./VirtualTranscript.js";
 
