@@ -1,14 +1,17 @@
 import chalk from "chalk";
 
 import { t } from "../../../i18n/index.js";
-import { KEY_BINDINGS } from "../../keyBindings.js";
+import { isVimEnabled } from "../../../session/editorMode.js";
+import { activeKeyBindings } from "../../keyBindings.js";
 import type { SlashCommandResult } from "../types.js";
 
 export async function handleHelp(): Promise<SlashCommandResult> {
   // The table is `keyBindings.ts`, which is also what the documentation page is
   // checked against: a shortcut printed here that answers nothing, or a key
   // handler nobody is told about, both fail the same guard.
-  const keyRows = KEY_BINDINGS.map(
+  const keyRows = activeKeyBindings(
+    (feature) => feature === "vim" && isVimEnabled(),
+  ).map(
     ({ keys, descriptionKey }) =>
       `  ${chalk.cyan(keys.padEnd(15))} ${t(descriptionKey)}`,
   );

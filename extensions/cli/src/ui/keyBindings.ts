@@ -16,6 +16,12 @@ export interface KeyBinding {
   /** As a reader types it; `/` separates alternates of one action. */
   keys: string;
   descriptionKey: TranslationKey;
+  /**
+   * Set when the binding only answers with a feature on. A conditional row
+   * stays out of the documentation table (which describes the default
+   * composer) and out of `/help` until that feature is enabled.
+   */
+  when?: "vim";
 }
 
 export const KEY_BINDINGS: readonly KeyBinding[] = [
@@ -38,9 +44,32 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { keys: "Ctrl+L", descriptionKey: "help.controlsClearScreen" },
   { keys: "Ctrl+C", descriptionKey: "help.controlsClearInput" },
   { keys: "Ctrl+D", descriptionKey: "help.controlsExit" },
+  { keys: "Esc", descriptionKey: "help.vimNormal", when: "vim" },
+  { keys: "i a I A o O", descriptionKey: "help.vimInsert", when: "vim" },
+  {
+    keys: "h j k l w b e 0 ^ $ gg G",
+    descriptionKey: "help.vimMotions",
+    when: "vim",
+  },
+  {
+    keys: "d c y x p r ~ J > < u .",
+    descriptionKey: "help.vimEdits",
+    when: "vim",
+  },
 ];
 
 /** The rows a documentation table should carry, without the prose around them. */
 export function documentedKeys(): string[] {
-  return KEY_BINDINGS.flatMap((binding) => binding.keys.split("/"));
+  return KEY_BINDINGS.filter((binding) => !binding.when).flatMap((binding) =>
+    binding.keys.split("/"),
+  );
+}
+
+/** The bindings in effect right now, for `/help`. */
+export function activeKeyBindings(
+  isEnabled: (feature: NonNullable<KeyBinding["when"]>) => boolean,
+): readonly KeyBinding[] {
+  return KEY_BINDINGS.filter(
+    (binding) => !binding.when || isEnabled(binding.when),
+  );
 }

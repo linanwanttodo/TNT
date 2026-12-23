@@ -39,6 +39,7 @@ import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTaskBoard } from "./taskBoard.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
+import { handleVim } from "./vim.js";
 import { handleWorkflow, handleWorkflows } from "./workflow.js";
 import { handleWorktree } from "./worktree.js";
 
@@ -59,6 +60,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     model: () => ({ openModelSelector: true }),
     brief: (args) => handleBrief(args),
     think: (args) => handleThink(args),
+    vim: (args) => handleVim(args),
     theme: () => ({ openThemeSelector: true }),
     config: (args) => handleConfig(args),
     compact: () => {

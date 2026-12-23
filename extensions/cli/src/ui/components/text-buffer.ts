@@ -1778,6 +1778,9 @@ export type TextBufferAction =
   | { type: "vim_yank_to_end_of_line"; payload: { count: number } }
   | { type: "vim_paste_after"; payload: { count: number } }
   | { type: "vim_paste_before"; payload: { count: number } }
+  | { type: "vim_join_lines"; payload: { count: number } }
+  | { type: "vim_indent_lines"; payload: { count: number } }
+  | { type: "vim_dedent_lines"; payload: { count: number } }
   | {
       type: "toggle_paste_expansion";
       payload: { id: string; row: number; col: number };
@@ -2621,6 +2624,9 @@ function textBufferReducerLogic(
     case "vim_yank_to_end_of_line":
     case "vim_paste_after":
     case "vim_paste_before":
+    case "vim_join_lines":
+    case "vim_indent_lines":
+    case "vim_dedent_lines":
       return handleVimAction(state, action as VimAction);
 
     case "toggle_paste_expansion": {
@@ -3317,6 +3323,18 @@ export function useTextBuffer({
     dispatch({ type: "vim_paste_before", payload: { count } });
   }, []);
 
+  const vimJoinLines = useCallback((count: number): void => {
+    dispatch({ type: "vim_join_lines", payload: { count } });
+  }, []);
+
+  const vimIndentLines = useCallback((count: number): void => {
+    dispatch({ type: "vim_indent_lines", payload: { count } });
+  }, []);
+
+  const vimDedentLines = useCallback((count: number): void => {
+    dispatch({ type: "vim_dedent_lines", payload: { count } });
+  }, []);
+
   const openInExternalEditor = useCallback(async (): Promise<void> => {
     const tmpDir = fs.mkdtempSync(pathMod.join(os.tmpdir(), "gemini-edit-"));
     const filePath = pathMod.join(tmpDir, "buffer.txt");
@@ -3800,6 +3818,9 @@ export function useTextBuffer({
       vimYankToEndOfLine,
       vimPasteAfter,
       vimPasteBefore,
+      vimJoinLines,
+      vimIndentLines,
+      vimDedentLines,
     }),
     [
       lines,
@@ -3904,6 +3925,9 @@ export function useTextBuffer({
       vimYankToEndOfLine,
       vimPasteAfter,
       vimPasteBefore,
+      vimJoinLines,
+      vimIndentLines,
+      vimDedentLines,
     ],
   );
   return returnValue;
@@ -4281,4 +4305,10 @@ export interface TextBuffer {
   vimPasteAfter: (count: number) => void;
   /** Paste the unnamed register before cursor (vim 'P') */
   vimPasteBefore: (count: number) => void;
+  /** Join N lines below the cursor onto this one (vim 'J' / 'NJ') */
+  vimJoinLines: (count: number) => void;
+  /** Shift N lines right by one indent (vim '>' / 'N>') */
+  vimIndentLines: (count: number) => void;
+  /** Shift N lines left by one indent (vim '<' / 'N<') */
+  vimDedentLines: (count: number) => void;
 }

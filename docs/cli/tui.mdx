@@ -137,6 +137,23 @@ the palette without running anything.
 | `Ctrl+C`              | clear the input, twice to exit                        |
 | `Ctrl+D`              | exit                                                  |
 
+## Vim mode
+
+`/vim` switches the composer to vim keys and saves the choice; `/vim off` switches back. It is off by default, and while it is off every key behaves as the table above says.
+
+Insert mode is the composer you already know: typing, IME input, `@` and `/` work unchanged. `Esc` moves to normal mode and the footer names the mode that is live. In normal mode:
+
+- `h` `j` `k` `l` move; `w` `b` `e` move by word (`W` `B` `E` by big word); `0` `^` `$` go to the line edges; `gg` and `G` go to the first and last line; a count prefixes any of them.
+- `i` `a` `I` `A` `o` `O` return to insert mode.
+- `x` and `X` delete a character; `d`, `c` and `y` take a motion or a doubled key (`dd`, `cc`, `yy`); `p` and `P` paste the buffer's register; `r` replaces one character; `~` toggles case; `J` joins lines; `>` and `<` indent by two columns; `u` undoes.
+- `f` `F` `t` `T` find a character on the line, and `;` and `,` repeat the last find.
+- `.` repeats the last change that stayed in normal mode.
+- Arrows, `Enter`, `Tab` and the modified keys keep the meaning they have without vim.
+
+`Esc` keeps interrupting a running turn and closing an open panel: while the agent streams, while a compaction runs, while the command palette or the file search is open, and while shell mode is active, `Esc` behaves exactly as it does without vim. Because vim needs that key, `Esc` no longer opens the message editor while vim keys are on; take a queued message back with `Ctrl+R` instead.
+
+Not implemented: visual mode, macros, registers, `/` and `?` search, and the `:` command line.
+
 ## Custom key bindings
 
 Custom key bindings are not wired up yet: the interactive UI always uses its
