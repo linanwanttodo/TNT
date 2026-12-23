@@ -1,4 +1,5 @@
-import { isPromptProfile } from "../agent/promptProfiles.js";
+import { isPromptProfile } from "core/prompt/promptProfiles.js";
+
 import {
   buildSystemMessageSections,
   describeSystemMessageChange,

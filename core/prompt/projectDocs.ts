@@ -1,8 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
-
+import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 import { loadInstructionFile } from "./instructionIncludes.js";
 
 /**
@@ -47,7 +46,7 @@ export interface ProjectDoc {
  * marker anywhere on the way up, the working directory is the whole project
  * and the search stops there rather than adopting a parent project.
  */
-export function projectRoot(start: string = currentWorkspaceRoot()): string {
+export function projectRoot(start: string = process.cwd()): string {
   const resolved = path.resolve(start);
   let cursor = resolved;
   for (;;) {
@@ -77,7 +76,7 @@ function directoriesRootToCwd(root: string, cwd: string): string[] {
  * directory last. A directory contributes at most one file: the override when
  * it exists, otherwise the first name in the table.
  */
-export function projectDocFiles(cwd: string = currentWorkspaceRoot()): {
+export function projectDocFiles(cwd: string = process.cwd()): {
   root: string;
   files: string[];
 } {
@@ -115,7 +114,7 @@ function truncatedNote(label: string, budget: number): string {
  * are billed bytes as well.
  */
 export function loadProjectDocs(
-  cwd: string = currentWorkspaceRoot(),
+  cwd: string = process.cwd(),
   maxChars: number = PROJECT_DOCS_MAX_CHARS,
 ): ProjectDoc[] {
   const { root, files } = projectDocFiles(cwd);
@@ -126,7 +125,7 @@ export function loadProjectDocs(
     const label = labelFor(root, file);
     const header = `Rules from ${label}:\n`;
     const separator = docs.length === 0 ? "" : `${PROJECT_DOC_SEPARATOR}\n\n`;
-    const body = loadInstructionFile(file);
+    const body = loadInstructionFile(file, cwd);
     const entry = `${separator}${header}${body}`;
 
     if (used + entry.length <= maxChars) {

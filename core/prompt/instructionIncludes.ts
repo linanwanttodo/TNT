@@ -1,8 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
-
+import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 // An instruction file is copied into the request prefix every round, so it is
 // bounded the way the reference bounds its own: a size limit, a depth limit for
 // @includes, and a note in the text whenever either one cut something.
@@ -64,8 +63,8 @@ function isIncludeIntent(target: string, resolved: string): boolean {
   );
 }
 
-function labelFor(filePath: string): string {
-  const relative = path.relative(currentWorkspaceRoot(), filePath);
+function labelFor(filePath: string, cwd: string): string {
+  const relative = path.relative(cwd, filePath);
   return !relative || relative.startsWith("..") ? filePath : relative;
 }
 
@@ -86,8 +85,9 @@ function expand(
   depth: number,
   stack: Set<string>,
   notes: string[],
+  cwd: string,
 ): string {
-  const label = labelFor(filePath);
+  const label = labelFor(filePath, cwd);
 
   if (stack.has(filePath)) {
     notes.push(`@${label} is circular, so it was followed only once`);
@@ -155,7 +155,7 @@ function expand(
             notes.push(`@${target} in ${label} does not exist`);
             return match;
           }
-          const included = expand(resolved, depth + 1, stack, notes);
+          const included = expand(resolved, depth + 1, stack, notes, cwd);
           return `${before}${included.trimEnd()}`;
         },
       );
@@ -171,9 +171,12 @@ function expand(
  * Read an instruction file with its @includes expanded, saying in the returned
  * text whatever had to be skipped, stopped or cut.
  */
-export function loadInstructionFile(filePath: string): string {
+export function loadInstructionFile(
+  filePath: string,
+  cwd: string = process.cwd(),
+): string {
   const notes: string[] = [];
-  const text = expand(path.resolve(filePath), 1, new Set<string>(), notes);
+  const text = expand(path.resolve(filePath), 1, new Set<string>(), notes, cwd);
   let result = text;
 
   if (result.length > MAX_INSTRUCTION_CHARS) {

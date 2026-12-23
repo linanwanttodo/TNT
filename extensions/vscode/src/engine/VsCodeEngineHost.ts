@@ -14,9 +14,14 @@ import { DEFAULT_CHAT_SYSTEM_MESSAGE } from "core/llm/defaultSystemMessages";
 import fs from "fs";
 import { createHistoryItem } from "core/util/messageConversion";
 
-import { buildSystemMessageSections } from "../../../cli/src/agent/systemMessage";
-import type { SystemMessageSection } from "../../../cli/src/agent/systemMessage";
-import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageSections";
+import { collectSharedRuleSources } from "core/prompt/ruleSources";
+import {
+  basePromptText,
+  buildSystemMessageSections,
+  defaultEnvironmentSection,
+  joinSystemMessageSections,
+  type SystemMessageSection,
+} from "core/prompt/systemMessage";
 import type { EngineServices, QuizPort } from "../../../cli/src/engine/context";
 import { runWithEngineServices } from "../../../cli/src/engine/context";
 import {
@@ -959,14 +964,14 @@ export async function systemMessageSectionsFor(
   }
 
   const root = options.workspaceRoot ?? process.cwd();
-  const sections = await runInWorkspaceScope(root, () =>
-    buildSystemMessageSections(
-      options.mode,
-      undefined,
-      undefined,
-      false,
-      options.agentMode === "plan" ? "plan" : undefined,
-    ),
+  const sections = await runInWorkspaceScope(root, async () =>
+    buildSystemMessageSections({
+      mode: options.mode,
+      profile: options.agentMode === "plan" ? "plan" : undefined,
+      baseText: basePromptText(false),
+      environmentText: defaultEnvironmentSection(root),
+      ruleSources: await collectSharedRuleSources({ cwd: root }),
+    }),
   );
 
   if (options.agentMode !== "chat") {

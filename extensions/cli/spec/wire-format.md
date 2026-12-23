@@ -179,8 +179,8 @@ Messages in the chat history can have different types:
   starting quietly anonymous, because an exposed port that can post prompts,
   answer permission requests and pause a run must not be anonymous
 - When a token is configured, every route demands it ahead of every handler:
-  `Authorization: Bearer <token>`, the webui token cookie, or `?token=` (the
-  query form exists because EventSource cannot set request headers). An
+  `Authorization: Bearer <token>`, the `tnt_serve_token` cookie, or `?token=`
+  (the query form exists because EventSource cannot set request headers). An
   unauthenticated request answers 401 on every interface
 - A browser page in the same machine can still reach a loopback port, so every
   request passes a browser-origin guard before any handler runs: a Host header

@@ -258,7 +258,8 @@ describe("the copy the rest of the CLI prints", () => {
  */
 const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   acp: 2,
-  agent: 3,
+  // agent is absent: the prompt helper modules moved to core/prompt and the
+  // remaining agent/ code reports through t() or the shared collector.
   // 3, not 2: fetchModelIds now reports "every attempt failed" instead of
   // returning an empty list, so a refused key and a silent vendor differ.
   config: 3,

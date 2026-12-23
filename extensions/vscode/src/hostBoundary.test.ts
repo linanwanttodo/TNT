@@ -40,8 +40,6 @@ const RELATIVE_IMPORT =
 const RESOLVE_EXTENSIONS = ["", ".ts", ".tsx", ".d.ts", ".js", ".json"];
 
 const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
-  "agent/systemMessage": { "src/engine/VsCodeEngineHost.ts": 2 },
-  "agent/systemMessageSections": { "src/engine/VsCodeEngineHost.ts": 1 },
   "compaction/index": { "src/engine/VsCodeEngineHost.ts": 1 },
   "config/mcpConfig": {
     "src/engine/VsCodeEngineHost.ts": 1,
