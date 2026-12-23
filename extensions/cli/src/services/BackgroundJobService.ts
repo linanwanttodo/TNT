@@ -1,6 +1,6 @@
 import { ChildProcess, spawn } from "child_process";
 
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 export type BackgroundJobStatus =
   "pending" | "running" | "completed" | "failed" | "cancelled";

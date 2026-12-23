@@ -1,4 +1,5 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { logger } from "core/util/log.js";
 
 import { jobManager } from "../services/JobManager.js";
 import { getSessionUsage } from "../session/index.js";
@@ -6,7 +7,6 @@ import { telemetryService } from "../telemetry/telemetryService.js";
 
 import { hadUnhandledError } from "./errorState.js";
 import { getGitDiffSnapshot } from "./git.js";
-import { logger } from "./logger.js";
 import {
   calculateDiffStats,
   extractSummary,

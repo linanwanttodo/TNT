@@ -1,4 +1,4 @@
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Called by the tools that write files: re-indexes that file when the

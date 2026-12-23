@@ -1,9 +1,9 @@
 import { AssistantUnrolled } from "@tnt/config-yaml";
 import { mergeSettingsModelsIntoConfig } from "core/settings/settingsModels.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 
 import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
 
 import { loadSettings } from "./settings.js";
 import { isProjectTrusted } from "./trust.js";

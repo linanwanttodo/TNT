@@ -4,6 +4,7 @@ import {
   registerBackgroundSubagentRun,
   unregisterBackgroundSubagentRun,
 } from "core/subagent/backgroundRuns.js";
+import { logger } from "core/util/log.js";
 
 import { publishAgentEvent } from "../protocol/eventBus.js";
 import { ROOT_REALM, realmTree, type RealmId } from "../realm/realmTree.js";
@@ -13,7 +14,6 @@ import {
   saveSubagentSession,
   updateSubagentSession,
 } from "../session/index.js";
-import { logger } from "../utils/logger.js";
 
 import { currentDispatchScope } from "./dispatchScope.js";
 import { executeSubAgent, type SubAgentResult } from "./executor.js";

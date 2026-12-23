@@ -4,7 +4,7 @@ import * as path from "path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { redactSensitiveText, redactSensitiveValue } from "./logger.js";
+import { redactSensitiveText, redactSensitiveValue } from "./log.js";
 
 describe("log redaction", () => {
   it("masks credential-shaped text but keeps ordinary content", () => {
@@ -40,7 +40,7 @@ describe("log redaction", () => {
     vi.resetModules();
 
     try {
-      const { logger, closeLogs } = await import("./logger.js");
+      const { logger, closeLogs } = await import("./log.js");
       logger.info("request with Bearer abcdefgh1234", {
         apiKey: "top-secret-key",
         url: "https://example.test/v1?api_key=query-secret&model=x",

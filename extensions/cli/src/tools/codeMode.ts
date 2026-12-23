@@ -8,6 +8,7 @@ import { readFileTool } from "core/tools/readFile.js";
 import type { Tool } from "core/tools/types.js";
 import { viewDiffTool } from "core/tools/viewDiff.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 import {
   runInWorkspaceScope,
   workspaceRoot,
@@ -15,7 +16,6 @@ import {
 
 import { loadSettings } from "../config/settings.js";
 import { engineServices, runWithEngineServices } from "../engine/context.js";
-import { logger } from "../utils/logger.js";
 
 import { astSearchTool } from "./astSearch.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";

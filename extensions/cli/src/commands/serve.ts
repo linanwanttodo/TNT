@@ -1,4 +1,5 @@
 import chalk from "chalk";
+import { logger } from "core/util/log.js";
 import express, { Request, Response } from "express";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
@@ -27,7 +28,6 @@ import { reportFailureTool } from "../tools/reportFailure.js";
 import { runEnvironmentInstallSafe } from "../utils/environmentHandler.js";
 import { gracefulExit, updateAgentMetadata } from "../utils/exit.js";
 import { formatError } from "../utils/formatError.js";
-import { logger } from "../utils/logger.js";
 import { prependPrompt } from "../utils/promptProcessor.js";
 import { readStdinSync } from "../utils/stdin.js";
 

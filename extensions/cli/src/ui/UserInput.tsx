@@ -4,6 +4,7 @@
 import os from "node:os";
 
 import { type AssistantConfig } from "@tnt/sdk";
+import { logger } from "core/util/log.js";
 import { Box, Text, useApp } from "ink";
 import React, {
   useCallback,
@@ -33,7 +34,6 @@ import { getLastTurnUsage, peekTurnUsage } from "../stream/usageTelemetry.js";
 import { escapeEvents } from "../utils/cli.js";
 import { getClipboardImage } from "../utils/clipboard.js";
 import { InputHistory } from "../utils/inputHistory.js";
-import { logger } from "../utils/logger.js";
 
 import { getAllSlashCommands, type SlashCommand } from "./commands/index.js";
 import {

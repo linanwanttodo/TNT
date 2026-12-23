@@ -1,6 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { logger } from "core/util/log.js";
 import type { ChatCompletionTool } from "openai/resources/chat/completions.mjs";
 
 import {
@@ -11,7 +12,6 @@ import {
 import { engineServices } from "../engine/context.js";
 import { t } from "../i18n/index.js";
 import { ToolCall } from "../tools/index.js";
-import { logger } from "../utils/logger.js";
 import { validateContextLength } from "../utils/tokenizer.js";
 
 import { handleAutoCompaction } from "./streamChatResponse.autoCompaction.js";

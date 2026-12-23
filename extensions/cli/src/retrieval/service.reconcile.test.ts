@@ -3,9 +3,8 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { logger } from "core/util/log.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { logger } from "../utils/logger.js";
 
 // The index database path is frozen when core/util/paths.js is first loaded
 // (GLOBAL_DIR is a module-load constant), so the private home has to be in

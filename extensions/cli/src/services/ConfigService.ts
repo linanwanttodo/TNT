@@ -7,6 +7,7 @@ import {
   PackageIdentifier,
 } from "@tnt/config-yaml";
 import { DefaultApiInterface } from "@tnt/sdk/dist/api/dist/index.js";
+import { logger } from "core/util/log.js";
 
 import { loadMarkdownRulesWithMetadata } from "../agent/systemMessage.js";
 import { BaseCommandOptions } from "../commands/BaseCommandOptions.js";
@@ -15,7 +16,6 @@ import { loadConfiguration, type ConfigSource } from "../config/loader.js";
 import { defaultConfigPath } from "../config/modelSelection.js";
 import { t } from "../i18n/index.js";
 import { getErrorString } from "../utils/error.js";
-import { logger } from "../utils/logger.js";
 
 import { BaseService, ServiceWithDependencies } from "./BaseService.js";
 import { serviceContainer } from "./ServiceContainer.js";

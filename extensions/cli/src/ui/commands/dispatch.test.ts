@@ -36,7 +36,7 @@ vi.mock("./service.js", () => ({
 }));
 
 // Mock logger to avoid file system operations
-vi.mock("../../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

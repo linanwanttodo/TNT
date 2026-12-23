@@ -9,6 +9,7 @@ import {
   type SystemMessageSection,
 } from "core/prompt/systemMessage.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { processRule } from "../config/hubLoader.js";
@@ -30,7 +31,6 @@ import {
   getSessionOutputStyle,
 } from "../session/index.js";
 import { getTeam } from "../team/loader.js";
-import { logger } from "../utils/logger.js";
 import {
   isMemoryEnabled,
   isMemoryRecallEnabled,

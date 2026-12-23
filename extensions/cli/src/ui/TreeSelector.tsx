@@ -1,3 +1,4 @@
+import { logger } from "core/util/log.js";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
@@ -10,7 +11,6 @@ import {
   type SessionTreeRow,
   type SessionTreeView,
 } from "../session/tree.js";
-import { logger } from "../utils/logger.js";
 
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { themedBoxStyles } from "./styles.js";

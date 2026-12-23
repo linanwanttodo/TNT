@@ -1,3 +1,4 @@
+import { logger } from "core/util/log.js";
 import { RenderOptions } from "ink";
 import React from "react";
 
@@ -7,7 +8,6 @@ import { PermissionMode } from "../permissions/types.js";
 import { initializeServices } from "../services/index.js";
 import { ServiceContainerProvider } from "../services/ServiceContainerContext.js";
 import { isHeadlessMode, isTTYless } from "../utils/cli.js";
-import { logger } from "../utils/logger.js";
 
 import { AppRoot } from "./AppRoot.js";
 import {

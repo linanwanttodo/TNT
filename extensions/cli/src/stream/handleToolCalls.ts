@@ -1,11 +1,11 @@
 import type { ChatHistoryItem, ToolStatus } from "core/index.js";
+import { logger } from "core/util/log.js";
 import { stripImages } from "core/util/messageContent.js";
 import { createHistoryItem } from "core/util/messageConversion.js";
 
 import { engineServices } from "../engine/context.js";
 import type { ToolPermissions } from "../permissions/types.js";
 import { ToolCall } from "../tools/index.js";
-import { logger } from "../utils/logger.js";
 import { completedReasoning } from "../utils/reasoning.js";
 import { getModelContextLimit } from "../utils/tokenizer.js";
 

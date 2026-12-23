@@ -2,10 +2,10 @@ import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
 
+import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { loadAllPlugins } from "../plugins/loader.js";
-import { logger } from "../utils/logger.js";
 
 import { LspClient, LspDiagnostic, LspServerConfig } from "./client.js";
 import {

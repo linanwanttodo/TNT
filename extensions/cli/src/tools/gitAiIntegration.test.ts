@@ -22,7 +22,7 @@ vi.mock("../telemetry/telemetryService.js", () => ({
 }));
 
 // Mock logger
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     warn: vi.fn(),

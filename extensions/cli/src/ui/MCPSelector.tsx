@@ -1,3 +1,4 @@
+import { logger } from "core/util/log.js";
 import { Box, Text, useInput } from "ink";
 import React, { useState } from "react";
 import { quote } from "shell-quote";
@@ -8,7 +9,6 @@ import {
   MCPServiceState,
   SERVICE_NAMES,
 } from "../services/types.js";
-import { logger } from "../utils/logger.js";
 
 import { useServices } from "./hooks/useService.js";
 import { themedBoxStyles } from "./styles.js";

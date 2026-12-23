@@ -8,9 +8,8 @@ import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 import YAML from "yaml";
-
-import { logger } from "../utils/logger.js";
 
 export { parseToolPattern } from "core/permissions/rules.js";
 export { ruleListsToPolicies as yamlConfigToPolicies } from "core/permissions/rules.js";

@@ -1,6 +1,7 @@
+import { logger } from "core/util/log.js";
+
 import { t } from "../i18n/index.js";
 import { loadAllPlugins } from "../plugins/loader.js";
-import { logger } from "../utils/logger.js";
 
 import type { MCPServerConfig } from "./types.js";
 

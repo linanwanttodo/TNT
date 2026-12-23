@@ -1,10 +1,20 @@
+/**
+ * The session log behind `tnt.log`: one winston file transport, credential
+ * redaction, and the coloured stderr line a headless run prints on failure.
+ *
+ * This is the log the CLI and the IDE hosts share. `core/util/Logger.ts` is a
+ * second, older logger that writes `core.log` for the indexing pipeline; the two
+ * keep separate files and formats on purpose, because merging them would change
+ * what ends up in each file for every existing install.
+ */
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
 import chalk from "chalk";
-import { env } from "core/util/env.js";
 import winston from "winston";
+
+import { env } from "./env.js";
 
 const { combine, timestamp, printf, errors } = winston.format;
 

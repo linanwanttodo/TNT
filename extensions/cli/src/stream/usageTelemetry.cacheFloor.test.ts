@@ -1,8 +1,8 @@
+import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forgetCacheRounds } from "../cache/cacheBreakReport.js";
 import { CACHE_HIT_TAIL_ROUNDS } from "../cache/cacheHitGuard.js";
-import { logger } from "../utils/logger.js";
 
 import { recordRoundAccounting } from "./usageTelemetry.js";
 

@@ -2,6 +2,7 @@ import * as path from "node:path";
 
 import { attachmentRefForPath } from "core/attachments/attachmentStore.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { logger } from "core/util/log.js";
 import { getLastNPathParts } from "core/util/uri.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { v4 as uuidv4 } from "uuid";
@@ -9,7 +10,6 @@ import { v4 as uuidv4 } from "uuid";
 import { expandMentions, isImageFilePath } from "../../agent/atMentions.js";
 import { loadSession, startNewSession } from "../../session/index.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
-import { logger } from "../../utils/logger.js";
 import { appendSessionNotice, clearSessionNotices } from "../sessionNotices.js";
 import { symbols } from "../symbols.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";

@@ -1,6 +1,7 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { Usage } from "core/index.js";
 import { calculateRequestCost } from "core/util/calculateRequestCost.js";
+import { logger } from "core/util/log.js";
 import type { ChatCompletionTool } from "openai/resources.mjs";
 
 import {
@@ -28,7 +29,6 @@ import type { RequestHeader } from "../cache/requestHeader.js";
 import { engineServices } from "../engine/context.js";
 import { trackSessionUsage, type SessionUsageMeta } from "../session/index.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
-import { logger } from "../utils/logger.js";
 
 import { addContentSections, type ContentSections } from "./contentSections.js";
 import { recordDebugRoundFact } from "./debugRoundFact.js";

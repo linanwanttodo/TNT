@@ -1,11 +1,11 @@
+import { logger } from "core/util/log.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getGitDiffSnapshot } from "../utils/git.js";
-import { logger } from "../utils/logger.js";
 
 import { StorageSyncService } from "./StorageSyncService.js";
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

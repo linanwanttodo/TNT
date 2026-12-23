@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./console.js", () => ({ error: vi.fn(), warn: vi.fn() }));
-vi.mock("./logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { error: vi.fn(), debug: vi.fn(), warn: vi.fn() },
 }));
 

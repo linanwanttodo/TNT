@@ -93,7 +93,7 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
 | `services/`                                                                                                      | Long-lived services resolved through `ServiceContainer`                                             |
 | `ui/`                                                                                                            | Ink components, hooks, contexts, slash command pipeline                                             |
 | `i18n/`                                                                                                          | Translations and locale switching                                                                   |
-| `utils/`                                                                                                         | Shared helpers; `logger.ts` writes the file log, `console.ts` gates headless output                 |
+| `utils/`                                                                                                         | Shared helpers; `console.ts` gates headless output                                                  |
 
 ### Key Features
 

@@ -3,9 +3,9 @@ import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 
 import type { RealmId } from "../../realm/realmTree.js";
-import { logger } from "../../utils/logger.js";
 
 import type { SubagentRunStatus } from "./spawner.js";
 

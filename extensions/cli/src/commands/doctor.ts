@@ -1,13 +1,12 @@
 import readline from "readline";
 
 import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 import {
   maybeRunAutoRetention,
   runRetention,
   type RetentionReport,
 } from "core/util/retention.js";
-
-import { logger } from "../utils/logger.js";
 
 import {
   collectDoctorReport,

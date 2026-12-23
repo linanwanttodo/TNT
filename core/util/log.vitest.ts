@@ -4,7 +4,7 @@ import * as path from "path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { flushTransports, resolveLogLevel } from "./logger.js";
+import { flushTransports, resolveLogLevel } from "./log.js";
 
 describe("resolveLogLevel", () => {
   it("accepts every level the logger knows", () => {
@@ -82,7 +82,7 @@ describe("closeLogs", () => {
     vi.resetModules();
 
     try {
-      const { logger, closeLogs } = await import("./logger.js");
+      const { logger, closeLogs } = await import("./log.js");
       logger.info("written while the transport is attached");
       // The file transport opens lazily, so the line lands a tick later.
       await waitFor(() => fs.existsSync(path.join(home, "logs", "tnt.log")));

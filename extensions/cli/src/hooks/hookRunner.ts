@@ -14,11 +14,11 @@ import type {
   PromptHookHandler,
 } from "core/hooks/types.js";
 import type { HooksConfig } from "core/hooks/types.js";
+import { logger } from "core/util/log.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 
 import { SERVICE_NAMES, services } from "../services/index.js";
 import type { ModelServiceState } from "../services/types.js";
-import { logger } from "../utils/logger.js";
 
 import { getMatchingHookGroups } from "./hookConfig.js";
 

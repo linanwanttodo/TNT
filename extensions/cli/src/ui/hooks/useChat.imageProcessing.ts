@@ -2,8 +2,7 @@ import {
   AttachmentTooLargeError,
   putAttachment,
 } from "core/attachments/attachmentStore.js";
-
-import { logger } from "../../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Dynamically import Sharp without using eval

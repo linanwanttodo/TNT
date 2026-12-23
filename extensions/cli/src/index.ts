@@ -4,6 +4,7 @@
 import "./startup/init.js";
 
 import { Command, Option } from "commander";
+import { logger } from "core/util/log.js";
 
 import { registerAuditCommand } from "./commands/auditCli.js";
 import { registerDoctorCommand } from "./commands/doctorCli.js";
@@ -24,7 +25,6 @@ import { getVersion } from "./startup/version.js";
 import { post } from "./utils/apiClient.js";
 import { markUnhandledError } from "./utils/errorState.js";
 import { gracefulExit } from "./utils/exit.js";
-import { logger } from "./utils/logger.js";
 import { readStdinSync } from "./utils/stdin.js";
 
 // TUI lifecycle and two-stage exit state management

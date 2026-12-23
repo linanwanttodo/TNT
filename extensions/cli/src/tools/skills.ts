@@ -8,9 +8,9 @@ import {
 import { readFileTool } from "core/tools/readFile.js";
 import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { logger } from "core/util/log.js";
 
 import { loadMarkdownSkills, type Skill } from "../utils/loadMarkdownSkills.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * The rules that decide whether a skill call is worth making. They live here

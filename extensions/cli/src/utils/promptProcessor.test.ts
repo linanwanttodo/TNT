@@ -10,7 +10,7 @@ vi.mock("../config/hubLoader.js", () => ({
 }));
 
 // Mock the logger
-vi.mock("./logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     warn: vi.fn(),
   },
@@ -115,7 +115,7 @@ describe("promptProcessor", () => {
       const mockProcessPromptOrRule = vi.mocked(processRule);
       mockProcessPromptOrRule.mockRejectedValue(new Error("test error"));
 
-      const { logger } = await import("./logger.js");
+      const { logger } = await import("core/util/log.js");
 
       await processAndCombinePrompts(["bad-prompt"]);
 

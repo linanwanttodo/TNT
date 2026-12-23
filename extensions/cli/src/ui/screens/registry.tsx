@@ -1,9 +1,9 @@
+import { logger } from "core/util/log.js";
 import React from "react";
 
 import { t } from "../../i18n/index.js";
 import { applyProviderSetup } from "../../services/modelCatalog.js";
 import { ProviderSetupScreen } from "../../startup/ProviderSetupScreen.js";
-import { logger } from "../../utils/logger.js";
 import { CommandPalette } from "../CommandPalette.js";
 import { ChatScreenContent } from "../components/ChatScreenContent.js";
 import type { ScreenContentProps } from "../components/ScreenContent.js";

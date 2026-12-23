@@ -1,3 +1,4 @@
+import { logger } from "core/util/log.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { loadProjectChecks } from "../loop/projectChecks.js";
@@ -9,7 +10,6 @@ import {
   verificationPrompt,
   VerificationState,
 } from "../loop/verification.js";
-import { logger } from "../utils/logger.js";
 
 import type { ToolOutcomeDetails } from "./streamChatResponse.types.js";
 

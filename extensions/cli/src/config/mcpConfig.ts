@@ -3,9 +3,8 @@ import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
-
-import { logger } from "../utils/logger.js";
 
 import { isProjectTrusted } from "./trust.js";
 

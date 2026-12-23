@@ -2,9 +2,9 @@ import fs from "fs";
 import path from "path";
 
 import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 import React, { createContext, useContext, type ReactNode } from "react";
 
-import { logger } from "../../utils/logger.js";
 import type { SyntaxHighlighterTheme } from "../SyntaxHighlighter.js";
 
 import { mergeTheme, readThemeFile } from "./externalTheme.js";

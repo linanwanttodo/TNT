@@ -1,6 +1,7 @@
 import { execFileSync } from "child_process";
 
 import chalk from "chalk";
+import { logger } from "core/util/log.js";
 
 import { services } from "../services/index.js";
 import {
@@ -8,7 +9,6 @@ import {
   getSessionFilePath,
   getSessionUsage,
 } from "../session/index.js";
-import { logger } from "../utils/logger.js";
 
 import { getVersion } from "./version.js";
 

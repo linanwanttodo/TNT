@@ -19,7 +19,11 @@ vi.mock("../config/loader.js", () => ({
   loadConfiguration: vi.fn(),
   unrollPackageIdentifiersAsConfigYaml: vi.fn(),
 }));
-vi.mock("../utils/logger.js");
+vi.mock("core/util/log.js", () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  closeLogs: vi.fn(async () => {}),
+  flushLogs: vi.fn(async () => {}),
+}));
 vi.mock("./ServiceContainer.js");
 vi.mock("@tnt/config-yaml");
 vi.mock("../agent/systemMessage.js", () => ({

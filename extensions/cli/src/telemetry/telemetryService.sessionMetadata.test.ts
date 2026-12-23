@@ -12,7 +12,7 @@ describe("TelemetryService - Session Metadata", () => {
     originalArgv = [...process.argv];
 
     // Mock logger to prevent console output during tests
-    vi.mock("../utils/logger.js", () => ({
+    vi.mock("core/util/log.js", () => ({
       logger: {
         debug: vi.fn(),
         info: vi.fn(),

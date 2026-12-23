@@ -89,7 +89,7 @@ export async function switchChatModel(index: number): Promise<ChatModelOption> {
         selectedModel: info.name,
       });
     } catch (error) {
-      const { logger } = await import("../utils/logger.js");
+      const { logger } = await import("core/util/log.js");
       logger.debug("Failed to save the selected model:", error as Error);
     }
   }

@@ -1,10 +1,10 @@
 import chalk from "chalk";
+import { logger } from "core/util/log.js";
 
 import { t } from "../i18n/index.js";
 import { get, post } from "../utils/apiClient.js";
 import { gracefulExit } from "../utils/exit.js";
 import { getGitBranch, getGitRemoteUrl } from "../utils/git.js";
-import { logger } from "../utils/logger.js";
 
 import { classifyChecksArgument } from "./checksArgs.js";
 

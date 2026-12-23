@@ -21,7 +21,7 @@ This document provides an overview of the different testing strategies used in t
 
 - [`src/utils/formatError.test.ts`](../src/utils/formatError.test.ts) - Tests error formatting utility
 - [`src/utils/exponentialBackoff.test.ts`](../src/utils/exponentialBackoff.test.ts) - Tests backoff logic
-- [`src/utils/logger.test.ts`](../src/utils/logger.test.ts) - Tests logging functionality
+- [`core/util/log.vitest.ts`](../../../core/util/log.vitest.ts) - Tests logging functionality
 - [`src/config/flagProcessor.test.ts`](../src/config/flagProcessor.test.ts) - Tests argument parsing
 
 **How to run**: `npm test` (includes linting)

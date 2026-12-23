@@ -1,12 +1,12 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 
 import {
   post,
   ApiRequestError,
   AuthenticationRequiredError,
 } from "./apiClient.js";
-import { logger } from "./logger.js";
 
 /**
  * Statistics about a git diff

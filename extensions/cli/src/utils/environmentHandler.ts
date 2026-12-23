@@ -4,10 +4,10 @@ import path from "path";
 import { promisify } from "util";
 
 import chalk from "chalk";
+import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { formatError } from "./formatError.js";
-import { logger } from "./logger.js";
 
 const execFileAsync = promisify(execFile);
 

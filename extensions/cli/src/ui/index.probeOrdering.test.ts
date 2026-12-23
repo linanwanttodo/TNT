@@ -1,3 +1,4 @@
+import { logger } from "core/util/log.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { order, probeMock, renderMock } = vi.hoisted(() => {
@@ -51,8 +52,6 @@ vi.mock("../utils/cli.js", () => ({
   isHeadlessMode: () => false,
   isTTYless: () => false,
 }));
-
-import { logger } from "../utils/logger.js";
 
 import { startRemoteTUIChat, startTUIChat } from "./index.js";
 

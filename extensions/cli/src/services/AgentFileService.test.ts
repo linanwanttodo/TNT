@@ -60,7 +60,7 @@ vi.mock("../config/hubLoader.js", () => ({
 }));
 
 // Mock the logger
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     error: vi.fn(),

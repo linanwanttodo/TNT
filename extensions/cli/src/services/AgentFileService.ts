@@ -8,11 +8,11 @@ import {
   parseAgentFileRules,
   parseAgentFileTools,
 } from "@tnt/config-yaml";
+import { logger } from "core/util/log.js";
 
 import { agentFileProcessor, loadPackageFromHub } from "../config/hubLoader.js";
 import { t } from "../i18n/index.js";
 import { getErrorString } from "../utils/error.js";
-import { logger } from "../utils/logger.js";
 
 import { BaseService, ServiceWithDependencies } from "./BaseService.js";
 import { serviceContainer } from "./ServiceContainer.js";

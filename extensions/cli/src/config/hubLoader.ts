@@ -6,9 +6,9 @@
  */
 
 import { AgentFile, ModelConfig, parseAgentFile } from "@tnt/config-yaml";
+import { logger } from "core/util/log.js";
 
 import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * Pattern to match valid hub slugs (owner/package format).

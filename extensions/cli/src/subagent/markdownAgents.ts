@@ -3,9 +3,8 @@ import path from "node:path";
 
 import { parseMarkdownRule } from "@tnt/config-yaml";
 import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 import { stringify as stringifyYaml } from "yaml";
-
-import { logger } from "../utils/logger.js";
 
 import { isSubagentEnabled, subagentStateKey } from "./agentState.js";
 

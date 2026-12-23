@@ -1,10 +1,9 @@
 import { Console } from "node:console";
 import { Writable } from "node:stream";
 
+import { logger } from "core/util/log.js";
 import { render, type RenderOptions } from "ink";
 import React from "react";
-
-import { logger } from "../../utils/logger.js";
 
 const CONSOLE_METHODS = [
   "log",

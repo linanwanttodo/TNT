@@ -1,4 +1,5 @@
 import { builtInAgentByName } from "core/subagent/builtInAgents.js";
+import { logger } from "core/util/log.js";
 
 import { PERMISSION_MODES, type PermissionMode } from "../permissions/types.js";
 import type { PluginAgents } from "../plugins/loader.js";
@@ -6,7 +7,6 @@ import { loadAllPlugins } from "../plugins/loader.js";
 import { ModelService } from "../services/ModelService.js";
 import type { ModelServiceState } from "../services/types.js";
 import type { TeamDefinition } from "../team/loader.js";
-import { logger } from "../utils/logger.js";
 
 import { isSubagentEnabled, subagentStateKey } from "./agentState.js";
 import {

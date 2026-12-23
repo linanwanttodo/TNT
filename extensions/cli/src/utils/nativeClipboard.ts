@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { logger } from "./logger.js";
+import { logger } from "core/util/log.js";
 
 interface NativeClipboardHelper {
   getImage(): Promise<Uint8Array | null | undefined>;

@@ -2,9 +2,9 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 
 import { pruneSubagentSessions } from "../session/index.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * Low-frequency trigger for subagent-session retention pruning. Workflow

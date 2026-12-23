@@ -21,7 +21,7 @@ const cli = read("src", "utils", "cli.ts");
 const stdin = read("src", "utils", "stdin.ts");
 const ui = read("src", "ui", "index.ts");
 const chat = read("src", "commands", "chat.ts");
-const logger = read("src", "utils", "logger.ts");
+const logger = read("..", "..", "core", "util", "log.ts");
 const i18n = read("src", "i18n", "index.ts");
 
 describe("spec/tty-less-support.md agrees with the implementation", () => {

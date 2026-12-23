@@ -177,6 +177,7 @@ const ENVIRONMENT_INTERFACE = [
  */
 const SHARED_ENV_SOURCES = [
   "core/util/env.ts",
+  "core/util/log.ts",
   "core/util/globalDir.ts",
   "core/util/urlGuard.ts",
   "core/plugins/directories.ts",

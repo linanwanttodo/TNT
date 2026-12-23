@@ -20,6 +20,7 @@ import type {
   Usage,
 } from "core/index.js";
 import { calculateRequestCost } from "core/util/calculateRequestCost.js";
+import { logger } from "core/util/log.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
@@ -32,7 +33,6 @@ import { delegationDepthOf } from "../subagent/depth.js";
 import { activeSubagentSessionIds } from "../subagent/liveRuns.js";
 import { MAX_CONCURRENT_TEAM_MEMBERS } from "../subagent/memberLimiter.js";
 import { listSubagentRuns } from "../subagent/runtime/spawner.js";
-import { logger } from "../utils/logger.js";
 
 import { historyAdapter } from "./historyAdapter.js";
 import {

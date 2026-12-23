@@ -39,7 +39,7 @@ vi.mock("../utils/formatError.js", () => ({
   formatError: vi.fn((error) => error.message || String(error)),
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
 }));
 

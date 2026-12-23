@@ -1,4 +1,4 @@
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * How much of the window has to be left before the model is told. One notice

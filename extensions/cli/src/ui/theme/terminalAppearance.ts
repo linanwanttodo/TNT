@@ -12,7 +12,7 @@
 
 import fs from "fs";
 
-import { logger } from "../../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 import { themeFileFor, type ThemeName } from "./tokens.js";
 

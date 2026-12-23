@@ -101,7 +101,7 @@ describe("the bundle's eager startup graph", () => {
     if (!built) {
       ctx.skip();
     }
-    // Re-measured on this tree: 27 chunks, 968,758 bytes. The eager set is
+    // Re-measured on this tree: 28 chunks, 983,700 bytes. The eager set is
     // still the light startup spine - option parsing, the service container,
     // i18n, session paths, telemetry - but it now splits into more chunks and
     // carries the config-parsing stack (comment-json/yaml/esprima in service of
@@ -117,7 +117,12 @@ describe("the bundle's eager startup graph", () => {
     // 27 chunks, 974,612 -> 968,758 bytes, because the module is shared with a
     // lazy chunk instead of duplicated). The ceiling moves by that one chunk and
     // the byte budget is unchanged below.
-    expect(chunks.length).toBeLessThanOrEqual(27);
+    //
+    // The 28th is the same story for the session logger: `utils/logger` is
+    // `core/util/log` now, so it splits out of the entry chunk and shares
+    // winston with the lazy chunks instead (27 -> 28 chunks, 968,758 ->
+    // 983,700 bytes across that move). The byte budget is unchanged.
+    expect(chunks.length).toBeLessThanOrEqual(28);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 

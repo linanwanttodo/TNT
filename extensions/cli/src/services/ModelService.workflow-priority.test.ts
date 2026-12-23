@@ -1,8 +1,8 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
+import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as config from "../config/index.js";
-import { logger } from "../utils/logger.js";
 
 import { ModelService } from "./ModelService.js";
 import { AgentFileServiceState } from "./types.js";
@@ -22,7 +22,7 @@ vi.mock("../config/index.js", () => ({
   applyOllamaContextWindow: vi.fn(async (model: any) => model),
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

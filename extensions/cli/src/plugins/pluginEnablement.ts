@@ -1,8 +1,9 @@
+import { logger } from "core/util/log.js";
+
 import {
   getUserSettingsPath,
   readSettingsFile,
 } from "../config/settingsFiles.js";
-import { logger } from "../utils/logger.js";
 
 import type { LoadedPlugin } from "./manifest.js";
 

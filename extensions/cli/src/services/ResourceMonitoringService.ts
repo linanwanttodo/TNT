@@ -2,7 +2,8 @@ import { execFile } from "child_process";
 import * as os from "os";
 import { promisify } from "util";
 
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
+
 import { registerShutdownCallback } from "../utils/processShutdown.js";
 
 const execFileAsync = promisify(execFile);

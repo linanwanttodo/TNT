@@ -5,6 +5,7 @@ import {
   Tool,
   ToolRunContext,
 } from "core/tools/types.js";
+import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { createLlmApi } from "../config/index.js";
@@ -57,7 +58,6 @@ import {
   noteVerificationOutcome,
 } from "../subagent/report.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * Agents contributed by installed plugins. Failures are swallowed because a

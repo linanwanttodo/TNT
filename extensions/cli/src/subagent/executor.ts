@@ -5,6 +5,7 @@ import {
   type AgentEventInput,
 } from "core/protocol/agentEvents.js";
 import type { SubagentRestriction } from "core/team/restrictions.js";
+import { logger } from "core/util/log.js";
 import { createHistoryItem } from "core/util/messageConversion.js";
 import {
   runInWorkspaceScope,
@@ -43,7 +44,6 @@ import {
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { escapeEvents } from "../utils/cli.js";
 import { loadMarkdownSkills } from "../utils/loadMarkdownSkills.js";
-import { logger } from "../utils/logger.js";
 
 import {
   recordSessionSubagentUsage,

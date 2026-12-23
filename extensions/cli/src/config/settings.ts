@@ -33,11 +33,11 @@ import {
   type ContextPolicy,
 } from "core/util/contextPolicy.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 import YAML from "yaml";
 
 import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
 import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
 import { setModelCapabilityDefaults } from "../utils/tokenizer.js";
 
 import { isProjectTrusted } from "./trust.js";

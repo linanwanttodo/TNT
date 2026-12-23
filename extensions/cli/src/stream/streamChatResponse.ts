@@ -2,6 +2,7 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
+import { logger } from "core/util/log.js";
 import { TurnTimeInjector } from "core/util/timeContext.js";
 
 import { withUserBrief } from "../agent/userBrief.js";
@@ -24,7 +25,6 @@ import { type TurnBudgetLimits } from "../loop/turnBudget.js";
 import { trackCompactionReduction } from "../session/index.js";
 import { applyChatCompletionToolOverrides } from "../tools/applyToolOverrides.js";
 import { readTodoState } from "../tools/todo.js";
-import { logger } from "../utils/logger.js";
 import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { getRequestTools, handleToolCalls } from "./handleToolCalls.js";

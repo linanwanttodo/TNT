@@ -1,9 +1,9 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { logger } from "core/util/log.js";
 
 import { engineServices } from "../engine/context.js";
 import type { LoopDetector } from "../loop/loopDetector.js";
 import { ToolCall } from "../tools/index.js";
-import { logger } from "../utils/logger.js";
 
 import {
   processChunkContent,

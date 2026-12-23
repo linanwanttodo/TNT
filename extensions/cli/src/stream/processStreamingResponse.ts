@@ -1,6 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { logger } from "core/util/log.js";
 import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
@@ -25,7 +26,6 @@ import {
   withExponentialBackoff,
   type TransportEvent,
 } from "../utils/exponentialBackoff.js";
-import { logger } from "../utils/logger.js";
 
 import { estimateContentSections } from "./contentSections.js";
 import { composeRequestMessages } from "./requestMessages.js";

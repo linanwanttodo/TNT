@@ -53,7 +53,7 @@ vi.mock("../utils/formatError.js", () => ({
   formatError: vi.fn((error) => error.message || String(error)),
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     info: vi.fn(),
     debug: vi.fn(),
@@ -402,7 +402,7 @@ describe("handleAutoCompaction", () => {
       await import("../compaction/index.js");
     const { replaceSessionHistoryIfGeneration } =
       await import("../session/index.js");
-    const { logger } = await import("../utils/logger.js");
+    const { logger } = await import("core/util/log.js");
     vi.mocked(shouldAutoCompact).mockReturnValue(true);
     vi.mocked(compactChatHistory).mockResolvedValue({
       compactedHistory: mockChatHistory,
@@ -436,7 +436,7 @@ describe("handleAutoCompaction", () => {
   it("stops after three no-progress summaries, without erroring", async () => {
     const { compactChatHistory, shouldAutoCompact } =
       await import("../compaction/index.js");
-    const { logger } = await import("../utils/logger.js");
+    const { logger } = await import("core/util/log.js");
     vi.mocked(shouldAutoCompact).mockReturnValue(true);
     vi.mocked(compactChatHistory).mockResolvedValue({
       compactedHistory: mockChatHistory,
@@ -604,7 +604,7 @@ describe("handleAutoCompaction", () => {
   it("should handle compaction errors gracefully", async () => {
     const { compactChatHistory, shouldAutoCompact, getAutoCompactMessage } =
       await import("../compaction/index.js");
-    const { logger } = await import("../utils/logger.js");
+    const { logger } = await import("core/util/log.js");
 
     vi.mocked(shouldAutoCompact).mockReturnValue(true);
     vi.mocked(getAutoCompactMessage).mockReturnValue("Auto-compacting...");

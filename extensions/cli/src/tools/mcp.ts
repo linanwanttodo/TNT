@@ -6,11 +6,11 @@ import type {
   Tool,
   ToolRunContext,
 } from "core/tools/types.js";
+import { logger } from "core/util/log.js";
 
 import { engineServices, hasEngineServices } from "../engine/context.js";
 import { services } from "../services/index.js";
 import type { MCPConnectionInfo, MCPTool } from "../services/types.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * MCP tools are the one part of the surface this package does not declare: the

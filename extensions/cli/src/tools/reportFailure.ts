@@ -1,5 +1,6 @@
 import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { logger } from "core/util/log.js";
 
 import { t } from "../i18n/index.js";
 import {
@@ -8,7 +9,6 @@ import {
   post,
 } from "../utils/apiClient.js";
 import { updateAgentMetadata } from "../utils/exit.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * Extract the agent ID from the --id command line flag

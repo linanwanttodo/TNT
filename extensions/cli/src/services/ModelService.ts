@@ -1,5 +1,6 @@
 import { AssistantUnrolled, ModelConfig, ModelRole } from "@tnt/config-yaml";
 import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
+import { logger } from "core/util/log.js";
 
 import {
   applyOllamaContextWindow,
@@ -7,7 +8,6 @@ import {
   getLlmApi,
 } from "../config/index.js";
 import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
 import { getPersistedModelName } from "../utils/modelPersistence.js";
 
 import { BaseService, ServiceWithDependencies } from "./BaseService.js";

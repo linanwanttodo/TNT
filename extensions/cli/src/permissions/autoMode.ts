@@ -4,8 +4,7 @@ import {
   type AutoClassifierContext,
   type AutoClassifierVerdict,
 } from "core/permissions/autoMode.js";
-
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 export {
   AUTO_DENIAL_LIMITS,
