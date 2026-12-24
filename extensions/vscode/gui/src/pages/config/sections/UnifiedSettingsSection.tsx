@@ -265,6 +265,18 @@ export const SETTINGS_FIELDS: FieldDef[] = [
   },
   {
     section: "advanced",
+    key: "context.contextWindow",
+    label: ["Context window (tokens)", "上下文窗口（tokens）"],
+    desc: [
+      "Global override for the model context window; a per-model contextLength wins, empty uses model metadata",
+      "全局覆盖模型上下文窗口；模型级 contextLength 优先，留空则用模型元数据",
+    ],
+    type: "number",
+    min: 1024,
+    max: 10000000,
+  },
+  {
+    section: "advanced",
     key: "autocomplete.enabled",
     label: ["Tab autocomplete", "Tab 补全"],
     desc: ["Inline completion suggestions", "行内补全建议"],
@@ -552,6 +564,10 @@ export function UnifiedSettingsSection({
                     setDrafts((d) => ({ ...d, [field.key]: e.target.value }))
                   }
                   onBlur={(e) => {
+                    if (e.target.value.trim() === "") {
+                      void update(field.key, undefined);
+                      return;
+                    }
                     const n = Number(e.target.value);
                     if (Number.isFinite(n)) void update(field.key, n);
                   }}

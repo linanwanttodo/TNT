@@ -125,6 +125,26 @@ of the prompt served from cache, and an unknown hit rate counts as a prefix that
 keeps being read. A session with no estimated end is priced as a single refresh
 window.
 
+## Setting the context window
+
+TNT takes the window from the model metadata unless an override is configured.
+The precedence, highest first:
+
+1. a model's `contextLength` (the entry in `config.yaml`, or `models[].contextLength`
+   in `settings.json`)
+2. `context.contextWindow` in `settings.json`, the global override
+3. the model catalogue metadata
+4. the 200k default for an unknown model (8k for an unknown Ollama model)
+
+The global override can be set from the CLI with
+`/config set context.contextWindow 1000000`, cleared with
+`/config unset context.contextWindow`, and read back with
+`/config list`. In VS Code, the same key is under Settings -> Advanced ->
+Context window and writes the same `settings.json`. The value must be a whole
+number between 1024 and 10000000 tokens; an invalid value is rejected with a
+readable error and the previous window stays in effect. The resolved window
+drives the compaction trigger, token budgets and the context readout.
+
 ## Controlling the turn length
 
 `--max-steps <n>` caps the number of model rounds in a single turn. It is a

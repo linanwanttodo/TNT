@@ -4,6 +4,7 @@ import path from "path";
 
 import { modelRolesSchema } from "@tnt/config-yaml";
 
+import { setGlobalContextWindow } from "../llm/contextWindow.js";
 import { writeFileAtomically } from "../util/atomicWrite";
 
 import {
@@ -342,6 +343,9 @@ export class SettingsService {
         settings: layer.settings,
       })),
     );
+    // The active window is a settings fact on both hosts: registering it
+    // here keeps the CLI and the editor model table on one value.
+    setGlobalContextWindow(settings.context?.contextWindow);
     this.cached = settings;
     return {
       settings,

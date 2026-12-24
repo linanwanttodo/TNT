@@ -125,7 +125,9 @@ export function registerSettingsHost(
           key.startsWith("models.") ||
           key === "providers" ||
           key.startsWith("providers.") ||
-          key === "model",
+          key === "model" ||
+          key === "context.contextWindow" ||
+          key === "context",
       )
     ) {
       opts.onModelsChanged?.();

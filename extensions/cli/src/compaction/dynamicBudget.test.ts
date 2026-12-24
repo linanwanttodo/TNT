@@ -2,6 +2,8 @@ import type { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
 import { describe, expect, it } from "vitest";
 
+import { getModelContextLimit } from "../utils/tokenizer.js";
+
 import {
   compactionBudgetForWindow,
   splitHistoryAtRetainBudget,
@@ -36,6 +38,23 @@ describe("compactionBudgetForWindow", () => {
       compactAtTokens: 16_000,
       retainTokens: 8_000,
     });
+  });
+
+  it("moves the trigger when the configured context window changes", () => {
+    const configured = {
+      provider: "test",
+      model: "test-model",
+    } as unknown as ModelConfig;
+    const defaultWindow = getModelContextLimit(configured);
+    const overrideWindow = getModelContextLimit(configured, {
+      contextWindow: 1_000_000,
+    });
+    expect(compactionBudgetForWindow(defaultWindow, {}).compactAtTokens).toBe(
+      180_000,
+    );
+    expect(compactionBudgetForWindow(overrideWindow, {}).compactAtTokens).toBe(
+      936_000,
+    );
   });
 
   it("reads the existing TNT_COMPACT_* ceilings from the environment", () => {

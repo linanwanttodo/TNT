@@ -74,6 +74,9 @@ rules:
 当 `settings.json` 没有 `permissions` 段时，仍会读取 `permissions.yaml`，
 并打印弃用警告。它不会再被写入；新规则写入 `settings.json`。
 
+`settings.json` 里的 `context.contextWindow` 会全局覆盖模型上下文窗口（模型自己的
+`contextLength` 仍然优先）；见[上下文和压缩](/zh/cli/context#设置上下文窗口)。
+
 ## 目录结构
 
 | 路径                           | 用途                            |
