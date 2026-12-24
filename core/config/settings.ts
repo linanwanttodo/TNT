@@ -35,7 +35,6 @@ import {
 } from "../util/contextPolicy.js";
 import { env } from "../util/env.js";
 import { logger } from "../util/log.js";
-import YAML from "yaml";
 
 import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
 import { setModelCapabilityDefaults } from "../utils/tokenizer.js";
