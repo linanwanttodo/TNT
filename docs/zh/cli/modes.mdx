@@ -61,6 +61,17 @@ tnt --permission-mode bypassPermissions --dangerously-skip-permissions
 - MCP 和插件工具会询问，无头运行会拒绝它们；
 - 模型应产出计划、决策和 todo 列表，而不是直接修改。
 
+计划保存在工作区的可编辑 markdown 文件 `.tnt/plans/<session>.md` 中。
+`EnterPlanMode` 会创建这个文件，`UpdatePlan` 工具把计划写入其中，退出计划模式
+后文件保留。步骤使用勾选条目（`- [ ] 步骤` / `- [x] 步骤`），进度就是文档
+本身的一部分：
+
+- `/plan` 查看当前计划与进度（完成 x/y）；
+- `/plan edit` 在 VS Code 编辑器中打开该文件，在终端中打印文件路径；
+- 退出计划模式后按计划执行时，每轮只把当前未完成的步骤与进度数量喂给上下文，
+  不重复注入整篇计划。用 `UpdatePlan` 勾选（或直接编辑文件中的复选框）即可推进
+  到下一步。
+
 计划准备好后，切换到 `acceptEdits` 或 `default`。
 
 ## 自动模式

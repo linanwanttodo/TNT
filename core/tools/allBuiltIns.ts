@@ -40,7 +40,11 @@ import { hoverTool } from "./hover.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
 import { PEER_TOOL_META } from "./peerMeta.js";
-import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
+import {
+  enterPlanModeTool,
+  exitPlanModeTool,
+  updatePlanTool,
+} from "./planMode.js";
 import { referencesTool } from "./references.js";
 import { reportFailureTool } from "./reportFailure.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
@@ -83,6 +87,7 @@ export const ALL_BUILT_IN_TOOLS = [
   globFilesTool,
   enterPlanModeTool,
   exitPlanModeTool,
+  updatePlanTool,
   hoverTool,
   importGraphTool,
   listFilesTool,

@@ -94,7 +94,11 @@ import { listFilesTool } from "core/tools/listFiles";
 import { mcpToolsFromConnections } from "core/tools/mcp.js";
 import { multiEditTool } from "core/tools/multiEdit.js";
 import { notebookEditTool } from "core/tools/notebookEdit.js";
-import { enterPlanModeTool, exitPlanModeTool } from "core/tools/planMode.js";
+import {
+  enterPlanModeTool,
+  exitPlanModeTool,
+  updatePlanTool,
+} from "core/tools/planMode.js";
 import { readFileTool } from "core/tools/readFile";
 import { referencesTool } from "core/tools/references.js";
 import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
@@ -150,6 +154,7 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   debugTool,
   enterPlanModeTool,
   exitPlanModeTool,
+  updatePlanTool,
   codebaseSearchTool,
   checkBackgroundJobTool,
   definitionTool,

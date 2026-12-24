@@ -66,5 +66,6 @@ export const BUILT_IN_TOOL_NAMES = [
   "CheckBackgroundJob",
   "EnterPlanMode",
   "ExitPlanMode",
+  "UpdatePlan",
   "Glob",
 ] as const;

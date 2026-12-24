@@ -322,6 +322,7 @@ describe("listHostCommands", () => {
         "memory",
         "model",
         "permissions",
+        "plan",
         "plugins",
         "resume",
         "sessions",

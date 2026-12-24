@@ -902,6 +902,12 @@ export class VsCodeMessenger {
           };
         },
         workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        openFile: async (filePath) => {
+          const document = await vscode.workspace.openTextDocument(
+            vscode.Uri.file(filePath),
+          );
+          await vscode.window.showTextDocument(document, { preview: false });
+        },
         toolNames: VSCODE_ENGINE_TOOLS.map((tool) => tool.name),
         uiLanguage: vscode.env.language,
         hostVersion: vscode.version,

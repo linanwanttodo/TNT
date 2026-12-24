@@ -1,9 +1,14 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 import { formatTailReminder } from "core/stream/requestMessages.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import {
   TIME_REMINDER_INTERVAL_MS,
   TurnTimeInjector,
@@ -473,5 +478,51 @@ describe("turn time reminder wiring", () => {
     expect(session.history.some((item) => item.hidden)).toBe(false);
     expect(session.history).toHaveLength(1);
     expect(injector.elapsedMs()).toBeNull();
+  });
+
+  it("adds only the current plan step to the first request of a turn", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-plan-reminder-"));
+    try {
+      const dir = path.join(root, ".tnt", "plans");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "plan.md"),
+        "# Plan\n\nLong background prose that must not be re-sent.\n\n- [x] Read the code\n- [ ] Fix the parser\n- [ ] Run the tests\n",
+      );
+      const requests: any[] = [];
+      await runInWorkspaceScope(root, () =>
+        streamChatResponse(
+          session.history,
+          model,
+          {
+            chatCompletionStream: vi.fn().mockImplementation(async function* (
+              request: any,
+            ) {
+              requests.push({
+                ...request,
+                messages: request.messages.map((message: any) => ({
+                  ...message,
+                })),
+              });
+              yield contentChunk("done");
+            }),
+          } as unknown as BaseLlmApi,
+          new AbortController(),
+        ),
+      );
+
+      expect(requests).toHaveLength(1);
+      const reminder = JSON.stringify(requests[0].messages);
+      expect(reminder).toContain("Plan progress: 1/3 steps done.");
+      expect(reminder).toContain("Current step #2: Fix the parser");
+      expect(reminder).not.toContain("Long background prose");
+      expect(reminder).not.toContain("Run the tests");
+      const hidden = session.history.filter((item) => item.hidden);
+      expect(hidden.map((item) => item.message.content).join("\n")).toContain(
+        "Current step #2: Fix the parser",
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

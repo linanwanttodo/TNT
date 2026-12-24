@@ -5,6 +5,7 @@ import type {
   CommandResult,
 } from "core/commands/registry/types";
 import { createRelativeRuleFilePath } from "core/config/markdown/utils";
+import { readPlanSnapshot } from "core/plans/planFile.js";
 import type {
   McpManageRequest,
   McpManageResult,
@@ -29,6 +30,7 @@ export const HOST_COMMAND_NAMES = [
   "cost",
   "info",
   "todos",
+  "plan",
   "title",
   "goal",
   "language",
@@ -72,6 +74,7 @@ const FALLBACK_DESCRIPTIONS: Record<string, string> = {
   cost: "Show token usage and cost for this session",
   info: "Show session, model and workspace information",
   todos: "Show the current todo list",
+  plan: "Show the current plan file and its checklist progress",
   title: "Show or set the session title",
   goal: "Show or set the session goal",
   language: "Show or switch the display language",
@@ -115,6 +118,7 @@ const ARGS_HINTS: Record<string, string> = {
   agents: "[list | enable <name> | disable <name>]",
   subagents: "[session id]",
   export: "[json | markdown]",
+  plan: "[edit]",
 };
 
 export interface HostModelSummary {
@@ -288,6 +292,8 @@ export interface HostCommandDeps {
   ) => Promise<{ path: string } | { cancelled: true }>;
   /** Plugin/MCP/settings management; absent on hosts without it. */
   management?: ManagementService;
+  /** Open a file in the editor (`/plan edit`); absent falls back to a path hint. */
+  openFile?: (filePath: string) => Promise<void> | void;
   /**
    * Tool names this surface actually offers the model. /todos reads Todo
    * tool results from history; when the Todo tool is not offered here, an
@@ -550,6 +556,70 @@ export function readTodosFromHistory(session: Session): TodoItem[] {
     }
   }
   return todos;
+}
+
+async function planCommand(
+  args: string[],
+  sessionId: string | undefined,
+  deps: HostCommandDeps,
+): Promise<CommandResult> {
+  const root = deps.workspaceRoot ?? process.cwd();
+  const snapshot = readPlanSnapshot({
+    root,
+    ...(sessionId ? { sessionId } : {}),
+  });
+  const subcommand = (args[0] ?? "").toLowerCase();
+
+  if (subcommand === "edit") {
+    if (!snapshot.exists) {
+      return message(
+        `No plan for this session yet. Enter plan mode to create one at ${snapshot.relativePath}.`,
+      );
+    }
+    if (!deps.openFile) {
+      return message(`Open the plan file in your editor: ${snapshot.path}`);
+    }
+    try {
+      await deps.openFile(snapshot.path);
+      return message(`Opened ${snapshot.relativePath}`);
+    } catch (error) {
+      return errorResult(
+        `Could not open ${snapshot.relativePath}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  if (subcommand && subcommand !== "show" && subcommand !== "view") {
+    return errorResult(
+      `Unknown /plan subcommand: ${subcommand}. Usage: /plan [edit]`,
+    );
+  }
+  if (!snapshot.exists) {
+    return message(
+      `No plan for this session yet. Enter plan mode to create one at ${snapshot.relativePath}.`,
+    );
+  }
+  const lines = [
+    `**Plan** (${snapshot.done}/${snapshot.total} steps done) - \`${snapshot.relativePath}\``,
+    "",
+    snapshot.content.trimEnd(),
+  ];
+  if (snapshot.total === 0) {
+    lines.push(
+      "",
+      "The plan file has no checklist steps yet. Add ordered steps as `- [ ] step` lines.",
+    );
+  } else if (snapshot.currentStep) {
+    lines.push(
+      "",
+      `Current step ${snapshot.currentStep.index}: ${esc(snapshot.currentStep.text)}`,
+    );
+  } else {
+    lines.push("", "All plan steps are done.");
+  }
+  return message(lines.join("\n"));
 }
 
 function todosText(session: Session, deps: HostCommandDeps): CommandResult {
@@ -1906,6 +1976,8 @@ export async function executeHostCommand(
       return agentsCommand(args, deps);
     case "jobs":
       return jobsCommand(deps);
+    case "plan":
+      return planCommand(args, input.sessionId, deps);
     default:
       break;
   }
