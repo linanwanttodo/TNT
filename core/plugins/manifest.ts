@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { getPluginDataDir } from "core/plugins/directories.js";
+import { getPluginDataDir } from "./directories.js";
 
 export interface PluginAuthor {
   name?: string;

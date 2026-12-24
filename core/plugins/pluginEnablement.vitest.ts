@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getUserSettingsPath } from "../config/settingsFiles.js";
+import { getUserSettingsPath } from "../settings/settingsFiles.js";
 
 import {
   ENABLED_PLUGINS_KEY,

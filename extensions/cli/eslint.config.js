@@ -164,7 +164,6 @@ export default [
       "src/compaction/index.ts", // max-params (6)
       "src/loop/loopDetector.ts", // max-depth (5)
       "src/permissions/permissionChecker.ts", // complexity (31)
-      "src/plugins/marketplaceManager.ts", // complexity (31)
       "src/lsp/client.ts", // two small classes in one file
     ],
     rules: {

@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Readable } from "node:stream";
 
-import { t } from "core/i18n/index.js";
-import { fetchPublicUrl } from "core/util/urlGuard.js";
+import { t } from "../i18n/index.js";
+import { fetchPublicUrl } from "../util/urlGuard.js";
 import JSZip from "jszip";
 
 import { loadPluginFromDirectory } from "./manifest.js";

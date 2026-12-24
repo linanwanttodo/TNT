@@ -2,10 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getEffectiveSettingsFilePaths } from "core/settings/settingsFiles.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { loadPermissionPoliciesFromSettings } from "./settings.js";
-import { getEffectiveSettingsFilePaths } from "./settingsFiles.js";
 import { isProjectTrusted, projectConfigHash, trustProject } from "./trust.js";
 
 describe("project trust", () => {

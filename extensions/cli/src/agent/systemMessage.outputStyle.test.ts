@@ -2,9 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import type { PluginOutputStyle } from "core/plugins/loader.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import type { PluginOutputStyle } from "../plugins/loader.js";
 
 // The shared test setup mocks systemMessage.js so suites never touch the
 // service container. These assertions are about the real renderer.

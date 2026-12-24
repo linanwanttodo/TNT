@@ -165,7 +165,7 @@ describe("spec/mcp.md agrees with the implementation", () => {
   });
 
   it("documents the market where it is implemented", () => {
-    const market = read("src", "mcp", "marketplace.ts");
+    const market = read("..", "..", "core", "mcp", "marketplace.ts");
     expect(/MCP_MARKETPLACE/.test(doc)).toBe(
       /export const MCP_MARKETPLACE/.test(market),
     );

@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { safeExtractTarball } from "core/util/safeTarball.js";
+import { safeExtractTarball } from "../util/safeTarball.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,7 +16,7 @@ import {
 } from "./marketplaceSources.js";
 import { KnownMarketplace, MarketplaceSource } from "./marketplaceTypes.js";
 
-vi.mock("core/util/safeTarball.js", () => ({
+vi.mock("../util/safeTarball.js", () => ({
   safeExtractTarball: vi.fn(async () => undefined),
 }));
 

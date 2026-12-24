@@ -414,10 +414,10 @@ The plugin layer reads the existing ecosystem layout instead of inventing one.
 installed_plugins.json, marketplaces/<name>/, cache/<marketplace>/<plugin>/<version>/,
 data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   root, so an existing install tree is discovered without migration.
-- `src/plugins/manifest.ts` loads `.claude-plugin/plugin.json`, ids take the
+- `core/plugins/manifest.ts` loads `.claude-plugin/plugin.json`, ids take the
   form `name@marketplace`, and `${CLAUDE_PLUGIN_ROOT}` plus a lazily created data
   directory are substituted into plugin content.
-- `src/plugins/loader.ts` resolves hooks, commands, agents, skills, MCP servers,
+- `core/plugins/loader.ts` resolves hooks, commands, agents, skills, MCP servers,
   output styles and LSP server declarations, and blocks reserved marketplace
   names. A contributed agent is named `<plugin>:<file>` the way a contributed
   command already was, because the model asks for an agent by that name and two
@@ -425,11 +425,11 @@ data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   depended on directory order; a second file that would reuse a name is skipped
   with a warning naming both paths. Markdown files are read in sorted order, so
   the listing a model sees does not change between runs.
-- `src/plugins/marketplaceRegistry.ts` and `marketplaceSources.ts` register a
+- `core/plugins/marketplaceRegistry.ts` and `marketplaceSources.ts` register a
   marketplace and fetch it from `directory`, `file`, `url`, `github`, `git` or
   `npm`. Git runs with credential prompts disabled and strict host key
   checking; an unchanged source reuses its checkout; a checkout that cannot be
-  pulled is replaced. `src/plugins/marketplaceManager.ts` validates the fetched
+  pulled is replaced. `core/plugins/marketplaceManager.ts` validates the fetched
   manifest before recording it, refusing a name that impersonates an official
   catalogue and a reserved name served from a non-official source.
   `src/lsp/` starts a plugin's declared language server over stdio, keeps
@@ -439,7 +439,7 @@ data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   lists what can be written next. Servers are killed when the process exits,
   which is why a session cannot leave one running behind it.
   `/plugin marketplace add|list|remove` is the user-facing entry point, and
-  `src/plugins/pluginInstall.ts` installs one plugin from a resolved
+  `core/plugins/pluginInstall.ts` installs one plugin from a resolved
   marketplace into `cache/<marketplace>/<plugin>/<version>/`, which is exactly
   where `discoverInstalledPlugins` looks, then records it in
   `installed_plugins.json` as scope `user`.

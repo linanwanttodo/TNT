@@ -4,7 +4,7 @@
  * can be read without migration.
  */
 
-import { t } from "core/i18n/index.js";
+import { t } from "../i18n/index.js";
 
 export type MarketplaceSource =
   | { source: "url"; url: string; headers?: Record<string, string> }

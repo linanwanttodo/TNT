@@ -2,31 +2,30 @@ import fs from "fs";
 
 import { t } from "core/i18n/index.js";
 import { getPluginSearchRoots } from "core/plugins/directories.js";
-
 import {
   searchCatalogPlugins,
   type CatalogEntry,
-} from "../plugins/discover.js";
-import { loadAllPlugins } from "../plugins/loader.js";
+} from "core/plugins/discover.js";
+import { loadAllPlugins } from "core/plugins/loader.js";
 import {
   discoverInstalledPlugins,
   type LoadedPlugin,
-} from "../plugins/manifest.js";
-import { parseMarketplaceManifest } from "../plugins/marketplaceManager.js";
+} from "core/plugins/manifest.js";
+import { parseMarketplaceManifest } from "core/plugins/marketplaceManager.js";
 import {
   loadInstalledPlugins,
   loadKnownMarketplaces,
-} from "../plugins/marketplaceRegistry.js";
+} from "core/plugins/marketplaceRegistry.js";
 import type {
   MarketplacePluginEntry,
   MarketplaceSource,
   PluginSource,
-} from "../plugins/marketplaceTypes.js";
+} from "core/plugins/marketplaceTypes.js";
 import {
   componentsFor,
   hasComponents,
   type PluginComponents,
-} from "../plugins/pluginComponents.js";
+} from "core/plugins/pluginComponents.js";
 
 export { componentsFor, hasComponents, type PluginComponents };
 

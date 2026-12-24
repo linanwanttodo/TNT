@@ -263,13 +263,16 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 3, not 2: fetchModelIds now reports "every attempt failed" instead of
   // returning an empty list, so a refused key and a silent vendor differ.
   config: 3,
-  mcp: 1,
+  // No `mcp` bucket: `mcp/marketplace.ts` moved to core with the plugin tree,
+  // and the directory holds nothing else.
   // 1: meeting's remaining refusal for a member without a kernel; the
   // runner's refusals go through t().
   meeting: 1,
   // 10: the plugin enablement actions moved out of the web-UI services into
   // plugins/ with their raw throws; the marketplace paths still go through t().
-  plugins: 10,
+  // 9, not 10: the plugin tree (marketplace, loader, install, enablement)
+  // moved to core/plugins with its throws, leaving `managedWorktree.ts`.
+  plugins: 9,
   // 5, not 6: `QuizService` moved to core/services/ with its "askQuestions needs
   // at least one question" refusal; what is left are the config-adjacent
   // refusals that were always here.

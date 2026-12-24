@@ -1,21 +1,20 @@
 import { t } from "core/i18n/index.js";
-import { useState } from "react";
-
 import {
   parseMarketplaceSource,
   suggestedMarketplaceName,
-} from "../plugins/marketplaceCommand.js";
+} from "core/plugins/marketplaceCommand.js";
 import {
   addMarketplace,
   createDefaultDeps,
   refreshMarketplace,
-} from "../plugins/marketplaceManager.js";
-import { forgetMarketplace } from "../plugins/marketplaceRegistry.js";
-import { setPluginEnabled } from "../plugins/pluginEnablementActions.js";
+} from "core/plugins/marketplaceManager.js";
+import { forgetMarketplace } from "core/plugins/marketplaceRegistry.js";
+import { setPluginEnabled } from "core/plugins/pluginEnablementActions.js";
 import {
   installPluginWithDependencies,
   uninstallPlugin,
-} from "../plugins/pluginInstall.js";
+} from "core/plugins/pluginInstall.js";
+import { useState } from "react";
 
 import type { ListRow } from "./pluginsBrowserModel.js";
 

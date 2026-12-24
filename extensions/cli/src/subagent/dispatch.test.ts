@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../plugins/loader.js", () => ({
+vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: () => ({
     agents: [{ name: "foo:reviewer", content: "plugin reviewer prompt" }],
   }),

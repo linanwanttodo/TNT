@@ -46,6 +46,15 @@ import { describe, expect, it } from "vitest";
  * scope and the CLI callers use it directly. That took the ledger from 63
  * modules / 69 edges to 57 / 63.
  *
+ * The fourth batch took the two gateways every other module reached through:
+ * the CLI's session logger (now `core/util/log.ts`) and its message catalog
+ * (`core/i18n/index.ts`). With those in core, the plugin tree followed - the
+ * marketplace types, registry, manager, install and command modules, the
+ * loader and the manifest, the external catalogs, the enablement actions,
+ * `mcp/marketplace` and `config/settingsFiles` now live under `core/plugins`,
+ * `core/mcp` and `core/settings`. That took the ledger from 57 modules / 63
+ * edges to 47 / 48.
+ *
  * The companion typecheck config (`tsconfig.host.json`) compiles these CLI
  * sources as part of the VS Code program so their types are checked too.
  */
@@ -65,31 +74,10 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
     "src/plugins/pluginManager.ts": 1,
   },
   "config/settings": { "src/commands/managementData.ts": 1 },
-  "config/settingsFiles": {
-    "src/commands/managementData.ts": 1,
-    "src/plugins/pluginManager.ts": 1,
-  },
   "engine/context": { "src/engine/VsCodeEngineHost.ts": 2 },
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/hookConfig": { "src/commands/managementData.ts": 1 },
-  "mcp/marketplace": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/discover": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/loader": {
-    "src/commands/managementData.ts": 1,
-    "src/plugins/pluginManager.test.ts": 1,
-    "src/plugins/pluginManager.ts": 1,
-    "src/plugins/registerPluginContributions.ts": 1,
-  },
-  "plugins/marketplaceCommand": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/marketplaceManager": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/marketplaceRegistry": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/marketplaceTypes": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/pluginEnablementActions": {
-    "src/commands/managementData.ts": 1,
-    "src/plugins/pluginManager.ts": 1,
-  },
-  "plugins/pluginInstall": { "src/plugins/pluginManager.ts": 1 },
   "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/controller": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/index": { "src/extension/VsCodeMessenger.ts": 1 },

@@ -3,17 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import JSZip from "jszip";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { loadPluginMcpServers } from "./loaderContributions.js";
-import { loadPluginFromDirectory } from "./manifest.js";
+import { loadPluginMcpServers } from "core/plugins/loaderContributions.js";
+import { loadPluginFromDirectory } from "core/plugins/manifest.js";
 import {
   loadInstalledPlugins,
   rememberMarketplace,
-} from "./marketplaceRegistry.js";
-import type { MarketplaceDeps } from "./marketplaceSources.js";
-import { installPlugin } from "./pluginInstall.js";
+} from "core/plugins/marketplaceRegistry.js";
+import type { MarketplaceDeps } from "core/plugins/marketplaceSources.js";
+import { installPlugin } from "core/plugins/pluginInstall.js";
+import JSZip from "jszip";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 let root: string;
 let previous: string | undefined;

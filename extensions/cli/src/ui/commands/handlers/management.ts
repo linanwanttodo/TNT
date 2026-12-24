@@ -2,8 +2,6 @@ import fs from "fs";
 import path from "path";
 
 import { setLocale, type Locale } from "core/i18n/index.js";
-import { writeFileAtomically } from "core/util/atomicWrite.js";
-
 import {
   deleteSettingsValue,
   getEffectiveSettingsFilePaths,
@@ -11,7 +9,9 @@ import {
   getUserSettingsPath,
   readSettingsFile,
   writeSettingsValue,
-} from "../../../config/settingsFiles.js";
+} from "core/settings/settingsFiles.js";
+import { writeFileAtomically } from "core/util/atomicWrite.js";
+
 import { isProjectTrusted, projectConfigFiles } from "../../../config/trust.js";
 import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
 import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";

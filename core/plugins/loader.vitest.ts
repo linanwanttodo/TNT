@@ -2,11 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import {
-  getPluginCacheDirectory,
-  getPluginsDirectory,
-} from "core/plugins/directories.js";
-import { env } from "core/util/env.js";
+import { getPluginCacheDirectory, getPluginsDirectory } from "./directories.js";
+import { env } from "../util/env.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -15,6 +12,20 @@ import {
   loadAllPlugins,
   selectForcedOutputStyle,
 } from "./loader.js";
+
+// The loader reads `~/.claude/plugins` and `~/.claude/settings.json` as
+// migration sources; the CLI lane isolates both per worker, so point them at
+// empty temp trees rather than at whoever runs this suite.
+const claudePluginsDir = fs.mkdtempSync(
+  path.join(os.tmpdir(), "tnt-claude-plugins-"),
+);
+const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-home-"));
+process.env.TNT_CLAUDE_PLUGINS_DIR = claudePluginsDir;
+process.env.HOME = homeDir;
+process.on("exit", () => {
+  fs.rmSync(claudePluginsDir, { recursive: true, force: true });
+  fs.rmSync(homeDir, { recursive: true, force: true });
+});
 
 function writeJson(target: string, value: unknown): void {
   fs.mkdirSync(path.dirname(target), { recursive: true });

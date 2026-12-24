@@ -107,7 +107,7 @@ vi.mock("../../session/index.js", () => ({
 }));
 
 // Mock the plugin registry so plugin commands can be exercised without disk
-vi.mock("../../plugins/loader.js", () => ({
+vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: vi.fn(() => ({
     plugins: [],
     hooks: { hooks: {} },

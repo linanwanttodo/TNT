@@ -1,10 +1,10 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import { t } from "core/i18n/index.js";
-
 import {
   getUserSettingsPath,
   writeSettingsValue,
-} from "../../../config/settingsFiles.js";
+} from "core/settings/settingsFiles.js";
+
 import { services } from "../../../services/index.js";
 import {
   getReasoningOverride,

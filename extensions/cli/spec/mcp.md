@@ -87,7 +87,7 @@ active theme, so a palette change moves them with everything else.
 
 ## Marketplace
 
-`/mcp market` lists the curated catalog in `src/mcp/marketplace.ts`
+`/mcp market` lists the curated catalog in `core/mcp/marketplace.ts`
 (`MCP_MARKETPLACE`): filesystem, GitHub, memory, sequential thinking, fetch,
 time and puppeteer. Enter writes the highlighted server into
 `<TNT home>/mcp.json` under `mcpServers.<name>` with `command`, `args` and -

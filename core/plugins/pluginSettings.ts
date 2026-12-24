@@ -1,4 +1,4 @@
-import { logger } from "core/util/log.js";
+import { logger } from "../util/log.js";
 
 /**
  * The settings keys a plugin manifest may contribute to the settings

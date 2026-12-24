@@ -1,13 +1,12 @@
 import { t } from "core/i18n/index.js";
-import { Box, Text, useInput } from "ink";
-import React, { useState } from "react";
-
 import {
   MCP_MARKETPLACE,
   installMarketplaceServer,
   installedMarketplaceNames,
   marketplaceConfigPath,
-} from "../mcp/marketplace.js";
+} from "core/mcp/marketplace.js";
+import { Box, Text, useInput } from "ink";
+import React, { useState } from "react";
 
 import { symbols } from "./symbols.js";
 

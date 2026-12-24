@@ -11,7 +11,7 @@ import {
 import { MarketplaceDeps } from "./marketplaceSources.js";
 import { PluginInstallError, installPlugin } from "./pluginInstall.js";
 
-vi.mock("core/util/safeTarball.js", () => ({
+vi.mock("../util/safeTarball.js", () => ({
   // A real extraction leaves package/ under the destination; the install
   // now verifies the staged tree exists before swapping it in.
   safeExtractTarball: vi.fn(async (_archive: string, dest: string) => {

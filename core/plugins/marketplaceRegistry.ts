@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
 
-import { t } from "core/i18n/index.js";
+import { t } from "../i18n/index.js";
 import {
   getInstalledPluginsPath,
   getKnownMarketplacesPath,
   getMarketplacesDirectory,
-} from "core/plugins/directories.js";
+} from "./directories.js";
 
 import {
   InstalledPluginsFile,

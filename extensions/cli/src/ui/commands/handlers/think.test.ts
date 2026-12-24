@@ -18,7 +18,7 @@ vi.mock("../../../services/index.js", () => ({
 }));
 
 const writeSettingsValue = vi.fn();
-vi.mock("../../../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   getUserSettingsPath: () => "/tmp/settings.json",
   writeSettingsValue: (...args: unknown[]) => writeSettingsValue(...args),
 }));

@@ -14,11 +14,11 @@ vi.mock("./markdownRules.js", () => ({
   loadMarkdownRulesWithMetadata: vi.fn(() => []),
   managedRulesDir: vi.fn(() => ".tnt/rules"),
 }));
-vi.mock("../plugins/loader.js", () => ({
+vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: vi.fn(() => ({ outputStyles: [] })),
   selectForcedOutputStyle: vi.fn(() => undefined),
 }));
-vi.mock("../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   readSettingsString: vi.fn(() => undefined),
   readSettingsBoolean: vi.fn(() => undefined),
 }));

@@ -1,18 +1,15 @@
 import os from "os";
 import path from "path";
 
-import { t } from "core/i18n/index.js";
+import { t } from "../i18n/index.js";
 import {
   mergeSettingsLayers,
   normalizeSettingsLayer,
   settingsLayerDescriptors,
-} from "core/settings/merge.js";
-import {
-  readSettingsFileSafe,
-  writeSettingsFileValue,
-} from "core/settings/service.js";
-import { writeFileAtomically } from "core/util/atomicWrite.js";
-import { globalDir } from "core/util/globalDir.js";
+} from "./merge.js";
+import { readSettingsFileSafe, writeSettingsFileValue } from "./service.js";
+import { writeFileAtomically } from "../util/atomicWrite.js";
+import { globalDir } from "../util/globalDir.js";
 
 import { getPluginSettingsBase } from "../plugins/pluginSettings.js";
 
@@ -53,7 +50,8 @@ export function getEffectiveSettingsFilePaths(
 ): string[] {
   const paths = getSettingsFilePaths(cwd, homeDir);
   const trustable = projectConfigFiles(cwd);
-  if (trustable.length === 0 || isProjectTrusted(cwd)) return paths;
+  if (trustable.length === 0 || isProjectTrusted(cwd, globalDir()))
+    return paths;
 
   if (!warnedUntrustedProject) {
     warnedUntrustedProject = true;

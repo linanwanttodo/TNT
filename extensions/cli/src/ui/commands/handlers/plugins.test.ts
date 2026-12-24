@@ -14,11 +14,11 @@ const mockState = vi.hoisted(() => ({ officialDir: "" }));
 // the install fails on the name against the same local manifest with no
 // network anywhere. Only the fallback test calls ensureDefaultMarketplace;
 // the other tests register their marketplaces explicitly.
-vi.mock("../../../plugins/discover.js", async (importOriginal) => {
+vi.mock("core/plugins/discover.js", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../../plugins/discover.js")>();
+    await importOriginal<typeof import("core/plugins/discover.js")>();
   const { addMarketplace, createDefaultDeps } =
-    await import("../../../plugins/marketplaceManager.js");
+    await import("core/plugins/marketplaceManager.js");
   return {
     ...actual,
     ensureDefaultMarketplace: async () => {

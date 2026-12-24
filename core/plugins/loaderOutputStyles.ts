@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { parseMarkdownRule } from "@tnt/config-yaml";
-import { logger } from "core/util/log.js";
+import { logger } from "../util/log.js";
 
 import {
   expandListField,

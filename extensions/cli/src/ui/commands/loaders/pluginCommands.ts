@@ -1,9 +1,6 @@
+import { loadAllPlugins, type PluginCommands } from "core/plugins/loader.js";
 import { logger } from "core/util/log.js";
 
-import {
-  loadAllPlugins,
-  type PluginCommands,
-} from "../../../plugins/loader.js";
 import type {
   CommandLoadContext,
   CommandLoader,

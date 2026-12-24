@@ -1,10 +1,10 @@
 import { t } from "core/i18n/index.js";
-import { assertPublicHttpUrl } from "core/util/urlGuard.js";
-
 import {
   resolveRegistryServer,
   type RegistryServerEntry,
-} from "../../../mcp/marketplace.js";
+} from "core/mcp/marketplace.js";
+import { assertPublicHttpUrl } from "core/util/urlGuard.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 /**
@@ -227,8 +227,7 @@ async function handleMcpInstall(
         output: `${disclosure}\n${t("mcp.installConfirmHint", { name })}`,
       };
     }
-    const { installResolvedServer } =
-      await import("../../../mcp/marketplace.js");
+    const { installResolvedServer } = await import("core/mcp/marketplace.js");
     const path = installResolvedServer({
       name: resolved.name,
       title: resolved.title,

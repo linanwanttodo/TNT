@@ -4,8 +4,9 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { readSettingsString } from "../config/settingsFiles.js";
-import { trustProject } from "../config/trust.js";
+import { readSettingsString } from "../settings/settingsFiles.js";
+import { trustProject } from "../settings/trust.js";
+import { globalDir } from "../util/globalDir.js";
 
 import { loadAllPlugins } from "./loader.js";
 import { getPluginSettingsBase } from "./pluginSettings.js";
@@ -74,7 +75,7 @@ describe("settings a plugin declares", () => {
       JSON.stringify({ outputStyle: "user:choice" }),
     );
     // Scalar reads only apply project layers once the project is trusted.
-    trustProject(workspace);
+    trustProject(workspace, globalDir());
 
     expect(readSettingsString("outputStyle")).toBe("user:choice");
   });

@@ -1,8 +1,8 @@
 import { spawn } from "child_process";
 
+import { readSettingsStringArray } from "core/settings/settingsFiles.js";
 import { logger } from "core/util/log.js";
 
-import { readSettingsStringArray } from "../config/settingsFiles.js";
 import { getCurrentSessionId } from "../session/index.js";
 
 /**

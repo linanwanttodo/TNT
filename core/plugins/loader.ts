@@ -2,9 +2,9 @@ import crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
-import { getPluginSearchRoots } from "core/plugins/directories.js";
+import { getPluginSearchRoots } from "./directories.js";
 
-import { getUserSettingsPath } from "../config/settingsFiles.js";
+import { getUserSettingsPath } from "../settings/settingsFiles.js";
 
 import {
   loadPluginAgents,
