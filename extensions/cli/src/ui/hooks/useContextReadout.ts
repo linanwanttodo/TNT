@@ -1,7 +1,9 @@
 import { t } from "core/i18n/index.js";
 
 import { getLastRequestCacheState } from "../../cache/lastRequestCacheState.js";
+import { getSessionUsage } from "../../session/index.js";
 import { lastRoundCacheRate } from "../../stream/usageTelemetry.js";
+import { getCacheHitRatio } from "../../utils/cacheRatio.js";
 import {
   formatContextUsage,
   formatStatusReadout,
@@ -14,16 +16,20 @@ interface ContextData {
 }
 
 /**
- * The footer readout: the cache rate of the last round and the provider's
- * measured context share. Those are the two numbers that change on their own
- * while a session runs; the session's token arrows and its price are not put
- * on the footer, and `/cost` reports them on demand.
+ * The footer readout: the session's cache hit rate over the provider's
+ * read/write/uncached split, and the provider's measured context share. Both
+ * are read from the same numbers `/cost` reports; the last round's own rate is
+ * kept only as a fallback when the session ledger has no cache total yet.
  */
 export function useContextReadout(
   contextData: ContextData | null | undefined,
 ): string | undefined {
+  const sessionPercent = getCacheHitRatio(getSessionUsage());
   const cache = getLastRequestCacheState();
-  const rate = cache?.hitRate ?? lastRoundCacheRate();
+  const rate =
+    sessionPercent === undefined
+      ? (cache?.hitRate ?? lastRoundCacheRate())
+      : sessionPercent / 100;
   const context = contextData
     ? formatContextUsage({
         tokens: contextData.tokenCount ?? null,
