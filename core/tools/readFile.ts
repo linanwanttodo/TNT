@@ -13,6 +13,7 @@ import {
 } from "../util/truncateOutput.js";
 
 import { markFileAsSeen } from "./fileState.js";
+import { autoOrientImage } from "./imageCompression.js";
 import { formatToolError } from "./toolOutput.js";
 import {
   isWorkspaceFileServiceActive,
@@ -254,7 +255,9 @@ const MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024;
  * them to the conversation. The text limits below do not apply, and a file too
  * large for one request is refused with the size rather than cut.
  */
-function imageResult(filepath: string): ToolResult | string | undefined {
+async function imageResult(
+  filepath: string,
+): Promise<ToolResult | string | undefined> {
   const mimeType =
     IMAGE_MIME_BY_EXTENSION[path.extname(filepath).toLowerCase()];
   if (!mimeType) return undefined;
@@ -276,9 +279,28 @@ function imageResult(filepath: string): ToolResult | string | undefined {
   }
   try {
     const data = fs.readFileSync(filepath);
+    const oriented =
+      mimeType === "image/jpeg"
+        ? await autoOrientImage(data)
+        : { buffer: data, corrected: false, orientation: 1 as const };
+    if (oriented.buffer.length > MAX_INLINE_IMAGE_BYTES) {
+      return formatToolError({
+        what: `image is too large to read inline after orientation: ${filepath} (${(
+          oriented.buffer.length /
+          (1024 * 1024)
+        ).toFixed(1)} MB)`,
+        why: "the inline limit is 3 MB, because base64 grows the bytes by a third against the request cap",
+        nextStep: "crop or resize the image first, then read the smaller file",
+      });
+    }
+    const orientationNote = oriented.corrected
+      ? ` Auto-oriented from EXIF orientation ${oriented.orientation}.`
+      : oriented.note
+        ? ` ${oriented.note}`
+        : "";
     return {
-      content: `Read ${filepath} (${mimeType}, ${data.length} bytes).`,
-      images: [{ mimeType, data: data.toString("base64") }],
+      content: `Read ${filepath} (${mimeType}, ${oriented.buffer.length} bytes).${orientationNote}`,
+      images: [{ mimeType, data: oriented.buffer.toString("base64") }],
     };
   } catch {
     return undefined;
@@ -361,7 +383,7 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
       // `run()` directly, so the check cannot be load-bearing where it was.
       throwIfFileIsSecurityConcern(filepath);
 
-      const image = imageResult(filepath);
+      const image = await imageResult(filepath);
       if (image) {
         return image;
       }

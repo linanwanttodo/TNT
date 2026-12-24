@@ -40,7 +40,8 @@
               "cli/modes",
               "cli/slash-commands",
               "cli/context",
-              "cli/memory"
+              "cli/memory",
+              "cli/images"
             ]
           },
           {
