@@ -8,6 +8,8 @@ import {
   Scheduler,
 } from "core/scheduled/index.js";
 
+import { startAutonomousGoalHost } from "../autonomous/host.js";
+
 /**
  * Local scheduled tasks. Execution spawns this same CLI headless
  * (`tnt -p <prompt>`) in the task workspace, so a scheduled run is a
@@ -214,9 +216,14 @@ async function runDaemon(store: ScheduledStore): Promise<void> {
     return;
   }
   console.log(t("schedule.daemonStarted"));
+  const goalHost = startAutonomousGoalHost("cli-schedule-daemon");
+  if (goalHost) {
+    console.log(t("goals.hostStarted"));
+  }
   await new Promise<void>((resolve) => {
     const shutdown = () => {
       scheduler.stop();
+      goalHost?.stop();
       resolve();
     };
     process.on("SIGINT", shutdown);

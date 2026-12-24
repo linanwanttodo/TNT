@@ -4,6 +4,7 @@ import { logger } from "core/util/log.js";
 import express, { Request, Response } from "express";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
+import { startAutonomousGoalHost } from "../autonomous/host.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
 import { loadSettings } from "../config/settings.js";
 import { setAgentId } from "../index.js";
@@ -221,6 +222,12 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     pendingPermission: null,
   };
 
+  let autonomousGoalHost: ReturnType<typeof startAutonomousGoalHost> = null;
+  const stopAutonomousGoalHost = () => {
+    autonomousGoalHost?.stop();
+    autonomousGoalHost = null;
+  };
+
   const syncSessionHistory = () => {
     try {
       state.session.history = services.chatHistory.getHistory();
@@ -382,6 +389,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     // Give a moment for the response to be sent
     const handleExitResponse = async () => {
       server.close(async () => {
+        stopAutonomousGoalHost();
         telemetryService.stopActiveTime();
 
         // Update metadata one final time before exiting (with completion flag)
@@ -418,6 +426,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     )) {
       console.log(chalk.dim(line));
     }
+    autonomousGoalHost = startAutonomousGoalHost("cli-serve");
 
     // Run environment install script after server startup
     void runEnvironmentInstallSafe();
@@ -575,6 +584,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       state.serverRunning = false;
       stopStorageSync();
       server.close(async () => {
+        stopAutonomousGoalHost();
         telemetryService.stopActiveTime();
 
         // Update metadata one final time before exiting (with completion flag)
@@ -612,6 +622,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       inactivityChecker = null;
     }
     server.close(async () => {
+      stopAutonomousGoalHost();
       telemetryService.stopActiveTime();
 
       // Update metadata one final time before exiting (with completion flag)
