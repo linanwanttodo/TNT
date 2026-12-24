@@ -21,6 +21,7 @@ import { findUp } from "find-up";
 
 import { engineServices } from "../engine/context.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
+import { getActiveSshIde, remoteToolPath } from "../ssh/session.js";
 
 export { defaultSearchExcludes, sortSearchLines } from "./toolOutput.js";
 
@@ -238,6 +239,34 @@ function getSearchMaxResultChars(): number {
   );
 }
 
+async function runRemoteSearch(
+  args: {
+    pattern: string;
+    path?: string;
+    file_pattern?: string;
+    head_limit?: number;
+  },
+  sshIde: ReturnType<typeof getActiveSshIde> & object,
+): Promise<string> {
+  const maxResults = resolveMaxResults(args.head_limit);
+  const stdout = await sshIde.searchText(args.pattern, {
+    baseDir: remoteToolPath(args.path),
+    filePattern: args.file_pattern,
+    maxResults,
+  });
+  if (!stdout.trim()) {
+    return `No matches found for pattern "${args.pattern}"${
+      args.file_pattern ? ` in files matching "${args.file_pattern}"` : ""
+    }.`;
+  }
+  const lines = sortSearchLines(
+    stdout.split("\n").filter((line) => line.length > 0),
+  ).slice(0, maxResults);
+  return `Search results for pattern "${args.pattern}"${
+    args.file_pattern ? ` in files matching "${args.file_pattern}"` : ""
+  }:\n\n${lines.join("\n")}`;
+}
+
 export const searchCodeTool: Tool = {
   name: "Search",
   displayName: "Search",
@@ -331,6 +360,11 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
         }),
       );
     }
+    const sshIde = getActiveSshIde();
+    if (sshIde) {
+      return runRemoteSearch(args, sshIde);
+    }
+
     const searchPath = path.resolve(workspaceRoot(), args.path || ".");
     if (!fs.existsSync(searchPath)) {
       throw new TntError(

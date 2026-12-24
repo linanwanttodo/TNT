@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one transport object owns socket, arguments and channel lifecycle */
 import { spawn, spawnSync } from "child_process";
 import { createHash } from "crypto";
 import fs from "fs";
@@ -282,6 +283,12 @@ export interface SshRunResult {
   timedOut: boolean;
 }
 
+export interface SshChannelOptions {
+  timeoutMs?: number;
+  input?: string | Buffer;
+  maxBytes?: number;
+}
+
 export class SshMaster {
   readonly destination: string;
   readonly controlMaster: boolean;
@@ -412,6 +419,63 @@ export class SshMaster {
         finish(null);
       });
       child.on("close", (code) => finish(code));
+    });
+  }
+
+  /**
+   * Runs one short-lived channel on the shared connection and collects its
+   * output. The remote command is passed as a single argument string, so
+   * callers build it with POSIX quoting.
+   */
+  async channel(
+    remoteCommand: string,
+    options: SshChannelOptions = {},
+  ): Promise<SshRunResult> {
+    const maxBytes = options.maxBytes ?? 4 * 1024 * 1024;
+    const timeoutMs = options.timeoutMs ?? 30_000;
+    return new Promise((resolve) => {
+      let stdout = "";
+      let stderr = "";
+      let settled = false;
+      let timedOut = false;
+      const child = spawn(this.sshBinary, this.channelArgs(remoteCommand), {
+        env: this.env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      const finish = (code: number | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ code, stdout, stderr, timedOut });
+      };
+      const timer = setTimeout(() => {
+        timedOut = true;
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // The process is already gone.
+        }
+      }, timeoutMs);
+      timer.unref();
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => {
+        if (stdout.length < maxBytes) stdout += chunk;
+      });
+      child.stderr?.on("data", (chunk: string) => {
+        if (stderr.length < 64_000) stderr += chunk;
+      });
+      child.stdin?.on("error", () => {
+        // A command that exits before reading stdin closes the pipe; its exit
+        // status still tells the caller what happened.
+      });
+      child.on("error", (error) => {
+        stderr += error.message;
+        finish(null);
+      });
+      child.on("close", (code) => finish(code));
+      if (options.input === undefined) child.stdin?.end();
+      else child.stdin?.end(options.input);
     });
   }
 

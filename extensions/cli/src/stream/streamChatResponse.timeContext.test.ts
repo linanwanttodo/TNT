@@ -8,12 +8,12 @@ import type { ChatHistoryItem } from "core/index.js";
 import { formatTailReminder } from "core/stream/requestMessages.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import {
   TIME_REMINDER_INTERVAL_MS,
   TurnTimeInjector,
   buildTurnTimeReminderText,
 } from "core/util/timeContext.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

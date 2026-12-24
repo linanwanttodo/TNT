@@ -1,5 +1,6 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
+import { isSshSession } from "core/ssh/session.js";
 
 import type { SlashCommandResult } from "../types.js";
 
@@ -15,6 +16,9 @@ import type { SlashCommandResult } from "../types.js";
 export async function handleIndex(
   args: string[] = [],
 ): Promise<SlashCommandResult> {
+  if (isSshSession()) {
+    return { output: t("ssh.indexUnavailable"), localOnly: true };
+  }
   const subcommand = (args[0] ?? "").toLowerCase();
   if (subcommand && subcommand !== "status" && subcommand !== "embed") {
     return { output: t("index.usage") };

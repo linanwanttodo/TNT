@@ -18,6 +18,7 @@ import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js
 import { engineServices } from "../engine/context.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 
+import { getActiveSshIde, remoteToolPath } from "../ssh/session.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
 
 const execFilePromise = util.promisify(execFile);
@@ -120,6 +121,20 @@ export const globFilesTool: Tool = {
           nextStep: "pass a file name pattern such as '**/*.ts'",
         }),
       );
+    }
+
+    const sshIde = getActiveSshIde();
+    if (sshIde) {
+      const requested = Number(args.head_limit);
+      const limit =
+        Number.isFinite(requested) && requested > 0
+          ? Math.min(Math.floor(requested), maxResults())
+          : maxResults();
+      const files = await sshIde.globFiles(pattern, {
+        baseDir: remoteToolPath(args.path),
+        maxResults: limit,
+      });
+      return files.join("\n") || `No files match the pattern "${pattern}".`;
     }
 
     if (!(await checkIfRipgrepIsInstalled())) {
