@@ -23,6 +23,7 @@ const entry = [
   read("src", "commands", "auditCli.ts"),
   read("src", "commands", "doctorCli.ts"),
   read("src", "commands", "pluginCli.ts"),
+  read("src", "commands", "goalsCli.ts"),
 ].join("\n");
 const shared = read("src", "config", "sharedOptions.ts");
 const sessions = read("src", "session", "index.ts");
@@ -57,6 +58,7 @@ describe("README quick start agrees with the command surface", () => {
         "checks",
         "review",
         "schedule",
+        "goals",
         "doctor",
         "plugin",
         "audit",
