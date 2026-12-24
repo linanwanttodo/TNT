@@ -21,9 +21,6 @@ import {
 } from "./settingsHandlers";
 import { createStorageHandlers } from "./storageHandlers";
 
-import type { FromWebviewProtocol } from "core/protocol";
-import type { Message } from "core/protocol/messenger";
-
 /** Same shape as `VsCodeMessenger.onWebview`. */
 export type SettingsOnWebview = <T extends keyof FromWebviewProtocol>(
   messageType: T,
