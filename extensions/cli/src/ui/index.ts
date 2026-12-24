@@ -9,6 +9,8 @@ import { initializeServices } from "../services/index.js";
 import { ServiceContainerProvider } from "../services/ServiceContainerContext.js";
 import { isHeadlessMode, isTTYless } from "../utils/cli.js";
 
+import { selectionStyle } from "./selection/highlight.js";
+
 import { AppRoot } from "./AppRoot.js";
 import {
   detectedTerminalIsDark,
@@ -165,6 +167,7 @@ export async function startTUIChat(
     // appearing twice: the writer owns the rows it paints, so a settled
     // message is not printed again by the next frame.
     terminalBuffer: true,
+    selectionStyle,
     stdin: stdinToUse,
     stdout: process.stdout,
     stderr: process.stderr,
@@ -246,6 +249,7 @@ export async function startRemoteTUIChat(
       }),
     }),
     {
+      selectionStyle,
       stdin: process.stdin,
       stdout: process.stdout,
       stderr: process.stderr,

@@ -376,6 +376,7 @@ interface UserInputProps {
   isRemoteMode?: boolean;
   onShowEditSelector?: () => void;
   onOpenPalette?: () => void;
+  onStatusMessage?: (message: string) => void;
 }
 
 /**
@@ -520,6 +521,7 @@ const UserInput: React.FC<UserInputProps> = ({
   isRemoteMode = false,
   onShowEditSelector,
   onOpenPalette,
+  onStatusMessage,
 }) => {
   const locale = useLocale();
   const theme = useTheme();
@@ -1439,6 +1441,8 @@ const UserInput: React.FC<UserInputProps> = ({
             buffer={buffer}
             placeholder={placeholderText}
             focus={inputMode || isWaitingForResponse}
+            allowMouseSelection={!vimEnabled || vimMode !== "normal"}
+            onStatusMessage={onStatusMessage}
           />
         </Box>
       </Box>

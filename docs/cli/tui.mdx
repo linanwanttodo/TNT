@@ -215,13 +215,28 @@ drag can span several pages. The selection is anchored to the conversation, not
 to the screen — scrolling afterwards moves the highlight with the text it was
 drawn over.
 
-Releasing the mouse copies the selection and shows how many lines went out.
-Once a range exists, `Shift`+arrow keys grow it a cell at a time, `Shift+Home`
-and `Shift+End` take it to the edge of its row, `Ctrl+Shift+A` selects the whole
-transcript, `Esc` clears the highlight and `Ctrl+Shift+C` copies it again.
-Typing into the composer drops the highlight and hands the keys back to the
+The highlight is a solid terminal-style block: white background with black text
+while the terminal window is focused, a quieter block while you are in another
+window. A press cancels the previous highlight immediately; releasing without
+moving is a plain click, and only moving off the press cell starts a drag.
+Releasing a drag copies the selection and shows how many lines went out. Once a
+range exists, `Shift`+arrow keys grow it a cell at a time, `Shift+Home` and
+`Shift+End` take it to the edge of its row, `Ctrl+Shift+A` selects the whole
+transcript, `Esc` clears the highlight and `Ctrl+Shift+C` copies it and clears
+it. Typing into the composer drops the highlight and hands the keys back to the
 input. The copied text has the layout's gutter and trailing blanks removed; the
 indentation a code block carries is kept.
+
+The same selection works inside the composer: drag across the text to select and
+copy it, or double-click to select a word. Vim normal mode leaves the mouse to
+the transcript instead, and IME input is untouched.
+
+Right-click opens a context menu with Copy, Paste and Select all; entries that
+have nothing to act on are disabled. Paste writes into the composer at the caret
+(or replaces its selection). On macOS `Ctrl`+click opens the same menu. Some
+Windows and Linux terminals paste on right-click; `TNT_RIGHT_CLICK_MENU=0` turns
+the menu off so right-click copies the current selection when there is one and
+pastes into the composer otherwise.
 
 The copy goes to the terminal with OSC 52 and to the system clipboard of the
 machine TNT runs on, whichever of the two answers. OSC 52 is what makes copying
@@ -234,8 +249,10 @@ above the composer. `TNT_OSC_CLIPBOARD=0` skips the OSC 52 request;
 keys.
 
 Hold `Shift` while dragging, or press `Ctrl+T` first, to let the terminal's own
-selection take over. That path can only reach the rows on screen: TNT runs in
-the alternate buffer, so the terminal keeps no scrollback of the conversation.
+selection take over. The app's menu is only active while TNT owns the mouse, so
+this path also restores the terminal's native right-click copy and paste. That
+path can only reach the rows on screen: TNT runs in the alternate buffer, so the
+terminal keeps no scrollback of the conversation.
 
 ## Custom key bindings
 
