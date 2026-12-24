@@ -691,6 +691,11 @@ export async function runAcpWorker(
       mentions?.contextItems ?? [],
     );
 
+    const editSnapshots = new Map<
+      string,
+      { path: string; oldText: string | null; toolName: string }
+    >();
+
     const queueUpdate = (update: acp.SessionUpdate): void => {
       state.updateChain = state.updateChain
         .then(() => sendUpdate(context.client, sessionId, update))
@@ -732,6 +737,7 @@ export async function runAcpWorker(
         const update = eventToUpdate(event, {
           notices: Boolean(state.clientCapabilities?.session?.notices),
           compaction: Boolean(state.clientCapabilities?.session?.compaction),
+          editSnapshots,
         });
         if (update) queueUpdate(update);
 

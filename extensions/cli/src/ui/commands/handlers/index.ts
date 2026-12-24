@@ -15,6 +15,7 @@ import { handleHelp } from "./help.js";
 import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
 import { handleLoop } from "./loop.js";
+import { handleLsp } from "./lsp.js";
 import {
   handleAgents,
   handleContext,
@@ -88,6 +89,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     peer: (args) => handlePeerCommand(args),
     loop: handleLoop,
     ide: (args) => handleIdeCommand(args),
+    lsp: (args) => handleLsp(args),
     profile: handleProfile,
     diagnostics: (args) => handleDiagnostics(args),
     index: (args) => handleIndex(args),

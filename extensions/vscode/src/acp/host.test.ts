@@ -50,6 +50,13 @@ function makeHost(probe: (command: string) => boolean = () => true): AcpHost {
     sendKernelStateChanged: (payload) => stateChanges.push(payload),
     onKernelLocked: (sessionId, kernelId) =>
       lockedCalls.push({ sessionId, kernelId }),
+    prepareBundledAgent: () => ({
+      command: process.execPath,
+      args: [MOCK_AGENT],
+      env: {},
+      entry: MOCK_AGENT,
+      extractedTo: workspace,
+    }),
   });
 }
 
@@ -226,13 +233,10 @@ describe("AcpHost with the mock ACP agent", () => {
 
   it("allows switching kernels before the first prompt", async () => {
     await host.openSession("s1", "mock");
-    const native = await host.openSession("s1", NATIVE_KERNEL_ID);
-    expect(native).toEqual({
-      kernelId: NATIVE_KERNEL_ID,
-      configOptions: [],
-      modes: null,
-    });
-    expect(host.hasExternalBinding("s1")).toBe(false);
+    const bundled = await host.openSession("s1", NATIVE_KERNEL_ID);
+    expect(bundled.kernelId).toBe(NATIVE_KERNEL_ID);
+    expect(host.bindingKernelId("s1")).toBe(NATIVE_KERNEL_ID);
+    expect(host.hasExternalBinding("s1")).toBe(true);
     const reopened = await host.openSession("s1", "mock");
     expect(reopened.agentName).toBe("mock-acp-agent");
     await host.closeSession("s1");

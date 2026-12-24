@@ -41,7 +41,7 @@ export async function handleDiagnostics(
   }
 
   const manager = getLspManager();
-  const running = await manager.ensureStarted(process.cwd());
+  const running = await manager.ensureStarted(process.cwd(), absolute);
   if (running === 0) {
     return { output: t("diagnostics.noServers") };
   }

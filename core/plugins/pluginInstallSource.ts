@@ -4,8 +4,8 @@ import path from "path";
 import { t } from "../i18n/index.js";
 import { getPluginCacheDirectory } from "./directories.js";
 
+import { getMarketplaceRecord } from "./bundledMarketplace.js";
 import { parseMarketplaceManifest } from "./marketplaceManager.js";
-import { loadKnownMarketplaces } from "./marketplaceRegistry.js";
 import { resolveWithin } from "./marketplaceSources.js";
 import { PluginSource, sanitizeSegment } from "./marketplaceTypes.js";
 
@@ -105,7 +105,7 @@ export function describePluginInstallSource(
   pluginName: string,
 ): PluginInstallSource {
   const manifestFor = (marketplace: string) => {
-    const record = loadKnownMarketplaces()[marketplace];
+    const record = getMarketplaceRecord(marketplace);
     if (!record) {
       throw new PluginInstallError(
         t("plugins.noMarketplace", { name: marketplace }),

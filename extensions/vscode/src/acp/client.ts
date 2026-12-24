@@ -67,6 +67,19 @@ export interface AcpClientOptions {
   envAllowlistPrefixes?: string[];
   /** Cap on buffered stdout without a newline (default 8 MiB). */
   maxStdoutBufferBytes?: number;
+  /**
+   * True for agents bundled with the extension (the built-in TNT kernel):
+   * they are the same engine the editor already runs locally, so they keep
+   * the host environment (provider keys etc.) instead of the allowlist.
+   */
+  inheritHostEnv?: boolean;
+  /**
+   * Whether the client serves `fs/read_text_file` and `fs/write_text_file`.
+   * The bundled TNT kernel does its own file I/O (and keeps its own edit
+   * approvals), so it is opened without the editor fs capability to avoid a
+   * second approval prompt for the same write.
+   */
+  serveFs?: boolean;
 }
 
 interface PendingRequest {
@@ -126,6 +139,7 @@ export function buildAgentEnv(
   source: NodeJS.ProcessEnv,
   explicit: Record<string, string> | undefined,
   allowlistPrefixes: string[] = [],
+  inheritHostEnv = false,
 ): Record<string, string> {
   const prefixes = allowlistPrefixes.map((prefix) => prefix.toUpperCase());
   const env: Record<string, string> = {};
@@ -135,6 +149,7 @@ export function buildAgentEnv(
     }
     const upper = key.toUpperCase();
     if (
+      inheritHostEnv ||
       BASE_ENV_ALLOWLIST.has(upper) ||
       prefixes.some((prefix) => upper.startsWith(prefix))
     ) {
@@ -269,6 +284,7 @@ export class AcpClient {
         process.env,
         options.env,
         options.envAllowlistPrefixes ?? [],
+        options.inheritHostEnv ?? false,
       ),
       stdio: ["pipe", "pipe", "pipe"],
       shell: false,
@@ -410,10 +426,16 @@ export class AcpClient {
           message?: string;
           data?: unknown;
         };
+        const details =
+          error.data &&
+          typeof error.data === "object" &&
+          typeof (error.data as { details?: unknown }).details === "string"
+            ? `: ${(error.data as { details: string }).details}`
+            : "";
         pending.reject(
           new AcpRpcError(
             `ACP agent returned an error for ${pending.method}: ` +
-              `${error.message ?? "unknown error"}` +
+              `${error.message ?? "unknown error"}${details}` +
               this.stderrSuffix(),
             typeof error.code === "number"
               ? error.code
@@ -532,7 +554,10 @@ export class AcpClient {
       {
         protocolVersion: 1,
         clientCapabilities: {
-          fs: { readTextFile: true, writeTextFile: true },
+          fs:
+            this.options.serveFs === false
+              ? { readTextFile: false, writeTextFile: false }
+              : { readTextFile: true, writeTextFile: true },
           // Terminals are not implemented; declare that honestly.
           terminal: false,
           session: {

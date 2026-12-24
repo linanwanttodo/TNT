@@ -36,6 +36,10 @@ import {
 import { TntConsoleWebviewViewProvider } from "./TntConsoleWebviewViewProvider";
 import { TntAgentWebviewViewProvider } from "./TntAgentWebviewViewProvider";
 import { processDiff } from "./diff/processDiff";
+import {
+  createDiagnosticActionHost,
+  sendDiagnosticsToTnt,
+} from "./diagnostics/diagnosticTnt";
 import { generateCommitMessage } from "./scm/generateCommitMessage";
 import { VerticalDiffManager } from "./diff/vertical/manager";
 import EditDecorationManager from "./quickEdit/EditDecorationManager";
@@ -217,6 +221,34 @@ const getCommandsMap: (
       addCodeToContextFromRange(range, sidebar.webviewProtocol, prompt);
 
       vscode.commands.executeCommand("tnt.tntAgentView.focus");
+    },
+    "tnt.fixWithTnt": async (arg?: unknown) => {
+      const sent = await sendDiagnosticsToTnt(
+        "fix",
+        arg,
+        createDiagnosticActionHost(sidebar, focusGUI, () =>
+          waitForSidebarReady(sidebar, 5000, 100),
+        ),
+      );
+      if (!sent) {
+        void vscode.window.showInformationMessage(
+          "TNT: no diagnostic found at the current selection.",
+        );
+      }
+    },
+    "tnt.addToTnt": async (arg?: unknown) => {
+      const sent = await sendDiagnosticsToTnt(
+        "add",
+        arg,
+        createDiagnosticActionHost(sidebar, focusGUI, () =>
+          waitForSidebarReady(sidebar, 5000, 100),
+        ),
+      );
+      if (!sent) {
+        void vscode.window.showInformationMessage(
+          "TNT: no diagnostic found at the current selection.",
+        );
+      }
     },
     "tnt.defaultQuickAction": async (args: QuickEditShowParams) => {
       vscode.commands.executeCommand("tnt.focusEdit", args);
