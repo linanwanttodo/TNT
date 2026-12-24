@@ -11,6 +11,7 @@
  */
 export const BUILT_IN_TOOL_NAMES = [
   "ApplyPatch",
+  "Archive",
   "AskQuestion",
   "Advisor",
   "AstSearch",
@@ -27,6 +28,7 @@ export const BUILT_IN_TOOL_NAMES = [
   "Exit",
   "Fetch",
   "FindSymbol",
+  "GenerateImage",
   "Hover",
   "ImportGraph",
   "List",
@@ -54,6 +56,7 @@ export const BUILT_IN_TOOL_NAMES = [
   "SummonTeam",
   "Peer",
   "Skills",
+  "Sqlite",
   "UploadArtifact",
   "Diff",
   "Checklist",

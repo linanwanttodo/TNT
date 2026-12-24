@@ -1,0 +1,70 @@
+---
+title: "文件与媒体"
+description: "本地读取 PDF、归档与 SQLite 数据库，以及按需生成图片。"
+---
+
+默认工具集可直接读取文本与图片。另有三个本地读取能力覆盖编码会话经常遇到的二进制文件：PDF 由 `Read` 处理，归档与 SQLite 各有独立工具；图片生成是按需开启的工具，复用你已经配置好的 OpenAI 兼容端点。
+
+## 用 `Read` 读取 PDF
+
+`Read` 会逐页提取 `.pdf` 文件的文本层。每页以 `[Page N]` 标签开头，其余输出沿用普通的行号读取格式。可用 `pages` 选择页码范围：
+
+```
+Read({ filepath: "report.pdf", pages: "2-4" })
+```
+
+- `pages` 支持单页（`"2"`）、范围（`"1-3"`）或逗号列表（`"1-2,5"`），页码从 1 开始。
+- 单次调用最多返回 20 页。PDF 页数更多时，结果会说明省略的页码以及如何继续读取；常规的字符数与行数上限同样生效，被截断时会给出继续读取的页码范围。
+- 没有文本层的页面会被明确标注。如果请求的页面全部没有文本层（扫描件常见情况），读取会失败并给出恢复步骤：先用 `pdftoppm` 渲染为图片再 Read，或先运行 OCR（`tesseract`）再读 OCR 文本。读取器不会把二进制噪声当作文本返回。
+- 加密 PDF 会被拒绝，并提示先解密副本（`qpdf --decrypt input.pdf output.pdf`）。
+
+解析器纯本地、无额外依赖，支持 FlateDecode 流、交叉引用对象流、ToUnicode CMap 以及标准 PDF 文本操作符。
+
+## 归档
+
+`Archive` 工具用于 `.zip`、`.tar` 与 `.tar.gz` 文件。默认列出条目；按条目解压不会写入工作区：
+
+```
+Archive({ filepath: "dist.zip" })
+Archive({ filepath: "dist.zip", action: "extract", entry: "package.json" })
+```
+
+- `action: "list"` 返回每个条目的名称与大小（zip 同时给出压缩后大小）。最多列出 500 条，并说明还有多少条未列出。
+- `action: "extract"` 需要提供列表中的精确 `entry`。文本条目直接内联返回，超过常规工具结果上限时截断；二进制条目写入系统临时目录下的独立临时文件夹，返回其路径，供 `Read` 或 `Bash` 检查。
+- 写入前会把条目名归约为基本文件名，因此 `../../escape.txt` 这类路径仍留在临时目录内。
+- 单个条目解压上限 25 MB，归档整体读取上限 256 MB；更大的归档请在 Bash 中使用 `unzip -p` 或 `tar -xOf`。
+
+## SQLite
+
+`Sqlite` 工具以只读方式查询 `.sqlite`、`.sqlite3` 与 `.db` 文件，使用 Node 内置的 SQLite 驱动，不需要 `sqlite3` 命令行工具。
+
+```
+Sqlite({ filepath: "app.db" })
+Sqlite({ filepath: "app.db", query: "SELECT id, name FROM users LIMIT 10" })
+```
+
+- 不提供 `query` 时，列出表与视图、行数以及各自的 `CREATE` 语句。
+- 提供 `query` 时，执行单条 `SELECT`、`WITH`、`EXPLAIN` 或 `PRAGMA` 语句，最多返回 200 行，每行一条 JSON。超出安全整数范围的大整数以字符串返回，BLOB 显示为 `<blob N bytes>`。
+- 数据库以只读方式打开；写操作与多语句脚本会在准备语句前被拒绝。
+
+## 图片
+
+`Read` 已能把 `png`、`jpeg`、`webp`、`gif` 作为图片内容返回给视觉模型，系统装有像素转换工具时会处理透明背景与 EXIF 方向；`Computer` 可截取屏幕。`GenerateImage` 工具补上另一个方向。
+
+### `GenerateImage`
+
+该工具**默认关闭**，只有显式开启后才会出现在工具列表里：
+
+```
+TNT_IMAGE_GENERATION=1 tnt
+```
+
+开启后，它向 OpenAI 兼容的 `POST {apiBase}/images/generations` 端点发起请求。默认情况下，如果当前聊天模型属于 OpenAI 兼容 provider，会复用其端点与密钥。要指向其他服务，请单独设置：
+
+| 变量 | 作用 |
+| --- | --- |
+| `TNT_IMAGE_API_BASE` | OpenAI 兼容的基础地址，以 `/v1` 结尾 |
+| `TNT_IMAGE_API_KEY` | 该端点的密钥（显式指定 base 时不会复用聊天模型密钥） |
+| `TNT_IMAGE_MODEL` | 图片模型名，默认 `gpt-image-1` |
+
+调用需要必填的 `prompt` 与可选的 `size`（例如 `"1024x1024"`）。生成的图片会内联返回，视觉模型可以直接看到；提供以 `.png` 结尾的 `filepath` 时，还会在工作区内保存一份副本。在默认权限表中，每次调用都需要确认（`ask`）；计划模式会直接排除该工具，因为请求会消耗 provider 额度，且可能写入文件。

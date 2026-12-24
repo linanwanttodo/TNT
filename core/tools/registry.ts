@@ -21,6 +21,7 @@ import { getCurrentTeamRunId } from "../session/index.js";
 import { advisorTool } from "./advisor.js";
 import { ALL_BUILT_IN_TOOLS } from "./allBuiltIns.js";
 import { applyPatchTool } from "./applyPatch.js";
+import { archiveTool } from "./archive.js";
 import { askQuestionTool } from "./askQuestion.js";
 import { assignTeamModelTool } from "./assignTeamModel.js";
 import { astSearchTool } from "./astSearch.js";
@@ -35,6 +36,10 @@ import { documentSymbolTool } from "./documentSymbol.js";
 import { editTool } from "./edit.js";
 import { exitTool } from "./exit.js";
 import { findSymbolTool } from "./findSymbol.js";
+import {
+  generateImageTool,
+  isImageGenerationEnabled,
+} from "./generateImage.js";
 import { globFilesTool } from "./globFiles.js";
 import { hoverTool } from "./hover.js";
 import { mcpToolsFromConnections } from "./mcp.js";
@@ -48,6 +53,7 @@ import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { checkIfRipgrepIsInstalled, searchCodeTool } from "./searchCode.js";
 import { toolSearchTool } from "./selection/search.js";
 import { skillsTool } from "./skills.js";
+import { sqliteTool } from "./sqlite.js";
 import { statusTool } from "./status.js";
 import { listSubagentsTool, subagentTool } from "./subagent.js";
 import {
@@ -93,6 +99,8 @@ function getAgentIdFromArgs(): string | undefined {
 // Base tools that are always available
 const BASE_BUILTIN_TOOLS: Tool[] = [
   readFileTool,
+  archiveTool,
+  sqliteTool,
   writeFileTool,
   deleteFileTool,
   notebookEditTool,
@@ -213,6 +221,11 @@ export async function getAllAvailableTools(
   // Code Mode pilot: advertised only when explicitly enabled.
   if (isCodeModeEnabled()) {
     tools.push(codeTool);
+  }
+
+  // Image generation is opt-in, like Code Mode.
+  if (isImageGenerationEnabled()) {
+    tools.push(generateImageTool);
   }
 
   tools.push(await skillsTool());

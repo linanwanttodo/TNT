@@ -13,6 +13,16 @@ import {
 } from "../util/truncateOutput.js";
 
 import { markFileAsSeen } from "./fileState.js";
+import {
+  DEFAULT_READ_FILE_MAX_CHARS,
+  DEFAULT_READ_FILE_MAX_LINES,
+  fitNumberedLines,
+  getReadFileMaxChars,
+  getReadFileMaxLines,
+  numberLines,
+  truncationNote,
+} from "./readFormat.js";
+import { MAX_PDF_PAGES_PER_CALL, isPdfFile, readPdfFile } from "./readPdf.js";
 import { autoOrientImage } from "./imageCompression.js";
 import { formatToolError } from "./toolOutput.js";
 import {
@@ -26,42 +36,6 @@ import {
   readWorkspaceTextFile,
 } from "./workspaceFiles.js";
 
-// Output truncation defaults. 25k chars ≈ 6k tokens, and it is also the
-// session's inline tool-result budget (see toolOutput.ts): a larger cap here
-// would not reach the model anyway, because the stream layer replaces an
-// oversized result with a head preview - losing the end of the section and
-// the note that says how to continue. Aligning the two keeps the cut where
-// this tool can name it and offer the next range.
-const DEFAULT_READ_FILE_MAX_CHARS = 25000;
-const DEFAULT_READ_FILE_MAX_LINES = 5000;
-
-function getReadFileMaxChars(contextWindow?: number): number {
-  return envOrScaledOutputChars(
-    process.env.TNT_READ_FILE_MAX_OUTPUT_CHARS,
-    DEFAULT_READ_FILE_MAX_CHARS,
-    contextWindow,
-  );
-}
-
-function getReadFileMaxLines(): number {
-  return parseEnvNumber(
-    process.env.TNT_READ_FILE_MAX_OUTPUT_LINES,
-    DEFAULT_READ_FILE_MAX_LINES,
-  );
-}
-
-/**
- * Every returned line carries its own number, because a citation the user cannot
- * check is not evidence: `path:line` asks the reader to open that line, and an
- * unnumbered dump makes that a guess.
- */
-/**
- * Costs `digits(n) + 1` bytes per line: measured on a 2000-line file, +9.57%
- * (92,889 -> 101,782 bytes). The refusal below is still judged on the raw content
- * so no file that used to be readable becomes refused; instead the numbered text
- * is trimmed to the same character cap, which is what sends a saturated read
- * roughly that 9.6% shorter than it would otherwise be.
- */
 function missingFileError(filepath: string, cache?: ToolResultCache): TntError {
   const cached = cache?.lookup(filepath);
   if (cached?.status === "evicted") {
@@ -83,52 +57,6 @@ function missingFileError(filepath: string, cache?: ToolResultCache): TntError {
         "check the path, or find the file with Glob and read the path it returns",
     }),
   );
-}
-
-function numberLines(lines: string[], firstLine: number): string {
-  return lines.map((line, i) => `${firstLine + i}\t${line}`).join("\n");
-}
-
-/**
- * The lines whose numbered rendering fits `maxChars` once the header named by
- * `headerFor` is counted too - the cap applied to what is actually sent, not to
- * what was on disk. Lines go from the tail, so the section a caller asked for is
- * answered from its beginning.
- *
- * The last line is never dropped: one numbered line longer than the cap is what
- * the raw-content refusal above is for, and an empty answer would read as an
- * empty file.
- */
-function fitNumberedLines(options: {
-  lines: string[];
-  firstLine: number;
-  maxChars: number;
-  headerFor: (lastShown: number) => string;
-  suffixFor?: (lastShown: number) => string;
-}): string[] {
-  const { lines, firstLine, maxChars, headerFor, suffixFor } = options;
-  const sizes = lines.map(
-    (line, index) =>
-      String(firstLine + index).length + 1 /* the tab */ + line.length,
-  );
-
-  let kept = lines.length;
-  let bodyLength =
-    sizes.reduce((total, size) => total + size, 0) + Math.max(0, kept - 1);
-
-  while (
-    kept > 1 &&
-    headerFor(firstLine + kept - 1).length +
-      1 /* the newline between header and body */ +
-      bodyLength +
-      (suffixFor ? suffixFor(firstLine + kept - 1).length : 0) >
-      maxChars
-  ) {
-    bodyLength -= sizes[kept - 1] + 1;
-    kept--;
-  }
-
-  return lines.slice(0, kept);
 }
 
 /**
@@ -242,29 +170,6 @@ export function readRange(
   };
 }
 
-/**
- * What a cut section owes the model: how many lines were left out and the
- * exact call that continues. The header already states the bounds shown, but
- * bounds alone do not say the answer was cut by the size cap rather than by
- * the range that was asked for, nor where to resume.
- */
-function truncationNote(options: {
-  lastShown: number;
-  requestedEnd: number;
-  lineCount: number;
-  maxChars: number;
-}): string {
-  const { lastShown, requestedEnd, lineCount, maxChars } = options;
-  if (lastShown >= requestedEnd) return "";
-  const omitted = requestedEnd - lastShown;
-  return (
-    `\n\n[Truncated: ${omitted.toLocaleString()} line(s) omitted to stay ` +
-    `within the ${maxChars.toLocaleString()}-character limit, showing lines ` +
-    `up to ${lastShown} of ${lineCount}. Resume with ` +
-    `start_line=${lastShown + 1}, end_line=${requestedEnd}.]`
-  );
-}
-
 // Read state is tracked with what the file looked like at the time, so a write
 // can tell an unchanged file from one edited outside TNT. See fileState.ts.
 
@@ -342,6 +247,7 @@ export const readFileTool: Tool = {
   description: `Read the contents of a file at the specified path, with each line numbered.
 One call returns at most ${DEFAULT_READ_FILE_MAX_LINES} lines or about ${DEFAULT_READ_FILE_MAX_CHARS} characters (the character cap scales with the model's context window); a larger file is refused rather than cut, so pass start_line and end_line (or offset and limit) to read the section you need instead of guessing at the whole file. When a section is cut by the size limit the result says how many lines were omitted and which line to continue from.
 Image files (png, jpg, jpeg, webp, gif) are returned as image content so a vision model can look at them; start_line and end_line apply to text only.
+PDF files return the text layer with each page labelled; pass pages for a range (at most ${MAX_PDF_PAGES_PER_CALL} pages per call), and a scanned PDF with no text layer says so instead of returning noise.
 Do not read a file back just to confirm an edit landed: the edit would have failed if it did not apply, and the file's state is tracked for you.`,
   parameters: {
     type: "object",
@@ -368,6 +274,11 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
         type: "number",
         description:
           "How many lines to read from offset (omit to read up to the size limit)",
+      },
+      pages: {
+        type: "string",
+        description:
+          'For PDF files: a page number or range to read, such as "2" or "1-3,5" (1-based; defaults to the first 20 pages)',
       },
     },
   },
@@ -397,6 +308,7 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
       end_line?: number;
       offset?: number;
       limit?: number;
+      pages?: string | number;
     },
     context?: ToolRunContext,
   ): Promise<ToolResult | string> => {
@@ -442,6 +354,9 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
 
       if (!isWorkspaceFileServiceActive() && !fs.existsSync(filepath)) {
         throw missingFileError(filepath, resultCache);
+      }
+      if (isPdfFile(filepath)) {
+        return readPdfFile(filepath, args.pages, context);
       }
       let read: Awaited<ReturnType<typeof readWorkspaceTextFile>>;
       try {

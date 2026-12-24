@@ -50,7 +50,8 @@
               "cli/fault-tolerance",
               "cli/memory",
               "cli/debugging",
-              "cli/images"
+              "cli/images",
+              "cli/files-and-media"
             ]
           },
           {
