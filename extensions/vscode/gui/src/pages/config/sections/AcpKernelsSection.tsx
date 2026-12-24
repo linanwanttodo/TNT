@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { KernelIcon } from "../../../components/icons/AgentAvatar";
+import { KernelIcon } from "../../../components/icons/kernelIcons";
 import {
   listKernels,
   manageKernel,
@@ -119,7 +119,13 @@ export function AcpKernelsSection() {
             description={kernelDescription(kernel)}
           >
             <span className="flex items-center gap-2">
-              <KernelIcon kernelId={kernel.id} name={kernel.name} size={18} />
+              <KernelIcon
+                kernelId={kernel.id}
+                name={kernel.name}
+                command={kernel.command}
+                args={kernel.args}
+                size={18}
+              />
               {!kernel.builtin && !kernel.source && (
                 <button
                   type="button"

@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   AGENT_ROLES,
   AgentAvatar,
-  KernelIcon,
   WorkflowIcon,
   agentRoleForName,
   isSubagentToolName,
-  kernelMarkFor,
 } from "./AgentAvatar";
+import { KernelIcon, kernelMarkFor } from "./kernelIcons";
 
 describe("agentRoleForName", () => {
   it("maps role keywords in English and Chinese", () => {

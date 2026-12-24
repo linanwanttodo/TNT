@@ -35,7 +35,7 @@ import {
   setLocalStorage,
 } from "../../util/localStorage";
 import { useOpenSettings } from "../../util/navigation";
-import { KernelIcon } from "../icons/AgentAvatar";
+import { KernelIcon } from "../icons/kernelIcons";
 import {
   closeAcpSession,
   listKernels,
@@ -800,7 +800,13 @@ function ModelSelect() {
             disabled={unavailable || connectingKernelId !== null}
             onClick={() => void pickKernel(kernel)}
           >
-            <KernelIcon kernelId={kernel.id} name={kernel.name} size={22} />
+            <KernelIcon
+              kernelId={kernel.id}
+              name={kernel.name}
+              command={kernel.command}
+              args={kernel.args}
+              size={22}
+            />
             {connecting && (
               <ArrowPathIcon
                 className="animate-spin-slow agent-rail-spinner"
@@ -1100,6 +1106,8 @@ function ModelSelect() {
           <KernelIcon
             kernelId={kernelId}
             name={currentKernel?.name ?? acpAgentName}
+            command={currentKernel?.command}
+            args={currentKernel?.args}
           />
         )}
         <span className="agent-pill-label">
@@ -1144,6 +1152,8 @@ function ModelSelect() {
                       <KernelIcon
                         kernelId={kernelId}
                         name={currentKernel?.name ?? acpAgentName}
+                        command={currentKernel?.command}
+                        args={currentKernel?.args}
                         size={16}
                       />
                     )}
