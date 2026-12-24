@@ -87,8 +87,9 @@ output, keeping an error tail visible, and clicking the panel shows a
 `click to expand` hint and opens it again. A finished call folds itself.
 Consecutive finished calls in one assistant step fold together regardless of
 tool name; the summary reports the call count and any failures, while queued and
-running calls stay visible. Expanding the group opens every member output
-(`src/ui/components/ToolGroupDisplay.tsx`). Shell calls read as `$ command`.
+running calls stay visible. Expanding the group opens every member's complete
+input and output, with no line ceiling (`src/ui/components/ToolGroupDisplay.tsx`).
+Shell calls read as `$ command`.
 
 ## Messages
 

@@ -33,7 +33,8 @@ export type ClauseSection =
   | "promptProfile"
   | "headless"
   | "jsonOutput"
-  | "userRules";
+  | "userRules"
+  | "environment";
 
 export interface ClauseAssertion {
   readonly id: string;

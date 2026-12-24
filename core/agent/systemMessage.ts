@@ -25,6 +25,8 @@ import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js
 import { processRule } from "../config/hubLoader.js";
 import type { OutputFormat } from "../config/outputFormat.js";
 import { PermissionMode } from "../permissions/types.js";
+import { serviceContainer } from "../services/ServiceContainer.js";
+import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
 import {
   getSessionActiveTeam,
   getSessionGoal,
@@ -44,8 +46,34 @@ import {
 } from "./markdownRules.js";
 import { memoryRuleSources } from "./memorySections.js";
 
+/**
+ * The model answering in this session, as the service container holds it. A
+ * surface that never initialized the model service (tests, the first prompt of
+ * a hosted run) has no answer here and the environment block omits the line.
+ */
+function activeModelIdentity(): { model?: string; provider?: string } {
+  try {
+    if (
+      typeof serviceContainer.has !== "function" ||
+      !serviceContainer.has(SERVICE_NAMES.MODEL)
+    ) {
+      return {};
+    }
+    const model = serviceContainer.getSync<ModelServiceState>(
+      SERVICE_NAMES.MODEL,
+    ).value?.model;
+    if (!model) return {};
+    return { model: model.model, provider: model.provider };
+  } catch {
+    return {};
+  }
+}
+
 export function environmentSection(): string {
-  return defaultEnvironmentSection(currentWorkspaceRoot());
+  return defaultEnvironmentSection(
+    currentWorkspaceRoot(),
+    activeModelIdentity(),
+  );
 }
 
 function selectOutputStyle(
