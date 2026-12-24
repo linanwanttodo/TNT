@@ -107,6 +107,37 @@ else
 fi
 `;
 
+function globToRegExp(pattern: string): RegExp {
+  let out = "^";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "*") {
+      if (pattern[i + 1] === "*") {
+        if (pattern[i + 2] === "/") {
+          out += "(?:.*/)?";
+          i += 2;
+        } else {
+          out += ".*";
+          i += 1;
+        }
+      } else {
+        out += "[^/]*";
+      }
+    } else if (ch === "?") {
+      out += "[^/]";
+    } else if ("\\^$+?.()|{}[]".includes(ch)) {
+      out += `\\${ch}`;
+    } else {
+      out += ch;
+    }
+  }
+  return new RegExp(`${out}$`);
+}
+
+function matchesRemoteGlob(rel: string, pattern: string): boolean {
+  return globToRegExp(pattern).test(rel);
+}
+
 function fileTypeFor(kind: string): FileType {
   if (kind === "d") return 2 as FileType;
   if (kind === "l") return 64 as FileType;
@@ -274,7 +305,7 @@ export class SshIde extends FileSystemIde {
       .split("\n")
       .map((line) => line.replace(/^\.\//, "").replace(/\r$/, ""))
       .filter(Boolean)
-      .filter((rel) => path.posix.matchesGlob(rel, pattern) || !pattern);
+      .filter((rel) => matchesRemoteGlob(rel, pattern) || !pattern);
     const unique = [...new Set(rows)].sort();
     return unique.slice(0, limit).map((rel) => path.posix.join(base, rel));
   }
