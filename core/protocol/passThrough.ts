@@ -20,6 +20,7 @@ export const WEBVIEW_TO_CORE_PASS_THROUGH: (keyof ToCoreFromWebviewProtocol)[] =
     "scheduled/delete",
     "scheduled/runNow",
     "scheduled/history",
+    "scheduled/preview",
     "devdata/log",
     "config/addModel",
     "config/newPromptFile",
