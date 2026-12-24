@@ -57,6 +57,61 @@ function isOfficialSource(source: MarketplaceSource): boolean {
 }
 
 /**
+ * One entry of a marketplace manifest, with the name and source a later step
+ * resolves into a path checked before it is used.
+ */
+function parseMarketplaceEntry(candidate: unknown): MarketplacePluginEntry {
+  if (!candidate || typeof candidate !== "object") {
+    throw new MarketplaceManifestError(t("plugins.manifestEntryNotObject"));
+  }
+  const entry = candidate as Record<string, unknown>;
+  const pluginName = typeof entry.name === "string" ? entry.name : "";
+  const rawSource = entry.source;
+  const sourceIsUsable =
+    typeof rawSource === "string"
+      ? rawSource.length > 0
+      : Boolean(
+          rawSource &&
+          typeof rawSource === "object" &&
+          typeof (rawSource as { source?: unknown }).source === "string",
+        );
+  if (!pluginName || !sourceIsUsable) {
+    throw new MarketplaceManifestError(
+      t("plugins.manifestEntryNeedsNameAndSource"),
+    );
+  }
+  return {
+    name: pluginName,
+    source: rawSource as MarketplacePluginEntry["source"],
+    version: typeof entry.version === "string" ? entry.version : undefined,
+    description:
+      typeof entry.description === "string" ? entry.description : undefined,
+    category: typeof entry.category === "string" ? entry.category : undefined,
+    tags: Array.isArray(entry.tags) ? (entry.tags as string[]) : undefined,
+    dependencies: Array.isArray(entry.dependencies)
+      ? (entry.dependencies as string[])
+      : undefined,
+    author: entry.author as MarketplacePluginEntry["author"],
+    displayName:
+      typeof entry.displayName === "string" ? entry.displayName : undefined,
+    displayNameI18n: readI18nMap(entry.displayName_i18n),
+    descriptionI18n: readI18nMap(entry.description_i18n),
+    icon: typeof entry.icon === "string" ? entry.icon : undefined,
+    homepage: typeof entry.homepage === "string" ? entry.homepage : undefined,
+    publisherType:
+      entry.publisherType === "community"
+        ? "community"
+        : entry.publisherType === "official"
+          ? "official"
+          : undefined,
+    componentTypes: Array.isArray(entry.componentTypes)
+      ? (entry.componentTypes as string[])
+      : undefined,
+    requiresPaidPlan: entry.requiresPaidPlan === true ? true : undefined,
+  };
+}
+
+/**
  * A manifest is machine-supplied content from a remote repository, so every
  * field that later becomes a path, a command argument or a cache directory is
  * checked here rather than trusted.
@@ -95,54 +150,7 @@ export function parseMarketplaceManifest(
   }
   const plugins: MarketplacePluginEntry[] = [];
   for (const candidate of value.plugins) {
-    if (!candidate || typeof candidate !== "object") {
-      throw new MarketplaceManifestError(t("plugins.manifestEntryNotObject"));
-    }
-    const entry = candidate as Record<string, unknown>;
-    const pluginName = typeof entry.name === "string" ? entry.name : "";
-    const rawSource = entry.source;
-    const sourceIsUsable =
-      typeof rawSource === "string"
-        ? rawSource.length > 0
-        : Boolean(
-            rawSource &&
-            typeof rawSource === "object" &&
-            typeof (rawSource as { source?: unknown }).source === "string",
-          );
-    if (!pluginName || !sourceIsUsable) {
-      throw new MarketplaceManifestError(
-        t("plugins.manifestEntryNeedsNameAndSource"),
-      );
-    }
-    plugins.push({
-      name: pluginName,
-      source: rawSource as MarketplacePluginEntry["source"],
-      version: typeof entry.version === "string" ? entry.version : undefined,
-      description:
-        typeof entry.description === "string" ? entry.description : undefined,
-      category: typeof entry.category === "string" ? entry.category : undefined,
-      tags: Array.isArray(entry.tags) ? (entry.tags as string[]) : undefined,
-      dependencies: Array.isArray(entry.dependencies)
-        ? (entry.dependencies as string[])
-        : undefined,
-      author: entry.author as MarketplacePluginEntry["author"],
-      displayName:
-        typeof entry.displayName === "string" ? entry.displayName : undefined,
-      displayNameI18n: readI18nMap(entry.displayName_i18n),
-      descriptionI18n: readI18nMap(entry.description_i18n),
-      icon: typeof entry.icon === "string" ? entry.icon : undefined,
-      homepage: typeof entry.homepage === "string" ? entry.homepage : undefined,
-      publisherType:
-        entry.publisherType === "community"
-          ? "community"
-          : entry.publisherType === "official"
-            ? "official"
-            : undefined,
-      componentTypes: Array.isArray(entry.componentTypes)
-        ? (entry.componentTypes as string[])
-        : undefined,
-      requiresPaidPlan: entry.requiresPaidPlan === true ? true : undefined,
-    });
+    plugins.push(parseMarketplaceEntry(candidate));
   }
   return {
     name,
