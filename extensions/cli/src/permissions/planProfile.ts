@@ -1,5 +1,4 @@
 import { engineServices, hasEngineServices } from "../engine/context.js";
-import { services } from "../services/index.js";
 import { setSessionPromptProfile } from "../session/index.js";
 
 /**
@@ -24,7 +23,7 @@ export function enterPlanProfile(): boolean {
   }
   setSessionPromptProfile("plan");
   try {
-    services.toolPermissions.switchMode("plan");
+    engineServices().toolPermissions.switchMode?.("plan");
   } catch {
     // A missing permission service must not cost the user the profile.
   }
@@ -42,7 +41,7 @@ export function exitPlanProfile(): boolean {
     return true;
   }
   try {
-    services.toolPermissions.switchMode("default");
+    engineServices().toolPermissions.switchMode?.("default");
   } catch {
     // A missing permission service must not strand the session in plan mode.
   }

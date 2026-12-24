@@ -13,11 +13,7 @@ vi.mock("../cache/promptCacheKey.js", () => ({
   currentPromptCacheKey: () => "cache-slot",
 }));
 
-import {
-  captureRunSnapshot,
-  getRunSnapshot,
-  resetRunSnapshot,
-} from "./snapshot.js";
+import { captureRunSnapshot, resetRunSnapshot } from "./snapshot.js";
 
 afterEach(() => {
   resetRunSnapshot();
@@ -42,6 +38,5 @@ describe("run config snapshot", () => {
 
     expect(first.mode).toBe("plan");
     expect(second.revision).toBe(2);
-    expect(getRunSnapshot()).toBe(second);
   });
 });

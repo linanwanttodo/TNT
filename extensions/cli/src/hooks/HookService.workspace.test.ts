@@ -20,7 +20,7 @@ class TestHookService extends HookService {
     this.setState({
       config: { PreToolUse: [{ matcher: "Bash", hooks: [] }] },
       disabled: false,
-      onceKeys: new Set(),
+      onceKeys: new Map(),
     });
   }
 }
