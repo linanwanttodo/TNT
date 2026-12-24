@@ -13,11 +13,11 @@ import type {
   ToolCallState,
 } from "core/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { canonicalPath } from "core/util/canonicalPath.js";
 import { globalDirOverride } from "core/util/globalDir.js";
 import { logger } from "core/util/log.js";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
-import { canonicalPath } from "../utils/canonicalPath.js";
 import { resolveWithin } from "../utils/pathGuard.js";
 
 import {

@@ -702,11 +702,11 @@ Stated as gaps, not as intentions:
 6. Retrieval over a large codebase is the largest missing piece, and its
    foundation now exists. `core` carries the whole stack - `CodebaseIndexer`,
    a vector index (LanceDB), a full-text index and tree-sitter chunking - and
-   `src/retrieval/service.ts` hosts it for the CLI: it loads the same
+   `core/retrieval/service.ts` hosts it for the CLI: it loads the same
    config.yaml through core's `ConfigHandler`, indexes the workspace through
    `FileSystemIde` (reporting the `cli` IDE type, so no editor defaults leak
    into the config) and answers `search()` from the full-text index.
-   `src/retrieval/service.test.ts` proves the loop end to end - index a temp
+   `core/retrieval/service.vitest.ts` proves the loop end to end - index a temp
    workspace, then find a symbol in it - and two core defects came out of
    that: the indexer refused to build anything without an embeddings model
    (full-text search needs none) and built the readers before the chunk index

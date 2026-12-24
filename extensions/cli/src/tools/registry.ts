@@ -1,5 +1,6 @@
 import { t } from "core/i18n/index.js";
 import { browserTool } from "core/tools/browser.js";
+import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
 import { computerTool } from "core/tools/computer.js";
 import { fetchTool } from "core/tools/fetch.js";
 import { importGraphTool } from "core/tools/importGraph.js";
@@ -9,6 +10,7 @@ import { sortToolsByName } from "core/tools/stableOrder.js";
 import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
 import type { Tool } from "core/tools/types.js";
 import { viewDiffTool } from "core/tools/viewDiff.js";
+import { webSearchTool } from "core/tools/webSearch.js";
 import { writeChecklistTool } from "core/tools/writeChecklist.js";
 
 import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
@@ -23,7 +25,6 @@ import { assignTeamModelTool } from "./assignTeamModel.js";
 import { astSearchTool } from "./astSearch.js";
 import { callHierarchyTool } from "./callHierarchy.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
-import { codebaseSearchTool } from "./codebaseSearch.js";
 import { codeTool, isCodeModeEnabled } from "./codeMode.js";
 import { completionTool } from "./completion.js";
 import { definitionTool } from "./definition.js";
@@ -62,7 +63,6 @@ import {
 } from "./teamTasks.js";
 import { todoTool } from "./todo.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
-import { webSearchTool } from "./webSearch.js";
 import { workflowTool } from "./workflow.js";
 import { writeFileTool } from "./writeFile.js";
 

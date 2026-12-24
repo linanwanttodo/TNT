@@ -1,8 +1,8 @@
-import { throwIfAborted } from "core/tools/abort.js";
-import { Tool, ToolRunContext } from "core/tools/types.js";
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { localPathOrUriToPath } from "core/util/pathToUri.js";
-import { scaledOutputChars } from "core/util/truncateOutput.js";
+import { throwIfAborted } from "./abort.js";
+import { Tool, ToolRunContext } from "./types.js";
+import { TntError, TntErrorReason } from "../util/errors.js";
+import { localPathOrUriToPath } from "../util/pathToUri.js";
+import { scaledOutputChars } from "../util/truncateOutput.js";
 
 const DEFAULT_RESULT_COUNT = 8;
 const MAX_CHARS_PER_HIT = 1500;

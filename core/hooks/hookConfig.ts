@@ -22,10 +22,10 @@ import {
   HookMatcherGroup,
   HooksConfig,
   HookSettingsFile,
-} from "core/hooks/types.js";
-import { loadAllPlugins } from "core/plugins/loader.js";
-import { getEffectiveSettingsFilePaths } from "core/settings/settingsFiles.js";
-import { logger } from "core/util/log.js";
+} from "./types.js";
+import { loadAllPlugins } from "../plugins/loader.js";
+import { getEffectiveSettingsFilePaths } from "../settings/settingsFiles.js";
+import { logger } from "../util/log.js";
 
 /**
  * Load and parse a settings JSON file, returning only the hooks portion.

@@ -264,7 +264,7 @@ async function ask(
 
 async function openRetrieval(root: string) {
   const { getRetrievalService } =
-    await import("../../src/retrieval/service.js");
+    await import("core/retrieval/service.js");
   const service = getRetrievalService(root);
   await service.ensureIndexed();
   return service;

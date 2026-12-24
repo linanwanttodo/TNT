@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from "child_process";
 import { promisify } from "util";
 
-import { canonicalPath } from "./canonicalPath.js";
+import { canonicalPath } from "core/util/canonicalPath.js";
 
 const execFileAsync = promisify(execFile);
 const LARGE_STDIO_BUFFER_BYTES = 10 * 1024 * 1024; // bump buffer for large git output

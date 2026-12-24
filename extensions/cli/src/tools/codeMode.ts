@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { runCodeScript, type CodeModeResult } from "core/codemode/runner.js";
+import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
 import { fetchTool } from "core/tools/fetch.js";
 import { listFilesTool } from "core/tools/listFiles.js";
 import { readFileTool } from "core/tools/readFile.js";
@@ -19,7 +20,6 @@ import { engineServices, runWithEngineServices } from "../engine/context.js";
 
 import { astSearchTool } from "./astSearch.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
-import { codebaseSearchTool } from "./codebaseSearch.js";
 import { diagnosticsTool } from "./diagnostics.js";
 import { globFilesTool } from "./globFiles.js";
 import { searchCodeTool } from "./searchCode.js";

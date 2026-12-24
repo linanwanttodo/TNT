@@ -1,12 +1,12 @@
 import { ConfigHandler } from "core/config/ConfigHandler.js";
 import type { IContextProvider } from "core/index.js";
 import { LLMLogger } from "core/llm/logger.js";
+import { canonicalPath } from "core/util/canonicalPath.js";
 import FileSystemIde from "core/util/filesystem.js";
 import { logger } from "core/util/log.js";
 import { localPathToUri } from "core/util/pathToUri.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { canonicalPath } from "../utils/canonicalPath.js";
 
 /**
  * Whether the config this workspace loads selects the codebase provider.
@@ -61,7 +61,7 @@ export async function warmRetrieval(
     return false;
   }
 
-  const { getRetrievalService } = await import("./service.js");
+  const { getRetrievalService } = await import("core/retrieval/service.js");
   getRetrievalService(workspaceDir).startIndexing();
   return true;
 }

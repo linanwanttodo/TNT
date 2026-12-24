@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { logger } from "core/util/log.js";
+import { logger } from "../util/log.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // The index database path is frozen when core/util/paths.js is first loaded
@@ -16,9 +16,9 @@ process.env.TNT_GLOBAL_DIR = fs.mkdtempSync(
   path.join(os.tmpdir(), "tnt-reconcile-home-"),
 );
 
-const { env } = await import("core/util/env.js");
+const { env } = await import("../util/env.js");
 const { RetrievalService } = await import("./service.js");
-const { SqliteDb } = await import("core/indexing/refreshIndex.js");
+const { SqliteDb } = await import("../indexing/refreshIndex.js");
 
 /**
  * The index outlives the process that built it, but the workspace does not sit

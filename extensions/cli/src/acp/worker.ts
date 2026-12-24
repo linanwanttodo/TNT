@@ -16,6 +16,7 @@ import type {
 } from "core/index.js";
 import { setAdditionalWorkspaceDirectories } from "core/permissions/workspacePath.js";
 import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
+import { sameDirectory } from "core/util/canonicalPath.js";
 import { logger } from "core/util/log.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
@@ -57,7 +58,6 @@ import {
   setTerminalRunner,
 } from "../tools/terminalRunner.js";
 import { readTodoState } from "../tools/todo.js";
-import { sameDirectory } from "../utils/canonicalPath.js";
 import { composeServedPrompt } from "../utils/promptNotes.js";
 import {
   countChatHistoryTokens,

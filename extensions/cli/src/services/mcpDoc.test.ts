@@ -18,7 +18,7 @@ function read(...segments: string[]): string {
 }
 
 const doc = read("spec", "mcp.md");
-const config = read("src", "config", "mcpConfig.ts");
+const config = read("..", "..", "core", "mcp", "mcpConfig.ts");
 const service = read("src", "services", "MCPService.ts");
 // The legacy-config warning and the secret handling moved into their own
 // modules; the spec's claims are checked against wherever they now live.
@@ -42,7 +42,7 @@ describe("spec/mcp.md agrees with the implementation", () => {
 
   it("matches the file order and the trust gate", () => {
     expect(config).toContain('path.join(env.continueHome, "mcp.json")');
-    expect(config).toMatch(/if \(isProjectTrusted\(cwd\)\)/);
+    expect(config).toMatch(/if \(isProjectTrusted\(cwd, globalDir\(\)\)\)/);
     expect(config).toContain('path.join(cwd, ".tnt", "mcp.json")');
     expect(config).toContain('path.join(cwd, ".mcp.json")');
     expect(doc).toMatch(/only after\s+the project is trusted/);

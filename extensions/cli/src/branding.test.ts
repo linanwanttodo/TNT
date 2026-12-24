@@ -186,6 +186,8 @@ const SHARED_ENV_SOURCES = [
   "core/tools/readFile.ts",
   "core/tools/toolOutput.ts",
   "core/tools/viewDiff.ts",
+  "core/tools/webSearch.ts",
+  "core/retrieval/service.ts",
 ].map((relative) => path.resolve(process.cwd(), "..", "..", relative));
 
 describe("environment interface", () => {

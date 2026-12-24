@@ -26,7 +26,7 @@ import {
   removeMcpServer,
   setMcpServerDisabled,
   type McpServerEditResult,
-} from "../../../cli/src/config/mcpConfig";
+} from "core/mcp/mcpConfig.js";
 import { env } from "core/util/env";
 import {
   MCP_MARKETPLACE,

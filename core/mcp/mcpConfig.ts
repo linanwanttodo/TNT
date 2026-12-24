@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
 
-import { writeFileAtomically } from "core/util/atomicWrite.js";
-import { env } from "core/util/env.js";
-import { logger } from "core/util/log.js";
-import { workspaceRoot } from "core/util/workspaceScope.js";
-
-import { isProjectTrusted } from "./trust.js";
+import { isProjectTrusted } from "../settings/trust.js";
+import { writeFileAtomically } from "../util/atomicWrite.js";
+import { env } from "../util/env.js";
+import { globalDir } from "../util/globalDir.js";
+import { logger } from "../util/log.js";
+import { workspaceRoot } from "../util/workspaceScope.js";
 
 /**
  * MCP server definitions live in mcp.json, separate from models and rules.
@@ -17,7 +17,7 @@ import { isProjectTrusted } from "./trust.js";
  */
 export function mcpJsonPaths(cwd: string = workspaceRoot()): string[] {
   const files = [path.join(env.continueHome, "mcp.json")];
-  if (isProjectTrusted(cwd)) {
+  if (isProjectTrusted(cwd, globalDir())) {
     files.push(path.join(cwd, ".tnt", "mcp.json"));
     files.push(path.join(cwd, ".mcp.json"));
   }

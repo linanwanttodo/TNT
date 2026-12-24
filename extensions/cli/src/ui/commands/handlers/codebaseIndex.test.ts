@@ -3,11 +3,11 @@ import os from "os";
 import path from "path";
 
 import { getLocale, setLocale } from "core/i18n/index.js";
+import { RetrievalService } from "core/retrieval/service.js";
 import { env } from "core/util/env.js";
 import { GlobalContext } from "core/util/GlobalContext.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { RetrievalService } from "../../../retrieval/service.js";
 
 import { handleIndex } from "./codebaseIndex.js";
 

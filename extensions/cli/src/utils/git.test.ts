@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
+import { canonicalPath } from "core/util/canonicalPath.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { canonicalPath } from "./canonicalPath.js";
 import {
   getGitBranch,
   getGitHubActionsRepoUrl,

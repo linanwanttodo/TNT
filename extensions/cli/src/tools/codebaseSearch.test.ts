@@ -2,14 +2,15 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getRetrievalService } from "core/retrieval/service.js";
+import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
 import { env } from "core/util/env.js";
 import { TntError } from "core/util/errors.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getRetrievalService } from "../retrieval/service.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 
-import { codebaseSearchTool } from "./codebaseSearch.js";
+
 import { writeFileTool } from "./writeFile.js";
 
 vi.mock("../telemetry/telemetryService.js");

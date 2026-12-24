@@ -15,7 +15,7 @@ import {
   hookIdentity,
   loadDisabledHookIdentities,
   loadHooksConfig,
-} from "../../../cli/src/hooks/hookConfig";
+} from "core/hooks/hookConfig.js";
 import type { HookHandler } from "core/hooks/types";
 import {
   isSkillEnabled,

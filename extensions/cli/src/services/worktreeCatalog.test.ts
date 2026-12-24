@@ -3,9 +3,9 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { sameDirectory } from "core/util/canonicalPath.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { sameDirectory } from "../utils/canonicalPath.js";
 
 import {
   currentCheckout,

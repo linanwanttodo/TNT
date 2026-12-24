@@ -3,20 +3,26 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { ConfigHandler } from "core/config/ConfigHandler.js";
-import { LLMLogger } from "core/llm/logger.js";
-import { env } from "core/util/env.js";
-import FileSystemIde from "core/util/filesystem.js";
-import { localPathToUri } from "core/util/pathToUri.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { RetrievalService } from "./service.js";
-
 /**
- * The service is the CLI's host for core's codebase indexer. The global
- * directory is the per-worker temp directory, so the index database and the
- * config this test writes are thrown away with the worker.
+ * The service is the CLI's host for core's codebase indexer. The index
+ * database path is frozen when core/util/paths.js is first loaded, so a
+ * private home has to be in place before the first core import: the core lane
+ * shares one global directory across files, and this workspace's rows would
+ * otherwise show up in every other indexer case.
  */
+process.env.TNT_GLOBAL_DIR = fs.mkdtempSync(
+  path.join(os.tmpdir(), "tnt-retrieval-home-"),
+);
+
+const { ConfigHandler } = await import("../config/ConfigHandler.js");
+const { LLMLogger } = await import("../llm/logger.js");
+const { env } = await import("../util/env.js");
+const { default: FileSystemIde } = await import("../util/filesystem.js");
+const { localPathToUri } = await import("../util/pathToUri.js");
+const { RetrievalService } = await import("./service.js");
+
 let workspace: string;
 let symbolFile: string;
 

@@ -1,18 +1,18 @@
-import { ConfigHandler } from "core/config/ConfigHandler.js";
-import type { Chunk } from "core/index.js";
-import { CodebaseIndexer } from "core/indexing/CodebaseIndexer.js";
-import { FullTextSearchCodebaseIndex } from "core/indexing/FullTextSearchCodebaseIndex.js";
-import { LanceDbIndex } from "core/indexing/LanceDbIndex.js";
-import { SqliteDb } from "core/indexing/refreshIndex.js";
-import { LLMLogger } from "core/llm/logger.js";
-import FileSystemIde from "core/util/filesystem.js";
-import { GlobalContext } from "core/util/GlobalContext.js";
-import { logger } from "core/util/log.js";
-import { localPathToUri } from "core/util/pathToUri.js";
-import { parseEnvNumber } from "core/util/truncateOutput.js";
-import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+import { ConfigHandler } from "../config/ConfigHandler.js";
+import type { Chunk } from "../index.js";
+import { CodebaseIndexer } from "../indexing/CodebaseIndexer.js";
+import { FullTextSearchCodebaseIndex } from "../indexing/FullTextSearchCodebaseIndex.js";
+import { LanceDbIndex } from "../indexing/LanceDbIndex.js";
+import { SqliteDb } from "../indexing/refreshIndex.js";
+import { LLMLogger } from "../llm/logger.js";
+import FileSystemIde from "../util/filesystem.js";
+import { GlobalContext } from "../util/GlobalContext.js";
+import { logger } from "../util/log.js";
+import { localPathToUri } from "../util/pathToUri.js";
+import { parseEnvNumber } from "../util/truncateOutput.js";
+import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
-import { canonicalPath } from "../utils/canonicalPath.js";
+import { canonicalPath } from "../util/canonicalPath.js";
 
 /** Stat sweeps are cheap, but a tight loop has no business hammering them. */
 const RECONCILE_MIN_INTERVAL_MS = 1_000;

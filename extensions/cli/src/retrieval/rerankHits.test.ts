@@ -1,6 +1,6 @@
+import { rerankHits, type RetrievalHit } from "core/retrieval/service.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { rerankHits, type RetrievalHit } from "./service.js";
 
 function hit(filepath: string, content: string, startLine = 1): RetrievalHit {
   return { filepath, content, startLine, endLine: startLine };

@@ -55,6 +55,17 @@ import { describe, expect, it } from "vitest";
  * `core/mcp` and `core/settings`. That took the ledger from 57 modules / 63
  * edges to 47 / 48.
  *
+ * The fifth batch took the four modules that closures still left free:
+ * `config/mcpConfig`, `hooks/hookConfig`, `tools/codebaseSearch` (with
+ * `retrieval/service` and `utils/canonicalPath`) and `tools/webSearch`. That
+ * took the ledger from 47 modules / 48 edges to 43 / 43.
+ *
+ * What is left is blocked on one file: `startup/version` resolves the CLI's
+ * `package.json` by walking up from its own location, so moving it into core
+ * would report core's version to both hosts. The LSP tools and
+ * `tools/completion` reach it, and the rest of the ledger is engine state
+ * that the migration plan schedules for the last batches.
+ *
  * The companion typecheck config (`tsconfig.host.json`) compiles these CLI
  * sources as part of the VS Code program so their types are checked too.
  */
@@ -69,15 +80,10 @@ const RESOLVE_EXTENSIONS = ["", ".ts", ".tsx", ".d.ts", ".js", ".json"];
 
 const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "compaction/index": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "config/mcpConfig": {
-    "src/engine/VsCodeEngineHost.ts": 1,
-    "src/plugins/pluginManager.ts": 1,
-  },
   "config/settings": { "src/commands/managementData.ts": 1 },
   "engine/context": { "src/engine/VsCodeEngineHost.ts": 2 },
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "hooks/hookConfig": { "src/commands/managementData.ts": 1 },
   "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/controller": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/index": { "src/extension/VsCodeMessenger.ts": 1 },
@@ -90,7 +96,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/astSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/callHierarchy": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/checkBackgroundJob": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/codebaseSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codeMode": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/completion": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/definition": { "src/engine/VsCodeEngineHost.ts": 1 },
@@ -114,7 +119,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "tools/subagentControls": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/todo": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/uploadArtifact": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/webSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/writeFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "utils/memoryState": { "src/commands/managementData.ts": 1 },
   "utils/skillsState": { "src/commands/managementData.ts": 1 },

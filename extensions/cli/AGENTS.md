@@ -44,7 +44,7 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
 6. **Hooks System** (`src/hooks/`): Event interception system for extending CLI behavior
 
    - `HookService.ts`: Service container integration, loads config and fires events
-   - `hookConfig.ts`: Loads hooks from settings files, merges configs from multiple sources
+   - Hook configuration is loaded from settings files by the shared kernel and merged from multiple sources
    - `hookRunner.ts`: Executes hook handlers (command, HTTP) with exit code semantics
    - `fireHook.ts`: Convenience functions for firing events from integration points
    - `types.ts`: Claude Code-compatible type definitions for hook inputs/outputs
