@@ -397,9 +397,10 @@ const DICT: Record<Language, Record<string, string>> = {
     "edited.viewChanges": "View changes",
     "model.select": "Select model",
     "model.search": "Search models",
-    "model.auto": "Auto",
     "model.loadingConfig": "Loading config",
-    "model.noModels": "No models configured. Add one in Settings > Models.",
+    "model.noModels": "No models configured.",
+    "model.noModelsHint":
+      "Models are read from {config} and {settings}, shared with the CLI.",
     "model.moreModels": "More Models",
     "model.toggleHint": "{key} to toggle model",
     "model.title": "Model",
@@ -407,7 +408,6 @@ const DICT: Record<Language, Record<string, string>> = {
     "model.effort": "Effort",
     "model.options": "Options",
     "model.edit": "Edit",
-    "model.maxMode": "MAX Mode",
     "model.fast": "Fast",
     "model.back": "Back",
     "model.kernel": "Kernel",
@@ -424,10 +424,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "model.kernelDisabled": "Disabled",
     "model.kernelConnecting": "Connecting…",
     "model.kernelError": "Could not open kernel: {error}",
-    "model.prefsOnly":
-      "Saved as a preference only — not wired into native requests yet.",
-    "model.prefsOnlyTag": "Preference only",
     "model.noExternalModels": "This kernel reported no models.",
+    "model.noExternalModelsHint":
+      "ACP backends report their own model list. Start a new session on the TNT backend to use the models configured for the CLI.",
     "acp.kernels": "ACP kernels",
     "acp.kernelsDesc":
       "External agents usable as the kernel of a new session. Pick one in the model selector before sending the first message.",
@@ -1270,9 +1269,10 @@ const DICT: Record<Language, Record<string, string>> = {
     "edited.viewChanges": "查看更改",
     "model.select": "选择模型",
     "model.search": "搜索模型",
-    "model.auto": "自动",
     "model.loadingConfig": "正在加载配置",
-    "model.noModels": "还没有配置模型。请到“设置 > 模型”添加。",
+    "model.noModels": "还没有配置模型。",
+    "model.noModelsHint":
+      "模型来自 {config} 与 {settings}，与 CLI 共用同一份配置。",
     "model.moreModels": "更多模型",
     "model.toggleHint": "按 {key} 切换模型",
     "model.title": "模型",
@@ -1280,7 +1280,6 @@ const DICT: Record<Language, Record<string, string>> = {
     "model.effort": "思考强度",
     "model.options": "选项",
     "model.edit": "编辑",
-    "model.maxMode": "MAX Mode",
     "model.fast": "Fast",
     "model.back": "返回",
     "model.kernel": "内核",
@@ -1296,9 +1295,9 @@ const DICT: Record<Language, Record<string, string>> = {
     "model.kernelDisabled": "已禁用",
     "model.kernelConnecting": "连接中…",
     "model.kernelError": "无法打开内核：{error}",
-    "model.prefsOnly": "仅保存偏好，暂未接入原生请求。",
-    "model.prefsOnlyTag": "仅偏好",
     "model.noExternalModels": "该内核没有返回可选模型。",
+    "model.noExternalModelsHint":
+      "ACP 后端返回自己的模型列表。如需使用 CLI 配置好的模型，请在新会话中选择 TNT 后端。",
     "acp.kernels": "ACP 内核",
     "acp.kernelsDesc":
       "可作为新会话内核的外部智能体。在发送首条消息前，于模型选择器中选择。",
