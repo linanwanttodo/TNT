@@ -281,7 +281,7 @@
       {
         "command": "tnt.focusEdit",
         "category": "TNT",
-        "title": "Add to Edit",
+        "title": "Edit",
         "group": "TNT"
       },
       {
@@ -292,6 +292,12 @@
       },
       {
         "command": "tnt.focusContinueInputWithoutClear",
+        "category": "TNT",
+        "title": "Add to Chat",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.addSelectionToChat",
         "category": "TNT",
         "title": "Add to Chat",
         "group": "TNT"
@@ -642,8 +648,13 @@
       ],
       "editor/context": [
         {
-          "submenu": "tnt.tntSubMenu",
-          "group": "0_tnt"
+          "command": "tnt.addSelectionToChat",
+          "group": "0_tnt@1"
+        },
+        {
+          "command": "tnt.focusEdit",
+          "group": "0_tnt@2",
+          "when": "!editorReadonly"
         }
       ],
       "view/item/context": [
