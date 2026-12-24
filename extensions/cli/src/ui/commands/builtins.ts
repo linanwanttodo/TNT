@@ -4,14 +4,13 @@ import {
   type CommandDescriptor,
   type CommandSubcommand,
 } from "core/commands/registry/index.js";
-
 import {
   LOCALES,
   LOCALE_LABELS,
   t,
   type Locale,
   type TranslationKey,
-} from "../../i18n/index.js";
+} from "core/i18n/index.js";
 
 import type { SlashCommand, SystemCommand } from "./types.js";
 

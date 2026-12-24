@@ -1,6 +1,7 @@
 import fs from "fs";
 
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
 import { v4 as uuidv4 } from "uuid";
 
@@ -8,7 +9,6 @@ import {
   HtmlExportError,
   writeSessionHtml,
 } from "../../../export/htmlExport.js";
-import { t } from "../../../i18n/index.js";
 import { historyAdapter } from "../../../session/historyAdapter.js";
 import { getCurrentSession } from "../../../session/index.js";
 import { sessionStore } from "../../../session/store.js";

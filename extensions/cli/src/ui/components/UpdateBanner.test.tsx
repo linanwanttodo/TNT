@@ -1,8 +1,8 @@
+import { setLocale } from "core/i18n/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { setLocale } from "../../i18n/index.js";
 import type { UpdateServiceState } from "../../services/types.js";
 import { UpdateStatus } from "../../services/types.js";
 

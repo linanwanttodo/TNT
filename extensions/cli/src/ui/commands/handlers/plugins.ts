@@ -1,23 +1,23 @@
 import chalk from "chalk";
-
-import { t } from "../../../i18n/index.js";
+import { t } from "core/i18n/index.js";
 import {
   ensureDefaultMarketplace,
   loadMarketplaceCatalogs,
   searchCatalogPlugins,
-} from "../../../plugins/discover.js";
-import { runMarketplaceCommand } from "../../../plugins/marketplaceCommand.js";
-import { createDefaultDeps } from "../../../plugins/marketplaceManager.js";
-import { loadKnownMarketplaces } from "../../../plugins/marketplaceRegistry.js";
+} from "core/plugins/discover.js";
+import { runMarketplaceCommand } from "core/plugins/marketplaceCommand.js";
+import { createDefaultDeps } from "core/plugins/marketplaceManager.js";
+import { loadKnownMarketplaces } from "core/plugins/marketplaceRegistry.js";
 import {
   listInstalledPlugins as pluginSnapshot,
   setPluginEnabled,
-} from "../../../plugins/pluginEnablementActions.js";
+} from "core/plugins/pluginEnablementActions.js";
 import {
   describePluginInstallSource,
   installPluginWithDependencies,
   uninstallPlugin,
-} from "../../../plugins/pluginInstall.js";
+} from "core/plugins/pluginInstall.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 /**

@@ -1,4 +1,5 @@
 import { isPromptProfile } from "core/prompt/promptProfiles.js";
+import { logger } from "core/util/log.js";
 
 import {
   buildSystemMessageSections,
@@ -9,7 +10,6 @@ import {
 import type { OutputFormat } from "../config/outputFormat.js";
 import { PermissionMode } from "../permissions/types.js";
 import { getSessionPromptProfile } from "../session/index.js";
-import { logger } from "../utils/logger.js";
 
 import { BaseService } from "./BaseService.js";
 import { SERVICE_NAMES } from "./types.js";

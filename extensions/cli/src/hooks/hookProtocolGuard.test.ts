@@ -3,14 +3,14 @@ import os from "os";
 import path from "path";
 
 import type { HookHandler, HooksConfig, HookInput } from "core/hooks/types.js";
+import { logger } from "core/util/log.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { HookFixtures } from "../../test-utils/hookFixtures.js";
-import { logger } from "../utils/logger.js";
 
 import { runHooks } from "./hookRunner.js";
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

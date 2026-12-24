@@ -1,4 +1,5 @@
-import { t } from "../../../i18n/index.js";
+import { t } from "core/i18n/index.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 export interface PeerCommandArgs {

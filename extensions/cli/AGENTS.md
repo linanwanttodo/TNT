@@ -44,7 +44,7 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
 6. **Hooks System** (`src/hooks/`): Event interception system for extending CLI behavior
 
    - `HookService.ts`: Service container integration, loads config and fires events
-   - `hookConfig.ts`: Loads hooks from settings files, merges configs from multiple sources
+   - Hook configuration is loaded from settings files by the shared kernel and merged from multiple sources
    - `hookRunner.ts`: Executes hook handlers (command, HTTP) with exit code semantics
    - `fireHook.ts`: Convenience functions for firing events from integration points
    - `types.ts`: Claude Code-compatible type definitions for hook inputs/outputs
@@ -92,8 +92,8 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
 | `stream/`, `loop/`, `tools/`, `permissions/`, `cache/`, `plugins/`, `hooks/`, `subagent/`, `peer/`, `telemetry/` | Agent engine                                                                                                    |
 | `services/`                                                                                                      | Long-lived services resolved through `ServiceContainer`                                                         |
 | `ui/`                                                                                                            | Ink components, hooks, contexts, slash command pipeline                                                         |
-| `i18n/`                                                                                                          | Translations and locale switching                                                                               |
-| `utils/`                                                                                                         | Shared helpers; `logger.ts` writes the file log, `console.ts` gates headless output                             |
+| `i18n/`                                                                                                          | Locale guards; the message table is the shared kernel's                                                         |
+| `utils/`                                                                                                         | Shared helpers; `console.ts` gates headless output                                                              |
 
 ### Key Features
 

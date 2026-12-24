@@ -1,15 +1,15 @@
 import path from "path";
 
 import chalk from "chalk";
-import { toDisplayPath } from "core/util/displayPath.js";
-
+import { t } from "core/i18n/index.js";
+import { loadAllPlugins } from "core/plugins/loader.js";
 import {
   getUserSettingsPath,
   readSettingsString,
   writeSettingsValue,
-} from "../../../config/settingsFiles.js";
-import { t } from "../../../i18n/index.js";
-import { loadAllPlugins } from "../../../plugins/loader.js";
+} from "core/settings/settingsFiles.js";
+import { toDisplayPath } from "core/util/displayPath.js";
+
 import {
   getSessionOutputStyle,
   setSessionOutputStyle,

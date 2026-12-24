@@ -96,7 +96,7 @@ if (!prompt) {
 }
 ```
 
-#### 5. **Logger Configuration** (`src/utils/logger.ts`)
+#### 5. **Logger Configuration** (`core/util/log.ts`)
 
 When headless mode runs without any TTY, it sets UTF-8 as the default encoding
 on stdout and stderr. It does not touch stream buffering.
@@ -271,6 +271,6 @@ this page against the implementation.
 - `src/utils/stdin.ts` - Stdin reading protection
 - `src/ui/index.ts` - TUI initialization guards
 - `src/commands/chat.ts` - Mode routing and validation
-- `src/utils/logger.ts` - Output configuration
+- `core/util/log.ts` - Output configuration
 - `test-utils/cli-helpers.ts` - Test support
 - `e2e/headless-minimal.test.ts` - TTY-less tests

@@ -1,7 +1,6 @@
+import { logger } from "core/util/log.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { describe, expect, it } from "vitest";
-
-import { logger } from "../utils/logger.js";
 
 import { pruneLastMessage } from "./index.js";
 

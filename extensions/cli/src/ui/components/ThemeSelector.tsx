@@ -1,15 +1,15 @@
 import fs from "fs";
 import path from "path";
 
-import { Box, Text, useInput, useStdout } from "ink";
-import React, { useEffect, useRef, useState } from "react";
-
+import { t } from "core/i18n/index.js";
 import {
   getUserSettingsPath,
   readSettingsString,
   writeSettingsValue,
-} from "../../config/settingsFiles.js";
-import { t } from "../../i18n/index.js";
+} from "core/settings/settingsFiles.js";
+import { Box, Text, useInput, useStdout } from "ink";
+import React, { useEffect, useRef, useState } from "react";
+
 import { symbols } from "../symbols.js";
 import {
   getTheme,

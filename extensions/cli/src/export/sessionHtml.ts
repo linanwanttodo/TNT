@@ -10,10 +10,10 @@
  * in the document; the split keeps a structure snapshot small enough to read.
  */
 
+import { getLocale, t } from "core/i18n/index.js";
 import type { ChatHistoryItem, MessageContent, Session } from "core/index.js";
 
 import { BRANCH_SUMMARY_PREAMBLE } from "../compaction/branchSummary.js";
-import { getLocale, t } from "../i18n/index.js";
 import { messageIdOf } from "../session/tree.js";
 import { splitServedPrompt } from "../utils/promptNotes.js";
 import { extractThinkingContent } from "../utils/thinkingTags.js";

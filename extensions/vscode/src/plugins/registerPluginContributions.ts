@@ -1,6 +1,6 @@
 import { setPluginContributionsProvider } from "core/plugins/pluginContributions";
 
-import { loadAllPlugins } from "../../../cli/src/plugins/loader";
+import { loadAllPlugins } from "core/plugins/loader.js";
 import { PluginManager } from "./pluginManager";
 
 /**

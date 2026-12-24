@@ -63,7 +63,7 @@ vi.mock("../utils/tokenizer.js", () => ({
   countChatHistoryItemTokens: vi.fn(() => 100),
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
 }));
 

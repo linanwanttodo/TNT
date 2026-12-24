@@ -1,14 +1,14 @@
 import { spawn } from "child_process";
 
+import { t } from "core/i18n/index.js";
 import { GlobalContext } from "core/util/GlobalContext.js";
+import { logger } from "core/util/log.js";
 
-import { t } from "../i18n/index.js";
 import {
   compareVersions,
   getLatestVersion,
   getVersion,
 } from "../startup/version.js";
-import { logger } from "../utils/logger.js";
 
 import { BaseService } from "./BaseService.js";
 import { serviceContainer } from "./ServiceContainer.js";

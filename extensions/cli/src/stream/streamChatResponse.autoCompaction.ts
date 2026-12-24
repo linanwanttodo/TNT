@@ -11,6 +11,7 @@ import {
   recordForceBypassUsed,
   type AutoCompactionState,
 } from "core/util/autoCompaction.js";
+import { logger } from "core/util/log.js";
 import { compactToolCallOutputs } from "core/util/toolResultCompaction.js";
 import type { ChatCompletionTool } from "openai/resources/chat/completions.mjs";
 
@@ -39,7 +40,6 @@ import {
   replaceSessionHistoryIfGeneration,
 } from "../session/index.js";
 import { formatError } from "../utils/formatError.js";
-import { logger } from "../utils/logger.js";
 import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { summarizeWithEngine } from "./summarizeWithEngine.js";

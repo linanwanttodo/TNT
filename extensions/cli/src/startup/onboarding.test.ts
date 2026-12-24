@@ -266,7 +266,7 @@ describe("interactive provider onboarding writes a real config file", () => {
     // transport it opened points at this case's home and still holds a handle
     // there. Close that instance - not the one this file imported first - and the
     // directory below is removable on the first try.
-    const { closeLogs } = await import("../utils/logger.js");
+    const { closeLogs } = await import("core/util/log.js");
     await closeLogs();
     if (originalGlobalDir === undefined) {
       delete process.env.TNT_GLOBAL_DIR;
@@ -354,7 +354,7 @@ describe("onboarding when an existing install has no model", () => {
   });
 
   afterEach(async () => {
-    const { closeLogs } = await import("../utils/logger.js");
+    const { closeLogs } = await import("core/util/log.js");
     await closeLogs();
     if (originalGlobalDir === undefined) {
       delete process.env.TNT_GLOBAL_DIR;

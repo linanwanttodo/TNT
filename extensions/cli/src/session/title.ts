@@ -2,10 +2,10 @@ import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem, Session } from "core/index.js";
 import { ChatDescriber } from "core/util/chatDescriber.js";
+import { logger } from "core/util/log.js";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
 import { engineServices } from "../engine/context.js";
-import { logger } from "../utils/logger.js";
 import { splitServedPrompt } from "../utils/promptNotes.js";
 
 import { updateSessionTitle } from "./index.js";

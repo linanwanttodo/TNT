@@ -5,11 +5,10 @@ import { fileURLToPath } from "url";
 
 import { walkDir } from "core/indexing/walkDir.js";
 import FileSystemIde from "core/util/filesystem.js";
+import { logger } from "core/util/log.js";
 import { getIndexSqlitePath } from "core/util/paths.js";
 import { localPathToUri } from "core/util/pathToUri.js";
 import { getParserForFile } from "core/util/treeSitter.js";
-
-import { logger } from "../utils/logger.js";
 
 /**
  * The local knowledge layer for declarations: a bounded, fingerprinted index

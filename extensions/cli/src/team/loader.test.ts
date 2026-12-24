@@ -2,9 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { logger } from "core/util/log.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { logger } from "../utils/logger.js";
 
 import {
   getTeam,

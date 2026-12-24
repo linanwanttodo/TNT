@@ -64,7 +64,7 @@ import {
   startAgentTurn,
   type AgentTurnController,
 } from "../../../cli/src/session/controller";
-import { mcpJsonPaths } from "../../../cli/src/config/mcpConfig";
+import { mcpJsonPaths } from "core/mcp/mcpConfig.js";
 import { MCPService } from "../../../cli/src/services/MCPService";
 import { advisorTool } from "../../../cli/src/tools/advisor";
 import {
@@ -76,7 +76,7 @@ import { astSearchTool } from "../../../cli/src/tools/astSearch";
 import { browserTool } from "core/tools/browser";
 import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
 import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
-import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
+import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
 import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
 import { completionTool } from "../../../cli/src/tools/completion";
 import { computerTool } from "core/tools/computer";
@@ -121,7 +121,7 @@ import type { Tool as CliTool } from "core/tools/types";
 import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
 import { runInWorkspaceScope } from "core/util/workspaceScope";
 import { viewDiffTool } from "core/tools/viewDiff";
-import { webSearchTool } from "../../../cli/src/tools/webSearch";
+import { webSearchTool } from "core/tools/webSearch.js";
 import { writeChecklistTool } from "core/tools/writeChecklist";
 import { writeFileTool } from "../../../cli/src/tools/writeFile";
 

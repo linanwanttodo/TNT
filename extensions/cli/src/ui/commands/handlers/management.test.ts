@@ -2,11 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { loadHooksConfig } from "core/hooks/hookConfig.js";
+import { invalidatePluginCache } from "core/plugins/loader.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { trustProject } from "../../../config/trust.js";
-import { loadHooksConfig } from "../../../hooks/hookConfig.js";
-import { invalidatePluginCache } from "../../../plugins/loader.js";
 
 import {
   handleAgents,

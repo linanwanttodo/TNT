@@ -1,5 +1,6 @@
 import { ChildProcess, spawn } from "child_process";
 
+import { getMatchingHookGroups } from "core/hooks/hookConfig.js";
 import { MATCHER_FIELD_MAP, NO_MATCHER_EVENTS } from "core/hooks/types.js";
 import type {
   AgentHookHandler,
@@ -14,13 +15,11 @@ import type {
   PromptHookHandler,
 } from "core/hooks/types.js";
 import type { HooksConfig } from "core/hooks/types.js";
+import { logger } from "core/util/log.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 
 import { engineServices } from "../engine/context.js";
 import type { ModelServiceState } from "../services/types.js";
-import { logger } from "../utils/logger.js";
-
-import { getMatchingHookGroups } from "./hookConfig.js";
 
 const DEFAULT_COMMAND_TIMEOUT_SECONDS = 600;
 const DEFAULT_HTTP_TIMEOUT_SECONDS = 30;

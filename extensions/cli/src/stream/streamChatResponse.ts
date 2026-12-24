@@ -1,7 +1,9 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
+import { logger } from "core/util/log.js";
 import { TurnTimeInjector } from "core/util/timeContext.js";
 
 import { withUserBrief } from "../agent/userBrief.js";
@@ -13,7 +15,6 @@ import { noteRequestSent } from "../compaction/microCompact.js";
 import { engineServices } from "../engine/context.js";
 // Side effect: loads the project .env with telemetry keys filtered out.
 import "core/util/env.js";
-import { t } from "../i18n/index.js";
 import { OVERFLOW_RECOVERIES } from "../loop/terminalStop.js";
 import {
   REQUEST_TIMEOUT_ABORT,
@@ -24,7 +25,6 @@ import { type TurnBudgetLimits } from "../loop/turnBudget.js";
 import { trackCompactionReduction } from "../session/index.js";
 import { applyChatCompletionToolOverrides } from "../tools/applyToolOverrides.js";
 import { readTodoState } from "../tools/todo.js";
-import { logger } from "../utils/logger.js";
 import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { getRequestTools, handleToolCalls } from "./handleToolCalls.js";

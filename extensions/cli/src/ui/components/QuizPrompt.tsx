@@ -1,9 +1,9 @@
 /* eslint-disable max-lines */
+import { t } from "core/i18n/index.js";
 import type { QuizItemAnswer } from "core/services/QuizService.js";
 import { Box, Text, useInput, type Key } from "ink";
 import React, { useEffect, useState } from "react";
 
-import { t } from "../../i18n/index.js";
 import { defaultBoxStyles } from "../styles.js";
 import { symbols } from "../symbols.js";
 import { useTheme } from "../theme/tokens.js";

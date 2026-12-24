@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import React, { useEffect, useRef, useState } from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { t } from "../../i18n/index.js";
 import type { MCPServiceState } from "../../services/types.js";
 import { bashToolEvents } from "../../utils/cli.js";
 import { collectFailedMcpServerNames } from "../utils/mcpFailures.js";

@@ -1,7 +1,7 @@
 import { execFileSync } from "child_process";
 import { readFileSync } from "fs";
 
-import { logger } from "../../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 const MAX_DIFF_SIZE = 50 * 1024; // 50KB
 

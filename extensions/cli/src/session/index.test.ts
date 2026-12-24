@@ -38,7 +38,7 @@ vi.mock("fs");
 vi.mock("uuid", () => ({
   v4: vi.fn(() => "test-uuid-123"),
 }));
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

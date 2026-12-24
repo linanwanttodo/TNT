@@ -1,10 +1,10 @@
 import type * as acp from "@agentclientprotocol/sdk";
 import type { ModelConfig } from "@tnt/config-yaml";
-
 import {
   getProjectSettingsPath,
   writeSettingsValue,
-} from "../config/settingsFiles.js";
+} from "core/settings/settingsFiles.js";
+
 import type { PermissionMode } from "../permissions/types.js";
 import {
   getReasoningOverride,

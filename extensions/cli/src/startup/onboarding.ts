@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import { env } from "core/util/env.js";
 import { render } from "ink";
 import React from "react";
@@ -17,7 +18,6 @@ import {
   writeConfig,
   type ProviderSetup,
 } from "../config/providerSetup.js";
-import { t } from "../i18n/index.js";
 import { KeypressProvider } from "../ui/contexts/KeypressContext.js";
 
 import { ProviderSetupScreen } from "./ProviderSetupScreen.js";

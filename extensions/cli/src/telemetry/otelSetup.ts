@@ -7,9 +7,9 @@ import type {
   LoggerProvider,
 } from "@opentelemetry/sdk-logs";
 import type { MeterProvider } from "@opentelemetry/sdk-metrics";
+import { logger } from "core/util/log.js";
 
 import { getVersion } from "../startup/version.js";
-import { logger } from "../utils/logger.js";
 
 import { parseOtelHeaders } from "./headerUtils.js";
 

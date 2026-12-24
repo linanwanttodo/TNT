@@ -2,7 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { canonicalPath } from "../src/utils/canonicalPath.js";
+import { canonicalPath } from "core/util/canonicalPath.js";
+
 import { resolveWithin } from "../src/utils/pathGuard.js";
 
 /**

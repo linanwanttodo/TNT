@@ -12,14 +12,14 @@
 import fs from "fs";
 
 import { modelRolesSchema } from "@tnt/config-yaml";
+import { t } from "core/i18n/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { logger } from "core/util/log.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
 import YAML from "yaml";
 
 import { createLlmApi } from "../config/index.js";
 import { defaultConfigPath } from "../config/modelSelection.js";
-import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
 
 import { applyModelPatch, validateModelPatch } from "./modelConfigPatch.js";
 import type { ToolPermissionServiceState } from "./ToolPermissionService.js";

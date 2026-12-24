@@ -3,9 +3,9 @@
  * Provides consistent validation across all commands and proper error reporting
  */
 
+import { t } from "core/i18n/index.js";
 import { PERMISSION_MODES } from "core/permissions/types.js";
 
-import { t } from "../i18n/index.js";
 import { safeStderr } from "../startup/init.js";
 
 import { isOutputFormat, OUTPUT_FORMATS } from "./outputFormat.js";

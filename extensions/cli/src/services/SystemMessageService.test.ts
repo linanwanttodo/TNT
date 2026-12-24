@@ -17,7 +17,7 @@ vi.mock("../agent/systemMessage.js", async (importOriginal) => {
 });
 
 // Mock the logger
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

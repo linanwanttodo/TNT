@@ -11,7 +11,7 @@ vi.mock("./clipboardCommand.js", () => ({
 vi.mock("./nativeClipboard.js", () => ({
   getNativeClipboardImage: mocks.native,
 }));
-vi.mock("./logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

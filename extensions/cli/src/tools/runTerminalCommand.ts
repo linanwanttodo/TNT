@@ -4,12 +4,12 @@ import {
   evaluateTerminalCommandSecurity,
   type ToolPolicy,
 } from "@tnt/terminal-security";
+import { t } from "core/i18n/index.js";
 import { formatToolError } from "core/tools/toolOutput.js";
 import { Tool, ToolRunContext } from "core/tools/types.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { currentEngineSessionId } from "../engine/context.js";
-import { t } from "../i18n/index.js";
 import {
   unappliedSandboxNotice,
   withSandboxNotice,

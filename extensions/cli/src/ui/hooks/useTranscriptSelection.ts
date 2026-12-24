@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { AppContext } from "ink";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
-import { t } from "../../i18n/index.js";
 import { copyText } from "../../utils/clipboardText.js";
 import {
   type Cell,

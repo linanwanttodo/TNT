@@ -1,4 +1,5 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { t } from "core/i18n/index.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 import type {
   WorkflowAgentOutcome,
@@ -10,7 +11,6 @@ import type {
 
 import { createLlmApi } from "../config/index.js";
 import { engineServices } from "../engine/context.js";
-import { t } from "../i18n/index.js";
 import { getDefaultToolPolicies } from "../permissions/defaultPolicies.js";
 import { ModelService } from "../services/ModelService.js";
 import type { ModelServiceState } from "../services/types.js";

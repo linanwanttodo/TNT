@@ -3,11 +3,11 @@ import { randomBytes } from "crypto";
 import fs from "fs";
 import path from "path";
 
+import { logger } from "core/util/log.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { engineServices } from "../engine/context.js";
 import { sandboxPolicyFromEnv, wrapWithSandbox } from "../sandbox/policy.js";
-import { logger } from "../utils/logger.js";
 
 const ALLOWED_SHELLS = new Set(["bash", "zsh", "sh"]);
 

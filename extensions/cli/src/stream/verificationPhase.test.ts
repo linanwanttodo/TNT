@@ -6,7 +6,7 @@ import type { ToolRunOutcome } from "core/tools/types.js";
 import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     info: vi.fn(),
     debug: vi.fn(),

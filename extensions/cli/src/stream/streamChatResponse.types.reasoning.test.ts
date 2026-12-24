@@ -74,7 +74,7 @@ describe("getDefaultCompletionOptions reasoning passthrough", () => {
   });
 
   it("restores the persisted choice on the first request", async () => {
-    vi.doMock("../config/settingsFiles.js", () => ({
+    vi.doMock("core/settings/settingsFiles.js", () => ({
       readSettingsString: () => "high",
     }));
     // restoreReasoningOverride runs inside getDefaultCompletionOptions; a fresh

@@ -1,7 +1,8 @@
+import { t } from "core/i18n/index.js";
+import { logger } from "core/util/log.js";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
-import { t } from "../i18n/index.js";
 import type { BranchMove } from "../session/branchSwitch.js";
 import { getCurrentSessionId } from "../session/index.js";
 import { sessionStore } from "../session/store.js";
@@ -10,7 +11,6 @@ import {
   type SessionTreeRow,
   type SessionTreeView,
 } from "../session/tree.js";
-import { logger } from "../utils/logger.js";
 
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { themedBoxStyles } from "./styles.js";

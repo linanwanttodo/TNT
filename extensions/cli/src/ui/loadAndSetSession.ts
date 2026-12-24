@@ -1,7 +1,6 @@
+import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
-
-import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 // Helper function to load and set session
 export async function loadAndSetSession(

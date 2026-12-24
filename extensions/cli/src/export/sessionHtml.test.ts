@@ -1,9 +1,9 @@
+import { getLocale, setLocale } from "core/i18n/index.js";
 import type { ChatHistoryItem, Session, ToolCallState } from "core/index.js";
 import { Window } from "happy-dom";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { BRANCH_SUMMARY_PREAMBLE } from "../compaction/branchSummary.js";
-import { getLocale, setLocale } from "../i18n/index.js";
 
 import {
   renderSessionBody,

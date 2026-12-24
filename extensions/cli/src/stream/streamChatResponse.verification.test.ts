@@ -67,7 +67,7 @@ vi.mock("../telemetry/telemetryService.js", () => ({
   },
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     info: vi.fn(),
     debug: vi.fn(),

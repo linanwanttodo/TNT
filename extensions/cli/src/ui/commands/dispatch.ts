@@ -1,7 +1,7 @@
 import type { AssistantConfig } from "@tnt/sdk";
 import { parseSlashInput } from "core/commands/registry/index.js";
+import { t } from "core/i18n/index.js";
 
-import { t } from "../../i18n/index.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
 import {
   getSkillSlashCommandName,

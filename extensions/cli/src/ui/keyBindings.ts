@@ -1,4 +1,4 @@
-import type { TranslationKey } from "../i18n/index.js";
+import type { TranslationKey } from "core/i18n/index.js";
 
 /**
  * The keyboard shortcuts this interface actually answers to, in one place.

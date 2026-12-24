@@ -21,7 +21,7 @@
 
 export type RealmId = number;
 
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
 
 /** The realm every context starts in. */
 export const ROOT_REALM: RealmId = 0;

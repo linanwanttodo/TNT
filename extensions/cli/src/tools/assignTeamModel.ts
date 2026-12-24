@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { Tool } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { t } from "../i18n/index.js";
 import { ModelService } from "../services/ModelService.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import { SERVICE_NAMES } from "../services/types.js";

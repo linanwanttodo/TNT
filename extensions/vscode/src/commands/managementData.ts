@@ -9,20 +9,20 @@ import {
   getUserSettingsPath,
   readSettingsFile,
   writeSettingsValue,
-} from "../../../cli/src/config/settingsFiles";
+} from "core/settings/settingsFiles.js";
 import {
   DISABLED_HOOKS_KEY,
   hookIdentity,
   loadDisabledHookIdentities,
   loadHooksConfig,
-} from "../../../cli/src/hooks/hookConfig";
+} from "core/hooks/hookConfig.js";
 import type { HookHandler } from "core/hooks/types";
 import {
   isSkillEnabled,
   setSkillEnabled,
 } from "../../../cli/src/utils/skillsState";
-import { loadAllPlugins } from "../../../cli/src/plugins/loader";
-import { listInstalledPlugins as listPluginSnapshot } from "../../../cli/src/plugins/pluginEnablementActions";
+import { loadAllPlugins } from "core/plugins/loader.js";
+import { listInstalledPlugins as listPluginSnapshot } from "core/plugins/pluginEnablementActions.js";
 import {
   isSubagentEnabled,
   setSubagentEnabled,

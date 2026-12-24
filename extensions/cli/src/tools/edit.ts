@@ -3,6 +3,7 @@ import path from "path";
 
 import { validateSingleEdit } from "core/edit/searchAndReplace/findAndReplaceUtils.js";
 import { executeFindAndReplace } from "core/edit/searchAndReplace/performReplace.js";
+import { t } from "core/i18n/index.js";
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
 import {
   changedSinceSeen,
@@ -26,7 +27,6 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 import { truncateOutputFromEnd } from "core/util/truncateOutput.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 
-import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { telemetryService } from "../telemetry/telemetryService.js";

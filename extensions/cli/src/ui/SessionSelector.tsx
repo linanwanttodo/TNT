@@ -1,9 +1,9 @@
+import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
 import { format, isThisWeek, isThisYear, isToday, isYesterday } from "date-fns";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
-import { t } from "../i18n/index.js";
 import { ExtendedSessionMetadata, loadSessionById } from "../session/index.js";
 
 import { ScrollBarColumn } from "./components/ScrollBarColumn.js";

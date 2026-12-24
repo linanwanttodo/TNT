@@ -22,11 +22,17 @@ const packageRoot = path.resolve(
  * template - cannot be resolved by reading the source, and the count assertion
  * below exists so a broken scan cannot pass by finding nothing.
  */
+const DICTIONARY = path.resolve(
+  packageRoot,
+  "..",
+  "..",
+  "core",
+  "i18n",
+  "index.ts",
+);
+
 function dictionaryKeys(): Set<string> {
-  const source = fs.readFileSync(
-    path.join(packageRoot, "src/i18n/index.ts"),
-    "utf-8",
-  );
+  const source = fs.readFileSync(DICTIONARY, "utf-8");
   const start = source.indexOf("const en = {");
   const open = source.indexOf("{", start);
   let depth = 0;
@@ -57,7 +63,7 @@ function literalKeyUses(): Map<string, string> {
       } else if (
         /\.tsx?$/.test(entry.name) &&
         !entry.name.includes(".test.") &&
-        full !== path.join(packageRoot, "src/i18n/index.ts")
+        full !== DICTIONARY
       ) {
         const source = fs.readFileSync(full, "utf-8");
         for (const match of source.matchAll(

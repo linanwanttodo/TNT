@@ -1,5 +1,6 @@
 import { validateMultiEdit } from "core/edit/searchAndReplace/multiEditValidation.js";
 import { executeMultiFindAndReplace } from "core/edit/searchAndReplace/performReplace.js";
+import { t } from "core/i18n/index.js";
 import { changedSinceSeen } from "core/tools/fileState.js";
 import { markFileAsSeen } from "core/tools/fileState.js";
 import { readFileTool } from "core/tools/readFile.js";
@@ -12,7 +13,6 @@ import {
 } from "core/tools/workspaceFiles.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
-import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { telemetryService } from "../telemetry/telemetryService.js";

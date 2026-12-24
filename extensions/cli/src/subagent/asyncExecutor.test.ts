@@ -56,7 +56,7 @@ vi.mock("../realm/realmTree.js", () => ({
   ROOT_REALM: 0,
   realmTree: { fork: vi.fn(() => 7) },
 }));
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../stream/messageQueue.js", () => ({

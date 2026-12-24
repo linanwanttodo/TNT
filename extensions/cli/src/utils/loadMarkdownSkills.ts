@@ -302,7 +302,7 @@ async function loadPluginSkills(): Promise<Skill[]> {
     const cwd = process.cwd();
     // Imported lazily so tests that mock the TNT home for the markdown skills
     // scan do not pull in the plugin loader (and its logger) at module load.
-    const { loadAllPlugins } = await import("../plugins/loader.js");
+    const { loadAllPlugins } = await import("core/plugins/loader.js");
     return loadAllPlugins().skills.map((skill) => ({
       name: skill.name,
       description: skill.description,

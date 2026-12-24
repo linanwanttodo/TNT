@@ -1,4 +1,4 @@
-import { readSettingsString } from "../config/settingsFiles.js";
+import { readSettingsString } from "core/settings/settingsFiles.js";
 
 /**
  * Whether the composer answers vim keys, as a per-session choice with a

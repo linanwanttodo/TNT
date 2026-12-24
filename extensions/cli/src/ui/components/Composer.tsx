@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, type DOMElement } from "ink";
 import React, { useRef } from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { t } from "../../i18n/index.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 import { useTheme } from "../theme/tokens.js";
 import type { ThemeName } from "../theme/tokens.js";

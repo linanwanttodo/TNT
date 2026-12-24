@@ -1,5 +1,6 @@
 import * as path from "path";
 
+import { t } from "core/i18n/index.js";
 import { globalDir } from "core/util/globalDir.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
 import {
@@ -12,8 +13,6 @@ import {
   type SavedWorkflow,
   type SavedWorkflowDirs,
 } from "core/workflow/index.js";
-
-import { t } from "../i18n/index.js";
 
 /**
  * CLI binding for the core saved-workflow store (`core/workflow/saved.ts`,

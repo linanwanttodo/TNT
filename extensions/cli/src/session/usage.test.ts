@@ -1,8 +1,9 @@
+import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("fs");
 vi.mock("uuid", () => ({ v4: vi.fn(() => "cold-start-session") }));
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -10,8 +11,6 @@ vi.mock("../utils/logger.js", () => ({
     error: vi.fn(),
   },
 }));
-
-import { logger } from "../utils/logger.js";
 
 import {
   clearSession,

@@ -3,8 +3,7 @@ import {
   putAttachment,
 } from "core/attachments/attachmentStore.js";
 import { autoOrientImage } from "core/tools/imageCompression.js";
-
-import { logger } from "../../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Dynamically import Sharp without using eval

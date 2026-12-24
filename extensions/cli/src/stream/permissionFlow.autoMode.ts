@@ -1,8 +1,9 @@
+import { t } from "core/i18n/index.js";
 import type { PermissionEngine } from "core/permissions/engine.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
+import { logger } from "core/util/log.js";
 
 import { engineServices } from "../engine/context.js";
-import { t } from "../i18n/index.js";
 import {
   AUTO_SAFE_TOOLS,
   autoModeShouldPrompt,
@@ -13,7 +14,6 @@ import {
 import { ACCEPT_EDITS_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import { checkToolPermission } from "../permissions/permissionChecker.js";
 import { resolveRoleModel } from "../services/modelRouting.js";
-import { logger } from "../utils/logger.js";
 
 import type { PermissionApprovalResult } from "./permissionFlow.verdicts.js";
 

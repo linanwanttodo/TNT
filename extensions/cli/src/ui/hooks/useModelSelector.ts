@@ -1,8 +1,9 @@
+import { t } from "core/i18n/index.js";
+
 import {
   defaultConfigPath,
   writeSelectedModelName,
 } from "../../config/modelSelection.js";
-import { t } from "../../i18n/index.js";
 import {
   SERVICE_NAMES,
   serviceContainer,

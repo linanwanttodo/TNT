@@ -1,4 +1,4 @@
-import { logger } from "./logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Callbacks that run when the process shuts down, keyed by owner.

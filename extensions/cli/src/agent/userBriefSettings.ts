@@ -2,7 +2,7 @@ import {
   getUserSettingsPath,
   readSettingsBoolean,
   writeSettingsValue,
-} from "../config/settingsFiles.js";
+} from "core/settings/settingsFiles.js";
 
 const SETTINGS_KEY = "userBrief";
 

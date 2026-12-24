@@ -1,8 +1,8 @@
 import type { Session } from "core/index.js";
 import { currentHostedSession } from "core/session/sessionScope.js";
+import { logger } from "core/util/log.js";
 
 import { getCurrentSession } from "../session/index.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * Pins one conversation to a single prompt cache.

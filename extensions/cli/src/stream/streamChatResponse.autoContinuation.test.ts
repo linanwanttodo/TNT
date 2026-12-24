@@ -53,7 +53,7 @@ vi.mock("../telemetry/telemetryService.js", () => ({
   },
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     info: vi.fn(),
     debug: vi.fn(),
@@ -155,7 +155,7 @@ describe("streamChatResponse - auto-continuation after compaction", () => {
     const { services } = await import("../services/index.js");
     const { handleNormalAutoCompaction } =
       await import("./streamChatResponse.compactionHelpers.js");
-    const { logger } = await import("../utils/logger.js");
+    const { logger } = await import("core/util/log.js");
 
     // Track history modifications
     const historyUpdates: unknown[] = [];

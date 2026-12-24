@@ -2,10 +2,10 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { hashString } from "core/util/cacheBreakDetection.js";
+import { logger } from "core/util/log.js";
 
 import { describeSystemMessageTextChange } from "../agent/systemMessage.js";
 import { getCacheBreaksDir, getCurrentSession } from "../session/index.js";
-import { logger } from "../utils/logger.js";
 import { pruneOldest } from "../utils/pruneOldest.js";
 
 import type { CachePrefixVerdict } from "./prefixState.js";

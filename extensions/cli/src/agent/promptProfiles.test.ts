@@ -1,7 +1,6 @@
+import { t } from "core/i18n/index.js";
 import { PROMPT_PROFILES } from "core/prompt/promptProfiles.js";
 import { describe, expect, it } from "vitest";
-
-import { t } from "../i18n/index.js";
 
 describe("prompt profile i18n", () => {
   it("has copy for every offered profile, in every locale the keys exist for", () => {

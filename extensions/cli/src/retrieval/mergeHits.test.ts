@@ -1,6 +1,5 @@
+import { RetrievalHit, mergeHits } from "core/retrieval/service.js";
 import { describe, expect, it } from "vitest";
-
-import { RetrievalHit, mergeHits } from "./service.js";
 
 function hit(filepath: string, startLine = 1, endLine = 2): RetrievalHit {
   return { filepath, startLine, endLine, content: `content of ${filepath}` };

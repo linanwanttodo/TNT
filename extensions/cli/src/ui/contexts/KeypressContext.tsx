@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /* eslint-disable max-lines, max-statements, complexity, max-depth -- ported verbatim from gemini-cli's keypress provider */
+import { logger } from "core/util/log.js";
 import { useStdin } from "ink";
 import { MultiMap } from "mnemonist";
 import React from "react";
@@ -16,7 +17,6 @@ import {
   useRef,
 } from "react";
 
-import { logger } from "../../utils/logger.js";
 import { terminalCapabilityManager } from "../utils/terminalCapabilityManager.js";
 
 import { useSettings } from "./KeypressSettingsContext.js";

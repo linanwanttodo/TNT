@@ -1,6 +1,5 @@
 import type { Command } from "commander";
-
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
 
 /**
  * Remote TUI subcommand: connect to a running `tnt serve` instance. The URL is

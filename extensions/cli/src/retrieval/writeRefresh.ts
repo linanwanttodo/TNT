@@ -1,4 +1,4 @@
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Called by the tools that write files: re-indexes that file when the
@@ -13,7 +13,9 @@ import { logger } from "../utils/logger.js";
 export function scheduleFileRefresh(filePath: string): void {
   void (async () => {
     try {
-      const service = (await import("./service.js")).getRetrievalService();
+      const service = (
+        await import("core/retrieval/service.js")
+      ).getRetrievalService();
       if (!(await service.hasIndex())) {
         return;
       }

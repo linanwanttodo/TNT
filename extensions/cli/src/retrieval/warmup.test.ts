@@ -2,10 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getRetrievalService } from "core/retrieval/service.js";
 import { env } from "core/util/env.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getRetrievalService } from "./service.js";
 import { selectsCodebaseProvider, warmRetrieval } from "./warmup.js";
 
 /**

@@ -1,12 +1,12 @@
 import type { ChatHistoryItem } from "core/index.js";
+import {
+  getUserSettingsPath,
+  writeSettingsValue,
+} from "core/settings/settingsFiles.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetUserBriefOverride } from "../../../agent/userBriefSettings.js";
-import {
-  getUserSettingsPath,
-  writeSettingsValue,
-} from "../../../config/settingsFiles.js";
 
 import { handleBrief } from "./brief.js";
 
@@ -18,7 +18,7 @@ const history: ChatHistoryItem[] = convertToUnifiedHistory([
   },
 ]);
 
-vi.mock("../../../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   getUserSettingsPath: vi.fn(() => "/tmp/project/.tnt/settings.json"),
   readSettingsBoolean: vi.fn(() => undefined),
   writeSettingsValue: vi.fn(),

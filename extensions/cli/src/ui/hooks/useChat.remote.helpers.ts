@@ -1,9 +1,9 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { logger } from "core/util/log.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import type { Dispatch, SetStateAction } from "react";
 
 import { services } from "../../services/index.js";
-import { logger } from "../../utils/logger.js";
 
 import { ActivePermissionRequest, RemoteServerState } from "./useChat.types.js";
 

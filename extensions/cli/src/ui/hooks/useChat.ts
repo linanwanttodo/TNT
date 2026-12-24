@@ -1,8 +1,10 @@
 /* eslint-disable max-lines */
 /* eslint-disable max-statements   */
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem, Session } from "core/index.js";
 import type { QuizItemAnswer } from "core/services/QuizService.js";
 import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
+import { logger } from "core/util/log.js";
 import { useApp } from "ink";
 import { useEffect, useRef, useState } from "react";
 
@@ -19,7 +21,6 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "../../hooks/fireHook.js";
-import { t } from "../../i18n/index.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
 import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
@@ -43,7 +44,6 @@ import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
 import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
 import { formatError } from "../../utils/formatError.js";
-import { logger } from "../../utils/logger.js";
 import { composeServedPrompt } from "../../utils/promptNotes.js";
 import { handleSlashCommands } from "../commands/index.js";
 import { requestComposerDraft } from "../composerDraft.js";

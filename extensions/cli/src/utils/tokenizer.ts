@@ -7,10 +7,9 @@ import {
 } from "core/llm/constants.js";
 import { getAdjustedTokenCountFromModel } from "core/llm/getAdjustedTokenCount.js";
 import { calculateMaxOutputTokens } from "core/util/contextPolicy.js";
+import { logger } from "core/util/log.js";
 import { encode } from "gpt-tokenizer";
 import type { ChatCompletionTool } from "openai/resources";
-
-import { logger } from "./logger.js";
 
 // One unknown-model window everywhere (core, pruning, CLI): the shared
 // default from the model catalogue package, re-exported for callers that

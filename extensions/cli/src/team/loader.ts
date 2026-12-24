@@ -4,8 +4,7 @@ import * as path from "path";
 import { parseMarkdownRule } from "@tnt/config-yaml";
 import { SubagentRestriction } from "core/team/restrictions.js";
 import { env } from "core/util/env.js";
-
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 import { DEFAULT_TEAMS } from "./defaultTeams.js";
 

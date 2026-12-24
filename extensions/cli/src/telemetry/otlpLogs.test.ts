@@ -1,9 +1,8 @@
 import http from "http";
 import type { AddressInfo } from "net";
 
+import { logger } from "core/util/log.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { logger } from "../utils/logger.js";
 
 import {
   createLoggerProvider,

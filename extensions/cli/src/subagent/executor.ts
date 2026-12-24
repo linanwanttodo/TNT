@@ -1,10 +1,12 @@
 /* eslint-disable max-lines, max-statements -- the dispatch lifecycle keeps start, failure and cancellation in one ordered flow */
 import type { ChatHistoryItem, Session, ToolStatus } from "core";
+import { t } from "core/i18n/index.js";
 import {
   type AgentEvent,
   type AgentEventInput,
 } from "core/protocol/agentEvents.js";
 import type { SubagentRestriction } from "core/team/restrictions.js";
+import { logger } from "core/util/log.js";
 import { createHistoryItem } from "core/util/messageConversion.js";
 import {
   runInWorkspaceScope,
@@ -22,7 +24,6 @@ import {
   fireSubagentStop,
   fireTeammateIdle,
 } from "../hooks/fireHook.js";
-import { t } from "../i18n/index.js";
 import { PLAN_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import type { PermissionMode } from "../permissions/types.js";
 import { publishAgentEvent } from "../protocol/eventBus.js";
@@ -42,7 +43,6 @@ import {
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { escapeEvents } from "../utils/cli.js";
 import { loadMarkdownSkills } from "../utils/loadMarkdownSkills.js";
-import { logger } from "../utils/logger.js";
 
 import {
   recordSessionSubagentUsage,

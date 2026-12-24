@@ -8,6 +8,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import {
+  getMatchingHookGroups,
+  loadHooksConfig,
+} from "core/hooks/hookConfig.js";
 import type {
   HookMatcherGroup,
   HooksConfig,
@@ -20,7 +24,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { trustProject } from "../config/trust.js";
 
-import { getMatchingHookGroups, loadHooksConfig } from "./hookConfig.js";
 import { runHooks } from "./hookRunner.js";
 
 // ---------------------------------------------------------------------------

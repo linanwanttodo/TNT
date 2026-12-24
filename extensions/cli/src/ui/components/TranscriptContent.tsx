@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import {
   segmentToolEntries,
   type ToolSegmentEntry,
@@ -6,7 +7,6 @@ import { Box, Text } from "ink";
 import React, { type RefObject } from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { t } from "../../i18n/index.js";
 import type { QueuedMessage } from "../../stream/messageQueue.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import { useTurnProgress } from "../hooks/useTurnProgress.js";

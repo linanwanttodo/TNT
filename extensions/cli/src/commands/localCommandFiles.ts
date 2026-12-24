@@ -3,9 +3,9 @@ import path from "node:path";
 
 import { parseMarkdownRule } from "@tnt/config-yaml";
 import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 
 import { isCommandEnabled } from "../utils/commandsState.js";
-import { logger } from "../utils/logger.js";
 /**
  * Prompt commands stored as markdown files: `<cwd>/.tnt/commands`,
  * the Claude-compatible `<cwd>/.claude/commands`, and `~/.tnt/commands`.

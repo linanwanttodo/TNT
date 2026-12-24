@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { Box, type DOMElement, measureElement, Text, useInput } from "ink";
 import React, {
@@ -7,8 +8,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-
-import { t } from "../i18n/index.js";
 
 import { ScrollBarColumn } from "./components/ScrollBarColumn.js";
 import { themedBoxStyles } from "./styles.js";

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "async_hooks";
 
+import { t } from "core/i18n/index.js";
 import {
   resolvePowerPolicy,
   type PowerPolicy,
@@ -8,7 +9,6 @@ import {
 import { getPowerState, type PowerState } from "core/util/powerState.js";
 import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 
-import { t } from "../i18n/index.js";
 import { ROOT_REALM } from "../realm/realmTree.js";
 import { runInRealmScope } from "../realm/scope.js";
 

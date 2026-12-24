@@ -2,20 +2,20 @@ import { randomUUID } from "node:crypto";
 
 import { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import {
   resolveDynamicCompactionBudget,
   type DynamicCompactionBudget,
 } from "core/util/autoCompaction.js";
 import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
+import { logger } from "core/util/log.js";
 import { compactToolCallOutputs } from "core/util/toolResultCompaction.js";
 import { encode } from "gpt-tokenizer";
 import { ChatCompletionTool } from "openai/resources.mjs";
 
-import { t } from "../i18n/index.js";
 import { buildTodoCarryContextItem, readTodoState } from "../tools/todo.js";
 import { isContextLengthError } from "../utils/contextLength.js";
-import { logger } from "../utils/logger.js";
 import {
   countChatHistoryTokens,
   countToolDefinitionTokens,

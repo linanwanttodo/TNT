@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React from "react";
 
-import { t } from "../../i18n/index.js";
 import { formatTokenCount } from "../subagentTree.js";
 import { symbols } from "../symbols.js";
 import { useTheme } from "../theme/tokens.js";

@@ -1,4 +1,4 @@
-import { logger } from "../../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Why a slot was released, so callers can distinguish an orderly run from one

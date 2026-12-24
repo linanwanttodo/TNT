@@ -1,19 +1,19 @@
+import {
+  DISABLED_HOOKS_KEY,
+  hookIdentity,
+  loadDisabledHookIdentities,
+} from "core/hooks/hookConfig.js";
 import { HOOK_EVENT_NAMES, type HookHandler } from "core/hooks/types.js";
-import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
-
+import { t } from "core/i18n/index.js";
+import { loadAllPlugins } from "core/plugins/loader.js";
 import {
   getEffectiveSettingsFilePaths,
   getUserSettingsPath,
   readSettingsFile,
   writeSettingsValue,
-} from "../../../config/settingsFiles.js";
-import {
-  DISABLED_HOOKS_KEY,
-  hookIdentity,
-  loadDisabledHookIdentities,
-} from "../../../hooks/hookConfig.js";
-import { t } from "../../../i18n/index.js";
-import { loadAllPlugins } from "../../../plugins/loader.js";
+} from "core/settings/settingsFiles.js";
+import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
+
 import {
   isSubagentEnabled,
   subagentStateKey,

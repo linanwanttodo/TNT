@@ -1,3 +1,4 @@
+import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const activeTeam = vi.hoisted(() => ({
@@ -50,7 +51,6 @@ import type { ModelServiceState } from "../services/types.js";
 import { executeSubAgent } from "../subagent/executor.js";
 import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
 import type { TeamDefinition } from "../team/loader.js";
-import { logger } from "../utils/logger.js";
 
 import { resolveAgentState, subagentTool } from "./subagent.js";
 

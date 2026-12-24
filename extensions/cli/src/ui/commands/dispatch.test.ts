@@ -1,4 +1,5 @@
 import type { AssistantUnrolled } from "@tnt/config-yaml";
+import { getLocale, setLocale } from "core/i18n/index.js";
 import {
   afterEach,
   beforeEach,
@@ -9,7 +10,6 @@ import {
   type MockedFunction,
 } from "vitest";
 
-import { getLocale, setLocale } from "../../i18n/index.js";
 import type { ConfigServiceState } from "../../services/types.js";
 
 import { handleSlashCommands } from "./dispatch.js";
@@ -36,7 +36,7 @@ vi.mock("./service.js", () => ({
 }));
 
 // Mock logger to avoid file system operations
-vi.mock("../../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -107,7 +107,7 @@ vi.mock("../../session/index.js", () => ({
 }));
 
 // Mock the plugin registry so plugin commands can be exercised without disk
-vi.mock("../../plugins/loader.js", () => ({
+vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: vi.fn(() => ({
     plugins: [],
     hooks: { hooks: {} },

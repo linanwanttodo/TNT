@@ -6,9 +6,9 @@ import {
   type AutonomousReport,
   type AutonomousGoalStore,
 } from "core/autonomous/index.js";
+import { t } from "core/i18n/index.js";
 
 import { autonomousGoalStore } from "../autonomous/host.js";
-import { t } from "../i18n/index.js";
 
 type GoalOptions = Record<string, string | boolean | undefined>;
 

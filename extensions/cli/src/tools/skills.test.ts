@@ -6,7 +6,11 @@ import { Skill } from "../utils/loadMarkdownSkills.js";
 import { SKILLS_INTRO, SKILLS_TOOL_META, skillsTool } from "./skills.js";
 
 vi.mock("../utils/loadMarkdownSkills.js");
-vi.mock("../utils/logger.js");
+vi.mock("core/util/log.js", () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  closeLogs: vi.fn(async () => {}),
+  flushLogs: vi.fn(async () => {}),
+}));
 
 const mockSkills: Skill[] = [
   {

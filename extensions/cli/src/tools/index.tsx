@@ -9,11 +9,11 @@ import type {
   ToolRunResult,
 } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { logger } from "core/util/log.js";
 import { ChatCompletionTool } from "openai/resources.mjs";
 
 import { engineServices } from "../engine/context.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
-import { logger } from "../utils/logger.js";
 
 export type { Tool, ToolCall, ToolParametersSchema, ToolRunResult };
 

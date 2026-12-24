@@ -1,10 +1,13 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { t } from "core/i18n/index.js";
+import { loadAllPlugins } from "core/plugins/loader.js";
 import { builtInAgentByName } from "core/subagent/builtInAgents.js";
 import {
   linkedAbortController,
   Tool,
   ToolRunContext,
 } from "core/tools/types.js";
+import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { createLlmApi } from "../config/index.js";
@@ -13,8 +16,6 @@ import {
   engineServices,
   hasEngineServices,
 } from "../engine/context.js";
-import { t } from "../i18n/index.js";
-import { loadAllPlugins } from "../plugins/loader.js";
 import { ModelService } from "../services/ModelService.js";
 import type { ModelServiceState } from "../services/types.js";
 import {
@@ -55,7 +56,6 @@ import {
   noteVerificationOutcome,
 } from "../subagent/report.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
-import { logger } from "../utils/logger.js";
 
 /**
  * Agents contributed by installed plugins. Failures are swallowed because a

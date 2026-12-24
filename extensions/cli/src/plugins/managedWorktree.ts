@@ -5,9 +5,9 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 
 import { sessionStore } from "../session/store.js";
-import { logger } from "../utils/logger.js";
 
 const execFileAsync = promisify(execFile);
 

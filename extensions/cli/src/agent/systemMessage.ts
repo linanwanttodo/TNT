@@ -1,3 +1,9 @@
+import { t } from "core/i18n/index.js";
+import {
+  loadAllPlugins,
+  selectForcedOutputStyle,
+  type PluginOutputStyle,
+} from "core/plugins/loader.js";
 import type { PromptProfile } from "core/prompt/promptProfiles.js";
 import { collectSharedRuleSources } from "core/prompt/ruleSources.js";
 import {
@@ -8,29 +14,23 @@ import {
   type RuleSource,
   type SystemMessageSection,
 } from "core/prompt/systemMessage.js";
+import {
+  readSettingsBoolean,
+  readSettingsString,
+} from "core/settings/settingsFiles.js";
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { processRule } from "../config/hubLoader.js";
 import type { OutputFormat } from "../config/outputFormat.js";
-import {
-  readSettingsBoolean,
-  readSettingsString,
-} from "../config/settingsFiles.js";
-import { t } from "../i18n/index.js";
 import { PermissionMode } from "../permissions/types.js";
-import {
-  loadAllPlugins,
-  selectForcedOutputStyle,
-  type PluginOutputStyle,
-} from "../plugins/loader.js";
 import {
   getSessionActiveTeam,
   getSessionGoal,
   getSessionOutputStyle,
 } from "../session/index.js";
 import { getTeam } from "../team/loader.js";
-import { logger } from "../utils/logger.js";
 import {
   isMemoryEnabled,
   isMemoryRecallEnabled,

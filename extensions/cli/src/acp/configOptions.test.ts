@@ -6,7 +6,7 @@ import {
 } from "../session/reasoningOverride.js";
 
 const writeSettingsValue = vi.fn();
-vi.mock("../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   getProjectSettingsPath: () => "/tmp/project/.tnt/settings.json",
   writeSettingsValue: (...args: unknown[]) => writeSettingsValue(...args),
   // No persisted `/think` choice: the restore in effectiveThoughtLevel must

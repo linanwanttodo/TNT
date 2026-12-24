@@ -6,12 +6,12 @@ import type {
 } from "core/permissions/types.js";
 import { defaultWorkspaceBoundary } from "core/permissions/workspacePath.js";
 import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames.js";
+import { logger } from "core/util/log.js";
 
 import { permissionRuleRepository } from "../config/settings.js";
 import { cliPermissionCheckContext } from "../permissions/cliCheckContext.js";
 import { toolPermissionManager } from "../permissions/permissionManager.js";
 import { cliSessionApprovalStore } from "../permissions/sessionApprovals.js";
-import { logger } from "../utils/logger.js";
 
 import { BaseService, ServiceWithDependencies } from "./BaseService.js";
 import { serviceContainer } from "./ServiceContainer.js";

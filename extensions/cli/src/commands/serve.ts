@@ -1,11 +1,12 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
+import { logger } from "core/util/log.js";
 import express, { Request, Response } from "express";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { startAutonomousGoalHost } from "../autonomous/host.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
 import { loadSettings } from "../config/settings.js";
-import { t } from "../i18n/index.js";
 import { setAgentId } from "../index.js";
 import { toolPermissionManager } from "../permissions/permissionManager.js";
 import {
@@ -28,7 +29,6 @@ import { reportFailureTool } from "../tools/reportFailure.js";
 import { runEnvironmentInstallSafe } from "../utils/environmentHandler.js";
 import { gracefulExit, updateAgentMetadata } from "../utils/exit.js";
 import { formatError } from "../utils/formatError.js";
-import { logger } from "../utils/logger.js";
 import { prependPrompt } from "../utils/promptProcessor.js";
 import { readStdinSync } from "../utils/stdin.js";
 

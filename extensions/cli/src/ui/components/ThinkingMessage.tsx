@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, type DOMElement } from "ink";
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { t } from "../../i18n/index.js";
 import { markLayoutDirty } from "../hooks/layoutDirty.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 import { useReasoningExpanded } from "../reasoningFold.js";

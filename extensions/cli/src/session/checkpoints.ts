@@ -3,9 +3,9 @@ import path from "path";
 
 import type { ChatHistoryItem } from "core/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { logger } from "core/util/log.js";
 
 import { engineServices } from "../engine/context.js";
-import { logger } from "../utils/logger.js";
 import { resolveWithin } from "../utils/pathGuard.js";
 
 import { ensureSessionRoot, getSessionRoot } from "./paths.js";

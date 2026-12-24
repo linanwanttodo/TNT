@@ -7,6 +7,7 @@ import {
 } from "core/permissions/permissionManager.js";
 import { MARKER_PERMISSION_DENIED } from "core/tools/resultMarkers.js";
 import { PreprocessedToolCall } from "core/tools/types.js";
+import { logger } from "core/util/log.js";
 import { ChatCompletionToolMessageParam } from "openai/resources/chat/completions.mjs";
 
 import { engineServices } from "../engine/context.js";
@@ -24,7 +25,6 @@ import {
   ToolCallRequest,
   ToolPermissions,
 } from "../permissions/types.js";
-import { logger } from "../utils/logger.js";
 
 import { autoModeVerdict } from "./permissionFlow.autoMode.js";
 import {

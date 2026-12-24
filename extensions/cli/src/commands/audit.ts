@@ -1,9 +1,9 @@
+import { t } from "core/i18n/index.js";
 import {
   readPermissionAudit,
   type PermissionAuditEntry,
 } from "core/permissions/auditLog.js";
 
-import { t } from "../i18n/index.js";
 import { currentOrLatestSessionId } from "../session/index.js";
 import { safeStdout } from "../startup/init.js";
 

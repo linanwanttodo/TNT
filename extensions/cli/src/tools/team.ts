@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { TeamRunMode } from "core/index.js";
 import {
   linkedAbortController,
@@ -7,7 +8,6 @@ import {
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { engineServices } from "../engine/context.js";
-import { t } from "../i18n/index.js";
 import type { ModelServiceState } from "../services/types.js";
 import {
   beginTeamRun,

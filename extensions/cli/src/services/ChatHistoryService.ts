@@ -3,11 +3,11 @@ import type {
   MessageContent,
   ToolStatus,
 } from "core/index.js";
+import { logger } from "core/util/log.js";
 import { createHistoryItem } from "core/util/messageConversion.js";
 
 import { loadSessionById, updateSessionHistory } from "../session/index.js";
 import { Transcript, type MessageId } from "../session/transcript.js";
-import { logger } from "../utils/logger.js";
 import { completedReasoning } from "../utils/reasoning.js";
 
 import { BaseService } from "./BaseService.js";

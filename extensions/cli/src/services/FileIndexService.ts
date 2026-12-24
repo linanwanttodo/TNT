@@ -1,9 +1,9 @@
+import { logger } from "core/util/log.js";
 import { fdir } from "fdir";
 import { AsyncFzf, FzfResultItem } from "fzf";
 
 import { FILE_IGNORE_PATTERNS } from "../utils/filePatterns.js";
 import { isGitRepo } from "../utils/git.js";
-import { logger } from "../utils/logger.js";
 
 import { BaseService } from "./BaseService.js";
 import { serviceContainer } from "./ServiceContainer.js";

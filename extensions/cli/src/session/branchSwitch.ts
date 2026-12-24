@@ -1,7 +1,6 @@
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
-
-import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 import { SessionStoreError, sessionStore } from "./store.js";
 import { abandonedIds, messageIdOf, parentsOf } from "./tree.js";

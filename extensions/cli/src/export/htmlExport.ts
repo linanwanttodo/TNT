@@ -10,9 +10,8 @@
 import fs from "fs";
 import path from "path";
 
+import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
-
-import { t } from "../i18n/index.js";
 
 import { renderSessionHtml } from "./sessionHtml.js";
 

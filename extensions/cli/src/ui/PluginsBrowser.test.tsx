@@ -2,13 +2,12 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { setLocale } from "core/i18n/index.js";
+import { invalidatePluginCache } from "core/plugins/loader.js";
+import { getUserSettingsPath } from "core/settings/settingsFiles.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { getUserSettingsPath } from "../config/settingsFiles.js";
-import { setLocale } from "../i18n/index.js";
-import { invalidatePluginCache } from "../plugins/loader.js";
 
 import { PluginsBrowser } from "./PluginsBrowser.js";
 

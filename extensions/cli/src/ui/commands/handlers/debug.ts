@@ -1,7 +1,7 @@
 import { formatSessionList } from "core/dap/format.js";
 import { debugSessions } from "core/dap/session.js";
+import { t } from "core/i18n/index.js";
 
-import { t } from "../../../i18n/index.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**

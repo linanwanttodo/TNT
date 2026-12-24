@@ -3,12 +3,11 @@ import os from "os";
 import path from "path";
 
 import type { HooksConfig, PreToolUseInput } from "core/hooks/types.js";
+import { loadAllPlugins } from "core/plugins/loader.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { HookFixtures } from "../../test-utils/hookFixtures.js";
 import { runHooks } from "../hooks/hookRunner.js";
-
-import { loadAllPlugins } from "./loader.js";
 
 let pluginsDir: string;
 let fixtures: HookFixtures;

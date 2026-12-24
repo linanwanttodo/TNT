@@ -1,6 +1,6 @@
 import { EventEmitter } from "events";
 
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Base abstract class for all services

@@ -1,11 +1,11 @@
 import type { HookEventResult } from "core/hooks/types.js";
 import type { PreprocessedToolCall, ToolRunOutcome } from "core/tools/types.js";
+import { logger } from "core/util/log.js";
 
 import { engineServices } from "../engine/context.js";
 import { firePostToolUse, firePostToolUseFailure } from "../hooks/fireHook.js";
 import { executeToolCall } from "../tools/index.js";
 import { ExecutionGate } from "../tools/specs/gate.js";
-import { logger } from "../utils/logger.js";
 
 import type { ToolResultWithStatus } from "./permissionFlow.js";
 import { postEditDiagnostics } from "./postEditDiagnostics.js";

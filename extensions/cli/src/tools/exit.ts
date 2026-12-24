@@ -1,6 +1,5 @@
 import { Tool } from "core/tools/types.js";
-
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 export const exitTool: Tool = {
   name: "Exit",

@@ -1,9 +1,10 @@
 import { EventEmitter } from "events";
 
+import { logger } from "core/util/log.js";
+
 import { ROOT_REALM, realmTree, type RealmId } from "../realm/realmTree.js";
 import { currentRealmId } from "../realm/scope.js";
 import { serviceTable } from "../realm/serviceTable.js";
-import { logger } from "../utils/logger.js";
 
 import { type ServiceResult, type ServiceState } from "./types.js";
 

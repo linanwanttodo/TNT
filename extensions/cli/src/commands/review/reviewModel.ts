@@ -1,6 +1,7 @@
+import { logger } from "core/util/log.js";
+
 import { ModelService } from "../../services/ModelService.js";
 import type { ModelServiceState } from "../../services/types.js";
-import { logger } from "../../utils/logger.js";
 
 /**
  * A model state that has already been shown to carry a model and an api. The

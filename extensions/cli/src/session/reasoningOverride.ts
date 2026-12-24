@@ -1,4 +1,4 @@
-import { readSettingsString } from "../config/settingsFiles.js";
+import { readSettingsString } from "core/settings/settingsFiles.js";
 
 /**
  * The reasoning depth a `/think` command pinned for this session.

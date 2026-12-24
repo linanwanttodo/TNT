@@ -5,9 +5,8 @@ import {
   executeFindAndReplace,
   executeMultiFindAndReplace,
 } from "core/edit/searchAndReplace/performReplace.js";
+import { t } from "core/i18n/index.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
-
-import { t } from "../i18n/index.js";
 
 export interface RebaseEditOperation {
   old_string: string;

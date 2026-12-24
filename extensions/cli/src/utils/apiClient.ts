@@ -1,8 +1,7 @@
 /* eslint-disable max-classes-per-file */
 import { env } from "core/util/env.js";
+import { logger } from "core/util/log.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
-
-import { logger } from "./logger.js";
 
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";

@@ -28,7 +28,7 @@ moves - which is why its `src/test-utils` exclude is gone now that the directory
 | `commands/`, `ui/commands/`                                                                             | argv subcommands (`chat`, `serve`, `ls`, `review`, `checks`) and the slash-command pipeline - two separate dispatchers |
 | `services/`                                                                                             | long-lived services resolved through `ServiceContainer`                                                                |
 | `config/`, `session/`, `startup/`, `platform/`                                                          | config loading, session store, bootstrap, platform client                                                              |
-| `i18n/`                                                                                                 | translations and locale switching                                                                                      |
+| `i18n/`                                                                                                 | the translation-table guards; the table is `core/i18n/index.ts`                                                        |
 | `utils/`                                                                                                | leaf helpers; it may not reach upward except through the exemptions the ratchet lists                                  |
 
 ## One loop, four surfaces
@@ -550,7 +550,7 @@ data` section (mask values rather than quoting them), a temp-directory exception
 
 ## i18n
 
-`i18n/index.ts` types the table as `Record<TranslationKey, string>`, so a missing translation is a
+`core/i18n/index.ts` types the table as `Record<TranslationKey, string>`, so a missing translation is a
 compile error rather than an English leak. `ui/commands/handlers/localeCoverage.test.ts` switches
 locale and asserts rendered Chinese; `commands/outputCopy.test.ts` scans `src/commands/**` and fails
 on a `console.*` literal with words that never went through `t()`, or on a `throw new …Error("…")`
@@ -623,7 +623,7 @@ lives beside:
 - `src/tools/toolPrefixFingerprint.test.ts` - the billed tool prefix is the digest
   named in this file, over the number of tools it names, and no built-in tool this
   package exports sits outside that digest.
-- `src/i18n/index.test.ts` - every dictionary key has a Chinese value that differs
+- `core/i18n/index.vitest.ts` - every dictionary key has a Chinese value that differs
   from its English one.
 - `src/i18n/unusedKeys.test.ts` - and no key is carried that no caller asks for,
   with the one dynamic key prefix it must skip named and re-checked.

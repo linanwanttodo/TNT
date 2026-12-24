@@ -1,10 +1,10 @@
+import { t } from "core/i18n/index.js";
 import { quizService } from "core/services/QuizService.js";
 import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
+import { logger } from "core/util/log.js";
 
 import { loadSettings } from "../config/settings.js";
 import { HookService } from "../hooks/HookService.js";
-import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
 
 import { AgentFileService } from "./AgentFileService.js";
 import { ApiClientService } from "./ApiClientService.js";

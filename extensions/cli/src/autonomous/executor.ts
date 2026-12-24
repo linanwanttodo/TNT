@@ -4,8 +4,7 @@ import type {
   AutonomousHeartbeatContext,
   AutonomousRunResult,
 } from "core/autonomous/index.js";
-
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
 
 export interface AutonomousExecutorOptions {
   /** Entry script to run; defaults to this CLI's own entry. */

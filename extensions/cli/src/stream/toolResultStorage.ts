@@ -1,11 +1,11 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { logger } from "core/util/log.js";
 import { excerptToolOutput } from "core/util/toolOutputExcerpt.js";
 import { envOrScaledOutputChars } from "core/util/truncateOutput.js";
 
 import { resultBudgetForTool } from "../compaction/resultBudget.js";
-import { logger } from "../utils/logger.js";
 import { pruneOldest } from "../utils/pruneOldest.js";
 
 /**

@@ -1,10 +1,10 @@
 import { BaseLlmApi, isResponsesModel } from "@tnt/openai-adapters";
+import { logger } from "core/util/log.js";
 import type { ChatCompletionCreateParamsStreaming } from "openai/resources";
 
 import { error, warn } from "./console.js";
 import { isContextLengthError } from "./contextLength.js";
 import { formatError } from "./formatError.js";
-import { logger } from "./logger.js";
 
 export interface ExponentialBackoffOptions {
   /** Maximum number of retry attempts */

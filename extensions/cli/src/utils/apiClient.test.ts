@@ -15,7 +15,7 @@ vi.mock("core/util/env.js", () => ({
   },
 }));
 
-vi.mock("./logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

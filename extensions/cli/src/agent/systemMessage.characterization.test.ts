@@ -43,11 +43,11 @@ vi.mock("../utils/memoryState.js", () => ({
 vi.mock("../config/hubLoader.js", () => ({
   processRule: vi.fn((spec: string) => Promise.resolve(spec)),
 }));
-vi.mock("../plugins/loader.js", () => ({
+vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: vi.fn(() => ({ outputStyles: [] })),
   selectForcedOutputStyle: vi.fn(() => undefined),
 }));
-vi.mock("../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   readSettingsString: vi.fn(() => undefined),
   readSettingsBoolean: vi.fn(() => undefined),
 }));

@@ -1,4 +1,4 @@
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 import { setPromptSuggestion } from "./promptSuggestion.js";
 

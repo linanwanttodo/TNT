@@ -2,6 +2,8 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import chalk from "chalk";
 import { ChatHistoryItem, Session } from "core";
+import { t } from "core/i18n/index.js";
+import { logger } from "core/util/log.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { describeChangedFiles } from "../agent/changedFiles.js";
@@ -20,7 +22,6 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "../hooks/fireHook.js";
-import { t } from "../i18n/index.js";
 import {
   describeTermination,
   exitCodeForTermination,
@@ -54,7 +55,6 @@ import { suppressConsoleInfo } from "../utils/console.js";
 import * as logging from "../utils/console.js";
 import { gracefulExit } from "../utils/exit.js";
 import { formatAnthropicError, formatError } from "../utils/formatError.js";
-import { logger } from "../utils/logger.js";
 import { question } from "../utils/prompt.js";
 import { composeServedPrompt } from "../utils/promptNotes.js";
 import { prependPrompt } from "../utils/promptProcessor.js";
