@@ -1,4 +1,3 @@
-
 import { SshDestinationError } from "core/ssh/master.js";
 import {
   clearActiveSshSession,
