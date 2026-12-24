@@ -430,6 +430,12 @@ export interface Session {
    * of silently falling back to the native engine. Absent = native.
    */
   acpKernelId?: string;
+  /**
+   * Optional: ACP agent session id for the bound kernel (VS Code ACP shell).
+   * Persisted so a reload/restart can reopen the agent's own transcript with
+   * `session/load` instead of starting an amnesiac new session.
+   */
+  acpSessionId?: string;
 }
 
 /** One plan item as the Todo-tool projection reports it. */

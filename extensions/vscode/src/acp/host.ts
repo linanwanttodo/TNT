@@ -78,6 +78,15 @@ export interface AcpHostDeps {
    */
   onKernelLocked?: (sessionId: string, kernelId: string) => void;
   /**
+   * Called after an ACP session is bound (new or loaded) so the host can
+   * persist the agent's own session id on the editor session record.
+   */
+  onSessionOpened?: (
+    sessionId: string,
+    kernelId: string,
+    acpSessionId: string,
+  ) => void;
+  /**
    * Resolves and extracts the TNT agent bundled inside the extension for the
    * built-in kernel. Injected by the extension host (it needs the extension
    * path and global storage); tests can provide a launch plan directly.
@@ -168,6 +177,11 @@ export class AcpHost {
     return this.bindings.get(sessionId)?.kernelId;
   }
 
+  /** ACP agent session id of the bound kernel, if any. */
+  bindingAcpSessionId(sessionId: string): string | undefined {
+    return this.bindings.get(sessionId)?.acpSessionId;
+  }
+
   /** Display name of the bound external kernel/agent, if any. */
   bindingDisplayName(sessionId: string): string | undefined {
     const binding = this.bindings.get(sessionId);
@@ -186,7 +200,7 @@ export class AcpHost {
   async openSession(
     sessionId: string,
     kernelId: string,
-    options?: { locked?: boolean },
+    options?: { locked?: boolean; acpSessionId?: string },
   ): Promise<AcpSessionState> {
     // Serialize per session: two concurrent opens (double click, GUI
     // reload racing a pick) must not spawn two agents and leak one.
@@ -198,7 +212,7 @@ export class AcpHost {
   private async openSessionLocked(
     sessionId: string,
     kernelId: string,
-    options?: { locked?: boolean },
+    options?: { locked?: boolean; acpSessionId?: string },
   ): Promise<AcpSessionState> {
     const existing = this.bindings.get(sessionId);
     if (existing && existing.kernelId === kernelId) {
@@ -303,7 +317,27 @@ export class AcpHost {
       const initialize = await client.initialize();
       binding.agentName =
         initialize.agentInfo?.title ?? initialize.agentInfo?.name ?? undefined;
-      const session = await client.newSession(workspaceRoot);
+      let session:
+        | { sessionId: string; modes?: unknown; configOptions?: unknown }
+        | undefined;
+      if (
+        options?.acpSessionId &&
+        initialize.agentCapabilities?.loadSession === true
+      ) {
+        try {
+          session = await client.loadSession(
+            options.acpSessionId,
+            workspaceRoot,
+          );
+        } catch {
+          // The agent no longer has that transcript; start a fresh session
+          // instead of bricking the editor session.
+          session = undefined;
+        }
+      }
+      if (!session) {
+        session = await client.newSession(workspaceRoot);
+      }
       binding.acpSessionId = session.sessionId;
       binding.configOptions = normalizeConfigOptions(session.configOptions);
       binding.modes = normalizeModes(session.modes);
@@ -324,6 +358,7 @@ export class AcpHost {
         : new Error(`Failed to start ACP kernel "${kernel.name}".`);
     }
 
+    this.deps.onSessionOpened?.(sessionId, kernelId, binding.acpSessionId);
     if (binding.locked) {
       this.deps.onKernelLocked?.(sessionId, kernelId);
     }
@@ -822,6 +857,9 @@ export class AcpHost {
     }
     const requestId = crypto.randomUUID();
     const toolCall = params?.toolCall ?? { toolCallId: "" };
+    const locations = Array.isArray(toolCall.locations)
+      ? (toolCall.locations as unknown[])
+      : undefined;
     return new Promise((resolve) => {
       turn.pendingPermissions.set(requestId, {
         options: params?.options ?? [],
@@ -834,6 +872,18 @@ export class AcpHost {
           toolCallId: toolCall.toolCallId || undefined,
           toolName: toolCall.name ?? toolCall.title ?? "tool",
           toolArgs: toolCall.rawInput ?? {},
+          ...(toolCall.title ? { toolTitle: toolCall.title } : {}),
+          ...(toolCall.kind ? { toolKind: toolCall.kind } : {}),
+          ...(locations ? { locations } : {}),
+          ...(params?.options?.length
+            ? {
+                permissionOptions: params.options.map((option) => ({
+                  optionId: option.optionId,
+                  name: option.name,
+                  kind: option.kind,
+                })),
+              }
+            : {}),
         }),
       );
     });

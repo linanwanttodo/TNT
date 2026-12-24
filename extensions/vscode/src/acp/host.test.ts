@@ -149,6 +149,12 @@ describe("AcpHost with the mock ACP agent", () => {
         if (event.type === "permission.requested") {
           expect(event.toolName).toBe("Read");
           expect(event.toolArgs).toEqual({ path: "hello.txt" });
+          expect(event.toolTitle).toBe("Read hello.txt");
+          expect(event.toolKind).toBe("read");
+          expect(event.locations).toEqual([{ path: "hello.txt" }]);
+          expect(event.permissionOptions?.map((option) => option.kind)).toEqual(
+            ["allow_once", "allow_always", "reject_once", "reject_always"],
+          );
           host.resolvePermission("s1", event.requestId, true);
         }
       },
@@ -241,6 +247,62 @@ describe("AcpHost with the mock ACP agent", () => {
     expect(reopened.agentName).toBe("mock-acp-agent");
     await host.closeSession("s1");
     expect(host.hasExternalBinding("s1")).toBe(false);
+  });
+
+  it("loads a persisted agent session and persists the opened id", async () => {
+    const opened: Array<{
+      sessionId: string;
+      kernelId: string;
+      acpId: string;
+    }> = [];
+    const kernels = new KernelRegistry({
+      getUserKernels: () => [],
+      getDisabledKernelIds: () => [],
+      saveUserKernels: async () => undefined,
+      saveDisabledKernelIds: async () => undefined,
+      probeCommand: () => true,
+    });
+    const loadingHost = new AcpHost({
+      kernels,
+      workspaceRoot: () => workspace,
+      sendKernelStateChanged: () => undefined,
+      onSessionOpened: (sessionId, kernelId, acpSessionId) =>
+        opened.push({ sessionId, kernelId, acpId: acpSessionId }),
+      prepareBundledAgent: () => ({
+        command: process.execPath,
+        args: [MOCK_AGENT],
+        env: {},
+        entry: MOCK_AGENT,
+        extractedTo: workspace,
+      }),
+    });
+    try {
+      const loaded = await loadingHost.openSession("s1", NATIVE_KERNEL_ID, {
+        acpSessionId: "mock-session-1",
+      });
+      expect(loaded.configOptions.find((o) => o.id === "model")).toMatchObject({
+        currentValue: "mock-large",
+      });
+      expect(loadingHost.bindingAcpSessionId("s1")).toBe("mock-session-1");
+      expect(opened).toEqual([
+        {
+          sessionId: "s1",
+          kernelId: NATIVE_KERNEL_ID,
+          acpId: "mock-session-1",
+        },
+      ]);
+      // An unknown agent transcript falls back to a fresh session.
+      await loadingHost.closeSession("s1");
+      const fresh = await loadingHost.openSession("s2", NATIVE_KERNEL_ID, {
+        acpSessionId: "missing-session",
+      });
+      expect(fresh.configOptions.find((o) => o.id === "model")).toMatchObject({
+        currentValue: "mock-small",
+      });
+      expect(opened.at(-1)?.acpId).toBe("mock-session-1");
+    } finally {
+      loadingHost.disposeAll();
+    }
   });
 
   it("interrupts a running turn via session/cancel", async () => {

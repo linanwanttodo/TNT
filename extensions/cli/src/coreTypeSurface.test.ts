@@ -56,8 +56,10 @@ describe("the public type surface the CLI compiles against", () => {
     // persistence's acpKernelId field and its doc comment on Session added
     // six more, and Code Mode's childToolCallStates on ToolCallState and its
     // doc comment added eight, bringing it to 2442; the serialized config's
-    // model catalog and model source paths added four, bringing it to 2446.
-    expect(lines.length).toBeLessThanOrEqual(2_446);
+    // model catalog and model source paths added four, bringing it to 2446;
+    // the ACP session id field and its doc comment added five, bringing it to
+    // 2451 lines (2452 entries after splitting).
+    expect(lines.length).toBeLessThanOrEqual(2_452);
   });
 
   it("keeps its declaration counts where the last round left them", () => {

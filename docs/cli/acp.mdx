@@ -170,8 +170,10 @@ The built-in kernel keeps TNT's own editing experience: the extension does not
 advertise the `fs` capability to it, so TNT reads and writes workspace files
 itself with its own diff and permission prompts instead of asking the editor a
 second time. It also declares no terminal support, so TNT runs commands locally.
-Models and settings come from the same `~/.tnt` files the CLI uses. External ACP
-kernels keep the editor file service and terminal behaviour described above.
+Models and settings come from the same `~/.tnt` files the CLI uses. A reloaded
+window reopens the agent session with `session/load`, so the agent keeps its own
+context. External ACP kernels keep the editor file service and terminal behaviour
+described above.
 
 ACP is only the boundary between the agent engine and the host. The extension is
 still a native VS Code extension: streaming edits, decorations and highlight
