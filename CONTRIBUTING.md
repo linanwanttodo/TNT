@@ -170,6 +170,8 @@ DEEPSEEK_API_KEY=... npx vitest run src/test/deepseek-cache.live.test.ts
 
 Never pipe a test run through `grep` or `head` when you need its exit code — a pipeline reports the last command.
 
+Tests must isolate the user's global directory: point `TNT_GLOBAL_DIR` (and `HOME` when a case exercises the home anchor) at a temporary directory created with `mkdtemp`, and clean it up afterwards. A test that writes the real `~/.tnt` — settings, config, sessions, index — must never land on the developer's machine. The suites already set a throwaway global directory in their vitest setup as a fallback; a test that runs outside that setup (or exercises the home anchor itself) still has to isolate on its own.
+
 ## Changing the system prompt
 
 The shared prompt in `core/llm/defaultSystemMessages.ts` is billed on every session, so it has two guards and one rule:

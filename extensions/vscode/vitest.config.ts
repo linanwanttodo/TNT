@@ -15,5 +15,6 @@ export default {
   },
   test: {
     include: ["src/**/*.test.ts"],
+    setupFiles: ["./vitest.global-dir-setup.ts"],
   },
 };

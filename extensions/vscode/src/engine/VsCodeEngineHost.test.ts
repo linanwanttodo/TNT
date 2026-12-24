@@ -1028,7 +1028,9 @@ describe("tool surface parity", () => {
       }),
     );
     const previousHome = process.env.HOME;
+    const previousGlobalDir = process.env.TNT_GLOBAL_DIR;
     process.env.HOME = home;
+    process.env.TNT_GLOBAL_DIR = path.join(home, ".tnt");
     try {
       const turn = await startVsCodeEngineTurn({
         session: {
@@ -1051,6 +1053,11 @@ describe("tool surface parity", () => {
         delete process.env.HOME;
       } else {
         process.env.HOME = previousHome;
+      }
+      if (previousGlobalDir === undefined) {
+        delete process.env.TNT_GLOBAL_DIR;
+      } else {
+        process.env.TNT_GLOBAL_DIR = previousGlobalDir;
       }
     }
   });
@@ -1090,7 +1097,9 @@ describe("tool surface parity", () => {
       }),
     );
     const previousHome = process.env.HOME;
+    const previousGlobalDir = process.env.TNT_GLOBAL_DIR;
     process.env.HOME = home;
+    process.env.TNT_GLOBAL_DIR = path.join(home, ".tnt");
     try {
       const script: ScriptedResponse[] = [
         { tool: "mcp__echo__echo", args: { text: "hi" } },
@@ -1118,6 +1127,11 @@ describe("tool surface parity", () => {
         delete process.env.HOME;
       } else {
         process.env.HOME = previousHome;
+      }
+      if (previousGlobalDir === undefined) {
+        delete process.env.TNT_GLOBAL_DIR;
+      } else {
+        process.env.TNT_GLOBAL_DIR = previousGlobalDir;
       }
     }
   });
