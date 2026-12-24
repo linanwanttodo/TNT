@@ -5,6 +5,7 @@ import util from "util";
 
 import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { throwIfAborted } from "./abort.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolRunContext } from "./types.js";
 import type {
   CompiledStructuralPattern,
@@ -225,10 +226,19 @@ function parseScanRequest(args: AstSearchArgs): ScanRequest | string {
   const pattern = typeof args?.pattern === "string" ? args.pattern : "";
   const kind = typeof args?.kind === "string" ? args.kind.trim() : "";
   if (!pattern.trim() && !kind) {
-    return "AstSearch needs a pattern (code with $NAME metavariables) or a kind (comma-separated node kinds).";
+    return formatToolError({
+      what: "AstSearch needs a pattern (code with $NAME metavariables) or a kind (comma-separated node kinds).",
+      why: "the call named neither a structural pattern nor a node kind to list",
+      nextStep:
+        'pass pattern, such as "console.log($A)", or kind, such as "call_expression"',
+    });
   }
   if (pattern.trim() && kind) {
-    return "AstSearch takes pattern or kind, not both.";
+    return formatToolError({
+      what: "AstSearch takes pattern or kind, not both.",
+      why: "pattern matches code structure while kind lists every node of one type",
+      nextStep: "send exactly one of pattern or kind",
+    });
   }
 
   const rootArg = args?.path?.trim()
@@ -236,7 +246,12 @@ function parseScanRequest(args: AstSearchArgs): ScanRequest | string {
     : currentWorkspaceRoot();
   const root = path.resolve(currentWorkspaceRoot(), rootArg);
   if (!fs.existsSync(root)) {
-    return `Path does not exist: ${rootArg}`;
+    return formatToolError({
+      what: `Path does not exist: ${rootArg}`,
+      why: "there is nothing to scan at that path",
+      nextStep:
+        "check the path with Glob, or omit path to scan the workspace root",
+    });
   }
   const rootStat = fs.statSync(root);
 

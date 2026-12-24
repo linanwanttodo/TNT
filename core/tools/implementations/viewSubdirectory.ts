@@ -4,6 +4,7 @@ import { resolveInputPath } from "../../util/pathResolver";
 import { ToolImpl } from ".";
 import { TntError, TntErrorReason } from "../../util/errors";
 import { getStringArg } from "../parseArgs";
+import { formatToolError } from "../toolOutput";
 
 export const viewSubdirectoryImpl: ToolImpl = async (args: any, extras) => {
   const directory_path = getStringArg(args, "directory_path");
@@ -13,7 +14,12 @@ export const viewSubdirectoryImpl: ToolImpl = async (args: any, extras) => {
   if (!resolvedPath) {
     throw new TntError(
       TntErrorReason.DirectoryNotFound,
-      `Directory path "${directory_path}" does not exist or is not accessible.`,
+      formatToolError({
+        what: `Directory path "${directory_path}" does not exist or is not accessible.`,
+        why: "there is no directory to map at that path",
+        nextStep:
+          "check the path with Glob or List, or pass a directory that exists inside the workspace",
+      }),
     );
   }
 
@@ -22,7 +28,12 @@ export const viewSubdirectoryImpl: ToolImpl = async (args: any, extras) => {
   if (!exists) {
     throw new TntError(
       TntErrorReason.DirectoryNotFound,
-      `Directory path "${directory_path}" does not exist or is not accessible.`,
+      formatToolError({
+        what: `Directory path "${directory_path}" does not exist or is not accessible.`,
+        why: "there is no directory to map at that path",
+        nextStep:
+          "check the path with Glob or List, or pass a directory that exists inside the workspace",
+      }),
     );
   }
 

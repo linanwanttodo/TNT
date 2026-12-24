@@ -8,6 +8,7 @@ import { envOrScaledOutputChars } from "../util/truncateOutput.js";
 
 import { cachedFetch, rememberFetch } from "./fetchCache.js";
 import { createGuardedFetch, urlRefusal } from "./fetchUrlGuard.js";
+import { formatToolError } from "./toolOutput.js";
 
 const guardedFetch = createGuardedFetch();
 
@@ -108,7 +109,12 @@ export const fetchTool: Tool = {
       if (contextItems.length === 0) {
         throw new TntError(
           TntErrorReason.Unspecified,
-          `Could not fetch content from ${url}`,
+          formatToolError({
+            what: `Could not fetch content from ${url}`,
+            why: "the page returned no readable text",
+            nextStep:
+              "check that the URL is reachable, or look for another source with WebSearch",
+          }),
         );
       }
 
@@ -127,7 +133,12 @@ export const fetchTool: Tool = {
         throw error;
       }
       throw new Error(
-        `Error: ${error instanceof Error ? error.message : String(error)}`,
+        formatToolError({
+          what: error instanceof Error ? error.message : String(error),
+          why: "the URL could not be read",
+          nextStep:
+            "check the URL and try again; if the site blocks direct reads, use WebSearch to find another source",
+        }),
       );
     }
   },

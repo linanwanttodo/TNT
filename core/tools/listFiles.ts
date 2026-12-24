@@ -8,6 +8,7 @@ import { toDisplayPath } from "../util/displayPath.js";
 
 import { throwIfAborted } from "./abort.js";
 import { formatToolArgument } from "./formatters.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolRunContext } from "./types.js";
 
 // List files in a directory
@@ -44,14 +45,24 @@ export const listFilesTool: Tool = {
         TntErrorReason.DirectoryNotFound,
         // Display form only: a refusal must name the path the caller gave,
         // not a cwd-relative one that loses the absolute part.
-        `Directory does not exist: ${toDisplayPath(dirPath)}`,
+        formatToolError({
+          what: `Directory does not exist: ${toDisplayPath(dirPath)}`,
+          why: "there is nothing to list at that path",
+          nextStep:
+            "confirm the path with Glob, or omit dirpath to list the workspace root",
+        }),
       );
     }
 
     if (!fs.statSync(dirPath).isDirectory()) {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `Error: Path is not a directory: ${dirPath}`,
+        formatToolError({
+          what: `Path is not a directory: ${dirPath}`,
+          why: "List lists the entries of one directory, and this path is a file",
+          nextStep:
+            "pass a directory path, or use Read to read the file and Glob to find files by name",
+        }),
       );
     }
 
@@ -85,9 +96,12 @@ export const listFilesTool: Tool = {
       return `Files in ${args.dirpath}:\n${fileDetails.join("\n")}`;
     } catch (error) {
       throw new Error(
-        `Error listing files: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        formatToolError({
+          what: `listing files failed: ${args.dirpath}`,
+          why: error instanceof Error ? error.message : String(error),
+          nextStep:
+            "check that the directory exists and is readable, or list its parent directory instead",
+        }),
       );
     }
   },

@@ -18,7 +18,7 @@ export const ROUTES = {
   THEME: "/theme",
   STATS: "/stats",
   MEETING: "/meeting",
-  AUTOMATION: "/automation",
+  SCHEDULED: "/scheduled",
   // EXAMPLE_ROUTE_WITH_PARAMS: (params: ParamsType) => `/route/${params}`,
 };
 

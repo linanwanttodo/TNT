@@ -2,11 +2,11 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
-import { t } from "../i18n/index.js";
 import {
   isWithinWorkspace,
   workspaceRoot,
 } from "../permissions/workspacePath.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool } from "./types.js";
 import { TntError, TntErrorReason } from "../util/errors.js";
 import { globalDir } from "../util/globalDir.js";
@@ -31,7 +31,14 @@ export function assertDeletablePath(
   root: string = workspaceRoot(),
 ): DeletablePath {
   if (typeof filepath !== "string" || filepath.trim() === "") {
-    throw new TntError(TntErrorReason.Unspecified, "Delete needs a filepath.");
+    throw new TntError(
+      TntErrorReason.Unspecified,
+      formatToolError({
+        what: "Delete needs a filepath",
+        why: "the path names the file or directory to delete",
+        nextStep: "pass filepath as a string relative to the workspace root",
+      }),
+    );
   }
 
   const resolvedRoot = path.resolve(root);
@@ -43,13 +50,22 @@ export function assertDeletablePath(
   } catch {
     throw new TntError(
       TntErrorReason.Unspecified,
-      `Delete only removes paths inside the workspace: ${filepath}`,
+      formatToolError({
+        what: `Delete only removes paths inside the workspace: ${filepath}`,
+        why: "a path outside the workspace cannot be moved to the workspace trash",
+        nextStep:
+          "pass a path inside the workspace, or remove a file elsewhere with Bash",
+      }),
     );
   }
   if (absolute === resolvedRoot) {
     throw new TntError(
       TntErrorReason.Unspecified,
-      "Refusing to delete the workspace root.",
+      formatToolError({
+        what: "Refusing to delete the workspace root.",
+        why: "deleting the whole workspace is never a single-file operation",
+        nextStep: "name a file or a subdirectory inside the workspace instead",
+      }),
     );
   }
 
@@ -58,7 +74,12 @@ export function assertDeletablePath(
   if (!isWithinWorkspace(path.dirname(absolute), resolvedRoot)) {
     throw new TntError(
       TntErrorReason.Unspecified,
-      `Delete only removes paths inside the workspace: ${filepath}`,
+      formatToolError({
+        what: `Delete only removes paths inside the workspace: ${filepath}`,
+        why: "a path outside the workspace cannot be moved to the workspace trash",
+        nextStep:
+          "pass a path inside the workspace, or remove a file elsewhere with Bash",
+      }),
     );
   }
 
@@ -68,7 +89,12 @@ export function assertDeletablePath(
   } catch {
     throw new TntError(
       TntErrorReason.Unspecified,
-      `No such file or directory: ${filepath}`,
+      formatToolError({
+        what: `No such file or directory: ${filepath}`,
+        why: "Delete removes a path that exists; there is nothing at that path",
+        nextStep:
+          "confirm the path with Glob or List, then retry Delete with an existing path",
+      }),
     );
   }
 
@@ -78,7 +104,12 @@ export function assertDeletablePath(
   if (!isWithinWorkspace(container, resolvedRoot)) {
     throw new TntError(
       TntErrorReason.Unspecified,
-      `Delete only removes paths inside the workspace: ${filepath}`,
+      formatToolError({
+        what: `Delete only removes paths inside the workspace: ${filepath}`,
+        why: "a path outside the workspace cannot be moved to the workspace trash",
+        nextStep:
+          "pass a path inside the workspace, or remove a file elsewhere with Bash",
+      }),
     );
   }
 
@@ -86,7 +117,12 @@ export function assertDeletablePath(
   if (relative.split(path.sep)[0] === ".git") {
     throw new TntError(
       TntErrorReason.Unspecified,
-      "Refusing to delete .git: version history is not recoverable from the trash.",
+      formatToolError({
+        what: "Refusing to delete .git: version history is not recoverable from the trash.",
+        why: "the .git directory holds the repository history",
+        nextStep:
+          "choose a project file or directory inside the workspace instead",
+      }),
     );
   }
 
@@ -150,7 +186,13 @@ Directories need recursive: true; deleting one without it is refused rather than
   preprocess: async (args) => {
     const filepath = args?.filepath;
     if (typeof filepath !== "string") {
-      throw new Error(t("tools.filepathMustBeString"));
+      throw new Error(
+        formatToolError({
+          what: "Delete needs a filepath",
+          why: "the path names the file or directory to delete",
+          nextStep: "pass filepath as a string relative to the workspace root",
+        }),
+      );
     }
     return {
       args,
@@ -167,7 +209,12 @@ Directories need recursive: true; deleting one without it is refused rather than
     if (target.isDirectory && args.recursive !== true) {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `${args.filepath} is a directory. Pass recursive: true to delete it.`,
+        formatToolError({
+          what: `${args.filepath} is a directory. Pass recursive: true to delete it.`,
+          why: "directory deletion is never guessed from a file-shaped call",
+          nextStep:
+            "retry with recursive: true to move the whole directory to the trash, or delete the files inside it one by one",
+        }),
       );
     }
 

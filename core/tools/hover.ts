@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { formatToolError } from "./toolOutput.js";
 import { NO_LANGUAGE_SERVER_GUIDANCE } from "../lsp/messages.js";
 import { Tool } from "./types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
@@ -49,7 +50,11 @@ Returns nothing when the project has no language server configured.`,
     character: number;
   }): Promise<string> => {
     if (typeof file_path !== "string" || !file_path.trim()) {
-      return "Hover needs a file_path argument.";
+      return formatToolError({
+        what: "Hover needs a file_path argument.",
+        why: "the hover is looked up in one file",
+        nextStep: "pass file_path as a string relative to the workspace root",
+      });
     }
     if (
       !Number.isInteger(line) ||
@@ -57,11 +62,20 @@ Returns nothing when the project has no language server configured.`,
       line < 1 ||
       character < 1
     ) {
-      return "Hover needs a line and a character, both counting from 1.";
+      return formatToolError({
+        what: "Hover needs a line and a character, both counting from 1.",
+        why: "hover is looked up at one position",
+        nextStep: "pass line and character as whole numbers starting at 1",
+      });
     }
     const absolute = path.resolve(currentWorkspaceRoot(), file_path);
     if (!fs.existsSync(absolute)) {
-      return `No such file: ${file_path}`;
+      return formatToolError({
+        what: `No such file: ${file_path}`,
+        why: "there is no file at that path to hover over",
+        nextStep:
+          "check the path with Glob or List and pass the path it returns",
+      });
     }
 
     const manager = getLspManager();

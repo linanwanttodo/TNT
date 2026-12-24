@@ -91,6 +91,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     { taskId?: string; limit?: number } | undefined,
     import("../scheduled/store").RunRecord[],
   ];
+  "scheduled/preview": [
+    import("../scheduled/store").SchedulePreviewInput,
+    string[],
+  ];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
   "config/addModel": [
