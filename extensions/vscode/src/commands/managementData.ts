@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { contextWindowValueError } from "core/settings/contextWindow.js";
 import { env } from "core/util/env";
 import { loadSettings } from "core/config/settings.js";
 import {
@@ -63,6 +64,10 @@ const CONFIG_KEYS: { key: string; description: string }[] = [
   {
     key: "disabledHooks",
     description: "Disabled hook identities (JSON array)",
+  },
+  {
+    key: "context.contextWindow",
+    description: "Global model context window in tokens",
   },
 ];
 
@@ -193,6 +198,10 @@ export function createManagementService(options: {
           );
         }
         const value = parseConfigValue(rawValue);
+        if (key === "context.contextWindow") {
+          const problem = contextWindowValueError(value);
+          if (problem) throw new Error(`context.contextWindow ${problem}`);
+        }
         writeSettingsValue(getUserSettingsPath(), key, value);
         return { key, value };
       },

@@ -11,6 +11,7 @@ import {
   FromWebviewProtocol,
   ToCoreProtocol,
 } from "core/protocol";
+import { getContextUsage } from "core/context/contextUsageStore.js";
 import historyManager from "core/util/history";
 import { getSessionFilePath } from "core/util/paths";
 import {
@@ -1167,6 +1168,7 @@ export class VsCodeMessenger {
           turnId: turn.controller.turnId,
           history: session.history,
           mode: turn.currentMode(),
+          contextUsage: getContextUsage(session.sessionId),
         };
       } finally {
         this.engineTurns.finish(claim);

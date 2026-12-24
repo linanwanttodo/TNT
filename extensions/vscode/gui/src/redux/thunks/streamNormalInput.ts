@@ -7,6 +7,7 @@ import {
   lockKernel,
   setActive,
   setContextPercentage,
+  setContextUsage,
   setEngineTurnActive,
   setInactive,
   setInlineErrorMessage,
@@ -125,10 +126,19 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
           dispatch(clearDanglingMessages());
         }
         // Meter from the history the host persisted, whose latest usage is
-        // the provider's own count for the turn that just ran.
+        // the provider's own count for the turn that just ran. The host's
+        // request snapshot carries the per-part breakdown from the same core
+        // calculation CLI /context reads.
+        const contextUsage = result.content.contextUsage;
+        dispatch(setContextUsage(contextUsage));
         dispatch(
           setContextPercentage(
-            computeContextPercentage(getState().session.history, contextLength),
+            contextUsage && contextUsage.contextWindow > 0
+              ? contextUsage.usedPercent / 100
+              : computeContextPercentage(
+                  getState().session.history,
+                  contextLength,
+                ),
           ),
         );
       } finally {

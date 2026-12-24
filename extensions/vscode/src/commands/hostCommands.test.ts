@@ -792,6 +792,18 @@ describe("executeHostCommand", () => {
     });
   });
 
+  it("context <tokens> writes the global context window", async () => {
+    const result = await executeHostCommand(
+      { name: "context", args: ["400000"], sessionId: "session-1" },
+      makeDeps(makeSession()),
+    );
+    expect(result.type).toBe("message");
+    if (result.type === "message") {
+      expect(result.text).toContain("context.contextWindow");
+      expect(result.text).toContain("400000");
+    }
+  });
+
   it("permissions lists, edits rules and switches mode", async () => {
     const deps = makeDeps(makeSession());
     const listed = await executeHostCommand(

@@ -94,6 +94,7 @@ export function startAgentTurn(options: AgentTurnOptions): AgentTurnController {
     ...options.runOverrides,
     mode: options.runOverrides?.mode ?? snapshot.mode,
     isHeadless: options.runOverrides?.isHeadless ?? snapshot.isHeadless,
+    sessionId: options.runOverrides?.sessionId ?? sessionId,
   };
   const turnId = options.turnId ?? nextTurnId();
   const abortController = options.abortController ?? new AbortController();

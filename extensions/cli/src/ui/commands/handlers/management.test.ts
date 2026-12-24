@@ -3,10 +3,14 @@ import os from "os";
 import path from "path";
 
 import { trustProject } from "core/config/trust.js";
+import {
+  clearContextUsage,
+  recordContextUsage,
+} from "core/context/contextUsageStore.js";
 import { loadHooksConfig } from "core/hooks/hookConfig.js";
 import { invalidatePluginCache } from "core/plugins/loader.js";
+import { getCurrentSession } from "core/session/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   handleAgents,
   handleConfig,
@@ -335,6 +339,53 @@ describe("/agents and /context", () => {
   it("reports a context estimate for the current session", () => {
     const result = handleContext();
     expect(result.output).toContain("History estimate");
+    expect(result.output).toContain("System prompt:");
+    expect(result.output).toContain("Tool definitions:");
+    expect(result.output).toContain("conversation:");
     expect(result.localOnly).toBe(true);
+  });
+
+  it("renders the shared request breakdown with remaining and cache", () => {
+    const session = getCurrentSession();
+    recordContextUsage(session.sessionId, {
+      contextWindow: 200_000,
+      systemPrompt: 1_000,
+      tools: 5_000,
+      conversation: 4_000,
+      messageCount: 2,
+      measuredPromptTokens: 10_500,
+      cacheReadTokens: 8_000,
+      cacheWriteTokens: 500,
+    });
+    try {
+      const result = handleContext([], deps());
+      expect(result.output).toContain("Context window: 200k");
+      expect(result.output).toContain("System prompt: 1k tokens");
+      expect(result.output).toContain("Tool definitions: 5k tokens");
+      expect(result.output).toContain("conversation: 4k tokens");
+      expect(result.output).toContain("Remaining: 190k tokens (95.0%)");
+      expect(result.output).toContain("Cache: read 8k tokens, write 500");
+      expect(result.output).toContain("Provider-measured");
+    } finally {
+      clearContextUsage();
+    }
+  });
+
+  it("sets the context window with /context <tokens>", () => {
+    const set = handleContext(["400000"], deps());
+    expect(set.output).toContain("Set context.contextWindow = 400000");
+    expect(set.output).toContain("user layer");
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(globalDir, "settings.json"), "utf-8"),
+    );
+    expect(settings.context.contextWindow).toBe(400000);
+
+    const viaSet = handleContext(["set", "300000"], deps());
+    expect(viaSet.output).toContain("Set context.contextWindow = 300000");
+
+    const bad = handleContext(["500"], deps());
+    expect(bad.output).toContain("must be an integer between");
+    const nonNumeric = handleContext(["big"], deps());
+    expect(nonNumeric.output).toContain("must be an integer between");
   });
 });

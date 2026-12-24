@@ -1,5 +1,6 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
+import { recordContextUsage } from "../context/contextUsageStore.js";
 import type { ChatHistoryItem } from "../index.js";
 import { logger } from "../util/log.js";
 import type {
@@ -26,6 +27,7 @@ import {
   withExponentialBackoff,
   type TransportEvent,
 } from "../utils/exponentialBackoff.js";
+import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { estimateContentSections } from "./contentSections.js";
 import { composeRequestMessages } from "./requestMessages.js";
@@ -282,6 +284,13 @@ export async function processStreamingResponse(
     );
 
     const responseEndTime = Date.now();
+    const contentSections = estimateContentSections({
+      systemMessage,
+      systemMessageUpdates,
+      tools,
+      chatHistory,
+      environmentContext,
+    });
     const { cost, cacheTokens } = recordRoundAccounting({
       requestStartTime,
       responseEndTime,
@@ -297,15 +306,25 @@ export async function processStreamingResponse(
       agentType,
       sessionId,
       systemPromptRewritten,
-      contentSections: estimateContentSections({
-        systemMessage,
-        systemMessageUpdates,
-        tools,
-        chatHistory,
-        environmentContext,
-      }),
+      contentSections,
       firstTokenTime: streamState.firstTokenTime,
     });
+    // One snapshot of the request that just ran, shared by the CLI
+    // `/context` report and the VS Code context panel. A compaction request
+    // carries a prefix of its own, so it does not describe the session.
+    if (!isCompacting) {
+      recordContextUsage(sessionId ?? promptCacheKey, {
+        contextWindow: getModelContextLimit(model),
+        systemPrompt: contentSections.system + contentSections.hookNotes,
+        tools: contentSections.tools,
+        conversation: contentSections.messages,
+        messageCount: chatHistory.length,
+        measuredPromptTokens: streamState.inputTokens,
+        completionTokens: streamState.outputTokens,
+        cacheReadTokens: cacheTokens.cacheReadTokens,
+        cacheWriteTokens: cacheTokens.cacheWriteTokens,
+      });
+    }
     const totalDuration = responseEndTime - requestStartTime;
 
     logger.debug("Stream complete", {
