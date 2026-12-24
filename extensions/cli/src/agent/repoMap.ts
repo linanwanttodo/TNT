@@ -2,6 +2,7 @@ import crypto from "crypto";
 import * as fs from "fs";
 import path from "path";
 
+import { storageRepoMapDir } from "core/storage/layout.js";
 import { env } from "core/util/env.js";
 
 /**
@@ -150,7 +151,7 @@ function cacheFileFor(root: string): string {
     .update(root)
     .digest("hex")
     .slice(0, 16);
-  return path.join(env.continueHome, "repo-map", `${key}.json`);
+  return path.join(storageRepoMapDir(env.continueHome), `${key}.json`);
 }
 
 function readCache(file: string): CachedMap | undefined {
@@ -181,7 +182,13 @@ export function localRepoMap(root: string): RepoMapResult {
   const entries = inventoryWorkspace(absolute);
   const fingerprint = inventoryFingerprint(entries);
   const file = cacheFileFor(absolute);
-  const cached = readCache(file);
+  const legacyFile = path.join(
+    storageRepoMapDir(env.continueHome, { forRead: true }),
+    path.basename(file),
+  );
+  const cached =
+    readCache(file) ??
+    (legacyFile === file ? undefined : readCache(legacyFile));
   if (cached?.fingerprint === fingerprint) {
     return { map: cached.map, fingerprint, rebuilt: false };
   }

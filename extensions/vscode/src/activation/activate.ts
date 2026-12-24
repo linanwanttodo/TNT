@@ -14,6 +14,21 @@ import { VsCodeContinueApi } from "./api";
 import { setupSelectionHints } from "./SelectionHints";
 
 export async function activateExtension(context: vscode.ExtensionContext) {
+  try {
+    const { migrateLegacyStorage } = await import("core/storage/layout");
+    const { getTntGlobalPath } = await import("core/util/paths");
+    migrateLegacyStorage(getTntGlobalPath());
+  } catch {
+    // Best effort: readers keep legacy fallbacks if the move failed.
+  }
+  // Enforce the index and cache caps in the background (throttled daily in
+  // core/storage/caps; a failure never blocks activation).
+  void import("core/storage/caps")
+    .then(async ({ maybeEnforceStorageCaps }) => {
+      const { getTntGlobalPath } = await import("core/util/paths");
+      await maybeEnforceStorageCaps(getTntGlobalPath());
+    })
+    .catch(() => undefined);
   const platformCheck = isUnsupportedPlatform();
   const globalContext = new GlobalContext();
   const hasShownUnsupportedPlatformWarning = globalContext.get(

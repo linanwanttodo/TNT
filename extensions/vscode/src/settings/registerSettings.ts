@@ -19,6 +19,7 @@ import {
   redactSettingsForWebview,
   type SettingsServiceLike,
 } from "./settingsHandlers";
+import { createStorageHandlers } from "./storageHandlers";
 
 /** Same shape as `VsCodeMessenger.onWebview`. */
 export type SettingsOnWebview = <T extends keyof FromWebviewProtocol>(
@@ -189,6 +190,29 @@ export function registerSettingsHost(
   opts.onWebview("settings/addModel", (msg) => handlers.addModel(msg.data));
   opts.onWebview("settings/deleteModel", (msg) =>
     handlers.deleteModel(msg.data),
+  );
+
+  const storageHandlers = createStorageHandlers({
+    globalDir,
+    uninstallExtension: async () => {
+      const extensionId =
+        opts.context.extension?.id ?? "linanwanttodo.tnt-agent";
+      await vscode.commands.executeCommand(
+        "workbench.extensions.uninstallExtension",
+        extensionId,
+      );
+    },
+  });
+  opts.onWebview("storage/usage", () => storageHandlers.getUsage());
+  opts.onWebview("storage/delete", (msg) =>
+    storageHandlers.deleteCategories(msg.data),
+  );
+  opts.onWebview("storage/uninstall", (msg) =>
+    storageHandlers.uninstall(msg.data),
+  );
+  opts.onWebview("storage/sessions", () => storageHandlers.getSessions());
+  opts.onWebview("storage/deleteSession", (msg) =>
+    storageHandlers.deleteSession(msg.data),
   );
 
   const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
