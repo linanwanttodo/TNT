@@ -177,7 +177,7 @@ export class LiveEditController {
     this.diagnosticDelayMs = options.diagnosticDelayMs ?? 350;
     const decorationType =
       vscode.window.createTextEditorDecorationType ??
-      (() => ({ dispose: () => undefined } as never));
+      (() => ({ dispose: () => undefined }) as never);
     this.changedDecoration = decorationType({
       isWholeLine: true,
       backgroundColor: "rgba(255, 224, 51, 0.18)",

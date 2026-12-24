@@ -624,9 +624,7 @@ describe("engine notices", () => {
     );
     expect(state.history).toEqual([]);
     expect(state.localCommandMessages).toHaveLength(1);
-    expect(state.localCommandMessages[0].text).toContain(
-      "Diagnostics in a.ts",
-    );
+    expect(state.localCommandMessages[0].text).toContain("Diagnostics in a.ts");
 
     // A notice from another session must not join this transcript.
     state = sessionSlice.reducer(

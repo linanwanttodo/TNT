@@ -193,7 +193,12 @@ export function processChunk(options: ProcessChunkOptions): {
   // Handle tool calls
   if (choice.delta.tool_calls) {
     for (const toolCallDelta of choice.delta.tool_calls) {
-      processToolCallDelta(toolCallDelta, toolCallsMap, indexToIdMap, callbacks);
+      processToolCallDelta(
+        toolCallDelta,
+        toolCallsMap,
+        indexToIdMap,
+        callbacks,
+      );
     }
   }
 

@@ -324,8 +324,8 @@ export function parsePartialApplyPatch(raw: string): PartialPatchFile[] {
         header[1] === "Add"
           ? "add"
           : header[1] === "Delete"
-          ? "delete"
-          : "update";
+            ? "delete"
+            : "update";
       current = {
         kind,
         path: header[2].trim(),

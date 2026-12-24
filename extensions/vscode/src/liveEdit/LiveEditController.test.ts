@@ -12,7 +12,10 @@ import {
 
 const mock = vi.hoisted(() => {
   class Position {
-    constructor(public line: number, public character: number) {}
+    constructor(
+      public line: number,
+      public character: number,
+    ) {}
   }
   class Range {
     start: Position;
@@ -33,7 +36,10 @@ const mock = vi.hoisted(() => {
     }
   }
   class Selection {
-    constructor(public anchor: Position, public active: Position) {}
+    constructor(
+      public anchor: Position,
+      public active: Position,
+    ) {}
   }
   class FakeDocument {
     uri: {
@@ -42,7 +48,10 @@ const mock = vi.hoisted(() => {
       scheme: string;
       toString: () => string;
     };
-    constructor(public filePath: string, public text: string) {
+    constructor(
+      public filePath: string,
+      public text: string,
+    ) {
       this.uri = {
         fsPath: filePath,
         path: filePath,
