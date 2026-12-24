@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import { TNT_SIGNET_PATH } from "../svg/ContinueSignet";
+import { TNT_SIGNET_PATH } from "./tntMark";
 
 /**
  * Hand-drawn SVG marks for agents and kernels. No third-party logos: kernel
