@@ -23,6 +23,7 @@ import { useTheme, type Theme } from "../theme/tokens.js";
 import { useToolOutputExpanded } from "../toolOutputFold.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";
 
+import { DESCRIPTION_KEYS, describeFullInput } from "./toolCallInput.js";
 import {
   getDiffSummary,
   isDiffContent,
@@ -52,9 +53,6 @@ export function isShellTool(displayName: string): boolean {
  * the reason is the one thing a reader needs without asking.
  */
 const COLLAPSED_ERROR_TAIL_LINES = 3;
-
-/** A single expanded block stops being readable well before this. */
-const MAX_EXPANDED_OUTPUT_LINES = 60;
 
 export interface ToolItemDisplayProps {
   toolState: ToolCallState;
@@ -120,6 +118,19 @@ export function toolDotIsLive(status: ToolCallState["status"]): boolean {
   return status === "calling";
 }
 
+/** The dot colour for this frame: the live blink alternates owner colours. */
+function toolDotColor(
+  dot: ToolDotStyle,
+  live: boolean,
+  blinkVisible: boolean,
+  activeTheme: Theme,
+): string {
+  if (!live) {
+    return dot.color;
+  }
+  return blinkVisible ? activeTheme.text.primary : activeTheme.text.subtle;
+}
+
 /**
  * The dot glyph. The blink no longer removes it: a running call alternates
  * gray and white so the line keeps its shape instead of the dot blinking out.
@@ -131,19 +142,6 @@ export function toolDotGlyph(style: ToolDotStyle, _visible: boolean): string {
 function isTerminalStatus(status: ToolCallState["status"]): boolean {
   return status === "done" || status === "errored" || status === "canceled";
 }
-
-/** Arguments that describe a call best, most specific first. */
-const DESCRIPTION_KEYS = [
-  "command",
-  "file_path",
-  "path",
-  "pattern",
-  "url",
-  "query",
-  "prompt",
-  "text",
-  "name",
-];
 
 /** One short, single-line description of a tool call's subject. */
 function describeCall(toolName: string, args: any): string {
@@ -243,14 +241,7 @@ function planOutput(
 ): OutputPreview {
   const lines = output.replace(/\s+$/, "").split("\n");
   if (expanded) {
-    if (lines.length <= MAX_EXPANDED_OUTPUT_LINES) {
-      return { lines, hiddenAbove: 0, hiddenBelow: 0 };
-    }
-    return {
-      lines: lines.slice(0, MAX_EXPANDED_OUTPUT_LINES),
-      hiddenAbove: 0,
-      hiddenBelow: lines.length - MAX_EXPANDED_OUTPUT_LINES,
-    };
+    return { lines, hiddenAbove: 0, hiddenBelow: 0 };
   }
 
   // Collapsed: only a failed call keeps a few lines, so the reason is on
@@ -284,11 +275,7 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
     const dotGlyph = toolDotGlyph(dot, blinkVisible);
     // Gray on the off half, white on the on half, so a running call reads as
     // alive without the dot disappearing from the line.
-    const dotColor = live
-      ? blinkVisible
-        ? activeTheme.text.primary
-        : activeTheme.text.subtle
-      : dot.color;
+    const dotColor = toolDotColor(dot, live, blinkVisible, activeTheme);
     const displayName = getToolDisplayName(toolName);
     const description = sanitizeTerminalText(describeCall(toolName, args));
     const rawOutput = sanitizeTerminalText(
@@ -302,6 +289,7 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
       (toolState.status === "errored" ? t("tool.executionFailed") : "");
     const summary = summarizeResult(toolName, toolState.status, output);
     const shell = isShellTool(displayName);
+    const fullInput = sanitizeTerminalText(describeFullInput(shell, args));
 
     const terminal = isTerminalStatus(toolState.status);
     const panelRef = useRef<DOMElement>(null);
@@ -412,6 +400,12 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
             {titleRow}
           </Box>
         </Box>
+
+        {expanded && fullInput ? (
+          <ToolResultBlock>
+            <Text color={activeTheme.tool.hint}>{fullInput}</Text>
+          </ToolResultBlock>
+        ) : null}
 
         {hasDiff ? (
           <ToolResultBlock>
@@ -562,7 +556,7 @@ export const ToolGroupDisplay = memo<ToolGroupDisplayProps>(
                 color={
                   part.kind === "failed"
                     ? activeTheme.status.error
-                    : activeTheme.text.secondary
+                    : activeTheme.status.warning
                 }
               >
                 {` · ${part.text}`}

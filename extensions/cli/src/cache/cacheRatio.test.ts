@@ -66,6 +66,20 @@ describe("getCacheHitRatio", () => {
     ).toBe(81.82);
   });
 
+  it("matches the provider's own split on a real twelve-request session", () => {
+    // 98,560 cached reads, 24,989 uncached, 2,377 output: the provider's panel
+    // prints 79.8%, and a rate computed over the same split must agree.
+    expect(
+      getCacheHitRatio(
+        usage({
+          promptTokens: 123_549,
+          completionTokens: 2_377,
+          promptTokensDetails: { cachedTokens: 98_560, cacheWriteTokens: 0 },
+        }),
+      ),
+    ).toBe(79.77);
+  });
+
   it("never exceeds 100 percent", () => {
     expect(
       getCacheHitRatio(

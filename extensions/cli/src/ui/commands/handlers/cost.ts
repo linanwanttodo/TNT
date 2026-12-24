@@ -2,6 +2,7 @@ import { t } from "core/i18n/index.js";
 import { modelTokenPrices } from "core/util/calculateRequestCost.js";
 
 import { recallCacheRound } from "../../../cache/cacheBreakReport.js";
+import { cacheSplitFromUsage } from "../../../cache/cacheUsage.js";
 import {
   evaluateCacheWarming,
   promptCacheTtlMs,
@@ -9,6 +10,7 @@ import {
 import { cacheWarmingReportLines } from "../../../cache/cacheWarmingReport.js";
 import { getLastRequestCacheState } from "../../../cache/lastRequestCacheState.js";
 import { currentPromptCacheKey } from "../../../cache/promptCacheKey.js";
+import { measuredRequestFor } from "../../../compaction/measuredContext.js";
 import { services } from "../../../services/index.js";
 import { getSessionUsage } from "../../../session/index.js";
 import { getModelContextLimit } from "../../../utils/tokenizer.js";
@@ -20,6 +22,10 @@ import type { SlashCommandResult } from "../types.js";
 
 function percent(ratio: number): string {
   return `${(Math.min(100, Math.max(0, ratio)) * 100).toFixed(1)}%`;
+}
+
+function tokens(value: number): string {
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 /**
@@ -78,10 +84,12 @@ export function handleCost(): SlashCommandResult {
     Parameters<typeof getModelContextLimit>[0] | null | undefined;
   if (model) {
     const limit = getModelContextLimit(model);
-    // The last request's prompt is the context the next one re-sends, so the
-    // session's prompt sum overstates occupancy; the ratio uses the limit
-    // against what the model will actually carry.
-    const contextTokens = usage.promptTokens;
+    // The context the next request re-sends is the prompt the provider just
+    // measured, the same record the footer reads. The session's prompt sum is
+    // cumulative across every round and repeats the cache on each, so it
+    // overstates occupancy by an order of magnitude.
+    const contextTokens =
+      measuredRequestFor(currentPromptCacheKey())?.promptTokens ?? 0;
     if (contextTokens > 0) {
       lines.push(
         t("cost.context", {
@@ -93,13 +101,28 @@ export function handleCost(): SlashCommandResult {
     }
   }
 
-  const input = usage.promptTokens;
-  const cached = usage.promptTokensDetails?.cachedTokens ?? 0;
-  if (input > 0 && cached > 0) {
+  const split = cacheSplitFromUsage(usage);
+  if (split) {
+    const requests = usage.reportedUsageRequests ?? 0;
+    const unreported = usage.unreportedUsageRequests ?? 0;
+    const details = [
+      t("cost.cacheRead", { tokens: tokens(split.readTokens) }),
+      t("cost.cacheMiss", { tokens: tokens(split.missTokens) }),
+      ...(requests > 0
+        ? [
+            `${t("cost.cacheRequests", {
+              requests,
+              plural: requests === 1 ? "" : "s",
+            })}${
+              unreported > 0 ? t("cost.unreported", { count: unreported }) : ""
+            }`,
+          ]
+        : []),
+    ];
     lines.push(
       t("cost.cacheHit", {
-        percent: percent(cached / input),
-        cached: compactTokenCount(cached),
+        percent: percent(split.hitRate),
+        details: details.join(", "),
       }),
     );
   }

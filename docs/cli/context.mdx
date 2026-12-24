@@ -9,6 +9,30 @@ The status line reports the share of the context window in use. The figure count
 the system message, the tool definitions and the whole conversation, which is why
 it can be non-zero before the first question is answered.
 
+## Environment context
+
+The system message ends with a volatile `<env>` block built from this machine at
+the start of the session. It tells the model which model it is and what it is
+running on, so questions like "which model are you" or "how much battery is
+left" can be answered from context:
+
+| Line | Source |
+| --- | --- |
+| `Working directory`, `Is directory a git repo`, `Platform` | the workspace the session opened in |
+| `OS` | this machine's OS type and release |
+| `Hostname` | this machine's host name |
+| `Model` | the active model id and provider of the session (`/model` switches it) |
+| `Today's date`, `Local time` | the clock at the start of the session, with the UTC offset |
+| `Battery` | local charging state and percentage, only on machines that have a battery |
+
+Everything in the block is read locally and is never sent anywhere except as
+part of the prompt to the model you configured. The battery line is omitted
+where the platform cannot report one (desktop, server or container), and no
+other section is added for it. The block is volatile, not part of the cached
+static prefix: when a line changes mid-session (a model switch, a battery
+reading), the change is appended as a small update instead of rewriting the
+cached prompt.
+
 ## Automatic compaction
 
 A session is compacted before it can overflow the window. With the default

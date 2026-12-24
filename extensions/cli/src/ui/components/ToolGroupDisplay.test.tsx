@@ -625,6 +625,58 @@ describe("ToolGroupDisplay", () => {
     expect(frame).toContain("return a + b;");
   });
 
+  it("shows the clipped command and every output line once expanded", () => {
+    const command = `echo ${"x".repeat(120)}\necho tail`;
+    const output = Array.from(
+      { length: 80 },
+      (_, index) => `expanded-row-${index + 1}`,
+    ).join("\n");
+    const frame = frameOf(
+      <ToolItemDisplay
+        defaultExpanded={true}
+        toolState={mockToolState({
+          status: "done",
+          parsedArgs: { command },
+          output: [
+            {
+              id: "out-long",
+              name: "Bash",
+              description: "",
+              content: output,
+            } as never,
+          ],
+        })}
+      />,
+    );
+
+    expect(frame).toContain("echo tail");
+    expect(frame).toContain("expanded-row-1");
+    expect(frame).toContain("expanded-row-80");
+    expect(frame).not.toContain("more lines");
+  });
+
+  it("shows the full arguments when a call carries more than its subject", () => {
+    const frame = frameOf(
+      <ToolItemDisplay
+        defaultExpanded={true}
+        toolState={mockToolState({
+          status: "done",
+          toolCall: {
+            id: "call-read",
+            type: "function",
+            function: {
+              name: "Read",
+              arguments: '{"file_path":"src/a.ts","limit":5}',
+            },
+          },
+          parsedArgs: { file_path: "src/a.ts", limit: 5 },
+        })}
+      />,
+    );
+
+    expect(frame).toContain('{"file_path":"src/a.ts","limit":5}');
+  });
+
   it("renders diff correctly within Tencent theme provider", () => {
     const diffText = `@@ -1,2 +1,2 @@
 -hello
@@ -769,6 +821,20 @@ describe("ToolGroupDisplay aggregate line", () => {
     } finally {
       tree.unmount();
     }
+  });
+
+  it("counts interrupted and denied calls apart from failures", () => {
+    const frame = frameOf(
+      <ToolGroupDisplay
+        toolStates={[
+          named("c1", "Read", "done", { file_path: "a.ts" }),
+          named("c2", "Bash", "errored", { command: "false" }),
+          named("c3", "Bash", "canceled", { command: "sleep 10" }),
+        ]}
+      />,
+    );
+    expect(frame).toContain("1 failed");
+    expect(frame).toContain("1 canceled");
   });
 });
 

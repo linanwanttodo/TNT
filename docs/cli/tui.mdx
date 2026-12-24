@@ -63,6 +63,18 @@ Reasoning streams into the transcript as it arrives and folds behind
 `Thinking...` when the turn ends. Click a folded block to open it, or press
 `Ctrl+O` to toggle every finished block. Open blocks stay open.
 
+## Tool calls
+
+Each tool call prints a status dot and its name or command: dim while queued,
+alternating gray and white while running, green when it succeeds, red when it
+fails and dim when it is cancelled. Consecutive finished calls collapse into
+one summary line (`Read 2 files, listed 1 directory · 1 failed`) with the
+failure count in red; calls that are still running and failed calls keep their
+own rows, and a single call stays a full row. Click the line or press `Ctrl+O`
+to expand it: every member shows its complete input and output, and the
+summary keeps the call count instead of dumping every result into the
+transcript.
+
 ## Math
 
 Answers often carry LaTeX. TNT renders `$...$` and `$$...$$` as Unicode when the

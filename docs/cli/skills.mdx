@@ -74,9 +74,20 @@ silently missing.
 
 ## Managing skills
 
+`/skills` opens the skills panel: every skill with its scope (workspace, global
+or the contributing plugin), its one-line description and the
+`[explicit only]` marker. Use Up/Down to move, type to filter, Enter to run the
+selected skill, Space to enable or disable it, and Esc to return to the chat.
+
 | Command | Effect |
 | --- | --- |
-| `/skills` | list the available skills and where they came from |
+| `/skills` | open the skills panel |
+| `/skills:<name>` | run a skill directly |
+| `/<name>` | run a skill directly by its bare name |
+| `/skills list` | text listing of every skill, including disabled ones |
+| `/skills enable <name>` / `/skills disable <name>` | toggle a skill from the text command line |
 | `/import-skill` | import a skill from a URL or a name into `~/.tnt/skills` |
 
-Plugins can ship skills too; they are listed together with the local ones.
+A disabled skill stays in the list with a `[disabled]` marker and is skipped
+when it would run. Plugins can ship skills too; they are listed together with
+the local ones.

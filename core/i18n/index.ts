@@ -574,6 +574,15 @@ const en = {
   "skills.none":
     "No skills found. Add skills under .tnt/skills or .claude/skills.",
   "skills.explicitOnly": "explicit only",
+  "skills.browser.title": "Skills ({count})",
+  "skills.browser.searchLabel": "Search: ",
+  "skills.browser.loading": "Loading skills...",
+  "skills.browser.hints":
+    "↑/↓ move · Enter run · Space enable/disable · type to filter · Esc close",
+  "skills.browser.disabledRun":
+    'Skill "{name}" is disabled. Press Space to enable it.',
+  "skills.browser.warnings":
+    "{count} skill scan warning(s). Run /skills list for details.",
   "skills.diagnosticsHeader": "Skill scan warnings:",
   "skills.duplicateDiagnostic":
     'Skill "{name}" at {loser} is not loaded: {winner} already uses that name, and the earlier search path wins.',
@@ -1517,8 +1526,12 @@ const en = {
   "voice.usageUse": "Usage: tnt voice use <model>",
   "voice.usageDelete": "Usage: tnt voice delete <model>",
   "cost.context": "Context: {tokens} / {limit} ({percent})",
-  "cost.cacheHit": "Cache hit: {percent} ({cached})",
-  "cost.output": "Output: {tokens} tokens",
+  "cost.cacheHit": "Cache hit: {percent} ({details})",
+  "cost.output": "Output: {tokens} tokens (session)",
+  "cost.cacheRead": "read {tokens}",
+  "cost.cacheMiss": "miss {tokens}",
+  "cost.cacheRequests": "{requests} request{plural}",
+  "cost.unreported": " +{count} unreported",
   "cost.cost": "Cost: {amount}",
   "cost.unpriced": " (+{count} unpriced)",
   "cost.compaction": "Compaction: {requests} request(s), {cost}",
@@ -2323,6 +2336,14 @@ const zhCN: Record<TranslationKey, string> = {
   "skills.unknown": "未知技能“{name}”。运行 /skills 查看列表。",
   "skills.none": "没有找到技能。把技能放在 .tnt/skills 或 .claude/skills 下。",
   "skills.explicitOnly": "仅显式调用",
+  "skills.browser.title": "技能（{count}）",
+  "skills.browser.searchLabel": "搜索：",
+  "skills.browser.loading": "正在加载技能...",
+  "skills.browser.hints":
+    "↑/↓ 移动 · Enter 运行 · Space 启用/停用 · 输入筛选 · Esc 返回",
+  "skills.browser.disabledRun": "技能“{name}”已停用。按 Space 启用。",
+  "skills.browser.warnings":
+    "有 {count} 条技能扫描警告。运行 /skills list 查看详情。",
   "skills.diagnosticsHeader": "技能扫描警告：",
   "skills.duplicateDiagnostic":
     "技能“{name}”（{loser}）未加载：名称已被 {winner} 占用，搜索顺序靠前的路径生效。",
@@ -3193,8 +3214,12 @@ const zhCN: Record<TranslationKey, string> = {
   "voice.usageUse": "用法：tnt voice use <model>",
   "voice.usageDelete": "用法：tnt voice delete <model>",
   "cost.context": "上下文：{tokens} / {limit}（{percent}）",
-  "cost.cacheHit": "缓存命中：{percent}（{cached}）",
-  "cost.output": "输出：{tokens} tokens",
+  "cost.cacheHit": "缓存命中：{percent}（{details}）",
+  "cost.output": "输出：{tokens} tokens（会话）",
+  "cost.cacheRead": "读取 {tokens}",
+  "cost.cacheMiss": "未命中 {tokens}",
+  "cost.cacheRequests": "{requests} 次请求",
+  "cost.unreported": " 另有 {count} 次未上报",
   "cost.cost": "费用：{amount}",
   "cost.unpriced": "（+{count} 条未定价）",
   "cost.compaction": "压缩：{requests} 次请求，{cost}",

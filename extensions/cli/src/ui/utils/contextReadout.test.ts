@@ -50,6 +50,18 @@ describe("footer readout", () => {
       }),
     ).toBe("?/200k");
   });
+
+  it("shows the session cache rate and the measured context on one line", () => {
+    // The same session `/cost` reports: 98,560 of 123,549 input tokens read
+    // from cache (79.8%) and a 20,345-token measured prompt on a 200k window.
+    expect(
+      formatStatusReadout({
+        rate: 0.7977,
+        context: formatContextUsage(contextUsage(20_345, 200_000)),
+        cacheLabel: "缓存",
+      }),
+    ).toBe("缓存 79.8% 10.2%/200k");
+  });
 });
 
 describe("turn usage readout", () => {
