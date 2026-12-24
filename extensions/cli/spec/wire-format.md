@@ -1,50 +1,75 @@
 # HTTP Wire Protocol: `tnt remote` <-> `tnt serve`
 
-This document describes the HTTP protocol used for communication between the `tnt remote` client and `tnt serve` server
+This document describes the HTTP protocol used for communication between the
+`tnt remote` client and the `tnt serve` server.
 
 ## Overview
 
-The protocol uses a polling-based REST API where:
+One `tnt serve` process hosts one session. It listens on
+`127.0.0.1:8000` by default (`--port`, `--host`) and serves:
 
-- The server (`tnt serve`) runs an Express HTTP server on port 3000
-- The client (`tnt remote`) polls the server every 500ms for state updates
-- All communication uses JSON payloads
+- `GET /state` - full session snapshot for polling or reconnect resync
+- `GET /events` - live engine events as server-sent events (SSE)
+- `POST /message` - queue a user message
+- `POST /permission` - approve or reject a pending tool permission
+- `POST /pause` - pause the active run
+- `GET /diff` - git diff against the main branch
+- `POST /exit` - shut the server down
+
+The client refreshes from `GET /state` on connect and after every reconnect,
+and uses `/events` while the stream is open. All request and response bodies
+are JSON.
 
 ## Endpoints
 
 ### `GET /state`
 
-Returns the current chat state including message history and processing status.
+Returns the current session snapshot. This is the source of truth after a
+disconnect: history, processing status, queue length and any pending tool
+permission are all here.
 
 **Response:**
 
 ```json
 {
-  "chatHistory": [
-    {
-      "role": "user" | "assistant" | "system",
-      "content": "string",
-      "isStreaming": boolean,
-      "messageType": "tool-start" | "tool-result" | "tool-error" | "system",
-      "toolName": "string",
-      "toolResult": "string"
-    }
-  ],
-  "isProcessing": boolean,
-  "messageQueueLength": number
+  "session": {
+    "sessionId": "string",
+    "history": [],
+    "workspaceDirectory": "string"
+  },
+  "isProcessing": false,
+  "messageQueueLength": 0,
+  "pendingPermission": {
+    "toolName": "string",
+    "toolArgs": {},
+    "requestId": "string",
+    "timestamp": 0,
+    "toolCallPreview": []
+  }
 }
 ```
+
+`pendingPermission` is `null` when no tool is waiting for approval.
 
 ### `GET /events`
 
 Streams the engine event contract as server-sent events. Each message carries
 an `event:` line with the event type and a `data:` line with the JSON payload.
 The payload includes `sessionId`, `turnId`, a monotonic `seq`, and a timestamp.
-The polling `/state` endpoint remains for clients that do not consume events.
+
+Event types come from `core/protocol/agentEvents.ts` (for example
+`turn.started`, `content.delta`, `reasoning.delta`, `tool.started`,
+`tool.updated`, `tool.finished`, `permission.requested`).
+
+- The server sends `: keep-alive` comments every 15 seconds.
+- The stream has no replay buffer and ignores `Last-Event-ID`. Reconnect, then
+  read `GET /state` to resynchronize.
+- A token configured on the server may travel as `?token=` for this route,
+  because browser `EventSource` cannot set request headers.
 
 ### `POST /message`
 
-Sends a user message to the server. Messages are queued and processed sequentially.
+Queues a user message. Messages are processed one at a time.
 
 **Request Body:**
 
@@ -59,19 +84,58 @@ Sends a user message to the server. Messages are queued and processed sequential
 ```json
 {
   "queued": true,
-  "position": number,
-  "willInterrupt": boolean
+  "position": 1
 }
 ```
 
-**Special Cases:**
+An empty or missing `message` is rejected with `400`. Interrupting a run is
+`POST /pause`, not an empty message. There is no `/exit` special case in the
+message text; use `POST /exit`.
 
-- Empty message (`""`) interrupts current processing
-- Message `/exit` initiates server shutdown
+### `POST /pause`
+
+Pauses the run in flight and stops background subagents.
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "message": "Agent run paused"
+}
+```
+
+When nothing is running it answers:
+
+```json
+{
+  "success": false,
+  "message": "No active processing to pause"
+}
+```
+
+### `POST /permission`
+
+Approves or rejects the pending tool permission.
+
+**Request Body:**
+
+```json
+{
+  "requestId": "string",
+  "approved": true
+}
+```
+
+**Responses:**
+
+- `200` `{ "success": true, "approved": true }`
+- `400` `{ "error": "No pending permission request" }` when nothing is pending
+- `400` `{ "error": "Invalid request ID" }` when the id does not match
 
 ### `GET /diff`
 
-Returns the git diff between the current branch and main branch.
+Returns the git diff between the current branch and the main branch.
 
 **Response (Success):**
 
@@ -83,8 +147,8 @@ Returns the git diff between the current branch and main branch.
 
 **Response (Error):**
 
-- 404: Not in a git repository
-- 500: Git command failed
+- `404`: Not in a git repository
+- `500`: Git command failed
 
 ### `POST /exit`
 
@@ -99,77 +163,51 @@ Gracefully shuts down the server.
 }
 ```
 
-## Message Types
-
-Messages in the chat history can have different types:
-
-- **Regular messages**: Standard user/assistant messages
-- **Tool messages**: Messages with `messageType` set to:
-  - `tool-start`: Tool execution started
-  - `tool-result`: Tool execution completed
-  - `tool-error`: Tool execution failed
-  - `system`: System messages
-
 ## Protocol Flow
 
-1. **Client starts**: Begins polling `GET /state` every 500ms
-2. **User sends message**: Client posts to `POST /message`
-3. **Server queues message**: Returns queue position
-4. **Server processes**: Updates state with streaming responses
-5. **Client displays**: Shows updates from state polling
-6. **Interruption**: Client sends empty message to interrupt
-7. **Exit**: Client sends `/exit` or `POST /exit` to shutdown
+1. **Client starts**: fetches `GET /state`, then opens `GET /events`
+2. **User sends message**: client posts to `POST /message`
+3. **Server queues message**: returns queue position
+4. **Server processes**: emits events on `/events` and updates `/state`
+5. **Client refreshes**: refetches `/state` on events and reconnects
+6. **Permission**: server exposes `pendingPermission` on `/state`; client
+   answers with `POST /permission`
+7. **Interruption**: client posts `POST /pause`
+8. **Exit**: client posts `POST /exit`
 
 ## Implementation Files
 
-### Server Implementation
-
-- **Main server**: `src/commands/serve.ts:51-363`
-  - Express server setup
-  - Endpoint handlers
-  - State management
-  - Message processing
-
-### Client Implementation
-
-- **Remote chat hook**: `src/ui/hooks/useChat.ts:170-310`
-  - State polling logic
-  - Message sending
-  - Interrupt handling
-
-### Type Definitions
-
-- **Display message types**: `src/ui/types.ts:1-16`
-- **Server state interface**: `src/commands/serve.ts:20-33`
-
-### Testing
-
-- **Mock server**: `test-utils/mockRemoteServer.ts`
-  - Complete mock implementation for testing
-  - Simulates streaming and message processing
+- **Server**: `src/commands/serve.ts` (routes and turn processing)
+- **Serve helpers**: `src/commands/serve.helpers.ts` (token gate, SSE route,
+  diff route, pause)
+- **Client helpers**: `src/ui/hooks/useChat.remote.helpers.ts`
+- **Event bus**: `src/protocol/eventBus.ts`
+- **Mock server for tests**: `test-utils/mockRemoteServer.ts`
 
 ## Features
 
 ### Message Queueing
 
 - Messages are queued and processed one at a time
-- Queue position returned on message submission
-- Supports interruption of current processing
+- Queue position is returned on message submission
+- Interruption goes through `POST /pause`
 
-### Streaming Support
+### SSE and State Snapshots
 
-- `isStreaming` flag indicates ongoing response
-- Character-by-character updates for real-time display
+- `GET /events` pushes engine events while connected
+- `GET /state` is the authoritative snapshot for polling and reconnect
+- Events are not replayed; a reconnect resynchronizes from `/state`
 
 ### Auto-shutdown
 
-- Server shuts down after timeout (default: 300 seconds)
-- Configurable via `--timeout` flag
+- The server exits after `--timeout` seconds of inactivity (default: 300)
+- `--timeout 0` disables the idle shutdown
+- The startup banner prints the session id for later resume
 
 ### Error Handling
 
 - HTTP status codes for error conditions
-- Graceful error messages in responses
+- JSON error bodies
 
 ## Security Considerations
 
@@ -188,16 +226,6 @@ Messages in the chat history can have different types:
   rebinding), and a request whose Origin header is not a loopback origin is
   rejected (cross-site writes). Command-line clients send neither header and
   are unaffected
-- File system access through tool execution
-
-## Control endpoints
-
-Two routes exist for clients that drive a session from outside the TUI. Nothing in
-this package calls them; they are part of the HTTP surface a remote client uses.
-
-- `POST /pause` - pauses the run that is in flight. Answers
-  `{ success: false, message: "No active processing to pause" }` when nothing is
-  processing, and refreshes the idle timer either way.
-- `POST /permission` - answers a pending permission request. Body:
-  `{ requestId, approved }`. Answers 400 `{ error: "No pending permission request" }`
-  when there is nothing to answer.
+- The server does not terminate TLS; use an SSH local forward or an HTTPS
+  reverse proxy when the link is not trusted
+- Tool execution has the same file system access as the user running `serve`
