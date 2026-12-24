@@ -3,11 +3,8 @@ import * as os from "os";
 import * as path from "path";
 
 import type { ChatHistoryItem } from "core/index.js";
-
 import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
-import { services } from "../services/index.js";
 import type { MCPConnectionInfo, MCPTool } from "core/services/types.js";
-
 import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 import {
   clearMcpSharedTools,
@@ -15,6 +12,8 @@ import {
   mcpToolsFromConnections,
 } from "core/tools/mcp.js";
 import { claimForToolCall } from "core/tools/specs/concurrency.js";
+
+import { services } from "../services/index.js";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

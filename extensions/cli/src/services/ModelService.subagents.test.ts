@@ -1,3 +1,4 @@
+import { ModelService } from "core/services/ModelService.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("core/config/index.js", () => ({
@@ -5,8 +6,6 @@ vi.mock("core/config/index.js", () => ({
   getLlmApi: vi.fn(() => ({ id: "api" })),
   applyOllamaContextWindow: vi.fn(async (model: any) => model),
 }));
-
-import { ModelService } from "core/services/ModelService.js";
 
 const sessionModel = {
   name: "work-model",

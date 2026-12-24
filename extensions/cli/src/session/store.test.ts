@@ -5,8 +5,6 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem, Session } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   InvalidSessionIdError,
   getLegacySessionPath,
@@ -27,6 +25,7 @@ import {
   sessionStore,
 } from "core/session/store.js";
 import { Transcript } from "core/session/transcript.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 let previousGlobalDir: string | undefined;
 let previousCliTest: string | undefined;

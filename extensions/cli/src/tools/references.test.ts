@@ -2,11 +2,9 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import { getLspManager } from "core/lsp/manager.js";
-
 import { referencesTool } from "core/tools/references.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

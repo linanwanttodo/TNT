@@ -1,12 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   getReasoningOverride,
   setReasoningOverride,
   type ReasoningDepth,
 } from "core/session/reasoningOverride.js";
-
 import { getDefaultCompletionOptions } from "core/stream/streamChatResponse.types.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("getDefaultCompletionOptions reasoning passthrough", () => {
   beforeEach(() => {

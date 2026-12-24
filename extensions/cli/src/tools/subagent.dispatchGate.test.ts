@@ -1,3 +1,8 @@
+import type { ModelServiceState } from "core/services/types.js";
+import { executeSubAgent } from "core/subagent/executor.js";
+import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
+import type { TeamDefinition } from "core/team/loader.js";
+import { resolveAgentState, subagentTool } from "core/tools/subagent.js";
 import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,12 +52,6 @@ vi.mock("../services/index.js", () => ({
     },
   },
 }));
-import type { ModelServiceState } from "core/services/types.js";
-import { executeSubAgent } from "core/subagent/executor.js";
-import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
-import type { TeamDefinition } from "core/team/loader.js";
-
-import { resolveAgentState, subagentTool } from "core/tools/subagent.js";
 
 const sessionModel = {
   name: "work-model",

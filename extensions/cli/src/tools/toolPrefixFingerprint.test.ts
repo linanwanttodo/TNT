@@ -3,16 +3,14 @@ import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { sortToolsByName } from "core/tools/stableOrder.js";
-import { describe, expect, it } from "vitest";
-
 import {
   LIST_SUBAGENTS_TOOL_META,
   SUBAGENT_TOOL_META,
 } from "core/subagent/index.js";
-
 import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 import { SKILLS_TOOL_META } from "core/tools/skills.js";
+import { sortToolsByName } from "core/tools/stableOrder.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * Tool definitions are billed as part of the cached prompt prefix, so a wording

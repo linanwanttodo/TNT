@@ -1,9 +1,8 @@
-import { describe, expect, it } from "vitest";
-
 import {
   composeServedPrompt,
   splitServedPrompt,
 } from "core/utils/promptNotes.js";
+import { describe, expect, it } from "vitest";
 
 describe("the prompt a turn is served with", () => {
   it("peels a raw hook JSON envelope instead of serving the braces", () => {

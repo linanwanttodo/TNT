@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { editTool } from "core/tools/edit.js";
 import {
   changedFilesSinceSeen,
   changedSinceSeen,
@@ -9,7 +10,9 @@ import {
   hasSeenFile,
   markFileAsSeen,
 } from "core/tools/fileState.js";
+import { multiEditTool } from "core/tools/multiEdit.js";
 import { readFileTool } from "core/tools/readFile.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,10 +30,6 @@ vi.mock("core/telemetry/utils.js", () => ({
   calculateLinesOfCodeDiff: vi.fn(() => ({ added: 1, removed: 0 })),
   getLanguageFromFilePath: vi.fn(() => "typescript"),
 }));
-
-import { editTool } from "core/tools/edit.js";
-import { multiEditTool } from "core/tools/multiEdit.js";
-import { writeFileTool } from "core/tools/writeFile.js";
 
 let dir: string;
 let target: string;

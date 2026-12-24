@@ -1,15 +1,13 @@
 import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
-import { logger } from "core/util/log.js";
-
-import { SessionStoreError, sessionStore } from "core/session/store.js";
-import { abandonedIds, messageIdOf, parentsOf } from "core/session/tree.js";
-
 import {
   getCurrentSession,
   getSessionHistoryGeneration,
   updateSessionHistory,
 } from "core/session/index.js";
+import { SessionStoreError, sessionStore } from "core/session/store.js";
+import { abandonedIds, messageIdOf, parentsOf } from "core/session/tree.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Moving the conversation to another entry of the session tree.

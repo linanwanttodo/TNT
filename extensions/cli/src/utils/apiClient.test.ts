@@ -1,5 +1,3 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-
 import {
   ApiRequestError,
   del,
@@ -8,6 +6,7 @@ import {
   post,
   put,
 } from "core/utils/apiClient.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("core/util/env.js", () => ({
   env: {

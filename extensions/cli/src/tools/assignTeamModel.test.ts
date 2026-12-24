@@ -1,5 +1,3 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import { SERVICE_NAMES } from "core/services/types.js";
 import type { ModelServiceState } from "core/services/types.js";
@@ -11,10 +9,10 @@ import {
 } from "core/session/index.js";
 import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
 import type { TeamDefinition } from "core/team/loader.js";
-
 import { assignTeamModelTool } from "core/tools/assignTeamModel.js";
 import { getAllAvailableTools } from "core/tools/registry.js";
 import { listSubagentsTool } from "core/tools/subagent.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const sessionModel = {
   name: "work-model",

@@ -3,11 +3,10 @@ import os from "os";
 import path from "path";
 
 import type { AssistantUnrolled } from "@tnt/config-yaml";
-import { createSharedSecretStore } from "core/settings/sharedSecretStore.js";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { settingsPath } from "core/config/settings.js";
 import { mergeSettingsModels } from "core/config/settingsModels.js";
+import { createSharedSecretStore } from "core/settings/sharedSecretStore.js";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("settings models in the CLI runtime table (I17)", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

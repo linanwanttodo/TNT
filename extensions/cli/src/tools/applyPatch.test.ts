@@ -2,18 +2,16 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { scheduleFileRefresh } from "core/retrieval/writeRefresh.js";
+import { applyPatchTool, parseApplyPatch } from "core/tools/applyPatch.js";
 import { forgetSeenFiles, markFileAsSeen } from "core/tools/fileState.js";
 import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
+import { resolveWithin } from "core/utils/pathGuard.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/retrieval/writeRefresh.js", () => ({
   scheduleFileRefresh: vi.fn(),
 }));
-
-import { scheduleFileRefresh } from "core/retrieval/writeRefresh.js";
-import { resolveWithin } from "core/utils/pathGuard.js";
-
-import { applyPatchTool, parseApplyPatch } from "core/tools/applyPatch.js";
 
 let dir: string;
 const previousCwd = process.cwd();

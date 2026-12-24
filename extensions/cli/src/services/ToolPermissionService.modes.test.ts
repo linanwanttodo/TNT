@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
 import { ToolPermissionService } from "core/services/ToolPermissionService.js";
+import { beforeEach, describe, expect, it } from "vitest";
 
 describe("ToolPermissionService - Mode Functionality", () => {
   let service: ToolPermissionService;

@@ -1,3 +1,4 @@
+import { runHooks } from "core/hooks/hookRunner.js";
 import type {
   AgentHookHandler,
   HookHandler,
@@ -71,8 +72,6 @@ vi.mock("core/util/log.js", () => ({
     warn: (message: string) => captured.warns.push(message),
   },
 }));
-
-import { runHooks } from "core/hooks/hookRunner.js";
 
 function input(): PreToolUseInput {
   return {

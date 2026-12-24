@@ -1,18 +1,4 @@
-/* eslint-disable max-lines */
-/* eslint-disable max-statements   */
-import { t } from "core/i18n/index.js";
-import type { ChatHistoryItem, Session } from "core/index.js";
-import type { QuizItemAnswer } from "core/services/QuizService.js";
-import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
-import { logger } from "core/util/log.js";
-import { useApp } from "ink";
-import { useEffect, useRef, useState } from "react";
-
-import { describeChangedFiles } from "../../agent/changedFiles.js";
-import { takeExplorationNote } from "../../agent/explorationNote.js";
 import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
-import { carryBranchSummary } from "../../compaction/branchSummary.js";
-import { describeContextBudget } from "../../compaction/contextBudget.js";
 import { findCompactionIndex } from "core/compaction/index.js";
 import {
   fireSessionEnd,
@@ -21,12 +7,9 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "core/hooks/fireHook.js";
-import { interactionBroker } from "../../permissions/interactionBroker.js";
-import { liveHub } from "../../protocol/liveHub.js";
-import { services } from "../../services/index.js";
-import { turnRunnerService } from "../../services/TurnRunnerService.js";
-import type { BranchMove } from "../../session/branchSwitch.js";
-import { moveToTreeEntry } from "../../session/branchSwitch.js";
+import { t } from "core/i18n/index.js";
+import type { ChatHistoryItem, Session } from "core/index.js";
+import type { QuizItemAnswer } from "core/services/QuizService.js";
 import { restoreFilesAfterMessage } from "core/session/checkpoints.js";
 import {
   createSession,
@@ -35,16 +18,31 @@ import {
   getCurrentSessionId,
   updateSessionHistory,
 } from "core/session/index.js";
-import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
-import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
 import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
 import { clearSeriesSectionBaselines } from "core/stream/systemPromptSeries.js";
 import { beginTurnUsage, endTurnUsage } from "core/stream/usageTelemetry.js";
-import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
 import { telemetryService } from "core/telemetry/telemetryService.js";
 import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { logger } from "core/util/log.js";
 import { formatError } from "core/utils/formatError.js";
 import { composeServedPrompt } from "core/utils/promptNotes.js";
+import { useApp } from "ink";
+import { useEffect, useRef, useState } from "react";
+
+import { describeChangedFiles } from "../../agent/changedFiles.js";
+import { takeExplorationNote } from "../../agent/explorationNote.js";
+import { carryBranchSummary } from "../../compaction/branchSummary.js";
+import { describeContextBudget } from "../../compaction/contextBudget.js";
+import { interactionBroker } from "../../permissions/interactionBroker.js";
+import { liveHub } from "../../protocol/liveHub.js";
+import { services } from "../../services/index.js";
+import { turnRunnerService } from "../../services/TurnRunnerService.js";
+import type { BranchMove } from "../../session/branchSwitch.js";
+import { moveToTreeEntry } from "../../session/branchSwitch.js";
+import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
+import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
+import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
 import { handleSlashCommands } from "../commands/index.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { notifyTurnComplete } from "../notify.js";
@@ -82,6 +80,8 @@ import {
   AttachedFile,
   UseChatProps,
 } from "./useChat.types.js";
+/* eslint-disable max-lines */
+/* eslint-disable max-statements   */
 
 /**
  * One queued message as delivered by the shared drain loop. The render

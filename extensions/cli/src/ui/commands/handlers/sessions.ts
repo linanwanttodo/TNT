@@ -1,6 +1,5 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
-
 import {
   getCurrentSession,
   getSessionGoal,
@@ -8,6 +7,7 @@ import {
   setSessionGoal,
   updateSessionTitle,
 } from "core/session/index.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 export async function handleFork(): Promise<SlashCommandResult> {

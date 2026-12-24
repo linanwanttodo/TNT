@@ -1,10 +1,18 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
 } from "core/protocol/eventBus.js";
+import {
+  backgroundSubagentRunCount,
+  clearAsyncSubagentRuns,
+  dispatchSubAgent,
+  getSubagentRun,
+  resumeSubagentRun,
+  stopAllBackgroundSubagents,
+  stopSubagentRun,
+} from "core/subagent/asyncExecutor.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const executeSubAgent = vi.hoisted(() => vi.fn());
 const saveSubagentSession = vi.hoisted(() =>
@@ -65,16 +73,6 @@ vi.mock("../stream/messageQueue.js", () => ({
 vi.mock("../services/TurnRunnerService.js", () => ({
   turnRunnerService: { startDraining },
 }));
-
-import {
-  backgroundSubagentRunCount,
-  clearAsyncSubagentRuns,
-  dispatchSubAgent,
-  getSubagentRun,
-  resumeSubagentRun,
-  stopAllBackgroundSubagents,
-  stopSubagentRun,
-} from "core/subagent/asyncExecutor.js";
 
 const agent = { model: { name: "explore" }, llmApi: {}, assistant: {} } as any;
 const parentContext = {

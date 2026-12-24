@@ -1,12 +1,11 @@
 import * as path from "path";
 
-import { describe, expect, it, vi } from "vitest";
-
 import {
   collectPostEditDiagnostics,
   editedPaths,
   postEditDiagnostics,
 } from "core/stream/postEditDiagnostics.js";
+import { describe, expect, it, vi } from "vitest";
 
 function diagnostic(line: number, message: string) {
   return {

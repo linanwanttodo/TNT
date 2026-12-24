@@ -2,17 +2,15 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { forgetSeenFiles, markFileAsSeen } from "core/tools/fileState.js";
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   calculateLinesOfCodeDiff,
   getLanguageFromFilePath,
 } from "core/telemetry/utils.js";
-
 import { editTool } from "core/tools/edit.js";
+import { forgetSeenFiles, markFileAsSeen } from "core/tools/fileState.js";
 import { generateDiff } from "core/tools/writeFile.js";
+import { TntError, TntErrorReason } from "core/util/errors.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The write goes through the shared atomic helper in core, which the suite's
 // fs mock cannot reach, so the file it wrote is inspected through the real fs.

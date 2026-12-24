@@ -1,6 +1,5 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
-
 import {
   createAutomation,
   deleteAutomation,
@@ -8,6 +7,7 @@ import {
   listAutomations,
   setAutomationEnabled,
 } from "core/services/automationStore.js";
+
 import { symbols } from "../../symbols.js";
 import type { SlashCommandResult } from "../types.js";
 

@@ -1,7 +1,6 @@
+import { applyChatCompletionToolOverrides } from "core/tools/applyToolOverrides.js";
 import type { ChatCompletionTool } from "openai/resources.mjs";
 import { describe, expect, it } from "vitest";
-
-import { applyChatCompletionToolOverrides } from "core/tools/applyToolOverrides.js";
 
 describe("applyChatCompletionToolOverrides", () => {
   const mockTools: ChatCompletionTool[] = [

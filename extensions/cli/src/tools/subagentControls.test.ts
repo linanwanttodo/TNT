@@ -1,3 +1,9 @@
+import { runInDispatchScope } from "core/subagent/dispatchScope.js";
+import {
+  sendMessageTool,
+  taskOutputTool,
+  taskStopTool,
+} from "core/tools/subagentControls.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const currentSession = vi.hoisted(() => ({ id: "parent-1" }));
@@ -25,14 +31,6 @@ vi.mock("../services/index.js", () => ({
 vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: { get: vi.fn(async () => ({ model: { name: "chat" } })) },
 }));
-
-import { runInDispatchScope } from "core/subagent/dispatchScope.js";
-
-import {
-  sendMessageTool,
-  taskOutputTool,
-  taskStopTool,
-} from "core/tools/subagentControls.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

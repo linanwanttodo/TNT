@@ -3,11 +3,10 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem } from "core/index.js";
-import { markFileAsSeen } from "core/tools/fileState.js";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { createSession, getCurrentSession } from "core/session/index.js";
+import { markFileAsSeen } from "core/tools/fileState.js";
 import { splitServedPrompt } from "core/utils/promptNotes.js";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   endServedSession,

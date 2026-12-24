@@ -1,11 +1,10 @@
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 import { describe, expect, it } from "vitest";
 
 import {
   runWithEngineServices,
   type EngineServices,
 } from "../engine/context.js";
-
-import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 
 /**
  * A host that serves two conversations in one process: each turn names the

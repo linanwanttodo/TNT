@@ -1,4 +1,7 @@
+import { writeSelectedModelName } from "core/config/modelSelection.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { listChatModels, switchChatModel } from "./modelCatalog.js";
 
 const modelService = {
   getAvailableChatModels: vi.fn(),
@@ -29,10 +32,6 @@ vi.mock("core/config/modelSelection.js", () => ({
   defaultConfigPath: () => "/tmp/config.yaml",
   writeSelectedModelName: vi.fn(),
 }));
-
-import { writeSelectedModelName } from "core/config/modelSelection.js";
-
-import { listChatModels, switchChatModel } from "./modelCatalog.js";
 
 describe("the model list the /model command shows", () => {
   beforeEach(() => {

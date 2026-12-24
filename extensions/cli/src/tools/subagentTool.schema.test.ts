@@ -1,13 +1,11 @@
-import { describe, expect, it } from "vitest";
-
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import { SERVICE_NAMES } from "core/services/types.js";
 import {
   LIST_SUBAGENTS_TOOL_META,
   SUBAGENT_TOOL_META,
 } from "core/subagent/index.js";
-
 import { listSubagentsTool, subagentTool } from "core/tools/subagent.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * The registry entry and the tool a run is offered are derived from one

@@ -1,4 +1,10 @@
+import {
+  forgetLastRequest,
+  noteRequestSent,
+} from "core/compaction/microCompact.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { prepareRoundRequest } from "core/stream/requestPreparation.js";
+import { EVICTION_PLACEHOLDER } from "core/stream/toolOutputEviction.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // End-to-end check of the request-preparation wiring: the eviction must run
@@ -30,14 +36,6 @@ vi.mock("core/utils/tokenizer.js", () => ({
 vi.mock("core/util/log.js", () => ({
   logger: { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
 }));
-
-import {
-  forgetLastRequest,
-  noteRequestSent,
-} from "core/compaction/microCompact.js";
-
-import { prepareRoundRequest } from "core/stream/requestPreparation.js";
-import { EVICTION_PLACEHOLDER } from "core/stream/toolOutputEviction.js";
 
 const model = {
   provider: "anthropic",

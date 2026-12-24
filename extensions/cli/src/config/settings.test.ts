@@ -2,8 +2,6 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
-
 import {
   addSettingsPolicyRule,
   applyContextSettingsToEnv,
@@ -14,6 +12,7 @@ import {
   settingsPath,
 } from "core/config/settings.js";
 import { trustProject } from "core/config/trust.js";
+import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
 
 describe("settings.json", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

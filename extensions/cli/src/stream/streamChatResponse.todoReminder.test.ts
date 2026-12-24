@@ -1,9 +1,8 @@
 import type { HookEventResult } from "core/hooks/types.js";
+import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
 import { readFileTool } from "core/tools/readFile.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
 
 const empty = (): Partial<HookEventResult> => ({ blocked: false, results: [] });
 

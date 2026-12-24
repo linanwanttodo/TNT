@@ -20,7 +20,6 @@ import {
 } from "core/memory/write.js";
 import { projectDocFiles } from "core/prompt/projectDocs.js";
 import { env } from "core/util/env.js";
-
 import {
   isMemoryEnabled,
   isMemoryRecallEnabled,
@@ -30,6 +29,7 @@ import {
   setMemoryMaxRecall,
   setMemoryRecallEnabled,
 } from "core/utils/memoryState.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 import { cwdOf, type ManagementDeps } from "./managementHelpers.js";

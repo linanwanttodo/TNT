@@ -1,13 +1,12 @@
 import { t } from "core/i18n/index.js";
-import { Box, Text } from "ink";
-import React from "react";
-
 import {
   ApiClientServiceState,
   ConfigServiceState,
   MCPServiceState,
   ModelServiceState,
 } from "core/services/types.js";
+import { Box, Text } from "ink";
+import React from "react";
 
 import { themedBoxStyles } from "./styles.js";
 import { symbols } from "./symbols.js";

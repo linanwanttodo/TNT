@@ -1,16 +1,15 @@
-import type { PreprocessedToolCall } from "core/tools/types.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import {
   clearSessionApprovals,
   rememberSessionApproval,
 } from "core/permissions/sessionApprovalBindings.js";
-import { services } from "../services/index.js";
-import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
-import { writeFileTool } from "core/tools/writeFile.js";
-
 import { checkToolPermissionApproval } from "core/stream/streamChatResponse.helpers.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
+import { writeFileTool } from "core/tools/writeFile.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { services } from "../services/index.js";
 
 vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: vi.fn(async () => ({ blocked: false, results: [] })),

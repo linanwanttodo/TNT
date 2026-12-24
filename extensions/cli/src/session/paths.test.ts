@@ -1,7 +1,5 @@
 import path from "path";
 
-import { describe, expect, it } from "vitest";
-
 import {
   assertSessionId,
   ensureSessionScopedDir,
@@ -12,6 +10,7 @@ import {
   getTranscriptPath,
   InvalidSessionIdError,
 } from "core/session/paths.js";
+import { describe, expect, it } from "vitest";
 
 describe("session id validation", () => {
   it("accepts the id shapes the CLI produces", () => {

@@ -1,5 +1,4 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
-
 import { publishAgentEvent } from "core/protocol/eventBus.js";
 
 /**

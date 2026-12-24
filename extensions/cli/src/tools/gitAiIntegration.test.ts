@@ -1,7 +1,6 @@
+import { executeToolCall } from "core/tools/executeToolCall.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { executeToolCall } from "core/tools/executeToolCall.js";
 
 // Mock the services
 vi.mock("../services/index.js", () => ({

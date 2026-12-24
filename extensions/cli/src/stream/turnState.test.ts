@@ -1,11 +1,10 @@
-import { describe, expect, it } from "vitest";
-
 import { resetSystemPromptSeries } from "core/stream/systemPromptSeries.js";
 import {
   createTurnState,
   noteCompaction,
   noteRequestCompleted,
 } from "core/stream/turnState.js";
+import { describe, expect, it } from "vitest";
 
 describe("the state one turn owns", () => {
   it("continues the same system prompt series across turns", async () => {

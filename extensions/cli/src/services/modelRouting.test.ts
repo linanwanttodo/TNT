@@ -1,7 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { resolveRoleModel } from "core/services/modelRouting.js";
 import type { ModelServiceState } from "core/services/types.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findModelByRole = vi.hoisted(() => vi.fn());
 

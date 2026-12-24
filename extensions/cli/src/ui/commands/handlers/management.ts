@@ -1,7 +1,13 @@
 import fs from "fs";
 import path from "path";
 
+import { isProjectTrusted, projectConfigFiles } from "core/config/trust.js";
 import { setLocale, type Locale } from "core/i18n/index.js";
+import {
+  PERMISSION_MODES,
+  type PermissionMode,
+} from "core/permissions/types.js";
+import { getCurrentSession, getSessionUsage } from "core/session/index.js";
 import {
   deleteSettingsValue,
   getEffectiveSettingsFilePaths,
@@ -11,20 +17,14 @@ import {
   writeSettingsValue,
 } from "core/settings/settingsFiles.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
-
-import { isProjectTrusted, projectConfigFiles } from "core/config/trust.js";
-import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
-import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";
-import {
-  PERMISSION_MODES,
-  type PermissionMode,
-} from "core/permissions/types.js";
-import { services } from "../../../services/index.js";
-import { getCurrentSession, getSessionUsage } from "core/session/index.js";
 import {
   countChatHistoryItemTokens,
   getModelContextLimit,
 } from "core/utils/tokenizer.js";
+
+import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
+import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";
+import { services } from "../../../services/index.js";
 import { compactTokenCount } from "../../utils/contextUsageLine.js";
 import type { SlashCommandResult } from "../types.js";
 

@@ -1,3 +1,5 @@
+import { preprocessStreamedToolCalls } from "core/stream/toolExecution.js";
+import { getRequestTools } from "core/tools/selection/requestTools.js";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { writeMinimalConfig } from "../../../test-utils/minimalConfig.js";
@@ -6,9 +8,6 @@ import {
   initializeServices,
   serviceContainer,
 } from "../../services/index.js";
-import { preprocessStreamedToolCalls } from "core/stream/toolExecution.js";
-
-import { getRequestTools } from "core/tools/selection/requestTools.js";
 
 describe("the request's deferred catalog", () => {
   beforeEach(async () => {

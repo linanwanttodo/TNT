@@ -1,6 +1,5 @@
-import React, { createContext, useContext } from "react";
-
 import { ServiceContainer } from "core/services/ServiceContainer.js";
+import React, { createContext, useContext } from "react";
 
 import { serviceContainer as defaultContainer } from "./index.js";
 

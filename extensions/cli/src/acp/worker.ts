@@ -9,17 +9,6 @@ import {
   putAttachment,
   readAttachment,
 } from "core/attachments/attachmentStore.js";
-import type {
-  ChatHistoryItem,
-  MessageContent,
-  MessagePart,
-} from "core/index.js";
-import { setAdditionalWorkspaceDirectories } from "core/permissions/workspacePath.js";
-import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
-import { sameDirectory } from "core/util/canonicalPath.js";
-import { logger } from "core/util/log.js";
-
-import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { loadSettings } from "core/config/settings.js";
 import {
   fireSessionEnd,
@@ -28,12 +17,13 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "core/hooks/fireHook.js";
+import type {
+  ChatHistoryItem,
+  MessageContent,
+  MessagePart,
+} from "core/index.js";
 import type { PermissionMode } from "core/permissions/types.js";
-import {
-  initializeServices,
-  serviceContainer,
-  services,
-} from "../services/index.js";
+import { setAdditionalWorkspaceDirectories } from "core/permissions/workspacePath.js";
 import { SERVICE_NAMES, type ModelServiceState } from "core/services/types.js";
 import {
   startAgentTurn,
@@ -50,19 +40,29 @@ import {
 import { assertSessionId } from "core/session/paths.js";
 import { prepareTurn, requestHistory } from "core/session/prepareTurn.js";
 import { sessionStore } from "core/session/store.js";
-import { titleSessionIfUntitled } from "../session/title.js";
-import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
 import { getVersion } from "core/startup/version.js";
 import {
   getTerminalRunner,
   setTerminalRunner,
 } from "core/tools/terminalRunner.js";
 import { readTodoState } from "core/tools/todo.js";
+import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
+import { sameDirectory } from "core/util/canonicalPath.js";
+import { logger } from "core/util/log.js";
 import { composeServedPrompt } from "core/utils/promptNotes.js";
 import {
   countChatHistoryTokens,
   getModelContextLimit,
 } from "core/utils/tokenizer.js";
+
+import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
+import {
+  initializeServices,
+  serviceContainer,
+  services,
+} from "../services/index.js";
+import { titleSessionIfUntitled } from "../session/title.js";
+import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
 
 import {
   ACP_MODE_IDS,

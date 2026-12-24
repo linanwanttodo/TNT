@@ -4,16 +4,16 @@ import chalk from "chalk";
 import { t } from "core/i18n/index.js";
 import { loadAllPlugins } from "core/plugins/loader.js";
 import {
+  getSessionOutputStyle,
+  setSessionOutputStyle,
+} from "core/session/index.js";
+import {
   getUserSettingsPath,
   readSettingsString,
   writeSettingsValue,
 } from "core/settings/settingsFiles.js";
 import { toDisplayPath } from "core/util/displayPath.js";
 
-import {
-  getSessionOutputStyle,
-  setSessionOutputStyle,
-} from "core/session/index.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**

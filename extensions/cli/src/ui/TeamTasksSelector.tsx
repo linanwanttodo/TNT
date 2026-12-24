@@ -1,4 +1,11 @@
 import type { TeamTaskView } from "core/index.js";
+import {
+  getCurrentTeamRunId,
+  getSessionTeamRuns,
+  listTeamTasks,
+  subscribeTeamRunChanges,
+} from "core/session/index.js";
+import { taskUpdateTool } from "core/tools/teamTasks.js";
 import { Box, Text, useInput } from "ink";
 import React, {
   useCallback,
@@ -7,14 +14,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-
-import {
-  getCurrentTeamRunId,
-  getSessionTeamRuns,
-  listTeamTasks,
-  subscribeTeamRunChanges,
-} from "core/session/index.js";
-import { taskUpdateTool } from "core/tools/teamTasks.js";
 
 import { themedBoxStyles } from "./styles.js";
 import { useTheme, type Theme } from "./theme/tokens.js";

@@ -1,3 +1,5 @@
+import { dispatchApprovedCall } from "core/stream/toolDispatch.js";
+import { executeToolCall } from "core/tools/executeToolCall.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/hooks/fireHook.js", () => ({
@@ -8,10 +10,6 @@ vi.mock("core/hooks/fireHook.js", () => ({
 vi.mock("core/tools/executeToolCall.js", () => ({
   executeToolCall: vi.fn(),
 }));
-
-import { executeToolCall } from "core/tools/executeToolCall.js";
-
-import { dispatchApprovedCall } from "core/stream/toolDispatch.js";
 
 const execute = vi.mocked(executeToolCall);
 

@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterAll, describe, expect, it } from "vitest";
-
 import { AgentFileService } from "core/services/AgentFileService.js";
+import { afterAll, describe, expect, it } from "vitest";
 
 /**
  * These cases read real markdown out of a real temporary directory. The other

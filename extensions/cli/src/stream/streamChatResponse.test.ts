@@ -1,23 +1,21 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
-import { readFileTool } from "core/tools/readFile.js";
-import { PreprocessedToolCall } from "core/tools/types.js";
-import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
-import { vi } from "vitest";
-
 import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import { SERVICE_NAMES } from "core/services/types.js";
-import { ToolCall } from "core/tools/executeToolCall.js";
-import { searchCodeTool } from "core/tools/searchCode.js";
-import { writeFileTool } from "core/tools/writeFile.js";
-
 import {
   executeStreamedToolCalls,
   preprocessStreamedToolCalls,
 } from "core/stream/streamChatResponse.helpers.js";
 import { processStreamingResponse } from "core/stream/streamChatResponse.js";
+import { ToolCall } from "core/tools/executeToolCall.js";
+import { readFileTool } from "core/tools/readFile.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { PreprocessedToolCall } from "core/tools/types.js";
+import { writeFileTool } from "core/tools/writeFile.js";
+import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
+import { vi } from "vitest";
 
 // Test the chunk processing logic that was identified as buggy
 describe("processStreamingResponse - content preservation", () => {

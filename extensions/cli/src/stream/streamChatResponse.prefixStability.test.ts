@@ -1,18 +1,17 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
-import type { ChatHistoryItem } from "core/index.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   cachePrefixKeys,
   forgetCachePrefixes,
 } from "core/cache/prefixState.js";
-import { services } from "../services/index.js";
-
+import type { ChatHistoryItem } from "core/index.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import { resetSystemPromptSeries } from "core/stream/systemPromptSeries.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { services } from "../services/index.js";
 
 const handles = vi.hoisted(() => ({
   rounds: 0,

@@ -1,3 +1,4 @@
+import { buildSystemMessageSections } from "core/agent/systemMessage.js";
 import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock replaces this module with a fixed stub; the real prompt
@@ -23,8 +24,6 @@ vi.mock("core/settings/settingsFiles.js", () => ({
   readSettingsString: vi.fn(() => undefined),
   readSettingsBoolean: vi.fn(() => undefined),
 }));
-
-import { buildSystemMessageSections } from "core/agent/systemMessage.js";
 
 /**
  * The prompt must draw the same boundary claude code draws: skills are read

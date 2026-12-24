@@ -1,9 +1,8 @@
 import * as fs from "node:fs";
 
 import { FQSN, SecretResult, SecretType } from "@tnt/config-yaml";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { CLIPlatformClient } from "core/platform/CLIPlatformClient.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock fs module
 vi.mock("node:fs", async (importOriginal) => ({

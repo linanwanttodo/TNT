@@ -1,4 +1,5 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
+import { runAgentTurn, startAgentTurn } from "core/session/controller.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { streamChatResponse } = vi.hoisted(() => ({
@@ -6,8 +7,6 @@ const { streamChatResponse } = vi.hoisted(() => ({
 }));
 
 vi.mock("core/stream/streamChatResponse.js", () => ({ streamChatResponse }));
-
-import { runAgentTurn, startAgentTurn } from "core/session/controller.js";
 
 function eventsOf(): {
   events: AgentEvent[];

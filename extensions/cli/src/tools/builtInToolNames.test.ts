@@ -1,7 +1,6 @@
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames.js";
 import { describe, expect, it } from "vitest";
-
-import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 
 /**
  * `BUILT_IN_TOOL_NAMES` is a hand-maintained copy of the registry, kept separate

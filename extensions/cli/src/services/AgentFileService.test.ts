@@ -2,12 +2,11 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   AgentFileService,
   EMPTY_AGENT_FILE_STATE,
 } from "core/services/AgentFileService.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock fs module
 vi.mock("fs", async () => {

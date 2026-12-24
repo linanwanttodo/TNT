@@ -1,7 +1,6 @@
-import { describe, expect, it } from "vitest";
-
 import type { UpdateServiceState } from "core/services/types.js";
 import { UpdateStatus } from "core/services/types.js";
+import { describe, expect, it } from "vitest";
 
 import { hideScreenContent } from "./ScreenContent.js";
 

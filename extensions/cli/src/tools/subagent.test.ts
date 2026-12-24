@@ -1,6 +1,3 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { services } from "../services/index.js";
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import {
   dispatchSubAgent,
@@ -12,8 +9,10 @@ import {
   resolveDispatchableAgent,
 } from "core/subagent/get-agents.js";
 import { SUBAGENT_TOOL_META } from "core/subagent/index.js";
-
 import { subagentTool } from "core/tools/subagent.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { services } from "../services/index.js";
 
 vi.mock("core/subagent/get-agents.js");
 vi.mock("core/subagent/executor.js");

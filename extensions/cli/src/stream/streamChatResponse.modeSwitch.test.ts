@@ -1,3 +1,4 @@
+import { getRequestTools } from "core/stream/handleToolCalls.js";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { writeMinimalConfig } from "../../test-utils/minimalConfig.js";
@@ -7,8 +8,6 @@ import {
   serviceContainer,
   services,
 } from "../services/index.js";
-
-import { getRequestTools } from "core/stream/handleToolCalls.js";
 
 describe("streamChatResponse - Mode Switch During Streaming", () => {
   const toolPermissionService = services.toolPermissions;

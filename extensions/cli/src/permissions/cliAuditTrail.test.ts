@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import { toolPermissionManager } from "core/permissions/permissionManager.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 let previousGlobalDir: string | undefined;
 let previousSessionId: string | undefined;

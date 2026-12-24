@@ -1,13 +1,12 @@
 import fs from "fs";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   clearSession,
   getCurrentSession,
   listSessions,
 } from "core/session/index.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
  * A cleared conversation used to disappear as a file while its row stayed in

@@ -1,3 +1,5 @@
+import { ToolPermissionPolicy } from "core/permissions/types.js";
+import { ToolPermissionService } from "core/services/ToolPermissionService.js";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // The engine loads settings rules through the repository port; the
@@ -15,9 +17,6 @@ vi.mock("core/config/settings.js", () => ({
     appendAllowRule: async () => {},
   }),
 }));
-import { ToolPermissionPolicy } from "core/permissions/types.js";
-
-import { ToolPermissionService } from "core/services/ToolPermissionService.js";
 
 describe("ToolPermissionService", () => {
   let service: ToolPermissionService;

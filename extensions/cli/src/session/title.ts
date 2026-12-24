@@ -1,14 +1,13 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
+import { DEFAULT_SESSION_TITLE } from "core/config/constants.js";
 import type { ChatHistoryItem, Session } from "core/index.js";
+import { updateSessionTitle } from "core/session/index.js";
 import { ChatDescriber } from "core/util/chatDescriber.js";
 import { logger } from "core/util/log.js";
-
-import { DEFAULT_SESSION_TITLE } from "core/config/constants.js";
-import { engineServices } from "../engine/context.js";
 import { splitServedPrompt } from "core/utils/promptNotes.js";
 
-import { updateSessionTitle } from "core/session/index.js";
+import { engineServices } from "../engine/context.js";
 
 /**
  * Name an untitled session from its first assistant response.

@@ -1,5 +1,3 @@
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
   beginTeamRun,
   createSession,
@@ -8,6 +6,7 @@ import {
   getCurrentTeamRunId,
   listTeamTasks,
 } from "core/session/index.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 const SESSION_A = "team-session-a";
 const SESSION_B = "team-session-b";

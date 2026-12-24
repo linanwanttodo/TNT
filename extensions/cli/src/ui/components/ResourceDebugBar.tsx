@@ -1,9 +1,9 @@
 import { t } from "core/i18n/index.js";
+import { ResourceUsage } from "core/services/ResourceMonitoringService.js";
 import { Box, Text } from "ink";
 import React, { useEffect, useState } from "react";
 
 import { services } from "../../services/index.js";
-import { ResourceUsage } from "core/services/ResourceMonitoringService.js";
 import { useTheme } from "../theme/tokens.js";
 
 interface ResourceDebugBarProps {

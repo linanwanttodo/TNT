@@ -1,5 +1,4 @@
 import * as acp from "@agentclientprotocol/sdk";
-
 import {
   backgroundJobService,
   type BackgroundJobService,

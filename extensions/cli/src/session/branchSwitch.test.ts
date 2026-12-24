@@ -4,17 +4,16 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem, Session } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { moveToTreeEntry } from "./branchSwitch.js";
-import { getSessionDir, getTranscriptPath } from "core/session/paths.js";
-import { sessionStore } from "core/session/store.js";
-
 import {
   clearSession,
   getCurrentSession,
   updateSessionHistory,
 } from "core/session/index.js";
+import { getSessionDir, getTranscriptPath } from "core/session/paths.js";
+import { sessionStore } from "core/session/store.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { moveToTreeEntry } from "./branchSwitch.js";
 
 let previousGlobalDir: string | undefined;
 let previousTestSessionId: string | undefined;

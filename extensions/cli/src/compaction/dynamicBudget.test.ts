@@ -1,11 +1,10 @@
 import type { ModelConfig } from "@tnt/config-yaml";
-import type { ChatHistoryItem } from "core/index.js";
-import { describe, expect, it } from "vitest";
-
 import {
   compactionBudgetForWindow,
   splitHistoryAtRetainBudget,
 } from "core/compaction/index.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { describe, expect, it } from "vitest";
 
 const model = {
   provider: "test",

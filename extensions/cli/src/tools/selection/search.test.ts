@@ -1,11 +1,10 @@
-import type { Tool } from "core/tools/types.js";
-import { describe, expect, it } from "vitest";
-
 import {
   formatToolMatches,
   matchDeferredTools,
   rankTools,
 } from "core/tools/selection/search.js";
+import type { Tool } from "core/tools/types.js";
+import { describe, expect, it } from "vitest";
 
 function mcp(name: string, description?: string, padding = 0): Tool {
   return {

@@ -1,11 +1,9 @@
 import { ModelConfig } from "@tnt/config-yaml";
-import type { ChatHistoryItem } from "core/index.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import { applyOllamaContextWindow } from "core/config/index.js";
+import type { ChatHistoryItem } from "core/index.js";
 import { ContextBudgetTracker } from "core/loop/contextBudget.js";
-
 import { pruneHistoryToContextLimit } from "core/stream/requestPreparation.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const showResponse = (body: unknown) =>
   ({

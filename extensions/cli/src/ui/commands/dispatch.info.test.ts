@@ -1,8 +1,8 @@
+import * as sessionModule from "core/session/index.js";
+import * as versionModule from "core/startup/version.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { services } from "../../services/index.js";
-import * as sessionModule from "core/session/index.js";
-import * as versionModule from "core/startup/version.js";
 
 import { handleSlashCommands } from "./dispatch.js";
 

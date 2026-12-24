@@ -1,11 +1,10 @@
 import { EventEmitter } from "events";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import {
   installSignalFlush,
   type SignalTarget,
 } from "core/session/signalFlush.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 function setup(options: { sigtermGraceMs?: number } = {}) {
   const target = new EventEmitter();

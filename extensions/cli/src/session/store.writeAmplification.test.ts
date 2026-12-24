@@ -4,8 +4,6 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem, Session, ToolCallState } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   getSessionDir,
   getSessionRoot,
@@ -20,6 +18,7 @@ import {
   STATE_SYNC_DEBOUNCE_MS,
   sessionStore,
 } from "core/session/store.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let previousGlobalDir: string | undefined;
 let previousCliTest: string | undefined;

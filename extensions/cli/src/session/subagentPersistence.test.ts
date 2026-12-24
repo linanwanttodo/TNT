@@ -2,8 +2,6 @@ import fs from "fs";
 import path from "path";
 
 import type { ChatHistoryItem, SessionGoalState } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   getCurrentSession,
   listSessions,
@@ -20,6 +18,7 @@ import {
   updateSessionHistory,
   updateSubagentSession,
 } from "core/session/index.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
  * The neighbouring suite mocks the history manager, and the mock writes whole

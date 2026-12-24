@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   formatPeerResult,
   normalizePeerRequest,
@@ -8,6 +6,7 @@ import {
   type PeerReplicaCall,
   type PeerReplicaRunner,
 } from "core/peer/engine.js";
+import { describe, expect, it } from "vitest";
 
 function request(
   overrides: Parameters<typeof normalizePeerRequest>[0] = {

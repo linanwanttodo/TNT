@@ -1,25 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const teamsValue = vi.hoisted(() => ({
-  value: [] as unknown[],
-}));
-const executeMock = vi.hoisted(() => vi.fn());
-
-vi.mock("core/subagent/executor.js", () => ({
-  executeSubAgent: executeMock,
-}));
-
-vi.mock("core/team/loader.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("core/team/loader.js")>();
-  return { ...actual, loadTeams: vi.fn(() => teamsValue.value) };
-});
-
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   getDefaultToolPolicies,
   PLAN_MODE_POLICIES,
 } from "core/permissions/defaultPolicies.js";
-import { services } from "../services/index.js";
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import type { ModelServiceState } from "core/services/types.js";
 import { SERVICE_NAMES } from "core/services/types.js";
@@ -34,9 +17,25 @@ import {
 import { resolveDispatchableAgent } from "core/subagent/get-agents.js";
 import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
 import type { TeamDefinition } from "core/team/loader.js";
-
 import { getAllAvailableTools } from "core/tools/registry.js";
 import { composeLeadBrief, summonTeamTool } from "core/tools/team.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { services } from "../services/index.js";
+
+const teamsValue = vi.hoisted(() => ({
+  value: [] as unknown[],
+}));
+const executeMock = vi.hoisted(() => vi.fn());
+
+vi.mock("core/subagent/executor.js", () => ({
+  executeSubAgent: executeMock,
+}));
+
+vi.mock("core/team/loader.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/team/loader.js")>();
+  return { ...actual, loadTeams: vi.fn(() => teamsValue.value) };
+});
 
 const sessionModel = {
   name: "work-model",

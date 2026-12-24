@@ -1,4 +1,18 @@
+import {
+  forgetCacheRound,
+  recordCacheRound,
+} from "core/cache/cacheBreakReport.js";
+import {
+  forgetLastRequestCacheState,
+  rememberLastRequestCacheState,
+} from "core/cache/lastRequestCacheState.js";
+import {
+  clearMeasuredRequests,
+  recordMeasuredRequest,
+} from "core/compaction/measuredContext.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { handleCost } from "./cost.js";
 
 vi.mock("../../../services/index.js", () => ({
   services: {
@@ -10,38 +24,52 @@ vi.mock("../../../services/index.js", () => ({
   },
 }));
 
+vi.mock("core/cache/promptCacheKey.js", () => ({
+  currentPromptCacheKey: () => "cost-test-key",
+}));
+
 vi.mock("core/session/index.js", () => ({
   getSessionUsage: () => ({
-    promptTokens: 100_000,
-    completionTokens: 200,
+    promptTokens: 123_549,
+    completionTokens: 2_377,
     totalCost: 0.5,
-    promptTokensDetails: { cachedTokens: 92_000 },
+    reportedUsageRequests: 12,
+    promptTokensDetails: { cachedTokens: 98_560, cacheWriteTokens: 0 },
   }),
 }));
 
-import {
-  forgetCacheRound,
-  recordCacheRound,
-} from "core/cache/cacheBreakReport.js";
-import {
-  forgetLastRequestCacheState,
-  rememberLastRequestCacheState,
-} from "core/cache/lastRequestCacheState.js";
-
-import { handleCost } from "./cost.js";
-
-describe("handleCost cache section", () => {
+describe("handleCost", () => {
   afterEach(() => {
-    forgetCacheRound(undefined);
+    forgetCacheRound("cost-test-key");
     forgetLastRequestCacheState();
+    clearMeasuredRequests();
   });
 
   it("leaves the cache section out before any round reported a prompt", () => {
     expect(handleCost().output).not.toContain("Cache warming");
   });
 
+  it("reports the session cache split at the provider's rate with its counts", () => {
+    const output = handleCost().output;
+    expect(output).toContain(
+      "Cache hit: 79.8% (read 98,560, miss 24,989, 12 requests)",
+    );
+    expect(output).toContain("Output: 2.4k tokens (session)");
+  });
+
+  it("shows the measured context share, not the cumulative prompt sum", () => {
+    recordMeasuredRequest("cost-test-key", {
+      promptTokens: 20_345,
+      historyLength: 1,
+      prefixKey: "cost-test-key",
+    });
+    const output = handleCost().output;
+    expect(output).toContain("Context: 20.3k / 200k (10.2%)");
+    expect(output).not.toContain("61.0%");
+  });
+
   it("prices the last round's prompt against the model's cache table", () => {
-    recordCacheRound(undefined, {
+    recordCacheRound("cost-test-key", {
       inputTokens: 90_000,
       cacheReadTokens: 83_000,
     });

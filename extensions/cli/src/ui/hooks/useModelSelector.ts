@@ -1,15 +1,15 @@
-import { t } from "core/i18n/index.js";
-
 import {
   defaultConfigPath,
   writeSelectedModelName,
 } from "core/config/modelSelection.js";
+import { t } from "core/i18n/index.js";
+import { ConfigServiceState, ModelServiceState } from "core/services/types.js";
+
 import {
   SERVICE_NAMES,
   serviceContainer,
   services,
 } from "../../services/index.js";
-import { ConfigServiceState, ModelServiceState } from "core/services/types.js";
 import { useNavigation } from "../context/NavigationContext.js";
 
 interface ModelOption {

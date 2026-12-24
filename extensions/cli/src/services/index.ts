@@ -1,11 +1,6 @@
-import { t } from "core/i18n/index.js";
-import { quizService } from "core/services/QuizService.js";
-import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
-import { logger } from "core/util/log.js";
-
 import { loadSettings } from "core/config/settings.js";
 import { HookService } from "core/hooks/HookService.js";
-
+import { t } from "core/i18n/index.js";
 import { AgentFileService } from "core/services/AgentFileService.js";
 import { ApiClientService } from "core/services/ApiClientService.js";
 import { runDueAutomations } from "core/services/automationStore.js";
@@ -16,6 +11,7 @@ import { FileIndexService } from "core/services/FileIndexService.js";
 import { GitAiIntegrationService } from "core/services/GitAiIntegrationService.js";
 import { MCPService } from "core/services/MCPService.js";
 import { ModelService } from "core/services/ModelService.js";
+import { quizService } from "core/services/QuizService.js";
 import { ResourceMonitoringService } from "core/services/ResourceMonitoringService.js";
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import { StorageSyncService } from "core/services/StorageSyncService.js";
@@ -34,6 +30,8 @@ import {
   ServiceInitOptions,
 } from "core/services/types.js";
 import { UpdateService } from "core/services/UpdateService.js";
+import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
+import { logger } from "core/util/log.js";
 
 // Service instances
 const configService = new ConfigService();

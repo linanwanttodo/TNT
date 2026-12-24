@@ -1,3 +1,5 @@
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import { getRequestTools } from "core/stream/handleToolCalls.js";
 import { describe, expect, test } from "vitest";
 
 import { writeMinimalConfig } from "../../test-utils/minimalConfig.js";
@@ -7,9 +9,6 @@ import {
   SERVICE_NAMES,
   serviceContainer,
 } from "../services/index.js";
-import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
-
-import { getRequestTools } from "core/stream/handleToolCalls.js";
 
 describe("getRequestTools - Tool Filtering", () => {
   beforeEach(() => {

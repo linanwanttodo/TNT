@@ -1,5 +1,12 @@
 import type { ChatHistoryItem } from "core/index.js";
+import {
+  buildTodoCarryContextItem,
+  readTodoState,
+  todoTool,
+} from "core/tools/todo.js";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+
+import { runWithEngineServices } from "../engine/context.js";
 
 const getHistory = vi.fn<() => ChatHistoryItem[]>();
 
@@ -10,14 +17,6 @@ vi.mock("../services/index.js", () => ({
     },
   },
 }));
-
-import { runWithEngineServices } from "../engine/context.js";
-
-import {
-  buildTodoCarryContextItem,
-  readTodoState,
-  todoTool,
-} from "core/tools/todo.js";
 
 function assistantItem(results: { name: string; content: string }[]) {
   return {

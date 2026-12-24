@@ -3,6 +3,12 @@ import * as http from "http";
 import * as path from "path";
 
 import {
+  cacheHitFloor,
+  meetsCacheHitFloor,
+  tailCacheHitRate,
+} from "core/cache/cacheHitGuard.js";
+
+import {
   cleanupTestContext,
   createTestContext,
   runCLI,
@@ -13,12 +19,6 @@ import {
   setupMockLLMTest,
   type MockLLMServer,
 } from "../../test-utils/mock-llm-server.js";
-
-import {
-  cacheHitFloor,
-  meetsCacheHitFloor,
-  tailCacheHitRate,
-} from "core/cache/cacheHitGuard.js";
 
 /**
  * The break detector is only worth its noise if the whole chain holds: the

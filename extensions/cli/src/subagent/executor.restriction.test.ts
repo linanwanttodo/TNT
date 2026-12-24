@@ -1,7 +1,4 @@
 import type { ChatHistoryItem } from "core";
-import { VERIFICATION_AGENT } from "core/subagent/builtInAgents.js";
-import { describe, expect, it, vi } from "vitest";
-
 import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
 import type {
   ToolCallRequest,
@@ -9,9 +6,10 @@ import type {
 } from "core/permissions/types.js";
 import type { ModelServiceState } from "core/services/types.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
-
+import { VERIFICATION_AGENT } from "core/subagent/builtInAgents.js";
 import { executeSubAgent } from "core/subagent/executor.js";
 import type { AgentRunContext } from "core/subagent/runContext.js";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(async (chatHistory: ChatHistoryItem[]) => {

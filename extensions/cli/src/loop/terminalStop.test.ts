@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   classifyStreamError,
   isRefusalBeforeWork,
@@ -7,6 +5,7 @@ import {
   MAX_RETRIES_PER_KIND,
   TerminalStopTracker,
 } from "core/loop/terminalStop.js";
+import { describe, expect, it } from "vitest";
 
 describe("classifyStreamError", () => {
   it("recognizes a stalled stream", () => {

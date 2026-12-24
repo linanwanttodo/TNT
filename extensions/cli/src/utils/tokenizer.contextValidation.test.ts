@@ -1,7 +1,6 @@
 import { ModelConfig } from "@tnt/config-yaml";
-import { describe, expect, it } from "vitest";
-
 import { validateContextLength } from "core/utils/tokenizer.js";
+import { describe, expect, it } from "vitest";
 
 describe("validateContextLength", () => {
   const createMockModel = (

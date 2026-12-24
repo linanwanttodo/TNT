@@ -2,19 +2,18 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   clearMeasuredRequests,
   recordMeasuredRequest,
 } from "core/compaction/measuredContext.js";
 import { getSessionTeamRuns } from "core/session/index.js";
-
 import {
   clearLiveSubagentRuns,
   noteSubagentRunStarted,
   noteSubagentRunFinished,
 } from "core/subagent/liveRuns.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { runtimeContextNote } from "./runtimeContextNote.js";
 
 vi.mock("core/session/index.js", () => ({

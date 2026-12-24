@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { processRule } from "core/config/hubLoader.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { prependPrompt, processAndCombinePrompts } from "./promptProcessor.js";
 

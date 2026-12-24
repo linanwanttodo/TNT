@@ -1,7 +1,7 @@
+import { getSessionGoal } from "core/session/index.js";
 import { Text } from "ink";
 import React from "react";
 
-import { getSessionGoal } from "core/session/index.js";
 import { useTheme } from "../theme/tokens.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";
 

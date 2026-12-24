@@ -18,6 +18,10 @@ import {
   meetsCacheHitFloor,
   tailCacheHitRate,
 } from "../cache/cacheHitGuard.js";
+import {
+  cacheHitRateFromTotal,
+  cacheSplitFromUsage,
+} from "../cache/cacheUsage.js";
 import { rememberLastRequestCacheState } from "../cache/lastRequestCacheState.js";
 import {
   attributeCacheMiss,
@@ -485,7 +489,12 @@ export function recordRoundAccounting(options: {
     isCompacting,
     contentSections,
   });
-  const reportedInput = fullUsage?.prompt_tokens ?? inputTokens;
+  const cacheSplit = cacheSplitFromUsage(fullUsage);
+  const reportedInput =
+    cacheSplit?.totalTokens ?? fullUsage?.prompt_tokens ?? inputTokens;
+  const roundRate =
+    cacheSplit?.hitRate ??
+    cacheHitRateFromTotal(reportedInput, cacheRead, cacheWrite);
   if (reportedInput > 0) {
     const missOwner = attributeCacheMiss({
       verdict: cachePrefixVerdict,
@@ -499,7 +508,7 @@ export function recordRoundAccounting(options: {
       inputTokens: reportedInput,
       cacheReadTokens: cacheRead,
       cacheWriteTokens: cacheWrite,
-      cacheHitRatio: Number((cacheRead / reportedInput).toFixed(4)),
+      cacheHitRatio: Number(roundRate.toFixed(4)),
       prefixState:
         cachePrefixVerdict?.state ??
         (isCompacting ? COMPACTION_PREFIX_STATE : COLD_PREFIX_STATE),
@@ -564,7 +573,7 @@ export function recordRoundAccounting(options: {
         rememberLastRequestCacheState({
           state: cachePrefixVerdict.state,
           reasons: cachePrefixVerdict.reasons,
-          hitRate: Number((cacheRead / reportedInput).toFixed(4)),
+          hitRate: Number(roundRate.toFixed(4)),
           ...(reportPath ? { reportPath } : {}),
         });
       }
@@ -574,8 +583,8 @@ export function recordRoundAccounting(options: {
       // cache: a zero on a provider that never reports one describes the
       // provider, not this client's prefix.
       if (cacheRead > 0 || cacheWrite > 0) {
-        lastRoundRate = cacheRead / reportedInput;
-        noteCacheHitRate(promptCacheKey ?? "", cacheRead / reportedInput);
+        lastRoundRate = roundRate;
+        noteCacheHitRate(promptCacheKey ?? "", roundRate);
       }
     }
   }

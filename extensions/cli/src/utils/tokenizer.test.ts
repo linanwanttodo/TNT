@@ -1,10 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
+import { shouldAutoCompact } from "core/compaction/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { logger } from "core/util/log.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { shouldAutoCompact } from "core/compaction/index.js";
-
 import {
   DEFAULT_CONTEXT_LENGTH,
   calculateContextUsagePercentage,
@@ -15,6 +12,7 @@ import {
   getModelMaxTokens,
   validateContextLength,
 } from "core/utils/tokenizer.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the logger
 vi.mock("core/util/log.js", () => ({

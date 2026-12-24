@@ -1,8 +1,7 @@
 import type { MeetingMember } from "core/meeting/index.js";
-import { describe, expect, it, vi } from "vitest";
-
 import type { ModelServiceState } from "core/services/types.js";
 import type { SubAgentResult } from "core/subagent/executor.js";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createNativeMemberRunner,

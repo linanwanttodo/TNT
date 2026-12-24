@@ -1,7 +1,6 @@
-import { describe, expect, it } from "vitest";
-
 import { GLOBAL_SLOT } from "core/tools/specs/concurrency.js";
 import { planToolCalls } from "core/tools/specs/planner.js";
+import { describe, expect, it } from "vitest";
 
 function call(name: string, args: any = {}) {
   return { id: `${name}-${JSON.stringify(args)}`, name, arguments: args };

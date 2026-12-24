@@ -1,4 +1,5 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { handleToolCalls } from "core/stream/handleToolCalls.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const chatHistoryService = vi.hoisted(() => ({
@@ -10,8 +11,6 @@ vi.mock("core/engine/context.js", () => ({
   registerDefaultEngineServices: () => {},
   engineServices: () => ({ chatHistory: chatHistoryService }),
 }));
-
-import { handleToolCalls } from "core/stream/handleToolCalls.js";
 
 function history(): ChatHistoryItem[] {
   return [

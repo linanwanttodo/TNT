@@ -1,3 +1,8 @@
+import {
+  fireTaskCompleted,
+  fireTaskCreated,
+  fireTeammateIdle,
+} from "core/hooks/fireHook.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fireEvent = vi.hoisted(() =>
@@ -13,12 +18,6 @@ vi.mock("core/session/index.js", () => ({
   getCurrentSession: () => ({ sessionId: "session-1" }),
   getSessionFilePath: () => "/tmp/session-1.jsonl",
 }));
-
-import {
-  fireTaskCompleted,
-  fireTaskCreated,
-  fireTeammateIdle,
-} from "core/hooks/fireHook.js";
 
 beforeEach(() => fireEvent.mockClear());
 

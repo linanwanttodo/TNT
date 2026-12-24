@@ -1,12 +1,11 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
   EVICTION_PLACEHOLDER,
   evictionTokenThreshold,
   evictOldToolResults,
   shouldApplyWarmEviction,
 } from "core/stream/toolOutputEviction.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 const previousThreshold = process.env.TNT_TOOL_EVICTION_TOKENS;
 const previousKeep = process.env.TNT_TOOL_EVICTION_KEEP;

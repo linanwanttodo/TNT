@@ -1,3 +1,8 @@
+import {
+  fireSessionStart,
+  fireUserPromptSubmit,
+  takeSessionStartContext,
+} from "core/hooks/fireHook.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const captured = vi.hoisted(() => ({
@@ -22,12 +27,6 @@ vi.mock("core/session/index.js", () => ({
   getCurrentSession: () => ({ sessionId: "sess-1" }),
   getSessionFilePath: () => "/sessions/sess-1.json",
 }));
-
-import {
-  fireSessionStart,
-  fireUserPromptSubmit,
-  takeSessionStartContext,
-} from "core/hooks/fireHook.js";
 
 describe("SessionStart context delivery", () => {
   beforeEach(() => {

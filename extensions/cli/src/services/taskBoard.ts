@@ -1,5 +1,6 @@
 import type { ChatHistoryItem, TeamTaskView } from "core/index.js";
-
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
+import type { BackgroundJob } from "core/services/BackgroundJobService.js";
 import {
   currentSessionId,
   getCurrentTeamRunId,
@@ -8,9 +9,6 @@ import {
 import { listSubagentLedger } from "core/subagent/runtime/ledger.js";
 import type { SubagentRunStatus } from "core/subagent/runtime/spawner.js";
 import { readTodoState, type Todo } from "core/tools/todo.js";
-
-import { backgroundJobService } from "core/services/BackgroundJobService.js";
-import type { BackgroundJob } from "core/services/BackgroundJobService.js";
 
 /**
  * One row for every kind of work the agent is tracking.

@@ -2,12 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   getSessionOutputStyle,
   setSessionOutputStyle,
 } from "core/session/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { handleOutputStyle } from "./outputStyle.js";
 

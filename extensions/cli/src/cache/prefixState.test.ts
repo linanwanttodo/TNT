@@ -1,5 +1,3 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
 import {
   attributeCacheMiss,
   cachePrefixKeys,
@@ -14,6 +12,7 @@ import {
   serializeCachePrefix,
 } from "core/cache/prefixState.js";
 import type { RequestHeader } from "core/cache/requestHeader.js";
+import { beforeEach, describe, expect, it } from "vitest";
 
 const base: RequestHeader = {
   model: "deepseek-chat",

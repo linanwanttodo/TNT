@@ -1,7 +1,6 @@
-import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
-
 import { ToolPermissionService } from "core/services/ToolPermissionService.js";
 import { AgentFileServiceState, MCPServiceState } from "core/services/types.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 
 describe("ToolPermissionService - Agent File Integration", () => {
   let service: ToolPermissionService;

@@ -1,17 +1,16 @@
-import { render } from "ink-testing-library";
-import React from "react";
-import { afterEach, describe, expect, it } from "vitest";
-
-(
-  globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
-).IS_REACT_ACT_ENVIRONMENT = true;
-
 import {
   clearLastSessionSaveFailure,
   recordSessionSaveFailure,
 } from "core/session/saveStatus.js";
+import { render } from "ink-testing-library";
+import React from "react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { SessionSaveWarning } from "./SessionSaveWarning.js";
+
+(
+  globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 function frameOf(element: React.ReactElement): string {
   const tree = render(element);

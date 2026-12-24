@@ -1,9 +1,5 @@
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { handleToolCalls } from "core/stream/handleToolCalls.js";
 import {
   LENGTH_CONTINUATION_INSTRUCTION,
@@ -11,6 +7,9 @@ import {
   MAX_LENGTH_TEXT_CONTINUATIONS,
 } from "core/stream/lengthRecovery.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),

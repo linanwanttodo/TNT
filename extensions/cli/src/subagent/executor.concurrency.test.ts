@@ -1,9 +1,6 @@
 import type { ChatHistoryItem } from "core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import type { ModelServiceState } from "core/services/types.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
-
 import {
   getSessionSubagentBudget,
   resetSessionSubagentBudgets,
@@ -22,6 +19,7 @@ import {
   resetSubagentLimiter,
 } from "core/subagent/memberLimiter.js";
 import type { AgentRunContext } from "core/subagent/runContext.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(),

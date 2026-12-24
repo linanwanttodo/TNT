@@ -1,14 +1,12 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
+import { measuredRequestFor } from "core/compaction/measuredContext.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
-
-import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 import {
   countChatHistoryTokens,
   getModelContextLimit,
 } from "core/utils/tokenizer.js";
-
-import { measuredRequestFor } from "core/compaction/measuredContext.js";
 
 /**
  * How much room this turn has left, said once it matters.

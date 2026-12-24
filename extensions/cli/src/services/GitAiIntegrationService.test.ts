@@ -1,10 +1,9 @@
 import type { ChildProcess } from "child_process";
 import { EventEmitter } from "events";
 
+import { GitAiIntegrationService } from "core/services/GitAiIntegrationService.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-
-import { GitAiIntegrationService } from "core/services/GitAiIntegrationService.js";
 
 // Mock child_process
 vi.mock("child_process", () => ({

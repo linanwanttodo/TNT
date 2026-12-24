@@ -1,4 +1,5 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -66,8 +67,6 @@ vi.mock("core/utils/tokenizer.js", () => ({
 vi.mock("core/util/log.js", () => ({
   logger: { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
 }));
-
-import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 
 const model = {
   provider: "openai",

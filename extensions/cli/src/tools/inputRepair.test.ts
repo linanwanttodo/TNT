@@ -1,7 +1,6 @@
+import { repairToolInput } from "core/tools/inputRepair.js";
 import type { ToolParametersSchema } from "core/tools/types.js";
 import { describe, expect, it } from "vitest";
-
-import { repairToolInput } from "core/tools/inputRepair.js";
 
 const schema: ToolParametersSchema = {
   type: "object",

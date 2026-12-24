@@ -1,3 +1,4 @@
+import { captureRunSnapshot, resetRunSnapshot } from "core/config/snapshot.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../services/index.js", () => ({
@@ -12,8 +13,6 @@ vi.mock("../services/index.js", () => ({
 vi.mock("core/cache/promptCacheKey.js", () => ({
   currentPromptCacheKey: () => "cache-slot",
 }));
-
-import { captureRunSnapshot, resetRunSnapshot } from "core/config/snapshot.js";
 
 afterEach(() => {
   resetRunSnapshot();

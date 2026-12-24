@@ -1,9 +1,6 @@
 import http from "http";
 import type { AddressInfo } from "net";
 
-import { logger } from "core/util/log.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import {
   createLoggerProvider,
   logExporterKinds,
@@ -12,6 +9,8 @@ import {
   parseLogSampleRatio,
 } from "core/telemetry/otelSetup.js";
 import { telemetryService } from "core/telemetry/telemetryService.js";
+import { logger } from "core/util/log.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 interface ReceivedRequest {
   url: string;

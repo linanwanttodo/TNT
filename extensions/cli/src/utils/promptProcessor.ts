@@ -1,6 +1,5 @@
-import { logger } from "core/util/log.js";
-
 import { processRule } from "core/config/hubLoader.js";
+import { logger } from "core/util/log.js";
 
 /**
  * Process additional prompts from --prompt flags and combine with initial prompt

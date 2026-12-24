@@ -1,13 +1,12 @@
 import { t } from "core/i18n/index.js";
-import { Box, Text } from "ink";
-import React from "react";
-
 import {
   ModelServiceState,
   SERVICE_NAMES,
   UpdateServiceState,
 } from "core/services/types.js";
 import { getVersion } from "core/startup/version.js";
+import { Box, Text } from "ink";
+import React from "react";
 
 import { BrandBanner } from "./components/BrandBanner.js";
 import { UpdateBanner } from "./components/UpdateBanner.js";

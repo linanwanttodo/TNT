@@ -1,11 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
 import {
   cacheStateText,
   forgetLastRequestCacheState,
   getLastRequestCacheState,
   rememberLastRequestCacheState,
 } from "core/cache/lastRequestCacheState.js";
+import { beforeEach, describe, expect, it } from "vitest";
 
 const labels = {
   states: {

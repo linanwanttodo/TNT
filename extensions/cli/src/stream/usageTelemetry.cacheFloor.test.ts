@@ -1,10 +1,8 @@
-import { logger } from "core/util/log.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { forgetCacheRounds } from "core/cache/cacheBreakReport.js";
 import { CACHE_HIT_TAIL_ROUNDS } from "core/cache/cacheHitGuard.js";
-
 import { recordRoundAccounting } from "core/stream/usageTelemetry.js";
+import { logger } from "core/util/log.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The floor is a warning about the tail of a conversation, so these use a key

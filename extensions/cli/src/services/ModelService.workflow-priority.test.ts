@@ -1,11 +1,9 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
-import { logger } from "core/util/log.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import * as config from "core/config/index.js";
-
 import { ModelService } from "core/services/ModelService.js";
 import { AgentFileServiceState } from "core/services/types.js";
+import { logger } from "core/util/log.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the dependencies
 vi.mock("core/utils/modelPersistence.js", () => ({

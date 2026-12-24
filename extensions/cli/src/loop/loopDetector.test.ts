@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-
 import { LoopDetector } from "core/loop/loopDetector.js";
+import { describe, expect, it } from "vitest";
 
 describe("LoopDetector", () => {
   it("ignores ordinary prose that reuses a phrase in different places", () => {

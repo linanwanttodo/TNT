@@ -2,9 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { trustProject } from "core/config/trust.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The session module owns the chosen style; this suite controls that choice and
 // leaves every other export of the module intact.

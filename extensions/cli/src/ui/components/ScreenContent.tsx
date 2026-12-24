@@ -1,7 +1,7 @@
+import { UpdateServiceState } from "core/services/types.js";
 import React from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { UpdateServiceState } from "core/services/types.js";
 import type { NavigationScreen } from "../context/NavigationContext.js";
 import type {
   ActivePermissionRequest,

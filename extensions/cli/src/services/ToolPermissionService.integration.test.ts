@@ -1,5 +1,4 @@
 import { getDefaultToolPolicies } from "core/permissions/defaultPolicies.js";
-
 import { ToolPermissionService } from "core/services/ToolPermissionService.js";
 
 const DEFAULT_TOOL_POLICIES = getDefaultToolPolicies();

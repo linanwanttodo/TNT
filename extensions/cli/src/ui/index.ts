@@ -1,13 +1,13 @@
 import { t } from "core/i18n/index.js";
+import { PermissionMode } from "core/permissions/types.js";
 import { logger } from "core/util/log.js";
+import { isHeadlessMode, isTTYless } from "core/utils/cli.js";
 import { RenderOptions } from "ink";
 import React from "react";
 
 import { enableSigintHandler, setTUIUnmount } from "../index.js";
-import { PermissionMode } from "core/permissions/types.js";
 import { initializeServices } from "../services/index.js";
 import { ServiceContainerProvider } from "../services/ServiceContainerContext.js";
-import { isHeadlessMode, isTTYless } from "core/utils/cli.js";
 
 import { AppRoot } from "./AppRoot.js";
 import {

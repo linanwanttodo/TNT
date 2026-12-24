@@ -1,7 +1,6 @@
 import { AssistantConfig } from "@tnt/sdk";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { MCPService } from "core/services/MCPService.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the MCP SDK
 const mockClient = {

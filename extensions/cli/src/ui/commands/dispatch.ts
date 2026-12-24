@@ -1,12 +1,12 @@
 import type { AssistantConfig } from "@tnt/sdk";
 import { parseSlashInput } from "core/commands/registry/index.js";
 import { t } from "core/i18n/index.js";
-
 import { telemetryService } from "core/telemetry/telemetryService.js";
 import {
   getSkillSlashCommandName,
   loadMarkdownSkills,
 } from "core/utils/loadMarkdownSkills.js";
+
 import { buildSkillInvocationInput } from "../../utils/skillInvocation.js";
 
 import { createCommandHandlers } from "./handlers/index.js";

@@ -24,6 +24,7 @@ import { calculateRequestCost } from "../util/calculateRequestCost.js";
 import { logger } from "../util/log.js";
 import { v4 as uuidv4 } from "uuid";
 
+import { cacheSplitFromUsage } from "../cache/cacheUsage.js";
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
 import { DEFAULT_TURN_BUDGET_LIMITS } from "../loop/turnBudget.js";
 import {
@@ -377,10 +378,9 @@ class SessionManager {
       outputTokens: usage.completionTokens,
       cacheReadTokens: cachedTokens,
       cacheWriteTokens,
-      cacheHitRatio:
-        usage.promptTokens > 0
-          ? Number((cachedTokens / usage.promptTokens).toFixed(4))
-          : 0,
+      cacheHitRatio: Number(
+        (cacheSplitFromUsage(usage)?.hitRate ?? 0).toFixed(4),
+      ),
       cost,
       requests: compaction.requests,
       costSoFar: compaction.cost,

@@ -1,10 +1,9 @@
 import fs from "fs";
 import path from "path";
 
-import { describe, expect, it } from "vitest";
-
 import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { describe, expect, it } from "vitest";
 
 const VALID = new Set(["signal", "self", "never"]);
 const TOOLS_ROOT = path.join(process.cwd(), "src", "tools");

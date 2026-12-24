@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { AgentFileService } from "core/services/AgentFileService.js";
 import { ConfigService } from "core/services/ConfigService.js";
 import { ModelService } from "core/services/ModelService.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the hubLoader module
 vi.mock("core/config/hubLoader.js", () => ({

@@ -1,5 +1,3 @@
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
   BudgetExceededError,
   createBudgetTracker,
@@ -7,6 +5,7 @@ import {
   recordSessionSubagentUsage,
   resetSessionSubagentBudgets,
 } from "core/subagent/budget.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 afterEach(() => {
   resetSessionSubagentBudgets();

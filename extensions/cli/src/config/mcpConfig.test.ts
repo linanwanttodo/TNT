@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { trustProject } from "core/config/trust.js";
 import {
   loadMcpJsonServers,
   mcpJsonPaths,
@@ -25,8 +26,6 @@ vi.mock("core/util/atomicWrite.js", async (importOriginal) => {
     },
   };
 });
-
-import { trustProject } from "core/config/trust.js";
 
 describe("mcp.json", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

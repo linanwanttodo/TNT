@@ -6,15 +6,13 @@ import {
   mergeUnrolledAssistants,
   ModelRole,
 } from "@tnt/config-yaml";
-import { beforeEach, describe, expect, test, vi } from "vitest";
-
 import * as configLoader from "core/config/loader.js";
 import { defaultConfigPath } from "core/config/modelSelection.js";
-
 import { ConfigService } from "core/services/ConfigService.js";
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
 import { AgentFileServiceState, SERVICE_NAMES } from "core/services/types.js";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("core/config/loader.js", () => ({
   loadConfiguration: vi.fn(),
   unrollPackageIdentifiersAsConfigYaml: vi.fn(),

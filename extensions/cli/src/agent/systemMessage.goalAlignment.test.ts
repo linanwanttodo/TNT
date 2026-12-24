@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { trustProject } from "core/config/trust.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The session module owns the goal and the active team; this suite controls
 // both and leaves every other export of the module intact.

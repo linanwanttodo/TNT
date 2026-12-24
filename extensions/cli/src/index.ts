@@ -6,7 +6,12 @@ import "./startup/packageRoot.js";
 
 import { Command, Option } from "commander";
 import { t } from "core/i18n/index.js";
+import { captureCliLaunchSpec } from "core/services/UpdateService.js";
+import { getVersion } from "core/startup/version.js";
 import { logger } from "core/util/log.js";
+import { post } from "core/utils/apiClient.js";
+import { markUnhandledError } from "core/utils/errorState.js";
+import { gracefulExit } from "core/utils/exit.js";
 
 import { registerAuditCommand } from "./commands/auditCli.js";
 import * as doctorCommands from "./commands/doctorCli.js";
@@ -22,12 +27,7 @@ import {
   addCommonOptions,
   mergeParentOptions,
 } from "./config/sharedOptions.js";
-import { captureCliLaunchSpec } from "core/services/UpdateService.js";
 import { configureConsoleForHeadless, safeStderr } from "./startup/init.js";
-import { getVersion } from "core/startup/version.js";
-import { post } from "core/utils/apiClient.js";
-import { markUnhandledError } from "core/utils/errorState.js";
-import { gracefulExit } from "core/utils/exit.js";
 import { readStdinSync } from "./utils/stdin.js";
 
 // TUI lifecycle and two-stage exit state management

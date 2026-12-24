@@ -1,7 +1,6 @@
+import { compactedResultExcerptCharsForTool } from "core/compaction/resultExcerptBudget.js";
 import { DEFAULT_TOOL_RESULT_EXCERPT_CHARS } from "core/util/toolResultCompaction.js";
 import { describe, expect, it } from "vitest";
-
-import { compactedResultExcerptCharsForTool } from "core/compaction/resultExcerptBudget.js";
 
 describe("compactedResultExcerptCharsForTool", () => {
   it("keeps the existing ceiling on a wide window", () => {

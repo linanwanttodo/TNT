@@ -2,12 +2,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import { getCurrentSessionId } from "core/session/index.js";
 import { getSessionRoot } from "core/session/paths.js";
-
 import { uploadArtifactTool } from "core/tools/uploadArtifact.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
  * The tool writes into the current session's own directory, so every case here

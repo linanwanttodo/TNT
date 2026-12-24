@@ -1,13 +1,11 @@
-import type { ChatHistoryItem } from "core/index.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 import {
   clearMeasuredRequests,
   recordMeasuredRequest,
 } from "core/compaction/measuredContext.js";
-
+import type { ChatHistoryItem } from "core/index.js";
 import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/cache/promptCacheKey.js", () => ({
   currentPromptCacheKey: vi.fn(() => "prefix-a"),

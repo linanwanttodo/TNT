@@ -2,9 +2,6 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import type { ChatHistoryItem } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   CLEARED_TOOL_RESULT_CONTENT,
   DEFAULT_CACHE_GAP_MS,
@@ -17,6 +14,8 @@ import {
   noteRequestSent,
   shouldMicroCompact,
 } from "core/compaction/microCompact.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const item = (message: Record<string, unknown>): ChatHistoryItem =>
   ({ message }) as unknown as ChatHistoryItem;

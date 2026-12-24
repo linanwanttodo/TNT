@@ -1,5 +1,6 @@
 import type { AssistantUnrolled } from "@tnt/config-yaml";
 import { getLocale, setLocale } from "core/i18n/index.js";
+import type { ConfigServiceState } from "core/services/types.js";
 import {
   afterEach,
   beforeEach,
@@ -9,8 +10,6 @@ import {
   vi,
   type MockedFunction,
 } from "vitest";
-
-import type { ConfigServiceState } from "core/services/types.js";
 
 import { handleSlashCommands } from "./dispatch.js";
 

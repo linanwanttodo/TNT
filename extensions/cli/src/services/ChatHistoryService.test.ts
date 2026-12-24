@@ -1,7 +1,6 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { ChatHistoryService } from "core/services/ChatHistoryService.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the dependencies
 vi.mock("core/session/index.js", () => ({

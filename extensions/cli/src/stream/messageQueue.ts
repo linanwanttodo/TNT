@@ -1,7 +1,6 @@
 import { EventEmitter } from "events";
 
 import { logger } from "core/util/log.js";
-
 import type { InputHistory } from "core/utils/inputHistory.js";
 
 export interface QueuedMessage {

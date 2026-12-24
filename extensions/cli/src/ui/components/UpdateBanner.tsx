@@ -1,9 +1,9 @@
 import { t } from "core/i18n/index.js";
+import type { UpdateServiceState } from "core/services/types.js";
+import { UpdateStatus } from "core/services/types.js";
 import { Box, Text } from "ink";
 import React from "react";
 
-import type { UpdateServiceState } from "core/services/types.js";
-import { UpdateStatus } from "core/services/types.js";
 import { useTheme } from "../theme/tokens.js";
 
 /** Bar cells; the percentage is the number the reader can check it against. */

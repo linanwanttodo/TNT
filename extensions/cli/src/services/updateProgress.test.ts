@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-
 import { progressFromInstallerOutput } from "core/services/UpdateService.js";
+import { describe, expect, it } from "vitest";
 
 describe("progressFromInstallerOutput", () => {
   it("maps the installer's own step lines to progress", () => {

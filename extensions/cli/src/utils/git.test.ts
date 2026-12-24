@@ -4,8 +4,6 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 import { canonicalPath } from "core/util/canonicalPath.js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-
 import {
   getGitBranch,
   getGitHubActionsRepoUrl,
@@ -14,6 +12,7 @@ import {
   listWorktrees,
   resetGitBranchCache,
 } from "core/utils/git.js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 describe("git utilities - GitHub Actions detection", () => {
   beforeEach(() => {

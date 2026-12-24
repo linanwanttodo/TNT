@@ -1,11 +1,10 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { describe, expect, it } from "vitest";
-
 import {
   composeRequestMessages,
   formatInHistoryUpdate,
 } from "core/stream/requestMessages.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import { describe, expect, it } from "vitest";
 
 function historyOf(
   ...messages: Array<{ role: "user" | "assistant"; content: string }>

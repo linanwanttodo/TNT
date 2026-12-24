@@ -1,9 +1,8 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { processStreamingResponse } from "core/stream/streamChatResponse.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/session/index.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("core/session/index.js")>();

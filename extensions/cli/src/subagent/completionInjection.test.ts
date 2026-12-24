@@ -1,3 +1,10 @@
+import {
+  clearInjectedSubagentCompletions,
+  COMPLETION_SUMMARY_LIMIT,
+  formatSubagentCompletion,
+  injectSubagentCompletion,
+  SUBAGENT_COMPLETION_MARKER,
+} from "core/subagent/completionInjection.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const enqueueMessage = vi.hoisted(() =>
@@ -17,14 +24,6 @@ vi.mock("../services/TurnRunnerService.js", () => ({
   turnRunnerService: { startDraining },
 }));
 vi.mock("core/session/index.js", () => ({ loadSessionById }));
-
-import {
-  clearInjectedSubagentCompletions,
-  COMPLETION_SUMMARY_LIMIT,
-  formatSubagentCompletion,
-  injectSubagentCompletion,
-  SUBAGENT_COMPLETION_MARKER,
-} from "core/subagent/completionInjection.js";
 
 const run = (overrides: Record<string, unknown> = {}) =>
   ({

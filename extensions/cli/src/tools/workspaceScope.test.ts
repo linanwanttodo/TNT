@@ -2,22 +2,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { sessionApprovalKey } from "core/permissions/sessionApprovalBindings.js";
 import {
   isWithinWorkspace,
   workspaceRoot as permissionRoot,
 } from "core/permissions/workspacePath.js";
-import { importGraphTool } from "core/tools/importGraph.js";
-import { listFilesTool } from "core/tools/listFiles.js";
-import { runInWorkspaceScope } from "core/util/workspaceScope.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { sessionApprovalKey } from "core/permissions/sessionApprovalBindings.js";
-
 import { astSearchTool } from "core/tools/astSearch.js";
 import { globFilesTool } from "core/tools/globFiles.js";
+import { importGraphTool } from "core/tools/importGraph.js";
+import { listFilesTool } from "core/tools/listFiles.js";
 import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
 import { searchCodeTool } from "core/tools/searchCode.js";
 import { writeFileTool } from "core/tools/writeFile.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 let root: string;
 let worktree: string;

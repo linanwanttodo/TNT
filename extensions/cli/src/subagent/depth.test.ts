@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   canDelegate,
   DEFAULT_MAX_SUBAGENT_DEPTH,
@@ -8,6 +6,7 @@ import {
   SubagentDepthError,
   TEAM_RUN_MAX_SUBAGENT_DEPTH,
 } from "core/subagent/depth.js";
+import { describe, expect, it } from "vitest";
 
 describe("delegation depth", () => {
   it("starts a top-level agent at depth zero", () => {

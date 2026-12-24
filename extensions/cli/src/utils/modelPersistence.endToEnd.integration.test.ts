@@ -3,15 +3,13 @@ import * as os from "os";
 import * as path from "path";
 
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-
 import * as config from "core/config/index.js";
 import { ModelService } from "core/services/ModelService.js";
-
 import {
   getPersistedModelName,
   persistModelName,
 } from "core/utils/modelPersistence.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 /**
  * Fixture credentials are built at runtime so the source carries no literal

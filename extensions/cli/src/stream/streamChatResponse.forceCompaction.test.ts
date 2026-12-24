@@ -1,4 +1,5 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,8 +7,6 @@ const mockSessionState = vi.hoisted(() => ({
   generation: 0,
   session: { sessionId: "force-session", history: [] as any[] },
 }));
-
-import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 
 vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),

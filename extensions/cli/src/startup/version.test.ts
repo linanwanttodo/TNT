@@ -2,14 +2,13 @@ import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import {
   compareVersions,
   getLatestVersion,
   getVersion,
   tagFromReleaseUrl,
 } from "core/startup/version.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 

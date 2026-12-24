@@ -1,10 +1,9 @@
-import type { Todo } from "core/tools/todo.js";
-
 import {
   buildTodoReminder,
   TODO_REMINDER_THRESHOLD,
   TodoReminderTracker,
 } from "core/loop/todoReminder.js";
+import type { Todo } from "core/tools/todo.js";
 
 const todos: Todo[] = [
   { id: 1, text: "first", done: true },

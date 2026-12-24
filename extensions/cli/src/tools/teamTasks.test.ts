@@ -1,3 +1,14 @@
+import {
+  beginTeamRun,
+  clearSessionTeamRuns,
+  finishTeamRun,
+} from "core/session/index.js";
+import {
+  taskCreateTool,
+  taskGetTool,
+  taskListTool,
+  taskUpdateTool,
+} from "core/tools/teamTasks.js";
 import type { Tool } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,19 +17,6 @@ vi.mock("core/hooks/fireHook.js", () => ({
   fireTaskCreated: vi.fn(async () => ({ ...taskHook })),
   fireTaskCompleted: vi.fn(async () => ({ ...taskHook })),
 }));
-
-import {
-  beginTeamRun,
-  clearSessionTeamRuns,
-  finishTeamRun,
-} from "core/session/index.js";
-
-import {
-  taskCreateTool,
-  taskGetTool,
-  taskListTool,
-  taskUpdateTool,
-} from "core/tools/teamTasks.js";
 
 async function runText(
   tool: Tool,

@@ -1,6 +1,3 @@
-import type { Tool } from "core/tools/types.js";
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
   buildDeferredCatalog,
   isDeferredTool,
@@ -11,6 +8,8 @@ import {
   withoutDelegationTools,
 } from "core/tools/selection/deferral.js";
 import { toolSearchTool } from "core/tools/selection/search.js";
+import type { Tool } from "core/tools/types.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 function tool(name: string, description = "does something", padding = 0): Tool {
   return {

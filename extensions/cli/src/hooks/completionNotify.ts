@@ -1,9 +1,8 @@
 import { spawn } from "child_process";
 
+import { getCurrentSessionId } from "core/session/index.js";
 import { readSettingsStringArray } from "core/settings/settingsFiles.js";
 import { logger } from "core/util/log.js";
-
-import { getCurrentSessionId } from "core/session/index.js";
 
 /**
  * What a notify command receives as its final argv element, so a script can

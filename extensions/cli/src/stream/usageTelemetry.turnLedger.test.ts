@@ -1,3 +1,16 @@
+import {
+  forgetCacheRounds,
+  recordCacheRound,
+  SYSTEM_PROMPT_REWRITE_REASON,
+} from "core/cache/cacheBreakReport.js";
+import type { RequestHeader } from "core/cache/requestHeader.js";
+import {
+  beginTurnUsage,
+  endTurnUsage,
+  peekTurnUsage,
+  peekTurnUsageRows,
+  recordRoundAccounting,
+} from "core/stream/usageTelemetry.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/session/index.js", () => ({
@@ -35,21 +48,6 @@ vi.mock("core/cache/cacheBreakReport.js", async (importOriginal) => {
     writeCacheBreakReport: cacheBreakReport.writeCacheBreakReport,
   };
 });
-
-import {
-  forgetCacheRounds,
-  recordCacheRound,
-  SYSTEM_PROMPT_REWRITE_REASON,
-} from "core/cache/cacheBreakReport.js";
-import type { RequestHeader } from "core/cache/requestHeader.js";
-
-import {
-  beginTurnUsage,
-  endTurnUsage,
-  peekTurnUsage,
-  peekTurnUsageRows,
-  recordRoundAccounting,
-} from "core/stream/usageTelemetry.js";
 
 const fullUsage = {
   prompt_tokens: 4_000,

@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-
 import type { MCPConnectionInfo } from "core/services/types.js";
+import { describe, expect, it } from "vitest";
 
 import { collectFailedMcpServerNames } from "./mcpFailures.js";
 

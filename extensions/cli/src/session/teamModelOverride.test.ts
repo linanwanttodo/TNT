@@ -1,6 +1,4 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
   clearSessionTeamModelOverride,
   getCurrentSession,
@@ -9,6 +7,7 @@ import {
   setSessionTeamModelOverride,
   updateSessionHistory,
 } from "core/session/index.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 const history = [
   {

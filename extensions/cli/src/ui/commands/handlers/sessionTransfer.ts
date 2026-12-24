@@ -3,15 +3,15 @@ import fs from "fs";
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
+import { historyAdapter } from "core/session/historyAdapter.js";
+import { getCurrentSession } from "core/session/index.js";
+import { sessionStore } from "core/session/store.js";
 import { v4 as uuidv4 } from "uuid";
 
 import {
   HtmlExportError,
   writeSessionHtml,
 } from "../../../export/htmlExport.js";
-import { historyAdapter } from "core/session/historyAdapter.js";
-import { getCurrentSession } from "core/session/index.js";
-import { sessionStore } from "core/session/store.js";
 import type { SlashCommandResult } from "../types.js";
 
 const EXPORTED_SESSION_VERSION = 1;

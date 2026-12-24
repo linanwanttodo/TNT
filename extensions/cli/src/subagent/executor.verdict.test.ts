@@ -1,11 +1,9 @@
 import type { ChatHistoryItem } from "core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import type { ModelServiceState } from "core/services/types.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
-
 import { executeSubAgent } from "core/subagent/executor.js";
 import type { AgentRunContext } from "core/subagent/runContext.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(),

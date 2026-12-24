@@ -1,7 +1,6 @@
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import type { PermissionDecision } from "core/permissions/types.js";
 import { quizService, type QuizItemAnswer } from "core/services/QuizService.js";
-
-import { toolPermissionManager } from "core/permissions/permissionManager.js";
 
 /**
  * One way for a surface to answer the engine's two interactive requests:

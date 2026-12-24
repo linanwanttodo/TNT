@@ -1,11 +1,9 @@
 import type { ModelConfig } from "@tnt/config-yaml";
-
 import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 import { measuredRequestFor } from "core/compaction/measuredContext.js";
 import { getSessionTeamRuns } from "core/session/index.js";
-import { getModelContextLimit } from "core/utils/tokenizer.js";
-
 import { liveSubagentRuns } from "core/subagent/liveRuns.js";
+import { getModelContextLimit } from "core/utils/tokenizer.js";
 
 /**
  * What the model cannot see about its own session, said once per user message:

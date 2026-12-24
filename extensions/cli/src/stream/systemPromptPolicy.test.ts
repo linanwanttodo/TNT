@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-
 import { decideSystemPrompt } from "core/stream/systemPromptPolicy.js";
+import { describe, expect, it } from "vitest";
 
 describe("decideSystemPrompt", () => {
   it("rewrites on the first request in a series", () => {

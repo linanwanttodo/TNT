@@ -1,13 +1,11 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
 } from "core/protocol/eventBus.js";
 import { sessionStore } from "core/session/store.js";
-
 import { executeSubAgent } from "core/subagent/executor.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/hooks/fireHook.js", () => ({
   fireSubagentStart: vi.fn().mockResolvedValue(undefined),

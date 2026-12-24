@@ -1,15 +1,14 @@
 import path from "path";
 
 import { t } from "core/i18n/index.js";
+import { getCurrentSession } from "core/session/index.js";
+import { getToolDisplayName } from "core/tools/executeToolCall.js";
 import {
   MARKER_FILE_CREATED,
   MARKER_PERMISSION_DENIED,
 } from "core/tools/resultMarkers.js";
 import { Box, Text } from "ink";
 import React from "react";
-
-import { getCurrentSession } from "core/session/index.js";
-import { getToolDisplayName } from "core/tools/executeToolCall.js";
 
 import { ColoredDiff } from "./ColoredDiff.js";
 import { ChecklistDisplay } from "./components/ChecklistDisplay.js";

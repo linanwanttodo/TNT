@@ -1,6 +1,8 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { formatTailReminder } from "core/stream/requestMessages.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import {
   TIME_REMINDER_INTERVAL_MS,
@@ -9,9 +11,6 @@ import {
 } from "core/util/timeContext.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { formatTailReminder } from "core/stream/requestMessages.js";
-import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
 const clock = vi.hoisted(() => ({
   monotonic: 0,

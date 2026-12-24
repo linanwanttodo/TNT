@@ -2,13 +2,12 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   findRtkBinary,
   resetRtkBinaryCacheForTests,
   rewriteCommandWithRtk,
 } from "core/utils/rtk.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const execFileMock = vi.hoisted(() => vi.fn());
 

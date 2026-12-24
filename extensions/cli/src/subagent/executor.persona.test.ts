@@ -1,3 +1,6 @@
+import type { ModelServiceState } from "core/services/types.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { executeSubAgent } from "core/subagent/executor.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("core/stream/streamChatResponse.js", () => ({
@@ -50,11 +53,6 @@ vi.mock("../services/index.js", () => ({
     },
   },
 }));
-
-import type { ModelServiceState } from "core/services/types.js";
-import { streamChatResponse } from "core/stream/streamChatResponse.js";
-
-import { executeSubAgent } from "core/subagent/executor.js";
 
 type ChildRun = { systemMessage: string };
 

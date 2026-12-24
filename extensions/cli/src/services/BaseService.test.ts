@@ -1,10 +1,9 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
-
 import {
   BaseService,
   hasDependencies,
   type ServiceWithDependencies,
 } from "core/services/BaseService.js";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // Test implementation of BaseService
 interface TestState {

@@ -1,10 +1,9 @@
-import { describe, expect, it } from "vitest";
-
 import {
   assertModelChoices,
   lintConfiguredModels,
   lintModelChoice,
 } from "core/config/providerLint.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * A Claude model under an OpenAI provider fails at the provider, with a message

@@ -2,12 +2,11 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-
 import {
   getPersistedModelName,
   persistModelName,
 } from "core/utils/modelPersistence.js";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 describe("Model Persistence Integration", () => {
   let testDir: string;

@@ -2,7 +2,6 @@ import fs from "fs";
 import path from "path";
 
 import { env } from "core/util/env.js";
-
 import { InputHistory } from "core/utils/inputHistory.js";
 
 // The history file lives in the per-worker temp global dir, so the suite

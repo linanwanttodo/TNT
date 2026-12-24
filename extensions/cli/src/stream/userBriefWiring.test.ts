@@ -1,12 +1,12 @@
-import type { ChatHistoryItem } from "core/index.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { isUserBriefContent } from "core/agent/userBrief.js";
 import {
   resetUserBriefOverride,
   setUserBriefEnabled,
 } from "core/agent/userBriefSettings.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const USER_TEXT =
   "Fix the loader crash in src/parser.ts. It must fall back to defaults and `npm test` must pass.";
@@ -79,8 +79,6 @@ vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
     wasCompacted: false,
   })),
 }));
-
-import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
 const model = {
   provider: "openai",

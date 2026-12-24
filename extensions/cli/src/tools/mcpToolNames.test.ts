@@ -1,20 +1,19 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
-import { services } from "../services/index.js";
 import type {
   MCPConnectionInfo,
   MCPServiceState,
   MCPTool,
   ModelServiceState,
 } from "core/services/types.js";
-
 import {
   convertMcpToolToInternalTool,
   getAllAvailableTools,
   mcpToolName,
   mcpToolsFromConnections,
 } from "core/tools/executeToolCall.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
+import { services } from "../services/index.js";
 
 function tool(name: string): MCPTool {
   return {

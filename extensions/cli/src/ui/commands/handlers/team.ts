@@ -3,13 +3,13 @@ import * as path from "path";
 
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
-
 import {
   getSessionActiveTeam,
   getSessionGoal,
   setSessionActiveTeam,
 } from "core/session/index.js";
 import { getTeam, invalidateTeamCache, loadTeams } from "core/team/loader.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 /**

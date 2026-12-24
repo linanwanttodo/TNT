@@ -9,7 +9,6 @@ import path from "path";
 
 import { t } from "core/i18n/index.js";
 import { canonicalPath } from "core/util/canonicalPath.js";
-
 import { listWorktrees, type WorktreeInfo } from "core/utils/git.js";
 
 /**

@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-
 import { completedReasoning } from "core/utils/reasoning.js";
+import { describe, expect, it } from "vitest";
 
 describe("completedReasoning", () => {
   it("marks the block as finished and keeps the text", () => {

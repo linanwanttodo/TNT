@@ -7,9 +7,6 @@ import {
   registerDefaultEngineServices,
   type EngineServices,
 } from "core/engine/context.js";
-
-import { services } from "../services/index.js";
-import { enqueueAndDrain } from "../services/queuePort.js";
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import {
   SERVICE_NAMES,
@@ -17,6 +14,9 @@ import {
   type ModelServiceState,
 } from "core/services/types.js";
 import * as sessionModule from "core/session/index.js";
+
+import { services } from "../services/index.js";
+import { enqueueAndDrain } from "../services/queuePort.js";
 
 export * from "core/engine/context.js";
 

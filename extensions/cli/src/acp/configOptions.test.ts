@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   getReasoningOverride,
   setReasoningOverride,
 } from "core/session/reasoningOverride.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const writeSettingsValue = vi.fn();
 vi.mock("core/settings/settingsFiles.js", () => ({

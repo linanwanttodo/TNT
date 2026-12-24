@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-
 import {
   createSectionBaselines,
   planSectionReinjection,
 } from "core/stream/systemMessageReinjection.js";
+import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock of this module answers with one fixed string; the section
 // helpers are what is under test here, so the real module is used.

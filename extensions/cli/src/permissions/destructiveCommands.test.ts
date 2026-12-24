@@ -1,12 +1,11 @@
 import * as os from "os";
 import * as path from "path";
 
-import { describe, expect, it } from "vitest";
-
 import {
   isDestructiveCall,
   isDestructiveCommand,
 } from "core/permissions/workspaceDestructiveCommands.js";
+import { describe, expect, it } from "vitest";
 
 describe("destructive commands", () => {
   it("recognizes a hard reset", () => {

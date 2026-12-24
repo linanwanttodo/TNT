@@ -1,3 +1,4 @@
+import { readSubagentTranscript } from "core/subagent/runtime/injector.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadSessionById = vi.hoisted(() => vi.fn());
@@ -5,8 +6,6 @@ vi.mock("core/session/index.js", () => ({ loadSessionById }));
 vi.mock("core/subagent/runtime/spawner.js", () => ({
   findSubagentRunBySessionId: () => ({ status: "done" }),
 }));
-
-import { readSubagentTranscript } from "core/subagent/runtime/injector.js";
 
 beforeEach(() => vi.clearAllMocks());
 

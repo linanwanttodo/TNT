@@ -1,10 +1,5 @@
 import type * as acp from "@agentclientprotocol/sdk";
 import type { ModelConfig } from "@tnt/config-yaml";
-import {
-  getProjectSettingsPath,
-  writeSettingsValue,
-} from "core/settings/settingsFiles.js";
-
 import type { PermissionMode } from "core/permissions/types.js";
 import {
   getReasoningOverride,
@@ -14,6 +9,10 @@ import {
   setReasoningOverride,
   type ReasoningDepth,
 } from "core/session/reasoningOverride.js";
+import {
+  getProjectSettingsPath,
+  writeSettingsValue,
+} from "core/settings/settingsFiles.js";
 
 import { invalidParams } from "./errors.js";
 

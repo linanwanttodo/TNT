@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { resolveWithin } from "core/utils/pathGuard.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const root = path.join(os.tmpdir(), "tnt-test-missing-file");
 

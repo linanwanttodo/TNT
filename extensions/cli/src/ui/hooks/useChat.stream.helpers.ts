@@ -1,11 +1,12 @@
 import type { ChatHistoryItem, ToolCallState, ToolStatus } from "core/index.js";
-import { logger } from "core/util/log.js";
-
-import { services } from "../../services/index.js";
 import { getCurrentSession } from "core/session/index.js";
 import { requestHistory } from "core/session/prepareTurn.js";
-import { titleSessionIfUntitled } from "../../session/title.js";
 import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { logger } from "core/util/log.js";
+import { completedReasoning } from "core/utils/reasoning.js";
+
+import { services } from "../../services/index.js";
+import { titleSessionIfUntitled } from "../../session/title.js";
 
 interface CreateStreamCallbacksOptions {
   setChatHistory: React.Dispatch<React.SetStateAction<ChatHistoryItem[]>>;
@@ -63,6 +64,7 @@ export function createStreamCallbacks(
   };
 
   let pendingReasoning: string | null = null;
+  let roundReasoning = "";
   let reasoningFlushTimer: NodeJS.Timeout | null = null;
   const flushReasoning = () => {
     reasoningFlushTimer = null;
@@ -92,6 +94,7 @@ export function createStreamCallbacks(
     },
 
     onReasoning: (text: string) => {
+      roundReasoning += text;
       if (!onStreamingReasoning) return;
       pendingReasoning = (pendingReasoning ?? "") + text;
       if (!reasoningFlushTimer) {
@@ -111,10 +114,12 @@ export function createStreamCallbacks(
     // it, so the partial answer and the reasoning survive the abort.
     getAccumulated: () => ({
       text: pendingStreamText ?? "",
-      reasoning: pendingReasoning ?? "",
+      reasoning: pendingReasoning || roundReasoning,
     }),
 
     onContentComplete: async (content: string) => {
+      const reasoning = roundReasoning;
+      roundReasoning = "";
       clearStreamOverlay();
       clearReasoningOverlay();
       if (content) {
@@ -135,6 +140,9 @@ export function createStreamCallbacks(
                 content: content,
                 isStreaming: false,
               },
+              ...(reasoning.trim()
+                ? { reasoning: completedReasoning(reasoning) }
+                : {}),
             },
           ]);
         }

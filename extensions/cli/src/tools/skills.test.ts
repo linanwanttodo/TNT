@@ -1,13 +1,11 @@
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { Skill } from "core/utils/loadMarkdownSkills.js";
-
 import {
   SKILLS_INTRO,
   SKILLS_TOOL_META,
   skillsTool,
 } from "core/tools/skills.js";
+import { TntError, TntErrorReason } from "core/util/errors.js";
+import { Skill } from "core/utils/loadMarkdownSkills.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/utils/loadMarkdownSkills.js");
 vi.mock("core/util/log.js", () => ({

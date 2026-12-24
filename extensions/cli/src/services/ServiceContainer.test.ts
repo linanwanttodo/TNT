@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-
 import { ServiceContainer } from "core/services/ServiceContainer.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 describe("ServiceContainer", () => {
   let container: ServiceContainer;

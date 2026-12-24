@@ -1,12 +1,11 @@
 import { t } from "core/i18n/index.js";
-import { truncateOutputFromStart } from "core/util/truncateOutput.js";
-import { Box, Text, useInput } from "ink";
-import React, { useEffect, useState } from "react";
-
 import {
   BackgroundJob,
   backgroundJobService,
 } from "core/services/BackgroundJobService.js";
+import { truncateOutputFromStart } from "core/util/truncateOutput.js";
+import { Box, Text, useInput } from "ink";
+import React, { useEffect, useState } from "react";
 
 import { themedBoxStyles } from "./styles.js";
 import { symbols } from "./symbols.js";

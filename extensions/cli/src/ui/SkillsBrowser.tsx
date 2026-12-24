@@ -1,14 +1,14 @@
 import { t } from "core/i18n/index.js";
-import { Box, Text, useInput, type Key } from "ink";
-import React, { useEffect, useMemo, useState } from "react";
-
 import {
   loadMarkdownSkills,
   type Skill,
   type SkillDiagnostic,
 } from "core/utils/loadMarkdownSkills.js";
-import { buildSkillInvocationInput } from "../utils/skillInvocation.js";
 import { setSkillEnabled } from "core/utils/skillsState.js";
+import { Box, Text, useInput, type Key } from "ink";
+import React, { useEffect, useMemo, useState } from "react";
+
+import { buildSkillInvocationInput } from "../utils/skillInvocation.js";
 
 import {
   filterSkillRows,

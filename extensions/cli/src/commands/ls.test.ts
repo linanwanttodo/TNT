@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import * as sessionModule from "core/session/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listSessionsCommand } from "./ls.js";
 

@@ -6,7 +6,10 @@ import { fetchTool } from "core/tools/fetch.js";
 import { formatToolArgument } from "core/tools/formatters.js";
 import { listFilesTool } from "core/tools/listFiles.js";
 import { readFileTool } from "core/tools/readFile.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
 import { viewDiffTool } from "core/tools/viewDiff.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 import { toDisplayPath } from "core/util/displayPath.js";
 import * as diff from "diff";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,10 +45,6 @@ vi.mock("diff", () => ({
 const mockExistsSync = vi.mocked(fs.existsSync);
 const mockReadFileSync = vi.mocked(fs.readFileSync);
 const mockCreateTwoFilesPatch = vi.mocked(diff.createTwoFilesPatch);
-
-import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
-import { searchCodeTool } from "core/tools/searchCode.js";
-import { writeFileTool } from "core/tools/writeFile.js";
 
 describe("Tool preprocess functions", () => {
   beforeEach(() => {

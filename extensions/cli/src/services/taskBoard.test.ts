@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-
 import type { BackgroundJob } from "core/services/BackgroundJobService.js";
+import { describe, expect, it } from "vitest";
 
 import {
   formatTaskBoard,

@@ -1,15 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
-import { serviceContainer } from "core/services/ServiceContainer.js";
-import { SERVICE_NAMES } from "core/services/types.js";
-import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
-import { getAllAvailableTools } from "core/tools/executeToolCall.js";
-
 import {
   getDefaultToolPolicies,
   PLAN_MODE_POLICIES,
 } from "core/permissions/defaultPolicies.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { SERVICE_NAMES } from "core/services/types.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { getAllAvailableTools } from "core/tools/executeToolCall.js";
+import { beforeEach, describe, expect, it } from "vitest";
 
 function policyFor(
   list: ToolPermissionPolicy[],

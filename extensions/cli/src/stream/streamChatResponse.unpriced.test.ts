@@ -1,4 +1,6 @@
 import { Usage } from "core/index.js";
+import { getSessionUsage, startNewSession } from "core/session/index.js";
+import { recordStreamTelemetry } from "core/stream/streamChatResponse.helpers.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const telemetry = vi.hoisted(() => ({
@@ -11,10 +13,6 @@ const telemetry = vi.hoisted(() => ({
 vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: telemetry,
 }));
-
-import { getSessionUsage, startNewSession } from "core/session/index.js";
-
-import { recordStreamTelemetry } from "core/stream/streamChatResponse.helpers.js";
 
 const usage: Usage = { promptTokens: 1_000, completionTokens: 100 };
 

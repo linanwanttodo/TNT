@@ -3,14 +3,13 @@ import * as os from "os";
 import * as path from "path";
 
 import { getLocale, setLocale, type Locale } from "core/i18n/index.js";
-import { render } from "ink-testing-library";
-import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   clearWorkflowRunsForTest,
   startWorkflowRun,
 } from "core/workflow/runs.js";
+import { render } from "ink-testing-library";
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   formatWorkflowOverflowLine,

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
-import { queueSubagentMessage, takePendingMessages } from "./resumer.js";
 import {
   clearSubagentRuns,
   createSubagentRun,
 } from "core/subagent/runtime/spawner.js";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { queueSubagentMessage, takePendingMessages } from "./resumer.js";
 
 const agent = { model: { name: "explore" }, llmApi: {}, assistant: {} } as any;
 

@@ -2,12 +2,6 @@ import * as fs from "fs";
 
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
-import type { ChatHistoryItem } from "core/index.js";
-import { logger } from "core/util/log.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   forgetCacheRounds,
   SYSTEM_PROMPT_REWRITE_REASON,
@@ -17,9 +11,14 @@ import {
   getLastRequestCacheState,
 } from "core/cache/lastRequestCacheState.js";
 import { forgetCachePrefixes } from "core/cache/prefixState.js";
-import { services } from "../services/index.js";
-
+import type { ChatHistoryItem } from "core/index.js";
 import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { logger } from "core/util/log.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { services } from "../services/index.js";
 
 vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),

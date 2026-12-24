@@ -2,12 +2,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import type { ChatHistoryItem } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { forgetLastRequest } from "core/compaction/microCompact.js";
-
+import type { ChatHistoryItem } from "core/index.js";
 import { handlePreApiCompaction } from "core/stream/streamChatResponse.compactionHelpers.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/stream/streamChatResponse.autoCompaction.js", () => ({
   // Nothing token-shaped is over the limit here; the only reduction under test is

@@ -1,12 +1,11 @@
-import { t } from "core/i18n/index.js";
-import type { ChatHistoryItem, Session } from "core/index.js";
-import { logger } from "core/util/log.js";
-
 import { compactChatHistory } from "core/compaction/index.js";
 import { firePreCompact } from "core/hooks/fireHook.js";
+import { t } from "core/i18n/index.js";
+import type { ChatHistoryItem, Session } from "core/index.js";
 import { updateSessionHistory } from "core/session/index.js";
 import { handleAutoCompaction as coreHandleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
+import { logger } from "core/util/log.js";
 import { formatError } from "core/utils/formatError.js";
 
 interface HandleCompactCommandOptions {

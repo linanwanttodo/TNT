@@ -1,6 +1,5 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
-
 import { buildImportSkillPrompt } from "core/tools/skills.js";
 import {
   getSkillSlashCommandName,
@@ -8,8 +7,9 @@ import {
   type Skill,
   type SkillDiagnostic,
 } from "core/utils/loadMarkdownSkills.js";
-import { buildSkillInvocationInput } from "../../../utils/skillInvocation.js";
 import { setSkillEnabled } from "core/utils/skillsState.js";
+
+import { buildSkillInvocationInput } from "../../../utils/skillInvocation.js";
 import type { SlashCommandResult } from "../types.js";
 
 function findSkill(skills: Skill[], requested: string): Skill | undefined {

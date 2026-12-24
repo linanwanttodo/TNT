@@ -1,9 +1,8 @@
+import type { BaseSessionMetadata } from "core/session/index.js";
 import { addHours, startOfDay, subDays, subMonths, subYears } from "date-fns";
 import { render } from "ink-testing-library";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import type { BaseSessionMetadata } from "core/session/index.js";
 
 import { SessionSelector } from "./SessionSelector.js";
 

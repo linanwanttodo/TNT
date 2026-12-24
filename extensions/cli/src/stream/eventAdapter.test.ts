@@ -1,7 +1,6 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
-import { describe, expect, it, vi } from "vitest";
-
 import { createAgentEventStream } from "core/stream/eventAdapter.js";
+import { describe, expect, it, vi } from "vitest";
 
 function stream() {
   const events: AgentEvent[] = [];

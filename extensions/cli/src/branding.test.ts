@@ -1,9 +1,8 @@
 import fs from "fs";
 import path from "path";
 
-import { describe, expect, it } from "vitest";
-
 import { TELEMETRY_SERVICE_NAME } from "core/telemetry/telemetryService.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * The product is called TNT, but a few identifiers still say continue-cli.

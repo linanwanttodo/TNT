@@ -1,9 +1,8 @@
 import { quizService, type QuizAnswer } from "core/services/QuizService.js";
+import { askQuestionTool } from "core/tools/askQuestion.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runWithEngineServices } from "../engine/context.js";
-
-import { askQuestionTool } from "core/tools/askQuestion.js";
 
 function answer(overrides: Partial<QuizAnswer> = {}): QuizAnswer {
   return {

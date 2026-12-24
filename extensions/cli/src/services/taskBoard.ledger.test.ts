@@ -2,7 +2,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import {
+  resetSubagentLedgerForTests,
+  upsertSubagentLedgerEntry,
+} from "core/subagent/runtime/ledger.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { buildTaskBoard } from "./taskBoard.js";
 
 vi.mock("core/session/index.js", () => ({
   currentSessionId: vi.fn(() => "board-session"),
@@ -14,13 +20,6 @@ vi.mock("core/session/index.js", () => ({
 vi.mock("core/services/BackgroundJobService.js", () => ({
   backgroundJobService: { getJobsForSession: vi.fn(() => []) },
 }));
-
-import {
-  resetSubagentLedgerForTests,
-  upsertSubagentLedgerEntry,
-} from "core/subagent/runtime/ledger.js";
-
-import { buildTaskBoard } from "./taskBoard.js";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

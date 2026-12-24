@@ -1,5 +1,3 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
 import {
   clearMeasuredRequests,
   measuredInputTokens,
@@ -8,6 +6,7 @@ import {
   recordMeasuredRequest,
   type MeasuredRequest,
 } from "core/compaction/measuredContext.js";
+import { beforeEach, describe, expect, it } from "vitest";
 
 const base: MeasuredRequest = {
   promptTokens: 1000,

@@ -2,9 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { maybePruneSubagentSessions } from "core/workflow/maintenance.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let root: string;
 let markerPath: string;

@@ -1,11 +1,9 @@
-import { PreprocessedToolCall } from "core/tools/types.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { ToolPermissionManager } from "core/permissions/permissionManager.js";
 import { hasSessionApproval } from "core/permissions/sessionApprovalBindings.js";
 import { startNewSession } from "core/session/index.js";
-
 import { requestUserPermission } from "core/stream/permissionFlow.js";
+import { PreprocessedToolCall } from "core/tools/types.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function askCall(id: string, filepath: string): PreprocessedToolCall {
   return {

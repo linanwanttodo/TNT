@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-
 import {
   currentPromptCacheKey,
   promptCacheKeyForSession,
 } from "core/cache/promptCacheKey.js";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => {

@@ -2,19 +2,10 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import chalk from "chalk";
 import { ChatHistoryItem, Session } from "core";
-import { t } from "core/i18n/index.js";
-import { logger } from "core/util/log.js";
-
-import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
-import { describeChangedFiles } from "../agent/changedFiles.js";
-import { takeExplorationNote } from "../agent/explorationNote.js";
-import { describeContextBudget } from "../compaction/contextBudget.js";
+import { ExtendedCommandOptions } from "core/commands/BaseCommandOptions.js";
 import { findCompactionIndex } from "core/compaction/index.js";
-import { compactHistoryOnce } from "../compaction/manual.js";
-import { processCommandFlags } from "../config/flagProcessor.js";
 import type { OutputFormat } from "core/config/outputFormat.js";
 import { loadSettings } from "core/config/settings.js";
-import { runCompletionNotify } from "../hooks/completionNotify.js";
 import {
   fireSessionEnd,
   fireSessionStart,
@@ -22,6 +13,7 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "core/hooks/fireHook.js";
+import { t } from "core/i18n/index.js";
 import {
   describeTermination,
   exitCodeForTermination,
@@ -29,7 +21,6 @@ import {
   type TerminationReason,
 } from "core/loop/termination.js";
 import type { TurnBudgetLimits } from "core/loop/turnBudget.js";
-import { initializeServices, services } from "../services/index.js";
 import { serviceContainer } from "core/services/ServiceContainer.js";
 import {
   AgentFileServiceState,
@@ -44,27 +35,36 @@ import {
   updateSessionHistory,
 } from "core/session/index.js";
 import { requestHistory } from "core/session/prepareTurn.js";
-import { titleSessionIfUntitled } from "../session/title.js";
-import { safeStderr, safeStdout } from "../startup/init.js";
 import type { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
-import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
 import { telemetryService } from "core/telemetry/telemetryService.js";
-import { handleSlashCommands } from "../ui/commands/index.js";
-import { startTUIChat, type StartTUIChatOptions } from "../ui/index.js";
+import { logger } from "core/util/log.js";
 import { suppressConsoleInfo } from "core/utils/console.js";
 import * as logging from "core/utils/console.js";
 import { gracefulExit } from "core/utils/exit.js";
 import { formatAnthropicError, formatError } from "core/utils/formatError.js";
 import { question } from "core/utils/prompt.js";
 import { composeServedPrompt } from "core/utils/promptNotes.js";
-import { prependPrompt } from "../utils/promptProcessor.js";
-import { stripThinkTags } from "../utils/thinkingTags.js";
 import {
   calculateContextUsagePercentage,
   countChatHistoryTokens,
 } from "core/utils/tokenizer.js";
 
-import { ExtendedCommandOptions } from "core/commands/BaseCommandOptions.js";
+import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
+import { describeChangedFiles } from "../agent/changedFiles.js";
+import { takeExplorationNote } from "../agent/explorationNote.js";
+import { describeContextBudget } from "../compaction/contextBudget.js";
+import { compactHistoryOnce } from "../compaction/manual.js";
+import { processCommandFlags } from "../config/flagProcessor.js";
+import { runCompletionNotify } from "../hooks/completionNotify.js";
+import { initializeServices, services } from "../services/index.js";
+import { titleSessionIfUntitled } from "../session/title.js";
+import { safeStderr, safeStdout } from "../startup/init.js";
+import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
+import { handleSlashCommands } from "../ui/commands/index.js";
+import { startTUIChat, type StartTUIChatOptions } from "../ui/index.js";
+import { prependPrompt } from "../utils/promptProcessor.js";
+import { stripThinkTags } from "../utils/thinkingTags.js";
+
 import { armTimeout, resolveTimeoutSeconds } from "./headlessTimeout.js";
 import {
   describeSchemaForPrompt,

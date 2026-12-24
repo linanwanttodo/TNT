@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import { astSearchTool } from "core/tools/astSearch.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
  * These cases run the real tree-sitter grammars over a temporary workspace,

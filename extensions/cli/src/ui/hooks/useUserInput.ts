@@ -1,5 +1,6 @@
-import { messageQueue } from "../../stream/messageQueue.js";
 import { backgroundSignalManager } from "core/utils/backgroundSignalManager.js";
+
+import { messageQueue } from "../../stream/messageQueue.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { toggleReasoningExpanded } from "../reasoningFold.js";
 import { toggleToolOutputExpanded } from "../toolOutputFold.js";

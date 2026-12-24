@@ -1,17 +1,16 @@
 import path from "path";
 
 import type { HookEventResult } from "core/hooks/types.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import { workspaceRoot } from "core/permissions/workspacePath.js";
+import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
 import { readFileTool } from "core/tools/readFile.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
 import type { PreprocessedToolCall, Tool } from "core/tools/types.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import { services } from "../services/index.js";
-import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
-import { writeFileTool } from "core/tools/writeFile.js";
-
-import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
 
 const fireHooks = vi.hoisted(() => ({
   firePreToolUse: vi.fn(

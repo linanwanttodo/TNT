@@ -1,5 +1,3 @@
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
   acquireGlobalSlotForDispatch,
   runInDispatchScope,
@@ -21,6 +19,7 @@ import {
   withTeamMemberSlot,
 } from "core/subagent/memberLimiter.js";
 import type { AgentRunContext } from "core/subagent/runContext.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 function deferred() {
   let resolve!: () => void;

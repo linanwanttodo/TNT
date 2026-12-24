@@ -1,9 +1,8 @@
+import { createLlmApi } from "core/config/index.js";
+import { getUniqueId } from "core/utils/uniqueId.js";
 import { describe, expect, it } from "vitest";
 
 import { fixtureKey } from "../../test-utils/fixtureCredentials.js";
-import { getUniqueId } from "core/utils/uniqueId.js";
-
-import { createLlmApi } from "core/config/index.js";
 
 /**
  * What a model request carries for identification, asserted where the client is actually built

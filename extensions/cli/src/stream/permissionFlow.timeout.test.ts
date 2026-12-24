@@ -1,9 +1,7 @@
+import { ToolPermissionManager } from "core/permissions/permissionManager.js";
+import { requestUserPermission } from "core/stream/permissionFlow.js";
 import { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { ToolPermissionManager } from "core/permissions/permissionManager.js";
-
-import { requestUserPermission } from "core/stream/permissionFlow.js";
 
 function askCall(id: string, filepath: string): PreprocessedToolCall {
   return {

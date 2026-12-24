@@ -1,7 +1,6 @@
+import { processToolCallDelta } from "core/stream/chunkProcessing.js";
 import type { ToolCall } from "core/tools/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { processToolCallDelta } from "core/stream/chunkProcessing.js";
 
 /** Feeds one tool call's argument fragments the way a stream delivers them. */
 function feed(fragments: string[]): ToolCall {

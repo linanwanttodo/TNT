@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-
 import { isContextLengthError } from "core/utils/contextLength.js";
+import { describe, expect, it } from "vitest";
 
 describe("isContextLengthError", () => {
   it("matches the phrasings vendors actually use", () => {

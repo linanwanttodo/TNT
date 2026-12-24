@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   clearSectionBaselines,
   createSectionBaselines,
@@ -7,6 +5,7 @@ import {
   planSectionReinjection,
   renderSectionLineDiff,
 } from "core/stream/systemMessageReinjection.js";
+import { describe, expect, it } from "vitest";
 
 const ENVIRONMENT_V1 = `
 Here is useful information about the environment you are running in:

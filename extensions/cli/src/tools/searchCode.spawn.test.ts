@@ -2,6 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import {
+  resetRipgrepProbeCache,
+  searchCodeTool,
+} from "core/tools/searchCode.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ignoreFile = vi.hoisted(() => ({
@@ -11,11 +15,6 @@ const ignoreFile = vi.hoisted(() => ({
 vi.mock("find-up", () => ({
   findUp: async () => ignoreFile.current,
 }));
-
-import {
-  resetRipgrepProbeCache,
-  searchCodeTool,
-} from "core/tools/searchCode.js";
 
 /**
  * These cases spawn the real search program, because the claim being tested is

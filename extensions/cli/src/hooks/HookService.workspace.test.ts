@@ -1,3 +1,4 @@
+import { HookService } from "core/hooks/HookService.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runHooks = vi.hoisted(() =>
@@ -7,8 +8,6 @@ const runHooks = vi.hoisted(() =>
 vi.mock("core/hooks/hookRunner.js", () => ({
   runHooks: (...args: unknown[]) => runHooks(...args),
 }));
-
-import { HookService } from "core/hooks/HookService.js";
 
 beforeEach(() => {
   runHooks.mockClear();

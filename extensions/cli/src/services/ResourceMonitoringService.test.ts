@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { ResourceMonitoringService } from "core/services/ResourceMonitoringService.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the logger and BaseService
 vi.mock("core/util/log.js", () => ({

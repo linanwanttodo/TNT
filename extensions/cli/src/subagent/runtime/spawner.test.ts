@@ -1,5 +1,3 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
 import {
   clearSubagentRuns,
   createSubagentRun,
@@ -9,6 +7,7 @@ import {
   MAX_SETTLED_SUBAGENT_RUNS,
   updateSubagentRun,
 } from "core/subagent/runtime/spawner.js";
+import { beforeEach, describe, expect, it } from "vitest";
 
 const agent = { model: { name: "explore" }, llmApi: {}, assistant: {} } as any;
 

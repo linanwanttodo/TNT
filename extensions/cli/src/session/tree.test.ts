@@ -1,6 +1,4 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { describe, expect, it } from "vitest";
-
 import {
   abandonedIds,
   collapseAtCompaction,
@@ -10,6 +8,7 @@ import {
   treeRows,
   type SessionTreeView,
 } from "core/session/tree.js";
+import { describe, expect, it } from "vitest";
 
 function item(
   role: "user" | "assistant" | "system",

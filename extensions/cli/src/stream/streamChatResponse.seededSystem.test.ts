@@ -1,6 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,8 +57,6 @@ vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
     wasCompacted: false,
   })),
 }));
-
-import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
 function item(role: "system" | "user", content: string): ChatHistoryItem {
   return {

@@ -1,10 +1,9 @@
-import { describe, expect, it } from "vitest";
-
 import {
   clearSeriesSectionBaselines,
   resetSystemPromptSeries,
   systemPromptSeriesState,
 } from "core/stream/systemPromptSeries.js";
+import { describe, expect, it } from "vitest";
 
 describe("the session-scoped system prompt series", () => {
   it("hands the same state back across turns of one conversation", () => {

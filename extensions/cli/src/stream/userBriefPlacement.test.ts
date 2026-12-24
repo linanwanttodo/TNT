@@ -1,13 +1,11 @@
 import crypto from "crypto";
 
+import { isUserBriefContent, withUserBrief } from "core/agent/userBrief.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { composeRequestMessages } from "core/stream/requestMessages.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import type { ChatCompletionTool } from "openai/resources.mjs";
 import { describe, expect, it } from "vitest";
-
-import { isUserBriefContent, withUserBrief } from "core/agent/userBrief.js";
-
-import { composeRequestMessages } from "core/stream/requestMessages.js";
 
 const USER_TEXT =
   "Fix the loader crash in src/parser.ts. It must fall back to defaults and `npm test` must pass.";

@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   DONT_ASK_MODE_POLICIES,
@@ -7,6 +5,7 @@ import {
   getDefaultToolPolicies,
 } from "core/permissions/defaultPolicies.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import { describe, expect, it } from "vitest";
 const DEFAULT_TOOL_POLICIES = getDefaultToolPolicies();
 
 describe("defaultPolicies", () => {

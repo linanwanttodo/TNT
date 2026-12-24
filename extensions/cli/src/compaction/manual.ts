@@ -1,8 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
-import type { ChatHistoryItem } from "core/index.js";
-
 import { compactChatHistory } from "core/compaction/index.js";
+import type { ChatHistoryItem } from "core/index.js";
 
 export interface ManualCompactionResult {
   compactionIndex: number;

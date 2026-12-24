@@ -1,9 +1,7 @@
-import { logger } from "core/util/log.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { getGitDiffSnapshot } from "core/utils/git.js";
-
 import { StorageSyncService } from "core/services/StorageSyncService.js";
+import { logger } from "core/util/log.js";
+import { getGitDiffSnapshot } from "core/utils/git.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/util/log.js", () => ({
   logger: {

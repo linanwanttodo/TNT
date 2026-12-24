@@ -1,5 +1,4 @@
 import type * as acp from "@agentclientprotocol/sdk";
-
 import type { MCPServerConfig } from "core/services/types.js";
 
 /**

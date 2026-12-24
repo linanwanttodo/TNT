@@ -2,12 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   readSelectedModelName,
   writeSelectedModelName,
 } from "core/config/modelSelection.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 describe("config.yaml model selection", () => {
   let dir: string;

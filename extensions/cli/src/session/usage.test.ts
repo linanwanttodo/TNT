@@ -1,3 +1,11 @@
+import {
+  clearSession,
+  compactionReductionBucket,
+  getSessionUsage,
+  noteUnreportedRequest,
+  trackCompactionReduction,
+  trackSessionUsage,
+} from "core/session/index.js";
 import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,15 +19,6 @@ vi.mock("core/util/log.js", () => ({
     error: vi.fn(),
   },
 }));
-
-import {
-  clearSession,
-  compactionReductionBucket,
-  getSessionUsage,
-  noteUnreportedRequest,
-  trackCompactionReduction,
-  trackSessionUsage,
-} from "core/session/index.js";
 
 describe("session cold-start cache attribution", () => {
   beforeEach(() => {

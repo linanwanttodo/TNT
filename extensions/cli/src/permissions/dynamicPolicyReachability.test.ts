@@ -2,9 +2,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { describe, expect, it } from "vitest";
-
 import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * `evaluateToolCallPolicy` is the per-call hook that lets a tool narrow its own

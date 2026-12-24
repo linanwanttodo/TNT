@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { SystemMessageService } from "core/services/SystemMessageService.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { services } from "./index.js";
 const toolPermissionService = services.toolPermissions;

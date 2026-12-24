@@ -1,6 +1,6 @@
+import { getGitBranch, getGitRemoteUrl, isGitRepo } from "core/utils/git.js";
 import { useEffect, useState } from "react";
 
-import { getGitBranch, getGitRemoteUrl, isGitRepo } from "core/utils/git.js";
 import type { ModelOption } from "../types/selectorTypes.js";
 
 import { useModelSelector } from "./useModelSelector.js";

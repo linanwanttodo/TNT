@@ -1,12 +1,11 @@
 import { readPermissionAudit } from "core/permissions/auditLog.js";
+import { recordAutomaticPermissionDecision } from "core/permissions/auditTrail.js";
 import { describe, expect, it } from "vitest";
 
 import {
   runWithEngineServices,
   type EngineServices,
 } from "../engine/context.js";
-
-import { recordAutomaticPermissionDecision } from "core/permissions/auditTrail.js";
 
 /**
  * A host that serves two conversations in one process: each turn names the

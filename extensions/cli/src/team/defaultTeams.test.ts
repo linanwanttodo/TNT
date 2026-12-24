@@ -1,10 +1,8 @@
-import { builtInAgentByName } from "core/subagent/builtInAgents.js";
-import { describe, expect, it } from "vitest";
-
 import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
+import { builtInAgentByName } from "core/subagent/builtInAgents.js";
 import { narrowPermissions } from "core/subagent/runContext.js";
-
 import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
+import { describe, expect, it } from "vitest";
 
 describe("DEFAULT_TEAMS", () => {
   it("exposes the dev team with the spec roster's thirteen members", () => {

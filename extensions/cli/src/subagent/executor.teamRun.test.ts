@@ -1,7 +1,7 @@
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
+import { executeSubAgent } from "core/subagent/executor.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
 
 const runAgentTurn = vi.fn();
 const teammateIdle = vi.hoisted(() => vi.fn());
@@ -86,8 +86,6 @@ vi.mock("../services/index.js", () => ({
     },
   },
 }));
-
-import { executeSubAgent } from "core/subagent/executor.js";
 
 const state = (name: string) =>
   ({

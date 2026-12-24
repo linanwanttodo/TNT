@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-
 import { policySearchIgnorePatterns } from "core/permissions/searchIgnore.js";
 import type { ToolPermissions } from "core/permissions/types.js";
+import { describe, expect, it, vi } from "vitest";
 
 function policies(
   ...entries: {
