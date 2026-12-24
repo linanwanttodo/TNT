@@ -28,14 +28,15 @@ export default defineConfig({
         "**/__mocks__/**",
         "eval/retrieval/corpus/",
       ],
-      // The floor sits a little under the measured numbers (72.9 statements,
-      // 82.6 branches, 83.0 functions) so a platform difference does not fail
-      // the build, while a real slide does. Raise it when the numbers rise.
+      // The floor sits a little under the measured numbers. The engine moved
+      // out of the CLI's measured tree into core, so the CLI host only now
+      // covers 67.75 statements/lines, 79.93 branches and 77.1 functions; the
+      // floor moves to that host-only baseline. Raise it when the numbers rise.
       thresholds: {
-        statements: 70,
-        branches: 80,
-        functions: 80,
-        lines: 70,
+        statements: 67,
+        branches: 79,
+        functions: 77,
+        lines: 67,
       },
     },
     // 30s starved process-spawning tests on loaded CI runners; 60s gives
