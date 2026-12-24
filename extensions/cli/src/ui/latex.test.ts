@@ -79,6 +79,9 @@ const OUTSIDE: readonly string[] = [
 
 const TEXT: ReadonlyArray<readonly [string, string]> = [
   ["The energy is $E = mc^2$ exactly.", "The energy is E = mc\u00b2 exactly."],
+  ["So $a + b = c$ holds.", "So a + b = c holds."],
+  ["$$a = b$$", "a = b"],
+  ["A set $f(x)$ stays prose.", "A set f(x) stays prose."],
   ["$x^2$", "x\u00b2"],
   ["Costs $5 and $10 total.", "Costs $5 and $10 total."],
   ["Use $HOME and $PATH here.", "Use $HOME and $PATH here."],
@@ -140,6 +143,7 @@ describe("renderLatexInText", () => {
     expect(renderLatexInText("cost $5")).toBe("cost $5");
     expect(renderLatexInText("$HOME/bin")).toBe("$HOME/bin");
     expect(renderLatexInText("$x$")).toBe("$x$");
+    expect(renderLatexInText("$HOME$")).toBe("$HOME$");
   });
 
   it("is deterministic and idempotent", () => {

@@ -13,7 +13,6 @@ import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
 import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
-import { handleLatex } from "./latex.js";
 import { handleLoop } from "./loop.js";
 import {
   handleAgents,
@@ -65,7 +64,6 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     brief: (args) => handleBrief(args),
     think: (args) => handleThink(args),
     vim: (args) => handleVim(args),
-    latex: (args) => handleLatex(args),
     debug: () => handleDebug(),
     theme: () => ({ openThemeSelector: true }),
     config: (args) => handleConfig(args),

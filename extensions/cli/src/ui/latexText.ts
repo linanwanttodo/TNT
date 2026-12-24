@@ -15,12 +15,13 @@ interface MathSpan {
 }
 
 /**
- * A span is worth converting only when it carries a LaTeX construct. Plain
- * `$5`, `$HOME` and `$x$` are far more often prose or shell than math, so they
- * keep their dollars.
+ * An inline span is worth converting only when it carries a LaTeX construct or
+ * a math operator. Plain `$5`, `$HOME` and `$x$` are far more often prose or
+ * shell than math, so they keep their dollars. Display `$$...$$` is
+ * unambiguous and always converts.
  */
-function isMathCandidate(content: string): boolean {
-  return /[\\^_{]/.test(content) && !content.includes("`");
+function isInlineMathCandidate(content: string): boolean {
+  return /[\\^_{}=+\-*/<>|()[\]]/.test(content) && !content.includes("`");
 }
 
 interface Fence {
@@ -157,7 +158,7 @@ function renderMathSpan(text: string, start: number): MathSpan | undefined {
   }
 
   const content = text.slice(contentStart, end);
-  if (!isMathCandidate(content)) {
+  if (!display && !isInlineMathCandidate(content)) {
     return undefined;
   }
   const value = renderLatex(content);
