@@ -127,7 +127,12 @@ describe("the bundle's eager startup graph", () => {
     // `core/util/log` now, so it splits out of the entry chunk and shares
     // winston with the lazy chunks instead (28 -> 29 chunks, 995,923 ->
     // 1,000,100 bytes). The byte budget below is unchanged.
-    expect(chunks.length).toBeLessThanOrEqual(29);
+    //
+    // The 30th and 31st chunks landed on main after that note (the usage
+    // ledger stays behind a dynamic import in both hosts): measured 31 chunks
+    // on 2026-12-24 after merging main into the usage branch. No new eager
+    // module is added by the usage work itself.
+    expect(chunks.length).toBeLessThanOrEqual(31);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 

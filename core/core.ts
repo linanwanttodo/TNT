@@ -744,8 +744,7 @@ export class Core {
     });
 
     // Provide messenger to utils so they can interact with GUI + state
-    TTS.messenger = this.messenger;
-    ChatDescriber.messenger = this.messenger;
+    TTS.messenger = ChatDescriber.messenger = this.messenger;
 
     on("tts/kill", async () => {
       void TTS.kill();
@@ -928,13 +927,12 @@ export class Core {
 
     on("addAutocompleteModel", this.handleAddAutocompleteModel.bind(this));
 
-    on("stats/getTokensPerDay", async (msg) => {
-      const rows = await DevDataSqliteDb.getTokensPerDay();
-      return rows;
-    });
-    on("stats/getTokensPerModel", async (msg) => {
-      const rows = await DevDataSqliteDb.getTokensPerModel();
-      return rows;
+    on("stats/getTokensPerDay", () => DevDataSqliteDb.getTokensPerDay());
+    on("stats/getTokensPerModel", () => DevDataSqliteDb.getTokensPerModel());
+    on("usage/getStats", async (msg) => {
+      const { readUsageSummary } = await import("./usage/usageLedger");
+      const windowDays = msg.data?.windowDays;
+      return readUsageSummary(windowDays === undefined ? {} : { windowDays });
     });
 
     on("index/forceReIndex", async ({ data }) => {
