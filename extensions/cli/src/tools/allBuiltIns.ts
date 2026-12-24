@@ -1,6 +1,7 @@
 import { browserTool } from "core/tools/browser.js";
 import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
 import { computerTool } from "core/tools/computer.js";
+import { debugTool } from "core/tools/debug.js";
 import { fetchTool } from "core/tools/fetch.js";
 import { importGraphTool } from "core/tools/importGraph.js";
 import { listFilesTool } from "core/tools/listFiles.js";
@@ -70,6 +71,7 @@ export const ALL_BUILT_IN_TOOLS = [
   codebaseSearchTool,
   completionTool,
   computerTool,
+  debugTool,
   definitionTool,
   deleteFileTool,
   diagnosticsTool,

@@ -1,0 +1,72 @@
+diff --git a/src/cart.mjs b/src/cart.mjs
+index 0de49a2..af194c1 100644
+--- a/src/cart.mjs
++++ b/src/cart.mjs
+@@ -1,9 +1,9 @@
+-import { formatPrice, formatTotal } from "./format.mjs";
++import { formatCurrency, formatTotal } from "./format.mjs";
+ 
+ export function cartSummary(lines) {
+   const total = formatTotal(lines);
+   const cheapest = lines.length
+     ? Math.min(...lines.map((line) => line.priceCents))
+     : 0;
+-  return `items=${lines.length} total=${total} cheapest=${formatPrice(cheapest)}`;
++  return `items=${lines.length} total=${total} cheapest=${formatCurrency(cheapest)}`;
+ }
+diff --git a/src/email.mjs b/src/email.mjs
+index 5d182f2..da4642d 100644
+--- a/src/email.mjs
++++ b/src/email.mjs
+@@ -1,9 +1,9 @@
+-import { formatPrice } from "./index.mjs";
++import { formatCurrency } from "./index.mjs";
+ 
+ export function confirmationSubject(lines) {
+   const total = lines.reduce(
+     (sum, line) => sum + line.priceCents * line.quantity,
+     0,
+   );
+-  return `Order confirmed: ${formatPrice(total)}`;
++  return `Order confirmed: ${formatCurrency(total)}`;
+ }
+diff --git a/src/format.mjs b/src/format.mjs
+index a26b2f2..b27c8e5 100644
+--- a/src/format.mjs
++++ b/src/format.mjs
+@@ -1,4 +1,4 @@
+-export function formatPrice(cents, currency = "USD") {
++export function formatCurrency(cents, currency = "USD") {
+   const amount = (cents / 100).toFixed(2);
+   if (currency === "USD") return `$${amount}`;
+   return `${currency} ${amount}`;
+@@ -9,5 +9,5 @@ export function formatTotal(lines) {
+     (sum, line) => sum + line.priceCents * line.quantity,
+     0,
+   );
+-  return formatPrice(cents);
++  return formatCurrency(cents);
+ }
+diff --git a/src/index.mjs b/src/index.mjs
+index a1600bf..01c043d 100644
+--- a/src/index.mjs
++++ b/src/index.mjs
+@@ -1 +1 @@
+-export { formatPrice, formatTotal } from "./format.mjs";
++export { formatCurrency, formatTotal } from "./format.mjs";
+diff --git a/src/receipt.mjs b/src/receipt.mjs
+index 971f8e6..9c20b63 100644
+--- a/src/receipt.mjs
++++ b/src/receipt.mjs
+@@ -1,9 +1,9 @@
+-import { formatPrice, formatTotal } from "./format.mjs";
++import { formatCurrency, formatTotal } from "./format.mjs";
+ 
+ export function renderReceipt(lines) {
+   const rows = lines.map(
+     (line) =>
+-      `${line.name} x${line.quantity}: ${formatPrice(line.priceCents * line.quantity)}`,
++      `${line.name} x${line.quantity}: ${formatCurrency(line.priceCents * line.quantity)}`,
+   );
+   rows.push(`TOTAL: ${formatTotal(lines)}`);
+   return rows.join("\n");

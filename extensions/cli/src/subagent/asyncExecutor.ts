@@ -15,6 +15,10 @@ import {
   updateSubagentSession,
 } from "../session/index.js";
 
+import {
+  clearInjectedSubagentCompletions,
+  injectSubagentCompletion,
+} from "./completionInjection.js";
 import { currentDispatchScope } from "./dispatchScope.js";
 import { executeSubAgent, type SubAgentResult } from "./executor.js";
 import type { AgentRunContext } from "./runContext.js";
@@ -105,6 +109,7 @@ function publishCompletion(run: SubagentRun, result: SubAgentResult): void {
     timestamp: Date.now(),
     message: `Subagent ${run.agentType} (${run.sessionId}) ${outcome}.\n${summary}\nUse TaskOutput for the full report.`,
   });
+  injectSubagentCompletion(run, result);
 }
 
 function publishSteer(run: SubagentRun, message: string): void {
@@ -437,6 +442,7 @@ export function clearAsyncSubagentRuns(): void {
   clearSubagentRuns();
   executionChains.clear();
   clearBackgroundSubagentRegistry();
+  clearInjectedSubagentCompletions();
 }
 
 export {

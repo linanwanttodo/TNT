@@ -1,0 +1,10 @@
+{
+  "id": "remove-stale-feature-flag",
+  "title": "Remove one dead feature flag without touching its lookalike",
+  "category": "tool-use",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "solution": "patch",
+  "protected": ["package.json", "tests/exports.test.mjs"],
+  "prompt": "The `LEGACY_EXPORT_V1` feature flag is dead. Remove the flag and every branch guarded by it, keeping the behavior that is currently enabled. Leave every other flag, including `LEGACY_EXPORT_V10`, untouched. Do not change the tests."
+}

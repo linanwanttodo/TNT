@@ -2,6 +2,7 @@ import {
   AttachmentTooLargeError,
   putAttachment,
 } from "core/attachments/attachmentStore.js";
+import { autoOrientImage } from "core/tools/imageCompression.js";
 import { logger } from "core/util/log.js";
 
 /**
@@ -25,19 +26,20 @@ async function processImageWithSharp(
   imageBuffer: Buffer,
   maxWidth = 1024,
   maxHeight = 1024,
-): Promise<{ buffer: Buffer; isJpeg: boolean }> {
+): Promise<{ buffer: Buffer; isJpeg: boolean; orientationNote?: string }> {
   try {
     // Try to load Sharp - it's an optional dependency
     const sharp = await loadSharp();
     if (!sharp) {
       logger.debug("Sharp not available, using original image buffer");
-      return { buffer: imageBuffer, isJpeg: false };
+      return await fallbackWithoutSharp(imageBuffer);
     }
 
     logger.debug("Processing image with Sharp...");
 
-    // Process image: convert to JPEG and resize if needed
+    // Process image: apply EXIF orientation, convert to JPEG and resize if needed
     const processedBuffer = await sharp(imageBuffer)
+      .rotate()
       .resize(maxWidth, maxHeight, {
         fit: "inside",
         withoutEnlargement: true,
@@ -54,8 +56,22 @@ async function processImageWithSharp(
     return { buffer: processedBuffer, isJpeg: true };
   } catch (error) {
     logger.warn("Failed to process image with Sharp, using original:", error);
-    return { buffer: imageBuffer, isJpeg: false };
+    return await fallbackWithoutSharp(imageBuffer);
   }
+}
+
+async function fallbackWithoutSharp(
+  imageBuffer: Buffer,
+): Promise<{ buffer: Buffer; isJpeg: boolean; orientationNote?: string }> {
+  const oriented = await autoOrientImage(imageBuffer);
+  if (oriented.corrected) {
+    return { buffer: oriented.buffer, isJpeg: true };
+  }
+  return {
+    buffer: imageBuffer,
+    isJpeg: false,
+    orientationNote: oriented.note,
+  };
 }
 
 /**
@@ -125,6 +141,7 @@ export async function processImagePlaceholder(
     const processResult = await processImageWithSharp(originalImageBuffer);
     const processedImageBuffer = processResult.buffer;
     const isProcessedJpeg = processResult.isJpeg;
+    const orientationNote = processResult.orientationNote;
 
     // Check processed image size
     const maxSize = 10 * 1024 * 1024; // 10MB limit
@@ -175,6 +192,9 @@ export async function processImagePlaceholder(
       }
 
       messageParts.push({ type: "attachment", attachment });
+      if (orientationNote) {
+        messageParts.push({ type: "text", text: `\n${orientationNote}\n` });
+      }
 
       // Continue with remaining text
       return { textContent: parts.slice(1).join(placeholder) };

@@ -61,7 +61,7 @@ The `models` section defines the language models used in your configuration. Mod
 
 - `apiBase`: Can be used to override the default API base that is specified per model
 
-- `roles`: An array specifying the roles this model can fulfill, such as `chat`, `autocomplete`, `embed`, `rerank`, `edit`, `apply`, `summarize`. The default value is `[chat, edit, apply, summarize]`. Note that the `summarize` role is not currently used. The `autocomplete` role is deprecated: it is still accepted so existing configs keep validating, but tab autocomplete has been removed from TNT and the role no longer activates anything.
+- `roles`: An array specifying the roles this model can fulfill, such as `chat`, `autocomplete`, `embed`, `rerank`, `edit`, `apply`, `summarize`. The default value is `[chat, edit, apply, summarize]`. A role runs on the model selected for it, otherwise on the first model that declares it; when no model declares the role, the call runs on the chat model. The `autocomplete` role is deprecated: it is still accepted so existing configs keep validating, but tab autocomplete has been removed from TNT and the role no longer activates anything.
 
 - `capabilities`: Array of strings denoting model capabilities, which will overwrite the autodetection based on provider and model. Supported capabilities include:
 

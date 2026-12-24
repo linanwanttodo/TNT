@@ -1,0 +1,7 @@
+{
+  "name": "jobs-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,134 @@
+---
+title: "Debugging"
+description: "Set breakpoints, step, and inspect stack frames and variables through a DAP adapter."
+---
+
+## How it works
+
+TNT ships one `Debug` tool that speaks the Debug Adapter Protocol to an adapter
+on your machine. The agent starts the adapter, drives your program, and reads
+back frames, scopes, variables and expression results while the program is
+paused. There is no bundled adapter and nothing is downloaded: the adapter is
+whatever you already have installed.
+
+The adapter and its debuggee run as a separate process group. `/debug` shows
+the active session, and the process dies with TNT even if the session was
+never closed explicitly.
+
+## Prerequisites
+
+| Language | Adapter | Install |
+| --- | --- | --- |
+| Python | `debugpy` | `python3 -m pip install debugpy` (or use a virtualenv whose `python3` is first on `PATH`) |
+| Go | `dlv` | `go install github.com/go-delve/delve/cmd/dlv@latest` |
+| C / C++ / Rust | `gdb` | `gdb --interpreter=dap`, GDB 14 or newer |
+| C / C++ / Rust / Swift | `lldb-dap` | ships with recent LLVM |
+
+Python and Go are the two verified adapter paths. `gdb` and `lldb-dap` are
+configured from their documented command lines but have not had an end-to-end
+run here; treat them as unverified until you try them.
+
+The adapter is chosen from the program's extension (`.py` -> `debugpy`,
+`.go` -> `dlv`, `.c`/`.cpp`/`.rs` -> `gdb` first). Pass `adapter` explicitly to
+override the choice.
+
+## A session, step by step
+
+The agent drives the tool on your behalf, so this is the sequence it follows.
+Every action is one call:
+
+1. `launch {program, args?, stop_on_entry?}` or `attach {pid | port}` starts the
+   session. The result reports the session id, status and adapter.
+2. `set_breakpoints {file, lines, condition?}` replaces that file's
+   breakpoints. It can be called before `launch`: breakpoints are kept and
+   applied while the adapter configures.
+3. `continue` runs until a breakpoint, a step, a pause, or program exit. The
+   answer says which of those happened and where.
+4. `stack_trace` lists the frames of the stopped thread. `scopes {frame_id?}`
+   lists its scopes and `variables {variable_ref, depth?}` expands one of them.
+   `evaluate {expression, frame_id?}` runs an expression in the paused frame.
+5. `step_over`, `step_in`, `step_out` move one step and report the new
+   location; `pause` interrupts a running program.
+6. `disconnect` ends the session and terminates the debuggee. `output` returns
+   the program output captured so far.
+
+`continue` and the step actions do not fail when the program never stops: they
+report `still running` after the timeout instead, because the program may just
+be busy. A crashed adapter ends the session and reports the adapter's stderr
+instead of waiting out the timeout.
+
+## Tool reference
+
+| Action | Arguments | Notes |
+| --- | --- | --- |
+| `launch` | `program` (required), `args`, `cwd`, `adapter`, `stop_on_entry` | Program path must be inside the workspace |
+| `attach` | `adapter`, `pid` or `port`, `host`, `cwd` | `pid` or `port` is required |
+| `set_breakpoints` | `file`, `lines` (required), `condition` | Replaces the file's list; `lines: []` clears it |
+| `clear_breakpoints` | `file` (optional) | Clears one file, or all when omitted |
+| `continue` | `timeout` | Waits for the next stop or exit |
+| `step_over`, `step_in`, `step_out` | `timeout` | One step, then reports the new location |
+| `pause` | `timeout` | Interrupts a running program |
+| `stack_trace` | `levels` | Defaults to 20 frames |
+| `scopes` | `frame_id` | Defaults to the top frame |
+| `variables` | `variable_ref` (required), `depth` | `depth` expands nested references, default 1 |
+| `evaluate` | `expression` (required), `frame_id`, `context` | `repl` by default |
+| `threads` | | Threads of the debuggee |
+| `output` | | Captured program output, newest bytes kept |
+| `sessions` | | Every session the process knows about |
+| `disconnect` | | Ends the session and terminates the debuggee |
+
+`timeout` is in seconds, defaults to 30 and is capped at 120. Breakpoints the
+adapter cannot place stay listed as `pending` with the adapter's message, so a
+breakpoint on a line with no code is visible instead of silently missing.
+
+## Permissions
+
+The `Debug` tool is registered in the same permission table as every other
+built-in tool, and three of its actions always ask:
+
+- `launch` and `attach` start a process or attach to one.
+- `evaluate` runs an expression inside that process.
+
+Inspection (`sessions`, `output`, `threads`, `stack_trace`, `scopes`,
+`variables`) and breakpoint edits follow the tool's policy, which is `allow` by
+default. Step and continue actions also follow it: the program was already
+approved when it was launched, and prompting on every step would make stepping
+unusable. Set `Debug` to `ask` in `/permissions` if you want a prompt for every
+call.
+
+Plan mode and Don't ask mode refuse the tool outright because it can execute
+code. `bypassPermissions` skips the prompts as it does for every other tool.
+Paths passed to `program`, `file` and `cwd` must resolve inside the workspace.
+
+## Adding an adapter
+
+Put a `.tnt/dap.json` in the project (or `~/.tnt/dap.json` for every project):
+
+```json
+{
+  "adapters": {
+    "my-adapter": {
+      "command": "node",
+      "args": ["tools/dap-server.js", "--port=${port}"],
+      "connectMode": "tcp",
+      "fileTypes": [".tntlang"],
+      "launchDefaults": { "stopOnEntry": false }
+    }
+  }
+}
+```
+
+`connectMode` defaults to `stdio`, where the adapter speaks DAP on its standard
+input and output. `tcp` spawns the adapter with `${port}` replaced by a free
+loopback port and connects to it. An entry with the same name as a shipped
+adapter overrides only the fields it names.
+
+## Current limits
+
+- One session per TNT process; `launch` or `attach` while a session is active
+  is refused. `disconnect` it first.
+- No memory reads, disassembly, instruction or data breakpoints, or child
+  sessions started by an adapter (`startDebugging`).
+- Adapter-initiated `runInTerminal` requests are declined; a debuggee that needs
+  an integrated terminal is not supported.
+- Sessions idle for ten minutes are closed automatically.

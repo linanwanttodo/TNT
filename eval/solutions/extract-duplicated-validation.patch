@@ -1,0 +1,79 @@
+diff --git a/src/invoices.mjs b/src/invoices.mjs
+index 12e7f12..7697869 100644
+--- a/src/invoices.mjs
++++ b/src/invoices.mjs
+@@ -1,20 +1,12 @@
++import { validateLine } from "./validate.mjs";
++
+ export function createInvoice(lines) {
+   if (!Array.isArray(lines) || lines.length === 0) {
+     throw new Error("invoice needs at least one line");
+   }
+   for (const line of lines) {
+-    if (!line || typeof line !== "object") {
+-      throw new Error("line must be an object");
+-    }
+-    if (typeof line.sku !== "string" || line.sku.trim() === "") {
+-      throw new Error("sku is required");
+-    }
+-    if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
+-      throw new Error("quantity must be a positive integer");
+-    }
+-    if (typeof line.unitCents !== "number" || line.unitCents < 0) {
+-      throw new Error("unitCents must be a non-negative number");
+-    }
++    const problem = validateLine(line);
++    if (problem) throw new Error(problem);
+   }
+   const totalCents = lines.reduce(
+     (sum, line) => sum + line.unitCents * line.quantity,
+diff --git a/src/orders.mjs b/src/orders.mjs
+index a7dc4e4..b5f9a17 100644
+--- a/src/orders.mjs
++++ b/src/orders.mjs
+@@ -1,20 +1,12 @@
++import { validateLine } from "./validate.mjs";
++
+ export function createOrder(lines) {
+   if (!Array.isArray(lines) || lines.length === 0) {
+     throw new Error("order needs at least one line");
+   }
+   for (const line of lines) {
+-    if (!line || typeof line !== "object") {
+-      throw new Error("line must be an object");
+-    }
+-    if (typeof line.sku !== "string" || line.sku.trim() === "") {
+-      throw new Error("sku is required");
+-    }
+-    if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
+-      throw new Error("quantity must be a positive integer");
+-    }
+-    if (typeof line.unitCents !== "number" || line.unitCents < 0) {
+-      throw new Error("unitCents must be a non-negative number");
+-    }
++    const problem = validateLine(line);
++    if (problem) throw new Error(problem);
+   }
+   const totalCents = lines.reduce(
+     (sum, line) => sum + line.unitCents * line.quantity,
+diff --git a/src/validate.mjs b/src/validate.mjs
+new file mode 100644
+index 0000000..e664d66
+--- /dev/null
++++ b/src/validate.mjs
+@@ -0,0 +1,15 @@
++export function validateLine(line) {
++  if (!line || typeof line !== "object") {
++    return "line must be an object";
++  }
++  if (typeof line.sku !== "string" || line.sku.trim() === "") {
++    return "sku is required";
++  }
++  if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
++    return "quantity must be a positive integer";
++  }
++  if (typeof line.unitCents !== "number" || line.unitCents < 0) {
++    return "unitCents must be a non-negative number";
++  }
++  return null;
++}

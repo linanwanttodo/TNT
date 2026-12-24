@@ -5,6 +5,8 @@ import stringWidth from "string-width";
 import { closedThinkBlockPattern } from "../utils/thinkingTags.js";
 
 import { hyperlink } from "./hyperlink.js";
+import { isLatexMathEnabled } from "./latexMode.js";
+import { renderLatexInText } from "./latexText.js";
 import {
   defaultTheme,
   detectLanguage,
@@ -173,10 +175,17 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = React.memo(
     // Everything this renders can come from a tool, a file or the network,
     // and an escape inside it would be executed by the terminal rather than
     // shown. Colour survives; anything that commands the terminal does not.
-    const content =
+    const sanitized =
       untrusted === null || untrusted === undefined
         ? untrusted
         : sanitizeTerminalText(untrusted);
+    // Math runs before the markdown pass: the scanner skips fenced and inline
+    // code, so a `$...$` that is code stays byte-identical, and the Unicode it
+    // produces cannot collide with the emphasis or link patterns.
+    const content =
+      sanitized !== null && sanitized !== undefined && isLatexMathEnabled()
+        ? renderLatexInText(sanitized)
+        : sanitized;
     const patterns: MarkdownPattern[] = [
       {
         regex: /```(?:(\w+)\n)?([\s\S]*?)```/g,

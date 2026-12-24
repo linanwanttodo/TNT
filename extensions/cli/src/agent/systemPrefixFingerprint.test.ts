@@ -49,29 +49,28 @@ vi.mock("../utils/memoryState.js", () => ({
  * `ARCHITECTURE-tnt.md`, which this file reads as text: an intentional prefix
  * change cannot be committed without a line saying so.
  */
-// 2026-12-24: the Memory clause now names the per-file memory store beside the
-// two legacy TNT.md files; 577 characters moved all four shapes. The memory
-// index and recall sections this change adds are volatile and are not part of
-// the digest, which `memorySections.test.ts` holds with a byte comparison.
+// 2026-12-24: the base prompt gained a Delegating work section (primitive
+// choice, self-contained specs, independent verification, background
+// completion delivery); 1127 characters moved all four shapes.
 const FROZEN_SPINE = [
-  { label: "tui", names: "base", chars: 16403, digest: "e5806432860b297f" },
+  { label: "tui", names: "base", chars: 17530, digest: "002ff00a5a5a500e" },
   {
     label: "tui-json",
     names: "base,jsonOutput",
-    chars: 16819,
-    digest: "054a32f48dac472a",
+    chars: 17946,
+    digest: "1a89dca5f003905c",
   },
   {
     label: "headless",
     names: "base,headless",
-    chars: 16910,
-    digest: "9deea29a9faea68c",
+    chars: 18037,
+    digest: "058e86e1671267c7",
   },
   {
     label: "headless-json",
     names: "base,headless,jsonOutput",
-    chars: 17326,
-    digest: "0f29142b5b22fb0e",
+    chars: 18453,
+    digest: "23dca08ab20c6267",
   },
 ];
 

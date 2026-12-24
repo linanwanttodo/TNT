@@ -7,8 +7,9 @@ import type { CommandDescriptor } from "./types.js";
  * text, so a locale switch is picked up whenever a host rebuilds its list.
  *
  * Surface restrictions are the exception, not the rule: `ide`, `exit`,
- * `theme`, `config` and `vim` only exist in the terminal, everything else is
- * offered everywhere and each host decides how to render its action.
+ * `theme`, `config`, `vim`, `latex` and `debug` only exist in the terminal,
+ * everything else is offered everywhere and each host decides how to render
+ * its action.
  */
 function builtin(
   name: string,
@@ -42,6 +43,8 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("model", "cmd.model"),
   builtin("brief", "cmd.brief"),
   builtin("vim", "cmd.vim", { surfaces: ["cli"] }),
+  builtin("latex", "cmd.latex", { surfaces: ["cli"] }),
+  builtin("debug", "cmd.debug", { surfaces: ["cli"] }),
   builtin("think", "cmd.think", {
     // The depth is a fixed vocabulary, so completion can offer it: typing
     // `/think ` is how a reader switches without guessing the words.

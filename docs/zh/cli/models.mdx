@@ -50,6 +50,28 @@ provider id 选择协议适配器。常见的 id：
 `/model` 打开已配置模型的选择器。选择会随会话保存，之后恢复会话时会使用同一个
 模型。
 
+## 角色模型
+
+`roles` 限定一个模型可以承担哪些工作。压缩摘要、会话标题、Auto 模式分类器和
+子代理运行各自使用第一个声明对应角色的模型，这样对话可以留在强模型上，这些
+调用交给便宜的模型：
+
+```yaml
+models:
+  - name: deepseek
+    provider: openai
+    model: deepseek-chat
+    roles: [chat, edit, apply]
+  - name: fast
+    provider: openai
+    model: gpt-4.1-mini
+    roles: [summarize]
+```
+
+没有写 `roles` 的条目会声明 `chat`、`edit`、`apply` 和 `summarize`，所以模型
+分工不同时要给每个模型都写上。没有任何模型声明的角色，这类调用走当前选中的
+对话模型。
+
 ## 上下文和压缩
 
 TNT 从模型元数据推导上下文窗口，找不到时使用 `contextLength`。用量接近上限时
