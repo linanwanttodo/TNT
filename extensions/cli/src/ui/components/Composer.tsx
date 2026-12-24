@@ -21,6 +21,7 @@ interface ComposerProps {
   /** Returns the transcript to the live tail. */
   onJumpToLatest: () => void;
   statusMessage: string;
+  onShowStatusMessage?: (message: string) => void;
   isScreenActive: (screen: any) => boolean;
   services: any;
   handleModelSelect: (model: any) => Promise<void>;
@@ -123,6 +124,7 @@ export const Composer: React.FC<ComposerProps> = React.memo((props) => {
         handleQuizAnswer={props.handleQuizAnswer}
         handleUserMessage={props.handleUserMessage}
         showSystemMessage={props.showSystemMessage}
+        onShowStatusMessage={props.onShowStatusMessage}
         isWaitingForResponse={props.isWaitingForResponse}
         isCompacting={props.isCompacting}
         inputMode={props.inputMode}

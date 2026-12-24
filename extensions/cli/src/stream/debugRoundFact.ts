@@ -1,3 +1,4 @@
+import { cacheSplitFromUsage } from "../cache/cacheUsage.js";
 import { recordDebugRound } from "../telemetry/debugRings.js";
 import { calculateOutputTps } from "../telemetry/debugTypes.js";
 
@@ -23,7 +24,11 @@ export function recordDebugRoundFact(options: {
   isCompacting: boolean | undefined;
   contentSections: ContentSections | undefined;
 }): void {
-  const reportedInput = options.fullUsage?.prompt_tokens ?? options.inputTokens;
+  const split = cacheSplitFromUsage(options.fullUsage);
+  const reportedInput =
+    split?.totalTokens ??
+    options.fullUsage?.prompt_tokens ??
+    options.inputTokens;
   const reportedOutput =
     options.fullUsage?.completion_tokens ?? options.outputTokens;
   const reportedTotal =
@@ -34,11 +39,7 @@ export function recordDebugRoundFact(options: {
     options.firstTokenTime === null || options.firstTokenTime === undefined
       ? null
       : Math.max(0, options.responseEndTime - options.firstTokenTime);
-  const cacheReported = options.cacheRead > 0 || options.cacheWrite > 0;
-  const hitRate =
-    reportedInput > 0 && cacheReported
-      ? options.cacheRead / reportedInput
-      : null;
+  const hitRate = split?.hitRate ?? null;
 
   recordDebugRound(options.promptCacheKey, {
     usage: {

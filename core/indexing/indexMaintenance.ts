@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
 import { Logger } from "../util/Logger.js";
+import { parseEnvNumber } from "../util/truncateOutput.js";
 
 import { DatabaseConnection, runInTransaction } from "./refreshIndex.js";
 import { tagToString } from "./utils.js";
@@ -33,6 +34,43 @@ export const MAX_INDEX_BYTES = 2 * 1024 * 1024 * 1024;
 export const STALE_INDEX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const INDEX_MAINTENANCE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 export const VACUUM_FREELIST_RATIO = 0.25;
+
+/** The configured hard cap on the index directory; `TNT_INDEX_MAX_BYTES`. */
+export function resolveIndexMaxBytes(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  return parseEnvNumber(env.TNT_INDEX_MAX_BYTES, MAX_INDEX_BYTES);
+}
+
+/** How long an unused project index survives; `TNT_INDEX_TTL_DAYS`. */
+export function resolveIndexTtlMs(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const days = parseEnvNumber(
+    env.TNT_INDEX_TTL_DAYS,
+    STALE_INDEX_TTL_MS / (24 * 60 * 60 * 1000),
+  );
+  return days * 24 * 60 * 60 * 1000;
+}
+
+export function formatIndexBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+}
+
+/** Recursive byte size of the index directory; missing means zero. */
+export async function measureIndexDirBytes(indexDir: string): Promise<number> {
+  if (!(await pathExists(indexDir))) {
+    return 0;
+  }
+  return (await measureTree(indexDir)).sizeBytes;
+}
 
 const MARKER_FILENAME = ".index-maintenance.json";
 const LANCE_DIRNAME = "lancedb";
@@ -337,8 +375,8 @@ export async function runIndexMaintenance(
   options: IndexMaintenanceOptions,
 ): Promise<IndexMaintenanceReport> {
   const now = options.now ?? Date.now();
-  const maxBytes = options.maxBytes ?? MAX_INDEX_BYTES;
-  const ttlMs = options.ttlMs ?? STALE_INDEX_TTL_MS;
+  const maxBytes = options.maxBytes ?? resolveIndexMaxBytes();
+  const ttlMs = options.ttlMs ?? resolveIndexTtlMs();
   const activeTableNames = new Set(options.activeTableNames ?? []);
   const protectedPrefixes = options.protectedTablePrefixes ?? [];
   const isProtected = (table: LanceTableInfo) =>
@@ -461,12 +499,13 @@ export async function maybeRunIndexMaintenance(
   prepare: () => Promise<Omit<IndexMaintenanceOptions, "indexDir">>,
   now: number = Date.now(),
   intervalMs: number = INDEX_MAINTENANCE_INTERVAL_MS,
+  force: boolean = false,
 ): Promise<IndexMaintenanceReport | null> {
   if (!(await pathExists(indexDir))) {
     return null;
   }
   const marker = await readMarker(indexDir);
-  if (marker && now - marker.lastRunAt < intervalMs) {
+  if (!force && marker && now - marker.lastRunAt < intervalMs) {
     return null;
   }
 

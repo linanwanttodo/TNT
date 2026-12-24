@@ -24,7 +24,12 @@ import { CodeSnippetsCodebaseIndex } from "./CodeSnippetsIndex.js";
 import { embedModelsAreEqual } from "./embedModels.js";
 import { FullTextSearchCodebaseIndex } from "./FullTextSearchCodebaseIndex.js";
 import { LanceDbIndex } from "./LanceDbIndex.js";
-import { maybeRunIndexMaintenance } from "./indexMaintenance.js";
+import {
+  formatIndexBytes,
+  maybeRunIndexMaintenance,
+  measureIndexDirBytes,
+  resolveIndexMaxBytes,
+} from "./indexMaintenance.js";
 import {
   getComputeDeleteAddRemove,
   IndexLock,
@@ -53,6 +58,15 @@ export class PauseToken {
 
 /** Chunk size used for full-text search when no embeddings model is configured. */
 const DEFAULT_MAX_EMBEDDING_CHUNK_SIZE = 500;
+
+const INDEX_BUDGET_CHECK_INTERVAL_MS = 2_000;
+
+interface IndexBudgetStatus {
+  over: boolean;
+  totalBytes: number;
+  maxBytes: number;
+  checkedAt: number;
+}
 
 export class CodebaseIndexer {
   /**
@@ -280,6 +294,12 @@ export class CodebaseIndexer {
       // then after unpausing the file is not reindexed
       return;
     }
+    if ((await this.checkIndexBudget()).over) {
+      Logger.debug(
+        "Skipping single-file index refresh: index storage limit reached",
+      );
+      return;
+    }
     const { foundInDir } = findUriInDirs(file, workspaceDirs);
     if (!foundInDir) {
       return;
@@ -367,6 +387,7 @@ export class CodebaseIndexer {
   async *refreshDirs(
     dirs: string[],
     abortSignal: AbortSignal,
+    options: { maxFiles?: number } = {},
   ): AsyncGenerator<IndexingProgressUpdate> {
     let progress = 0;
 
@@ -422,6 +443,14 @@ export class CodebaseIndexer {
         source: "codebase indexing: refresh dirs",
       })) {
         directoryFiles.push(p);
+        if (options.maxFiles && directoryFiles.length > options.maxFiles) {
+          yield {
+            progress: 0,
+            desc: `Too many files to index automatically (more than ${options.maxFiles}); run /index to build the index manually`,
+            status: "failed",
+          };
+          return;
+        }
         if (abortSignal.aborted) {
           // Everything collected so far is dropped without a word, so a build
           // cancelled here leaves a workspace that searches as empty. The count
@@ -450,6 +479,7 @@ export class CodebaseIndexer {
       const branch = await this.ide.getBranch(directory);
       const repoName = await this.ide.getRepoName(directory);
       let nextLogThreshold = 0;
+      let lastBudgetCheckAt = 0;
 
       for await (const updateDesc of this.indexFiles(
         directory,
@@ -457,6 +487,19 @@ export class CodebaseIndexer {
         branch,
         repoName,
       )) {
+        const now = Date.now();
+        if (now - lastBudgetCheckAt >= INDEX_BUDGET_CHECK_INTERVAL_MS) {
+          lastBudgetCheckAt = now;
+          const budget = await this.measureIndexBudget();
+          if (budget.over) {
+            yield {
+              progress: updateDesc.progress,
+              desc: `Index storage limit reached (${formatIndexBytes(budget.totalBytes)} of ${formatIndexBytes(budget.maxBytes)}); indexing stopped`,
+              status: "failed",
+            };
+            return;
+          }
+        }
         // Handle pausing in this loop because it's the only one really taking time
         if (abortSignal.aborted) {
           yield {
@@ -776,75 +819,118 @@ export class CodebaseIndexer {
   protected async runIndexMaintenanceIfDue(
     paths: string[],
     indexes: CodebaseIndex[],
+    force: boolean = false,
   ): Promise<void> {
     // dirname of the sqlite path, not getIndexFolderPath(): the latter
     // creates the directory, which a no-provider startup must not do.
     const indexDir = path.dirname(getIndexSqlitePath());
     try {
-      await maybeRunIndexMaintenance(indexDir, async () => {
-        const activeTags = [];
-        const activeTableNames: string[] = [];
-        for (const directory of paths) {
-          const branch = await this.ide.getBranch(directory);
-          activeTags.push({ directory, branch });
-          for (const index of indexes) {
-            if (index.artifactId.startsWith("vectordb")) {
+      await maybeRunIndexMaintenance(
+        indexDir,
+        async () => {
+          const activeTags = [];
+          const activeTableNames: string[] = [];
+          for (const directory of paths) {
+            const branch = await this.ide.getBranch(directory);
+            activeTags.push({ directory, branch });
+            for (const index of indexes) {
+              if (index.artifactId.startsWith("vectordb")) {
+                activeTableNames.push(
+                  lanceTableNameForTag({
+                    directory,
+                    branch,
+                    artifactId: index.artifactId,
+                  }),
+                );
+              }
+            }
+          }
+          const { config } = await this.configHandler.loadConfig();
+          const embeddingId = config?.selectedModelByRole.embed?.embeddingId;
+          if (embeddingId) {
+            // Docs table for the current embedding model (DocsService naming).
+            activeTableNames.push(
+              `docs${embeddingId}`.replace(/[^a-zA-Z0-9_.-]/g, "_"),
+            );
+            // When the gate above skipped building indexes (no provider, or
+            // indexing disabled) the vectordb table for the current model is
+            // still this workspace's table; name it so maintenance spares it.
+            for (const { directory, branch } of activeTags) {
               activeTableNames.push(
                 lanceTableNameForTag({
                   directory,
                   branch,
-                  artifactId: index.artifactId,
+                  artifactId: `vectordb::${embeddingId}`,
                 }),
               );
             }
           }
-        }
-        const { config } = await this.configHandler.loadConfig();
-        const embeddingId = config?.selectedModelByRole.embed?.embeddingId;
-        if (embeddingId) {
-          // Docs table for the current embedding model (DocsService naming).
-          activeTableNames.push(
-            `docs${embeddingId}`.replace(/[^a-zA-Z0-9_.-]/g, "_"),
-          );
-          // When the gate above skipped building indexes (no provider, or
-          // indexing disabled) the vectordb table for the current model is
-          // still this workspace's table; name it so maintenance spares it.
-          for (const { directory, branch } of activeTags) {
-            activeTableNames.push(
-              lanceTableNameForTag({
-                directory,
-                branch,
-                artifactId: `vectordb::${embeddingId}`,
-              }),
-            );
-          }
-        }
-        return {
-          activeTags,
-          activeTableNames,
-          // Without an embedding model we cannot tell which docs table is
-          // current, so spare them all rather than guess.
-          protectedTablePrefixes: embeddingId ? [] : ["docs"],
-          // Only open sqlite if it already exists; opening creates it.
-          db: (await fs
-            .stat(getIndexSqlitePath())
-            .then(() => true)
-            .catch(() => false))
-            ? await SqliteDb.get()
-            : null,
-        };
-      });
+          return {
+            activeTags,
+            activeTableNames,
+            // Without an embedding model we cannot tell which docs table is
+            // current, so spare them all rather than guess.
+            protectedTablePrefixes: embeddingId ? [] : ["docs"],
+            // Only open sqlite if it already exists; opening creates it.
+            db: (await fs
+              .stat(getIndexSqlitePath())
+              .then(() => true)
+              .catch(() => false))
+              ? await SqliteDb.get()
+              : null,
+          };
+        },
+        Date.now(),
+        undefined,
+        force,
+      );
     } catch (e) {
       Logger.debug("Index maintenance failed", { error: `${e}` });
     }
   }
 
-  public async refreshCodebaseIndex(paths: string[]) {
+  private budgetStatus: IndexBudgetStatus | null = null;
+
+  private async measureIndexBudget(): Promise<IndexBudgetStatus> {
+    const indexDir = path.dirname(getIndexSqlitePath());
+    const maxBytes = resolveIndexMaxBytes();
+    const totalBytes = await measureIndexDirBytes(indexDir);
+    return {
+      over: totalBytes > maxBytes,
+      totalBytes,
+      maxBytes,
+      checkedAt: Date.now(),
+    };
+  }
+
+  /**
+   * Whether the index directory is over its hard cap, cached for a short
+   * window so per-file writes do not walk the directory on every edit.
+   */
+  private async checkIndexBudget(
+    force: boolean = false,
+  ): Promise<IndexBudgetStatus> {
+    if (
+      !force &&
+      this.budgetStatus &&
+      Date.now() - this.budgetStatus.checkedAt < INDEX_BUDGET_CHECK_INTERVAL_MS
+    ) {
+      return this.budgetStatus;
+    }
+    this.budgetStatus = await this.measureIndexBudget();
+    return this.budgetStatus;
+  }
+
+  public async refreshCodebaseIndex(
+    paths: string[],
+    options: { maxFiles?: number } = {},
+  ) {
     if (!this.indexingCancellationController.signal.aborted) {
       this.indexingCancellationController.abort();
     }
     const localController = new AbortController();
     this.indexingCancellationController = localController;
+    this.budgetStatus = null;
 
     // No provider asks for indexing (the default config): skip the walk
     // and the IndexLock entirely instead of creating an empty index.sqlite
@@ -876,6 +962,34 @@ export class CodebaseIndexer {
       return;
     }
 
+    // Hard disk cap: when the index directory is already over budget, try
+    // reclaiming stale tables immediately once, then degrade to skipping the
+    // build instead of writing further past the cap.
+    let budget = await this.measureIndexBudget();
+    if (budget.over) {
+      await this.runIndexMaintenanceIfDue(paths, indexesToBuild, true);
+      budget = await this.measureIndexBudget();
+    }
+    this.budgetStatus = budget;
+    if (budget.over) {
+      Logger.warn(
+        "Skipping codebase index build: index storage limit reached",
+        {
+          totalBytes: budget.totalBytes,
+          maxBytes: budget.maxBytes,
+        },
+      );
+      this.updateProgress({
+        progress: 0,
+        desc: `Index storage limit reached (${formatIndexBytes(budget.totalBytes)} of ${formatIndexBytes(budget.maxBytes)}); indexing skipped until space is freed`,
+        status: "failed",
+      });
+      if (this.indexingCancellationController === localController) {
+        this.indexingCancellationController.abort();
+      }
+      return;
+    }
+
     for await (const update of this.waitForDBIndex()) {
       this.updateProgress(update);
     }
@@ -890,6 +1004,7 @@ export class CodebaseIndexer {
       for await (const update of this.refreshDirs(
         paths,
         localController.signal,
+        options,
       )) {
         this.updateProgress(update);
 
@@ -926,6 +1041,12 @@ export class CodebaseIndexer {
     // Same no-provider gate as the full refresh: a save must not walk or
     // touch sqlite when nothing would be built from it.
     if ((await this.getIndexesToBuild()).length === 0) {
+      return;
+    }
+    if ((await this.checkIndexBudget()).over) {
+      Logger.debug(
+        "Skipping single-file index refresh: index storage limit reached",
+      );
       return;
     }
     const localController = new AbortController();

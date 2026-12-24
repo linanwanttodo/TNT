@@ -24,6 +24,8 @@
  *  - `env` never lands in the project layer (values may be secrets).
  */
 
+import { contextWindowValueError } from "./contextWindow.js";
+
 export type SettingsWriteLayerName = "user" | "project" | "local";
 export type SettingsWriteChannel = "gui" | "internal";
 
@@ -186,6 +188,8 @@ export function isGuiWritableSettingsKey(
       return second === "autoConvoke" && parts.length === 2;
     case "advisor":
       return parts.length === 2 && (second === "mode" || second === "model");
+    case "context":
+      return second === "contextWindow" && parts.length === 2;
     case "tools":
     case "commands":
     case "skills":
@@ -215,6 +219,21 @@ const GUI_ADVISOR_MODES: Record<string, true> = {
   model: true,
   agent: true,
 };
+
+function assertContextWindowWriteValue(key: string, value: unknown): void {
+  if (value === undefined) return;
+  const raw =
+    key === "context.contextWindow"
+      ? value
+      : key === "context" && isRecord(value)
+        ? value.contextWindow
+        : undefined;
+  if (raw === undefined) return;
+  const windowError = contextWindowValueError(raw);
+  if (windowError) {
+    throw new Error(`settings key context.contextWindow ${windowError}`);
+  }
+}
 
 /**
  * Enforce the write policy for one key/value/layer/channel. Throws with a
@@ -256,6 +275,7 @@ export function assertSettingsWriteAllowed(opts: {
         `expected one of: ${SETTINGS_PERMISSION_MODES.join(", ")}`,
     );
   }
+  assertContextWindowWriteValue(key, value);
   if (channel === "gui") {
     if (!isGuiWritableSettingsKey(key, layer)) {
       throw new Error(

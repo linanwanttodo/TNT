@@ -87,8 +87,13 @@ output, keeping an error tail visible, and clicking the panel shows a
 `click to expand` hint and opens it again. A finished call folds itself.
 Consecutive finished calls in one assistant step fold together regardless of
 tool name; the summary reports the call count and any failures, while queued and
-running calls stay visible. Expanding the group opens every member output
-(`src/ui/components/ToolGroupDisplay.tsx`). Shell calls read as `$ command`.
+running calls stay visible. Expanding the group opens every member's complete
+input and at most 30 output lines (`TNT_TOOL_OUTPUT_MAX_LINES` raises or lowers
+the ceiling); rows past it collapse into an `N more lines omitted` notice that
+names the `~/.tnt/tool-output` file holding the full text for Read, and a call
+that is still streaming stays at the ceiling instead of relaying every row
+(`src/ui/components/ToolGroupDisplay.tsx`,
+`src/ui/components/toolOutputPreview.ts`). Shell calls read as `$ command`.
 
 ## Messages
 
@@ -247,3 +252,29 @@ and the error colour - so a palette change reaches the badge instead of
 leaving a fixed ANSI name behind
 (`src/ui/components/ModeIndicator.tsx`). Agent mode draws no badge and the
 plain rule. The mode does not change the status bar.
+
+## Selecting and copying
+
+The transcript and the composer share one selection model
+(`src/ui/selection/`). A drag highlights the text between the press cell and the
+moving pointer; the transcript anchors the range to conversation content, so it
+survives scrolling and can span pages. The highlight is painted with a solid
+inverse pair from the active theme rather than a bare SGR-7 inverse, and focus
+reporting (DECSET 1004) switches to a quieter unfocused pair.
+
+A left press always cancels the previous highlight before the press is
+interpreted. Releasing on the press cell is a click; only moving off it starts a
+drag (`movedBeyondClickThreshold`), which keeps folding and click regions working.
+Explicit copies clear the highlight; copy-on-select on release keeps it so the
+reader can still see the range. The composer uses the same rule in its own text
+buffer, supports double-click word selection, and yields to vim NORMAL mode and
+IME.
+
+Right-click opens a context menu (Copy, Paste, Select all) for the transcript or
+composer under the pointer, with entries disabled when they have nothing to act
+on. Paste reads the platform clipboard (`readClipboardText` in
+`src/utils/clipboardText.ts`) and inserts it at the composer caret or replaces
+its selection. `TNT_RIGHT_CLICK_MENU=0` disables the menu and makes right-click
+copy a selection or paste when there is none; `Ctrl`+click does the same on
+macOS. When mouse capture is off (`Ctrl+T`, `TNT_ENABLE_MOUSE=0`) the app sees no
+mouse events, so the terminal's own selection and right-click menu take over.

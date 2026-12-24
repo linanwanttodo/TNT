@@ -86,6 +86,17 @@ describe("terminal mouse parsing", () => {
     expect(rest).toBe("\x1b[<0;6");
   });
 
+  it("reports terminal focus changes on the same channel", () => {
+    expect(MOUSE_ENABLE).toContain("\x1b[?1004h");
+    expect(MOUSE_DISABLE).toContain("\x1b[?1004l");
+    const { events } = drainMouseEvents("\x1b[O\x1b[I\x1b[<0;1;1M");
+    expect(events.map((event) => event.name)).toEqual([
+      "focus-out",
+      "focus-in",
+      "left-press",
+    ]);
+  });
+
   it("discards garbage without wedging the parser", () => {
     const { events } = drainMouseEvents(`xyz${click(1, 1)}`);
     expect(events).toHaveLength(1);
