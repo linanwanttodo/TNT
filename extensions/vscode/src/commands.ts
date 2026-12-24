@@ -35,6 +35,7 @@ import {
 } from "./autocomplete/statusBar";
 import { TntConsoleWebviewViewProvider } from "./TntConsoleWebviewViewProvider";
 import { TntAgentWebviewViewProvider } from "./TntAgentWebviewViewProvider";
+import { ScheduledTasksPanel } from "./scheduled/scheduledPanel";
 import { processDiff } from "./diff/processDiff";
 import {
   createDiagnosticActionHost,
@@ -56,6 +57,7 @@ import { openEditorAndRevealRange } from "./util/vscode";
 import { VsCodeIde } from "./VsCodeIde";
 let fullScreenPanel: vscode.WebviewPanel | undefined;
 let settingsPanel: vscode.WebviewPanel | undefined;
+let scheduledTasksPanel: ScheduledTasksPanel | undefined;
 
 function focusGUI() {
   // The held panel reference is authoritative across windows:
@@ -466,6 +468,13 @@ const getCommandsMap: (
     },
     "tnt.applyCodeFromChat": () => {
       void sidebar.webviewProtocol.request("applyCodeFromChat", undefined);
+    },
+    "tnt.openScheduledTasks": () => {
+      scheduledTasksPanel ??= new ScheduledTasksPanel({
+        extensionContext,
+        sidebar,
+      });
+      scheduledTasksPanel.open();
     },
     "tnt.openConfigPage": (tab?: string) => {
       // Settings open as an editor tab, singleton + reveal.

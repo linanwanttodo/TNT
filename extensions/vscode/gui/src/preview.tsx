@@ -7,10 +7,10 @@ import "./styles/agent-pane.css";
 import "./index.css";
 import { Chat } from "./pages/gui/Chat";
 import ConfigPage from "./pages/config";
-import Automation from "./pages/automation";
 import HistoryPage from "./pages/history";
 import MeetingPage from "./pages/meeting";
 import Stats from "./pages/stats";
+import ScheduledPage from "./pages/scheduled";
 import { AuthProvider } from "./context/Auth";
 import { IdeMessengerProvider } from "./context/IdeMessenger";
 import {
@@ -389,6 +389,7 @@ mock.responseHandlers = {
     return { ...previewSettingsPayload(), modelName } as any;
   },
   "settings/openEditor": async () => undefined as any,
+  "scheduled/openEditor": async () => undefined as any,
   "settings/reportLocalStorage": async () =>
     ({ applied: [], ignored: [] }) as any,
   // System slash commands, mirroring the host's command set so the
@@ -1291,8 +1292,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         </div>
       ) : screen === "meeting" ? (
         <MeetingPage />
-      ) : screen === "automation" ? (
-        <Automation />
+      ) : screen === "scheduled" || screen === "automation" ? (
+        <ScheduledPage />
       ) : screen === "history" ? (
         <HistoryPage />
       ) : screen === "stats" ? (
