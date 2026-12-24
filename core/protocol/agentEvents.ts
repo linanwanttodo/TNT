@@ -94,6 +94,16 @@ export type AgentEvent = AgentEventBase &
         parentToolCallId?: string;
         /** Why this call escalated (hook reason, narrowed allow, …). */
         escalationReason?: string;
+        /** ACP tool call presentation details, when the agent reported them. */
+        toolTitle?: string;
+        toolKind?: string;
+        locations?: unknown[];
+        /** The agent's own permission options (ACP option ids and kinds). */
+        permissionOptions?: Array<{
+          optionId: string;
+          name: string;
+          kind: string;
+        }>;
       }
     | {
         type: "permission.resolved";

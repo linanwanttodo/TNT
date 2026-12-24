@@ -15,7 +15,7 @@ export const BUNDLED_AGENT_DIR = "agent";
 export const BUNDLED_AGENT_TARBALL = "tnt-cli.tar.gz";
 const BUNDLED_AGENT_ENTRY = path.join("package", "dist", "tnt.js");
 
-/** A launchable bundled agent: enough for `AcpClient` to spawn it. */
+/** A launchable built-in agent: enough for `AcpClient` to spawn it. */
 export interface BundledAgentLaunch {
   command: string;
   args: string[];
@@ -24,6 +24,12 @@ export interface BundledAgentLaunch {
   entry: string;
   /** Directory the archive was extracted into. */
   extractedTo: string;
+  /** Kernel version reported by this copy. */
+  version?: string;
+  /** Where this copy came from when resolution picked a newer kernel. */
+  source?: "shared" | "installed" | "path" | "bundled";
+  /** The bundled copy to fall back to when this kernel is incompatible. */
+  fallback?: BundledAgentLaunch;
 }
 
 export class BundledAgentError extends Error {

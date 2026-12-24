@@ -201,6 +201,12 @@
           "default": true,
           "description": "Scan other local tools' ACP configs (Zed, JetBrains Air, ~/.jetbrains/acp.json, Android Studio) for external ACP kernels. The files are only read, never modified."
         },
+        "tnt.acp.kernelVersion": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Pin the TNT kernel to a specific installed version (empty picks the highest version found; the bundled kernel is the baseline)."
+        },
         "tnt.acp.disabledKernels": {
           "type": "array",
           "scope": "machine",

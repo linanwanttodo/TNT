@@ -606,6 +606,25 @@ export class AcpClient {
     };
   }
 
+  async loadSession(
+    sessionId: string,
+    cwd: string,
+  ): Promise<{
+    sessionId: string;
+    modes?: unknown;
+    configOptions?: unknown;
+  }> {
+    const result = await this.request<{
+      modes?: unknown;
+      configOptions?: unknown;
+    }>("session/load", { sessionId, cwd, mcpServers: [] });
+    return {
+      sessionId,
+      modes: result?.modes,
+      configOptions: result?.configOptions,
+    };
+  }
+
   /** No timeout: a turn may legitimately run for a long time. */
   prompt(
     sessionId: string,

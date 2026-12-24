@@ -349,6 +349,8 @@ async function runPrompt(sessionId, promptBlocks, cwd) {
       toolCallId: "mock-tool-1",
       title: "Read hello.txt",
       name: "Read",
+      kind: "read",
+      locations: [{ path: "hello.txt" }],
       rawInput: { path: "hello.txt" },
     },
     options: [
@@ -447,7 +449,10 @@ rl.on("line", (line) => {
     case "initialize":
       respond(id, {
         protocolVersion: 1,
-        agentCapabilities: { promptCapabilities: { image: true } },
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: true },
+        },
         agentInfo: { name: "mock-acp-agent", version: "0.0.1" },
         authMethods: [],
       });
@@ -466,6 +471,24 @@ rl.on("line", (line) => {
         configOptions,
       });
       break;
+    case "session/load": {
+      if (params.sessionId !== "mock-session-1") {
+        respondError(id, -32002, "session not found");
+        break;
+      }
+      // Restored transcripts mark the loaded session in the model option so
+      // tests can tell a load apart from a fresh session.
+      const loaded = configOptions.map((option) =>
+        option.id === "model"
+          ? { ...option, currentValue: "mock-large" }
+          : option,
+      );
+      respond(id, {
+        modes: { currentModeId, availableModes: [] },
+        configOptions: loaded,
+      });
+      break;
+    }
     case "session/prompt":
       runPrompt(params.sessionId, params.prompt ?? [], sessionCwd).then(
         (result) => respond(id, result),
