@@ -114,7 +114,7 @@ describe("Archive", () => {
       entry: "img/pixel.png",
     });
 
-    const match = /to (\/[^\s]+)\./.exec(output);
+    const match = / to (.+?)\. The workspace was not modified/.exec(output);
     expect(match).not.toBeNull();
     const saved = match![1];
     createdTempFiles.push(saved);
@@ -162,7 +162,7 @@ describe("Archive", () => {
       action: "extract",
       entry: "../../escape.txt",
     }).then((output) => {
-      const match = /to (\/[^\s]+)\./.exec(output);
+      const match = / to (.+?)\. The workspace was not modified/.exec(output);
       expect(match).not.toBeNull();
       const saved = match![1];
       createdTempFiles.push(saved);
