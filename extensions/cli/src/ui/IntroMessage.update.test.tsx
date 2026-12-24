@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { UpdateServiceState } from "../services/types.js";
+import { getVersion } from "../startup/version.js";
 import { UpdateStatus } from "../services/types.js";
 
 import { IntroMessage } from "./IntroMessage.js";
@@ -57,7 +58,7 @@ describe("IntroMessage update line", () => {
     vi.stubEnv("NO_COLOR", "");
 
     const frame = frameOf(<IntroMessage />);
-    const bannerAt = frame.indexOf("TNT CLI v0.0.5");
+    const bannerAt = frame.indexOf(`TNT CLI v${getVersion()}`);
     const updateAt = frame.indexOf("Update available: v0.0.5 -> v0.1.0");
 
     expect(bannerAt).toBeGreaterThanOrEqual(0);
