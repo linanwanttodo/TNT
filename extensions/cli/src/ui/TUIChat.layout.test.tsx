@@ -50,11 +50,14 @@ describe("TUIChat layout", () => {
       const logoIndex = lines.findIndex((line) => line.includes("███████"));
 
       expect(logoIndex).toBeGreaterThan(-1);
-      // Top-left: the bare wordmark is the first thing on screen, far above
-      // the composer.
+      // Centered at the top: the bare wordmark is the first thing on screen,
+      // far above the composer.
       expect(logoIndex).toBe(firstContent);
       expect(logoIndex).toBeLessThanOrEqual(2);
-      expect(lines[logoIndex].search(/█/)).toBeLessThanOrEqual(2);
+      const logoLine = lines[logoIndex];
+      const logoText = logoLine.trim();
+      const logoCenter = logoLine.indexOf(logoText) + logoText.length / 2;
+      expect(Math.abs(logoCenter - 50)).toBeLessThanOrEqual(1);
       expect(composerIndex).toBeGreaterThan(logoIndex + 2);
     } finally {
       unmount();
