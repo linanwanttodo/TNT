@@ -8,32 +8,31 @@ import {
   type EngineServices,
 } from "core/engine/context.js";
 
-import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import { services } from "../services/index.js";
 import * as sessionModule from "../session/index.js";
 
 export * from "core/engine/context.js";
 
-const defaultEngineServices: EngineServices = {
-  ...(services as unknown as EngineServices),
-  session: {
-    get sessionId() {
-      return getCurrentSessionId();
-    },
-    promptCacheKey: () => currentPromptCacheKey() ?? getCurrentSessionId(),
-    current: () => ({ history: getCurrentSession().history }),
-    historyGeneration: () => getSessionHistoryGeneration(),
-    replaceHistoryIfGeneration: (generation, history) =>
-      replaceSessionHistoryIfGeneration(generation, history),
-    trackUsage: (cost, usage, requestKind, unpriced, meta) =>
-      trackSessionUsage(
-        cost,
-        usage as never,
-        requestKind as "turn" | "compaction",
-        unpriced,
-        meta as Parameters<typeof trackSessionUsage>[4],
-      ),
-  },
-};
+let defaultEngineServices: EngineServices | undefined;
 
-registerDefaultEngineServices(() => defaultEngineServices);
+function buildDefaultEngineServices(): EngineServices {
+  return {
+    ...(services as unknown as EngineServices),
+    sessionId: () => {
+      try {
+        return (
+          services.chatHistory?.getSessionId?.() ||
+          sessionModule.getCurrentSessionId?.() ||
+          ""
+        );
+      } catch {
+        return "";
+      }
+    },
+  };
+}
+
+registerDefaultEngineServices(() => {
+  defaultEngineServices ??= buildDefaultEngineServices();
+  return defaultEngineServices;
+});

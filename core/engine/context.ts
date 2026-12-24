@@ -192,6 +192,11 @@ export interface EngineServices {
    * file, so a host that keeps its own settings supplies them here.
    */
   advisorSettings?: () => AdvisorSettings | undefined;
+  /**
+   * The current conversation id for a host that keeps its sessions in a
+   * process-wide singleton rather than supplying a session port.
+   */
+  sessionId?: () => string;
   /** The conversation the turn belongs to. Unset keeps the CLI's session. */
   session?: {
     /**
