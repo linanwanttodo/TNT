@@ -508,10 +508,10 @@ export async function executeStreamedToolCalls(
   for (const step of plan.steps) {
     const running = step.calls
       .map((planned) => execPromises[planned.index])
-      .filter((promise): promise is Promise<void> => !!promise);
+      .filter((promise): promise is Promise<void> => promise !== undefined);
     await Promise.allSettled(running);
   }
-  await Promise.allSettled(execPromises.filter((p) => !!p));
+  await Promise.allSettled(execPromises.filter((p) => p !== undefined));
 
   // Assemble final entries in original order
   const chatHistoryEntries: ToolResultWithStatus[] = preprocessedCalls

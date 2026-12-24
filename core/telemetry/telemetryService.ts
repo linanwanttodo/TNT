@@ -157,9 +157,9 @@ class TelemetryService {
     };
 
     // Handle graceful shutdown - use once() to avoid duplicate handlers
-    process.once("beforeExit", shutdownHandler);
-    process.once("SIGINT", shutdownHandler);
-    process.once("SIGTERM", shutdownHandler);
+    process.once("beforeExit", () => void shutdownHandler());
+    process.once("SIGINT", () => void shutdownHandler());
+    process.once("SIGTERM", () => void shutdownHandler());
 
     this.shutdownHandlersRegistered = true;
   }
