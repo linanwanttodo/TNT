@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { t } from "core/i18n/index.js";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -58,9 +59,6 @@ describe("spec/tui.md agrees with the status bar and mode badge", () => {
   });
 
   it("states the badge colours the component uses", () => {
-    const dictionary = read(
-      path.resolve(here, "..", "..", "..", "..", "core", "i18n", "index.ts"),
-    );
     const colours =
       /default: \{ label: "mode\.manual", color: \(theme\) => theme\.text\.primary \}/.test(
         mode,
@@ -72,11 +70,9 @@ describe("spec/tui.md agrees with the status bar and mode badge", () => {
         mode,
       );
     expect(colours).toBe(true);
-    expect(dictionary).toContain('"mode.manual": "Manual"');
-    expect(dictionary).toContain('"mode.plan": "Plan"');
-    expect(dictionary).toContain(
-      '"mode.bypassPermissions": "Bypass permissions"',
-    );
+    expect(t("mode.manual")).toBe("Manual");
+    expect(t("mode.plan")).toBe("Plan");
+    expect(t("mode.bypassPermissions")).toBe("Bypass permissions");
     expect(/\[Manual\]/.test(flat)).toBe(true);
     expect(/\[Plan\]/.test(flat)).toBe(true);
     expect(/\[Bypass permissions\]/.test(flat)).toBe(true);
