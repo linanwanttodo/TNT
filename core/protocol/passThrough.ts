@@ -63,6 +63,7 @@ export const WEBVIEW_TO_CORE_PASS_THROUGH: (keyof ToCoreFromWebviewProtocol)[] =
     "conversation/compact",
     "stats/getTokensPerDay",
     "stats/getTokensPerModel",
+    "usage/getStats",
     "rtk/getGain",
     "rtk/install",
     "rtk/upgrade",

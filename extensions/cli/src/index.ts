@@ -2,7 +2,6 @@
 
 // MUST be the first import - intercepts console/stdout/stderr before any dependencies load
 import "./startup/init.js";
-import "./startup/packageRoot.js";
 
 import { Command, Option } from "commander";
 import { t } from "core/i18n/index.js";
@@ -18,6 +17,7 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
+import { registerUsageCommand } from "./commands/usageCommand.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -447,7 +447,9 @@ program
     await scheduleCommand(action, args ?? [], options);
   });
 
-(registerGoalsCommand(program), registerRemoteCommand(program));
+(registerGoalsCommand(program),
+  registerRemoteCommand(program),
+  registerUsageCommand(program));
 
 // Serve subcommand
 program

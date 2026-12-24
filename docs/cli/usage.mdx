@@ -1,0 +1,150 @@
+---
+title: "Usage and Cost"
+description: "Local token usage, spend, heatmap and the machine-readable usage export."
+---
+
+Every model request TNT sends is recorded in a local usage ledger: input, output,
+cache read and cache write tokens, the model, the session, and the cost computed
+from the model price table. The ledger never leaves the machine.
+
+The same data powers `/usage` in the CLI, `tnt usage`, the **Usage & Stats**
+page in the VS Code extension settings, and the usage notifications sent to ACP
+clients.
+
+## CLI
+
+- `/usage` shows recent 7- and 30-day totals, a terminal heatmap sized to the
+  terminal width, spend per session and spend per model.
+- `tnt usage` prints the same report outside a chat.
+- `tnt usage --json` prints the machine-readable export described below.
+  `--days <n>` selects the window (default 30, maximum 371).
+
+## VS Code
+
+Open **Settings -> Usage & Stats** in the extension panel. It shows the last 7 or
+30 days of tokens and cost, a GitHub-style daily heatmap, a sortable per-session
+spend list (click a session for its model breakdown), and the per-model split.
+When no usage exists yet the section shows an empty state.
+
+## Where the data lives
+
+| Path | Contents |
+| --- | --- |
+| `$TNT_HOME/usage/usage-YYYY-MM-DD.jsonl` | One JSON line per model request (default `~/.tnt/usage/`). |
+| `$TNT_HOME/sessions/<session-id>/meta.json` | Session metadata including the cumulative `usage` scalar. |
+| `$TNT_HOME/sessions/<session-id>/session.jsonl` | Transcript entries; assistant entries carry `item.message.usage`. |
+
+`$TNT_HOME` follows `TNT_GLOBAL_DIR` when set. `TNT_USAGE_DIR` overrides the
+ledger directory on its own.
+
+The ledger is append-only, split by local calendar day. Files older than 371
+days are pruned when a record is appended, and one day stops accepting new lines
+at 512 KB, so the directory stays bounded on small disks. A missing or unreadable
+line is skipped rather than failing the report.
+
+Each ledger line has these fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `timestamp` | number | Unix epoch milliseconds when the request finished. |
+| `sessionId` | string | Session that made the request; empty when unknown. |
+| `model` | string | Model id used for the request. |
+| `inputTokens` | number | Prompt tokens reported by the provider. |
+| `outputTokens` | number | Completion tokens reported by the provider. |
+| `cacheReadTokens` | number | Prompt tokens read from the prompt cache. |
+| `cacheWriteTokens` | number | Prompt tokens written to the prompt cache. |
+| `cost` | number | Cost in `currency`, from the model price table. |
+| `currency` | string | ISO 4217 code; model prices are `USD`. |
+| `estimated` | boolean | True when cost was estimated or the model has no price. |
+| `unpriced` | boolean | True when the model has no price entry in the table. |
+
+## JSON export schema
+
+`tnt usage --json` returns the following object. `schemaVersion` is `1`; it is
+bumped when a field is removed or changes meaning.
+
+```json
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-24T12:00:00.000Z",
+  "currency": "USD",
+  "windowDays": 30,
+  "days": [
+    {
+      "date": "2026-12-24",
+      "requests": 12,
+      "inputTokens": 120000,
+      "outputTokens": 18000,
+      "cacheReadTokens": 90000,
+      "cacheWriteTokens": 4000,
+      "totalTokens": 138000,
+      "costUsd": 0.42,
+      "unpricedRequests": 0,
+      "estimatedRequests": 0
+    }
+  ],
+  "totals": {
+    "requests": 12,
+    "inputTokens": 120000,
+    "outputTokens": 18000,
+    "cacheReadTokens": 90000,
+    "cacheWriteTokens": 4000,
+    "totalTokens": 138000,
+    "costUsd": 0.42,
+    "unpricedRequests": 0,
+    "estimatedRequests": 0
+  },
+  "sessions": [
+    {
+      "sessionId": "session-uuid",
+      "firstUsedAt": "2026-12-24T11:00:00.000Z",
+      "lastUsedAt": "2026-12-24T11:58:00.000Z",
+      "requests": 12,
+      "inputTokens": 120000,
+      "outputTokens": 18000,
+      "cacheReadTokens": 90000,
+      "cacheWriteTokens": 4000,
+      "totalTokens": 138000,
+      "costUsd": 0.42,
+      "unpricedRequests": 0,
+      "estimatedRequests": 0,
+      "models": [
+        {
+          "model": "claude-sonnet-4-5",
+          "requests": 12,
+          "inputTokens": 120000,
+          "outputTokens": 18000,
+          "cacheReadTokens": 90000,
+          "cacheWriteTokens": 4000,
+          "totalTokens": 138000,
+          "costUsd": 0.42,
+          "unpricedRequests": 0,
+          "estimatedRequests": 0
+        }
+      ]
+    }
+  ],
+  "models": []
+}
+```
+
+`days` is contiguous and oldest first, including days with zero requests.
+`totalTokens` is `inputTokens + outputTokens`; cache tokens are reported
+separately. `sessions` are ordered by cost, then tokens. `generatedAt`,
+`firstUsedAt` and `lastUsedAt` are ISO 8601 timestamps.
+
+## ACP session updates
+
+When TNT runs as an ACP agent, each prompt completion sends a `usage_update`
+session notification with:
+
+- `used` and `size`: tokens currently in context and the context window limit.
+- `cost`: `{ "amount": number, "currency": "USD" }` when cost is non-zero.
+- `_meta.tnt.usage`: cumulative session totals in the ACP usage shape,
+  `{ totalTokens, inputTokens, outputTokens, cachedReadTokens, cachedWriteTokens }`,
+  plus `currency` and `estimated` flags.
+
+The prompt response also carries the same token totals in its `usage` field and
+under `_meta.tnt`, together with `_meta.tnt.cost`. Clients that only read the
+standard `usage_update` fields still get context usage and cost; clients that
+read `_meta.tnt` get the full token breakdown.

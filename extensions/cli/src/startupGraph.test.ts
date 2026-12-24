@@ -128,9 +128,13 @@ describe("the bundle's eager startup graph", () => {
     // winston with the lazy chunks instead (28 -> 29 chunks, 995,923 ->
     // 1,000,100 bytes). The byte budget below is unchanged.
     //
-    // The engine move brought three more split chunks (29 -> 32) because the
-    // moved core modules are now shared between the eager entry graph and lazy
-    // chunks, so esbuild factors them out; the byte ceiling below still holds.
+    // The 30th and 31st chunks landed on main after that note (the usage
+    // ledger stays behind a dynamic import in both hosts): measured 31 chunks
+    // on 2026-12-24 after merging main into the usage branch. No new eager
+    // module is added by the usage work itself.
+    //
+    // The engine move introduces split chunks of its own (shared modules now
+    // live in core); the ceiling will be re-measured on the merged tree below.
     expect(chunks.length).toBeLessThanOrEqual(32);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
