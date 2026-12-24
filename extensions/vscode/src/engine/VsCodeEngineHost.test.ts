@@ -775,11 +775,14 @@ describe("tool surface parity", () => {
     // runtime and Code Mode is opt-in, so neither is in the default table.
     expect(missing.sort()).toEqual(
       [
+        "Archive",
         "AssignTeamModel",
         "Code",
         "Exit",
+        "GenerateImage",
         "Peer",
         "ReportFailure",
+        "Sqlite",
         "Status",
         "SummonTeam",
         "TaskCreate",

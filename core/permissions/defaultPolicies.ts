@@ -24,6 +24,9 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     { tool: "CheckBackgroundJob", permission: "allow" },
     { tool: "Browser", permission: "ask" },
     { tool: "Computer", permission: "ask" },
+    { tool: "GenerateImage", permission: "ask" },
+    { tool: "Archive", permission: "allow" },
+    { tool: "Sqlite", permission: "allow" },
     // Inspection (stack, variables, breakpoints) is allowed; the Debug tool
     // escalates launch, attach and evaluate to "ask" in its own policy hook.
     { tool: "Debug", permission: "allow" },
@@ -120,6 +123,11 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "CheckBackgroundJob", permission: "allow" },
   { tool: "Browser", permission: "ask" },
   { tool: "Computer", permission: "ask" },
+  // Generating an image writes a file or spends provider credit, so plan mode,
+  // which promises no changes, excludes it outright.
+  { tool: "GenerateImage", permission: "exclude" },
+  { tool: "Archive", permission: "allow" },
+  { tool: "Sqlite", permission: "allow" },
   { tool: "AskQuestion", permission: "allow" },
   { tool: "Advisor", permission: "allow" },
   // Entering plan mode only narrows what may happen, so it needs no prompt;
@@ -180,6 +188,9 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
 // acceptEdits: the default table with the four write tools allowed inside the
 // workspace. Bash keeps the default read-only-allowed / otherwise-ask rule.
 export const ACCEPT_EDITS_MODE_POLICIES: ToolPermissionPolicy[] = [
+  { tool: "GenerateImage", permission: "ask" },
+  { tool: "Archive", permission: "allow" },
+  { tool: "Sqlite", permission: "allow" },
   { tool: "Edit", permission: "allow", workspaceOnly: true },
   { tool: "MultiEdit", permission: "allow", workspaceOnly: true },
   { tool: "Write", permission: "allow", workspaceOnly: true },

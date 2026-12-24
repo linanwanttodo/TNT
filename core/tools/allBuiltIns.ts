@@ -22,6 +22,7 @@ import {
 
 import { advisorTool } from "./advisor.js";
 import { applyPatchTool } from "./applyPatch.js";
+import { archiveTool } from "./archive.js";
 import { askQuestionTool } from "./askQuestion.js";
 import { astSearchTool } from "./astSearch.js";
 import { callHierarchyTool } from "./callHierarchy.js";
@@ -35,6 +36,7 @@ import { documentSymbolTool } from "./documentSymbol.js";
 import { editTool } from "./edit.js";
 import { exitTool } from "./exit.js";
 import { findSymbolTool } from "./findSymbol.js";
+import { generateImageTool } from "./generateImage.js";
 import { globFilesTool } from "./globFiles.js";
 import { hoverTool } from "./hover.js";
 import { multiEditTool } from "./multiEdit.js";
@@ -51,6 +53,7 @@ import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { searchCodeTool } from "./searchCode.js";
 import { toolSearchTool } from "./selection/search.js";
 import { SKILLS_TOOL_META } from "./skills.js";
+import { sqliteTool } from "./sqlite.js";
 import { statusTool } from "./status.js";
 import {
   TASK_CREATE_TOOL_META,
@@ -67,6 +70,7 @@ import { writeFileTool } from "./writeFile.js";
 export const ALL_BUILT_IN_TOOLS = [
   advisorTool,
   applyPatchTool,
+  archiveTool,
   askQuestionTool,
   astSearchTool,
   browserTool,
@@ -84,6 +88,7 @@ export const ALL_BUILT_IN_TOOLS = [
   exitTool,
   fetchTool,
   findSymbolTool,
+  generateImageTool,
   globFilesTool,
   enterPlanModeTool,
   exitPlanModeTool,
@@ -114,6 +119,7 @@ export const ALL_BUILT_IN_TOOLS = [
   TASK_UPDATE_TOOL_META,
   SEND_MESSAGE_TOOL_META,
   SKILLS_TOOL_META,
+  sqliteTool,
   uploadArtifactTool,
   viewDiffTool,
   webSearchTool,
