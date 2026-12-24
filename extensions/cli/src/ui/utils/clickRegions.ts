@@ -26,7 +26,7 @@ interface Point {
 }
 
 /** Absolute layout position of a node, in cells from the top-left of the frame. */
-function absolutePosition(node: DOMElement): Point {
+export function absolutePosition(node: DOMElement): Point {
   let top = 0;
   let left = 0;
   let current: DOMElement | undefined = node;

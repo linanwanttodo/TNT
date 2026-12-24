@@ -40,6 +40,14 @@ export function isCollapsed(a: Cell, b: Cell): boolean {
   return compareCells(a, b) === 0;
 }
 
+/**
+ * A press only becomes a drag once the pointer leaves the press cell. The
+ * same rule keeps a click a click in the composer and the transcript.
+ */
+export function movedBeyondClickThreshold(a: Cell, b: Cell): boolean {
+  return a.row !== b.row || a.col !== b.col;
+}
+
 export function clampCell(cell: Cell, bounds: CellBounds): Cell {
   const maxRow = Math.max(0, bounds.rows - 1);
   const maxCol = Math.max(0, bounds.columns - 1);
