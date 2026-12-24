@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 53 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(53);
+  it("covers the 52 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(52);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(53);
+    ).toBe(52);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
@@ -167,7 +167,7 @@ describe("builtin descriptors", () => {
     }
   });
 
-  it("carries subcommands for think, mcp, team, meeting and language", () => {
+  it("carries subcommands for think, mcp, plugins, meeting and language", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
@@ -192,11 +192,6 @@ describe("builtin descriptors", () => {
       "remove",
       "enable",
       "disable",
-    ]);
-    expect(byName.get("team")?.subcommands?.map((sub) => sub.name)).toEqual([
-      "tasks",
-      "off",
-      "create",
     ]);
     expect(byName.get("plugins")?.subcommands?.map((sub) => sub.name)).toEqual([
       "list",
