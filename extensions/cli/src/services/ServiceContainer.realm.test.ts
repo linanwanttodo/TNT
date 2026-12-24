@@ -1,10 +1,8 @@
+import { ROOT_REALM, realmTree } from "core/realm/realmTree.js";
+import { currentRealmId, runInRealmScope } from "core/realm/scope.js";
+import { ServiceContainer } from "core/services/ServiceContainer.js";
+import { runInDispatchScope } from "core/subagent/dispatchScope.js";
 import { describe, expect, it } from "vitest";
-
-import { ROOT_REALM, realmTree } from "../realm/realmTree.js";
-import { currentRealmId, runInRealmScope } from "../realm/scope.js";
-import { runInDispatchScope } from "../subagent/dispatchScope.js";
-
-import { ServiceContainer } from "./ServiceContainer.js";
 
 describe("ServiceContainer realm resolution", () => {
   it("inherits root services and keeps child overrides private", async () => {

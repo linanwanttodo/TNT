@@ -1,6 +1,5 @@
+import { cacheTokensFrom } from "core/stream/streamChatResponse.helpers.js";
 import { describe, expect, it } from "vitest";
-
-import { cacheTokensFrom } from "./streamChatResponse.helpers.js";
 
 /**
  * The adapters fold every provider into one usage shape, but a request that came

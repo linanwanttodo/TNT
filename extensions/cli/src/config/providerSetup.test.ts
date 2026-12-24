@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const questionMock = vi.fn();
 
-vi.mock("../utils/prompt.js", () => ({
+vi.mock("core/utils/prompt.js", () => ({
   question: (...args: unknown[]) => questionMock(...args),
 }));
 

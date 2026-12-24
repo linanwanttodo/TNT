@@ -2,6 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import {
+  DEFAULT_AGENT_TIMEOUT_SECONDS,
+  runHooks,
+} from "core/hooks/hookRunner.js";
 import type {
   HookHandler,
   HooksConfig,
@@ -29,13 +33,13 @@ vi.mock("../services/index.js", () => ({
   SERVICE_NAMES: { MODEL: "model" },
 }));
 
-vi.mock("../services/ModelService.js", () => ({
+vi.mock("core/services/ModelService.js", () => ({
   ModelService: { findModelByName: () => null },
 }));
 
 // The delegated loop hangs until its controller aborts, the way a real run
 // waiting on a provider does.
-vi.mock("../subagent/executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: vi.fn(
     ({ abortController }: { abortController: AbortController }) => {
       captured.agentController = abortController;
@@ -51,7 +55,7 @@ vi.mock("../subagent/executor.js", () => ({
 }));
 
 // The prompt stream hangs until the signal it was handed aborts.
-vi.mock("../utils/exponentialBackoff.js", () => ({
+vi.mock("core/utils/exponentialBackoff.js", () => ({
   chatCompletionStreamWithBackoff: vi.fn(async () => ({
     async *[Symbol.asyncIterator]() {
       yield { choices: [{ delta: { content: "{}" } }] };
@@ -74,8 +78,6 @@ vi.mock("../utils/exponentialBackoff.js", () => ({
 vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), error: vi.fn(), warn: vi.fn() },
 }));
-
-import { DEFAULT_AGENT_TIMEOUT_SECONDS, runHooks } from "./hookRunner.js";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-hooks-abort-"));
 const fixtures = new HookFixtures(workDir);

@@ -1,6 +1,5 @@
+import { automationOutcomeForTurnEvent } from "core/services/automationStore.js";
 import { describe, expect, it } from "vitest";
-
-import { automationOutcomeForTurnEvent } from "./automationStore.js";
 
 describe("automationOutcomeForTurnEvent", () => {
   it("does not read an interrupt as the schedule failing", () => {

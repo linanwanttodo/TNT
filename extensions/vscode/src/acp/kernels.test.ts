@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { ExternalDiscoveryResult } from "core/acp/externalDiscovery";
+
 import {
   KernelRegistry,
   NATIVE_KERNEL_ID,
@@ -191,5 +193,101 @@ describe("KernelRegistry.manage", () => {
     await expect(
       registry.manage({ action: "remove", kernelId: "nope" }),
     ).rejects.toThrow(/No user kernel/);
+  });
+});
+
+describe("KernelRegistry external discovery", () => {
+  function discovery(): ExternalDiscoveryResult {
+    return {
+      backends: [
+        {
+          name: "Zed Agent",
+          command: "zed-agent",
+          args: ["acp"],
+          source: "zed",
+          sourceLabel: "Zed",
+          sourcePath: "/home/u/.config/zed/settings.json",
+        },
+        {
+          name: "Mine",
+          command: "mine-acp",
+          source: "jetbrains-air",
+          sourceLabel: "JetBrains Air",
+          sourcePath: "/home/u/.config/JetBrains/Air/acp.json",
+        },
+      ],
+      warnings: [],
+      files: [],
+    };
+  }
+
+  it("appends discovered kernels with their source and skips configured duplicates", () => {
+    const registry = new KernelRegistry({
+      getUserKernels: () => [{ id: "mine", name: "Mine", command: "mine-acp" }],
+      getDisabledKernelIds: () => ["zed-agent"],
+      saveUserKernels: async () => {},
+      saveDisabledKernelIds: async () => {},
+      probeCommand: () => true,
+      discoverExternal: discovery,
+    });
+    const kernels = registry.list();
+    const zed = kernels.find((k) => k.id === "zed-agent");
+    expect(zed).toMatchObject({
+      kind: "external",
+      command: "zed-agent",
+      args: ["acp"],
+      enabled: false,
+      installed: true,
+      builtin: false,
+      source: "Zed",
+    });
+    expect(kernels.filter((k) => k.name === "Mine")).toHaveLength(1);
+  });
+
+  it("skips discovery when getDiscoverExternal returns false", () => {
+    const registry = new KernelRegistry({
+      getUserKernels: () => [],
+      getDisabledKernelIds: () => [],
+      saveUserKernels: async () => {},
+      saveDisabledKernelIds: async () => {},
+      probeCommand: () => true,
+      getDiscoverExternal: () => false,
+      discoverExternal: discovery,
+    });
+    expect(registry.list().some((k) => k.source)).toBe(false);
+  });
+
+  it("keeps discovered env host-only and refuses to remove a discovered kernel", async () => {
+    const registry = new KernelRegistry({
+      getUserKernels: () => [],
+      getDisabledKernelIds: () => [],
+      saveUserKernels: async () => {},
+      saveDisabledKernelIds: async () => {},
+      probeCommand: () => true,
+      discoverExternal: () => ({
+        backends: [
+          {
+            name: "Zed Agent",
+            command: "zed-agent",
+            env: { ZED_TOKEN: "secret" },
+            source: "zed",
+            sourceLabel: "Zed",
+            sourcePath: "/home/u/.config/zed/settings.json",
+          },
+        ],
+        warnings: [],
+        files: [],
+      }),
+    });
+    expect(registry.list().find((k) => k.id === "zed-agent")?.source).toBe(
+      "Zed",
+    );
+    expect(JSON.stringify(registry.list())).not.toContain("secret");
+    expect(registry.getLaunchInfo("zed-agent")?.env).toEqual({
+      ZED_TOKEN: "secret",
+    });
+    await expect(
+      registry.manage({ action: "remove", kernelId: "zed-agent" }),
+    ).rejects.toThrow(/discovered from Zed/);
   });
 });

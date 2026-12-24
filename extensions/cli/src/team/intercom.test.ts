@@ -1,18 +1,16 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
-} from "../protocol/eventBus.js";
+} from "core/protocol/eventBus.js";
 import {
   beginTeamRun,
   clearSessionTeamRuns,
   getTeamBriefs,
   updateSessionHistory,
-} from "../session/index.js";
-
-import { shareTeamBrief } from "./intercom.js";
+} from "core/session/index.js";
+import { shareTeamBrief } from "core/team/intercom.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 let events: AgentEvent[];
 

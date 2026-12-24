@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(here, "..");
+const coreRoot = path.resolve(srcRoot, "..", "..", "..", "core");
 
 function sourceFiles(dir: string, found: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -24,11 +25,12 @@ function sourceFiles(dir: string, found: string[] = []): string[] {
 }
 
 function relative(file: string): string {
-  return path.relative(srcRoot, file).split(path.sep).join("/");
+  const root = file.startsWith(coreRoot) ? coreRoot : srcRoot;
+  return path.relative(root, file).split(path.sep).join("/");
 }
 
 describe("engine and surface boundaries", () => {
-  const files = sourceFiles(srcRoot);
+  const files = [...sourceFiles(coreRoot), ...sourceFiles(srcRoot)];
 
   it("lets only the controller and the summarizer import the stream loop", () => {
     const allowed = new Set([

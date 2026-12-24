@@ -6,16 +6,14 @@ import {
   mergeUnrolledAssistants,
   ModelRole,
 } from "@tnt/config-yaml";
+import * as configLoader from "core/config/loader.js";
+import { defaultConfigPath } from "core/config/modelSelection.js";
+import { ConfigService } from "core/services/ConfigService.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import { AgentFileServiceState, SERVICE_NAMES } from "core/services/types.js";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-
-import * as configLoader from "../config/loader.js";
-import { defaultConfigPath } from "../config/modelSelection.js";
-
-import { ConfigService } from "./ConfigService.js";
-import { serviceContainer } from "./ServiceContainer.js";
-import { ToolPermissionServiceState } from "./ToolPermissionService.js";
-import { AgentFileServiceState, SERVICE_NAMES } from "./types.js";
-vi.mock("../config/loader.js", () => ({
+vi.mock("core/config/loader.js", () => ({
   loadConfiguration: vi.fn(),
   unrollPackageIdentifiersAsConfigYaml: vi.fn(),
 }));
@@ -24,9 +22,9 @@ vi.mock("core/util/log.js", () => ({
   closeLogs: vi.fn(async () => {}),
   flushLogs: vi.fn(async () => {}),
 }));
-vi.mock("./ServiceContainer.js");
+vi.mock("core/services/ServiceContainer.js");
 vi.mock("@tnt/config-yaml");
-vi.mock("../agent/systemMessage.js", () => ({
+vi.mock("core/agent/systemMessage.js", () => ({
   loadMarkdownRulesWithMetadata: vi.fn().mockReturnValue([]),
 }));
 

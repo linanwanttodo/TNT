@@ -103,7 +103,7 @@ link; `=0` forces the fallback, which is how the skip is checked here.
 The report also carries the index probe on its second line:
 
 ```
-index probe: hasIndex=true control hits=4 [src/config/settings.ts | ...]
+index probe: hasIndex=true control hits=4 [core/config/settings.ts | ...]
 ```
 
 and every miss prints what the tool actually answered:

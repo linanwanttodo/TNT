@@ -1,15 +1,15 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
+import { enterPlanProfile } from "core/permissions/planProfile.js";
 import {
   isPromptProfile,
   PROMPT_PROFILES,
 } from "core/prompt/promptProfiles.js";
-
-import { enterPlanProfile } from "../../../permissions/planProfile.js";
 import {
   getSessionPromptProfile,
   setSessionPromptProfile,
-} from "../../../session/index.js";
+} from "core/session/index.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 /**

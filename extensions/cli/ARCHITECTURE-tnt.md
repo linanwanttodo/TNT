@@ -489,7 +489,7 @@ data` section (mask values rather than quoting them), a temp-directory exception
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
   All 55 are in `ALL_BUILT_IN_TOOLS`: the four the request
-  assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
+  assembles from `core/tools/executeToolCall.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is
   advertised only while something is deferred; since 2026-10-25 a fixed set of situational
@@ -513,7 +513,7 @@ data` section (mask values rather than quoting them), a temp-directory exception
 ## Tools and permissions
 
 - Registration: `tools/registry.ts` composes what exists (capability gates and the stable order the
-  request is billed in), `tools/mcp.ts` owns MCP naming and translation, and `tools/index.tsx` is the
+  request is billed in), `tools/mcp.ts` owns MCP naming and translation, and `core/tools/executeToolCall.tsx` is the
   public facade that parses, converts and executes a call. Names: `core/tools/builtInToolNames.ts`;
   instances for display and policy lookups: `tools/allBuiltIns.ts`.
 - Selection: `tools/selection/` owns what one request advertises. `deferral.ts` decides whether MCP

@@ -1,10 +1,9 @@
-import { describe, expect, it } from "vitest";
-
 import {
   cacheHitRateFromTotal,
   cacheSplitFromUsage,
   splitCacheTokens,
-} from "./cacheUsage.js";
+} from "core/cache/cacheUsage.js";
+import { describe, expect, it } from "vitest";
 
 describe("the provider's cache split", () => {
   // A real two-message, twelve-request session: the provider's own counters

@@ -1,8 +1,7 @@
+import { MCPService } from "core/services/MCPService.js";
 import { vi } from "vitest";
 
 import { writeMinimalConfig } from "../../test-utils/minimalConfig.js";
-
-import { MCPService } from "./MCPService.js";
 
 import { initializeServices, services } from "./index.js";
 

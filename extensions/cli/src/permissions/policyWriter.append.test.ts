@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { loadSettings, settingsPath } from "../config/settings.js";
+import { loadSettings, settingsPath } from "core/config/settings.js";
 
 import { addPolicyRule } from "./policyWriter.js";
 

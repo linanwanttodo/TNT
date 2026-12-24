@@ -778,13 +778,16 @@ function ModelSelect() {
     >
       {kernels.map((kernel) => {
         const unavailable = !kernel.installed || !kernel.enabled;
-        const hint = !kernel.installed
+        const baseHint = !kernel.installed
           ? (kernel.installHint ?? translate("model.kernelNotInstalled"))
           : !kernel.enabled
             ? translate("model.kernelDisabled")
             : kernel.kind === "native"
               ? translate("model.kernelNativeDesc")
               : kernel.command;
+        const hint = kernel.source
+          ? `${baseHint} · ${translate("acp.fromSource", { source: kernel.source })}`
+          : baseHint;
         const connecting = connectingKernelId === kernel.id;
         return (
           <button

@@ -1,9 +1,9 @@
 import { t } from "core/i18n/index.js";
+import type { MCPServiceState } from "core/services/types.js";
+import { bashToolEvents } from "core/utils/cli.js";
 import React, { useEffect, useRef, useState } from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import type { MCPServiceState } from "../../services/types.js";
-import { bashToolEvents } from "../../utils/cli.js";
 import { collectFailedMcpServerNames } from "../utils/mcpFailures.js";
 
 /** Tracks whether a Bash tool is currently running, for the status hint. */

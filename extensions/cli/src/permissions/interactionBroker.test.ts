@@ -6,7 +6,7 @@ const { approveRequest, rejectRequest, answerQuestion } = vi.hoisted(() => ({
   answerQuestion: vi.fn(() => true),
 }));
 
-vi.mock("./permissionManager.js", () => ({
+vi.mock("core/permissions/permissionManager.js", () => ({
   toolPermissionManager: { approveRequest, rejectRequest },
 }));
 

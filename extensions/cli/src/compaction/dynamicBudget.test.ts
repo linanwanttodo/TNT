@@ -1,13 +1,11 @@
 import type { ModelConfig } from "@tnt/config-yaml";
-import type { ChatHistoryItem } from "core/index.js";
-import { describe, expect, it } from "vitest";
-
-import { getModelContextLimit } from "../utils/tokenizer.js";
-
 import {
   compactionBudgetForWindow,
   splitHistoryAtRetainBudget,
-} from "./index.js";
+} from "core/compaction/index.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { getModelContextLimit } from "core/utils/tokenizer.js";
+import { describe, expect, it } from "vitest";
 
 const model = {
   provider: "test",

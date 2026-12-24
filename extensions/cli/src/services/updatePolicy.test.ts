@@ -1,13 +1,11 @@
-import { describe, expect, it } from "vitest";
-
-import { compareVersions } from "../startup/version.js";
-
 import {
   firstFatalStderrLine,
   installerCommand,
   shouldAutoUpdate,
   shouldCheckForUpdates,
-} from "./UpdateService.js";
+} from "core/services/UpdateService.js";
+import { compareVersions } from "core/startup/version.js";
+import { describe, expect, it } from "vitest";
 
 describe("whether the CLI asks GitHub for updates", () => {
   it("never asks from a dev build", () => {

@@ -1,11 +1,10 @@
-import { describe, expect, it } from "vitest";
-
 import {
   classifyResult,
   resultBudget,
   resultBudgetForTool,
   resultBudgetRatio,
-} from "./resultBudget.js";
+} from "core/compaction/resultBudget.js";
+import { describe, expect, it } from "vitest";
 
 describe("tool result budgets", () => {
   it("classifies the built-in tools into the five result kinds", () => {

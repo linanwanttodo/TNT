@@ -1,11 +1,13 @@
+import {
+  SKILLS_INTRO,
+  SKILLS_TOOL_META,
+  skillsTool,
+} from "core/tools/skills.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { Skill } from "core/utils/loadMarkdownSkills.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Skill } from "../utils/loadMarkdownSkills.js";
-
-import { SKILLS_INTRO, SKILLS_TOOL_META, skillsTool } from "./skills.js";
-
-vi.mock("../utils/loadMarkdownSkills.js");
+vi.mock("core/utils/loadMarkdownSkills.js");
 vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   closeLogs: vi.fn(async () => {}),
@@ -33,7 +35,7 @@ describe("skillsTool", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     const { loadMarkdownSkills } =
-      await import("../utils/loadMarkdownSkills.js");
+      await import("core/utils/loadMarkdownSkills.js");
     vi.mocked(loadMarkdownSkills).mockResolvedValue({
       skills: mockSkills,
       errors: [],
@@ -78,7 +80,7 @@ describe("skillsTool", () => {
 
   it("says so when the workspace has no skills", async () => {
     const { loadMarkdownSkills } =
-      await import("../utils/loadMarkdownSkills.js");
+      await import("core/utils/loadMarkdownSkills.js");
     vi.mocked(loadMarkdownSkills).mockResolvedValue({
       skills: [],
       errors: [],
@@ -144,7 +146,7 @@ describe("skillsTool", () => {
 
     beforeEach(async () => {
       const { loadMarkdownSkills } =
-        await import("../utils/loadMarkdownSkills.js");
+        await import("core/utils/loadMarkdownSkills.js");
       vi.mocked(loadMarkdownSkills).mockResolvedValue({
         skills: manySkills,
         errors: [],
@@ -207,7 +209,7 @@ describe("skillsTool", () => {
 
     const load = async (skills: Skill[]) => {
       const { loadMarkdownSkills } =
-        await import("../utils/loadMarkdownSkills.js");
+        await import("core/utils/loadMarkdownSkills.js");
       vi.mocked(loadMarkdownSkills).mockResolvedValue({
         skills,
         errors: [],

@@ -1,11 +1,10 @@
+import * as sessionModule from "core/session/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import * as sessionModule from "../session/index.js";
 
 import { listSessionsCommand } from "./ls.js";
 
 // Mock the session module
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   listSessions: vi.fn(),
   loadSessionById: vi.fn(),
 }));

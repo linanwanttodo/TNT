@@ -1,5 +1,5 @@
-import { ToolPermissionManager } from "./permissionManager.js";
-import { ToolCallRequest } from "./types.js";
+import { ToolPermissionManager } from "core/permissions/permissionManager.js";
+import { ToolCallRequest } from "core/permissions/types.js";
 
 describe("ToolPermissionManager", () => {
   let manager: ToolPermissionManager;

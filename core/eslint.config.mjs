@@ -17,7 +17,13 @@ const complexityCeilings = {
   "llm/llms/WatsonX.ts": 45,
   "permissions/permissionChecker.ts": 53,
   "permissions/rules.ts": 46,
+  "stream/streamChatResponse.autoCompaction.ts": 44,
 };
+
+// Engine hot spots that came over from the CLI with per-file exemptions there.
+// They stay single coherent modules; their split is queued work, and the
+// limits stay on for every other core file.
+const engineHotSpots = ["stream/streamChatResponse.ts"];
 
 export default [
   ...shared,
@@ -57,6 +63,15 @@ export default [
     files: [file],
     rules: { complexity: ["error", { max }] },
   })),
+  {
+    files: engineHotSpots,
+    rules: {
+      "max-lines-per-function": "off",
+      "max-params": "off",
+      "max-statements": "off",
+      complexity: "off",
+    },
+  },
   {
     files: [
       "**/*.test.ts",

@@ -2,6 +2,11 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import {
+  clearWorkflowRunsForTest,
+  listWorkflowRuns,
+} from "core/workflow/runs.js";
+import type { SavedWorkflowDirs } from "core/workflow/savedDefaults.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -9,8 +14,6 @@ import {
   handleWorkflowCommand,
   handleWorkflowsCommand,
 } from "./commandHandler.js";
-import { clearWorkflowRunsForTest, listWorkflowRuns } from "./runs.js";
-import type { SavedWorkflowDirs } from "./saved.js";
 
 let root: string;
 let dirs: SavedWorkflowDirs;
@@ -181,7 +184,7 @@ describe("/workflows agent detail", () => {
         });
       },
     );
-    const { startWorkflowRun } = await import("./runs.js");
+    const { startWorkflowRun } = await import("core/workflow/runs.js");
     const record = startWorkflowRun({
       script: [
         'export const meta = { name: "audit", phases: ["Review", "Verify"] };',

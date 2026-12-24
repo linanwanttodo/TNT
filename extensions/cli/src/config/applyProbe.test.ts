@@ -1,9 +1,10 @@
+import * as config from "core/config/index.js";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("./index.js");
-vi.mock("../services/ModelService.js", () => ({}));
-
-import * as config from "./index.js";
+vi.mock("core/config/index.js");
+vi.mock("core/services/ModelService.js", () => ({
+  ModelService: class {},
+}));
 
 describe("probe", () => {
   it("automock keeps the export", () => {

@@ -48,7 +48,7 @@ vi.mock("../services/ServiceContainerContext.js", () => ({
   ServiceContainerProvider: () => null,
 }));
 
-vi.mock("../utils/cli.js", () => ({
+vi.mock("core/utils/cli.js", () => ({
   isHeadlessMode: () => false,
   isTTYless: () => false,
 }));

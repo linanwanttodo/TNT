@@ -1,3 +1,7 @@
+import {
+  imageObservationContent,
+  normalizeToolResult,
+} from "core/stream/toolResultMedia.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("core/attachments/attachmentStore.js", () => ({
@@ -21,11 +25,6 @@ vi.mock("core/attachments/attachmentStore.js", () => ({
   }),
   AttachmentTooLargeError: class extends Error {},
 }));
-
-import {
-  imageObservationContent,
-  normalizeToolResult,
-} from "./toolResultMedia.js";
 
 const png = { mimeType: "image/png", data: "aGVsbG8=" };
 

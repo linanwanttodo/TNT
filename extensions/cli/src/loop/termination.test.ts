@@ -1,9 +1,8 @@
-import { describe, expect, it } from "vitest";
-
 import {
   exitCodeForTermination,
   type TerminationReason,
-} from "./termination.js";
+} from "core/loop/termination.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * The process status is the only signal a CI job or editor extension reads

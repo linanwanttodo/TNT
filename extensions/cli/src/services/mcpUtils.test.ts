@@ -1,8 +1,7 @@
 import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { isTransient, mcpRequestOptions } from "core/services/mcpUtils.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { isTransient, mcpRequestOptions } from "./mcpUtils.js";
 
 const sseError = (code: number) =>
   // The constructor only stores the event; the tests run where ErrorEvent

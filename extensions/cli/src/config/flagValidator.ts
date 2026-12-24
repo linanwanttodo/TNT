@@ -3,12 +3,11 @@
  * Provides consistent validation across all commands and proper error reporting
  */
 
+import { isOutputFormat, OUTPUT_FORMATS } from "core/config/outputFormat.js";
 import { t } from "core/i18n/index.js";
 import { PERMISSION_MODES } from "core/permissions/types.js";
 
 import { safeStderr } from "../startup/init.js";
-
-import { isOutputFormat, OUTPUT_FORMATS } from "./outputFormat.js";
 
 export interface ValidationOptions {
   // Root command specific flags
@@ -484,6 +483,6 @@ export function handleValidationErrors(errors: ValidationError[]): never {
   }
 
   // Use async graceful exit without awaiting (we must satisfy never)
-  void import("../utils/exit.js").then(({ gracefulExit }) => gracefulExit(1));
+  void import("core/utils/exit.js").then(({ gracefulExit }) => gracefulExit(1));
   throw new Error("Exiting due to validation errors");
 }

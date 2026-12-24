@@ -3,7 +3,7 @@
 All four surfaces (Ink TUI, headless, `tnt serve`, ACP) and the VS Code host run
 the same engine turn through `startAgentTurn`. What a host may still differ in is
 how it opens the session and what it hands the engine as the first request. That
-seam is `prepareTurn` in `extensions/cli/src/session/prepareTurn.ts`.
+seam is `prepareTurn` in `core/session/prepareTurn.ts`.
 
 ## Contract
 

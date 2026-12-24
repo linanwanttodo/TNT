@@ -2,8 +2,7 @@ import fs from "fs";
 import path from "path";
 
 import { env } from "core/util/env.js";
-
-import { InputHistory } from "./inputHistory.js";
+import { InputHistory } from "core/utils/inputHistory.js";
 
 // The history file lives in the per-worker temp global dir, so the suite
 // exercises the real read and write path rather than a mocked fs. Entries

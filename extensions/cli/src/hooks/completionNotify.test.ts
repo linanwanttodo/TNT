@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { trustProject } from "../config/trust.js";
+import { trustProject } from "core/config/trust.js";
 
 import {
   buildNotifyPayload,

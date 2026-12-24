@@ -1,6 +1,6 @@
 # OTLP metrics
 
-`src/telemetry/telemetryService.ts` is the source of truth for what this CLI exports.
+`core/telemetry/telemetryService.ts` is the source of truth for what this CLI exports.
 This page describes the instruments the service creates and the environment variables
 that control export. The instruments and defaults below are the ones the service registers today.
 

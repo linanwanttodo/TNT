@@ -1,11 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-
 import {
   currentPromptCacheKey,
   promptCacheKeyForSession,
-} from "./promptCacheKey.js";
+} from "core/cache/promptCacheKey.js";
+import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => {
     throw new Error("Session not available");
   }),

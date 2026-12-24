@@ -2,11 +2,9 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getLspManager } from "core/lsp/manager.js";
+import { hoverTool } from "core/tools/hover.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { getLspManager } from "../lsp/manager.js";
-
-import { hoverTool } from "./hover.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

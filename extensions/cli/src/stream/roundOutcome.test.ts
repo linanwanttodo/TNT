@@ -1,9 +1,7 @@
+import type { LoopDetection } from "core/loop/loopDetector.js";
+import { REQUEST_TIMEOUT_ABORT } from "core/loop/termination.js";
+import { classifyRoundOutcome } from "core/stream/roundOutcome.js";
 import { describe, expect, it } from "vitest";
-
-import type { LoopDetection } from "../loop/loopDetector.js";
-import { REQUEST_TIMEOUT_ABORT } from "../loop/termination.js";
-
-import { classifyRoundOutcome } from "./roundOutcome.js";
 
 const LOOP: LoopDetection = {
   kind: "single_message_single_line",

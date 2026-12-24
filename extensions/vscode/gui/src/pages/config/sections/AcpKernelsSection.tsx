@@ -94,6 +94,9 @@ export function AcpKernelsSection() {
     if (kernel.builtin) {
       parts.push(translate("acp.builtin"));
     }
+    if (kernel.source) {
+      parts.push(translate("acp.fromSource", { source: kernel.source }));
+    }
     if (!kernel.installed) {
       parts.push(kernel.installHint ?? translate("model.kernelNotInstalled"));
     }
@@ -123,7 +126,7 @@ export function AcpKernelsSection() {
                 args={kernel.args}
                 size={18}
               />
-              {!kernel.builtin && (
+              {!kernel.builtin && !kernel.source && (
                 <button
                   type="button"
                   className="agent-selector-back"

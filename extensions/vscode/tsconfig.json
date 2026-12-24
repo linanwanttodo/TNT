@@ -12,7 +12,12 @@
     "skipLibCheck": true,
     "types": ["mocha"]
   },
-  "include": ["src/**/*", "../../core/**/*.ts", "../../core/**/*.d.ts"],
+  "include": [
+    "src/**/*",
+    "../../core/**/*.ts",
+    "../../core/**/*.tsx",
+    "../../core/**/*.d.ts"
+  ],
   "exclude": [
     "../../core/dist/**/*",
     "../../core/**/*.test.ts",

@@ -1,10 +1,18 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
-} from "../protocol/eventBus.js";
+} from "core/protocol/eventBus.js";
+import {
+  backgroundSubagentRunCount,
+  clearAsyncSubagentRuns,
+  dispatchSubAgent,
+  getSubagentRun,
+  resumeSubagentRun,
+  stopAllBackgroundSubagents,
+  stopSubagentRun,
+} from "core/subagent/asyncExecutor.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const executeSubAgent = vi.hoisted(() => vi.fn());
 const saveSubagentSession = vi.hoisted(() =>
@@ -43,16 +51,16 @@ const enqueueMessage = vi.hoisted(() =>
 );
 const startDraining = vi.hoisted(() => vi.fn());
 
-vi.mock("./executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: (...args: unknown[]) => executeSubAgent(...args),
 }));
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   saveSubagentSession,
   updateSubagentSession,
   loadSessionById,
   getCurrentSession: () => ({ sessionId: "parent-1", delegationDepth: 0 }),
 }));
-vi.mock("../realm/realmTree.js", () => ({
+vi.mock("core/realm/realmTree.js", () => ({
   ROOT_REALM: 0,
   realmTree: { fork: vi.fn(() => 7) },
 }));
@@ -65,16 +73,6 @@ vi.mock("../stream/messageQueue.js", () => ({
 vi.mock("../services/TurnRunnerService.js", () => ({
   turnRunnerService: { startDraining },
 }));
-
-import {
-  backgroundSubagentRunCount,
-  clearAsyncSubagentRuns,
-  dispatchSubAgent,
-  getSubagentRun,
-  resumeSubagentRun,
-  stopAllBackgroundSubagents,
-  stopSubagentRun,
-} from "./asyncExecutor.js";
 
 const agent = { model: { name: "explore" }, llmApi: {}, assistant: {} } as any;
 const parentContext = {

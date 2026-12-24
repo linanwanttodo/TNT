@@ -37,6 +37,7 @@ import {
 import * as vscode from "vscode";
 
 import { AcpHost } from "../acp/host";
+import { discoverExternalAcpBackends } from "core/acp/externalDiscovery";
 import { KernelRegistry, type UserKernelConfig } from "../acp/kernels";
 import {
   getActiveSurface,
@@ -62,7 +63,7 @@ import {
   type PermissionEngine,
 } from "core/permissions/engine";
 import { isPermissionMode, type PermissionMode } from "core/permissions/types";
-import { forgetSessionTeamState } from "../../../cli/src/session/index";
+import { forgetSessionTeamState } from "core/session/index.js";
 import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns";
 import {
   compactVsCodeEngineHistory,
@@ -495,6 +496,8 @@ export class VsCodeMessenger {
         acpConfig().inspect<UserKernelConfig[]>("kernels")?.globalValue ?? [],
       getDisabledKernelIds: () =>
         acpConfig().inspect<string[]>("disabledKernels")?.globalValue ?? [],
+      getDiscoverExternal: () =>
+        acpConfig().inspect<boolean>("discoverExternal")?.globalValue ?? true,
       saveUserKernels: async (kernels) => {
         await acpConfig().update(
           "kernels",
@@ -1258,6 +1261,11 @@ export class VsCodeMessenger {
       workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
       kernelSetting: () =>
         vscode.workspace.getConfiguration("tnt").get("acp.kernels"),
+      getDiscoverExternal: () =>
+        vscode.workspace
+          .getConfiguration("tnt.acp")
+          .inspect<boolean>("discoverExternal")?.globalValue ?? true,
+      discoverExternal: () => discoverExternalAcpBackends(),
       nativeRunner: createNativeMeetingRunner({
         workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         configuredModels: () => this.loadConfiguredModels(),

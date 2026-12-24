@@ -55,7 +55,7 @@ describe("maybePromptForProjectTrust", () => {
   });
 
   it("asks nothing when the current contents are already trusted", async () => {
-    const { trustProject } = await import("../config/trust.js");
+    const { trustProject } = await import("core/config/trust.js");
     trustProject(project);
 
     await maybePromptForProjectTrust({
@@ -68,7 +68,7 @@ describe("maybePromptForProjectTrust", () => {
   });
 
   it("records trust for the current contents when answered yes", async () => {
-    const { isProjectTrusted } = await import("../config/trust.js");
+    const { isProjectTrusted } = await import("core/config/trust.js");
     expect(isProjectTrusted(project)).toBe(false);
 
     await maybePromptForProjectTrust({
@@ -82,7 +82,7 @@ describe("maybePromptForProjectTrust", () => {
   });
 
   it("leaves the project untrusted on any other answer", async () => {
-    const { isProjectTrusted } = await import("../config/trust.js");
+    const { isProjectTrusted } = await import("core/config/trust.js");
 
     await maybePromptForProjectTrust({
       cwd: project,

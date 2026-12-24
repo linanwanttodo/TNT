@@ -2,14 +2,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { trustProject } from "core/config/trust.js";
 import {
   getSettingsFilePaths,
   readSettingsBoolean,
   readSettingsString,
 } from "core/settings/settingsFiles.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { trustProject } from "./trust.js";
 
 let home: string;
 let project: string;

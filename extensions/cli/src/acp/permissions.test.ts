@@ -1,11 +1,10 @@
 import type * as acp from "@agentclientprotocol/sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { toolPermissionManager } from "../permissions/permissionManager.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import {
   clearSessionApprovals,
   hasSessionApproval,
-} from "../permissions/sessionApprovals.js";
+} from "core/permissions/sessionApprovalBindings.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { requestToolPermission } from "./permissions.js";
 

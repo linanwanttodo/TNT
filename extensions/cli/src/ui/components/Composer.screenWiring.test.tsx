@@ -12,7 +12,7 @@ import { Composer } from "./Composer.js";
  * reaches a handler nobody forwarded looks like a key that does nothing, and
  * the screen's own test cannot see it.
  */
-vi.mock("../../session/store.js", () => ({
+vi.mock("core/session/store.js", () => ({
   sessionStore: {
     readTree: () => ({
       nodes: [
@@ -31,7 +31,7 @@ vi.mock("../../session/store.js", () => ({
     }),
   },
 }));
-vi.mock("../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSessionId: () => "wiring-test",
 }));
 vi.mock("./BottomStatusBar.js", () => ({ BottomStatusBar: () => null }));

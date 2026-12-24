@@ -3,9 +3,8 @@ import os from "os";
 import path from "path";
 
 import { workspaceRoot } from "core/permissions/workspacePath.js";
+import { assertDeletablePath, deleteFileTool } from "core/tools/deleteFile.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { assertDeletablePath, deleteFileTool } from "./deleteFile.js";
 
 let workspace: string;
 let trashHome: string;

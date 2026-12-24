@@ -1,15 +1,14 @@
+import { SystemMessageService } from "core/services/SystemMessageService.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { SystemMessageService } from "./SystemMessageService.js";
 
 import { services } from "./index.js";
 const toolPermissionService = services.toolPermissions;
 
 // Mock the systemMessage module. Only the builder is stubbed - the join and the
 // change report are what the service wires together, so they stay real.
-vi.mock("../agent/systemMessage.js", async (importOriginal) => {
+vi.mock("core/agent/systemMessage.js", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../agent/systemMessage.js")>();
+    await importOriginal<typeof import("core/agent/systemMessage.js")>();
   return {
     ...actual,
     buildSystemMessageSections: vi.fn(),
@@ -39,7 +38,7 @@ describe("SystemMessageService", () => {
 
     // Get mock reference
     const { buildSystemMessageSections } =
-      await import("../agent/systemMessage.js");
+      await import("core/agent/systemMessage.js");
     buildSectionsMock = buildSystemMessageSections as any;
 
     // Create new service instance

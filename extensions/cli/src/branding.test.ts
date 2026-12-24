@@ -1,19 +1,15 @@
 import fs from "fs";
 import path from "path";
 
+import { TELEMETRY_SERVICE_NAME } from "core/telemetry/telemetryService.js";
 import { describe, expect, it } from "vitest";
-
-import { TELEMETRY_SERVICE_NAME } from "./telemetry/telemetryService.js";
 
 /**
  * The product is called TNT, but a few identifiers still say continue-cli.
  * This scans the sources so a new one cannot slip in unnoticed, and so the
  * remaining ones stay deliberate.
  */
-const ALLOWED: Record<string, string> = {
-  "src/services/GitAiIntegrationService.ts":
-    "the checkpoint command is an external contract; the argument it receives is not ours to rename",
-};
+const ALLOWED: Record<string, string> = {};
 
 function sourceFiles(root: string): string[] {
   const found: string[] = [];
@@ -35,17 +31,23 @@ describe("product naming", () => {
     expect(TELEMETRY_SERVICE_NAME).toBe("tnt-cli");
   });
 
-  it("has no unexpected continue-cli identifier left in the sources", () => {
+  const sourceRoots = () => {
     const packageRoot = process.cwd();
+    return [{ dir: path.join(packageRoot, "src"), prefix: "src" }];
+  };
+
+  const keyOf = (file: string, prefix: string, dir: string) =>
+    `${prefix}/${path.relative(dir, file).split(path.sep).join("/")}`;
+
+  it("has no unexpected continue-cli identifier left in the sources", () => {
     const offenders: string[] = [];
-    for (const file of sourceFiles(path.join(packageRoot, "src"))) {
-      const relative = path
-        .relative(packageRoot, file)
-        .split(path.sep)
-        .join("/");
-      if (ALLOWED[relative]) continue;
-      if (fs.readFileSync(file, "utf-8").includes("continue-cli")) {
-        offenders.push(relative);
+    for (const { dir, prefix } of sourceRoots()) {
+      for (const file of sourceFiles(dir)) {
+        const relative = keyOf(file, prefix, dir);
+        if (ALLOWED[relative]) continue;
+        if (fs.readFileSync(file, "utf-8").includes("continue-cli")) {
+          offenders.push(relative);
+        }
       }
     }
 
@@ -54,12 +56,12 @@ describe("product naming", () => {
 
   it("keeps the allowlist honest: every entry still needs it", () => {
     const packageRoot = process.cwd();
-    const stale = Object.keys(ALLOWED).filter(
-      (relative) =>
-        !fs
-          .readFileSync(path.join(packageRoot, relative), "utf-8")
-          .includes("continue-cli"),
-    );
+    const stale = Object.keys(ALLOWED).filter((relative) => {
+      const file = relative.startsWith("core/")
+        ? path.join(packageRoot, "..", "..", relative)
+        : path.join(packageRoot, relative);
+      return !fs.readFileSync(file, "utf-8").includes("continue-cli");
+    });
 
     expect(stale).toEqual([]);
   });
@@ -139,6 +141,7 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_INPUT_HISTORY_DIR",
   "TNT_SEARCH_CODE_MAX_RESULTS",
   "TNT_SESSION_MAX_BYTES",
+  "TNT_STORAGE_CAPS",
   "TNT_SESSION_SNAPSHOT_EVERY",
   "TNT_STREAM_IDLE_TIMEOUT_MS",
   "TNT_STREAM_REVEAL",
@@ -162,6 +165,7 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_TRANSCRIPTION_API_KEY",
   "TNT_TRANSCRIPTION_MODEL",
   "TNT_TRUST_PROJECT",
+  "TNT_USAGE_DIR",
   "TNT_USER_ID",
   "TNT_USE_BEDROCK",
   "TNT_VOICE_LOCALE",
@@ -171,6 +175,16 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_WEB_SEARCH_KEY",
   "TNT_WEB_SEARCH_URL",
   "TNT_WEB_SEARCH_HOSTS",
+  // Engine sources that moved from the CLI into `core/` keep reading these.
+  "TNT_ATTACHMENTS_DIR",
+  "TNT_CLI_BIN_DIR",
+  "TNT_CLI_HOME",
+  "TNT_CLI_PATH",
+  "TNT_DEV_DATA",
+  "TNT_RETENTION",
+  "TNT_SCHEDULED_DIR",
+  "TNT_TEST_API_KEY",
+  "TNT_TREE_SITTER_WASMS_DIR",
 ];
 
 /**
@@ -205,6 +219,9 @@ describe("environment interface", () => {
     const names = new Set<string>();
     for (const file of [
       ...sourceFiles(path.join(packageRoot, "src")),
+      ...sourceFiles(path.resolve(packageRoot, "..", "..", "core")).filter(
+        (file) => !/\.(test|vitest)\.tsx?$/.test(file),
+      ),
       ...SHARED_ENV_SOURCES,
     ]) {
       const content = fs.readFileSync(file, "utf-8");

@@ -1,18 +1,17 @@
 import * as os from "os";
 
-import { describe, expect, it } from "vitest";
-
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   BYPASS_PERMISSIONS_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
-} from "./defaultPolicies.js";
+} from "core/permissions/defaultPolicies.js";
 import {
   TOOL_NARROWED_ALLOW_NOTICE,
   checkToolPermission,
-} from "./permissionChecker.js";
-import type { ToolPermissionPolicy } from "./types.js";
+} from "core/permissions/toolPermissionChecker.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import { describe, expect, it } from "vitest";
 
 const outside = os.tmpdir();
 

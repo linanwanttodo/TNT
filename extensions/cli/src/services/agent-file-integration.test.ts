@@ -1,11 +1,10 @@
+import { AgentFileService } from "core/services/AgentFileService.js";
+import { ConfigService } from "core/services/ConfigService.js";
+import { ModelService } from "core/services/ModelService.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AgentFileService } from "./AgentFileService.js";
-import { ConfigService } from "./ConfigService.js";
-import { ModelService } from "./ModelService.js";
-
 // Mock the hubLoader module
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   loadPackageFromHub: vi.fn(),
   loadPackagesFromHub: vi.fn(),
   loadModelFromHub: vi.fn(),
@@ -30,7 +29,7 @@ vi.mock("core/util/log.js", () => ({
 }));
 
 // Mock config module
-vi.mock("../config/index.js", () => ({
+vi.mock("core/config/index.js", () => ({
   createLlmApi: vi.fn(),
   getLlmApi: vi.fn(),
   applyOllamaContextWindow: vi.fn(async (model: any) => model),
@@ -56,12 +55,12 @@ vi.mock("@tnt/config-yaml", async (importOriginal) => {
 });
 
 // Mock configLoader
-vi.mock("../config/loader.js", () => ({
+vi.mock("core/config/loader.js", () => ({
   loadConfiguration: vi.fn(),
 }));
 
 // Mock service container
-vi.mock("./ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn(),
     set: vi.fn(),
@@ -111,8 +110,8 @@ describe("Agent file Integration Tests", () => {
     vi.clearAllMocks();
 
     // Get mock functions
-    const hubLoaderModule = await import("../config/hubLoader.js");
-    const configModule = await import("../config/index.js");
+    const hubLoaderModule = await import("core/config/hubLoader.js");
+    const configModule = await import("core/config/index.js");
 
     mockLoadPackageFromHub = hubLoaderModule.loadPackageFromHub as any;
     mockLoadPackagesFromHub = hubLoaderModule.loadPackagesFromHub as any;

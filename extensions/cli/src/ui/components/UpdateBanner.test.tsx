@@ -1,10 +1,9 @@
 import { setLocale } from "core/i18n/index.js";
+import type { UpdateServiceState } from "core/services/types.js";
+import { UpdateStatus } from "core/services/types.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import type { UpdateServiceState } from "../../services/types.js";
-import { UpdateStatus } from "../../services/types.js";
 
 import { UpdateBanner } from "./UpdateBanner.js";
 

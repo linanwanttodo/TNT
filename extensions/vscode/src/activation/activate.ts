@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import { setVersionPackageRoot } from "core/startup/version";
 import { GlobalContext } from "core/util/GlobalContext";
 import { getTntRcPath, getTsConfigPath } from "core/util/paths";
 import * as vscode from "vscode";
@@ -14,6 +15,7 @@ import { VsCodeContinueApi } from "./api";
 import { setupSelectionHints } from "./SelectionHints";
 
 export async function activateExtension(context: vscode.ExtensionContext) {
+  setVersionPackageRoot(context.extensionPath);
   try {
     const { migrateLegacyStorage } = await import("core/storage/layout");
     const { getTntGlobalPath } = await import("core/util/paths");

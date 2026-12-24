@@ -39,7 +39,7 @@ The CLI has two distinct execution modes with complete separation:
 
 ### Safeguards Implemented
 
-#### 1. **TTY Detection Utilities** (`src/utils/cli.ts`)
+#### 1. **TTY Detection Utilities** (`core/utils/cli.ts`)
 
 ```typescript
 // Check if running in TTY-less environment
@@ -267,7 +267,7 @@ this page against the implementation.
 
 ## Related Files
 
-- `src/utils/cli.ts` - TTY detection utilities
+- `core/utils/cli.ts` - TTY detection utilities
 - `src/utils/stdin.ts` - Stdin reading protection
 - `src/ui/index.ts` - TUI initialization guards
 - `src/commands/chat.ts` - Mode routing and validation

@@ -11,16 +11,14 @@ import * as fs from "fs";
 import * as path from "path";
 
 import chalk from "chalk";
+import { defaultConfigPath } from "core/config/modelSelection.js";
+import { loadSettings } from "core/config/settings.js";
 import { t } from "core/i18n/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { env } from "core/util/env.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
+import { question } from "core/utils/prompt.js";
 import YAML from "yaml";
-
-import { question } from "../utils/prompt.js";
-
-import { defaultConfigPath } from "./modelSelection.js";
-import { loadSettings } from "./settings.js";
 
 export const CONFIG_PATH = path.join(env.continueHome, "config.yaml");
 

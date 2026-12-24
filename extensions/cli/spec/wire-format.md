@@ -181,7 +181,7 @@ Gracefully shuts down the server.
 - **Serve helpers**: `src/commands/serve.helpers.ts` (token gate, SSE route,
   diff route, pause)
 - **Client helpers**: `src/ui/hooks/useChat.remote.helpers.ts`
-- **Event bus**: `src/protocol/eventBus.ts`
+- **Event bus**: `core/protocol/eventBus.ts`
 - **Mock server for tests**: `test-utils/mockRemoteServer.ts`
 
 ## Features

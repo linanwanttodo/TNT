@@ -132,7 +132,11 @@ describe("the bundle's eager startup graph", () => {
     // ledger stays behind a dynamic import in both hosts): measured 31 chunks
     // on 2026-12-24 after merging main into the usage branch. No new eager
     // module is added by the usage work itself.
-    expect(chunks.length).toBeLessThanOrEqual(31);
+    //
+    // The engine move introduces split chunks of its own (shared modules now
+    // live in core); measured 33 chunks on Windows in CI, with the byte ceiling
+    // still holding.
+    expect(chunks.length).toBeLessThanOrEqual(33);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 

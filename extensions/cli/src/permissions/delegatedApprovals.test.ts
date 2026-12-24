@@ -1,12 +1,5 @@
 import { readPermissionAudit } from "core/permissions/auditLog.js";
-import { describe, expect, it } from "vitest";
-
-import {
-  runWithEngineServices,
-  type EngineServices,
-} from "../engine/context.js";
-
-import { recordAutomaticPermissionDecision } from "./auditTrail.js";
+import { recordAutomaticPermissionDecision } from "core/permissions/auditTrail.js";
 import {
   clearSessionApprovals,
   clearSessionFullAccess,
@@ -14,7 +7,13 @@ import {
   hasSessionApproval,
   hasSessionFullAccess,
   rememberSessionApproval,
-} from "./sessionApprovals.js";
+} from "core/permissions/sessionApprovalBindings.js";
+import { describe, expect, it } from "vitest";
+
+import {
+  runWithEngineServices,
+  type EngineServices,
+} from "../engine/context.js";
 
 /**
  * A host that names the conversation its work belongs to. A delegated run is

@@ -5,7 +5,13 @@ import os from "node:os";
 
 import { type AssistantConfig } from "@tnt/sdk";
 import { t } from "core/i18n/index.js";
+import type { PermissionMode } from "core/permissions/types.js";
+import type { FileIndexServiceState } from "core/services/FileIndexService.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import { getLastTurnUsage, peekTurnUsage } from "core/stream/usageTelemetry.js";
 import { logger } from "core/util/log.js";
+import { escapeEvents } from "core/utils/cli.js";
+import { InputHistory } from "core/utils/inputHistory.js";
 import { Box, Text, useApp } from "ink";
 import React, {
   useCallback,
@@ -15,14 +21,11 @@ import React, {
   useSyncExternalStore,
 } from "react";
 
-import type { PermissionMode } from "../permissions/types.js";
-import type { FileIndexServiceState } from "../services/FileIndexService.js";
 import {
   SERVICE_NAMES,
   serviceContainer,
   services,
 } from "../services/index.js";
-import type { ToolPermissionServiceState } from "../services/ToolPermissionService.js";
 import { isVimEnabled, subscribeEditorMode } from "../session/editorMode.js";
 import {
   clearPromptSuggestion,
@@ -30,10 +33,7 @@ import {
   usePromptSuggestion,
 } from "../session/promptSuggestion.js";
 import { messageQueue } from "../stream/messageQueue.js";
-import { getLastTurnUsage, peekTurnUsage } from "../stream/usageTelemetry.js";
-import { escapeEvents } from "../utils/cli.js";
 import { getClipboardImage } from "../utils/clipboard.js";
-import { InputHistory } from "../utils/inputHistory.js";
 import { formatVoiceElapsed, waveformBars } from "../voice/format.js";
 
 import { getAllSlashCommands, type SlashCommand } from "./commands/index.js";
@@ -57,12 +57,16 @@ import { consumeComposerDraft, useComposerDraft } from "./composerDraft.js";
 import { FileSearchUI } from "./FileSearchUI.js";
 import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
 import { useHistorySearch } from "./hooks/useHistorySearch.js";
+import { useKeyBindingConfig, useKeyMatchers } from "./hooks/useKeyMatchers.js";
 import { useKeypress, type Key } from "./hooks/useKeypress.js";
 import { useLocale } from "./hooks/useLocale.js";
 import { useServices } from "./hooks/useService.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { handleControlKeys } from "./hooks/useUserInput.js";
 import { useVoiceInput } from "./hooks/useVoiceInput.js";
+import { isVoiceToggleKey } from "./hooks/voiceShortcut.js";
+import { Command } from "./key/keyBindings.js";
+import { formatCommand } from "./key/keybindingUtils.js";
 import { filterSlashLevel, parseSlashInput } from "./slashCommandParser.js";
 import { SlashCommandUI } from "./SlashCommandUI.js";
 import {
@@ -239,7 +243,7 @@ async function attachFileContent(
     absolutePath = path.resolve(filePath);
   } else {
     try {
-      const { resolveWithin } = await import("../utils/pathGuard.js");
+      const { resolveWithin } = await import("core/utils/pathGuard.js");
       absolutePath = resolveWithin(process.cwd(), filePath);
     } catch (error) {
       console.error(
@@ -1171,6 +1175,8 @@ const UserInput: React.FC<UserInputProps> = ({
     consumeComposerDraft(pendingDraft.id);
   }, [pendingDraft, buffer]);
 
+  const keyMatchers = useKeyMatchers();
+  const keyBindingConfig = useKeyBindingConfig();
   const voiceInput = useVoiceInput({
     enabled: !isRemoteMode,
     onText: (text) => {
@@ -1207,11 +1213,7 @@ const UserInput: React.FC<UserInputProps> = ({
       return true;
     }
 
-    if (
-      key.ctrl &&
-      (key.name === "space" || key.sequence === "\u0000") &&
-      !isRemoteMode
-    ) {
+    if (!isRemoteMode && isVoiceToggleKey(key, keyMatchers)) {
       voiceInput.toggle();
       return true;
     }
@@ -1345,6 +1347,7 @@ const UserInput: React.FC<UserInputProps> = ({
               ? t("composer.voiceRecording", {
                   wave: waveformBars(voiceInput.levels),
                   time: formatVoiceElapsed(voiceInput.elapsedSeconds),
+                  key: formatCommand(Command.VOICE_MODE_PTT, keyBindingConfig),
                 })
               : t("composer.voiceTranscribing")}
           </Text>

@@ -3,6 +3,12 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem } from "core/index.js";
+import {
+  clearCheckpoints,
+  restoreFilesAfterMessage,
+  snapshotBeforeWrite,
+} from "core/session/checkpoints.js";
+import { getSessionRoot } from "core/session/paths.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -10,21 +16,15 @@ const state = vi.hoisted(() => ({
   history: [] as ChatHistoryItem[],
 }));
 
-vi.mock("../engine/context.js", () => ({
+vi.mock("core/engine/context.js", () => ({
+  registerDefaultEngineServices: () => {},
   engineServices: () => ({
     chatHistory: { getHistory: () => state.history },
   }),
 }));
-vi.mock("./index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSessionId: () => state.sessionId,
 }));
-
-import {
-  clearCheckpoints,
-  restoreFilesAfterMessage,
-  snapshotBeforeWrite,
-} from "./checkpoints.js";
-import { getSessionRoot } from "./paths.js";
 
 let testRoot: string;
 let previousGlobalDir: string | undefined;

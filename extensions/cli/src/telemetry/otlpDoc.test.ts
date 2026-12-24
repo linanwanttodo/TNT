@@ -18,13 +18,27 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 
 const DOC = path.join(packageRoot, "spec", "otlp-metrics.md");
-const SERVICE = path.join(here, "telemetryService.ts");
+const SERVICE = path.join(
+  packageRoot,
+  "..",
+  "..",
+  "core",
+  "telemetry",
+  "telemetryService.ts",
+);
 /**
  * The exporter, endpoint and resource-attribute construction moved to their own
  * module so the SDK stays out of the eager startup graph; the page describes
  * the service as a whole, so the guard reads both halves.
  */
-const OTEL_SETUP = path.join(here, "otelSetup.ts");
+const OTEL_SETUP = path.join(
+  packageRoot,
+  "..",
+  "..",
+  "core",
+  "telemetry",
+  "otelSetup.ts",
+);
 
 function read(file: string): string {
   return fs.readFileSync(file, "utf-8");

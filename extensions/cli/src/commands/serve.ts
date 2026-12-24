@@ -1,38 +1,38 @@
 import chalk from "chalk";
+import { ExtendedCommandOptions } from "core/commands/BaseCommandOptions.js";
+import { loadSettings } from "core/config/settings.js";
 import { t } from "core/i18n/index.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
+import { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import {
+  AgentFileServiceState,
+  ConfigServiceState,
+  ModelServiceState,
+} from "core/services/types.js";
+import { getCompleteStateSnapshot } from "core/session/index.js";
+import { prepareTurn } from "core/session/prepareTurn.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
+import { reportFailureTool } from "core/tools/reportFailure.js";
 import { logger } from "core/util/log.js";
+import { gracefulExit, updateAgentMetadata } from "core/utils/exit.js";
+import { formatError } from "core/utils/formatError.js";
 import express, { Request, Response } from "express";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { startAutonomousGoalHost } from "../autonomous/host.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
-import { loadSettings } from "../config/settings.js";
 import { setAgentId } from "../index.js";
-import { toolPermissionManager } from "../permissions/permissionManager.js";
 import {
   getService,
   initializeServices,
   SERVICE_NAMES,
   services,
 } from "../services/index.js";
-import { ToolPermissionServiceState } from "../services/ToolPermissionService.js";
-import {
-  AgentFileServiceState,
-  ConfigServiceState,
-  ModelServiceState,
-} from "../services/types.js";
-import { getCompleteStateSnapshot } from "../session/index.js";
-import { prepareTurn } from "../session/prepareTurn.js";
 import { messageQueue } from "../stream/messageQueue.js";
-import { telemetryService } from "../telemetry/telemetryService.js";
-import { reportFailureTool } from "../tools/reportFailure.js";
 import { runEnvironmentInstallSafe } from "../utils/environmentHandler.js";
-import { gracefulExit, updateAgentMetadata } from "../utils/exit.js";
-import { formatError } from "../utils/formatError.js";
 import { prependPrompt } from "../utils/promptProcessor.js";
 import { readStdinSync } from "../utils/stdin.js";
 
-import { ExtendedCommandOptions } from "./BaseCommandOptions.js";
 import { renderServerStartupHelp } from "./serve.help.js";
 import {
   attachBindErrorHandler,

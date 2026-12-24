@@ -1,3 +1,4 @@
+import { getRequestTools } from "core/stream/handleToolCalls.js";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { writeMinimalConfig } from "../../test-utils/minimalConfig.js";
@@ -7,8 +8,6 @@ import {
   serviceContainer,
   services,
 } from "../services/index.js";
-
-import { getRequestTools } from "./handleToolCalls.js";
 
 describe("streamChatResponse - Mode Switch During Streaming", () => {
   const toolPermissionService = services.toolPermissions;
@@ -34,7 +33,7 @@ describe("streamChatResponse - Mode Switch During Streaming", () => {
   test("should recompute tools on each iteration to handle mode switches", async () => {
     // Start in normal mode
     let tools = await getRequestTools(false);
-    let toolNames = tools.map((t) => t.function.name);
+    let toolNames = tools.map((t) => (t as any).function.name);
 
     // Should include write tools in normal mode
     expect(toolNames).toContain("Write");
@@ -50,7 +49,7 @@ describe("streamChatResponse - Mode Switch During Streaming", () => {
     // Recompute tools - plan mode excludes the write tools, so they leave
     // the request
     tools = await getRequestTools(true);
-    toolNames = tools.map((t) => t.function.name);
+    toolNames = tools.map((t) => (t as any).function.name);
 
     expect(toolNames).not.toContain("Write");
     expect(toolNames).not.toContain("MultiEdit");
@@ -65,7 +64,7 @@ describe("streamChatResponse - Mode Switch During Streaming", () => {
     // Start in normal mode
     expect(toolPermissionService.getCurrentMode()).toBe("default");
     let tools = await getRequestTools(false);
-    expect(tools.map((t) => t.function.name)).toContain("Write");
+    expect(tools.map((t) => (t as any).function.name)).toContain("Write");
 
     // Switch to plan mode
     toolPermissionService.switchMode("plan");
@@ -76,7 +75,7 @@ describe("streamChatResponse - Mode Switch During Streaming", () => {
     // getRequestTools should immediately reflect the new mode: the write
     // tools are excluded
     tools = await getRequestTools(false);
-    expect(tools.map((t) => t.function.name)).not.toContain("Write");
+    expect(tools.map((t) => (t as any).function.name)).not.toContain("Write");
     expect(
       toolPermissionService
         .getPermissions()
@@ -91,9 +90,9 @@ describe("streamChatResponse - Mode Switch During Streaming", () => {
 
     // getRequestTools should immediately reflect auto mode (all tools allowed)
     tools = await getRequestTools(false);
-    expect(tools.map((t) => t.function.name)).toContain("Write");
-    expect(tools.map((t) => t.function.name)).toContain("MultiEdit");
-    expect(tools.map((t) => t.function.name)).toContain("Read");
+    expect(tools.map((t) => (t as any).function.name)).toContain("Write");
+    expect(tools.map((t) => (t as any).function.name)).toContain("MultiEdit");
+    expect(tools.map((t) => (t as any).function.name)).toContain("Read");
   });
 
   test("demonstrates the fix: no more stale tool lists", async () => {
@@ -161,7 +160,9 @@ describe("streamChatResponse - Mode Switch During Streaming", () => {
 
     // Start in normal mode - tools should include Write
     const initialTools = await getRequestTools(false);
-    expect(initialTools.map((t) => t.function.name)).toContain("Write");
+    expect(initialTools.map((t) => (t as any).function.name)).toContain(
+      "Write",
+    );
 
     // During streaming, if mode switches, subsequent iterations should use new tools
     // This is now handled by recomputing tools on each iteration

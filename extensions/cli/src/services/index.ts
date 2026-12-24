@@ -1,29 +1,25 @@
+import { loadSettings } from "core/config/settings.js";
+import { HookService } from "core/hooks/HookService.js";
 import { t } from "core/i18n/index.js";
+import { AgentFileService } from "core/services/AgentFileService.js";
+import { ApiClientService } from "core/services/ApiClientService.js";
+import { runDueAutomations } from "core/services/automationStore.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
+import { ChatHistoryService } from "core/services/ChatHistoryService.js";
+import { ConfigService } from "core/services/ConfigService.js";
+import { FileIndexService } from "core/services/FileIndexService.js";
+import { GitAiIntegrationService } from "core/services/GitAiIntegrationService.js";
+import { MCPService } from "core/services/MCPService.js";
+import { ModelService } from "core/services/ModelService.js";
 import { quizService } from "core/services/QuizService.js";
-import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
-import { logger } from "core/util/log.js";
-
-import { loadSettings } from "../config/settings.js";
-import { HookService } from "../hooks/HookService.js";
-
-import { AgentFileService } from "./AgentFileService.js";
-import { ApiClientService } from "./ApiClientService.js";
-import { runDueAutomations } from "./automationStore.js";
-import { backgroundJobService } from "./BackgroundJobService.js";
-import { ChatHistoryService } from "./ChatHistoryService.js";
-import { ConfigService } from "./ConfigService.js";
-import { FileIndexService } from "./FileIndexService.js";
-import { GitAiIntegrationService } from "./GitAiIntegrationService.js";
-import { MCPService } from "./MCPService.js";
-import { ModelService } from "./ModelService.js";
-import { ResourceMonitoringService } from "./ResourceMonitoringService.js";
-import { serviceContainer } from "./ServiceContainer.js";
-import { StorageSyncService } from "./StorageSyncService.js";
-import { SystemMessageService } from "./SystemMessageService.js";
+import { ResourceMonitoringService } from "core/services/ResourceMonitoringService.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { StorageSyncService } from "core/services/StorageSyncService.js";
+import { SystemMessageService } from "core/services/SystemMessageService.js";
 import {
   InitializeToolServiceOverrides,
   ToolPermissionService,
-} from "./ToolPermissionService.js";
+} from "core/services/ToolPermissionService.js";
 import {
   AgentFileServiceState,
   ApiClientServiceState,
@@ -32,8 +28,10 @@ import {
   ModelServiceState,
   SERVICE_NAMES,
   ServiceInitOptions,
-} from "./types.js";
-import { UpdateService } from "./UpdateService.js";
+} from "core/services/types.js";
+import { UpdateService } from "core/services/UpdateService.js";
+import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
+import { logger } from "core/util/log.js";
 
 // Service instances
 const configService = new ConfigService();
@@ -64,7 +62,7 @@ export async function initializeServices(initOptions: ServiceInitOptions = {}) {
   // Trust is recorded before any reader looks at the project layers; the
   // environment variable covers headless runs that cannot pass the flag.
   if (commandOptions.trustProject || process.env.TNT_TRUST_PROJECT === "1") {
-    const { trustProject } = await import("../config/trust.js");
+    const { trustProject } = await import("core/config/trust.js");
     trustProject(process.cwd());
   }
 
@@ -307,7 +305,7 @@ export async function initializeServices(initOptions: ServiceInitOptions = {}) {
   // codebase provider starts a build, and the unit suites are skipped because
   // they open hundreds of sessions in temporary workspaces.
   if (process.env.VITEST === undefined) {
-    void import("../retrieval/warmup.js")
+    void import("core/retrieval/warmup.js")
       .then(({ warmRetrieval }) => warmRetrieval())
       .catch((error) =>
         logger.debug("Retrieval warm-up failed", error as Error),
@@ -392,12 +390,12 @@ function bindAutomationTurnEvents(): void {
   if (automationListenerBound) return;
   automationListenerBound = true;
   void (async () => {
-    const { subscribeAgentEvents } = await import("../protocol/eventBus.js");
+    const { subscribeAgentEvents } = await import("core/protocol/eventBus.js");
     const {
       automationOutcomeForTurnEvent,
       markAutomationFailed,
       markAutomationSucceeded,
-    } = await import("./automationStore.js");
+    } = await import("core/services/automationStore.js");
     subscribeAgentEvents((event) => {
       if (lastFiredAutomation === null) return;
       const { id, firedAt } = lastFiredAutomation;
@@ -523,5 +521,5 @@ export type ServicesType = typeof services;
 export { serviceContainer };
 
 // Export service names and types
-export type * from "./types.js";
-export { SERVICE_NAMES } from "./types.js";
+export type * from "core/services/types.js";
+export { SERVICE_NAMES } from "core/services/types.js";

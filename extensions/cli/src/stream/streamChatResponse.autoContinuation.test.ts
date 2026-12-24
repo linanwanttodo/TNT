@@ -1,11 +1,10 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { streamChatResponse } from "./streamChatResponse.js";
 
 function textOf(content: unknown): string {
   if (typeof content === "string") return content;
@@ -20,20 +19,20 @@ function textOf(content: unknown): string {
 }
 
 // Mock all dependencies
-vi.mock("../compaction/index.js", () => ({
+vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
   pruneLastMessage: vi.fn((history) => history.slice(0, -1)),
   shouldAutoCompact: vi.fn(),
   getAutoCompactMessage: vi.fn(() => "Auto-compacting..."),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   updateSessionHistory: vi.fn(),
   trackSessionUsage: vi.fn(),
   trackCompactionReduction: vi.fn(),
 }));
 
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   getModelMaxTokens: vi.fn(() => 70_000),
 
   getModelContextLimit: vi.fn(() => 200_000),
@@ -44,7 +43,7 @@ vi.mock("../utils/tokenizer.js", () => ({
   validateContextLength: vi.fn(() => ({ isValid: true })),
 }));
 
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     logApiRequest: vi.fn(),
     recordResponseTime: vi.fn(),
@@ -80,12 +79,12 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("./handleToolCalls.js", () => ({
+vi.mock("core/stream/handleToolCalls.js", () => ({
   handleToolCalls: vi.fn(() => Promise.resolve(false)),
   getRequestTools: vi.fn(() => Promise.resolve([])),
 }));
 
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePreApiCompaction: vi.fn((chatHistory) =>
     Promise.resolve({ chatHistory, wasCompacted: false }),
   ),
@@ -154,7 +153,7 @@ describe("streamChatResponse - auto-continuation after compaction", () => {
   it("should automatically continue after compaction when no tool calls remain", async () => {
     const { services } = await import("../services/index.js");
     const { handleNormalAutoCompaction } =
-      await import("./streamChatResponse.compactionHelpers.js");
+      await import("core/stream/streamChatResponse.compactionHelpers.js");
     const { logger } = await import("core/util/log.js");
 
     // Track history modifications
@@ -224,8 +223,8 @@ describe("streamChatResponse - auto-continuation after compaction", () => {
   it("should not auto-continue if compaction occurs with tool calls pending", async () => {
     const { services } = await import("../services/index.js");
     const { handleNormalAutoCompaction } =
-      await import("./streamChatResponse.compactionHelpers.js");
-    const { handleToolCalls } = await import("./handleToolCalls.js");
+      await import("core/stream/streamChatResponse.compactionHelpers.js");
+    const { handleToolCalls } = await import("core/stream/handleToolCalls.js");
 
     const historyUpdates: unknown[] = [];
     vi.mocked(services.chatHistory.addUserMessage).mockImplementation((msg) => {
@@ -292,7 +291,7 @@ describe("streamChatResponse - auto-continuation after compaction", () => {
   it("should not create infinite loops - flag is reset after continuation", async () => {
     const { services } = await import("../services/index.js");
     const { handleNormalAutoCompaction } =
-      await import("./streamChatResponse.compactionHelpers.js");
+      await import("core/stream/streamChatResponse.compactionHelpers.js");
 
     const historyUpdates: unknown[] = [];
     vi.mocked(services.chatHistory.addUserMessage).mockImplementation((msg) => {
@@ -346,8 +345,8 @@ describe("streamChatResponse - auto-continuation after compaction", () => {
     // model then answers without a tool call, that answer is the end of the
     // turn; a trim is not a compaction checkpoint to continue from.
     const { handlePreApiCompaction } =
-      await import("./streamChatResponse.compactionHelpers.js");
-    const { handleToolCalls } = await import("./handleToolCalls.js");
+      await import("core/stream/streamChatResponse.compactionHelpers.js");
+    const { handleToolCalls } = await import("core/stream/handleToolCalls.js");
     const { services } = await import("../services/index.js");
     const onTurnTerminated = vi.fn();
 
@@ -390,8 +389,8 @@ describe("streamChatResponse - auto-continuation after compaction", () => {
     // so three such rounds must not look like three failed compactions and
     // end a healthy turn.
     const { handleNormalAutoCompaction } =
-      await import("./streamChatResponse.compactionHelpers.js");
-    const { handleToolCalls } = await import("./handleToolCalls.js");
+      await import("core/stream/streamChatResponse.compactionHelpers.js");
+    const { handleToolCalls } = await import("core/stream/handleToolCalls.js");
     const onTurnTerminated = vi.fn();
 
     vi.mocked(handleNormalAutoCompaction).mockImplementation((history) =>

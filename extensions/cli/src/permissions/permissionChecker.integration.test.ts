@@ -1,8 +1,6 @@
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
+import { ToolPermissionService } from "core/services/ToolPermissionService.js";
 import { describe, it, expect, beforeEach } from "vitest";
-
-import { ToolPermissionService } from "../services/ToolPermissionService.js";
-
-import { checkToolPermission } from "./permissionChecker.js";
 
 describe("Permission Integration Tests", () => {
   let service: ToolPermissionService;

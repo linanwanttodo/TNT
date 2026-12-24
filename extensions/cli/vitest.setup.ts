@@ -1,7 +1,14 @@
-import { vi } from "vitest";
+import { beforeAll, vi } from "vitest";
 
+import "./src/startup/packageRoot.js";
 import { resetConsoleOverrides } from "./src/startup/init.js";
 import { fixtureKey } from "./test-utils/fixtureCredentials.js";
+
+// Register the CLI host's default engine services after each file's mocks are
+// in place, so tests that call the moved core engine keep the default host.
+beforeAll(async () => {
+  await import("./src/engine/context.js");
+});
 
 // The suite must be hermetic on machines that have the rtk binary installed:
 // systemMessage suites would otherwise pick up the injected rtk-guidance
@@ -72,9 +79,9 @@ vi.mock("open", () => ({
 // because the system message service now builds through them, and a mock that
 // leaves an export out makes every suite that reaches the service fail on a
 // missing function instead of on a wrong expectation.
-vi.mock("./src/agent/systemMessage.js", async (importOriginal) => {
+vi.mock("core/agent/systemMessage.js", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("./src/agent/systemMessage.js")>();
+    await importOriginal<typeof import("core/agent/systemMessage.js")>();
   const stubText =
     "You are an agent in the TNT CLI. Given the user's prompt, you should use the tools available to you to answer the user's question.";
   return {

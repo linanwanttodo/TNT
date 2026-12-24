@@ -8,7 +8,7 @@ no object storage and no backend.
 ## Where they go
 
 `<global dir>/sessions/<session>/artifacts/<filename>`, created on first use with
-mode `0700` by `ensureSessionScopedDir` in `src/session/paths.ts`. The session id is
+mode `0700` by `ensureSessionScopedDir` in `core/session/paths.ts`. The session id is
 the one the run is already writing its transcript under (`getCurrentSessionId`), so
 an artifact belongs to the session it was produced in; `tnt rm` deletes the session
 directory recursively and the artifacts go with it.

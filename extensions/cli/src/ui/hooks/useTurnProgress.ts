@@ -1,8 +1,7 @@
+import { cacheHitRateFromTotal } from "core/cache/cacheUsage.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { peekTurnUsage } from "core/stream/usageTelemetry.js";
 import { useRef } from "react";
-
-import { cacheHitRateFromTotal } from "../../cache/cacheUsage.js";
-import { peekTurnUsage } from "../../stream/usageTelemetry.js";
 
 /**
  * What one user turn has done so far, read while it streams.

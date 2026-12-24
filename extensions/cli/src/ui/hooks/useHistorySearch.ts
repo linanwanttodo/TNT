@@ -1,6 +1,6 @@
+import type { InputHistory } from "core/utils/inputHistory.js";
 import { useRef, useState } from "react";
 
-import type { InputHistory } from "../../utils/inputHistory.js";
 import type { TextBuffer } from "../components/text-buffer.js";
 
 import type { Key } from "./useKeypress.js";

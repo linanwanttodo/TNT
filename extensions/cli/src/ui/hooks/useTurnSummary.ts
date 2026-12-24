@@ -1,7 +1,7 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { getSessionUsage } from "core/session/index.js";
 import { useEffect, useRef, useState } from "react";
 
-import { getSessionUsage } from "../../session/index.js";
 import { formatTokens } from "../utils/contextReadout.js";
 
 interface Totals {

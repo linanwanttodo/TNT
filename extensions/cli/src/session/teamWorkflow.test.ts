@@ -1,11 +1,10 @@
-import { describe, expect, it } from "vitest";
-
 import {
   buildTeamWorkflowGraph,
   teamRunWaveIds,
   teamWorkflowDisplay,
-} from "./teamWorkflow.js";
-import type { ToolCallCreateWorkflowDisplay } from "./workflowGraph.js";
+} from "core/session/teamWorkflow.js";
+import type { ToolCallCreateWorkflowDisplay } from "core/session/workflowGraph.js";
+import { describe, expect, it } from "vitest";
 
 /** The graph shape itself is internal; the display wrapper carries it. */
 function expectValidGraph(graph: unknown): void {

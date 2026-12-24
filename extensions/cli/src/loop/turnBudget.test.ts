@@ -1,6 +1,5 @@
+import { TurnBudget } from "core/loop/turnBudget.js";
 import { describe, expect, it } from "vitest";
-
-import { TurnBudget } from "./turnBudget.js";
 
 describe("TurnBudget", () => {
   it("reports steps exhausted once the round ceiling is reached", () => {

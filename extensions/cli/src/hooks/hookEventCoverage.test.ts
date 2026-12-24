@@ -55,6 +55,7 @@ function productionFiles(dir: string, found: string[] = []): string[] {
     } else if (
       entry.name.endsWith(".ts") &&
       !entry.name.includes(".test.") &&
+      !entry.name.includes(".vitest.") &&
       full !== TYPES // the declaration is not a fire site
     ) {
       found.push(full);
@@ -65,7 +66,8 @@ function productionFiles(dir: string, found: string[] = []): string[] {
 
 function firedEvents(): Set<string> {
   const fired = new Set<string>();
-  for (const file of productionFiles(sourceRoot)) {
+  const files = [...productionFiles(sourceRoot), ...productionFiles(coreRoot)];
+  for (const file of files) {
     const source = fs.readFileSync(file, "utf-8");
     for (const match of source.matchAll(
       /hook_event_name:\s*"([A-Za-z]+)"|hookEventName:\s*"([A-Za-z]+)"/g,

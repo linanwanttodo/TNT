@@ -1,7 +1,6 @@
+import { claimForToolCall, GLOBAL_SLOT } from "core/tools/specs/concurrency.js";
+import { ExecutionGate } from "core/tools/specs/gate.js";
 import { describe, expect, it } from "vitest";
-
-import { claimForToolCall, GLOBAL_SLOT } from "./concurrency.js";
-import { ExecutionGate } from "./gate.js";
 
 /**
  * Slots for one call, exactly as the stream executor derives them before
