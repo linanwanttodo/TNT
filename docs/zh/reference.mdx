@@ -58,7 +58,7 @@ name: My Config
 
 - `apiBase`：覆盖该模型默认的 API 地址。
 
-- `roles`：这个模型承担的角色数组，例如 `chat`、`autocomplete`、`embed`、`rerank`、`edit`、`apply`、`summarize`。默认值是 `[chat, edit, apply, summarize]`。`summarize` 角色目前未被使用。`autocomplete` 角色已废弃：仍然接受，好让现有配置继续通过校验，但 TNT 已经移除了 Tab 补全，这个角色不再激活任何东西。
+- `roles`：这个模型承担的角色数组，例如 `chat`、`autocomplete`、`embed`、`rerank`、`edit`、`apply`、`summarize`。默认值是 `[chat, edit, apply, summarize]`。某个角色会用为它选定的模型，没有选定就用第一个声明该角色的模型；没有任何模型声明该角色时，这类调用走对话模型。`autocomplete` 角色已废弃：仍然接受，好让现有配置继续通过校验，但 TNT 已经移除了 Tab 补全，这个角色不再激活任何东西。
 
 - `capabilities`：字符串数组，声明模型能力，会覆盖按 provider 和模型做的自动检测。支持的能力：
 

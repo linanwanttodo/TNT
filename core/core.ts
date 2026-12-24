@@ -763,8 +763,9 @@ export class Core {
     });
 
     on("conversation/compact", async (msg) => {
-      const currentModel = (await this.configHandler.loadConfig()).config
-        ?.selectedModelByRole.chat;
+      const selected = (await this.configHandler.loadConfig()).config
+        ?.selectedModelByRole;
+      const currentModel = selected?.summarize ?? selected?.chat;
 
       if (!currentModel) {
         throw new Error("No chat model selected");

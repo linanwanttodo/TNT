@@ -553,14 +553,19 @@ async function intermediateToFinalConfig({
       advisor: models.filter((model) => model.roles?.includes("advisor")),
       commitMessage: models,
     },
+    // Role selections start empty and are filled once the config is loaded:
+    // rectifySelectedModelsFromGlobalContext picks the saved selection, or
+    // the first model tagged for the role, for chat and the supporting
+    // roles alike. A role left null has no model of its own, and its
+    // caller uses the chat model.
     selectedModelByRole: {
-      chat: null, // Not implemented (uses GUI defaultModel)
+      chat: null,
       edit: null,
       apply: null,
       embed: newEmbedder ?? null,
       autocomplete: null,
       rerank: newReranker ?? null,
-      summarize: null, // Not implemented
+      summarize: null,
       title: null,
       classify: null,
       subagent: null,
