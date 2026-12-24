@@ -40,7 +40,6 @@ language, see [Language](/cli/i18n).
 | `/debug`        | show the debug session: status, paused location and breakpoints                                              |
 | `/profile`      | switch the mode of work                                                                                      |
 | `/output-style` | switch the output style                                                                                      |
-| `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list                    |
 | `/peer`         | explore a question with parallel replicas of the session model: `/peer [--replicas N] [--rounds N] [--budget N] <question>` |
 
 ## Capabilities
@@ -65,7 +64,7 @@ language, see [Language](/cli/i18n).
 | `/meeting`      | open a meeting room of subagent members (`status`, `say`, `review`, `summary`, `stop`)                     |
 | `/cost`         | show context, cache, output and cost for this session                                                      |
 | `/usage`        | show local token usage, cost, daily heatmap, session and model spend (see [Usage and Cost](/cli/usage))     |
-| `/context`      | show this session's context usage breakdown                                                                |
+| `/context`      | show the context usage breakdown; `/context <tokens>` sets the context window                               |
 | `/permissions`  | list and edit permission rules and mode (`list`, `add`, `remove`, `mode`)                                  |
 | `/memory`       | inspect and manage memory (`list`, `show`, `add`, `prune`, `recall`, `max`, `enable`, `disable`)           |
 | `/hooks`        | list hooks and toggle them (`list`, `enable <n>`, `disable <n>`)                                           |

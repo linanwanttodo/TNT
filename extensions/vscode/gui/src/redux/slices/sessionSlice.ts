@@ -27,6 +27,7 @@ import {
   ToolCallDelta,
   ToolCallState,
 } from "core";
+import type { ContextUsage } from "core/context/contextUsage";
 import { mergeReasoningDetails } from "core/llm/openaiTypeConverters";
 import {
   isPermissionMode,
@@ -275,6 +276,7 @@ type SessionState = {
   isPruned?: boolean;
   contextPercentage?: number;
   tokenBreakdown?: ContextTokenBreakdown;
+  contextUsage?: ContextUsage;
   messageTimestamps?: Record<string, number>;
   inlineErrorMessage?: InlineErrorMessageType;
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
@@ -570,6 +572,7 @@ export const sessionSlice = createSlice({
         state.isPruned = false;
         state.contextPercentage = undefined;
         state.tokenBreakdown = undefined;
+        state.contextUsage = undefined;
         state.localCommandMessages = state.localCommandMessages.filter(
           (msg) => msg.anchor <= index + 1,
         );
@@ -585,6 +588,7 @@ export const sessionSlice = createSlice({
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.tokenBreakdown = undefined;
+      state.contextUsage = undefined;
     },
     deleteCompaction: (state, action: PayloadAction<number>) => {
       // Removes the conversation summary from the specified message
@@ -854,6 +858,7 @@ export const sessionSlice = createSlice({
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.tokenBreakdown = undefined;
+      state.contextUsage = undefined;
       state.engineTurnActive = false;
       state.engineTurnStopping = false;
       state.messageTimestamps = {};
@@ -1442,6 +1447,12 @@ export const sessionSlice = createSlice({
     ) => {
       state.tokenBreakdown = action.payload;
     },
+    setContextUsage: (
+      state,
+      action: PayloadAction<ContextUsage | undefined>,
+    ) => {
+      state.contextUsage = action.payload;
+    },
     setMessageTimestamp: (
       state,
       action: PayloadAction<{ id: string; timestamp: number }>,
@@ -1544,6 +1555,7 @@ export const {
   setIsPruned,
   setContextPercentage,
   setTokenBreakdown,
+  setContextUsage,
   setMessageTimestamp,
   setCompactionLoading,
   engineEventReceived,

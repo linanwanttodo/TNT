@@ -53,9 +53,12 @@ export function getChromiumPath(): string {
 }
 
 export function getTntUtilsPath(): string {
-  const utilsPath = path.join(getTntGlobalPath(), ".utils");
+  // Downloaded tools (chromium, esbuild) and the generated repo map live in
+  // the canonical cache tree; older installs used `~/.tnt/.utils`, which
+  // core/storage/layout migrates into `cache/utils` on startup.
+  const utilsPath = path.join(getTntGlobalPath(), "cache", "utils");
   if (!fs.existsSync(utilsPath)) {
-    fs.mkdirSync(utilsPath);
+    fs.mkdirSync(utilsPath, { recursive: true });
   }
   return utilsPath;
 }

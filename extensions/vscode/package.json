@@ -232,6 +232,19 @@
           "default": "",
           "markdownDescription": "Language for generated commit messages, for example `zh-cn` or `English`. Leave empty to follow the editor display language."
         },
+        "tnt.terminal.execution": {
+          "type": "string",
+          "enum": [
+            "integrated",
+            "background"
+          ],
+          "enumDescriptions": [
+            "Run commands in VS Code integrated terminals: visible, interactive, one terminal per session, output returned to the model.",
+            "Run commands as background processes with no integrated terminal."
+          ],
+          "default": "integrated",
+          "markdownDescription": "Where the agent runs terminal commands. `integrated` uses VS Code integrated terminals (visible in the terminal panel, one per session, output read back to the model and input written to the running command); `background` runs them as background processes. 命令执行方式：`integrated` 走 VS Code 集成终端（终端面板可见、每会话一个终端、输出可读回模型、可向运行中的命令写入）；`background` 走后台进程。"
+        },
         "tnt.commitMessage.maxDiffChars": {
           "type": "number",
           "default": 24000,

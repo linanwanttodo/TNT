@@ -1,4 +1,5 @@
 import type { ModelConfig, ModelRole } from "@tnt/config-yaml";
+import { configuredModelDescriptions } from "core/config/modelCatalog";
 import { constructLlmApi, type BaseLlmApi } from "@tnt/openai-adapters";
 import type {
   ChatHistoryItem,
@@ -1006,40 +1007,7 @@ export function modelConfigFor(model: ModelDescription): ModelConfig {
   } as ModelConfig;
 }
 
-/**
- * The configured models the host engine carries, each once and with its
- * declared roles, so shared role lookup sees the same table the CLI reads
- * from config.yaml. The same LLM instance sits in every role bucket it
- * belongs to, so object identity is the dedupe key.
- */
-export function configuredModelDescriptions(
-  modelsByRole: Readonly<Partial<Record<ModelRole, readonly ILLM[]>>>,
-): ModelDescription[] {
-  const seen = new Set<ILLM>();
-  const descriptions: ModelDescription[] = [];
-  for (const roleModels of Object.values(modelsByRole)) {
-    for (const llm of roleModels ?? []) {
-      if (seen.has(llm)) continue;
-      seen.add(llm);
-      descriptions.push({
-        title: llm.title ?? llm.model,
-        provider: llm.providerName,
-        underlyingProviderName: llm.underlyingProviderName,
-        model: llm.model,
-        apiKey: llm.apiKey,
-        apiBase: llm.apiBase,
-        roles: llm.roles,
-        contextLength: llm.knownContextLength,
-        completionOptions: llm.completionOptions,
-        requestOptions: llm.requestOptions,
-        baseAgentSystemMessage: llm.baseAgentSystemMessage,
-        basePlanSystemMessage: llm.basePlanSystemMessage,
-        baseChatSystemMessage: llm.baseChatSystemMessage,
-      });
-    }
-  }
-  return descriptions;
-}
+export { configuredModelDescriptions };
 
 export function llmApiFor(model: ModelDescription): BaseLlmApi {
   const api = constructLlmApi({

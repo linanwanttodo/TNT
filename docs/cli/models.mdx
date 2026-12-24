@@ -54,24 +54,34 @@ session, so resuming it later restores the same model.
 
 ## Model selector in VS Code
 
-The VS Code extension's model selector has three levels:
+The VS Code extension's model selector is a three-column popover anchored to
+the model button in the composer:
 
-1. **ACP backend** — TNT's own engine first (with the repository's TNT mark),
-   then the ACP agents configured under `tnt.acp.kernels` and the shipped
-   presets. Picking another backend really opens an ACP session on it; once the
-   first message is sent the backend is locked, because each agent keeps its
-   own session format. The selector then shows only models and details, with a
-   one-line note explaining why the backend cannot be switched.
-2. **Models** — the models reported by that backend, with their availability
-   and status, searchable by name.
-3. **Details** — the selected model's reasoning depth slider, context window,
-   Fast mode switch and favorite toggle. A control the backend does not report
-   is not shown. For the native engine, reasoning depth, context and Fast mode
-   are stored preferences only until the engine consumes them.
+1. **ACP backend rail** — a compact column of backend icons. TNT (the
+   repository's signet) is the built-in engine; the configured ACP agents and
+   shipped presets follow with their own marks. Picking another backend really
+   opens an ACP session on it; once the first message is sent the backend is
+   locked, because each agent keeps its own session format, and the rail is
+   replaced by a one-line note explaining why.
+2. **Models** — the current backend's models, searchable by name and grouped by
+   provider or backend group. Rows show availability, the endpoint and a
+   favorite star. For the TNT backend this is the same model catalog the CLI
+   reads: `models:` entries in `~/.tnt/config.yaml` plus the models saved in
+   `~/.tnt/settings.json`, merged by core, so a model configured in the CLI is
+   visible and runnable in VS Code. When the list is empty the panel names the
+   files it read instead of showing a blank list.
+3. **Details** — the selected model's name, context window (sizes the model
+   actually declares), reasoning depth when the model supports it, the
+   options reported by an external ACP backend, and a favorite toggle. No
+   control without a real operation is shown: the old Fast mode, MAX Mode,
+   Auto and preference-only switches are gone.
 
-Esc walks back one level (details, then models, then backends) and closes the
-selector from the first level; the arrow keys move between rows. Favorites are
-saved per backend in local storage and sorted first in the model list.
+The popover stays inside the window: it opens below the trigger when there is
+room, flips above near the bottom edge, clamps horizontally, and scrolls
+internally. On narrow panes the columns stack vertically. Esc walks back one
+level and closes from the first level; the arrow keys move between rows.
+Favorites are saved per backend in local storage and sorted first in the model
+list.
 
 ## Role models
 

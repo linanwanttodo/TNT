@@ -30,8 +30,13 @@ export const UpdateBanner: React.FC<{
     state.latestVersion
   ) {
     return (
-      <Box paddingLeft={1}>
-        <Text color={theme.status.running}>
+      <Box
+        flexDirection="column"
+        alignItems="center"
+        width="100%"
+        marginTop={1}
+      >
+        <Text color={theme.claudeShimmer} wrap="truncate">
           {t("update.bannerAvailable", { current, latest })}
         </Text>
       </Box>
@@ -43,9 +48,14 @@ export const UpdateBanner: React.FC<{
     const filled = Math.round((percent / 100) * BAR_CELLS);
     const bar = `${"█".repeat(filled)}${"░".repeat(BAR_CELLS - filled)}`;
     return (
-      <Box flexDirection="column" paddingLeft={1}>
+      <Box
+        flexDirection="column"
+        alignItems="center"
+        width="100%"
+        marginTop={1}
+      >
         <Box>
-          <Text color={theme.status.running}>{bar}</Text>
+          <Text color={theme.claudeShimmer}>{bar}</Text>
           <Text color={theme.text.secondary}>
             {" "}
             {t("update.bannerUpdating", { current, latest })} · {percent}%
@@ -58,8 +68,13 @@ export const UpdateBanner: React.FC<{
 
   if (state.status === UpdateStatus.UPDATED) {
     return (
-      <Box paddingLeft={1}>
-        <Text color={theme.status.success}>
+      <Box
+        flexDirection="column"
+        alignItems="center"
+        width="100%"
+        marginTop={1}
+      >
+        <Text color={theme.status.success} wrap="truncate">
           {t("update.bannerUpdated", { current, latest })}
         </Text>
       </Box>
@@ -68,8 +83,13 @@ export const UpdateBanner: React.FC<{
 
   if (state.status === UpdateStatus.ERROR) {
     return (
-      <Box paddingLeft={1}>
-        <Text color={theme.status.error}>
+      <Box
+        flexDirection="column"
+        alignItems="center"
+        width="100%"
+        marginTop={1}
+      >
+        <Text color={theme.status.error} wrap="truncate">
           {t("update.bannerFailed", {
             reason: state.error?.message || state.message || t("update.failed"),
           })}

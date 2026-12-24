@@ -1,0 +1,62 @@
+---
+title: "Storage and uninstall"
+description: "See what TNT keeps on disk, cap the index and cache, clean selected data, and uninstall the CLI."
+---
+
+TNT keeps all persistent state under one directory: `~/.tnt` (override it with `TNT_GLOBAL_DIR`). Everything the agent writes lands in a category you can inspect and delete separately.
+
+## What is stored where
+
+| Category | Paths under `~/.tnt` | Contents |
+| --- | --- | --- |
+| Sessions | `sessions/`, `trash/`, `backups/`, `attachments/`, `tool-results/`, `cache-breaks/`, `block-overflow/`, `subagent-runs.json`, `input_history.*` | Conversations, trash, sidecars and input history |
+| Index | `index/` (incl. `index/repo-map/`), `code-mode/` | Code index, embeddings cache, repo maps |
+| Cache | `cache/` (`cache/utils/`, `cache/tool-output/`) | Downloaded tools and spilled tool output |
+| Logs | `logs/`, `dev_data/`, `audit/` | Logs, dev data and audit trail |
+| Models | `models/voice/` | Downloaded local voice models |
+| Plugins | `plugins/`, `skills/`, `agents/`, `commands/`, `prompts/`, `rules/`, `teams/`, `memory/`, `themes/` | Plugins and user-authored config |
+| Config | `settings.json`, `config.yaml`, `mcp.json`, `TNT.md`, `workflows/`, `.env`, ... | Settings, models and credentials references |
+| Install | `cli/` | The installed CLI program |
+
+The config files are `~/.tnt/settings.json` and `~/.tnt/config.yaml`.
+
+Older releases scattered a few directories (`~/.tnt/.utils`, `~/.tnt/tool-output`, `~/.tnt/repo-map`, `~/.tnt/.utils/voice-models`). On first start after upgrading, they are moved once into `cache/`, `index/repo-map/` and `models/voice/`. Readers keep legacy fallbacks, so an interrupted move never loses data.
+
+## Usage and cleanup
+
+```bash
+tnt storage              # per-category usage, total, caps, config file paths
+tnt storage --json       # machine-readable report
+tnt storage --clean cache,logs        # delete selected categories (asks first)
+tnt storage --clean all --yes         # delete every deletable category, no prompt
+```
+
+The `install` and `other` categories cannot be deleted from here.
+
+The VS Code extension shows the same breakdown under Settings → Storage: checkboxes to delete selected categories, a session-file manager (list, sizes, delete to the trash), and a cleanup/uninstall card. Every destructive action asks for confirmation first.
+
+## Hard caps for the index and cache
+
+Two directories have configurable hard caps, enforced automatically at most once a day (disable with `TNT_STORAGE_CAPS=off`):
+
+- **Index**: default 512 MiB. Disposable artifacts (repo maps, autocomplete and docs caches) are dropped first; if the index is still over the cap, `index.sqlite` and `lancedb` are dropped, which degrades retrieval until the next reindex. This is deliberate: a full disk on the host is not something the product can recover from.
+- **Cache**: default 512 MiB. Oldest files are evicted first.
+
+Change the caps in `~/.tnt/settings.json`:
+
+```json
+{
+  "storage": { "indexMaxBytes": 1073741824, "cacheMaxBytes": 536870912 }
+}
+```
+
+Values accept bytes or strings such as `"1GiB"`. One process can override them with `TNT_INDEX_MAX_BYTES` and `TNT_CACHE_MAX_BYTES`. `tnt storage` (and the settings page) warns when a category is over its cap.
+
+## Uninstall
+
+```bash
+tnt uninstall            # remove the installed CLI, keep ~/.tnt data
+tnt uninstall --purge    # also delete config and all stored data (asks twice)
+```
+
+`--all` is an alias for `--purge`. The default removes `~/.tnt/cli` (or `%LOCALAPPDATA%\tnt\cli` on Windows and the legacy `~/.local/share/tnt-cli`) plus the `tnt` launcher, and prints how much data was kept. `--purge` additionally deletes the state directory; the first prompt lists everything, the second requires typing `delete`. `--yes` skips prompts for scripted use.

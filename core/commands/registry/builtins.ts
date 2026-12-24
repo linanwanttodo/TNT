@@ -88,13 +88,6 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   }),
   builtin("worktree", "cmd.worktree"),
   builtin("output-style", "cmd.outputStyle"),
-  builtin("team", "cmd.team", {
-    subcommands: [
-      { name: "tasks", description: "Open the active team's task list" },
-      { name: "off", description: "Deactivate the current team" },
-      { name: "create", description: "Create a team roster" },
-    ],
-  }),
   builtin("peer", "cmd.peer"),
   builtin("loop", "cmd.loop"),
   builtin("meeting", "cmd.meeting", {
