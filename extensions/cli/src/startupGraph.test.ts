@@ -127,7 +127,11 @@ describe("the bundle's eager startup graph", () => {
     // `core/util/log` now, so it splits out of the entry chunk and shares
     // winston with the lazy chunks instead (28 -> 29 chunks, 995,923 ->
     // 1,000,100 bytes). The byte budget below is unchanged.
-    expect(chunks.length).toBeLessThanOrEqual(29);
+    //
+    // The engine move brought three more split chunks (29 -> 32) because the
+    // moved core modules are now shared between the eager entry graph and lazy
+    // chunks, so esbuild factors them out; the byte ceiling below still holds.
+    expect(chunks.length).toBeLessThanOrEqual(32);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 
