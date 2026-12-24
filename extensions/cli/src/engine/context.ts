@@ -10,13 +10,7 @@ import {
 
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
 import { services } from "../services/index.js";
-import {
-  getCurrentSession,
-  getCurrentSessionId,
-  getSessionHistoryGeneration,
-  replaceSessionHistoryIfGeneration,
-  trackSessionUsage,
-} from "../session/index.js";
+import * as sessionModule from "../session/index.js";
 
 export * from "core/engine/context.js";
 
