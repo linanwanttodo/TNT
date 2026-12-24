@@ -2,6 +2,7 @@ import type { FimIdeSettings } from "core/autocomplete/fimSettings";
 import { useContext, useEffect, useState } from "react";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { useTranslation } from "../../../i18n";
+import { SettingsSelect, SettingsSwitch } from "./SettingsControls";
 
 interface FimSettingsBlockProps {
   /** 可选模型 title 列表（autocomplete 角色候选优先，其余模型在后）。 */
@@ -174,13 +175,11 @@ export function FimSettingsBlock({
             <span className="agent-settings-desc">{t("fim.enableDesc")}</span>
           </div>
           <div className="agent-settings-control">
-            <button
-              type="button"
-              className="agent-switch"
-              data-on={settings.enabled}
-              aria-label={t("fim.enable")}
+            <SettingsSwitch
+              checked={settings.enabled}
+              label={t("fim.enable")}
               disabled={loading}
-              onClick={() => void update({ enabled: !settings.enabled })}
+              onChange={(next) => void update({ enabled: next })}
             />
           </div>
         </div>
@@ -198,9 +197,8 @@ export function FimSettingsBlock({
             )}
           </div>
           <div className="agent-settings-control">
-            <select
-              className="agent-settings-select"
-              aria-label={t("fim.model")}
+            <SettingsSelect
+              label={t("fim.model")}
               disabled={loading}
               value={settings.modelTitle}
               onChange={(event) =>
@@ -223,7 +221,7 @@ export function FimSettingsBlock({
                   {title}
                 </option>
               ))}
-            </select>
+            </SettingsSelect>
           </div>
         </div>
 

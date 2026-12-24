@@ -1,6 +1,16 @@
 import {
+  AdjustmentsHorizontalIcon,
   ArrowLeftIcon,
+  ArrowTopRightOnSquareIcon,
+  CubeIcon,
+  DocumentTextIcon,
   MagnifyingGlassIcon,
+  PuzzlePieceIcon,
+  QuestionMarkCircleIcon,
+  ServerStackIcon,
+  ShieldCheckIcon,
+  SwatchIcon,
+  WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 import React, { useContext, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -13,33 +23,72 @@ import { getAllTabs } from "./configTabs";
 interface NavItem {
   id: string;
   labelKey: string;
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
   tab?: string;
   external?: string;
   dividerAbove?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "models", labelKey: "settings.nav.models", tab: "models" },
+  {
+    id: "models",
+    labelKey: "settings.nav.models",
+    icon: CubeIcon,
+    tab: "models",
+  },
   {
     id: "permissions",
     labelKey: "settings.nav.permissions",
+    icon: ShieldCheckIcon,
     tab: "permissions",
   },
-  { id: "plugins", labelKey: "settings.nav.plugins", tab: "plugins" },
-  { id: "mcp", labelKey: "settings.nav.mcp", tab: "mcp" },
-  { id: "appearance", labelKey: "settings.nav.appearance", tab: "appearance" },
-  { id: "tools", labelKey: "settings.nav.tools", tab: "tools" },
-  { id: "rules", labelKey: "settings.nav.rules", tab: "rules" },
+  {
+    id: "plugins",
+    labelKey: "settings.nav.plugins",
+    icon: PuzzlePieceIcon,
+    tab: "plugins",
+  },
+  {
+    id: "mcp",
+    labelKey: "settings.nav.mcp",
+    icon: ServerStackIcon,
+    tab: "mcp",
+  },
+  {
+    id: "appearance",
+    labelKey: "settings.nav.appearance",
+    icon: SwatchIcon,
+    tab: "appearance",
+  },
+  {
+    id: "tools",
+    labelKey: "settings.nav.tools",
+    icon: WrenchScrewdriverIcon,
+    tab: "tools",
+  },
+  {
+    id: "rules",
+    labelKey: "settings.nav.rules",
+    icon: DocumentTextIcon,
+    tab: "rules",
+  },
   {
     id: "advanced",
     labelKey: "settings.nav.advanced",
+    icon: AdjustmentsHorizontalIcon,
     tab: "advanced",
     dividerAbove: true,
   },
-  { id: "help", labelKey: "settings.nav.help", tab: "help" },
+  {
+    id: "help",
+    labelKey: "settings.nav.help",
+    icon: QuestionMarkCircleIcon,
+    tab: "help",
+  },
   {
     id: "vscode",
     labelKey: "settings.nav.vscode",
+    icon: ArrowTopRightOnSquareIcon,
     external: "vscode://settings",
   },
 ];
@@ -88,6 +137,8 @@ function ConfigPage() {
           </button>
         )}
 
+        <div className="agent-settings-rail-title">{t("settings.title")}</div>
+
         <label className="agent-settings-search">
           <MagnifyingGlassIcon className="h-3.5 w-3.5" />
           <input
@@ -105,12 +156,20 @@ function ConfigPage() {
                 type="button"
                 className="agent-settings-nav-item"
                 data-active={item.tab !== undefined && item.tab === activeTab}
+                aria-current={
+                  item.tab !== undefined && item.tab === activeTab
+                    ? "page"
+                    : undefined
+                }
                 onClick={() => handleNavClick(item)}
               >
-                <span>{t(item.labelKey)}</span>
-                {item.external && (
-                  <span className="agent-settings-nav-hint">↗</span>
-                )}
+                <item.icon
+                  className="agent-settings-nav-icon"
+                  aria-hidden="true"
+                />
+                <span className="agent-settings-nav-label">
+                  {t(item.labelKey)}
+                </span>
               </button>
             </React.Fragment>
           ))}
