@@ -312,7 +312,7 @@ export const readFileTool: Tool = {
   displayName: "Read",
   description: `Read the contents of a file at the specified path, with each line numbered.
 One call returns at most ${DEFAULT_READ_FILE_MAX_LINES} lines or about ${DEFAULT_READ_FILE_MAX_CHARS} characters (the character cap scales with the model's context window); a larger file is refused rather than cut, so pass start_line and end_line (or offset and limit) to read the section you need instead of guessing at the whole file. When a section is cut by the size limit the result says how many lines were omitted and which line to continue from.
-Image files (png, jpg, jpeg, webp, gif) are returned as image content so a vision model can look at them; JPEG EXIF orientation is applied first (or described in the result when no image processor is available), and start_line and end_line apply to text only.
+Image files (png, jpg, jpeg, webp, gif) are returned as image content so a vision model can look at them; start_line and end_line apply to text only.
 Do not read a file back just to confirm an edit landed: the edit would have failed if it did not apply, and the file's state is tracked for you.`,
   parameters: {
     type: "object",
