@@ -12,7 +12,6 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
-import { registerStorageCommands } from "./commands/storageCli.js";
 import { registerUsageCommand } from "./commands/usageCommand.js";
 import {
   handleValidationErrors,
@@ -391,8 +390,7 @@ addCommonOptions(program)
     // with TNT_RETENTION=off): expired sessions move to the trash and the
     // trash is pruned, scheduled after the first tick so the prompt is
     // never delayed. ACP workers returned above and never reach this.
-    const { scheduleAutoRetention } = await import("./commands/doctor.js");
-    scheduleAutoRetention();
+    (await import("./commands/doctor.js")).scheduleAutoRetention();
 
     const { chat } = await import("./commands/chat.js");
     await chat(prompt, options);
@@ -584,7 +582,7 @@ program
 
 registerAuditCommand(program);
 doctorCommands.registerDoctorCommand(program);
-registerStorageCommands(program);
+doctorCommands.registerStorageCommands(program);
 registerPluginCommand(program);
 doctorCommands.registerVoiceCommand(program);
 
@@ -598,8 +596,6 @@ program.on("command:*", () => {
 });
 
 export async function runCli(): Promise<void> {
-  (await import("./commands/storage.js")).migrateStorageLayout();
-
   // Handle internal worker subprocess for tnt review
   if (process.argv.includes("--internal-review-worker")) {
     const { runReviewWorker } =
