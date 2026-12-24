@@ -57,12 +57,19 @@ import { consumeComposerDraft, useComposerDraft } from "./composerDraft.js";
 import { FileSearchUI } from "./FileSearchUI.js";
 import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
 import { useHistorySearch } from "./hooks/useHistorySearch.js";
+import {
+  useKeyBindingConfig,
+  useKeyMatchers,
+} from "./hooks/useKeyMatchers.js";
 import { useKeypress, type Key } from "./hooks/useKeypress.js";
 import { useLocale } from "./hooks/useLocale.js";
 import { useServices } from "./hooks/useService.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { handleControlKeys } from "./hooks/useUserInput.js";
 import { useVoiceInput } from "./hooks/useVoiceInput.js";
+import { isVoiceToggleKey } from "./hooks/voiceShortcut.js";
+import { Command } from "./key/keyBindings.js";
+import { formatCommand } from "./key/keybindingUtils.js";
 import { filterSlashLevel, parseSlashInput } from "./slashCommandParser.js";
 import { SlashCommandUI } from "./SlashCommandUI.js";
 import {
@@ -1171,6 +1178,8 @@ const UserInput: React.FC<UserInputProps> = ({
     consumeComposerDraft(pendingDraft.id);
   }, [pendingDraft, buffer]);
 
+  const keyMatchers = useKeyMatchers();
+  const keyBindingConfig = useKeyBindingConfig();
   const voiceInput = useVoiceInput({
     enabled: !isRemoteMode,
     onText: (text) => {
@@ -1207,11 +1216,7 @@ const UserInput: React.FC<UserInputProps> = ({
       return true;
     }
 
-    if (
-      key.ctrl &&
-      (key.name === "space" || key.sequence === "\u0000") &&
-      !isRemoteMode
-    ) {
+    if (!isRemoteMode && isVoiceToggleKey(key, keyMatchers)) {
       voiceInput.toggle();
       return true;
     }
@@ -1345,6 +1350,7 @@ const UserInput: React.FC<UserInputProps> = ({
               ? t("composer.voiceRecording", {
                   wave: waveformBars(voiceInput.levels),
                   time: formatVoiceElapsed(voiceInput.elapsedSeconds),
+                  key: formatCommand(Command.VOICE_MODE_PTT, keyBindingConfig),
                 })
               : t("composer.voiceTranscribing")}
           </Text>

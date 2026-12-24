@@ -167,6 +167,7 @@ JSON 的文件同样被忽略；名字对应不到文件时回落到 `dark`。�
 | `Up` / `Down`         | 在之前的输入中移动                       |
 | `Tab`                 | 接受高亮的补全                           |
 | `Ctrl+V`              | 附加剪贴板中的图片                       |
+| `Ctrl+Q`              | 开始或停止语音输入（`Esc` 取消录音）     |
 | `PageUp` / `PageDown` | 翻页滚动对话                             |
 | `Ctrl+T`              | 切换鼠标捕获（捕获时 Shift+拖拽交给终端） |
 | `Shift+Up` / `Shift+Down` | 上下扩展文本选区一行                 |
@@ -233,9 +234,23 @@ JSON 的文件同样被忽略；名字对应不到文件时回落到 `dark`。�
 
 ## 自定义按键
 
-自定义按键尚未接线：交互界面始终使用内置按键匹配器，响应上表的按键，也没有
-`/hotkeys` 命令。源码里有一个未被使用的 `~/.tnt/keybindings.json` 解析器，但
-没有任何生产代码加载它，因此目前创建该文件不会生效。
+上表中的命令可以通过 `~/.tnt/keybindings.json`（或
+`$TNT_GLOBAL_DIR/keybindings.json`）增删按键，启动时读取一次。文件是
+`{ "command", "key" }` 条目的 JSON 数组：普通条目添加一个按键，在 command
+前加 `-` 则移除一个按键：
+
+```json title="~/.tnt/keybindings.json"
+[
+  { "command": "app.voiceModePTT", "key": "ctrl+space" },
+  { "command": "-app.voiceModePTT", "key": "ctrl+q" }
+]
+```
+
+按键由 `ctrl+`、`shift+`、`alt+`、`cmd+` 前缀加一个字符，或 `space`、`enter`、
+`tab`、`escape` 以及功能键组成。同一命令排在最前面的绑定用于提示显示；给某个
+命令添加按键不会从其他命令释放同一个键，两个命令争用同一键时请移除旧绑定。
+语音输入是 `app.voiceModePTT`，默认 `Ctrl+Q`：很多桌面环境把 `Ctrl+Space` 用作
+输入法切换，而且终端不能稳定区分带修饰键的空格。录音期间 `Esc` 始终可以取消。
 
 <Tip>
   `/exit` 和连续两次 `Ctrl+C` 会离开会话。会话在运行过程中保存，因此 `tnt

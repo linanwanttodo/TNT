@@ -362,7 +362,7 @@ const en = {
     "Ask anything, / for slash commands, ! for shell mode",
   "composer.interruptHint": "esc to interrupt",
   "composer.voiceRecording":
-    "● [{wave}] {time} recording · ctrl+space stop · esc cancel",
+    "● [{wave}] {time} recording · {key} stop · esc cancel",
   "composer.voiceTranscribing": "transcribing voice…",
   "composer.queuedHint": "{count} queued · ctrl+x remove · ctrl+r edit",
   "selection.copiedLines": "copied {count} lines",
@@ -1138,6 +1138,7 @@ const en = {
   "help.controlsQueueRemove":
     "Take the newest queued message back (R also edits it)",
   "help.controlsPaste": "Attach an image from the clipboard",
+  "help.controlsVoice": "Start or stop voice input (Esc cancels)",
   "help.controlsScrollPage": "Scroll the transcript one page",
   "help.controlsMouse":
     "Toggle mouse capture (Shift+drag selects text while captured)",
@@ -1821,7 +1822,7 @@ const zhCN: Record<TranslationKey, string> = {
   "composer.placeholderRemote": "输入内容，/ 打开命令，! 执行 shell",
   "composer.interruptHint": "esc 中断",
   "composer.voiceRecording":
-    "● [{wave}] {time} 录音中 · ctrl+space 停止 · esc 取消",
+    "● [{wave}] {time} 录音中 · {key} 停止 · esc 取消",
   "composer.voiceTranscribing": "正在转写语音…",
   "composer.queuedHint": "{count} 条待发送 · ctrl+x 移除 · ctrl+r 编辑",
   "selection.copiedLines": "已复制 {count} 行",
@@ -2540,6 +2541,7 @@ const zhCN: Record<TranslationKey, string> = {
   "help.controlsBackground": "把正在运行的工具调用转到后台",
   "help.controlsQueueRemove": "取回最新一条排队消息（R 还会放回输入框）",
   "help.controlsPaste": "附加剪贴板中的图片",
+  "help.controlsVoice": "开始或停止语音输入（Esc 取消）",
   "help.controlsScrollPage": "翻页滚动对话",
   "help.controlsMouse": "切换鼠标捕获（捕获时按住 Shift 拖拽即可选择文本）",
   "help.controlsSelectRows": "上下扩展文本选区一行",
