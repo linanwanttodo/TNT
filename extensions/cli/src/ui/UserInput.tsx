@@ -57,10 +57,7 @@ import { consumeComposerDraft, useComposerDraft } from "./composerDraft.js";
 import { FileSearchUI } from "./FileSearchUI.js";
 import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
 import { useHistorySearch } from "./hooks/useHistorySearch.js";
-import {
-  useKeyBindingConfig,
-  useKeyMatchers,
-} from "./hooks/useKeyMatchers.js";
+import { useKeyBindingConfig, useKeyMatchers } from "./hooks/useKeyMatchers.js";
 import { useKeypress, type Key } from "./hooks/useKeypress.js";
 import { useLocale } from "./hooks/useLocale.js";
 import { useServices } from "./hooks/useService.js";

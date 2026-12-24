@@ -1821,8 +1821,7 @@ const zhCN: Record<TranslationKey, string> = {
   "composer.placeholder": "输入内容，@ 引用上下文，/ 打开命令，! 执行 shell",
   "composer.placeholderRemote": "输入内容，/ 打开命令，! 执行 shell",
   "composer.interruptHint": "esc 中断",
-  "composer.voiceRecording":
-    "● [{wave}] {time} 录音中 · {key} 停止 · esc 取消",
+  "composer.voiceRecording": "● [{wave}] {time} 录音中 · {key} 停止 · esc 取消",
   "composer.voiceTranscribing": "正在转写语音…",
   "composer.queuedHint": "{count} 条待发送 · ctrl+x 移除 · ctrl+r 编辑",
   "selection.copiedLines": "已复制 {count} 行",

@@ -656,8 +656,7 @@ export const commandDescriptions: Readonly<Record<Command, string>> = {
   [Command.SUSPEND_APP]: "Suspend the CLI and move it to the background.",
   [Command.SHOW_SHELL_INPUT_UNFOCUS_WARNING]:
     "Show warning when trying to move focus away from shell input.",
-  [Command.VOICE_MODE_PTT]:
-    "Start or stop voice input. Esc cancels recording.",
+  [Command.VOICE_MODE_PTT]: "Start or stop voice input. Esc cancels recording.",
 
   // Background Shell Controls
   [Command.BACKGROUND_SHELL_ESCAPE]: "Dismiss background shell list.",

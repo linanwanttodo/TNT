@@ -10,10 +10,7 @@ import { pressUntil, tick } from "../../test-utils/renderPress.js";
 import { services } from "../services/index.js";
 
 import { KeypressProvider } from "./contexts/KeypressContext.js";
-import {
-  KeyMatchersProvider,
-  useKeyMatchers,
-} from "./hooks/useKeyMatchers.js";
+import { KeyMatchersProvider, useKeyMatchers } from "./hooks/useKeyMatchers.js";
 import { loadCustomKeybindings } from "./key/keyBindings.js";
 import { createKeyMatchers } from "./key/keyMatchers.js";
 import { UserInput } from "./UserInput.js";
@@ -90,8 +87,10 @@ describe("composer voice input shortcut", () => {
       );
       expect(frame).toContain("Ctrl+Q stop");
 
-      const idle = await pressUntil(tree, "\u001b", (text) =>
-        !text.includes("recording"),
+      const idle = await pressUntil(
+        tree,
+        "\u001b",
+        (text) => !text.includes("recording"),
       );
       expect(idle).not.toContain("recording");
     } finally {
