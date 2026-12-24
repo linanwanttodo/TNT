@@ -1,9 +1,9 @@
 import { t } from "core/i18n/index.js";
 
+import { getCacheHitRatio } from "../../cache/cacheRatio.js";
 import { getLastRequestCacheState } from "../../cache/lastRequestCacheState.js";
 import { getSessionUsage } from "../../session/index.js";
 import { lastRoundCacheRate } from "../../stream/usageTelemetry.js";
-import { getCacheHitRatio } from "../../utils/cacheRatio.js";
 import {
   formatContextUsage,
   formatStatusReadout,
