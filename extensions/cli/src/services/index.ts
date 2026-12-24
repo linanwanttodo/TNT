@@ -6,6 +6,7 @@ import { ApiClientService } from "core/services/ApiClientService.js";
 import { runDueAutomations } from "core/services/automationStore.js";
 import { backgroundJobService } from "core/services/BackgroundJobService.js";
 import { ChatHistoryService } from "core/services/ChatHistoryService.js";
+import { commandInputService } from "core/services/CommandInputService.js";
 import { ConfigService } from "core/services/ConfigService.js";
 import { FileIndexService } from "core/services/FileIndexService.js";
 import { GitAiIntegrationService } from "core/services/GitAiIntegrationService.js";
@@ -511,6 +512,7 @@ export const services = {
   gitAiIntegration: gitAiIntegrationService,
   backgroundJobs: backgroundJobService,
   quiz: quizService,
+  commandInput: commandInputService,
   hooks: hookService,
   advisorSettings: () => loadSettings().advisor,
 } as const;

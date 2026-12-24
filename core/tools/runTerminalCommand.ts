@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import { ChildProcess, spawn } from "child_process";
 
 import {
@@ -6,6 +7,10 @@ import {
 } from "@tnt/terminal-security";
 import { t } from "../i18n/index.js";
 import { getTerminalRunner } from "../terminal/runner.js";
+import {
+  detectInteractivePrompt,
+  PROMPT_DEBOUNCE_MS,
+} from "./interactivePrompt.js";
 import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolRunContext } from "./types.js";
 import { workspaceRoot } from "../util/workspaceScope.js";
@@ -32,6 +37,7 @@ import {
   getBashMaxLines,
   presentBashOutput,
 } from "./bashOutput.js";
+import { requestCommandInput } from "./commandInput.js";
 import {
   runCommandInBackground,
   runInPersistentShell,
@@ -74,7 +80,11 @@ HOW TO SHAPE A COMMAND:
 
 WHAT COMES BACK:
 - The output returns to you, not reliably to the user, so anything that matters has to be repeated in your answer.
-- There is no terminal to answer a prompt: an interactive command ('git rebase -i', 'git add -i', an editor) waits forever. Pass flags that make it non-interactive, or leave it to the user.
+- Interactive commands and prompts:
+  - Prefer flags that make a command non-interactive: apt-get/dnf/yum install or upgrade with -y, docker with -y, pip with --no-input, git with GIT_TERMINAL_PROMPT=0, and non-interactive flags for rm, ssh and editor-opening commands. Do not run TUI commands ('git rebase -i', 'git add -i', an editor, less, top) in the foreground.
+  - If a command still stops at a prompt, TNT watches its output: a y/n confirmation or a value prompt appears in the user's input box so they can answer it, and a long wait at a prompt no longer runs to the timeout. When you already know a non-secret confirmation, pass it in advance with the input parameter (for example input: "y\\n").
+  - A password or passphrase prompt is answered only by the user, masked, and never shown to you. Never guess, request or put a password or sudo password in input. Prefer 'sudo -n' when credentials may already be cached; sudo needs 'sudo -S' to read a password from stdin, and if it reports that a terminal is required, ask the user to run the command themselves.
+  - There is no terminal to answer a prompt for a background job: a command started with run_in_background gets no interactive answers, so pass non-interactive flags there.
 - A command expected to run for minutes (a build, a test suite, a server) belongs in the background: pass run_in_background=true and poll it with CheckBackgroundJob instead of blocking the turn on it. Output longer than the inline limit is truncated to its tail, with the full output saved to a file whose path the result names.
 `,
   parameters: {
@@ -84,6 +94,11 @@ WHAT COMES BACK:
       command: {
         type: "string",
         description: "The command to execute in the terminal.",
+      },
+      input: {
+        type: "string",
+        description:
+          "Optional text fed to the command's standard input, followed by a newline. Use it to pre-answer a non-secret prompt you already know, such as a y/n confirmation. Never put a password, passphrase or other secret here: password prompts are shown to the user to type. Ignored by run_in_background.",
       },
       timeout: {
         type: "number",
@@ -140,13 +155,20 @@ WHAT COMES BACK:
   run: async (
     args: {
       command: string;
+      input?: string;
       timeout?: number;
       fresh?: boolean;
       run_in_background?: boolean;
     },
     context?: ToolRunContext,
   ): Promise<string> => {
-    const { command: rawCommand, timeout, fresh, run_in_background } = args;
+    const {
+      command: rawCommand,
+      input,
+      timeout,
+      fresh,
+      run_in_background,
+    } = args;
     if (context?.signal?.aborted) {
       reportOutcome(context, "aborted");
       return "[Command not started: the run reached its time limit.]";
@@ -260,6 +282,7 @@ WHAT COMES BACK:
         maxChars,
         maxLines,
         parallelCount,
+        ...(input === undefined ? {} : { input }),
       });
     }
 
@@ -287,6 +310,21 @@ WHAT COMES BACK:
       let timeoutId: NodeJS.Timeout;
       let killTimer: NodeJS.Timeout | undefined;
       let isResolved = false;
+      let promptTimer: NodeJS.Timeout | undefined;
+      let inputAbort: AbortController | undefined;
+      let inputPending = false;
+      let promptCheckedLength = 0;
+
+      const clearInputWait = () => {
+        if (promptTimer) {
+          clearTimeout(promptTimer);
+          promptTimer = undefined;
+        }
+        const controller = inputAbort;
+        inputAbort = undefined;
+        inputPending = false;
+        controller?.abort();
+      };
 
       const signalGroup = (signal: NodeJS.Signals) => {
         if (child.pid !== undefined && process.platform !== "win32") {
@@ -319,6 +357,7 @@ WHAT COMES BACK:
         isResolved = true;
 
         clearTimeout(timeoutId);
+        clearInputWait();
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
 
         // Detach stdout/stderr listeners so they don't accumulate in local
@@ -363,6 +402,7 @@ WHAT COMES BACK:
         timeoutId = setTimeout(() => {
           if (isResolved) return;
           isResolved = true;
+          clearInputWait();
           terminate();
           let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
           output += `\n\n[Command timed out after ${TIMEOUT_MS / 1000} seconds of no output. Next step: re-run with a larger timeout (max 600), or with run_in_background=true and poll CheckBackgroundJob.]`;
@@ -378,6 +418,65 @@ WHAT COMES BACK:
         liveOutput.replace(stdout + (stderr ? `\nStderr: ${stderr}` : ""));
       };
 
+      const schedulePromptCheck = () => {
+        if (isResolved || inputPending) return;
+        if (promptTimer) clearTimeout(promptTimer);
+        promptTimer = setTimeout(() => {
+          promptTimer = undefined;
+          void handlePrompt();
+        }, PROMPT_DEBOUNCE_MS);
+        promptTimer.unref();
+      };
+
+      const handlePrompt = async (): Promise<void> => {
+        if (isResolved || inputPending) return;
+        if (stdout.length + stderr.length <= promptCheckedLength) return;
+        const prompt = detectInteractivePrompt(`${stdout}${stderr}`);
+        if (!prompt) return;
+        promptCheckedLength = stdout.length + stderr.length;
+        inputPending = true;
+        clearTimeout(timeoutId);
+        const controller = new AbortController();
+        inputAbort = controller;
+
+        const outcome = await requestCommandInput(
+          prompt,
+          command,
+          controller.signal,
+        );
+        if (isResolved) return;
+        inputPending = false;
+        inputAbort = undefined;
+
+        if (outcome.status === "answered") {
+          // The answer goes straight to the command's stdin: never echoed into
+          // the output, the session history or a log.
+          try {
+            child.stdin?.write(`${outcome.value}\n`);
+          } catch {
+            // The command left; the close handler reports the result.
+          }
+          resetTimeout();
+          schedulePromptCheck();
+          return;
+        }
+
+        isResolved = true;
+        clearTimeout(timeoutId);
+        backgroundSignalManager.off("backgroundRequested", moveToBackground);
+        terminate();
+        let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
+        if (outcome.status === "cancelled") {
+          output += "\n\n[Input cancelled: the command was stopped.]";
+        } else {
+          output += `\n\n[Command is waiting for input at "${prompt.prompt}", but no interactive surface can answer it. Re-run with a non-interactive flag or pass the answer in the input parameter.]`;
+        }
+        reportOutcome(context, "aborted");
+        resolve(
+          presentBashOutput(output, { maxChars, maxLines, parallelCount }),
+        );
+      };
+
       // The run's deadline reaches the command through the abort signal. Without
       // this the shell keeps running to TIMEOUT_MS after the loop has already
       // given up, and nothing reads the result; stopping here also frees the
@@ -386,6 +485,7 @@ WHAT COMES BACK:
         if (isResolved) return;
         isResolved = true;
         clearTimeout(timeoutId);
+        clearInputWait();
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
         terminate();
         let output = stdout + (stderr ? `\nStderr: ${stderr}` : "");
@@ -409,11 +509,17 @@ WHAT COMES BACK:
       child.stdout?.setEncoding("utf8");
       child.stderr?.setEncoding("utf8");
 
+      child.stdin?.on("error", () => undefined);
+      if (input !== undefined) {
+        child.stdin?.write(input.endsWith("\n") ? input : `${input}\n`);
+      }
+
       const onStdout = (data: string) => {
         if (isResolved) return;
         stdout += data;
         resetTimeout();
         showCurrentOutput();
+        schedulePromptCheck();
       };
 
       const onStderr = (data: string) => {
@@ -421,6 +527,7 @@ WHAT COMES BACK:
         stderr += data;
         resetTimeout();
         showCurrentOutput();
+        schedulePromptCheck();
       };
 
       child.stdout.on("data", onStdout);
@@ -438,6 +545,7 @@ WHAT COMES BACK:
         isResolved = true;
 
         clearTimeout(timeoutId);
+        clearInputWait();
 
         backgroundSignalManager.removeListener(
           "backgroundRequested",
@@ -491,6 +599,7 @@ WHAT COMES BACK:
         isResolved = true;
 
         clearTimeout(timeoutId);
+        clearInputWait();
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
         reject(
           formatToolError({

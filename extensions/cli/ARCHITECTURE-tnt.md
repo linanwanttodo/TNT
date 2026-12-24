@@ -481,8 +481,16 @@ data` section (mask values rather than quoting them), a temp-directory exception
   `d34351025cd2a165`/51378 to `81457892ea7cc7dd`/54809 over 55 tools. It sits
   in every session's prefix, so the cold start is paid once on the next request.
 
+- **Prefix changelog, 2026-12-24:** `Bash` gained an `input` parameter and
+  guidance for interactive commands: answers to y/n prompts can be pre-supplied,
+  and password prompts are answered by the user in the composer instead of
+  being typed by the model. The schema and description together add 1388
+  characters, moving the digest to `0674aed768016e98`/56197 over the same 55
+  tools. It sits in every session's prefix, so the cold start is paid once on
+  the next request.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `81457892ea7cc7dd` over 55 tools and 54809 characters (name + description + parameter schema, in
+  `0674aed768016e98` over 55 tools and 56197 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
