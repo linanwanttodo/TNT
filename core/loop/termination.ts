@@ -30,7 +30,11 @@ export type TerminationReason =
   /** The caller's wall-clock bound on the request expired. */
   | "request_timeout"
   /** The turn edited files but its declared verification checks did not pass. */
-  | "verification_failed";
+  | "verification_failed"
+  /** The model returned nothing, or only reasoning, after bounded retries. */
+  | "empty_response"
+  /** The provider blocked the reply with a content filter. */
+  | "content_filtered";
 
 /**
  * What `armTimeout` aborts with, so the loop can tell a deadline from a person
@@ -97,5 +101,9 @@ export function describeTermination(
       return "Stopped because the request reached its time limit. The work may be incomplete.";
     case "verification_failed":
       return "Stopped because the project's checks did not pass after the changes. The work is not verified.";
+    case "empty_response":
+      return "Stopped because the model returned an empty reply. The work may be incomplete.";
+    case "content_filtered":
+      return "Stopped because the model's reply was blocked by a content filter.";
   }
 }

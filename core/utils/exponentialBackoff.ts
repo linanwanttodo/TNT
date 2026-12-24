@@ -2,6 +2,8 @@ import { BaseLlmApi, isResponsesModel } from "@tnt/openai-adapters";
 import { logger } from "../util/log.js";
 import type { ChatCompletionCreateParamsStreaming } from "openai/resources";
 
+import { isAbortError } from "../util/isAbortError.js";
+
 import { error, warn } from "./console.js";
 import { isContextLengthError } from "./contextLength.js";
 import { formatError } from "./formatError.js";
@@ -48,6 +50,8 @@ export interface TransportEvent {
   idleMs?: number;
   statusCode?: number;
   retryable?: boolean;
+  /** The fault class the retry policy acted on. */
+  errorClass?: ProviderErrorClass;
   reason?: string;
   message?: string;
 }
@@ -207,6 +211,24 @@ async function* chunksWithinIdleBound<T>(
 }
 
 /**
+ * What kind of provider fault an error represents.
+ *
+ * The retry loop and the user-facing notices both need more than a boolean:
+ * a rate limit is worth another request after the server's own reset time, a
+ * transient fault is worth an exponential wait, and the rest are answers to
+ * stop retrying and tell the user which part of their setup to change. Naming
+ * the class is what lets one budget be spent on the right kind of fault.
+ */
+export type ProviderErrorClass =
+  | "aborted"
+  | "auth"
+  | "context_overflow"
+  | "rate_limit"
+  | "transient"
+  | "client"
+  | "unknown";
+
+/**
  * Checks if the error is a network-related error
  */
 function isNetworkError(error: any): boolean {
@@ -229,6 +251,14 @@ function isRetryableHttpStatus(status: number): boolean {
 }
 
 /**
+ * Whether a status code means the provider is temporarily unable to serve the
+ * request. 529 (Anthropic "overloaded") belongs here with the other 5xx.
+ */
+function isTransientHttpStatus(status: number): boolean {
+  return isRetryableHttpStatus(status) || (status >= 500 && status < 600);
+}
+
+/**
  * Checks if the error type indicates a server issue
  */
 function isServerError(error: any): boolean {
@@ -246,6 +276,13 @@ function isConnectionError(errorMessage: string): boolean {
     "socket hang up",
     "aborted",
     "overloaded",
+    "stream stall",
+    "temporarily unavailable",
+    "timed out",
+    "timeout",
+    "bad gateway",
+    "service unavailable",
+    "internal server error",
   ];
 
   return connectionErrorPatterns.some((pattern) =>
@@ -253,43 +290,97 @@ function isConnectionError(errorMessage: string): boolean {
   );
 }
 
+const RATE_LIMIT_MESSAGE_PATTERNS: readonly RegExp[] = [
+  /\brate[\s_-]?limit/i,
+  /too many requests/i,
+  /\bquota\b/i,
+  /requests per minute/i,
+  /tokens per minute/i,
+];
+
+const AUTH_MESSAGE_PATTERNS: readonly RegExp[] = [
+  /invalid api key/i,
+  /incorrect api key/i,
+  /authentication/,
+  /unauthorized/,
+  /forbidden/,
+];
+
 /**
- * Determines if an error is retryable based on the error type and status code
+ * Name the provider fault behind an error. Status comes before message
+ * because a 429 carrying "rate limit" and a 429 carrying "invalid request"
+ * both mean the same thing: wait and retry. Context overflow is checked
+ * first because several providers phrase it with status 400 and words that
+ * would otherwise read as a client error.
+ */
+export function classifyProviderError(error: any): ProviderErrorClass {
+  if (!error) {
+    return "unknown";
+  }
+  if (isAbortError(error)) {
+    return "aborted";
+  }
+  if (isContextLengthError(error)) {
+    return "context_overflow";
+  }
+
+  const status =
+    typeof error.status === "number"
+      ? error.status
+      : typeof error.statusCode === "number"
+        ? error.statusCode
+        : undefined;
+
+  if (status === 429) {
+    return "rate_limit";
+  }
+  if (status === 401 || status === 403) {
+    return "auth";
+  }
+  if (status !== undefined && isTransientHttpStatus(status)) {
+    return "transient";
+  }
+
+  if (isServerError(error)) {
+    return error.type === "rate_limit_exceeded" ? "rate_limit" : "transient";
+  }
+
+  const message = typeof error.message === "string" ? error.message : "";
+  if (message) {
+    // Some vendors report quota and throughput limits as a 400. The words
+    // identify the fault more accurately than the status does.
+    if (RATE_LIMIT_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))) {
+      return "rate_limit";
+    }
+  }
+
+  if (status !== undefined && status >= 400 && status < 500) {
+    return "client";
+  }
+
+  if (message) {
+    if (isNetworkError(error) || isConnectionError(message.toLowerCase())) {
+      return "transient";
+    }
+    if (AUTH_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))) {
+      return "auth";
+    }
+  } else if (isNetworkError(error)) {
+    return "transient";
+  }
+
+  return "unknown";
+}
+
+/**
+ * Determines if an error is retryable: only rate limits and transient
+ * provider-side faults are. Auth, context overflow and other client errors
+ * repeat identically on a second request, so retrying them spends tokens on
+ * a refusal the caller has to fix.
  */
 export function isRetryableError(error: any): boolean {
-  // What was thrown is not always an error object - and a `throw undefined` must
-  // not replace the failure being reported with a TypeError about it.
-  if (!error) {
-    return false;
-  }
-
-  // Context length errors are never retryable - they need user intervention
-  if (isContextLengthError(error)) {
-    return false;
-  }
-
-  // Network errors are retryable
-  if (isNetworkError(error)) {
-    return true;
-  }
-
-  // HTTP status codes that are retryable
-  if (error.status && isRetryableHttpStatus(error.status)) {
-    return true;
-  }
-
-  // OpenAI/API specific errors
-  if (isServerError(error)) {
-    return true;
-  }
-
-  // Check for connection issues by message content
-  const errorMessage = error.message?.toLowerCase();
-  if (errorMessage && isConnectionError(errorMessage)) {
-    return true;
-  }
-
-  return false;
+  const kind = classifyProviderError(error);
+  return kind === "rate_limit" || kind === "transient";
 }
 
 /**
@@ -330,31 +421,81 @@ export function calculateDelay(
  */
 export const MAX_RETRY_AFTER_MS = 5 * 60 * 1000;
 
+/** Read one response header from either a Headers object or a plain record. */
+function headerValue(error: any, name: string): string | undefined {
+  const headers = error?.headers;
+  if (!headers) return undefined;
+  if (typeof headers.get === "function") {
+    const value = headers.get(name);
+    return typeof value === "string" ? value : undefined;
+  }
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === name) {
+      const value = headers[key];
+      return typeof value === "string" ? value : undefined;
+    }
+  }
+  return undefined;
+}
+
+function parseRetryAfter(value: string, now: number): number | undefined {
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed) * 1000;
+  }
+  if (/[A-Za-z]/.test(trimmed)) {
+    // A date always spells something - a month, a weekday, GMT. Requiring a
+    // letter is what keeps "1.5" from being read as a date by a lenient parser.
+    const when = Date.parse(trimmed);
+    if (!Number.isNaN(when)) {
+      return Math.max(0, when - now);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A rate-limit reset header names either an epoch second, a Unix timestamp in
+ * milliseconds, or (for `*-reset-after` headers) a number of seconds from now.
+ */
+function parseResetHeader(value: string, now: number): number | undefined {
+  const trimmed = value.trim();
+  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return undefined;
+  }
+  const numeric = Number(trimmed);
+  if (numeric >= 1e11) {
+    return Math.max(0, numeric - now);
+  }
+  if (numeric >= 1e8) {
+    return Math.max(0, numeric * 1000 - now);
+  }
+  return Math.max(0, numeric * 1000);
+}
+
 export function retryAfterMs(
   error: any,
   now: number = Date.now(),
 ): number | undefined {
-  const headers = error?.headers;
-  const raw =
-    typeof headers?.get === "function"
-      ? headers.get("retry-after")
-      : (headers?.["retry-after"] ?? headers?.["Retry-After"]);
-  if (typeof raw !== "string" || raw.trim() === "") {
-    return undefined;
-  }
+  const retryAfter = headerValue(error, "retry-after");
+  let milliseconds =
+    retryAfter === undefined ? undefined : parseRetryAfter(retryAfter, now);
 
-  const value = raw.trim();
-  let milliseconds: number | undefined;
-  if (/^\d+$/.test(value)) {
-    milliseconds = Number(value) * 1000;
-  } else if (/[A-Za-z]/.test(value)) {
-    // A date always spells something - a month, a weekday, GMT. Requiring a
-    // letter is what keeps "1.5" from being read as a date by a lenient parser.
-    const when = Date.parse(value);
-    if (!Number.isNaN(when)) {
-      milliseconds = Math.max(0, when - now);
+  if (milliseconds === undefined) {
+    const resetAfter = headerValue(error, "x-ratelimit-reset-after");
+    if (resetAfter !== undefined) {
+      milliseconds = parseResetHeader(resetAfter, now);
     }
   }
+  if (milliseconds === undefined) {
+    const reset =
+      headerValue(error, "x-ratelimit-reset") ??
+      headerValue(error, "ratelimit-reset");
+    if (reset !== undefined) {
+      milliseconds = parseResetHeader(reset, now);
+    }
+  }
+
   if (milliseconds === undefined) {
     return undefined;
   }
@@ -450,6 +591,7 @@ export async function chatCompletionStreamWithBackoff(
           delayMs: delay,
           statusCode: err.status,
           retryable: true,
+          errorClass: classifyProviderError(err),
           reason: err.code ?? err.type,
           message: err.message,
         },
@@ -493,6 +635,7 @@ export async function chatCompletionStreamWithBackoff(
       attempt: maxAttempts,
       retryable: false,
       statusCode: lastError?.status,
+      errorClass: classifyProviderError(lastError),
       reason: lastError?.code ?? lastError?.type,
       message: lastError?.message,
     },
@@ -628,6 +771,7 @@ export async function* withExponentialBackoff<T>(
           delayMs: delay,
           statusCode: err.status,
           retryable: true,
+          errorClass: classifyProviderError(err),
           reason: err.code ?? err.type,
           message: err.message,
         },
@@ -670,6 +814,7 @@ export async function* withExponentialBackoff<T>(
       attempt: maxAttempts,
       retryable: false,
       statusCode: lastError?.status,
+      errorClass: classifyProviderError(lastError),
       reason: lastError?.code ?? lastError?.type,
       message: lastError?.message,
     },

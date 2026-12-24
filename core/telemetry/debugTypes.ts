@@ -60,6 +60,7 @@ export interface SessionDebugNetworkEntry {
   delayMs?: number;
   idleMs?: number;
   timeoutMs?: number;
+  errorClass?: string;
   reason?: string;
   message?: string;
   requestHeaders: Record<string, string>;
