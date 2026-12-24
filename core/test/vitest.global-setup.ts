@@ -7,13 +7,17 @@ import path from "path";
 // A throwaway temp directory keeps the suite from reading or writing the
 // developer's real ~/.tnt, even if a worker never runs setupFiles.
 export default async function () {
-  const globalDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-core-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-core-test-"));
+  // Keep the historical `.continue-test` suffix the test environment checks
+  // for, but under the system temp directory instead of the repository.
+  const globalDir = path.join(root, ".continue-test");
+  fs.mkdirSync(globalDir, { recursive: true });
   process.env.TNT_GLOBAL_DIR = globalDir;
   process.env.HOME = globalDir;
   process.env.USERPROFILE = globalDir;
   return () => {
     try {
-      fs.rmSync(globalDir, { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true });
     } catch {
       // Ignore cleanup errors on exit.
     }
