@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { storageToolOutputDir } from "../storage/layout.js";
 import { globalDir } from "../util/globalDir.js";
 
 import { parseEnvNumber } from "../util/truncateOutput.js";
@@ -94,7 +95,7 @@ function pruneOldest(dir: string, protectPath: string): void {
 }
 
 /**
- * Write a tool's full output under `~/.tnt/tool-output/` (the global dir, so
+ * Write a tool's full output under `~/.tnt/cache/tool-output/` (the global dir, so
  * `TNT_GLOBAL_DIR` relocates it with the rest of the CLI's state) and return
  * the path, or undefined when the write failed. Truncation without a spill
  * destroys information the model then re-runs the tool to recover; with one,
@@ -106,7 +107,7 @@ export function spillToolOutput(
   content: string,
 ): string | undefined {
   try {
-    const dir = path.join(globalDir(), "tool-output");
+    const dir = storageToolOutputDir(globalDir());
     // Tool output can contain anything a command printed, including
     // secrets from the environment: keep the directory and files
     // owner-only instead of the default umask modes.

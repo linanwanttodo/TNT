@@ -690,7 +690,11 @@ describe("ToolGroupDisplay", () => {
       expect(frame).toContain("50 more lines omitted");
       expect(frame.replace(/\s+/g, " ")).toContain("open it with Read");
 
-      const dir = path.join(process.env.TNT_GLOBAL_DIR!, "tool-output");
+      const dir = path.join(
+        process.env.TNT_GLOBAL_DIR!,
+        "cache",
+        "tool-output",
+      );
       const saved = fs
         .readdirSync(dir)
         .map((name) => fs.readFileSync(path.join(dir, name), "utf-8"));

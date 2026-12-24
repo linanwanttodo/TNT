@@ -1,0 +1,62 @@
+---
+title: "存储与卸载"
+description: "查看 TNT 写入磁盘的数据、设置索引与缓存上限、按分类清理以及卸载 CLI。"
+---
+
+TNT 的所有持久化状态都在同一个目录下：`~/.tnt`（可用 `TNT_GLOBAL_DIR` 改位置）。agent 写入的每个文件都归属一个可单独查看和删除的分类。
+
+## 存放位置
+
+| 分类 | `~/.tnt` 下的路径 | 内容 |
+| --- | --- | --- |
+| 会话 | `sessions/`、`trash/`、`backups/`、`attachments/`、`tool-results/`、`cache-breaks/`、`block-overflow/`、`subagent-runs.json`、`input_history.*` | 对话、回收站、附属数据与输入历史 |
+| 索引 | `index/`、`repo-map/`、`code-mode/` | 代码索引、向量缓存、仓库地图 |
+| 缓存 | `cache/`（`cache/utils/`、`cache/tool-output/`） | 下载的工具与被截断的工具输出 |
+| 日志 | `logs/`、`dev_data/`、`audit/` | 日志、开发数据与审计记录 |
+| 模型 | `models/voice/` | 下载的本地语音模型 |
+| 插件 | `plugins/`、`skills/`、`agents/`、`commands/`、`prompts/`、`rules/`、`teams/`、`memory/`、`themes/` | 插件与用户编写的配置 |
+| 配置 | `settings.json`、`config.yaml`、`mcp.json`、`TNT.md`、`workflows/`、`.env` 等 | 设置、模型与凭据引用 |
+| 程序 | `cli/` | 已安装的 CLI 程序 |
+
+配置文件路径为 `~/.tnt/settings.json` 与 `~/.tnt/config.yaml`。
+
+旧版本把部分目录散放在根下（`~/.tnt/.utils`、`~/.tnt/tool-output`、`~/.tnt/repo-map`、`~/.tnt/.utils/voice-models`）。升级后首次启动会一次性迁移到 `cache/`、`index/repo-map/` 与 `models/voice/`；读取方保留旧路径回退，迁移中断也不会丢数据。
+
+## 统计与清理
+
+```bash
+tnt storage              # 按分类显示占用、总计、上限与配置文件路径
+tnt storage --json       # 机器可读输出
+tnt storage --clean cache,logs        # 删除所选分类（删除前确认）
+tnt storage --clean all --yes         # 删除全部可删分类，不询问
+```
+
+`install` 与 `other` 分类不能在此删除。
+
+VS Code 扩展的设置页「存储」显示同样的分类占用：可勾选删除所选分类；提供会话文件管理（列表、查看大小、删除到回收站）；并提供清理/卸载入口。所有删除操作都会先确认。
+
+## 索引与缓存硬上限
+
+两个目录有可配置的硬上限，最多每天自动执行一次（`TNT_STORAGE_CAPS=off` 可关闭）：
+
+- **索引**：默认 512 MiB。先丢弃可再生成的产物（仓库地图、自动补全与文档缓存）；仍超上限时丢弃 `index.sqlite` 与 `lancedb`，检索会降级直到下次重建索引。这是有意为之：宿主磁盘写满后产品无法自行恢复。
+- **缓存**：默认 512 MiB。按最旧文件优先淘汰。
+
+在 `~/.tnt/settings.json` 中修改上限：
+
+```json
+{
+  "storage": { "indexMaxBytes": 1073741824, "cacheMaxBytes": 536870912 }
+}
+```
+
+可写字节数或 `"1GiB"` 这类字符串；单进程可用 `TNT_INDEX_MAX_BYTES` 与 `TNT_CACHE_MAX_BYTES` 覆盖。超过上限时 `tnt storage` 与设置页会给出告警。
+
+## 卸载
+
+```bash
+tnt uninstall            # 卸载已安装的 CLI，保留 ~/.tnt 中的用户数据
+tnt uninstall --purge    # 同时删除配置与全部数据（两次确认）
+```
+
+`--all` 等同于 `--purge`。默认删除 `~/.tnt/cli`（Windows 为 `%LOCALAPPDATA%\tnt\cli`，以及旧位置 `~/.local/share/tnt-cli`）和 `tnt` 启动器，并告知保留了多少数据。`--purge` 会额外删除状态目录：第一次确认列出将删除的内容，第二次需输入 `delete`。脚本场景可用 `--yes` 跳过确认。

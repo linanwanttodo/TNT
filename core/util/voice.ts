@@ -1,5 +1,6 @@
 import path from "path";
 
+import { storageVoiceModelsDir } from "../storage/layout.js";
 import { getTntGlobalPath } from "./paths";
 
 /**
@@ -7,7 +8,7 @@ import { getTntGlobalPath } from "./paths";
  * Whisper-family model runs through the vendored transformers.js runtime, so
  * transcription never leaves the machine.
  *
- * Models live under `~/.tnt/.utils/voice-models/<id>` and are fetched on first
+ * Models live under `~/.tnt/models/voice/<id>` and are fetched on first
  * use, mirroring how the embeddings provider loads its local model.
  */
 
@@ -64,8 +65,7 @@ const VOICE_MODELS: VoiceModelDef[] = [
 ];
 
 function voiceModelsDir(): string {
-  const dir = path.join(getTntGlobalPath(), ".utils", "voice-models");
-  return dir;
+  return storageVoiceModelsDir(getTntGlobalPath(), { forRead: true });
 }
 
 export function listVoiceModels(): VoiceModelView[] {

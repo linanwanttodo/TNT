@@ -409,7 +409,7 @@ describe("Bash timeout, spill and background start", () => {
     expect(presented).toContain("[Output truncated:");
     const spillPath = presented.match(/saved to (\S+) -/)?.[1];
     expect(spillPath).toBeDefined();
-    expect(spillPath).toContain(path.join(globalDir, "tool-output"));
+    expect(spillPath).toContain(path.join(globalDir, "cache", "tool-output"));
     expect(fs.readFileSync(spillPath!, "utf-8")).toBe(full);
   });
 

@@ -3,6 +3,8 @@ export interface TerminalRunOptions {
   args: string[];
   cwd: string;
   timeoutMs: number;
+  /** Session that owns the command; a host can give each session its own terminal. */
+  sessionId?: string;
 }
 
 export interface TerminalRunResult {

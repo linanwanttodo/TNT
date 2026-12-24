@@ -2256,6 +2256,10 @@ export interface BrowserSerializedTntConfig {
   tabAutocompleteOptions?: Partial<TabAutocompleteOptions>;
   modelsByRole: Record<ModelRole, ModelDescription[]>;
   selectedModelByRole: Record<ModelRole, ModelDescription | null>;
+  /** Every configured model once, whatever roles it declared. */
+  modelCatalog?: ModelDescription[];
+  /** Files the runtime model table is read from, for empty-state hints. */
+  modelSources?: { configFile: string; settingsFile: string };
 }
 
 // DOCS SUGGESTIONS AND PACKAGE INFO

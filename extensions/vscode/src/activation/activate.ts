@@ -1,17 +1,34 @@
-import { getTntRcPath, getTsConfigPath } from "core/util/paths";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+
+import { GlobalContext } from "core/util/GlobalContext";
+import { getTntRcPath, getTsConfigPath } from "core/util/paths";
 import * as vscode from "vscode";
 
 import { VsCodeExtension } from "../extension/VsCodeExtension";
+import { installIntegratedTerminal } from "../terminal/vscodeTerminal";
 import { isUnsupportedPlatform } from "../util/util";
 
-import { GlobalContext } from "core/util/GlobalContext";
 import { VsCodeContinueApi } from "./api";
 import { setupSelectionHints } from "./SelectionHints";
 
 export async function activateExtension(context: vscode.ExtensionContext) {
+  try {
+    const { migrateLegacyStorage } = await import("core/storage/layout");
+    const { getTntGlobalPath } = await import("core/util/paths");
+    migrateLegacyStorage(getTntGlobalPath());
+  } catch {
+    // Best effort: readers keep legacy fallbacks if the move failed.
+  }
+  // Enforce the index and cache caps in the background (throttled daily in
+  // core/storage/caps; a failure never blocks activation).
+  void import("core/storage/caps")
+    .then(async ({ maybeEnforceStorageCaps }) => {
+      const { getTntGlobalPath } = await import("core/util/paths");
+      await maybeEnforceStorageCaps(getTntGlobalPath());
+    })
+    .catch(() => undefined);
   const platformCheck = isUnsupportedPlatform();
   const globalContext = new GlobalContext();
   const hasShownUnsupportedPlatformWarning = globalContext.get(
@@ -33,6 +50,7 @@ export async function activateExtension(context: vscode.ExtensionContext) {
 
   // Register commands and providers
   setupSelectionHints(context);
+  context.subscriptions.push(installIntegratedTerminal());
 
   const vscodeExtension = new VsCodeExtension(context);
 
