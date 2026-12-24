@@ -42,6 +42,7 @@ import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTaskBoard } from "./taskBoard.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
+import { handleUsage } from "./usage.js";
 import { handleVim } from "./vim.js";
 import { handleWorkflow, handleWorkflows } from "./workflow.js";
 import { handleWorktree } from "./worktree.js";
@@ -99,6 +100,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     jobs: handleJobs,
     tasks: handleTaskBoard,
     cost: handleCost,
+    usage: handleUsage,
     todos: handleTodos,
     skills: (args) => handleSkills(args),
     "import-skill": (args) => handleImportSkill(args),

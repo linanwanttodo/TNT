@@ -2,6 +2,7 @@ import {
   AdjustmentsHorizontalIcon,
   ArrowLeftIcon,
   ArrowTopRightOnSquareIcon,
+  ChartBarIcon,
   CubeIcon,
   DocumentTextIcon,
   MagnifyingGlassIcon,
@@ -71,6 +72,12 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "settings.nav.rules",
     icon: DocumentTextIcon,
     tab: "rules",
+  },
+  {
+    id: "usage",
+    labelKey: "settings.nav.usage",
+    icon: ChartBarIcon,
+    tab: "usage",
   },
   {
     id: "advanced",
