@@ -51,26 +51,26 @@ vi.mock("../utils/memoryState.js", () => ({
  */
 // 2026-12-24: the base prompt gained a Delegating work section (primitive
 // choice, self-contained specs, independent verification, background
-// completion delivery); 1121 characters moved all four shapes.
+// completion delivery); 1127 characters moved all four shapes.
 const FROZEN_SPINE = [
-  { label: "tui", names: "base", chars: 17524, digest: "bc8877c56512dbf3" },
+  { label: "tui", names: "base", chars: 17530, digest: "002ff00a5a5a500e" },
   {
     label: "tui-json",
     names: "base,jsonOutput",
-    chars: 17940,
-    digest: "d253994de3271462",
+    chars: 17946,
+    digest: "1a89dca5f003905c",
   },
   {
     label: "headless",
     names: "base,headless",
-    chars: 18031,
-    digest: "7d4ad8ae65a848f6",
+    chars: 18037,
+    digest: "058e86e1671267c7",
   },
   {
     label: "headless-json",
     names: "base,headless,jsonOutput",
-    chars: 18447,
-    digest: "bba4bd8a21fbc807",
+    chars: 18453,
+    digest: "23dca08ab20c6267",
   },
 ];
 
