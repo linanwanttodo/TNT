@@ -3,7 +3,6 @@ import os from "os";
 import path from "path";
 
 import { canonicalPath } from "core/util/canonicalPath.js";
-
 import { resolveWithin } from "core/utils/pathGuard.js";
 
 /**
