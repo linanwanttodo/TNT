@@ -18,6 +18,10 @@ import {
   getCurrentSessionId,
   updateSessionHistory,
 } from "core/session/index.js";
+import {
+  createWorkspaceCheckpoint,
+  shouldAutoCheckpoint,
+} from "core/session/workspaceCheckpoints.js";
 import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
 import { clearSeriesSectionBaselines } from "core/stream/systemPromptSeries.js";
 import { beginTurnUsage, endTurnUsage } from "core/stream/usageTelemetry.js";
@@ -83,6 +87,26 @@ import {
 } from "./useChat.types.js";
 /* eslint-disable max-lines */
 /* eslint-disable max-statements   */
+
+async function recordTurnCheckpoint(
+  sessionId: string,
+  history: ChatHistoryItem[],
+): Promise<void> {
+  if (!shouldAutoCheckpoint()) return;
+  try {
+    const turnIndex = history.filter(
+      (item) => item.message.role === "user",
+    ).length;
+    await createWorkspaceCheckpoint({
+      sessionId,
+      workspaceDir: process.cwd(),
+      turnIndex,
+      label: `before turn ${turnIndex}`,
+    });
+  } catch (error) {
+    logger.warn("Could not create a workspace checkpoint", { error });
+  }
+}
 
 /**
  * One queued message as delivered by the shared drain loop. The render
@@ -506,6 +530,7 @@ export function useChat({
     liveHub.publishTurnStarted(lastUserMessageRef.current ?? "");
     setResponseStartTime(Date.now());
     setInputMode(false);
+    await recordTurnCheckpoint(getCurrentSessionId(), newHistory);
     logger.debug("Starting chat response stream", {
       historyLength: newHistory.length,
     });

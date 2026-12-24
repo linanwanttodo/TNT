@@ -35,6 +35,10 @@ import {
   updateSessionHistory,
 } from "core/session/index.js";
 import { requestHistory } from "core/session/prepareTurn.js";
+import {
+  createWorkspaceCheckpoint,
+  shouldAutoCheckpoint,
+} from "core/session/workspaceCheckpoints.js";
 import type { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
 import { telemetryService } from "core/telemetry/telemetryService.js";
 import { logger } from "core/util/log.js";
@@ -557,6 +561,22 @@ async function processMessage(options: ProcessMessageOptions): Promise<{
     contentWithAttachments(prompt, mentions.attachments),
     mentions.contextItems,
   );
+
+  if (shouldAutoCheckpoint()) {
+    try {
+      const turnIndex = services.chatHistory
+        .getHistory()
+        .filter((item) => item.message.role === "user").length;
+      await createWorkspaceCheckpoint({
+        sessionId: getCurrentSession().sessionId,
+        workspaceDir: process.cwd(),
+        turnIndex,
+        label: `before turn ${turnIndex}`,
+      });
+    } catch (error) {
+      logger.warn("Could not create a workspace checkpoint", { error });
+    }
+  }
 
   // Get AI response with potential tool usage
   if (!isHeadless) {

@@ -73,6 +73,13 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("resume", "cmd.resume"),
   builtin("fork", "cmd.fork"),
   builtin("tree", "cmd.tree"),
+  builtin("checkpoint", "cmd.checkpoint", {
+    surfaces: ["cli"],
+    subcommands: [
+      { name: "list", descriptionKey: "checkpoint.sub.list" },
+      { name: "restore", descriptionKey: "checkpoint.sub.restore" },
+    ],
+  }),
   builtin("title", "cmd.title"),
   builtin("goal", "cmd.goal"),
   builtin("plugins", "cmd.plugins", {
