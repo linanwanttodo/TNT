@@ -21,6 +21,8 @@ vi.mock("core/session/index.js", () => ({
 vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     getSync: vi.fn(),
+    set: vi.fn(),
+    has: vi.fn(() => false),
   },
 }));
 

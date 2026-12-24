@@ -15,6 +15,8 @@ vi.mock("core/services/BaseService.js", async (importOriginal) => {
   const { EventEmitter } = await import("events");
   return {
     BaseService: class MockBaseService extends EventEmitter {
+      setState = vi.fn();
+      updateState = vi.fn();
       logger = {
         debug: vi.fn(),
         info: vi.fn(),
