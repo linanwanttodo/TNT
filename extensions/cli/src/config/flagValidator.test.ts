@@ -287,6 +287,10 @@ describe("validateServeFlags", () => {
     expect(validateServeFlags({ timeout: "-1" }).isValid).toBe(false);
     expect(validateServeFlags({ timeout: "5m" }).isValid).toBe(false);
   });
+
+  it("accepts zero as the timeout that disables idle shutdown", () => {
+    expect(validateServeFlags({ timeout: "0" }).isValid).toBe(true);
+  });
 });
 
 describe("validateFlags --max-steps", () => {

@@ -457,7 +457,11 @@ program
   .description(
     "Start an HTTP server with /state, /events, /message, /permission, /pause, /diff and /exit endpoints",
   )
-  .option("--timeout <seconds>", "Inactivity timeout in seconds", "300")
+  .option(
+    "--timeout <seconds>",
+    "Inactivity timeout in seconds; 0 keeps the server running until stopped",
+    "300",
+  )
   .option("--port <port>", "Port to bind (default: 8000)")
   .option(
     "--host <addr>",

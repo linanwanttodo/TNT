@@ -1184,12 +1184,15 @@ const en = {
   "session.cleared": "Chat history cleared",
   "session.goodbye": "Goodbye!",
   "serve.started": "Server started on http://localhost:{port}",
+  "serve.session": "Session id: {id}",
   "serve.bindFailed": "Error: could not bind to {host}:{port} - {message}",
   "serve.endpoints": "Endpoints:",
   "serve.endpointList":
     "  GET  /state      - Get current agent state\n  GET  /events     - Stream engine events (SSE)\n  POST /message    - Send a message (body: { message: string })\n  POST /permission - Approve/reject tool (body: { requestId, approved })\n  POST /pause      - Pause the current agent run\n  GET  /diff       - Get git diff against main branch\n  POST /exit       - Gracefully shut down the server",
   "serve.inactivity":
     "\nServer will shut down after {seconds} seconds of inactivity",
+  "serve.inactivityDisabled":
+    "\nServer will keep running until stopped (no idle timeout)",
   "serve.configHeader": "\nConfiguration:",
   "serve.assistantLine": "  Assistant: {name}",
   "serve.modelLine": "  Model: {provider}/{model}",
@@ -2550,11 +2553,13 @@ const zhCN: Record<TranslationKey, string> = {
   "session.cleared": "聊天记录已清空",
   "session.goodbye": "再见！",
   "serve.started": "服务器已启动：http://localhost:{port}",
+  "serve.session": "会话 id：{id}",
   "serve.bindFailed": "错误：无法绑定 {host}:{port} —— {message}",
   "serve.endpoints": "端点：",
   "serve.endpointList":
     "  GET  /state      - 获取当前智能体状态\n  GET  /events     - 以 SSE 流式推送引擎事件\n  POST /message    - 发送消息（body: { message: string }）\n  POST /permission - 批准/拒绝工具调用（body: { requestId, approved }）\n  POST /pause      - 暂停当前智能体运行\n  GET  /diff       - 获取相对主分支的 git diff\n  POST /exit       - 优雅关闭服务",
   "serve.inactivity": "\n闲置 {seconds} 秒后服务器将自动关闭",
+  "serve.inactivityDisabled": "\n服务器将保持运行，不会因空闲自动关闭",
   "serve.configHeader": "\n配置：",
   "serve.assistantLine": "  助手：{name}",
   "serve.modelLine": "  模型：{provider}/{model}",

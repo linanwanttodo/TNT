@@ -129,7 +129,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
   }
 
   const timeoutSeconds = parseInt(options.timeout || "300", 10);
-  const timeoutMs = timeoutSeconds * 1000;
+  const idleTimeoutMs = timeoutSeconds > 0 ? timeoutSeconds * 1000 : 0;
   const port = parseInt(options.port || "8000", 10);
 
   // The token is resolved once, before anything binds: a non-loopback host
@@ -423,6 +423,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       port,
       timeoutSeconds,
       Boolean(serveToken),
+      state.session.sessionId,
     )) {
       console.log(chalk.dim(line));
     }
@@ -573,44 +574,52 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     }
   }
 
-  // Check for inactivity and shutdown
-  inactivityChecker = setInterval(() => {
-    if (!state.isProcessing && Date.now() - state.lastActivity > timeoutMs) {
-      console.log(
-        chalk.yellow(
-          t("serve.inactivityShutdown", { seconds: timeoutSeconds }),
-        ),
-      );
-      state.serverRunning = false;
-      stopStorageSync();
-      server.close(async () => {
-        stopAutonomousGoalHost();
-        telemetryService.stopActiveTime();
+  // Check for inactivity and shutdown; --timeout 0 keeps the server alive.
+  if (idleTimeoutMs > 0) {
+    inactivityChecker = setInterval(() => {
+      if (
+        !state.isProcessing &&
+        Date.now() - state.lastActivity > idleTimeoutMs
+      ) {
+        console.log(
+          chalk.yellow(
+            t("serve.inactivityShutdown", { seconds: timeoutSeconds }),
+          ),
+        );
+        state.serverRunning = false;
+        stopStorageSync();
+        server.close(async () => {
+          stopAutonomousGoalHost();
+          telemetryService.stopActiveTime();
 
-        // Update metadata one final time before exiting (with completion flag)
-        try {
-          const history = services.chatHistory?.getHistory();
-          await updateAgentMetadata({ history, isComplete: true });
-        } catch (err) {
-          logger.debug("Failed to update metadata (non-critical)", err as any);
-        }
+          // Update metadata one final time before exiting (with completion flag)
+          try {
+            const history = services.chatHistory?.getHistory();
+            await updateAgentMetadata({ history, isComplete: true });
+          } catch (err) {
+            logger.debug(
+              "Failed to update metadata (non-critical)",
+              err as any,
+            );
+          }
 
-        // Every way out of the server is a session ending for the hooks, and it
-        // is awaited before the exit: a command hook that archives the
-        // transcript would otherwise be killed mid-run.
-        await endServedSession("other");
+          // Every way out of the server is a session ending for the hooks, and it
+          // is awaited before the exit: a command hook that archives the
+          // transcript would otherwise be killed mid-run.
+          await endServedSession("other");
 
-        gracefulExit(0).catch((err) => {
-          logger.error(`Graceful exit failed: ${formatError(err)}`);
-          process.exit(1);
+          gracefulExit(0).catch((err) => {
+            logger.error(`Graceful exit failed: ${formatError(err)}`);
+            process.exit(1);
+          });
         });
-      });
-      if (inactivityChecker) {
-        clearInterval(inactivityChecker);
-        inactivityChecker = null;
+        if (inactivityChecker) {
+          clearInterval(inactivityChecker);
+          inactivityChecker = null;
+        }
       }
-    }
-  }, 1000);
+    }, 1000);
+  }
 
   // Handle graceful shutdown
   process.on("SIGINT", () => {
