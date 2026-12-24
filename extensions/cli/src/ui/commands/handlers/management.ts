@@ -28,10 +28,7 @@ import {
   writeSettingsValue,
 } from "core/settings/settingsFiles.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
-import {
-  countChatHistoryItemTokens,
-  getModelContextLimit,
-} from "core/utils/tokenizer.js";
+import { getModelContextLimit } from "core/utils/tokenizer.js";
 
 import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
 import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";
