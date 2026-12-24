@@ -119,10 +119,49 @@ export function planUpdateFromTodoResult(
 }
 
 /** Context occupancy and session cost; absent figures stay absent. */
+export interface SessionUsageTotals {
+  promptTokens: number;
+  completionTokens: number;
+  totalCost: number;
+  promptTokensDetails?: {
+    cachedTokens?: number;
+    cacheWriteTokens?: number;
+  };
+  unpricedRequests?: number;
+}
+
+export interface AcpUsagePayload {
+  totalTokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+}
+
+function finite(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : 0;
+}
+
+/** Cumulative session token totals in the shape ACP clients read. */
+export function acpUsagePayload(usage: SessionUsageTotals): AcpUsagePayload {
+  const inputTokens = finite(usage.promptTokens);
+  const outputTokens = finite(usage.completionTokens);
+  return {
+    totalTokens: inputTokens + outputTokens,
+    inputTokens,
+    outputTokens,
+    cachedReadTokens: finite(usage.promptTokensDetails?.cachedTokens),
+    cachedWriteTokens: finite(usage.promptTokensDetails?.cacheWriteTokens),
+  };
+}
+
 export function usageUpdate(
   used: number,
   size: number,
   cost: number,
+  sessionUsage?: SessionUsageTotals,
 ): acp.SessionUpdate | null {
   if (
     !Number.isFinite(used) ||
@@ -132,12 +171,24 @@ export function usageUpdate(
   ) {
     return null;
   }
+  const payload = sessionUsage ? acpUsagePayload(sessionUsage) : undefined;
   return {
     sessionUpdate: "usage_update",
     used,
     size,
     ...(Number.isFinite(cost) && cost > 0
       ? { cost: { amount: cost, currency: "USD" } }
+      : {}),
+    ...(payload
+      ? {
+          _meta: {
+            tnt: {
+              usage: payload,
+              currency: "USD",
+              estimated: (sessionUsage?.unpricedRequests ?? 0) > 0,
+            },
+          },
+        }
       : {}),
   };
 }

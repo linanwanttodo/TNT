@@ -10,6 +10,7 @@ import {
 import { ConfigHandler } from "./config/ConfigHandler";
 import { addModel, deleteModel } from "./config/util";
 import { DevDataSqliteDb } from "./data/devdataSqlite";
+import { readUsageSummary } from "./usage/usageLedger";
 import { DataLogger } from "./data/log";
 import { CodebaseIndexer } from "./indexing/CodebaseIndexer";
 import DocsService from "./indexing/docs/DocsService";
@@ -935,6 +936,10 @@ export class Core {
     on("stats/getTokensPerModel", async (msg) => {
       const rows = await DevDataSqliteDb.getTokensPerModel();
       return rows;
+    });
+    on("usage/getStats", async (msg) => {
+      const windowDays = msg.data?.windowDays;
+      return readUsageSummary(windowDays === undefined ? {} : { windowDays });
     });
 
     on("index/forceReIndex", async ({ data }) => {

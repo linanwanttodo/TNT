@@ -12,6 +12,7 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
+import { registerUsageCommand } from "./commands/usageCli.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -446,7 +447,9 @@ program
     await scheduleCommand(action, args ?? [], options);
   });
 
-(registerGoalsCommand(program), registerRemoteCommand(program));
+(registerGoalsCommand(program),
+  registerRemoteCommand(program),
+  registerUsageCommand(program));
 
 // Serve subcommand
 program
