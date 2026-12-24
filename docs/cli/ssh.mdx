@@ -1,0 +1,117 @@
+---
+title: "SSH sessions"
+description: "Work on a remote host with tnt ssh: one reused SSH connection, a persistent remote shell and remote file tools."
+---
+
+`tnt ssh <host>` starts a regular TNT session whose shell and file tools run
+on the remote host. It does not install an agent on the server. All work goes
+through your local OpenSSH client, which reuses one authenticated connection
+through a ControlMaster socket, so later commands open new channels instead of
+new TCP connections.
+
+## Quick start
+
+```bash
+tnt ssh devbox
+# start in a specific remote directory and forward a port
+tnt ssh devbox --cwd /srv/app -L 5432:127.0.0.1:5432
+```
+
+The destination is passed to your `ssh` command as written (`user@host`,
+`host`, or an alias from `~/.ssh/config`). The session starts after the shared
+connection is verified, so authentication or host key errors appear before the
+TUI opens.
+
+## Prerequisites
+
+- A local OpenSSH client (`ssh` on `PATH`). TNT does not bundle one.
+- Working authentication that needs no terminal prompt: a key loaded in
+  `ssh-agent`, a key from your ssh configuration, or one login already done
+  with `ssh <host>`. TNT runs every connection with `BatchMode=yes` and never
+  asks for a password.
+- First-time host keys are accepted and written to your `known_hosts`
+  (`StrictHostKeyChecking=accept-new`). A changed host key is refused, never
+  overwritten.
+
+On Windows, Win32 OpenSSH has no `ControlMaster`, so TNT degrades to one
+connection per command and prints a notice when the session starts.
+
+## What runs where
+
+- **Commands**: a persistent remote shell keeps `cd` and exported variables
+  between calls, and the working directory is restored after a reconnect.
+
+## The shared connection
+
+- The control socket lives in the first private directory short enough for the
+  platform limit: `$XDG_RUNTIME_DIR/tnt/ssh`, then `$TNT_HOME/run/ssh`, then
+  `/tmp/tnt-ssh-<uid>`. Directories are created with mode `0700`; the socket is
+  treated like a credential and never placed in a workspace.
+- Idle connections close after 10 minutes (`ControlPersist=600`). Use
+  `--control-persist <seconds>` to change this or `--no-persist` to close the
+  connection when the session exits.
+- `/ssh status` shows whether the connection is up, the socket path, the
+  remote shell directory and configured forwards. `/ssh disconnect` closes the
+  connection and the remote shell; the next command reconnects.
+- Stale sockets owned by you are removed before a new connection starts.
+
+## Port forwarding
+
+Pass `-L` or `-R` when starting the session:
+
+```bash
+tnt ssh devbox -L 5432:127.0.0.1:5432 -R 9000:127.0.0.1:9000
+```
+
+A spec without a bind address (`5432:host:5432`) binds to `127.0.0.1`
+locally, so forwarded ports are not exposed to the network by accident. Write
+the bind address explicitly to change that. Binding failures stop the
+connection setup instead of surfacing at first use.
+
+## Measuring reuse
+
+Compare a fresh connection with one reused through the control socket. Run
+this on your laptop with `$HOST` set to the remote host:
+
+```bash
+HOST=devbox; N=20; SOCK=/tmp/tnt-ssh-bench.sock
+median() { sort -n | awk '{a[NR]=$1} END{print "p50="a[int((NR+1)/2)]"s n="NR}'; }
+
+# Fresh connection per command
+for i in $(seq $N); do
+  /usr/bin/time -f '%e' ssh -o ControlMaster=no -o ControlPath=none -o BatchMode=yes "$HOST" true
+done 2>&1 | median
+
+# Reused connection: one master, then one channel per command
+ssh -fN -o ControlMaster=yes -o ControlPath="$SOCK" -o ControlPersist=600 -o BatchMode=yes "$HOST"
+for i in $(seq $N); do
+  /usr/bin/time -f '%e' ssh -o ControlPath="$SOCK" -o BatchMode=yes "$HOST" true
+done 2>&1 | median
+ssh -O exit -o ControlPath="$SOCK" "$HOST"
+```
+
+To verify that the connection count stays flat, count accepted logins on the
+remote host around each loop:
+
+```bash
+journalctl -u ssh -u sshd --since "-2 min" 2>/dev/null | grep -c Accepted \
+  || grep -c Accepted /var/log/auth.log
+```
+
+## Limitations
+
+- **No PTY**: interactive programs such as `vim`, `top` and `less`, and
+  password prompts (`sudo` without `-n`, `ssh` from inside the session) do not
+  work. Non-interactive commands work normally.
+- **Non-login shell**: the remote shell starts without reading `.bashrc` or
+  `.profile`, so aliases and PATH entries defined there may be missing. Set the
+  environment in your sshd configuration or inside the command.
+- **Remote processes end with the connection**: timed-out commands are killed
+  through their channel. Use `nohup` or `tmux` when work must outlive the
+  session.
+- **Remote permissions**: commands and file tools run with the remote user's
+  permissions. The local CLI sandbox does not apply to remote commands.
+- **Connection loss**: a command interrupted by a dropped connection is
+  reported as having an unknown outcome and is never replayed automatically.
+  The next command rebuilds the shell, restores the last directory and reports
+  that exported variables were reset.
