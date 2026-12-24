@@ -1498,6 +1498,24 @@ const en = {
   "tool.willCall": "Will call {name}",
   "ui.todoMore": "… {count} more",
   "language.changed": "Language set to {locale}",
+  "voice.listHeader": "Local voice models (downloaded on demand):",
+  "voice.modelLine": "{mark} {id} - {sizeMb} MB [{state}]{recommended}",
+  "voice.stateDownloaded": "downloaded",
+  "voice.stateMissing": "not downloaded",
+  "voice.recommendedSuffix": " (recommended)",
+  "voice.selected": "Selected: {model}",
+  "voice.downloading":
+    "Downloading {model} ({sizeMb} MB) into ~/.tnt/.utils/voice-models/{model}...",
+  "voice.progress": "  {file}: {percent}%",
+  "voice.selectedModel": "Selected local voice model: {model}",
+  "voice.deleted": "Deleted local voice model: {model}",
+  "voice.notDownloaded": "Model {model} is not downloaded.",
+  "voice.unknownAction":
+    "Unknown voice action: {action}. Use: list, download <model>, use <model>, delete <model>",
+  "voice.unknownModel": "Unknown voice model: {model}. Available: {models}",
+  "voice.usageDownload": "Usage: tnt voice download <model>. Models: {models}",
+  "voice.usageUse": "Usage: tnt voice use <model>",
+  "voice.usageDelete": "Usage: tnt voice delete <model>",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -2836,6 +2854,24 @@ const zhCN: Record<TranslationKey, string> = {
   "tool.willCall": "将调用 {name}",
   "ui.todoMore": "… 还有 {count} 条",
   "language.changed": "语言已切换为 {locale}",
+  "voice.listHeader": "本地语音模型（按需下载）：",
+  "voice.modelLine": "{mark} {id}，{sizeMb} MB [{state}]{recommended}",
+  "voice.stateDownloaded": "已下载",
+  "voice.stateMissing": "未下载",
+  "voice.recommendedSuffix": "（推荐）",
+  "voice.selected": "当前模型：{model}",
+  "voice.downloading":
+    "正在下载 {model}（{sizeMb} MB）到 ~/.tnt/.utils/voice-models/{model}...",
+  "voice.progress": "  {file}：{percent}%",
+  "voice.selectedModel": "已选择本地语音模型：{model}",
+  "voice.deleted": "已删除本地语音模型：{model}",
+  "voice.notDownloaded": "模型 {model} 尚未下载。",
+  "voice.unknownAction":
+    "未知语音操作：{action}。可用：list、download <model>、use <model>、delete <model>",
+  "voice.unknownModel": "未知语音模型：{model}。可用：{models}",
+  "voice.usageDownload": "用法：tnt voice download <model>。可用模型：{models}",
+  "voice.usageUse": "用法：tnt voice use <model>",
+  "voice.usageDelete": "用法：tnt voice delete <model>",
 };
 
 const DICTIONARIES: Record<Locale, Record<TranslationKey, string>> = {

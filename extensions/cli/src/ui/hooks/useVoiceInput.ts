@@ -1,7 +1,6 @@
+import { getLocale } from "core/i18n/index.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getLocale } from "core/i18n/index.js";
-import { services } from "../../services/index.js";
 import { VoiceRecorderProcess } from "../../voice/recorder.js";
 import { transcribeWav } from "../../voice/transcribe.js";
 
@@ -78,12 +77,7 @@ export function useVoiceInput(options: {
         );
         return;
       }
-      const model = services.model.getState().model as
-        { provider?: string; apiBase?: string; apiKey?: string } | undefined;
-      const result = await transcribeWav(
-        { chatModel: model, locale: getLocale() },
-        wav,
-      );
+      const result = await transcribeWav({ locale: getLocale() }, wav);
       if (!mountedRef.current) {
         return;
       }
