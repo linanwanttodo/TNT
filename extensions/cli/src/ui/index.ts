@@ -9,9 +9,8 @@ import { initializeServices } from "../services/index.js";
 import { ServiceContainerProvider } from "../services/ServiceContainerContext.js";
 import { isHeadlessMode, isTTYless } from "../utils/cli.js";
 
-import { selectionStyle } from "./selection/highlight.js";
-
 import { AppRoot } from "./AppRoot.js";
+import { selectionStyle } from "./selection/highlight.js";
 import {
   detectedTerminalIsDark,
   probeTerminalIsDark,
