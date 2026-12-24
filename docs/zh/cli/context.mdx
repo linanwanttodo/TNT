@@ -113,11 +113,18 @@ TNT 默认从模型元数据取上下文窗口；配置了覆盖值时按以下�
 3. 模型目录元数据
 4. 未知模型的 200k 默认值（未知 Ollama 模型为 8k）
 
-全局覆盖可在 CLI 里用 `/config set context.contextWindow 1000000` 设置，用
-`/config unset context.contextWindow` 清除，用 `/config list` 查看。VS Code 的
-设置页「高级」→「上下文窗口（tokens）」写的是同一个 `settings.json` 键。该值
-必须是 1024 到 10000000 之间的整数 token 数；非法值会给出可读报错，并保持原先
-的窗口不变。解析后的窗口会用于压缩触发阈值、token 预算和上下文显示。
+全局覆盖可在 CLI 里用 `/context 1000000`（或 `/context set 1000000`）设置，用
+`/config unset context.contextWindow` 清除，用 `/config list` 或
+`/config get context.contextWindow` 查看；较长的
+`/config set context.contextWindow 1000000` 仍然可用。VS Code 的设置页「高级」→
+「上下文窗口（tokens）」以及上下文面板里的窗口输入框都写同一个 `settings.json`
+键。该值必须是 1024 到 10000000 之间的整数 token 数；非法值会给出可读报错，并
+保持原先的窗口不变。解析后的窗口会用于压缩触发阈值、token 预算和上下文显示。
+
+不带参数的 `/context` 会打印占用明细：解析后的窗口、上次请求由 provider 实测的
+prompt 大小、系统提示词、工具定义和会话消息的估算 token、剩余 token 与百分比，以及
+缓存读写量。VS Code 的上下文面板（输入框上方的百分比圆环）显示同一份 core 报告，
+并可以直接修改窗口大小。
 
 ## 控制回合长度
 

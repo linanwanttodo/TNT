@@ -108,6 +108,7 @@ const ARGS_HINTS: Record<string, string> = {
   mcp: "[list | search <query> | install <name> [confirm] | remove <name> | enable <name> | disable <name>]",
   permissions: "[allow|ask|deny <rule> | remove <list> <rule> | mode <mode>]",
   config: "[get <key> | set <key> <value>]",
+  context: "[<tokens> | set <tokens>]",
   memory: "[open [global|project] | on | off]",
   hooks: "[list | on | off]",
   skills: "[list]",
@@ -1860,13 +1861,37 @@ export async function executeHostCommand(
         await deps.getConfigSummary().catch(() => undefined),
         deps,
       );
-    case "context":
+    case "context": {
+      const windowArg = args
+        .filter(
+          (arg) =>
+            arg.toLowerCase() !== "set" && arg.toLowerCase() !== "window",
+        )
+        .join(" ")
+        .trim();
+      if (windowArg) {
+        if (!deps.management) return managementUnavailable("context");
+        try {
+          const written = deps.management.config.set(
+            "context.contextWindow",
+            windowArg,
+          );
+          return message(
+            `Set \`${written.key}\` = ${formatConfigValue(written.value)} in your user settings. Applies from the next request.`,
+          );
+        } catch (error) {
+          return errorResult(
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
       // The breakdown lives GUI-side (ContextUsagePanel); the host only
       // asks the pane to open it.
       return {
         type: "hostAction",
         action: { kind: "openContextPanel" },
       };
+    }
     case "permissions":
       return permissionsCommand(args, deps);
     case "config":
