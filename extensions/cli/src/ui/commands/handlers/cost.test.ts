@@ -10,6 +10,7 @@ import {
   clearMeasuredRequests,
   recordMeasuredRequest,
 } from "core/compaction/measuredContext.js";
+import { getLocale, setLocale } from "core/i18n/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { handleCost } from "./cost.js";
@@ -85,5 +86,35 @@ describe("handleCost", () => {
     expect(output).toContain("Cache prefix: full (last round hit rate 92.0%)");
     expect(output).toContain("Prompt 90,000 tokens, cache lifetime 5m");
     expect(output).toContain("a miss costs $0.5175 more");
+  });
+
+  it("renders the spend and cache report in the active locale", () => {
+    const previous = getLocale();
+    setLocale("zh-CN");
+    try {
+      recordMeasuredRequest("cost-test-key", {
+        promptTokens: 20_345,
+        historyLength: 1,
+        prefixKey: "cost-test-key",
+      });
+      recordCacheRound("cost-test-key", {
+        inputTokens: 90_000,
+        cacheReadTokens: 83_000,
+      });
+      rememberLastRequestCacheState({
+        state: "full",
+        reasons: [],
+        hitRate: 0.92,
+      });
+      const output = handleCost().output;
+      expect(output).toContain("上下文：");
+      expect(output).toContain("缓存命中：");
+      expect(output).toContain("输出：");
+      expect(output).toContain("费用：$0.50");
+      expect(output).toContain("缓存预热：");
+      expect(output).toContain("缓存前缀：full");
+    } finally {
+      setLocale(previous);
+    }
   });
 });

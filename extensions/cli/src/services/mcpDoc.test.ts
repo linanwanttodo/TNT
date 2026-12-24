@@ -59,7 +59,7 @@ describe("spec/mcp.md agrees with the implementation", () => {
   it("keeps the legacy config.yaml path and its warning", () => {
     expect(serviceSources).toContain("warnLegacyMcpConfigOnce");
     expect(serviceSources).toContain('t("mcp.legacyConfigServers")');
-    expect(i18n).toContain('"mcp.legacyConfigServers"');
+    expect(i18n).toContain("#mcp.legacyConfigServers#");
     expect(doc).toMatch(/deprecation\s+warning/);
   });
 
@@ -135,12 +135,12 @@ describe("spec/mcp.md agrees with the implementation", () => {
     expect(selector).toContain('t("mcp.statusWithWarnings")');
 
     for (const key of [
-      '"mcp.restartAll"',
-      '"mcp.stopAll"',
-      '"mcp.explore"',
-      '"mcp.backLabel"',
+      "mcp.restartAll",
+      "mcp.stopAll",
+      "mcp.explore",
+      "mcp.backLabel",
     ]) {
-      expect(i18n).toContain(key);
+      expect(i18n).toContain(`#${key}#`);
     }
 
     expect(doc).toContain("Explore MCP Servers");

@@ -187,7 +187,7 @@ export function EditMessageSelector({
     if (editText.length === 0) {
       return (
         <Text italic color={theme.text.secondary}>
-          ▋(empty message)
+          ▋{t("edit.emptyMessage")}
         </Text>
       );
     }
@@ -242,12 +242,10 @@ export function EditMessageSelector({
   return (
     <Box {...themedBoxStyles(theme, "focus")}>
       <Text color={theme.border.focus} bold>
-        Edit Message (Rewind Conversation)
+        {t("edit.title")}
       </Text>
       <Text color={theme.text.secondary}>
-        {isEditing
-          ? t("edit.inputHint")
-          : "↑/↓ to navigate, Enter to edit, Esc to exit"}
+        {isEditing ? t("edit.inputHint") : t("edit.navHint")}
       </Text>
       <Text> </Text>
 
@@ -269,8 +267,12 @@ export function EditMessageSelector({
             return (
               <Box key={msg.originalIndex} flexDirection="column">
                 <Text bold={isSelected} color={color}>
-                  {indicator}Message {index + 1}: {preview}
-                  {truncated}
+                  {indicator}
+                  {t("edit.messageLabel", {
+                    index: index + 1,
+                    preview,
+                    truncated,
+                  })}
                 </Text>
               </Box>
             );
@@ -281,7 +283,7 @@ export function EditMessageSelector({
       {isEditing && (
         <>
           <Text color={theme.accent}>
-            Editing Message {selectedIndex + 1} (will rewind to this point):
+            {t("edit.editingTitle", { index: selectedIndex + 1 })}
           </Text>
           <Text> </Text>
           <Box

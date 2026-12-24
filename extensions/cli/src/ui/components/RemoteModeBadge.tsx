@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { Text } from "ink";
 import React from "react";
 
@@ -14,5 +15,5 @@ export const RemoteModeBadge: React.FC<RemoteModeBadgeProps> = ({
   isRemoteMode = false,
 }) => {
   if (!isRemoteMode) return null;
-  return <Text color="cyan">◉ Remote Mode</Text>;
+  return <Text color="cyan">{t("intro.remoteMode")}</Text>;
 };

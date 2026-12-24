@@ -105,9 +105,7 @@ export function handleImport(args: string[]): SlashCommandResult {
   if (!filePath) {
     return {
       exit: false,
-      output: chalk.yellow(
-        "Please provide a file path. Usage: /import <file-path>",
-      ),
+      output: chalk.yellow(t("session.importUsage")),
     };
   }
 
@@ -149,8 +147,8 @@ export function handleImport(args: string[]): SlashCommandResult {
       return {
         exit: false,
         output: chalk.green(
-          `Session imported with new ID: ${session.sessionId}\n` +
-            chalk.gray(`(original ID: ${originalId} already existed)`),
+          `${t("session.importedWithId", { id: session.sessionId })}\n` +
+            chalk.gray(t("session.originalId", { id: originalId })),
         ),
       };
     }
@@ -159,13 +157,16 @@ export function handleImport(args: string[]): SlashCommandResult {
     return {
       exit: false,
       output: chalk.green(
-        `Session imported: ${session.sessionId} (${session.title})`,
+        t("session.imported", {
+          id: session.sessionId,
+          title: session.title,
+        }),
       ),
     };
   } catch (error: any) {
     return {
       exit: false,
-      output: chalk.red(`Failed to import session: ${error.message}`),
+      output: chalk.red(t("session.importFailed", { message: error.message })),
     };
   }
 }

@@ -117,13 +117,13 @@ export function handleHooks(
       Number.isInteger(index) && index >= 1 ? hooks[index - 1] : undefined;
     if (!hook) {
       return {
-        output: `Usage: /hooks ${sub} <number from /hooks list>`,
+        output: t("hooks.toggleUsage", { sub }),
         localOnly: true,
       };
     }
     if (sub === "enable" && hook.declaredOff && !hook.disabled) {
       return {
-        output: `Hook ${index} is declared with "enabled": false in ${hook.source}; edit that declaration to enable it.`,
+        output: t("hooks.declaredOff", { index, source: hook.source }),
         localOnly: true,
       };
     }
@@ -138,29 +138,43 @@ export function handleHooks(
         : current.filter((entry) => entry !== hook.identity);
     writeSettingsValue(file, DISABLED_HOOKS_KEY, next);
     return {
-      output: `${sub === "disable" ? "Disabled" : "Enabled"} hook ${index} (${hook.event}: ${hookTarget(hook.handler)}). The loader honours this from the next session.`,
+      output: t("hooks.toggled", {
+        action:
+          sub === "disable"
+            ? t("hooks.action.disabled")
+            : t("hooks.action.enabled"),
+        index,
+        event: hook.event,
+        target: hookTarget(hook.handler),
+      }),
       localOnly: true,
     };
   }
 
   if (hooks.length === 0) {
     return {
-      output:
-        'No hooks configured. Add them under "hooks" in a settings.json (see /config list for layers).',
+      output: t("hooks.none"),
       localOnly: true,
     };
   }
   const lines = hooks.map((hook, index) => {
-    const state = hook.disabled || hook.declaredOff ? "disabled" : "enabled";
+    const state =
+      hook.disabled || hook.declaredOff
+        ? t("hooks.state.disabled")
+        : t("hooks.state.enabled");
     const matcher = hook.matcher ? ` [${hook.matcher}]` : "";
-    return `  ${index + 1}. ${hook.event}${matcher} ${hook.handler.type}: ${hookTarget(hook.handler)} [${state}] (${hook.source})`;
+    return t("hooks.row", {
+      index: index + 1,
+      event: hook.event,
+      matcher,
+      type: hook.handler.type,
+      target: hookTarget(hook.handler),
+      state,
+      source: hook.source,
+    });
   });
   return {
-    output: [
-      t("cmd.hooks.list"),
-      ...lines,
-      "Toggle: /hooks enable|disable <number>",
-    ].join("\n"),
+    output: [t("cmd.hooks.list"), ...lines, t("hooks.toggleHint")].join("\n"),
     localOnly: true,
   };
 }
@@ -174,23 +188,38 @@ export function handleAgents(
   deps: ManagementDeps = {},
 ): SlashCommandResult {
   const cwd = cwdOf(deps);
-  const lines: string[] = ["Agents:"];
+  const lines: string[] = [t("agents.title")];
 
   for (const agent of BUILT_IN_AGENTS) {
     const enabled = isSubagentEnabled(subagentStateKey("builtin", agent.name));
     lines.push(
-      `  ${agent.name} [built-in${enabled ? "" : ", disabled"}] - ${agent.description}`,
+      t("agents.builtin", {
+        name: agent.name,
+        disabled: enabled ? "" : t("agents.disabled"),
+        description: agent.description,
+      }),
     );
   }
   for (const agent of loadMarkdownAgents(cwd, deps.homeDir)) {
     const enabled = markdownAgentIsEnabled(agent);
     lines.push(
-      `  ${agent.name} [${agent.scope} markdown${enabled ? "" : ", disabled"}] - ${agent.description} (${agent.path})`,
+      t("agents.markdown", {
+        name: agent.name,
+        scope: agent.scope,
+        disabled: enabled ? "" : t("agents.disabled"),
+        description: agent.description,
+        path: agent.path,
+      }),
     );
   }
   try {
     for (const agent of loadAllPlugins().agents) {
-      lines.push(`  ${agent.name} [plugin] - ${agent.description ?? ""}`);
+      lines.push(
+        t("agents.plugin", {
+          name: agent.name,
+          description: agent.description ?? "",
+        }),
+      );
     }
   } catch {
     // Plugin agents are one source of three; a broken tree keeps the rest.

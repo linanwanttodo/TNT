@@ -106,7 +106,7 @@ export function JobsSelector({ onCancel }: JobsSelectorProps) {
     return (
       <Box {...themedBoxStyles(theme)}>
         <Text color={theme.accent} bold>
-          Background Jobs
+          {t("jobs.title")}
         </Text>
         <Text> </Text>
         <Text color={theme.text.secondary}>{t("jobs.none")}</Text>
@@ -126,13 +126,13 @@ export function JobsSelector({ onCancel }: JobsSelectorProps) {
     return (
       <Box {...themedBoxStyles(theme)} flexDirection="column">
         <Text color={theme.accent} bold>
-          Job Details
+          {t("jobs.detailTitle")}
         </Text>
         <Text color={theme.text.secondary}>{t("jobs.listHint")}</Text>
         <Text> </Text>
 
         <Box flexDirection="row" gap={1}>
-          <Text color={theme.text.secondary}>ID:</Text>
+          <Text color={theme.text.secondary}>{t("jobs.id")}</Text>
           <Text color={theme.border.focus}>{freshJob.id}</Text>
         </Box>
 
@@ -182,7 +182,7 @@ export function JobsSelector({ onCancel }: JobsSelectorProps) {
           borderColor={theme.border.default}
           paddingX={1}
         >
-          <Text>{lastOutput || "(no output)"}</Text>
+          <Text>{lastOutput || t("jobs.noOutput")}</Text>
         </Box>
       </Box>
     );
@@ -192,7 +192,7 @@ export function JobsSelector({ onCancel }: JobsSelectorProps) {
   return (
     <Box {...themedBoxStyles(theme)}>
       <Text color={theme.accent} bold>
-        Background Jobs ({jobs.length})
+        {t("jobs.titleWithCount", { count: jobs.length })}
       </Text>
       <Text color={theme.text.secondary}>{t("jobs.listNavHint")}</Text>
       <Text> </Text>

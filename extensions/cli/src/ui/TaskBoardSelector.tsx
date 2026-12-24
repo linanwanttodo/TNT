@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { backgroundJobService } from "core/services/BackgroundJobService.js";
 import { getCurrentSession } from "core/session/index.js";
 import { Box, Text, useInput } from "ink";
@@ -54,12 +55,12 @@ export function TaskBoardSelector({ onCancel }: TaskBoardSelectorProps) {
       if (item?.source === "job" && item.cancelable) {
         setNotice(
           backgroundJobService.cancelJob(item.id, currentEngineSessionId())
-            ? "Job cancelled"
-            : "Job already stopped",
+            ? t("taskBoard.jobCancelled")
+            : t("taskBoard.jobStopped"),
         );
         refresh();
       } else {
-        setNotice("Only running background jobs can be cancelled here");
+        setNotice(t("taskBoard.onlyRunning"));
       }
       return;
     }
@@ -79,14 +80,12 @@ export function TaskBoardSelector({ onCancel }: TaskBoardSelectorProps) {
   return (
     <Box {...themedBoxStyles(theme)} flexDirection="column">
       <Text color={theme.accent} bold>
-        Task Board ({items.length})
+        {t("taskBoard.title", { count: items.length })}
       </Text>
-      <Text color={theme.text.secondary}>
-        x cancel job - Esc close - arrows navigate
-      </Text>
+      <Text color={theme.text.secondary}>{t("taskBoard.hint")}</Text>
       <Text> </Text>
       {items.length === 0 ? (
-        <Text color={theme.text.secondary}>No tasks or jobs.</Text>
+        <Text color={theme.text.secondary}>{t("taskBoard.none")}</Text>
       ) : (
         items.map((item, index) => (
           <Box key={item.id} flexDirection="row" gap={1}>

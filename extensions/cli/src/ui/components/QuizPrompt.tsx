@@ -504,7 +504,9 @@ export const QuizPrompt: React.FC<QuizPromptProps> = (props) => {
           {activeQuestion.defaultAnswer && !activeState.otherText && (
             <Box marginTop={1}>
               <Text color="gray" dimColor>
-                (Press Enter for default: {activeQuestion.defaultAnswer})
+                {t("quiz.pressEnterDefault", {
+                  value: activeQuestion.defaultAnswer,
+                })}
               </Text>
             </Box>
           )}

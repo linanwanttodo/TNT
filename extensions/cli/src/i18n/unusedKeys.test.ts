@@ -61,11 +61,8 @@ function sourceText(): string {
 
 function dictionaryKeys(): string[] {
   const text = fs.readFileSync(DICTIONARY, "utf8");
-  return [
-    ...new Set(
-      [...text.matchAll(/^  "([A-Za-z0-9.]+)":/gm)].map((match) => match[1]),
-    ),
-  ];
+  const line = text.match(/const KEYS =\s*"([^"]*)"/);
+  return line ? line[1].split("#") : [];
 }
 
 describe("the dictionary carries no key nobody asks for", () => {

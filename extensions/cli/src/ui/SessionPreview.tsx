@@ -30,7 +30,7 @@ function formatMessageContent(content: string | any): string {
       ? textPart.text
       : "(multimodal message)";
   }
-  return "(unknown content type)";
+  return t("session.unknownContent");
 }
 
 /**
@@ -129,9 +129,9 @@ export function SessionPreview({
     return (
       <Box {...themedBoxStyles(theme)} flexDirection="column" width="100%">
         <Text color={theme.accent} bold>
-          Preview
+          {t("session.preview")}
         </Text>
-        <Text color={theme.text.secondary}>(no messages)</Text>
+        <Text color={theme.text.secondary}>{t("session.noMessages")}</Text>
       </Box>
     );
   }

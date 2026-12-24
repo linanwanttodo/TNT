@@ -181,11 +181,11 @@ export function Selector<T extends SelectorOption>({
     return (
       <Box {...themedBoxStyles(theme)}>
         <Text color={theme.status.error} bold>
-          Error
+          {t("selector.errorLabel")}
         </Text>
         <Text color={theme.status.error}>{error}</Text>
         <Text color={theme.text.secondary} dimColor>
-          Press Esc to cancel
+          {t("selector.pressEscCancel")}
         </Text>
       </Box>
     );

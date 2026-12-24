@@ -103,15 +103,15 @@ interface DetectedTerminal {
 
 function detectTerminal(): DetectedTerminal | null {
   if (process.env.TERM_PROGRAM === "vscode") {
-    return { label: "VS Code (integrated terminal)" };
+    return { label: t("ide.terminal.vscode") };
   }
   if (process.env.TERMINAL_EMULATOR === "JetBrains-JediTerm") {
-    return { label: "JetBrains IDE (integrated terminal)" };
+    return { label: t("ide.terminal.jetbrains") };
   }
   if (process.env.CLAUDE_CODE_SSE_PORT) {
     return {
-      label: "Claude Code extension terminal",
-      note: "another agent owns that channel",
+      label: t("ide.terminal.claude"),
+      note: t("ide.otherAgent"),
     };
   }
   return null;

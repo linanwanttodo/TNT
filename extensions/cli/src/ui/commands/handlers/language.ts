@@ -27,7 +27,9 @@ export async function handleLanguage(
         ...lines,
         "",
         chalk.dim(
-          `Usage: /language ${LOCALES.map((locale) => locale).join("|")}`,
+          t("language.usage", {
+            locales: LOCALES.map((locale) => locale).join("|"),
+          }),
         ),
       ].join("\n"),
     };
@@ -44,7 +46,10 @@ export async function handleLanguage(
   if (!matched) {
     return {
       output: chalk.red(
-        `Unknown language "${args[0]}". Choose one of: ${LOCALES.join(", ")}`,
+        t("language.unknown", {
+          value: args[0] ?? "",
+          locales: LOCALES.join(", "),
+        }),
       ),
     };
   }

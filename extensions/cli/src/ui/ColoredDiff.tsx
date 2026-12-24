@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { diffWordsWithSpace, Change } from "diff";
 import { Box, Text } from "ink";
 import React, { useMemo } from "react";
@@ -221,7 +222,11 @@ export const ColoredDiff: React.FC<{
   }, [diffContent]);
 
   if (parsedLines.length === 0) {
-    return <Text color={activeTheme.text.secondary}>No changes detected.</Text>;
+    return (
+      <Text color={activeTheme.text.secondary}>
+        {t("diff.noChangesDetected")}
+      </Text>
+    );
   }
 
   const displayableLines = parsedLines.filter(
@@ -342,7 +347,12 @@ export const ColoredDiff: React.FC<{
       })}
       {showFooter && (hiddenAbove > 0 || hiddenBelow > 0) && (
         <Text color={activeTheme.text.secondary} dimColor>
-          {hiddenAbove > 0 ? `... (${hiddenAbove} earlier lines)` : ""}
+          {hiddenAbove > 0
+            ? t("diff.earlierLines", {
+                count: hiddenAbove,
+                line: hiddenAbove === 1 ? t("diff.line") : t("diff.lines"),
+              })
+            : ""}
           {hiddenAbove > 0 && hiddenBelow > 0 ? " " : ""}
           {hiddenBelow > 0 ? `... (${hiddenBelow} more lines)` : ""}
         </Text>

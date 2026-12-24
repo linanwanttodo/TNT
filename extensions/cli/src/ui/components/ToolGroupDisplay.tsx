@@ -354,11 +354,12 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
       durationMs === null ? undefined : formatDuration(durationMs);
     const toggleHint =
       preview.hiddenAbove > 0
-        ? `... (${preview.hiddenAbove} earlier ${
-            preview.hiddenAbove === 1 ? "line" : "lines"
-          }, click to expand)`
+        ? t("diff.earlierLines", {
+            count: preview.hiddenAbove,
+            line: preview.hiddenAbove === 1 ? t("diff.line") : t("diff.lines"),
+          })
         : expanded && output
-          ? "click to collapse"
+          ? t("diff.clickToCollapse")
           : "";
 
     const titleRow = (
