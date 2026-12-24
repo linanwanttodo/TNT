@@ -20,7 +20,7 @@ export async function handleFork(): Promise<SlashCommandResult> {
       await clipboardy.default.write(forkCommand);
       return {
         exit: false,
-        output: chalk.gray(`${forkCommand} (copied to clipboard)`),
+        output: chalk.gray(t("session.forkCopied", { command: forkCommand })),
       };
     } catch {
       return {

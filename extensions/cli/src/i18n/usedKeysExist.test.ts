@@ -33,23 +33,9 @@ const DICTIONARY = path.resolve(
 
 function dictionaryKeys(): Set<string> {
   const source = fs.readFileSync(DICTIONARY, "utf-8");
-  const start = source.indexOf("const en = {");
-  const open = source.indexOf("{", start);
-  let depth = 0;
-  let close = open;
-  while (close < source.length) {
-    if (source[close] === "{") {
-      depth += 1;
-    } else if (source[close] === "}") {
-      depth -= 1;
-      if (depth === 0) break;
-    }
-    close += 1;
-  }
+  const line = source.match(/const KEYS =\s*"([^"]*)"/);
 
-  return new Set(
-    [...source.matchAll(/^\s{2}"([A-Za-z0-9._-]+)":/gm)].map((m) => m[1]),
-  );
+  return new Set(line ? line[1].split("#") : []);
 }
 
 function literalKeyUses(): Map<string, string> {

@@ -120,7 +120,7 @@ const TodoHeader: React.FC<{
     <Box ref={headerRef} width="fit-content">
       <Text>
         <Text color={theme.accent} bold>
-          TODO
+          {t("todos.badge")}
         </Text>
         <Text color={theme.text.secondary}>
           {" · "}

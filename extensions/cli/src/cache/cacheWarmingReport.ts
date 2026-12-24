@@ -6,6 +6,8 @@
  * so the decision module's numbers can be read against a real session before
  * anything acts on them.
  */
+import { t, type TranslationKey } from "core/i18n/index.js";
+
 import {
   MIN_EXPECTED_SAVINGS,
   type CacheWarmingDecision,
@@ -24,19 +26,15 @@ export interface CacheWarmingReportInput {
 }
 
 /** The verdict in a reader's words, one line each. */
-const REASON_TEXT: Record<CacheWarmingReason, string> = {
-  "worth-warming": "worth warming",
-  "savings-below-threshold": "expected savings below the floor",
-  "session-ends-before-expiry":
-    "the session ends before the entry expires, so there is nothing to extend",
-  "no-cache-spread":
-    "a cache miss costs no more than a cache read, so a refresh can only add cost",
-  "prompt-unknown": "the prompt size is unknown",
-  "prices-unavailable": "no cache price table covers this model",
-  "cache-lifetime-unavailable":
-    "the cache lifetime is unknown for this provider",
-  "cache-lifetime-too-short":
-    "the cache lifetime is too short to refresh inside",
+const REASON_TEXT: Record<CacheWarmingReason, TranslationKey> = {
+  "worth-warming": "cache.reason.worthWarming",
+  "savings-below-threshold": "cache.reason.savingsBelowThreshold",
+  "session-ends-before-expiry": "cache.reason.sessionEndsBeforeExpiry",
+  "no-cache-spread": "cache.reason.noCacheSpread",
+  "prompt-unknown": "cache.reason.promptUnknown",
+  "prices-unavailable": "cache.reason.pricesUnavailable",
+  "cache-lifetime-unavailable": "cache.reason.cacheLifetimeUnavailable",
+  "cache-lifetime-too-short": "cache.reason.cacheLifetimeTooShort",
 };
 
 function dollars(value: number): string {
@@ -53,7 +51,7 @@ function percent(value: number): string {
 }
 
 function duration(ms: number | undefined): string {
-  if (ms === undefined) return "unknown";
+  if (ms === undefined) return t("cache.unknown");
   const minutes = ms / 60_000;
   return minutes >= 1 ? `${minutes.toFixed(0)}m` : `${Math.round(ms / 1000)}s`;
 }
@@ -69,21 +67,31 @@ export function cacheWarmingReportLines(
   const { decision } = input;
   const verdict =
     decision.action === "warm"
-      ? `warm, expected savings ${dollars(decision.expectedSavings)}`
-      : `no warm, ${REASON_TEXT[decision.reason]}`;
+      ? t("cache.verdictWarm", {
+          savings: dollars(decision.expectedSavings),
+        })
+      : t("cache.verdictNoWarm", { reason: t(REASON_TEXT[decision.reason]) });
   const lines: string[] = [];
   if (input.prefixState) {
     const reasons =
       input.prefixState.reasons.length > 0
-        ? `: ${input.prefixState.reasons.join(", ")}`
+        ? t("cache.prefixReasons", {
+            reasons: input.prefixState.reasons.join(", "),
+          })
         : "";
     const rate =
       input.hitRate === undefined
         ? ""
-        : ` (last round hit rate ${percent(input.hitRate)})`;
-    lines.push(`Cache prefix: ${input.prefixState.state}${reasons}${rate}`);
+        : t("cache.hitRate", { rate: percent(input.hitRate) });
+    lines.push(
+      t("cache.prefix", {
+        state: input.prefixState.state,
+        reasons,
+        rate,
+      }),
+    );
   }
-  lines.push(`Cache warming: ${verdict}`);
+  lines.push(t("cache.warming", { verdict }));
 
   if (!decision.economicsAvailable) {
     return lines;
@@ -91,18 +99,35 @@ export function cacheWarmingReportLines(
 
   const remaining =
     input.remainingSessionMs === undefined
-      ? "unknown (one refresh window assumed)"
+      ? t("cache.remainingUnknown")
       : duration(input.remainingSessionMs);
   lines.push(
-    `  Prompt ${tokens(input.promptTokens)} tokens, cache lifetime ${duration(input.ttlMs)}, session remaining ${remaining}`,
+    t("cache.promptLine", {
+      tokens: tokens(input.promptTokens),
+      lifetime: duration(input.ttlMs),
+      remaining,
+    }),
   );
   lines.push(
     decision.refreshCount === 0
-      ? `  No refresh inside this session; a miss costs ${dollars(decision.missCost)} more`
-      : `  Refresh ${decision.refreshCount} x ${dollars(decision.warmCostPerRefresh)} = ${dollars(decision.warmCostTotal)}; a miss costs ${dollars(decision.missCost)} more`,
+      ? t("cache.noRefresh", { missCost: dollars(decision.missCost) })
+      : t("cache.refresh", {
+          count: decision.refreshCount,
+          warmCostPerRefresh: dollars(decision.warmCostPerRefresh),
+          warmCostTotal: dollars(decision.warmCostTotal),
+          missCost: dollars(decision.missCost),
+        }),
   );
   lines.push(
-    `  Continuation ${percent(decision.continuationProbability)}, hit rate ${input.hitRate === undefined ? "unknown" : percent(input.hitRate)}, savings ${dollars(decision.expectedSavings)} against a ${dollars(MIN_EXPECTED_SAVINGS)} floor`,
+    t("cache.continuation", {
+      continuation: percent(decision.continuationProbability),
+      hitRate:
+        input.hitRate === undefined
+          ? t("cache.unknown")
+          : percent(input.hitRate),
+      savings: dollars(decision.expectedSavings),
+      floor: dollars(MIN_EXPECTED_SAVINGS),
+    }),
   );
   return lines;
 }

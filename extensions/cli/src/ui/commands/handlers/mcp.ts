@@ -215,8 +215,14 @@ async function handleMcpInstall(
     }
     const resolved = resolveRegistryServer(entry);
     const target = resolved.command
-      ? `Runs: ${resolved.command} ${(resolved.args ?? []).join(" ")}`.trim()
-      : `Remote: ${resolved.url ?? ""} (${resolved.transport ?? "streamable-http"})`;
+      ? t("mcp.runs", {
+          command: resolved.command,
+          args: (resolved.args ?? []).join(" "),
+        }).trim()
+      : t("mcp.remote", {
+          url: resolved.url ?? "",
+          transport: resolved.transport ?? "streamable-http",
+        });
     const disclosure = t("mcp.installSource", {
       name: resolved.name,
       registry: MCP_REGISTRY_URL,
