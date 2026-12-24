@@ -29,7 +29,8 @@
               "cli/configuration",
               "cli/models",
               "cli/permissions",
-              "cli/i18n"
+              "cli/i18n",
+              "cli/telemetry"
             ]
           },
           {

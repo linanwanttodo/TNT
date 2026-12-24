@@ -1,0 +1,76 @@
+---
+title: "Telemetry"
+description: "How to export TNT metrics and events over OTLP, and how to keep telemetry local."
+---
+
+TNT is local-first and sends no telemetry by default. Metrics and event logs leave
+the machine only when you enable them in the real shell environment and point them
+at an OTLP collector. Keys a project `.env` introduces (`OTEL_*`, `OTLP_*`,
+`TNT_METRICS_*`, `TNT_ENABLE_TELEMETRY`) are dropped at startup, so export them in
+your shell profile or per command.
+
+## Enable export
+
+```bash
+export TNT_METRICS_ENABLED=1        # or TNT_ENABLE_TELEMETRY=1
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+export OTEL_METRICS_EXPORTER=otlp
+export OTEL_LOGS_EXPORTER=otlp
+```
+
+`TNT_METRICS_ENABLED` wins when set: `0` disables telemetry, `1` enables it. When
+it is unset, `TNT_ENABLE_TELEMETRY=1` enables telemetry. The switch alone does not
+start anything: at least one of `OTEL_EXPORTER_OTLP_ENDPOINT`,
+`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`,
+`OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` must also be set.
+
+## Metrics
+
+- `OTEL_METRICS_EXPORTER` takes a comma-separated list: `otlp` sends OTLP/HTTP,
+  `console` prints to the terminal. The default is `console`, and it only applies
+  when a metrics endpoint or the base `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so a
+  logs-only setup does not print metrics.
+- `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` sets the metrics URL. When it is absent,
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is used with `/v1/metrics` appended; with neither
+  set, the exporter posts to `http://localhost:4318/v1/metrics`.
+- `OTEL_METRIC_EXPORT_INTERVAL` sets the export interval in milliseconds; the
+  default is 20000.
+- `OTEL_EXPORTER_OTLP_HEADERS` supplies exporter headers.
+
+## Logs and events
+
+The CLI records `user_prompt`, `tool_result` and `api_request` events as OTel log
+records. They are sent only when telemetry is enabled and a logs endpoint is
+configured; otherwise they stay in the local debug log at `~/.tnt/logs/tnt.log`.
+
+```bash
+export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://localhost:4318/v1/logs
+export OTEL_EXPORTER_OTLP_LOGS_HEADERS=x-tenant=my-team
+```
+
+- `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` sets the logs URL. When it is absent,
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is used with `/v1/logs` appended. There is no
+  localhost fallback: with neither set, no log exporter is created and no log
+  request is made.
+- `OTEL_LOGS_EXPORTER` takes a comma-separated list: `otlp` (default) sends
+  OTLP/HTTP, `console` prints to the terminal. Unknown names, including `none`,
+  are ignored.
+- `OTEL_EXPORTER_OTLP_HEADERS` supplies headers, and
+  `OTEL_EXPORTER_OTLP_LOGS_HEADERS` overrides them for logs.
+- `OTEL_LOGS_SAMPLE_RATIO` (`0` to `1`, default `1`) samples events before export.
+  `0` drops every event and `1` keeps all; a malformed or out-of-range value uses
+  the default.
+- `OTEL_BLRP_MAX_QUEUE_SIZE` (default 2048),
+  `OTEL_BLRP_MAX_EXPORT_BATCH_SIZE` (default 512),
+  `OTEL_BLRP_SCHEDULE_DELAY` (default 5000 ms) and `OTEL_BLRP_EXPORT_TIMEOUT`
+  (default 30000 ms) size the batch processor. Records past the queue are dropped,
+  and a batch larger than the queue is clamped to the queue size.
+- A failed export logs a warning naming the target URL and never interrupts the
+  command that recorded the event.
+
+## Privacy
+
+Prompt content is redacted unless `OTEL_LOG_USER_PROMPTS=1`. The account UUID can
+be omitted with `OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false`, the version is only
+attached with `OTEL_METRICS_INCLUDE_VERSION=true`, and telemetry can be disabled
+entirely with `TNT_METRICS_ENABLED=0`.
