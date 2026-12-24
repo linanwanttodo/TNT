@@ -18,10 +18,10 @@ import { useReasoningOverride } from "../hooks/useReasoningOverride.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import { claudeFilledDot, symbols } from "../symbols.js";
 import { useTheme } from "../theme/tokens.js";
-import { UpdateNotification } from "../UpdateNotification.js";
 import { formatCostAmount } from "../utils/contextUsageLine.js";
 
 import { JobsFooterSegment } from "./BackgroundTasksIndicator.js";
+import { RemoteModeBadge } from "./RemoteModeBadge.js";
 import { SessionSaveWarning } from "./SessionSaveWarning.js";
 
 export interface BottomStatusBarProps {
@@ -156,7 +156,7 @@ export function estimateStatusRowWidth(input: {
   const thinking = input.thinkingText ? 2 + input.thinkingText.length : 0;
 
   // Two cells of margin either side, the gap before the usage group, and a
-  // fixed reserve for the update badge on the right.
+  // fixed reserve for the remote-mode badge on the right.
   return (
     2 + workspace + branch + prefix + 2 + usage + model + thinking + 10 + 2
   );
@@ -375,7 +375,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       >
         {joinParts(rightParts)}
         <Box marginLeft={2}>
-          <UpdateNotification isRemoteMode={isRemoteMode} />
+          <RemoteModeBadge isRemoteMode={isRemoteMode} />
         </Box>
       </Box>
     </Box>

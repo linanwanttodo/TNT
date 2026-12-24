@@ -42,6 +42,7 @@ import {
 } from "./components/BottomStatusBar.js";
 import { GoalIndicator } from "./components/GoalIndicator.js";
 import { modeBadge } from "./components/ModeIndicator.js";
+import { RemoteModeBadge } from "./components/RemoteModeBadge.js";
 import { SessionSaveWarning } from "./components/SessionSaveWarning.js";
 import { SuggestionOverlay } from "./components/SuggestionOverlay.js";
 import {
@@ -78,7 +79,6 @@ import {
   type SuggestionItem,
 } from "./suggestionSources.js";
 import { useTheme } from "./theme/tokens.js";
-import { UpdateNotification } from "./UpdateNotification.js";
 import { composeRule } from "./utils/borderLine.js";
 import { formatCostAmount } from "./utils/contextUsageLine.js";
 import { keyPerfMark, keyPerfSettle, keyPerfSummary } from "./utils/keyPerf.js";
@@ -492,7 +492,7 @@ const ComposerFooter: React.FC<{
             </Text>
           )}
           <Box marginLeft={1}>
-            <UpdateNotification isRemoteMode={isRemoteMode} />
+            <RemoteModeBadge isRemoteMode={isRemoteMode} />
           </Box>
         </Box>
       </Box>
