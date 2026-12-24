@@ -58,8 +58,10 @@ The VS Code extension's model selector has three levels:
 
 1. **ACP backend** — TNT's own engine first (with the repository's TNT mark),
    then the ACP agents configured under `tnt.acp.kernels` and the shipped
-   presets. Picking another backend really opens an ACP session on it; the
-   backend is locked once the first message is sent.
+   presets. Picking another backend really opens an ACP session on it; once the
+   first message is sent the backend is locked, because each agent keeps its
+   own session format. The selector then shows only models and details, with a
+   one-line note explaining why the backend cannot be switched.
 2. **Models** — the models reported by that backend, with their availability
    and status, searchable by name.
 3. **Details** — the selected model's reasoning depth slider, context window,

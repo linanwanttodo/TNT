@@ -657,6 +657,12 @@ function ModelSelect() {
         )}
       </div>
 
+      {!kernelLevelAvailable(selectorCtx) && (
+        <div className="agent-selector-note agent-kernel-locked">
+          {translate("model.kernelLocked")}
+        </div>
+      )}
+
       <div className="agent-search-row">
         <MagnifyingGlassIcon className="h-3.5 w-3.5" />
         <input
