@@ -348,6 +348,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.subtitle": "Choose which models appear in the model picker",
     "models.searchAdd": "Add or search model",
     "models.addModel": "Add model",
+    "models.showMore": "Show {count} more",
+    "models.showLess": "Show less",
     "models.noModels": "No models yet. Click + to add one.",
     "models.current": "Current chat model",
     "models.settingsOnlyNote":
@@ -1225,6 +1227,8 @@ const DICT: Record<Language, Record<string, string>> = {
     "models.subtitle": "选择模型选择器中出现的模型",
     "models.searchAdd": "添加或搜索模型",
     "models.addModel": "添加模型",
+    "models.showMore": "显示其余 {count} 个",
+    "models.showLess": "收起",
     "models.noModels": "还没有模型，点击 + 添加。",
     "models.current": "当前对话模型",
     "models.settingsOnlyNote":

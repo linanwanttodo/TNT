@@ -22,6 +22,8 @@ import { FimSettingsBlock } from "../components/FimSettingsBlock";
 import { ModelRoleRow } from "../components/ModelRoleRow";
 import { SettingsSwitch } from "../components/SettingsControls";
 
+const INITIAL_VISIBLE_MODELS = 6;
+
 const MODEL_DOCS_URLS = {
   chat: {
     learnMore: "",
@@ -47,6 +49,7 @@ export function ModelsSection() {
   const jetbrains = isJetBrains();
   const [query, setQuery] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showAllModels, setShowAllModels] = useState(false);
   const settingsMirror = useSettingsMirror();
 
   function handleRoleUpdate(role: ModelRole, model: ModelDescription | null) {
@@ -113,6 +116,11 @@ export function ModelsSection() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+  const visibleModels =
+    showAllModels || query.trim()
+      ? filteredModels
+      : filteredModels.slice(0, INITIAL_VISIBLE_MODELS);
+  const hiddenModelCount = filteredModels.length - visibleModels.length;
 
   // Models saved through the inline form live in unified settings
   // (settings.models) and merge into the runtime table, so they appear
@@ -215,7 +223,7 @@ export function ModelsSection() {
             </div>
           </div>
         ) : (
-          filteredModels.map((model) => {
+          visibleModels.map((model) => {
             const selected = selectedChatModel?.title === model.title;
             return (
               <div key={model.title} className="agent-settings-row">
@@ -251,6 +259,24 @@ export function ModelsSection() {
               </div>
             );
           })
+        )}
+        {hiddenModelCount > 0 && (
+          <button
+            type="button"
+            className="agent-models-more"
+            onClick={() => setShowAllModels(true)}
+          >
+            {t("models.showMore", { count: hiddenModelCount })}
+          </button>
+        )}
+        {showAllModels && filteredModels.length > INITIAL_VISIBLE_MODELS && (
+          <button
+            type="button"
+            className="agent-models-more"
+            onClick={() => setShowAllModels(false)}
+          >
+            {t("models.showLess")}
+          </button>
         )}
         {settingsModels.map((entry) => (
           <div key={`settings-${entry.name}`} className="agent-settings-row">
