@@ -1,4 +1,4 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
 import { InternalMcpOptions, MCPServerStatus } from "../..";
 import MCPConnection, { MCPExtras } from "./MCPConnection";
