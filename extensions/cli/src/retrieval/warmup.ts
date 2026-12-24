@@ -92,9 +92,7 @@ export async function warmRetrieval(
   const delayMs = parseDelayMs(process.env.TNT_AUTO_INDEX_DELAY_MS);
   const start = async () => {
     try {
-      const { getRetrievalService } = await import(
-        "core/retrieval/service.js"
-      );
+      const { getRetrievalService } = await import("core/retrieval/service.js");
       getRetrievalService(workspaceDir).startIndexing({ maxFiles });
     } catch (error) {
       logger.debug("Retrieval warm-up failed", error as Error);

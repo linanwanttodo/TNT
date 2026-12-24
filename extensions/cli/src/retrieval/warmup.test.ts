@@ -144,14 +144,19 @@ describe("warming the retrieval index at session start", () => {
     const service = getRetrievalService(workspace);
     expect(service.isIndexing()).toBe(false);
     expect(
-      await waitFor(async () => service.isIndexing() || (await service.hasIndex())),
+      await waitFor(
+        async () => service.isIndexing() || (await service.hasIndex()),
+      ),
     ).toBe(true);
     expect(await waitFor(async () => !service.isIndexing())).toBe(true);
   }, 120_000);
 
   it("skips automatic indexing for workspaces above the file cap", async () => {
     writeConfig(WITH_CODEBASE);
-    fs.writeFileSync(path.join(workspace, "second.ts"), "export const b = 2;\n");
+    fs.writeFileSync(
+      path.join(workspace, "second.ts"),
+      "export const b = 2;\n",
+    );
     process.env.TNT_AUTO_INDEX_MAX_FILES = "1";
 
     expect(await warmRetrieval(workspace)).toBe(true);

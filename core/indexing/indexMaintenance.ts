@@ -42,6 +42,17 @@ export function resolveIndexMaxBytes(
   return parseEnvNumber(env.TNT_INDEX_MAX_BYTES, MAX_INDEX_BYTES);
 }
 
+/** How long an unused project index survives; `TNT_INDEX_TTL_DAYS`. */
+export function resolveIndexTtlMs(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const days = parseEnvNumber(
+    env.TNT_INDEX_TTL_DAYS,
+    STALE_INDEX_TTL_MS / (24 * 60 * 60 * 1000),
+  );
+  return days * 24 * 60 * 60 * 1000;
+}
+
 export function formatIndexBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = bytes;
@@ -365,7 +376,7 @@ export async function runIndexMaintenance(
 ): Promise<IndexMaintenanceReport> {
   const now = options.now ?? Date.now();
   const maxBytes = options.maxBytes ?? resolveIndexMaxBytes();
-  const ttlMs = options.ttlMs ?? STALE_INDEX_TTL_MS;
+  const ttlMs = options.ttlMs ?? resolveIndexTtlMs();
   const activeTableNames = new Set(options.activeTableNames ?? []);
   const protectedPrefixes = options.protectedTablePrefixes ?? [];
   const isProtected = (table: LanceTableInfo) =>

@@ -27,8 +27,9 @@ const sizesArg =
   "50,200,800";
 const fileBytes =
   Number(
-    args.find((arg) => arg.startsWith("--file-bytes="))?.slice("--file-bytes=".length) ||
-      "2048",
+    args
+      .find((arg) => arg.startsWith("--file-bytes="))
+      ?.slice("--file-bytes=".length) || "2048",
   ) || 2048;
 const keep = args.includes("--keep");
 
