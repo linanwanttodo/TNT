@@ -2,8 +2,8 @@ import { render } from "ink-testing-library";
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES, UpdateStatus } from "../services/types.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { SERVICE_NAMES, UpdateStatus } from "core/services/types.js";
 
 import { KeypressProvider } from "./contexts/KeypressContext.js";
 import { UserInput } from "./UserInput.js";

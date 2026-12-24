@@ -4,7 +4,7 @@ import path from "path";
 
 import { canonicalPath } from "core/util/canonicalPath.js";
 
-import { resolveWithin } from "../src/utils/pathGuard.js";
+import { resolveWithin } from "core/utils/pathGuard.js";
 
 /**
  * Hook fixtures that run on every supported operating system.

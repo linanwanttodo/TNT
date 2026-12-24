@@ -10,13 +10,13 @@ import {
 
 import { services } from "../services/index.js";
 import { enqueueAndDrain } from "../services/queuePort.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
 import {
   SERVICE_NAMES,
   type MCPServiceState,
   type ModelServiceState,
-} from "../services/types.js";
-import * as sessionModule from "../session/index.js";
+} from "core/services/types.js";
+import * as sessionModule from "core/session/index.js";
 
 export * from "core/engine/context.js";
 

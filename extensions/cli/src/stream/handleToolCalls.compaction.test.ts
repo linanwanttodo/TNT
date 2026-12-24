@@ -6,11 +6,12 @@ const chatHistoryService = vi.hoisted(() => ({
   addAssistantMessage: vi.fn(),
 }));
 
-vi.mock("../engine/context.js", () => ({
+vi.mock("core/engine/context.js", () => ({
+  registerDefaultEngineServices: () => {},
   engineServices: () => ({ chatHistory: chatHistoryService }),
 }));
 
-import { handleToolCalls } from "./handleToolCalls.js";
+import { handleToolCalls } from "core/stream/handleToolCalls.js";
 
 function history(): ChatHistoryItem[] {
   return [

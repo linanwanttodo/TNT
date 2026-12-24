@@ -5,10 +5,10 @@ import path from "path";
 import { readPermissionAudit } from "core/permissions/auditLog.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetAutoDenialState } from "../permissions/autoMode.js";
+import { resetAutoDenialState } from "core/permissions/autoModeBindings.js";
 import { services } from "../services/index.js";
 
-import { checkToolPermissionApproval } from "./streamChatResponse.helpers.js";
+import { checkToolPermissionApproval } from "core/stream/streamChatResponse.helpers.js";
 
 const writeCall = (path = "notes.txt") => ({
   id: "call-1",

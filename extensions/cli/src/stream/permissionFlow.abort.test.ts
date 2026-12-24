@@ -4,9 +4,9 @@ import {
 } from "core/tools/types.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { ToolPermissionManager } from "../permissions/permissionManager.js";
+import { ToolPermissionManager } from "core/permissions/permissionManager.js";
 
-import { requestUserPermission } from "./permissionFlow.js";
+import { requestUserPermission } from "core/stream/permissionFlow.js";
 
 function askCall(): PreprocessedToolCall {
   return {

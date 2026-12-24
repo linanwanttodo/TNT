@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AgentFileService,
   EMPTY_AGENT_FILE_STATE,
-} from "./AgentFileService.js";
+} from "core/services/AgentFileService.js";
 
 // Mock fs module
 vi.mock("fs", async () => {
@@ -44,7 +44,7 @@ vi.mock("url", async () => {
 });
 
 // Mock the hubLoader module
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   loadPackageFromHub: vi.fn(),
   loadPackagesFromHub: vi.fn(),
   mcpProcessor: {},
@@ -70,7 +70,7 @@ vi.mock("core/util/log.js", () => ({
 }));
 
 // Mock config module
-vi.mock("../config/index.js", () => ({
+vi.mock("core/config/index.js", () => ({
   createLlmApi: vi.fn(),
   getLlmApi: vi.fn(),
   applyOllamaContextWindow: vi.fn(async (model: any) => model),
@@ -91,7 +91,7 @@ vi.mock("@tnt/config-yaml", async (importOriginal) => {
 });
 
 // Mock service container
-vi.mock("./ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn(),
     set: vi.fn(),
@@ -134,7 +134,7 @@ describe("AgentFileService", () => {
     vi.clearAllMocks();
 
     // Get mock functions
-    const hubLoaderModule = await import("../config/hubLoader.js");
+    const hubLoaderModule = await import("core/config/hubLoader.js");
     mockLoadPackageFromHub = hubLoaderModule.loadPackageFromHub as any;
 
     // Get fs mocks

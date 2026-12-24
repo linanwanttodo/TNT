@@ -9,7 +9,7 @@ import {
   SessionTreeTracker,
   treeRows,
   type SessionTreeView,
-} from "./tree.js";
+} from "core/session/tree.js";
 
 function item(
   role: "user" | "assistant" | "system",

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 // The process-wide service registry drags in the whole CLI; this
 // test supplies its own engine services through the run context.
 vi.mock("../services/index.js", () => ({ services: {} }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireNotification: vi.fn(async () => ({ blocked: false, results: [] })),
   firePermissionRequest: vi.fn(async () => ({
     blocked: false,
@@ -16,7 +16,7 @@ vi.mock("../hooks/fireHook.js", () => ({
 // The CLI checker shim registers the built-in tool catalog, which
 // drags in every tool; the core checker is the same judgment without
 // the catalog.
-vi.mock("../permissions/permissionChecker.js", async () => {
+vi.mock("core/permissions/toolPermissionChecker.js", async () => {
   const core = await import("core/permissions/permissionChecker.js");
   return { checkToolPermission: core.checkToolPermission };
 });
@@ -26,7 +26,7 @@ import {
   type EngineServices,
 } from "../engine/context.js";
 
-import { checkToolPermissionApproval } from "./permissionFlow.js";
+import { checkToolPermissionApproval } from "core/stream/permissionFlow.js";
 
 function bashCall(command: string): PreprocessedToolCall {
   return {

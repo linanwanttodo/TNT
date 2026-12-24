@@ -7,7 +7,7 @@ import {
   type NormalizedPeerRequest,
   type PeerReplicaCall,
   type PeerReplicaRunner,
-} from "./engine.js";
+} from "core/peer/engine.js";
 
 function request(
   overrides: Parameters<typeof normalizePeerRequest>[0] = {

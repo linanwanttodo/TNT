@@ -5,7 +5,7 @@ import {
   publishAgentEvent,
   resetAgentEventBus,
   subscribeAgentEvents,
-} from "./eventBus.js";
+} from "core/protocol/eventBus.js";
 
 function notice(sessionId: string, message: string): AgentEvent {
   return {

@@ -14,7 +14,7 @@ import React, {
 } from "react";
 
 import type { ToolCallState } from "../../../../../core/index.js";
-import { getToolDisplayName } from "../../tools/registry.js";
+import { getToolDisplayName } from "core/tools/registry.js";
 import { markLayoutDirty } from "../hooks/layoutDirty.js";
 import { useBlink } from "../hooks/useBlink.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";

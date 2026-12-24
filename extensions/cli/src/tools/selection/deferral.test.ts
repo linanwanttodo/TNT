@@ -9,8 +9,8 @@ import {
   shouldDeferMcpTools,
   TOOL_SEARCH_NAME,
   withoutDelegationTools,
-} from "./deferral.js";
-import { toolSearchTool } from "./search.js";
+} from "core/tools/selection/deferral.js";
+import { toolSearchTool } from "core/tools/selection/search.js";
 
 function tool(name: string, description = "does something", padding = 0): Tool {
   return {

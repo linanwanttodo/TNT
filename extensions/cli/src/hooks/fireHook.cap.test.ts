@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { capHookContext, compactSkillReminder } from "./fireHook.js";
+import { capHookContext, compactSkillReminder } from "core/hooks/fireHook.js";
 
 describe("the hook context budget", () => {
   it("leaves short context untouched", () => {

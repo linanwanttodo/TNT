@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { backgroundJobService } from "./BackgroundJobService.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
 
 let workDir: string;
 
@@ -44,7 +44,7 @@ afterEach(() => {
 describe("background job cleanup on exit", () => {
   it("registers an exit sweep when the service is created", async () => {
     const before = process.listenerCount("exit");
-    const module = await import("./BackgroundJobService.js");
+    const module = await import("core/services/BackgroundJobService.js");
     const instance = new module.BackgroundJobService();
 
     // The singleton already registered for this process, so a second instance

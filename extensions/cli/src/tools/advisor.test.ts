@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const createLlmApiMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../config/index.js", () => ({
+vi.mock("core/config/index.js", () => ({
   createLlmApi: createLlmApiMock,
 }));
 
 import { runWithEngineServices } from "../engine/context.js";
 import type { EngineServices } from "../engine/context.js";
 
-import { advisorTool, resolveAdvisorReviewer } from "./advisor.js";
+import { advisorTool, resolveAdvisorReviewer } from "core/tools/advisor.js";
 
 function model(overrides: Partial<ModelConfig>): ModelConfig {
   return {

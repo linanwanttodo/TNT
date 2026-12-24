@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
-} from "../../protocol/eventBus.js";
+} from "core/protocol/eventBus.js";
 
-import { requestParentInput } from "./pingHandler.js";
-import { clearSubagentRuns, createSubagentRun } from "./spawner.js";
+import { requestParentInput } from "core/subagent/runtime/pingHandler.js";
+import {
+  clearSubagentRuns,
+  createSubagentRun,
+} from "core/subagent/runtime/spawner.js";
 
 const agent = { model: { name: "explore" }, llmApi: {}, assistant: {} } as any;
 let events: AgentEvent[];

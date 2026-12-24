@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   acquireGlobalSlotForDispatch,
   runInDispatchScope,
-} from "./dispatchScope.js";
+} from "core/subagent/dispatchScope.js";
 import {
   acquireSubagentSlot,
   acquireTeamMemberSlot,
@@ -19,8 +19,8 @@ import {
   resolveSubagentConcurrencyLimit,
   withSubagentSlot,
   withTeamMemberSlot,
-} from "./memberLimiter.js";
-import type { AgentRunContext } from "./runContext.js";
+} from "core/subagent/memberLimiter.js";
+import type { AgentRunContext } from "core/subagent/runContext.js";
 
 function deferred() {
   let resolve!: () => void;

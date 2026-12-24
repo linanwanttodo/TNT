@@ -22,9 +22,9 @@ import type {
 } from "core/hooks/types.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { trustProject } from "../config/trust.js";
+import { trustProject } from "core/config/trust.js";
 
-import { runHooks } from "./hookRunner.js";
+import { runHooks } from "core/hooks/hookRunner.js";
 
 // ---------------------------------------------------------------------------
 // hookConfig tests

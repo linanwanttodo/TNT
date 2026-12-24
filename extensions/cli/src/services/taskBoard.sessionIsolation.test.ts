@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   resetSubagentLedgerForTests,
   upsertSubagentLedgerEntry,
-} from "../subagent/runtime/ledger.js";
+} from "core/subagent/runtime/ledger.js";
 
-import { backgroundJobService } from "./BackgroundJobService.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
 import { buildTaskBoard } from "./taskBoard.js";
 
 const SESSION_A = "board-session-a";

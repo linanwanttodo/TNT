@@ -17,7 +17,7 @@ import {
 } from "core/subagent/builtInAgents.js";
 import { describe, expect, it } from "vitest";
 
-import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 
 describe("built-in agents", () => {
   it("offers the nine roles by the names the listing tool shows", () => {

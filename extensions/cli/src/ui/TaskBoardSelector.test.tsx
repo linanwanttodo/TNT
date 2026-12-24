@@ -35,16 +35,16 @@ vi.mock("../services/taskBoard.js", () => ({
   ]),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ history: [] })),
   getCurrentSessionId: vi.fn(() => "test-session"),
 }));
 
-vi.mock("../services/BackgroundJobService.js", () => ({
+vi.mock("core/services/BackgroundJobService.js", () => ({
   backgroundJobService: { cancelJob: vi.fn(() => true) },
 }));
 
-import { backgroundJobService } from "../services/BackgroundJobService.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
 
 import { TaskBoardSelector } from "./TaskBoardSelector.js";
 

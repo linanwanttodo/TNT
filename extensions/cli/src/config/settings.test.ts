@@ -12,8 +12,8 @@ import {
   resolveContextSettings,
   settingsPermissionsToPolicies,
   settingsPath,
-} from "./settings.js";
-import { trustProject } from "./trust.js";
+} from "core/config/settings.js";
+import { trustProject } from "core/config/trust.js";
 
 describe("settings.json", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

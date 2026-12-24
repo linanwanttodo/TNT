@@ -6,12 +6,12 @@ import { readFileTool } from "core/tools/readFile.js";
 import type { PreprocessedToolCall, Tool } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toolPermissionManager } from "../permissions/permissionManager.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import { services } from "../services/index.js";
-import { runTerminalCommandTool } from "../tools/runTerminalCommand.js";
-import { writeFileTool } from "../tools/writeFile.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
-import { executeStreamedToolCalls } from "./streamChatResponse.helpers.js";
+import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
 
 const fireHooks = vi.hoisted(() => ({
   firePreToolUse: vi.fn(
@@ -21,7 +21,7 @@ const fireHooks = vi.hoisted(() => ({
     }),
   ),
 }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: (...args: unknown[]) => fireHooks.firePreToolUse(...args),
   firePostToolUse: vi.fn(async () => ({ blocked: false, results: [] })),
   firePostToolUseFailure: vi.fn(async () => ({ blocked: false, results: [] })),
@@ -174,7 +174,7 @@ describe("PreToolUse decisions at execution time", () => {
       permissionDecision: "allow",
       results: [],
     });
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi.spyOn(toolsModule, "executeToolCall");
 
     const { chatHistoryEntries, hasRejection } = await executeStreamedToolCalls(
@@ -193,7 +193,7 @@ describe("PreToolUse decisions at execution time", () => {
   });
 
   it("still denies a policy ask in headless without a hook allow", async () => {
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi.spyOn(toolsModule, "executeToolCall");
 
     const { chatHistoryEntries, hasRejection } = await executeStreamedToolCalls(
@@ -283,7 +283,7 @@ describe("PreToolUse ask escalates to the prompt", () => {
       .mockResolvedValue({
         approved: true,
       } as never);
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue("done");
@@ -385,7 +385,7 @@ describe("a write outside the workspace escalates", () => {
     const requestPermission = vi
       .spyOn(toolPermissionManager, "requestPermission")
       .mockResolvedValue({ approved: true } as never);
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue("done");
@@ -419,7 +419,7 @@ describe("a write outside the workspace escalates", () => {
     const requestPermission = vi
       .spyOn(toolPermissionManager, "requestPermission")
       .mockResolvedValue({ approved: false } as never);
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi.spyOn(toolsModule, "executeToolCall");
 
     const { chatHistoryEntries } = await executeStreamedToolCalls(
@@ -442,7 +442,7 @@ describe("a write outside the workspace escalates", () => {
     const requestPermission = vi
       .spyOn(toolPermissionManager, "requestPermission")
       .mockResolvedValue({ approved: false } as never);
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue("done");
@@ -518,7 +518,7 @@ describe("a PreToolUse allow does not override the rules layer", () => {
 
   it("refuses a denied command even though the hook allowed it", async () => {
     hookAllows();
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi.spyOn(toolsModule, "executeToolCall");
 
     const { chatHistoryEntries, hasRejection } = await executeStreamedToolCalls(
@@ -541,7 +541,7 @@ describe("a PreToolUse allow does not override the rules layer", () => {
     const requestPermission = vi
       .spyOn(toolPermissionManager, "requestPermission")
       .mockResolvedValue({ approved: true } as never);
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue("done");
@@ -569,7 +569,7 @@ describe("a PreToolUse allow does not override the rules layer", () => {
     const requestPermission = vi
       .spyOn(toolPermissionManager, "requestPermission")
       .mockResolvedValue({ approved: true } as never);
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi.spyOn(toolsModule, "executeToolCall");
 
     const { chatHistoryEntries, hasRejection } = await executeStreamedToolCalls(

@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
 import { currentEngineSessionId } from "../engine/context.js";
-import { backgroundJobService } from "../services/BackgroundJobService.js";
-import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
+import { backgroundSignalManager } from "core/utils/backgroundSignalManager.js";
 
-import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
-import { resetShellSessionsForTests } from "./shellSession.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { resetShellSessionsForTests } from "core/tools/shellSession.js";
 
 const runText = textRun(runTerminalCommandTool);
 const checkText = textRun(checkBackgroundJobTool);

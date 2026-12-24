@@ -2,8 +2,8 @@ import { t } from "core/i18n/index.js";
 import React, { useMemo, useState } from "react";
 
 import { services } from "../services/index.js";
-import type { UpdateServiceState } from "../services/types.js";
-import { SERVICE_NAMES } from "../services/types.js";
+import type { UpdateServiceState } from "core/services/types.js";
+import { SERVICE_NAMES } from "core/services/types.js";
 
 import { useService } from "./hooks/useService.js";
 import { Selector, SelectorOption } from "./Selector.js";

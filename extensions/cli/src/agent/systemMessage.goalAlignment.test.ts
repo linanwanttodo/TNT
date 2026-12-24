@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { trustProject } from "../config/trust.js";
+import { trustProject } from "core/config/trust.js";
 
 // The session module owns the goal and the active team; this suite controls
 // both and leaves every other export of the module intact.
@@ -8,30 +8,29 @@ const sessionState = vi.hoisted(() => ({
   goal: undefined as string | undefined,
   activeTeam: undefined as string | undefined,
 }));
-vi.mock("../session/index.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../session/index.js")>();
+vi.mock("core/session/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/session/index.js")>();
   return {
     ...actual,
     getSessionGoal: () => sessionState.goal,
     getSessionActiveTeam: () => sessionState.activeTeam,
   };
 });
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi
     .fn()
     .mockImplementation((spec: string) => Promise.resolve(spec)),
 }));
 
-const { buildSystemMessageSections } =
-  await vi.importActual<typeof import("./systemMessage.js")>(
-    "./systemMessage.js",
-  );
+const { buildSystemMessageSections } = await vi.importActual<
+  typeof import("core/agent/systemMessage.js")
+>("core/agent/systemMessage.js");
 const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("fs");
 const { tmpdir } = await import("os");
 const { join } = await import("path");

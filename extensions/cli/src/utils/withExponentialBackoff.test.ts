@@ -1,13 +1,13 @@
 import { vi } from "vitest";
 
 import { createMinimalTestContext } from "../../test-utils/ui-test-context.js";
-import { classifyStreamError } from "../loop/terminalStop.js";
+import { classifyStreamError } from "core/loop/terminalStop.js";
 
 import {
   isRetryableError,
   streamIdleTimeoutMs,
   withExponentialBackoff,
-} from "./exponentialBackoff.js";
+} from "core/utils/exponentialBackoff.js";
 
 describe("withExponentialBackoff", () => {
   let context: any;

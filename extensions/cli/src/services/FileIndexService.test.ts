@@ -4,10 +4,10 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FileIndexService } from "./FileIndexService.js";
+import { FileIndexService } from "core/services/FileIndexService.js";
 
 // Mock git detection
-vi.mock("../utils/git.js", () => ({
+vi.mock("core/utils/git.js", () => ({
   isGitRepo: vi.fn(() => false),
 }));
 

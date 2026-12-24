@@ -13,8 +13,8 @@ import {
   getSessionTeamRuns,
   listTeamTasks,
   subscribeTeamRunChanges,
-} from "../session/index.js";
-import { taskUpdateTool } from "../tools/teamTasks.js";
+} from "core/session/index.js";
+import { taskUpdateTool } from "core/tools/teamTasks.js";
 
 import { themedBoxStyles } from "./styles.js";
 import { useTheme, type Theme } from "./theme/tokens.js";

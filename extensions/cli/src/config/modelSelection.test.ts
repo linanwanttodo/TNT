@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   readSelectedModelName,
   writeSelectedModelName,
-} from "./modelSelection.js";
+} from "core/config/modelSelection.js";
 
 describe("config.yaml model selection", () => {
   let dir: string;

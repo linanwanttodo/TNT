@@ -5,7 +5,7 @@ import {
   formatSubagentToolResult,
   noteVerificationOutcome,
   resetVerificationNudge,
-} from "./report.js";
+} from "core/subagent/report.js";
 
 const PASS_REPORT = [
   "### Check: build",

@@ -5,7 +5,7 @@ import {
   type EngineServices,
 } from "../engine/context.js";
 
-import { currentPromptCacheKey } from "./promptCacheKey.js";
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 
 /**
  * A host that serves two conversations in one process: each turn names the

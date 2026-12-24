@@ -15,7 +15,7 @@ export async function loadAndSetSession(
     closeCurrentScreen();
 
     // Import session functions
-    const { selectSession } = await import("../session/index.js");
+    const { selectSession } = await import("core/session/index.js");
 
     // Load the session and move the session manager onto it, so later saves
     // append to the conversation on screen.

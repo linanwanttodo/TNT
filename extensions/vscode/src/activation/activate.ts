@@ -1,3 +1,4 @@
+import { setVersionPackageRoot } from "core/startup/version";
 import { getTntRcPath, getTsConfigPath } from "core/util/paths";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -12,6 +13,7 @@ import { VsCodeContinueApi } from "./api";
 import { setupSelectionHints } from "./SelectionHints";
 
 export async function activateExtension(context: vscode.ExtensionContext) {
+  setVersionPackageRoot(context.extensionPath);
   const platformCheck = isUnsupportedPlatform();
   const globalContext = new GlobalContext();
   const hasShownUnsupportedPlatformWarning = globalContext.get(

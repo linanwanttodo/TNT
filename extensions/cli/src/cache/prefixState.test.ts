@@ -12,8 +12,8 @@ import {
   recallCachePrefix,
   rememberCachePrefix,
   serializeCachePrefix,
-} from "./prefixState.js";
-import type { RequestHeader } from "./requestHeader.js";
+} from "core/cache/prefixState.js";
+import type { RequestHeader } from "core/cache/requestHeader.js";
 
 const base: RequestHeader = {
   model: "deepseek-chat",

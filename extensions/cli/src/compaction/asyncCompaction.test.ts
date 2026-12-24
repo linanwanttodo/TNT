@@ -5,9 +5,9 @@ import {
   AsyncCompactionManager,
   historyExtendsSnapshot,
   mergePreparedCompaction,
-} from "./asyncCompaction.js";
+} from "core/compaction/asyncCompaction.js";
 
-import type { CompactionResult } from "./index.js";
+import type { CompactionResult } from "core/compaction/index.js";
 
 function item(role: string, content: string): ChatHistoryItem {
   return { message: { role, content } as never, contextItems: [] };

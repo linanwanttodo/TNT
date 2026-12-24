@@ -12,14 +12,14 @@ const hookState = vi.hoisted(() => ({
   result: { blocked: false, results: [] } as Record<string, unknown>,
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreCompact: async (trigger: string) => {
     hookState.calls.push(`preCompact:${trigger}`);
     return { blocked: false, results: [], ...hookState.result };
   },
 }));
 
-vi.mock("../compaction/index.js", () => ({
+vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(async () => {
     hookState.calls.push("compact");
     return {
@@ -40,7 +40,7 @@ vi.mock("../compaction/index.js", () => ({
   getAutoCompactMessage: vi.fn(() => "Compacting..."),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => sessionState.session),
   getCurrentSessionId: vi.fn(() => "pre-compact-session"),
   getSessionHistoryGeneration: vi.fn(() => sessionState.generation),
@@ -53,7 +53,7 @@ vi.mock("../session/index.js", () => ({
   }),
 }));
 
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   getModelMaxTokens: vi.fn(() => 70_000),
 
   getModelContextLimit: vi.fn(() => 200_000),
@@ -67,7 +67,7 @@ vi.mock("core/util/log.js", () => ({
   logger: { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
 }));
 
-import { handleAutoCompaction } from "./streamChatResponse.autoCompaction.js";
+import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 
 const model = {
   provider: "openai",
@@ -123,7 +123,7 @@ describe("PreCompact around compaction", () => {
   });
 
   it("says nothing when it is not going to summarize", async () => {
-    const { shouldAutoCompact } = await import("../compaction/index.js");
+    const { shouldAutoCompact } = await import("core/compaction/index.js");
     vi.mocked(shouldAutoCompact).mockReturnValueOnce(false);
 
     const result = await handleAutoCompaction(history, model, llmApi);

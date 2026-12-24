@@ -1,5 +1,5 @@
-import { ServiceContainer } from "../src/services/ServiceContainer.js";
-import { ServiceState } from "../src/services/types.js";
+import { ServiceContainer } from "core/services/ServiceContainer.js";
+import { ServiceState } from "core/services/types.js";
 
 export interface TestServiceContainer extends ServiceContainer {
   waitForReady(...serviceNames: string[]): Promise<void>;

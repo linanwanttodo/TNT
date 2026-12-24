@@ -16,8 +16,8 @@ import {
   services,
   SERVICE_NAMES,
 } from "../../services/index.js";
-import type { ModelServiceState } from "../../services/types.js";
-import { runAgentTurn } from "../../session/controller.js";
+import type { ModelServiceState } from "core/services/types.js";
+import { runAgentTurn } from "core/session/controller.js";
 
 import type { DiffContext } from "./diffContext.js";
 import { FINDINGS_CONTRACT } from "./findings.js";

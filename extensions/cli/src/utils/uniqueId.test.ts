@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  */
 const load = async () => {
   vi.resetModules();
-  return await import("./uniqueId.js");
+  return await import("core/utils/uniqueId.js");
 };
 
 describe("getUniqueId", () => {

@@ -1,4 +1,4 @@
-import { ToolPermissions } from "./types";
+import { ToolPermissions } from "./types.js";
 
 /**
  * The argument keys a file-scoped policy names its path by, and the tools

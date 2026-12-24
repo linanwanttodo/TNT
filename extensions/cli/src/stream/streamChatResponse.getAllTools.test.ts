@@ -7,9 +7,9 @@ import {
   SERVICE_NAMES,
   serviceContainer,
 } from "../services/index.js";
-import type { ToolPermissionServiceState } from "../services/ToolPermissionService.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
 
-import { getRequestTools } from "./handleToolCalls.js";
+import { getRequestTools } from "core/stream/handleToolCalls.js";
 
 describe("getRequestTools - Tool Filtering", () => {
   beforeEach(() => {
@@ -41,7 +41,7 @@ describe("getRequestTools - Tool Filtering", () => {
 
     // Get available tools - this should include Bash in plan mode
     const tools = await getRequestTools(false);
-    const toolNames = tools.map((t) => t.function.name);
+    const toolNames = tools.map((t) => (t as any).function.name);
 
     // Bash should be allowed in plan mode
     expect(toolNames).toContain("Bash");
@@ -75,7 +75,7 @@ describe("getRequestTools - Tool Filtering", () => {
 
     // Get available tools - Bash should be available in normal mode
     const tools = await getRequestTools(false);
-    const toolNames = tools.map((t) => t.function.name);
+    const toolNames = tools.map((t) => (t as any).function.name);
 
     // All tools should be available in normal mode
     expect(toolNames).toContain("Bash");
@@ -102,7 +102,7 @@ describe("getRequestTools - Tool Filtering", () => {
 
     // Get available tools - all tools should be available in auto mode
     const tools = await getRequestTools(false);
-    const toolNames = tools.map((t) => t.function.name);
+    const toolNames = tools.map((t) => (t as any).function.name);
 
     // All tools should be available in auto mode
     expect(toolNames).toContain("Bash");
@@ -119,7 +119,7 @@ describe("getRequestTools - Tool Filtering", () => {
       toolPermissionOverrides: { mode: "default" },
     });
     const defaultTools = await getRequestTools(true);
-    const defaultNames = defaultTools.map((t) => t.function.name);
+    const defaultNames = defaultTools.map((t) => (t as any).function.name);
     expect(defaultNames).not.toContain("Write");
 
     // Headless auto: the classifier answers the asks, so the tools are listed
@@ -129,7 +129,7 @@ describe("getRequestTools - Tool Filtering", () => {
       toolPermissionOverrides: { mode: "auto" },
     });
     const autoTools = await getRequestTools(true);
-    const autoNames = autoTools.map((t) => t.function.name);
+    const autoNames = autoTools.map((t) => (t as any).function.name);
     expect(autoNames).toContain("Write");
     expect(autoNames).toContain("Bash");
   });
@@ -145,7 +145,7 @@ describe("getRequestTools - Tool Filtering", () => {
     });
 
     const tools = await getRequestTools(false);
-    const toolNames = tools.map((t) => t.function.name);
+    const toolNames = tools.map((t) => (t as any).function.name);
 
     // Read should be excluded due to explicit exclude
     expect(toolNames).not.toContain("Read");
@@ -168,7 +168,7 @@ describe("getRequestTools - Tool Filtering", () => {
     });
 
     const tools = await getRequestTools(false);
-    const toolNames = tools.map((t) => t.function.name);
+    const toolNames = tools.map((t) => (t as any).function.name);
 
     // Plan mode policies have absolute precedence: the write tools are
     // excluded rather than allowed, whatever the user flags asked for
@@ -212,7 +212,7 @@ describe("getRequestTools - Tool Filtering", () => {
     });
 
     const tools = await getRequestTools(true);
-    const toolNames = tools.map((t) => t.function.name);
+    const toolNames = tools.map((t) => (t as any).function.name);
 
     // A headless run cannot answer an ask, so those tools are not offered at
     // all. A caller that needs one opts it back in with --allow.
@@ -229,7 +229,9 @@ describe("getRequestTools - Tool Filtering", () => {
       toolPermissionOverrides: { allow: ["Write"] },
     });
 
-    const toolNames = (await getRequestTools(true)).map((t) => t.function.name);
+    const toolNames = (await getRequestTools(true)).map(
+      (t) => (t as any).function.name,
+    );
 
     expect(toolNames).toContain("Write");
     expect(toolNames).not.toContain("Bash");

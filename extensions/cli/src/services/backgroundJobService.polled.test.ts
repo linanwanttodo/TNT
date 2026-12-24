@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BackgroundJobService,
   type PolledJobResult,
-} from "./BackgroundJobService.js";
+} from "core/services/BackgroundJobService.js";
 
 function poller(results: PolledJobResult[], cancel = vi.fn(async () => {})) {
   return {

@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 
-import { gracefulExit } from "../utils/exit.js";
+import { gracefulExit } from "core/utils/exit.js";
 
 /**
  * Plugin subcommand: the argv form of /plugins, sharing its executor.

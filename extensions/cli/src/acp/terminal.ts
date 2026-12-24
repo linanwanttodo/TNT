@@ -3,12 +3,12 @@ import * as acp from "@agentclientprotocol/sdk";
 import {
   backgroundJobService,
   type BackgroundJobService,
-} from "../services/BackgroundJobService.js";
+} from "core/services/BackgroundJobService.js";
 import type {
   TerminalRunOptions,
   TerminalRunResult,
   TerminalRunner,
-} from "../tools/terminalRunner.js";
+} from "core/tools/terminalRunner.js";
 
 const OUTPUT_BYTE_LIMIT = 200_000;
 

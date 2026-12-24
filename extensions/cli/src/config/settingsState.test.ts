@@ -24,7 +24,7 @@ describe("settingsState malformed settings.json (audit #20)", () => {
   it("refuses to overwrite a malformed file on toggle write", async () => {
     fs.writeFileSync(settingsFile, "{ broken json, keep me");
     const { readSettingsSection, writeSettingsSection } =
-      await import("./settingsState.js");
+      await import("core/config/settingsState.js");
     expect(readSettingsSection("memory")).toBeUndefined();
     writeSettingsSection("memory", { enabled: false });
     expect(fs.readFileSync(settingsFile, "utf-8")).toBe(
@@ -34,7 +34,8 @@ describe("settingsState malformed settings.json (audit #20)", () => {
 
   it("refuses to overwrite a non-object root", async () => {
     fs.writeFileSync(settingsFile, '["not", "an", "object"]');
-    const { writeSettingsSection } = await import("./settingsState.js");
+    const { writeSettingsSection } =
+      await import("core/config/settingsState.js");
     writeSettingsSection("skills", { disabled: [] });
     expect(fs.readFileSync(settingsFile, "utf-8")).toBe(
       '["not", "an", "object"]',
@@ -43,7 +44,7 @@ describe("settingsState malformed settings.json (audit #20)", () => {
 
   it("still writes when the file is missing or valid, preserving keys", async () => {
     const { readSettingsSection, writeSettingsSection } =
-      await import("./settingsState.js");
+      await import("core/config/settingsState.js");
     writeSettingsSection("memory", { enabled: true });
     expect(JSON.parse(fs.readFileSync(settingsFile, "utf-8"))).toEqual({
       memory: { enabled: true },

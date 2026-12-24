@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 
 import { describe, expect, it } from "vitest";
 
-import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 
 /**
  * `evaluateToolCallPolicy` is the per-call hook that lets a tool narrow its own
@@ -22,6 +22,10 @@ import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
 const TOOL_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
+  "..",
+  "..",
+  "..",
+  "core",
   "tools",
 );
 

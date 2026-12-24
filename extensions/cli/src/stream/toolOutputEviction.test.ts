@@ -6,7 +6,7 @@ import {
   evictionTokenThreshold,
   evictOldToolResults,
   shouldApplyWarmEviction,
-} from "./toolOutputEviction.js";
+} from "core/stream/toolOutputEviction.js";
 
 const previousThreshold = process.env.TNT_TOOL_EVICTION_TOKENS;
 const previousKeep = process.env.TNT_TOOL_EVICTION_KEEP;

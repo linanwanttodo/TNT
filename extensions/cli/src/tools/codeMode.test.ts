@@ -6,10 +6,14 @@ import type { AgentEventInput } from "core/protocol/agentEvents.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runWithEngineServices } from "../engine/context.js";
-import { ToolPermissionManager } from "../permissions/permissionManager.js";
-import type { ToolPermissionPolicy } from "../permissions/types.js";
+import { ToolPermissionManager } from "core/permissions/permissionManager.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
 
-import { CODE_MODE_TOOLS, codeTool, isCodeModeEnabled } from "./codeMode.js";
+import {
+  CODE_MODE_TOOLS,
+  codeTool,
+  isCodeModeEnabled,
+} from "core/tools/codeMode.js";
 
 describe("code mode pilot", () => {
   afterEach(() => {

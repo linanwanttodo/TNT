@@ -1,22 +1,22 @@
 import type { ChatHistoryItem } from "core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ModelServiceState } from "../services/types.js";
-import { streamChatResponse } from "../stream/streamChatResponse.js";
+import type { ModelServiceState } from "core/services/types.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
-import { executeSubAgent } from "./executor.js";
-import type { AgentRunContext } from "./runContext.js";
+import { executeSubAgent } from "core/subagent/executor.js";
+import type { AgentRunContext } from "core/subagent/runContext.js";
 
-vi.mock("../stream/streamChatResponse.js", () => ({
+vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(),
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireSubagentStart: vi.fn(async () => ({ blocked: false, results: [] })),
   fireSubagentStop: vi.fn(async () => ({ blocked: false, results: [] })),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ sessionId: "parent", history: [] })),
   saveSubagentSession: vi.fn(() => ({ sessionId: "child-session" })),
   updateSubagentSession: vi.fn((options: { sessionId: string }) => ({
@@ -28,7 +28,7 @@ vi.mock("../session/index.js", () => ({
   finishTeamMemberRun: vi.fn(),
 }));
 
-vi.mock("../utils/cli.js", () => ({
+vi.mock("core/utils/cli.js", () => ({
   escapeEvents: { on: vi.fn(), removeListener: vi.fn() },
 }));
 

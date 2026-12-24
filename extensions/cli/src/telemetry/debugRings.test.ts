@@ -6,7 +6,7 @@ import {
   recordDebugRound,
   recordNetworkDebug,
   resetDebugRings,
-} from "./debugRings.js";
+} from "core/telemetry/debugRings.js";
 
 /**
  * The rings are the developer panel's only source, so the tests pin the two

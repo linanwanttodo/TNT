@@ -8,7 +8,7 @@ import {
   inlineLimitForTool,
   maxInlineToolResultChars,
   spillOversizedToolResult,
-} from "./toolResultStorage.js";
+} from "core/stream/toolResultStorage.js";
 
 let globalDir: string;
 let previousGlobalDir: string | undefined;

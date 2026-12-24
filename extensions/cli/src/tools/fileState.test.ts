@@ -14,23 +14,23 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The tools' side effects outside the file itself are not what is under test.
-vi.mock("../retrieval/writeRefresh.js", () => ({
+vi.mock("core/retrieval/writeRefresh.js", () => ({
   scheduleFileRefresh: vi.fn(),
 }));
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     recordLinesOfCodeModified: vi.fn(),
     logToolResult: vi.fn(),
   },
 }));
-vi.mock("../telemetry/utils.js", () => ({
+vi.mock("core/telemetry/utils.js", () => ({
   calculateLinesOfCodeDiff: vi.fn(() => ({ added: 1, removed: 0 })),
   getLanguageFromFilePath: vi.fn(() => "typescript"),
 }));
 
-import { editTool } from "./edit.js";
-import { multiEditTool } from "./multiEdit.js";
-import { writeFileTool } from "./writeFile.js";
+import { editTool } from "core/tools/edit.js";
+import { multiEditTool } from "core/tools/multiEdit.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
 let dir: string;
 let target: string;

@@ -4,7 +4,7 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { maybePruneSubagentSessions } from "./maintenance.js";
+import { maybePruneSubagentSessions } from "core/workflow/maintenance.js";
 
 let root: string;
 let markerPath: string;

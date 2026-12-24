@@ -12,7 +12,10 @@ vi.mock("find-up", () => ({
   findUp: async () => ignoreFile.current,
 }));
 
-import { resetRipgrepProbeCache, searchCodeTool } from "./searchCode.js";
+import {
+  resetRipgrepProbeCache,
+  searchCodeTool,
+} from "core/tools/searchCode.js";
 
 /**
  * These cases spawn the real search program, because the claim being tested is

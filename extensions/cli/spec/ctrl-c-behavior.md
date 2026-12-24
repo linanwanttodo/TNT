@@ -29,4 +29,4 @@ second.
 - Handler and window: `enableSigintHandler()` in `src/index.ts`
 - Message rendering: `shouldShowExitMessage()` in `src/index.ts`, read by
   `BottomStatusBar.tsx`
-- Shutdown: `gracefulExit()` in `src/utils/exit.ts`
+- Shutdown: `gracefulExit()` in `core/utils/exit.ts`

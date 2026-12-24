@@ -6,8 +6,8 @@ import path from "path";
 import type { ChatHistoryItem, Session } from "core/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getSessionDir, getTranscriptPath } from "./paths.js";
-import { SessionStoreError, sessionStore } from "./store.js";
+import { getSessionDir, getTranscriptPath } from "core/session/paths.js";
+import { SessionStoreError, sessionStore } from "core/session/store.js";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

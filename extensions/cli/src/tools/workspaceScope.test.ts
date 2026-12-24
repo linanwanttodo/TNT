@@ -11,13 +11,13 @@ import { listFilesTool } from "core/tools/listFiles.js";
 import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { sessionApprovalKey } from "../permissions/sessionApprovals.js";
+import { sessionApprovalKey } from "core/permissions/sessionApprovalBindings.js";
 
-import { astSearchTool } from "./astSearch.js";
-import { globFilesTool } from "./globFiles.js";
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
-import { searchCodeTool } from "./searchCode.js";
-import { writeFileTool } from "./writeFile.js";
+import { astSearchTool } from "core/tools/astSearch.js";
+import { globFilesTool } from "core/tools/globFiles.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
 let root: string;
 let worktree: string;

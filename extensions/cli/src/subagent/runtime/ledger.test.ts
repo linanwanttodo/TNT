@@ -11,7 +11,7 @@ import {
   subagentLedgerPath,
   upsertSubagentLedgerEntry,
   updateSubagentLedgerEntry,
-} from "./ledger.js";
+} from "core/subagent/runtime/ledger.js";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

@@ -6,7 +6,7 @@ import {
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetUserBriefOverride } from "../../../agent/userBriefSettings.js";
+import { resetUserBriefOverride } from "core/agent/userBriefSettings.js";
 
 import { handleBrief } from "./brief.js";
 

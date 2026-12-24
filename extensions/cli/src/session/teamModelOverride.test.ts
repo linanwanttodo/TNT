@@ -8,7 +8,7 @@ import {
   setSessionActiveTeam,
   setSessionTeamModelOverride,
   updateSessionHistory,
-} from "./index.js";
+} from "core/session/index.js";
 
 const history = [
   {

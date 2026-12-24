@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const constructSystemMessage = vi.hoisted(() =>
   vi.fn(async () => "SYSTEM PROMPT"),
 );
-vi.mock("../agent/systemMessage.js", () => ({ constructSystemMessage }));
+vi.mock("core/agent/systemMessage.js", () => ({ constructSystemMessage }));
 
-import { prepareTurn, requestHistory } from "./prepareTurn.js";
+import { prepareTurn, requestHistory } from "core/session/prepareTurn.js";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

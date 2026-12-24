@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   rememberTeamWorkflowGraph,
   teamWorkflowGraphFor,
-} from "./teamWorkflow.js";
-import type { ToolCallCreateWorkflowCausalityGraph } from "./workflowGraph.js";
+} from "core/session/teamWorkflow.js";
+import type { ToolCallCreateWorkflowCausalityGraph } from "core/session/workflowGraph.js";
 
 import {
   beginTeamRun,
@@ -14,7 +14,7 @@ import {
   getCurrentTeamRunId,
   getTeamRunSessionId,
   startNewSession,
-} from "./index.js";
+} from "core/session/index.js";
 
 const SESSION_A = "forget-session-a";
 const SESSION_B = "forget-session-b";

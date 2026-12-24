@@ -7,12 +7,12 @@ import {
   BYPASS_PERMISSIONS_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
-} from "./defaultPolicies.js";
+} from "core/permissions/defaultPolicies.js";
 import {
   TOOL_NARROWED_ALLOW_NOTICE,
   checkToolPermission,
-} from "./permissionChecker.js";
-import type { ToolPermissionPolicy } from "./types.js";
+} from "core/permissions/toolPermissionChecker.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
 
 const outside = os.tmpdir();
 

@@ -4,7 +4,7 @@ import {
   clearSeriesSectionBaselines,
   resetSystemPromptSeries,
   systemPromptSeriesState,
-} from "./systemPromptSeries.js";
+} from "core/stream/systemPromptSeries.js";
 
 describe("the session-scoped system prompt series", () => {
   it("hands the same state back across turns of one conversation", () => {
@@ -59,7 +59,7 @@ describe("the session-scoped system prompt series", () => {
     resetSystemPromptSeries("rewind");
     const state = systemPromptSeriesState("rewind");
     const { createSectionBaselines } =
-      await import("./systemMessageReinjection.js");
+      await import("core/stream/systemMessageReinjection.js");
     const baselines = createSectionBaselines();
     baselines.byId.set("base", {
       prefix: { snapshot: { id: "base", hash: "h", text: "BASE" } },

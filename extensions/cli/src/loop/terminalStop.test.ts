@@ -6,7 +6,7 @@ import {
   isRetryableStop,
   MAX_RETRIES_PER_KIND,
   TerminalStopTracker,
-} from "./terminalStop.js";
+} from "core/loop/terminalStop.js";
 
 describe("classifyStreamError", () => {
   it("recognizes a stalled stream", () => {

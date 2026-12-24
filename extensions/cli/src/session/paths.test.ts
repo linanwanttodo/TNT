@@ -11,7 +11,7 @@ import {
   getSessionRoot,
   getTranscriptPath,
   InvalidSessionIdError,
-} from "./paths.js";
+} from "core/session/paths.js";
 
 describe("session id validation", () => {
   it("accepts the id shapes the CLI produces", () => {

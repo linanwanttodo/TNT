@@ -7,7 +7,7 @@ import React from "react";
 
 import { configureConsoleForHeadless } from "../startup/init.js";
 
-import { ExtendedCommandOptions } from "./BaseCommandOptions.js";
+import { ExtendedCommandOptions } from "core/commands/BaseCommandOptions.js";
 import type { DiffContext, ReviewTarget } from "./review/diffContext.js";
 import {
   computeDiffContext,

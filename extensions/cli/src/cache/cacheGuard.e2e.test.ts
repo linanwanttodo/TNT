@@ -18,7 +18,7 @@ import {
   cacheHitFloor,
   meetsCacheHitFloor,
   tailCacheHitRate,
-} from "./cacheHitGuard.js";
+} from "core/cache/cacheHitGuard.js";
 
 /**
  * The break detector is only worth its noise if the whole chain holds: the

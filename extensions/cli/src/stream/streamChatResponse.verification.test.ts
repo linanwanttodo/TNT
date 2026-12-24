@@ -10,9 +10,9 @@ import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TerminationReason } from "../loop/termination.js";
+import type { TerminationReason } from "core/loop/termination.js";
 
-import { streamChatResponse } from "./streamChatResponse.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
 const harness = vi.hoisted(() => ({
   rounds: [] as Array<{ outcomes?: any[] }>,
@@ -35,14 +35,14 @@ interface TestRound {
   outcomes?: Outcome[];
 }
 
-vi.mock("../compaction/index.js", () => ({
+vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
   pruneLastMessage: vi.fn((history) => history.slice(0, -1)),
   shouldAutoCompact: vi.fn(() => false),
   getAutoCompactMessage: vi.fn(() => "Auto-compacting..."),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   updateSessionHistory: vi.fn(),
   trackSessionUsage: vi.fn(),
   trackCompactionReduction: vi.fn(),
@@ -50,7 +50,7 @@ vi.mock("../session/index.js", () => ({
   getSessionFilePath: vi.fn(() => "/nonexistent/session.json"),
 }));
 
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   getModelMaxTokens: vi.fn(() => 70_000),
   getModelContextLimit: vi.fn(() => 200_000),
   countToolDefinitionTokens: vi.fn(() => 50),
@@ -58,7 +58,7 @@ vi.mock("../utils/tokenizer.js", () => ({
   validateContextLength: vi.fn(() => ({ isValid: true })),
 }));
 
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     logApiRequest: vi.fn(),
     recordResponseTime: vi.fn(),
@@ -94,7 +94,7 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("./handleToolCalls.js", () => ({
+vi.mock("core/stream/handleToolCalls.js", () => ({
   handleToolCalls: vi.fn(async (options: any) => {
     const round = harness.rounds[harness.cursor];
     harness.cursor += 1;
@@ -117,7 +117,7 @@ vi.mock("./handleToolCalls.js", () => ({
   getRequestTools: vi.fn(() => Promise.resolve([])),
 }));
 
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePreApiCompaction: vi.fn((chatHistory) =>
     Promise.resolve({ chatHistory, wasCompacted: false }),
   ),

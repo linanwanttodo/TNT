@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./loadMarkdownSkills.js", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("./loadMarkdownSkills.js")>();
+vi.mock("core/utils/loadMarkdownSkills.js", async (importOriginal) => {
+  const mod =
+    await importOriginal<typeof import("core/utils/loadMarkdownSkills.js")>();
   return {
     ...mod,
   };
 });
+
+vi.mock("core/util/log.js", () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    getLogPath: () => "/tmp/tnt-test.log",
+  },
+}));
 
 vi.mock("core/util/env.js", () => ({
   env: {
@@ -18,12 +29,12 @@ describe("loadMarkdownSkills", () => {
   let originalCwd: string;
   let fs: typeof import("fs");
   let path: typeof import("path");
-  let loadMarkdownSkills: typeof import("./loadMarkdownSkills.js").loadMarkdownSkills;
+  let loadMarkdownSkills: typeof import("core/utils/loadMarkdownSkills.js").loadMarkdownSkills;
 
   beforeEach(async () => {
     fs = await import("fs");
     path = await import("path");
-    const mod = await import("./loadMarkdownSkills.js");
+    const mod = await import("core/utils/loadMarkdownSkills.js");
     loadMarkdownSkills = mod.loadMarkdownSkills;
 
     originalCwd = process.cwd();

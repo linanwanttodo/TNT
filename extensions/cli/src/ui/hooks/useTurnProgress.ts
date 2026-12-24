@@ -1,7 +1,7 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { useRef } from "react";
 
-import { peekTurnUsage } from "../../stream/usageTelemetry.js";
+import { peekTurnUsage } from "core/stream/usageTelemetry.js";
 
 /**
  * What one user turn has done so far, read while it streams.

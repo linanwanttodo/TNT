@@ -11,7 +11,7 @@ import {
   parseReasoningDepth,
   setReasoningOverride,
   type ReasoningDepth,
-} from "../../../session/reasoningOverride.js";
+} from "core/session/reasoningOverride.js";
 import type { SlashCommandResult } from "../types.js";
 
 /** The status-bar label for a depth: i18n for off/default, raw otherwise. */

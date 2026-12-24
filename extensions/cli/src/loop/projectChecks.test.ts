@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { loadProjectChecks } from "./projectChecks.js";
+import { loadProjectChecks } from "core/loop/projectChecks.js";
 
 const dirs: string[] = [];
 

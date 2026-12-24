@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { handleContentDisplay, processChunk } from "./responseChunks.js";
+import {
+  handleContentDisplay,
+  processChunk,
+} from "core/stream/responseChunks.js";
 
 describe("processChunk", () => {
   it("forwards a provider's reasoning_content to onReasoning", () => {

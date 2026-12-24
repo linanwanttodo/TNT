@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   isDestructiveCall,
   isDestructiveCommand,
-} from "./destructiveCommands.js";
+} from "core/permissions/workspaceDestructiveCommands.js";
 
 describe("destructive commands", () => {
   it("recognizes a hard reset", () => {

@@ -4,11 +4,11 @@ const runHooks = vi.hoisted(() =>
   vi.fn(async (..._args: unknown[]) => ({ blocked: false, results: [] })),
 );
 
-vi.mock("./hookRunner.js", () => ({
+vi.mock("core/hooks/hookRunner.js", () => ({
   runHooks: (...args: unknown[]) => runHooks(...args),
 }));
 
-import { HookService } from "./HookService.js";
+import { HookService } from "core/hooks/HookService.js";
 
 beforeEach(() => {
   runHooks.mockClear();

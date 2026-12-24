@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   clearLastSessionSaveFailure,
   recordSessionSaveFailure,
-} from "../../session/saveStatus.js";
+} from "core/session/saveStatus.js";
 
 import { SessionSaveWarning } from "./SessionSaveWarning.js";
 

@@ -10,12 +10,13 @@ const state = vi.hoisted(() => ({
   history: [] as ChatHistoryItem[],
 }));
 
-vi.mock("../engine/context.js", () => ({
+vi.mock("core/engine/context.js", () => ({
+  registerDefaultEngineServices: () => {},
   engineServices: () => ({
     chatHistory: { getHistory: () => state.history },
   }),
 }));
-vi.mock("./index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSessionId: () => state.sessionId,
 }));
 
@@ -23,8 +24,8 @@ import {
   clearCheckpoints,
   restoreFilesAfterMessage,
   snapshotBeforeWrite,
-} from "./checkpoints.js";
-import { getSessionRoot } from "./paths.js";
+} from "core/session/checkpoints.js";
+import { getSessionRoot } from "core/session/paths.js";
 
 let testRoot: string;
 let previousGlobalDir: string | undefined;

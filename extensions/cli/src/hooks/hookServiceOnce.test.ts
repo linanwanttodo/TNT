@@ -15,7 +15,7 @@ vi.mock("../services/index.js", () => ({
 
 import { HookFixtures } from "../../test-utils/hookFixtures.js";
 
-import { HookService } from "./HookService.js";
+import { HookService } from "core/hooks/HookService.js";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-hook-service-"));
 const fixtures = new HookFixtures(workDir);

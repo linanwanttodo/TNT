@@ -4,10 +4,10 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getCurrentSessionId } from "../session/index.js";
-import { getSessionRoot } from "../session/paths.js";
+import { getCurrentSessionId } from "core/session/index.js";
+import { getSessionRoot } from "core/session/paths.js";
 
-import { uploadArtifactTool } from "./uploadArtifact.js";
+import { uploadArtifactTool } from "core/tools/uploadArtifact.js";
 
 /**
  * The tool writes into the current session's own directory, so every case here

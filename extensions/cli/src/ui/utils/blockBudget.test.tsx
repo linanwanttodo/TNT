@@ -6,7 +6,7 @@ import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getCurrentSession } from "../../session/index.js";
+import { getCurrentSession } from "core/session/index.js";
 import { ToolResultSummary } from "../ToolResultSummary.js";
 
 import {

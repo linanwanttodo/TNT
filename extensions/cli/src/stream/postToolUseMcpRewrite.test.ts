@@ -3,7 +3,7 @@ import { readFileTool } from "core/tools/readFile.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toolPermissionManager } from "../permissions/permissionManager.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 
 const fireHooks = vi.hoisted(() => ({
   firePreToolUse: vi.fn(
@@ -19,7 +19,7 @@ const fireHooks = vi.hoisted(() => ({
     }),
   ),
 }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: (...args: unknown[]) => fireHooks.firePreToolUse(...args),
   firePostToolUse: (...args: unknown[]) => fireHooks.firePostToolUse(...args),
   firePostToolUseFailure: vi.fn(async () => ({ blocked: false, results: [] })),
@@ -41,13 +41,13 @@ function call(name: string): PreprocessedToolCall {
 }
 
 async function run(name: string) {
-  const toolsModule = await import("../tools/index.js");
+  const toolsModule = await import("core/tools/executeToolCall.js");
   const executeToolCall = vi
     .spyOn(toolsModule, "executeToolCall")
     .mockResolvedValue("original body");
   try {
     const { executeStreamedToolCalls } =
-      await import("./streamChatResponse.helpers.js");
+      await import("core/stream/streamChatResponse.helpers.js");
     const { chatHistoryEntries } = await executeStreamedToolCalls(
       [call(name)],
       undefined,

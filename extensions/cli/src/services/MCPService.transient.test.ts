@@ -1,7 +1,7 @@
 import { AssistantConfig } from "@tnt/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MCPService } from "./MCPService.js";
+import { MCPService } from "core/services/MCPService.js";
 
 const mockClient = {
   connect: vi.fn(),

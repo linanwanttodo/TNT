@@ -13,7 +13,7 @@ import { toDisplayPath } from "core/util/displayPath.js";
 import {
   getSessionOutputStyle,
   setSessionOutputStyle,
-} from "../../../session/index.js";
+} from "core/session/index.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**

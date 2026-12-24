@@ -4,13 +4,13 @@ import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
 import type { BranchMove } from "../session/branchSwitch.js";
-import { getCurrentSessionId } from "../session/index.js";
-import { sessionStore } from "../session/store.js";
+import { getCurrentSessionId } from "core/session/index.js";
+import { sessionStore } from "core/session/store.js";
 import {
   treeRows,
   type SessionTreeRow,
   type SessionTreeView,
-} from "../session/tree.js";
+} from "core/session/tree.js";
 
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { themedBoxStyles } from "./styles.js";

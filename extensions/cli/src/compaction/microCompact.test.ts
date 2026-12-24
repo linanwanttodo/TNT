@@ -16,7 +16,7 @@ import {
   microCompactHistory,
   noteRequestSent,
   shouldMicroCompact,
-} from "./microCompact.js";
+} from "core/compaction/microCompact.js";
 
 const item = (message: Record<string, unknown>): ChatHistoryItem =>
   ({ message }) as unknown as ChatHistoryItem;
@@ -268,7 +268,7 @@ describe("the gap itself", () => {
   });
 
   it("measures a resumed session from the session file's own timestamp", async () => {
-    const { getSessionFilePath } = await import("../session/index.js");
+    const { getSessionFilePath } = await import("core/session/index.js");
     process.env.TNT_CACHE_GAP_MS = "1000";
     const sessionFile = getSessionFilePath();
     fs.mkdirSync(path.dirname(sessionFile), { recursive: true });
@@ -326,7 +326,7 @@ describe("the gap itself", () => {
   });
 
   it("prefers this process's own last request once one has been sent", async () => {
-    const { getSessionFilePath } = await import("../session/index.js");
+    const { getSessionFilePath } = await import("core/session/index.js");
     process.env.TNT_CACHE_GAP_MS = "1000";
     const sessionFile = getSessionFilePath();
     fs.mkdirSync(path.dirname(sessionFile), { recursive: true });

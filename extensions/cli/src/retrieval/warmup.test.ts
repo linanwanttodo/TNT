@@ -6,7 +6,10 @@ import { getRetrievalService } from "core/retrieval/service.js";
 import { env } from "core/util/env.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { selectsCodebaseProvider, warmRetrieval } from "./warmup.js";
+import {
+  selectsCodebaseProvider,
+  warmRetrieval,
+} from "core/retrieval/warmup.js";
 
 /**
  * The warm-up is a session-start behaviour, so the cases below run against a

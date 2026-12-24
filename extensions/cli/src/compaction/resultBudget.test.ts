@@ -5,7 +5,7 @@ import {
   resultBudget,
   resultBudgetForTool,
   resultBudgetRatio,
-} from "./resultBudget.js";
+} from "core/compaction/resultBudget.js";
 
 describe("tool result budgets", () => {
   it("classifies the built-in tools into the five result kinds", () => {

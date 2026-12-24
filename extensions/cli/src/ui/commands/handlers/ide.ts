@@ -1,9 +1,9 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
 
-import { getLspManager } from "../../../lsp/manager.js";
-import { serviceContainer } from "../../../services/ServiceContainer.js";
-import { MCPServiceState, SERVICE_NAMES } from "../../../services/types.js";
+import { getLspManager } from "core/lsp/manager.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { MCPServiceState, SERVICE_NAMES } from "core/services/types.js";
 import type { SlashCommandResult } from "../types.js";
 
 import { handleDiagnostics } from "./diagnostics.js";

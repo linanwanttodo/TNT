@@ -4,7 +4,7 @@ import {
   assertModelChoices,
   lintConfiguredModels,
   lintModelChoice,
-} from "./providerLint.js";
+} from "core/config/providerLint.js";
 
 /**
  * A Claude model under an OpenAI provider fails at the provider, with a message

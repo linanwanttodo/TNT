@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ToolFailureTracker } from "./toolFailureTracker.js";
+import { ToolFailureTracker } from "core/loop/toolFailureTracker.js";
 
 describe("ToolFailureTracker", () => {
   it("counts failures per tool rather than across all tools", () => {

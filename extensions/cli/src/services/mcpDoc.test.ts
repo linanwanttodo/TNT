@@ -19,16 +19,16 @@ function read(...segments: string[]): string {
 
 const doc = read("spec", "mcp.md");
 const config = read("..", "..", "core", "mcp", "mcpConfig.ts");
-const service = read("src", "services", "MCPService.ts");
+const service = read("..", "..", "core", "services", "MCPService.ts");
 // The legacy-config warning and the secret handling moved into their own
 // modules; the spec's claims are checked against wherever they now live.
 const serviceSources = [
   service,
-  read("src", "services", "mcpPluginServers.ts"),
-  read("src", "services", "mcpUtils.ts"),
+  read("..", "..", "core", "services", "mcpPluginServers.ts"),
+  read("..", "..", "core", "services", "mcpUtils.ts"),
 ].join("\n");
-const transports = read("src", "services", "mcpTransports.ts");
-const reclaim = read("src", "services", "mcpIdleReclaim.ts");
+const transports = read("..", "..", "core", "services", "mcpTransports.ts");
+const reclaim = read("..", "..", "core", "services", "mcpIdleReclaim.ts");
 const selector = read("src", "ui", "MCPSelector.tsx");
 const i18n = read("..", "..", "core", "i18n", "index.ts");
 

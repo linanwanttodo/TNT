@@ -16,7 +16,7 @@ vi.mock("../stream/messageQueue.js", () => ({
 vi.mock("../services/TurnRunnerService.js", () => ({
   turnRunnerService: { startDraining },
 }));
-vi.mock("../session/index.js", () => ({ loadSessionById }));
+vi.mock("core/session/index.js", () => ({ loadSessionById }));
 
 import {
   clearInjectedSubagentCompletions,
@@ -24,7 +24,7 @@ import {
   formatSubagentCompletion,
   injectSubagentCompletion,
   SUBAGENT_COMPLETION_MARKER,
-} from "./completionInjection.js";
+} from "core/subagent/completionInjection.js";
 
 const run = (overrides: Record<string, unknown> = {}) =>
   ({

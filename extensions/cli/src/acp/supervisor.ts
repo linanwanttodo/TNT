@@ -8,10 +8,10 @@ import path from "path";
 import * as acp from "@agentclientprotocol/sdk";
 import { logger } from "core/util/log.js";
 
-import { assertSessionId } from "../session/paths.js";
-import { sessionStore } from "../session/store.js";
+import { assertSessionId } from "core/session/paths.js";
+import { sessionStore } from "core/session/store.js";
 import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
-import { getVersion } from "../startup/version.js";
+import { getVersion } from "core/startup/version.js";
 
 import { authMethodsFor } from "./auth.js";
 import { internalError, invalidParams, sessionNotFound } from "./errors.js";

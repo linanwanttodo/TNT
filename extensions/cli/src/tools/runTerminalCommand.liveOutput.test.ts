@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { engineServices, runWithEngineServices } from "../engine/context.js";
 
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
-import { resetShellSessionsForTests } from "./shellSession.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { resetShellSessionsForTests } from "core/tools/shellSession.js";
 
 const CONTEXT = { toolCallId: "live-output-1", parallelToolCallCount: 1 };
 

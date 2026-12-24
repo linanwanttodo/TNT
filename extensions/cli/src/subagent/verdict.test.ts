@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseVerdict } from "./verdict.js";
+import { parseVerdict } from "core/subagent/verdict.js";
 
 describe("parseVerdict", () => {
   it("reads a verdict that stands on its own line", () => {

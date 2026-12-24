@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { ModelServiceState } from "../services/types.js";
-import type { TeamDefinition } from "../team/loader.js";
-import { resolveAgentState } from "../tools/subagent.js";
+import type { ModelServiceState } from "core/services/types.js";
+import type { TeamDefinition } from "core/team/loader.js";
+import { resolveAgentState } from "core/tools/subagent.js";
 
-import { createWorkflowDispatch } from "./host.js";
+import { createWorkflowDispatch } from "core/workflow/host.js";
 
 const sessionModel = {
   name: "main-model",

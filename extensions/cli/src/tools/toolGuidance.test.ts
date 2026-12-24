@@ -3,19 +3,19 @@ import { listFilesTool } from "core/tools/listFiles.js";
 import { readFileTool } from "core/tools/readFile.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES } from "../services/types.js";
-import { generateSubagentToolDescription } from "../subagent/get-agents.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { SERVICE_NAMES } from "core/services/types.js";
+import { generateSubagentToolDescription } from "core/subagent/get-agents.js";
 
-import { applyPatchTool } from "./applyPatch.js";
-import { globFilesTool } from "./globFiles.js";
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
-import { searchCodeTool } from "./searchCode.js";
-import { SKILLS_TOOL_META } from "./skills.js";
-import { todoTool } from "./todo.js";
-import { writeFileTool } from "./writeFile.js";
+import { applyPatchTool } from "core/tools/applyPatch.js";
+import { globFilesTool } from "core/tools/globFiles.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { SKILLS_TOOL_META } from "core/tools/skills.js";
+import { todoTool } from "core/tools/todo.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
-import { getAllAvailableTools } from "./index.js";
+import { getAllAvailableTools } from "core/tools/executeToolCall.js";
 
 const bash = runTerminalCommandTool.description;
 

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { checkToolPermission } from "../permissions/permissionChecker.js";
-import type { ToolCallRequest, ToolPermissions } from "../permissions/types.js";
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
+import type {
+  ToolCallRequest,
+  ToolPermissions,
+} from "core/permissions/types.js";
 
-import { createChildContext } from "./runContext.js";
-import type { AgentRunContext } from "./runContext.js";
+import { createChildContext } from "core/subagent/runContext.js";
+import type { AgentRunContext } from "core/subagent/runContext.js";
 
 /** The shape agent mode runs with: everything allowed, nothing pre-excluded. */
 function agentPermissions(): ToolPermissions {

@@ -7,9 +7,9 @@ import { env } from "core/util/env.js";
 import { render } from "ink";
 import React from "react";
 
-import { getApiClient } from "../config/index.js";
-import { loadConfiguration } from "../config/loader.js";
-import { defaultConfigPath } from "../config/modelSelection.js";
+import { getApiClient } from "core/config/index.js";
+import { loadConfiguration } from "core/config/loader.js";
+import { defaultConfigPath } from "core/config/modelSelection.js";
 import {
   CONFIG_PATH,
   buildConfigYaml,

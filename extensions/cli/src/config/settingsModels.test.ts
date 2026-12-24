@@ -6,8 +6,8 @@ import type { AssistantUnrolled } from "@tnt/config-yaml";
 import { createSharedSecretStore } from "core/settings/sharedSecretStore.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { settingsPath } from "./settings.js";
-import { mergeSettingsModels } from "./settingsModels.js";
+import { settingsPath } from "core/config/settings.js";
+import { mergeSettingsModels } from "core/config/settingsModels.js";
 
 describe("settings models in the CLI runtime table (I17)", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

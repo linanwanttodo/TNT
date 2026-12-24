@@ -5,14 +5,14 @@ import {
 } from "core/workflow/index.js";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
-import type { TeamDefinition } from "../team/loader.js";
+import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
+import type { TeamDefinition } from "core/team/loader.js";
 
 import {
   buildTeamWorkflow,
   isLegacyTeamDispatch,
   teamWorkflowLimits,
-} from "./teamScript.js";
+} from "core/workflow/teamScript.js";
 
 function devTeam(): TeamDefinition {
   return DEFAULT_TEAMS.find((team) => team.name === "dev")!;

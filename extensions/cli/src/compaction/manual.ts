@@ -2,7 +2,7 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
 
-import { compactChatHistory } from "./index.js";
+import { compactChatHistory } from "core/compaction/index.js";
 
 export interface ManualCompactionResult {
   compactionIndex: number;
@@ -40,7 +40,7 @@ export async function compactHistoryOnce(
     instructions: options?.instructions,
     summarize: async (request) => {
       const { summarizeWithEngine } =
-        await import("../stream/summarizeWithEngine.js");
+        await import("core/stream/summarizeWithEngine.js");
       return summarizeWithEngine(request);
     },
   });

@@ -3,7 +3,7 @@ import * as path from "path";
 
 import { describe, expect, it } from "vitest";
 
-import { assertWithin, resolveWithin } from "./pathGuard.js";
+import { assertWithin, resolveWithin } from "core/utils/pathGuard.js";
 
 describe("resolveWithin", () => {
   const root = path.join(os.tmpdir(), "tnt-path-guard-root");

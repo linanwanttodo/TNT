@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { ROOT_REALM, RealmTree } from "./realmTree.js";
-import { ServiceTable } from "./serviceTable.js";
+import { ROOT_REALM, RealmTree } from "core/realm/realmTree.js";
+import { ServiceTable } from "core/realm/serviceTable.js";
 
 describe("ServiceTable", () => {
   it("uses the same realm tree as the runtime that created the child", () => {

@@ -6,8 +6,8 @@ import {
   ModelServiceState,
   SERVICE_NAMES,
   UpdateServiceState,
-} from "../services/types.js";
-import { getVersion } from "../startup/version.js";
+} from "core/services/types.js";
+import { getVersion } from "core/startup/version.js";
 
 import { BrandBanner } from "./components/BrandBanner.js";
 import { UpdateBanner } from "./components/UpdateBanner.js";

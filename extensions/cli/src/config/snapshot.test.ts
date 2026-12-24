@@ -9,11 +9,11 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("../cache/promptCacheKey.js", () => ({
+vi.mock("core/cache/promptCacheKey.js", () => ({
   currentPromptCacheKey: () => "cache-slot",
 }));
 
-import { captureRunSnapshot, resetRunSnapshot } from "./snapshot.js";
+import { captureRunSnapshot, resetRunSnapshot } from "core/config/snapshot.js";
 
 afterEach(() => {
   resetRunSnapshot();

@@ -8,8 +8,8 @@ import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { expandMentions, isImageFilePath } from "../../agent/atMentions.js";
-import { loadSession, startNewSession } from "../../session/index.js";
-import { telemetryService } from "../../telemetry/telemetryService.js";
+import { loadSession, startNewSession } from "core/session/index.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
 import { appendSessionNotice, clearSessionNotices } from "../sessionNotices.js";
 import { symbols } from "../symbols.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";
@@ -82,7 +82,7 @@ export function processSlashCommandResult({
   onClear,
 }: ProcessSlashCommandResultOptions): string | null {
   if (result.exit) {
-    void import("../../utils/exit.js").then(({ gracefulExit }) =>
+    void import("core/utils/exit.js").then(({ gracefulExit }) =>
       gracefulExit(0),
     );
   }

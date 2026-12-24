@@ -10,7 +10,7 @@ const sessionOverrides = vi.hoisted(() => ({
 const teamRunId = vi.hoisted(() => ({
   value: undefined as string | undefined,
 }));
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionActiveTeam: vi.fn(() => activeTeam.value),
   getSessionTeamModelOverride: vi.fn(
     (name: string) => sessionOverrides.value[name],
@@ -24,13 +24,13 @@ vi.mock("../session/index.js", () => ({
   getCurrentTeamRunId: vi.fn(() => teamRunId.value),
   getTeamBriefs: vi.fn(() => []),
 }));
-vi.mock("../subagent/executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: vi.fn(async () => ({
     success: true,
     response: "done",
   })),
 }));
-vi.mock("../subagent/asyncExecutor.js", () => ({
+vi.mock("core/subagent/asyncExecutor.js", () => ({
   dispatchSubAgent: vi.fn(),
   resumeSubagentRun: vi.fn(),
 }));
@@ -47,12 +47,12 @@ vi.mock("../services/index.js", () => ({
     },
   },
 }));
-import type { ModelServiceState } from "../services/types.js";
-import { executeSubAgent } from "../subagent/executor.js";
-import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
-import type { TeamDefinition } from "../team/loader.js";
+import type { ModelServiceState } from "core/services/types.js";
+import { executeSubAgent } from "core/subagent/executor.js";
+import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
+import type { TeamDefinition } from "core/team/loader.js";
 
-import { resolveAgentState, subagentTool } from "./subagent.js";
+import { resolveAgentState, subagentTool } from "core/tools/subagent.js";
 
 const sessionModel = {
   name: "work-model",

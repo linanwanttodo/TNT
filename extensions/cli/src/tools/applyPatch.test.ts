@@ -6,14 +6,14 @@ import { forgetSeenFiles, markFileAsSeen } from "core/tools/fileState.js";
 import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../retrieval/writeRefresh.js", () => ({
+vi.mock("core/retrieval/writeRefresh.js", () => ({
   scheduleFileRefresh: vi.fn(),
 }));
 
-import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
-import { resolveWithin } from "../utils/pathGuard.js";
+import { scheduleFileRefresh } from "core/retrieval/writeRefresh.js";
+import { resolveWithin } from "core/utils/pathGuard.js";
 
-import { applyPatchTool, parseApplyPatch } from "./applyPatch.js";
+import { applyPatchTool, parseApplyPatch } from "core/tools/applyPatch.js";
 
 let dir: string;
 const previousCwd = process.cwd();

@@ -17,7 +17,7 @@ function read(...segments: string[]): string {
 }
 
 const doc = read("spec", "tty-less-support.md");
-const cli = read("src", "utils", "cli.ts");
+const cli = read("..", "..", "core", "utils", "cli.ts");
 const stdin = read("src", "utils", "stdin.ts");
 const ui = read("src", "ui", "index.ts");
 const chat = read("src", "commands", "chat.ts");

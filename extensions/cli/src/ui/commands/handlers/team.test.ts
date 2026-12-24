@@ -8,8 +8,8 @@ import {
   getSessionActiveTeam,
   setSessionActiveTeam,
   setSessionGoal,
-} from "../../../session/index.js";
-import { invalidateTeamCache } from "../../../team/loader.js";
+} from "core/session/index.js";
+import { invalidateTeamCache } from "core/team/loader.js";
 
 import { handleTeamCommand } from "./team.js";
 

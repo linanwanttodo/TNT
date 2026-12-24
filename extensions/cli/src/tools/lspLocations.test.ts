@@ -4,7 +4,7 @@ import { pathToFileURL } from "url";
 import { toDisplayPath } from "core/util/displayPath.js";
 import { describe, expect, it } from "vitest";
 
-import { describeLspUri } from "./lspLocations.js";
+import { describeLspUri } from "core/tools/lspLocations.js";
 
 /**
  * Tool results are text the model quotes back and pastes into a shell, so the

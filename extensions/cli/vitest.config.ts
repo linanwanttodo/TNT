@@ -55,9 +55,40 @@ export default defineConfig({
     retry: process.env.CI ? 1 : 0,
   },
   resolve: {
-    alias: {
-      src: path.resolve(__dirname, "src"),
-    },
+    alias: [
+      { find: "src", replacement: path.resolve(__dirname, "src") },
+      { find: "core", replacement: path.resolve(__dirname, "../../core") },
+      {
+        find: "uuid",
+        replacement: path.resolve(__dirname, "node_modules/uuid"),
+      },
+      {
+        find: "gpt-tokenizer",
+        replacement: path.resolve(__dirname, "node_modules/gpt-tokenizer"),
+      },
+      {
+        find: "find-up",
+        replacement: path.resolve(__dirname, "node_modules/find-up"),
+      },
+      {
+        find: "diff",
+        replacement: path.resolve(__dirname, "node_modules/diff"),
+      },
+      {
+        find: /^@modelcontextprotocol\/sdk\/(.*)$/,
+        replacement: path.resolve(
+          __dirname,
+          "node_modules/@modelcontextprotocol/sdk/dist/esm/$1",
+        ),
+      },
+      {
+        find: "@modelcontextprotocol/sdk",
+        replacement: path.resolve(
+          __dirname,
+          "node_modules/@modelcontextprotocol/sdk/dist/esm/index.js",
+        ),
+      },
+    ],
     extensions: [".js", ".ts", ".tsx", ".json"],
   },
 });

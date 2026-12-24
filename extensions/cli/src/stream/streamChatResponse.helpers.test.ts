@@ -1,7 +1,7 @@
 import type { ToolCall } from "core/tools/types.js";
 import { describe, expect, it } from "vitest";
 
-import { processToolCallDelta } from "./streamChatResponse.helpers.js";
+import { processToolCallDelta } from "core/stream/streamChatResponse.helpers.js";
 
 function freshMaps() {
   return {

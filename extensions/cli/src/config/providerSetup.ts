@@ -17,10 +17,10 @@ import { env } from "core/util/env.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
 import YAML from "yaml";
 
-import { question } from "../utils/prompt.js";
+import { question } from "core/utils/prompt.js";
 
-import { defaultConfigPath } from "./modelSelection.js";
-import { loadSettings } from "./settings.js";
+import { defaultConfigPath } from "core/config/modelSelection.js";
+import { loadSettings } from "core/config/settings.js";
 
 export const CONFIG_PATH = path.join(env.continueHome, "config.yaml");
 

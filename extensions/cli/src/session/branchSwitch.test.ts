@@ -7,14 +7,14 @@ import type { ChatHistoryItem, Session } from "core/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { moveToTreeEntry } from "./branchSwitch.js";
-import { getSessionDir, getTranscriptPath } from "./paths.js";
-import { sessionStore } from "./store.js";
+import { getSessionDir, getTranscriptPath } from "core/session/paths.js";
+import { sessionStore } from "core/session/store.js";
 
 import {
   clearSession,
   getCurrentSession,
   updateSessionHistory,
-} from "./index.js";
+} from "core/session/index.js";
 
 let previousGlobalDir: string | undefined;
 let previousTestSessionId: string | undefined;

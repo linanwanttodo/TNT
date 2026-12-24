@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getLspManager } from "./manager.js";
+import { getLspManager } from "core/lsp/manager.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

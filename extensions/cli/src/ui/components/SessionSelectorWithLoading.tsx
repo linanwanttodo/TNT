@@ -7,7 +7,7 @@ import {
   listSessions,
   listSubagentSessions,
   type ExtendedSessionMetadata,
-} from "../../session/index.js";
+} from "core/session/index.js";
 import { SessionSelector } from "../SessionSelector.js";
 import { useTheme } from "../theme/tokens.js";
 

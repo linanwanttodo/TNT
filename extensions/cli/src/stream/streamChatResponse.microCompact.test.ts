@@ -5,11 +5,11 @@ import * as path from "path";
 import type { ChatHistoryItem } from "core/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { forgetLastRequest } from "../compaction/microCompact.js";
+import { forgetLastRequest } from "core/compaction/microCompact.js";
 
-import { handlePreApiCompaction } from "./streamChatResponse.compactionHelpers.js";
+import { handlePreApiCompaction } from "core/stream/streamChatResponse.compactionHelpers.js";
 
-vi.mock("./streamChatResponse.autoCompaction.js", () => ({
+vi.mock("core/stream/streamChatResponse.autoCompaction.js", () => ({
   // Nothing token-shaped is over the limit here; the only reduction under test is
   // the one a cold cache triggers.
   handleAutoCompaction: vi.fn(async (history: ChatHistoryItem[]) => ({

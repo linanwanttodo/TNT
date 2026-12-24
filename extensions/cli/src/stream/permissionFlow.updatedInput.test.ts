@@ -2,9 +2,9 @@ import type { HookEventResult } from "core/hooks/types.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ToolPermissions } from "../permissions/types.js";
+import type { ToolPermissions } from "core/permissions/types.js";
 
-import { checkToolPermissionApproval } from "./permissionFlow.js";
+import { checkToolPermissionApproval } from "core/stream/permissionFlow.js";
 
 const fireHooks = vi.hoisted(() => ({
   fireNotification: vi.fn(async (..._args: unknown[]) => ({
@@ -18,7 +18,7 @@ const fireHooks = vi.hoisted(() => ({
     }),
   ),
 }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireNotification: (...args: unknown[]) => fireHooks.fireNotification(...args),
   firePermissionRequest: (...args: unknown[]) =>
     fireHooks.firePermissionRequest(...args),

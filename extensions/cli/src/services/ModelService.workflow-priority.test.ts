@@ -2,18 +2,18 @@ import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
 import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as config from "../config/index.js";
+import * as config from "core/config/index.js";
 
-import { ModelService } from "./ModelService.js";
-import { AgentFileServiceState } from "./types.js";
+import { ModelService } from "core/services/ModelService.js";
+import { AgentFileServiceState } from "core/services/types.js";
 
 // Mock the dependencies
-vi.mock("../utils/modelPersistence.js", () => ({
+vi.mock("core/utils/modelPersistence.js", () => ({
   getPersistedModelName: vi.fn(() => null),
   persistModelName: vi.fn(),
 }));
 
-vi.mock("../config/index.js", () => ({
+vi.mock("core/config/index.js", () => ({
   createLlmApi: vi.fn(() => ({ provider: "test" })),
   getLlmApi: vi.fn(() => [
     { provider: "test" },
@@ -109,7 +109,7 @@ describe("ModelService agent file model prioritization", () => {
 
     // Mock getPersistedModelName to return a persisted model
     const { getPersistedModelName } =
-      await import("../utils/modelPersistence.js");
+      await import("core/utils/modelPersistence.js");
     vi.mocked(getPersistedModelName).mockReturnValue("claude-3-sonnet");
 
     const createLlmApiMock = vi.mocked(config.createLlmApi);
@@ -184,7 +184,7 @@ describe("ModelService agent file model prioritization", () => {
 
     // Make sure getPersistedModelName returns null (no persisted model)
     const { getPersistedModelName } =
-      await import("../utils/modelPersistence.js");
+      await import("core/utils/modelPersistence.js");
     vi.mocked(getPersistedModelName).mockReturnValue(null);
 
     const getLlmApiMock = vi.mocked(config.getLlmApi);
@@ -223,7 +223,7 @@ describe("ModelService agent file model prioritization", () => {
 
     // Mock getModelName to return a different persisted model
     const { getPersistedModelName } =
-      await import("../utils/modelPersistence.js");
+      await import("core/utils/modelPersistence.js");
     vi.mocked(getPersistedModelName).mockReturnValue("claude-3-haiku");
 
     const createLlmApiMock = vi.mocked(config.createLlmApi);
@@ -255,7 +255,7 @@ describe("ModelService agent file model prioritization", () => {
 
   it("uses the config.yaml selection ahead of the legacy persisted name", async () => {
     const { getPersistedModelName } =
-      await import("../utils/modelPersistence.js");
+      await import("core/utils/modelPersistence.js");
     vi.mocked(getPersistedModelName).mockReturnValue("claude-3-sonnet");
 
     const createLlmApiMock = vi.mocked(config.createLlmApi);

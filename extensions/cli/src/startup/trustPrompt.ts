@@ -7,8 +7,8 @@ import {
   isProjectTrusted,
   projectConfigFiles,
   trustProject,
-} from "../config/trust.js";
-import { question } from "../utils/prompt.js";
+} from "core/config/trust.js";
+import { question } from "core/utils/prompt.js";
 
 interface TrustPromptOptions {
   cwd?: string;

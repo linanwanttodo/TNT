@@ -25,7 +25,7 @@ vi.mock("core/attachments/attachmentStore.js", () => ({
 import {
   imageObservationContent,
   normalizeToolResult,
-} from "./toolResultMedia.js";
+} from "core/stream/toolResultMedia.js";
 
 const png = { mimeType: "image/png", data: "aGVsbG8=" };
 

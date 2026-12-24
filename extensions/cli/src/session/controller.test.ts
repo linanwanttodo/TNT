@@ -5,9 +5,9 @@ const { streamChatResponse } = vi.hoisted(() => ({
   streamChatResponse: vi.fn(),
 }));
 
-vi.mock("../stream/streamChatResponse.js", () => ({ streamChatResponse }));
+vi.mock("core/stream/streamChatResponse.js", () => ({ streamChatResponse }));
 
-import { runAgentTurn, startAgentTurn } from "./controller.js";
+import { runAgentTurn, startAgentTurn } from "core/session/controller.js";
 
 function eventsOf(): {
   events: AgentEvent[];

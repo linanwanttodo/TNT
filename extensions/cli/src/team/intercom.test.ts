@@ -4,15 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
-} from "../protocol/eventBus.js";
+} from "core/protocol/eventBus.js";
 import {
   beginTeamRun,
   clearSessionTeamRuns,
   getTeamBriefs,
   updateSessionHistory,
-} from "../session/index.js";
+} from "core/session/index.js";
 
-import { shareTeamBrief } from "./intercom.js";
+import { shareTeamBrief } from "core/team/intercom.js";
 
 let events: AgentEvent[];
 

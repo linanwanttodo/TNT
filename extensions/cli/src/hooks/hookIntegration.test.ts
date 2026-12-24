@@ -24,7 +24,7 @@ vi.mock("../services/index.js", () => {
   };
 });
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: () => ({ sessionId: "sess-1", history: [] }),
   getSessionFilePath: () => "/sessions/sess-1.json",
 }));
@@ -45,7 +45,7 @@ import {
   fireSubagentStart,
   fireSubagentStop,
   fireUserPromptSubmit,
-} from "./fireHook.js";
+} from "core/hooks/fireHook.js";
 
 const NOOP = { blocked: false, results: [] };
 const fireEvent = (services.hooks as any).fireEvent as ReturnType<typeof vi.fn>;

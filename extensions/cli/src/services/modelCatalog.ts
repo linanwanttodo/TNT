@@ -12,7 +12,7 @@ import { t } from "core/i18n/index.js";
 import {
   defaultConfigPath,
   writeSelectedModelName,
-} from "../config/modelSelection.js";
+} from "core/config/modelSelection.js";
 import {
   DEFAULT_CONTEXT_LENGTH,
   mapProtocolToProvider,
@@ -26,7 +26,10 @@ import {
   readDeclaredModels,
   updateDeclaredModel,
 } from "./modelConfigStore.js";
-import type { ConfigServiceState, ModelServiceState } from "./types.js";
+import type {
+  ConfigServiceState,
+  ModelServiceState,
+} from "core/services/types.js";
 
 import { SERVICE_NAMES, serviceContainer } from "./index.js";
 import { services } from "./index.js";

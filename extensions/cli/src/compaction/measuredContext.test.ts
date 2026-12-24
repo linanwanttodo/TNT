@@ -7,7 +7,7 @@ import {
   noteMeasuredRequest,
   recordMeasuredRequest,
   type MeasuredRequest,
-} from "./measuredContext.js";
+} from "core/compaction/measuredContext.js";
 
 const base: MeasuredRequest = {
   promptTokens: 1000,

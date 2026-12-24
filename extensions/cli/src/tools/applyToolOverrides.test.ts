@@ -1,7 +1,7 @@
 import type { ChatCompletionTool } from "openai/resources.mjs";
 import { describe, expect, it } from "vitest";
 
-import { applyChatCompletionToolOverrides } from "./applyToolOverrides.js";
+import { applyChatCompletionToolOverrides } from "core/tools/applyToolOverrides.js";
 
 describe("applyChatCompletionToolOverrides", () => {
   const mockTools: ChatCompletionTool[] = [
@@ -26,8 +26,10 @@ describe("applyChatCompletionToolOverrides", () => {
     const result = applyChatCompletionToolOverrides(mockTools, {
       read_file: { description: "Custom read description" },
     });
-    expect(result[0].function.description).toBe("Custom read description");
-    expect(result[1].function.description).toBe("Write a file");
+    expect((result[0] as any).function.description).toBe(
+      "Custom read description",
+    );
+    expect((result[1] as any).function.description).toBe("Write a file");
   });
 
   it("filters out disabled tools", () => {
@@ -35,7 +37,7 @@ describe("applyChatCompletionToolOverrides", () => {
       read_file: { disabled: true },
     });
     expect(result).toHaveLength(1);
-    expect(result[0].function.name).toBe("write_file");
+    expect((result[0] as any).function.name).toBe("write_file");
   });
 
   it("handles multiple overrides", () => {
@@ -43,8 +45,8 @@ describe("applyChatCompletionToolOverrides", () => {
       read_file: { description: "Custom read" },
       write_file: { description: "Custom write" },
     });
-    expect(result[0].function.description).toBe("Custom read");
-    expect(result[1].function.description).toBe("Custom write");
+    expect((result[0] as any).function.description).toBe("Custom read");
+    expect((result[1] as any).function.description).toBe("Custom write");
   });
 
   it("ignores overrides for non-existent tools", () => {

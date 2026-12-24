@@ -14,8 +14,8 @@ import { getLocale, t } from "core/i18n/index.js";
 import type { ChatHistoryItem, MessageContent, Session } from "core/index.js";
 
 import { BRANCH_SUMMARY_PREAMBLE } from "../compaction/branchSummary.js";
-import { messageIdOf } from "../session/tree.js";
-import { splitServedPrompt } from "../utils/promptNotes.js";
+import { messageIdOf } from "core/session/tree.js";
+import { splitServedPrompt } from "core/utils/promptNotes.js";
 import { extractThinkingContent } from "../utils/thinkingTags.js";
 
 import { ansiToHtml, stripAnsi } from "./ansi.js";

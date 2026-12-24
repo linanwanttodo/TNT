@@ -1,7 +1,7 @@
 import * as fs from "fs/promises";
 import * as path from "path";
 
-import { splitServedPrompt } from "../src/utils/promptNotes.js";
+import { splitServedPrompt } from "core/utils/promptNotes.js";
 import {
   cleanupTestContext,
   createTestContext,

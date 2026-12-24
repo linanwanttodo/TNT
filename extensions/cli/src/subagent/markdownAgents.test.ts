@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   loadMarkdownAgents,
   serializeAgentMarkdown,
-} from "./markdownAgents.js";
+} from "core/subagent/markdownAgents.js";
 
 const roots: string[] = [];
 

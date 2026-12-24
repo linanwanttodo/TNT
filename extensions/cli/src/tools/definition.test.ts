@@ -5,9 +5,9 @@ import path from "path";
 import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getLspManager } from "../lsp/manager.js";
+import { getLspManager } from "core/lsp/manager.js";
 
-import { definitionTool } from "./definition.js";
+import { definitionTool } from "core/tools/definition.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

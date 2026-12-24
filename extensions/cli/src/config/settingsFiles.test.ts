@@ -9,7 +9,7 @@ import {
 } from "core/settings/settingsFiles.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { trustProject } from "./trust.js";
+import { trustProject } from "core/config/trust.js";
 
 let home: string;
 let project: string;

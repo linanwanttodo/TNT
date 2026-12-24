@@ -2,14 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock replaces this module with a fixed stub; the real prompt
 // is what this suite audits.
-vi.unmock("./systemMessage.js");
-vi.mock("child_process", () => ({
+vi.unmock("core/agent/systemMessage.js");
+vi.mock("child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("child_process")>()),
   execFileSync: vi.fn(() => {
     throw new Error("git is unavailable in this suite");
   }),
 }));
 vi.mock("./projectDocs.js", () => ({ loadProjectDocs: vi.fn(() => []) }));
-vi.mock("./markdownRules.js", () => ({
+vi.mock("core/agent/markdownRules.js", () => ({
   getConfigYamlRules: vi.fn(async () => []),
   loadMarkdownRulesWithMetadata: vi.fn(() => []),
   managedRulesDir: vi.fn(() => ".tnt/rules"),
@@ -23,7 +24,7 @@ vi.mock("core/settings/settingsFiles.js", () => ({
   readSettingsBoolean: vi.fn(() => undefined),
 }));
 
-import { buildSystemMessageSections } from "./systemMessage.js";
+import { buildSystemMessageSections } from "core/agent/systemMessage.js";
 
 /**
  * The prompt must draw the same boundary claude code draws: skills are read

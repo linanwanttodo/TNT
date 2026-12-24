@@ -8,7 +8,7 @@ import {
   listSubagentRuns,
   MAX_SETTLED_SUBAGENT_RUNS,
   updateSubagentRun,
-} from "./spawner.js";
+} from "core/subagent/runtime/spawner.js";
 
 const agent = { model: { name: "explore" }, llmApi: {}, assistant: {} } as any;
 

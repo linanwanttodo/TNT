@@ -1,16 +1,16 @@
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toolPermissionManager } from "../permissions/permissionManager.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import {
   clearSessionApprovals,
   grantSessionFullAccess,
-} from "../permissions/sessionApprovals.js";
-import type { ToolPermissions } from "../permissions/types.js";
+} from "core/permissions/sessionApprovalBindings.js";
+import type { ToolPermissions } from "core/permissions/types.js";
 import { services } from "../services/index.js";
-import { startNewSession } from "../session/index.js";
+import { startNewSession } from "core/session/index.js";
 
-import { checkToolPermissionApproval } from "./permissionFlow.js";
+import { checkToolPermissionApproval } from "core/stream/permissionFlow.js";
 
 const bashAskPolicies = {
   policies: [{ tool: "Bash", permission: "ask" }],

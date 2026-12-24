@@ -8,12 +8,8 @@ import {
   getSessionActiveTeam,
   getSessionGoal,
   setSessionActiveTeam,
-} from "../../../session/index.js";
-import {
-  getTeam,
-  invalidateTeamCache,
-  loadTeams,
-} from "../../../team/loader.js";
+} from "core/session/index.js";
+import { getTeam, invalidateTeamCache, loadTeams } from "core/team/loader.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**

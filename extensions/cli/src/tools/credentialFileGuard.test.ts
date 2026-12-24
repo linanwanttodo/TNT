@@ -9,7 +9,7 @@ import {
 import { readFileTool } from "core/tools/readFile.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { editTool } from "./edit.js";
+import { editTool } from "core/tools/edit.js";
 
 /**
  * The CLI refuses to read or edit files that may hold credentials, and until now nothing in

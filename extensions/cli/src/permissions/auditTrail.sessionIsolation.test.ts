@@ -6,7 +6,7 @@ import {
   type EngineServices,
 } from "../engine/context.js";
 
-import { recordAutomaticPermissionDecision } from "./auditTrail.js";
+import { recordAutomaticPermissionDecision } from "core/permissions/auditTrail.js";
 
 /**
  * A host that serves two conversations in one process: each turn names the

@@ -14,8 +14,8 @@ import {
   recordCacheRound,
   recallCacheRound,
   writeCacheBreakReport,
-} from "./cacheBreakReport.js";
-import type { RequestHeader } from "./requestHeader.js";
+} from "core/cache/cacheBreakReport.js";
+import type { RequestHeader } from "core/cache/requestHeader.js";
 
 const header = (over: Partial<RequestHeader> = {}): RequestHeader => ({
   model: "test-model",

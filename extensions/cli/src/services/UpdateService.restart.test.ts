@@ -5,7 +5,7 @@ import {
   captureCliLaunchSpec,
   getCapturedCliLaunchSpec,
   type CliLaunchSpec,
-} from "./UpdateService.js";
+} from "core/services/UpdateService.js";
 
 const ENTRY = "/usr/local/bin/tnt";
 

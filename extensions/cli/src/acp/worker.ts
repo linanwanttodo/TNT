@@ -20,25 +20,25 @@ import { sameDirectory } from "core/util/canonicalPath.js";
 import { logger } from "core/util/log.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
-import { loadSettings } from "../config/settings.js";
+import { loadSettings } from "core/config/settings.js";
 import {
   fireSessionEnd,
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../hooks/fireHook.js";
-import type { PermissionMode } from "../permissions/types.js";
+} from "core/hooks/fireHook.js";
+import type { PermissionMode } from "core/permissions/types.js";
 import {
   initializeServices,
   serviceContainer,
   services,
 } from "../services/index.js";
-import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
+import { SERVICE_NAMES, type ModelServiceState } from "core/services/types.js";
 import {
   startAgentTurn,
   type AgentTurnController,
-} from "../session/controller.js";
+} from "core/session/controller.js";
 import {
   getCurrentSession,
   saveSession,
@@ -46,23 +46,23 @@ import {
   loadOrCreateSessionById,
   loadSessionById,
   getSessionUsage,
-} from "../session/index.js";
-import { assertSessionId } from "../session/paths.js";
-import { prepareTurn, requestHistory } from "../session/prepareTurn.js";
-import { sessionStore } from "../session/store.js";
+} from "core/session/index.js";
+import { assertSessionId } from "core/session/paths.js";
+import { prepareTurn, requestHistory } from "core/session/prepareTurn.js";
+import { sessionStore } from "core/session/store.js";
 import { titleSessionIfUntitled } from "../session/title.js";
 import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
-import { getVersion } from "../startup/version.js";
+import { getVersion } from "core/startup/version.js";
 import {
   getTerminalRunner,
   setTerminalRunner,
-} from "../tools/terminalRunner.js";
-import { readTodoState } from "../tools/todo.js";
-import { composeServedPrompt } from "../utils/promptNotes.js";
+} from "core/tools/terminalRunner.js";
+import { readTodoState } from "core/tools/todo.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
 import {
   countChatHistoryTokens,
   getModelContextLimit,
-} from "../utils/tokenizer.js";
+} from "core/utils/tokenizer.js";
 
 import {
   ACP_MODE_IDS,

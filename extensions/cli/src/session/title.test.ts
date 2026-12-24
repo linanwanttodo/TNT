@@ -13,7 +13,7 @@ import {
 } from "./title.js";
 
 const titleUpdates = vi.hoisted(() => vi.fn());
-vi.mock("./index.js", () => ({ updateSessionTitle: titleUpdates }));
+vi.mock("core/session/index.js", () => ({ updateSessionTitle: titleUpdates }));
 
 function makeSession(history: Session["history"], title = "Untitled Session") {
   return { sessionId: "t", title, history } as unknown as Session;

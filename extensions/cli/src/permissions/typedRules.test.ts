@@ -1,9 +1,9 @@
 import type { Tool } from "core/tools/types.js";
 import { describe, expect, it } from "vitest";
 
-import { checkToolPermission } from "./permissionChecker.js";
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
 import { parseToolPattern } from "./permissionsYamlLoader.js";
-import type { ToolCallRequest } from "./types.js";
+import type { ToolCallRequest } from "core/permissions/types.js";
 
 function permissionFor(rules: string[], call: ToolCallRequest): string {
   return checkToolPermission(call, {

@@ -13,7 +13,7 @@ import {
   isGitHubActions,
   listWorktrees,
   resetGitBranchCache,
-} from "./git.js";
+} from "core/utils/git.js";
 
 describe("git utilities - GitHub Actions detection", () => {
   beforeEach(() => {

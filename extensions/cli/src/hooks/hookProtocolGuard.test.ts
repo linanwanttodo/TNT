@@ -8,7 +8,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { HookFixtures } from "../../test-utils/hookFixtures.js";
 
-import { runHooks } from "./hookRunner.js";
+import { runHooks } from "core/hooks/hookRunner.js";
 
 vi.mock("core/util/log.js", () => ({
   logger: {

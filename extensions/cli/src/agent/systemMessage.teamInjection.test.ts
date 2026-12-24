@@ -5,27 +5,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const activeTeam = vi.hoisted(() => ({
   value: undefined as string | undefined,
 }));
-vi.mock("../session/index.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../session/index.js")>();
+vi.mock("core/session/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/session/index.js")>();
   return { ...actual, getSessionActiveTeam: () => activeTeam.value };
 });
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi
     .fn()
     .mockImplementation((spec: string) => Promise.resolve(spec)),
 }));
 
-const { buildSystemMessageSections } =
-  await vi.importActual<typeof import("./systemMessage.js")>(
-    "./systemMessage.js",
-  );
-const { getTeam, invalidateTeamCache } = await import("../team/loader.js");
+const { buildSystemMessageSections } = await vi.importActual<
+  typeof import("core/agent/systemMessage.js")
+>("core/agent/systemMessage.js");
+const { getTeam, invalidateTeamCache } = await import("core/team/loader.js");
 const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("fs");
 const { tmpdir } = await import("os");
 const { join } = await import("path");
@@ -145,7 +144,7 @@ describe("the active team lead prompt in the userRules section", () => {
     activeTeam.value = "dev";
 
     const { setSessionGoal, getSessionGoal } =
-      await import("../session/index.js");
+      await import("core/session/index.js");
     setSessionGoal("把 goal-PRD 流程接完");
     expect(getSessionGoal()).toBeDefined();
 

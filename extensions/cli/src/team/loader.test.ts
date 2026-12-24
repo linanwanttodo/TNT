@@ -10,7 +10,7 @@ import {
   invalidateTeamCache,
   loadFileTeams,
   loadTeams,
-} from "./loader.js";
+} from "core/team/loader.js";
 
 let projectDir: string;
 let globalRoot: string;

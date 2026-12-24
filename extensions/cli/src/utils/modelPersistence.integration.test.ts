@@ -4,7 +4,10 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { getPersistedModelName, persistModelName } from "./modelPersistence.js";
+import {
+  getPersistedModelName,
+  persistModelName,
+} from "core/utils/modelPersistence.js";
 
 describe("Model Persistence Integration", () => {
   let testDir: string;

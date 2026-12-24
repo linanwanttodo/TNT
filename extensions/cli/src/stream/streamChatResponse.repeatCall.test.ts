@@ -8,10 +8,10 @@ import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RepeatCallGuard } from "../loop/repeatCallGuard.js";
+import { RepeatCallGuard } from "core/loop/repeatCallGuard.js";
 
-import { executeStreamedToolCalls } from "./streamChatResponse.helpers.js";
-import { streamChatResponse } from "./streamChatResponse.js";
+import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
 const empty = (): Partial<HookEventResult> => ({ blocked: false, results: [] });
 
@@ -20,7 +20,7 @@ const fireHooks = vi.hoisted(() => ({
   firePostToolUse: vi.fn(async (..._args: unknown[]) => empty()),
   firePostToolUseFailure: vi.fn(async (..._args: unknown[]) => empty()),
 }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: (...args: unknown[]) => fireHooks.firePreToolUse(...args),
   firePostToolUse: (...args: unknown[]) => fireHooks.firePostToolUse(...args),
   firePostToolUseFailure: (...args: unknown[]) =>
@@ -31,7 +31,7 @@ vi.mock("../hooks/fireHook.js", () => ({
 /** The reminder text the composed callback returned on each tool round. */
 const captured = vi.hoisted(() => ({ reminders: [] as string[] }));
 
-vi.mock("./handleToolCalls.js", () => ({
+vi.mock("core/stream/handleToolCalls.js", () => ({
   handleToolCalls: vi.fn(async (options: any) => {
     if (options.toolCalls.length === 0) {
       return false;
@@ -48,19 +48,19 @@ vi.mock("./handleToolCalls.js", () => ({
   getRequestTools: vi.fn(() => Promise.resolve([])),
 }));
 
-vi.mock("../compaction/index.js", () => ({
+vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
   pruneLastMessage: vi.fn((history) => history.slice(0, -1)),
   shouldAutoCompact: vi.fn(),
   getAutoCompactMessage: vi.fn(() => "Auto-compacting..."),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   updateSessionHistory: vi.fn(),
   trackSessionUsage: vi.fn(),
 }));
 
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   countChatHistoryItemTokens: vi.fn(() => 100),
   validateContextLength: vi.fn(() => ({ isValid: true })),
   getModelContextLimit: vi.fn(() => 200_000),
@@ -68,7 +68,7 @@ vi.mock("../utils/tokenizer.js", () => ({
   countToolDefinitionTokens: vi.fn(() => 50),
 }));
 
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     logApiRequest: vi.fn(),
     recordResponseTime: vi.fn(),
@@ -104,7 +104,7 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePreApiCompaction: vi.fn((chatHistory) =>
     Promise.resolve({ chatHistory, wasCompacted: false }),
   ),
@@ -136,7 +136,7 @@ describe("repeat-call advice", () => {
       mock.mockReset();
       mock.mockResolvedValue(empty());
     }
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     vi.spyOn(toolsModule, "executeToolCall").mockResolvedValue("file body");
   });
 

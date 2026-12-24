@@ -10,41 +10,41 @@ import { useEffect, useRef, useState } from "react";
 
 import { describeChangedFiles } from "../../agent/changedFiles.js";
 import { takeExplorationNote } from "../../agent/explorationNote.js";
-import { currentPromptCacheKey } from "../../cache/promptCacheKey.js";
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 import { carryBranchSummary } from "../../compaction/branchSummary.js";
 import { describeContextBudget } from "../../compaction/contextBudget.js";
-import { findCompactionIndex } from "../../compaction/index.js";
+import { findCompactionIndex } from "core/compaction/index.js";
 import {
   fireSessionEnd,
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../../hooks/fireHook.js";
+} from "core/hooks/fireHook.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
 import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
 import { turnRunnerService } from "../../services/TurnRunnerService.js";
 import type { BranchMove } from "../../session/branchSwitch.js";
 import { moveToTreeEntry } from "../../session/branchSwitch.js";
-import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
+import { restoreFilesAfterMessage } from "core/session/checkpoints.js";
 import {
   createSession,
   resumeSession,
   takeSessionLeaseConflict,
   getCurrentSessionId,
   updateSessionHistory,
-} from "../../session/index.js";
+} from "core/session/index.js";
 import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
 import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
-import { summarizeWithEngine } from "../../stream/summarizeWithEngine.js";
-import { clearSeriesSectionBaselines } from "../../stream/systemPromptSeries.js";
-import { beginTurnUsage, endTurnUsage } from "../../stream/usageTelemetry.js";
+import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
+import { clearSeriesSectionBaselines } from "core/stream/systemPromptSeries.js";
+import { beginTurnUsage, endTurnUsage } from "core/stream/usageTelemetry.js";
 import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
-import { telemetryService } from "../../telemetry/telemetryService.js";
-import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
-import { formatError } from "../../utils/formatError.js";
-import { composeServedPrompt } from "../../utils/promptNotes.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { formatError } from "core/utils/formatError.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
 import { handleSlashCommands } from "../commands/index.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { notifyTurnComplete } from "../notify.js";
@@ -174,7 +174,7 @@ export function useChat({
       const {
         loadSessionById,
         startNewSession,
-      } = require("../../session/index.js");
+      } = require("core/session/index.js");
       const sessionToFork = loadSessionById(fork);
       if (sessionToFork) {
         return startNewSession(sessionToFork.history);

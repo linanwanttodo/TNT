@@ -3,7 +3,7 @@ import { logger } from "core/util/log.js";
 import { render } from "ink";
 import React from "react";
 
-import { listSessions, loadSessionById } from "../session/index.js";
+import { listSessions, loadSessionById } from "core/session/index.js";
 import { SessionSelector } from "../ui/SessionSelector.js";
 
 import { chat } from "./chat.js";

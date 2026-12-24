@@ -7,7 +7,7 @@ import {
   ConfigServiceState,
   MCPServiceState,
   ModelServiceState,
-} from "../services/types.js";
+} from "core/services/types.js";
 
 import { themedBoxStyles } from "./styles.js";
 import { symbols } from "./symbols.js";

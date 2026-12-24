@@ -3,7 +3,7 @@ import type { ChatHistoryItem } from "core/index.js";
 import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { shouldAutoCompact } from "../compaction/index.js";
+import { shouldAutoCompact } from "core/compaction/index.js";
 
 import {
   DEFAULT_CONTEXT_LENGTH,
@@ -14,7 +14,7 @@ import {
   getModelContextLimit,
   getModelMaxTokens,
   validateContextLength,
-} from "./tokenizer.js";
+} from "core/utils/tokenizer.js";
 
 // Mock the logger
 vi.mock("core/util/log.js", () => ({

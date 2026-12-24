@@ -15,7 +15,7 @@ vi.mock("readline", () => ({
   createInterface: vi.fn(),
 }));
 
-import { question, questionWithChoices } from "./prompt.js";
+import { question, questionWithChoices } from "core/utils/prompt.js";
 
 describe("prompt utilities", () => {
   let mockInterface: any;

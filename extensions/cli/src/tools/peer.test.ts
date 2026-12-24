@@ -2,17 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const executeMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../subagent/executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: executeMock,
 }));
 
 import { services } from "../services/index.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
-import type { ModelServiceState } from "../services/types.js";
-import { SERVICE_NAMES } from "../services/types.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import type { ModelServiceState } from "core/services/types.js";
+import { SERVICE_NAMES } from "core/services/types.js";
 
-import { peerTool } from "./peer.js";
-import { getAllAvailableTools } from "./registry.js";
+import { peerTool } from "core/tools/peer.js";
+import { getAllAvailableTools } from "core/tools/registry.js";
 
 const sessionModel = {
   name: "work-model",

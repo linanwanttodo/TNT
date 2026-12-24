@@ -7,7 +7,7 @@ import {
   isValidCronExpression,
   listAutomations,
   setAutomationEnabled,
-} from "../../../services/automationStore.js";
+} from "core/services/automationStore.js";
 import { symbols } from "../../symbols.js";
 import type { SlashCommandResult } from "../types.js";
 

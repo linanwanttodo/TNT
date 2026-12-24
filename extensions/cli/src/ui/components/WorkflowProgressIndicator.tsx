@@ -5,7 +5,7 @@ import {
   listWorkflowRuns,
   subscribeWorkflowRuns,
   type WorkflowRunRecord,
-} from "../../workflow/runs.js";
+} from "core/workflow/runs.js";
 
 import {
   selectWorkflowProgressRuns,

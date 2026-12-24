@@ -7,7 +7,7 @@ import {
 import {
   loadSettingsWithSources,
   writeSettingValue,
-} from "../../../config/settings.js";
+} from "core/config/settings.js";
 import type { SlashCommandResult } from "../types.js";
 
 export function configCommandPorts(): ConfigCommandPorts {

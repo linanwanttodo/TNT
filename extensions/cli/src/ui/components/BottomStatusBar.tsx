@@ -8,10 +8,10 @@ import React, { useEffect, useState } from "react";
 import {
   cacheStateText,
   getLastRequestCacheState,
-} from "../../cache/lastRequestCacheState.js";
+} from "core/cache/lastRequestCacheState.js";
 import { setExitMessageCallback, shouldShowExitMessage } from "../../index.js";
-import { getReasoningOverride } from "../../session/reasoningOverride.js";
-import { getGitBranch } from "../../utils/git.js";
+import { getReasoningOverride } from "core/session/reasoningOverride.js";
+import { getGitBranch } from "core/utils/git.js";
 import type { NavigationScreen } from "../context/NavigationContext.js";
 import { useBlink } from "../hooks/useBlink.js";
 import { useReasoningOverride } from "../hooks/useReasoningOverride.js";

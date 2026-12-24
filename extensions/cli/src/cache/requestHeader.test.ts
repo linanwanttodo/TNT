@@ -5,7 +5,7 @@ import {
   foldRequestHeader,
   headerEquals,
   type RequestHeader,
-} from "./requestHeader.js";
+} from "core/cache/requestHeader.js";
 
 const base: RequestHeader = {
   model: "deepseek-chat",

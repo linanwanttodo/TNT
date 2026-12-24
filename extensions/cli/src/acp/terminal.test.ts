@@ -1,7 +1,7 @@
 import type * as acp from "@agentclientprotocol/sdk";
 import { describe, expect, it, vi } from "vitest";
 
-import { BackgroundJobService } from "../services/BackgroundJobService.js";
+import { BackgroundJobService } from "core/services/BackgroundJobService.js";
 
 import { createAcpTerminalRunner } from "./terminal.js";
 

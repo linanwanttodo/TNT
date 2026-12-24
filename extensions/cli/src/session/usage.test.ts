@@ -19,7 +19,7 @@ import {
   noteUnreportedRequest,
   trackCompactionReduction,
   trackSessionUsage,
-} from "./index.js";
+} from "core/session/index.js";
 
 describe("session cold-start cache attribution", () => {
   beforeEach(() => {

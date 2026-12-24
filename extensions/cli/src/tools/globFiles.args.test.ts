@@ -29,11 +29,11 @@ const proc = vi.hoisted(() => {
 });
 
 vi.mock("child_process", () => ({ execFile: proc.execFile }));
-vi.mock("./searchCode.js", () => ({
+vi.mock("core/tools/searchCode.js", () => ({
   checkIfRipgrepIsInstalled: async () => true,
 }));
 
-import { globFilesTool } from "./globFiles.js";
+import { globFilesTool } from "core/tools/globFiles.js";
 
 /**
  * `globFiles.test.ts` runs the real search program. These cases read the spawn

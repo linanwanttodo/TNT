@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   compactionBudgetForWindow,
   splitHistoryAtRetainBudget,
-} from "./index.js";
+} from "core/compaction/index.js";
 
 const model = {
   provider: "test",

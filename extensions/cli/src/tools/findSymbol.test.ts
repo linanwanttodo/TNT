@@ -4,9 +4,9 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getLspManager } from "../lsp/manager.js";
+import { getLspManager } from "core/lsp/manager.js";
 
-import { findSymbolTool } from "./findSymbol.js";
+import { findSymbolTool } from "core/tools/findSymbol.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

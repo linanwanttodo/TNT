@@ -46,7 +46,10 @@ function executeHandlerBody(runner: string): string {
 }
 
 describe("the hook handler types the runner accepts", () => {
-  const runner = fs.readFileSync(path.join(hooksDir, "hookRunner.ts"), "utf-8");
+  const runner = fs.readFileSync(
+    path.join(coreHooksDir, "hookRunner.ts"),
+    "utf-8",
+  );
   const body = executeHandlerBody(runner);
 
   it("reads the dispatch body and a real set of handler types", () => {

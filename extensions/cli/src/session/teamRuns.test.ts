@@ -1,7 +1,7 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { sessionStore } from "./store.js";
+import { sessionStore } from "core/session/store.js";
 
 import {
   appendTeamBrief,
@@ -24,7 +24,7 @@ import {
   runInTeamRunScope,
   startTeamMemberRun,
   updateSessionHistory,
-} from "./index.js";
+} from "core/session/index.js";
 
 const history = [
   {

@@ -1,12 +1,12 @@
 import { setLocale, t } from "core/i18n/index.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../utils/loadMarkdownSkills.js", () => ({
+vi.mock("core/utils/loadMarkdownSkills.js", () => ({
   getSkillSlashCommandName: vi.fn((skill: { name: string }) => skill.name),
   loadMarkdownSkills: vi.fn(async () => ({ skills: [] })),
 }));
 
-import { loadMarkdownSkills } from "../../utils/loadMarkdownSkills.js";
+import { loadMarkdownSkills } from "core/utils/loadMarkdownSkills.js";
 
 import { CommandService, getAllSlashCommands } from "./service.js";
 

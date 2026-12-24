@@ -1,7 +1,10 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { describe, expect, it } from "vitest";
 
-import { buildSummaryRequest, isPrefixReusable } from "./prefixPreservation.js";
+import {
+  buildSummaryRequest,
+  isPrefixReusable,
+} from "core/compaction/prefixPreservation.js";
 
 function user(content: string): ChatHistoryItem {
   return { message: { role: "user", content }, contextItems: [] };

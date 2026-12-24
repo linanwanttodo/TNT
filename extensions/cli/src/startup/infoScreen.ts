@@ -8,9 +8,9 @@ import {
   getCurrentSession,
   getSessionFilePath,
   getSessionUsage,
-} from "../session/index.js";
+} from "core/session/index.js";
 
-import { getVersion } from "./version.js";
+import { getVersion } from "core/startup/version.js";
 
 function getVersionInfo(): string[] {
   const version = getVersion();

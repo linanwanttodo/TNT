@@ -4,17 +4,17 @@ import * as path from "path";
 
 import type { ChatHistoryItem } from "core/index.js";
 
-import { checkToolPermission } from "../permissions/permissionChecker.js";
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
 import { services } from "../services/index.js";
-import type { MCPConnectionInfo, MCPTool } from "../services/types.js";
+import type { MCPConnectionInfo, MCPTool } from "core/services/types.js";
 
-import { ALL_BUILT_IN_TOOLS } from "./allBuiltIns.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 import {
   clearMcpSharedTools,
   convertMcpToolToInternalTool,
   mcpToolsFromConnections,
-} from "./mcp.js";
-import { claimForToolCall } from "./specs/concurrency.js";
+} from "core/tools/mcp.js";
+import { claimForToolCall } from "core/tools/specs/concurrency.js";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;
@@ -91,7 +91,7 @@ describe("MCP tool run result handling", () => {
       ],
     });
     // The image goes to the session's tool-results dir, which needs a session.
-    const { createSession } = await import("../session/index.js");
+    const { createSession } = await import("core/session/index.js");
     createSession([] as ChatHistoryItem[], "mcp-image-session");
 
     const tool = convertMcpToolToInternalTool(
@@ -116,7 +116,7 @@ describe("MCP tool run result handling", () => {
     // Block the tool-results path with a file so the write fails; the model
     // must still get a readable placeholder, not the payload or a throw.
     const { createSession, getToolResultsDir } =
-      await import("../session/index.js");
+      await import("core/session/index.js");
     createSession([] as ChatHistoryItem[], "mcp-fail-session");
     const dir = getToolResultsDir("mcp-fail-session");
     fs.rmSync(dir, { recursive: true, force: true });

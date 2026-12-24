@@ -6,7 +6,7 @@ import {
   getSessionSubagentBudget,
   recordSessionSubagentUsage,
   resetSessionSubagentBudgets,
-} from "./budget.js";
+} from "core/subagent/budget.js";
 
 afterEach(() => {
   resetSessionSubagentBudgets();

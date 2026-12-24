@@ -10,7 +10,7 @@ import {
   recordAutoDenial,
   recordAutoSuccess,
   shouldFallbackToPrompting,
-} from "./autoMode.js";
+} from "core/permissions/autoModeBindings.js";
 
 /**
  * Auto mode replaces the permission prompt with a classifier. The pieces that

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   trackSessionUsage: vi.fn(),
   getCurrentSessionId: vi.fn(() => "process-session"),
 }));
 
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     recordTokenUsage: vi.fn(),
     recordCost: vi.fn(),
@@ -25,7 +25,7 @@ import {
   endTurnUsage,
   peekTurnUsage,
   recordRoundAccounting,
-} from "./usageTelemetry.js";
+} from "core/stream/usageTelemetry.js";
 
 const usage = {
   prompt_tokens: 4_000,

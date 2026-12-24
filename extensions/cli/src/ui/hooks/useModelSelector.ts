@@ -3,13 +3,13 @@ import { t } from "core/i18n/index.js";
 import {
   defaultConfigPath,
   writeSelectedModelName,
-} from "../../config/modelSelection.js";
+} from "core/config/modelSelection.js";
 import {
   SERVICE_NAMES,
   serviceContainer,
   services,
 } from "../../services/index.js";
-import { ConfigServiceState, ModelServiceState } from "../../services/types.js";
+import { ConfigServiceState, ModelServiceState } from "core/services/types.js";
 import { useNavigation } from "../context/NavigationContext.js";
 
 interface ModelOption {

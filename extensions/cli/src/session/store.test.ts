@@ -19,14 +19,14 @@ import {
   getSessionSnapshotPath,
   getSessionsTrashDir,
   getTranscriptPath,
-} from "./paths.js";
+} from "core/session/paths.js";
 import {
   SessionLeaseError,
   SessionStore,
   SessionStoreError,
   sessionStore,
-} from "./store.js";
-import { Transcript } from "./transcript.js";
+} from "core/session/store.js";
+import { Transcript } from "core/session/transcript.js";
 
 let previousGlobalDir: string | undefined;
 let previousCliTest: string | undefined;

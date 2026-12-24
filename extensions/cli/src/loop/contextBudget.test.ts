@@ -1,7 +1,7 @@
 import {
   CONTEXT_BUDGET_FRACTION,
   ContextBudgetTracker,
-} from "./contextBudget.js";
+} from "core/loop/contextBudget.js";
 
 describe("ContextBudgetTracker", () => {
   it("says nothing before a request has measured the window", () => {

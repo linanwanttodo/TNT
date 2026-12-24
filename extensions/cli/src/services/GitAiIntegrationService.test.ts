@@ -4,7 +4,7 @@ import { EventEmitter } from "events";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { GitAiIntegrationService } from "./GitAiIntegrationService.js";
+import { GitAiIntegrationService } from "core/services/GitAiIntegrationService.js";
 
 // Mock child_process
 vi.mock("child_process", () => ({
@@ -13,13 +13,13 @@ vi.mock("child_process", () => ({
 }));
 
 // Mock session functions
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(),
   getSessionFilePath: vi.fn(),
 }));
 
 // Mock serviceContainer
-vi.mock("./ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     getSync: vi.fn(),
   },
@@ -45,8 +45,9 @@ describe("GitAiIntegrationService", () => {
   beforeEach(async () => {
     // Import mocked modules
     const childProcess = await import("child_process");
-    const session = await import("../session/index.js");
-    const { serviceContainer } = await import("./ServiceContainer.js");
+    const session = await import("core/session/index.js");
+    const { serviceContainer } =
+      await import("core/services/ServiceContainer.js");
 
     mockExecFile = childProcess.execFile as any;
     mockSpawn = childProcess.spawn as any;

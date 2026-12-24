@@ -12,19 +12,19 @@ import {
 } from "core/settings/settingsFiles.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
-import { isProjectTrusted, projectConfigFiles } from "../../../config/trust.js";
+import { isProjectTrusted, projectConfigFiles } from "core/config/trust.js";
 import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
 import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";
 import {
   PERMISSION_MODES,
   type PermissionMode,
-} from "../../../permissions/types.js";
+} from "core/permissions/types.js";
 import { services } from "../../../services/index.js";
-import { getCurrentSession, getSessionUsage } from "../../../session/index.js";
+import { getCurrentSession, getSessionUsage } from "core/session/index.js";
 import {
   countChatHistoryItemTokens,
   getModelContextLimit,
-} from "../../../utils/tokenizer.js";
+} from "core/utils/tokenizer.js";
 import { compactTokenCount } from "../../utils/contextUsageLine.js";
 import type { SlashCommandResult } from "../types.js";
 

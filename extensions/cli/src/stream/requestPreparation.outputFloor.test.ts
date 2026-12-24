@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   MIN_VIABLE_OUTPUT_TOKENS,
   pruneHistoryToContextLimit,
-} from "./requestPreparation.js";
+} from "core/stream/requestPreparation.js";
 
 const model = {
   name: "test-model",

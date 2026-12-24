@@ -3,7 +3,7 @@ import type { DOMElement } from "ink";
 import { Box, Text } from "ink";
 import React, { useRef } from "react";
 
-import { readTodoState } from "../../tools/todo.js";
+import { readTodoState } from "core/tools/todo.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 import { useTheme } from "../theme/tokens.js";
 import { toggleTodoExpanded, useTodoExpanded } from "../todoFold.js";

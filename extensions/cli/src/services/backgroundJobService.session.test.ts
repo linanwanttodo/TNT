@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BackgroundJobService } from "./BackgroundJobService.js";
+import { BackgroundJobService } from "core/services/BackgroundJobService.js";
 
 /**
  * Session ownership: the service is a process-wide singleton and the IDE

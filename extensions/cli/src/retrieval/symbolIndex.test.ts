@@ -9,7 +9,7 @@ import {
   forgetSymbolIndex,
   isSymbolIndexDisabled,
   lookupLocalSymbols,
-} from "./symbolIndex.js";
+} from "core/retrieval/symbolIndex.js";
 
 /**
  * The knowledge layer is only worth trusting if it says exactly what it

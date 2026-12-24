@@ -1,7 +1,7 @@
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { describe, expect, it } from "vitest";
 
-import { rebaseMultiEdit, rebaseSingleEdit } from "./editRebase.js";
+import { rebaseMultiEdit, rebaseSingleEdit } from "core/tools/editRebase.js";
 
 function failure(run: () => unknown): TntError {
   try {

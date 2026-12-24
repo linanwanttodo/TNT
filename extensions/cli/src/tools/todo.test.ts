@@ -13,7 +13,11 @@ vi.mock("../services/index.js", () => ({
 
 import { runWithEngineServices } from "../engine/context.js";
 
-import { buildTodoCarryContextItem, readTodoState, todoTool } from "./todo.js";
+import {
+  buildTodoCarryContextItem,
+  readTodoState,
+  todoTool,
+} from "core/tools/todo.js";
 
 function assistantItem(results: { name: string; content: string }[]) {
   return {

@@ -32,7 +32,7 @@ vi.mock("fs", async () => {
 
 // Mock telemetry service - the path has to be relative to this file, which is
 // why the block below used to be skipped rather than passing.
-vi.mock("../telemetry/telemetryService.js");
+vi.mock("core/telemetry/telemetryService.js");
 // Mock diff module
 vi.mock("diff", () => ({
   createTwoFilesPatch: vi.fn(),
@@ -43,9 +43,9 @@ const mockExistsSync = vi.mocked(fs.existsSync);
 const mockReadFileSync = vi.mocked(fs.readFileSync);
 const mockCreateTwoFilesPatch = vi.mocked(diff.createTwoFilesPatch);
 
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
-import { searchCodeTool } from "./searchCode.js";
-import { writeFileTool } from "./writeFile.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
 describe("Tool preprocess functions", () => {
   beforeEach(() => {

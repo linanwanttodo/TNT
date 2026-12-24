@@ -39,7 +39,7 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
    - Diff viewing
    - Exit tool (headless mode only)
 
-5. **MCP Integration** (`src/services/MCPService.ts`): Model Context Protocol service for extended tool capabilities
+5. **MCP Integration** (`core/services/MCPService.ts`): Model Context Protocol service for extended tool capabilities
 
 6. **Hooks System** (`src/hooks/`): Event interception system for extending CLI behavior
 

@@ -8,14 +8,14 @@ import { afterAll, afterEach, beforeEach } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
 
-import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
 import {
   isRunningInWsl,
   presentBashOutput,
   resolveBashTimeoutMs,
   runTerminalCommandTool,
   windowsCommandWithExitCode,
-} from "./runTerminalCommand.js";
+} from "core/tools/runTerminalCommand.js";
 
 const runText = textRun(runTerminalCommandTool);
 

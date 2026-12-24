@@ -1,7 +1,7 @@
 import { t } from "core/i18n/index.js";
 
-import { getLastRequestCacheState } from "../../cache/lastRequestCacheState.js";
-import { lastRoundCacheRate } from "../../stream/usageTelemetry.js";
+import { getLastRequestCacheState } from "core/cache/lastRequestCacheState.js";
+import { lastRoundCacheRate } from "core/stream/usageTelemetry.js";
 import {
   formatContextUsage,
   formatStatusReadout,

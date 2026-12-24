@@ -4,7 +4,7 @@ import {
   getReasoningOverride,
   subscribeReasoningOverride,
   type ReasoningDepth,
-} from "../../session/reasoningOverride.js";
+} from "core/session/reasoningOverride.js";
 
 export function useReasoningOverride(): ReasoningDepth | null {
   return useSyncExternalStore(

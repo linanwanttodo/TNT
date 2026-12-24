@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { policySearchIgnorePatterns } from "./searchIgnore.js";
-import type { ToolPermissions } from "./types.js";
+import { policySearchIgnorePatterns } from "core/permissions/searchIgnore.js";
+import type { ToolPermissions } from "core/permissions/types.js";
 
 function policies(
   ...entries: {
@@ -72,8 +72,8 @@ describe("policySearchIgnorePatterns", () => {
 
 describe("the search tools consume the policy refusals", () => {
   it("hands the policy globs to ripgrep in Search and Glob (T5.3)", async () => {
-    vi.doMock("../services/index.js", () => ({
-      services: {
+    vi.doMock("core/engine/context.js", () => ({
+      engineServices: () => ({
         toolPermissions: {
           getState: () => ({
             permissions: {
@@ -87,7 +87,7 @@ describe("the search tools consume the policy refusals", () => {
             },
           }),
         },
-      },
+      }),
     }));
 
     try {
@@ -109,7 +109,7 @@ describe("the search tools consume the policy refusals", () => {
       }));
       vi.doMock("find-up", () => ({ findUp: async () => undefined }));
 
-      const { searchCodeTool } = await import("../tools/searchCode.js");
+      const { searchCodeTool } = await import("core/tools/searchCode.js");
       await searchCodeTool.run!({ pattern: "password" } as any);
       const searchArgs = execFileMock.mock.calls.at(-1)![1] as string[];
       expect(
@@ -119,7 +119,7 @@ describe("the search tools consume the policy refusals", () => {
         ),
       ).toBe(true);
 
-      const { globFilesTool } = await import("../tools/globFiles.js");
+      const { globFilesTool } = await import("core/tools/globFiles.js");
       await globFilesTool.run!({ pattern: "*.ts" } as any);
       const globArgs = execFileMock.mock.calls.at(-1)![1] as string[];
       expect(

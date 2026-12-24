@@ -14,7 +14,7 @@ import {
   withSandboxNoticeOn,
   wrapWithSandbox,
   type SandboxPolicy,
-} from "./policy.js";
+} from "core/sandbox/policy.js";
 
 const roots: string[] = [];
 

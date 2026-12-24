@@ -1,18 +1,18 @@
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toolPermissionManager } from "../permissions/permissionManager.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 import {
   clearSessionApprovals,
   rememberSessionApproval,
-} from "../permissions/sessionApprovals.js";
+} from "core/permissions/sessionApprovalBindings.js";
 import { services } from "../services/index.js";
-import { runTerminalCommandTool } from "../tools/runTerminalCommand.js";
-import { writeFileTool } from "../tools/writeFile.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
-import { checkToolPermissionApproval } from "./streamChatResponse.helpers.js";
+import { checkToolPermissionApproval } from "core/stream/streamChatResponse.helpers.js";
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: vi.fn(async () => ({ blocked: false, results: [] })),
   firePostToolUse: vi.fn(async () => ({ blocked: false, results: [] })),
   firePostToolUseFailure: vi.fn(async () => ({ blocked: false, results: [] })),
@@ -145,7 +145,7 @@ describe("a session approval in front of the prompt", () => {
 
   it("lets a security hook veto even a call the session already covers", async () => {
     rememberSessionApproval("Write", { filepath: "src/a.ts" });
-    const { firePermissionRequest } = await import("../hooks/fireHook.js");
+    const { firePermissionRequest } = await import("core/hooks/fireHook.js");
     vi.mocked(firePermissionRequest).mockResolvedValueOnce({
       blocked: true,
       results: [],

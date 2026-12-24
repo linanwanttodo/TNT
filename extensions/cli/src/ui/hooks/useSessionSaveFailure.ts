@@ -4,7 +4,7 @@ import {
   getLastSessionSaveFailure,
   subscribeSessionSaveStatus,
   type SessionSaveFailure,
-} from "../../session/saveStatus.js";
+} from "core/session/saveStatus.js";
 
 /** The current session-save failure, re-rendered when a save succeeds or fails. */
 export function useSessionSaveFailure(): SessionSaveFailure | null {

@@ -5,7 +5,7 @@ import {
   forgetLastRequestCacheState,
   getLastRequestCacheState,
   rememberLastRequestCacheState,
-} from "./lastRequestCacheState.js";
+} from "core/cache/lastRequestCacheState.js";
 
 const labels = {
   states: {

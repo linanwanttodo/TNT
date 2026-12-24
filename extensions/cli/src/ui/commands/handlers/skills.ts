@@ -1,14 +1,14 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
 
-import { buildImportSkillPrompt } from "../../../tools/skills.js";
+import { buildImportSkillPrompt } from "core/tools/skills.js";
 import {
   getSkillSlashCommandName,
   loadMarkdownSkills,
   type Skill,
   type SkillDiagnostic,
-} from "../../../utils/loadMarkdownSkills.js";
-import { setSkillEnabled } from "../../../utils/skillsState.js";
+} from "core/utils/loadMarkdownSkills.js";
+import { setSkillEnabled } from "core/utils/skillsState.js";
 import type { SlashCommandResult } from "../types.js";
 
 function findSkill(skills: Skill[], requested: string): Skill | undefined {

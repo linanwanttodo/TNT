@@ -17,7 +17,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 
 const DOC = path.join(packageRoot, "spec", "config-loading.md");
-const LOADER = path.join(here, "loader.ts");
+const LOADER = path.join(
+  packageRoot,
+  "..",
+  "..",
+  "core",
+  "config",
+  "loader.ts",
+);
 
 function read(file: string): string {
   return fs.readFileSync(file, "utf-8");
@@ -56,7 +63,7 @@ describe("spec/config-loading.md agrees with the loader", () => {
       path.join(here, "..", "ui", "hooks", "useModelSelector.ts"),
     );
     const modelService = read(
-      path.join(here, "..", "services", "ModelService.ts"),
+      path.join(packageRoot, "..", "..", "core", "services", "ModelService.ts"),
     );
 
     expect(doc).toContain("`model:`");

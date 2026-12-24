@@ -10,7 +10,7 @@ import {
   renderUserBriefMessage,
   USER_BRIEF_OPEN,
   withUserBrief,
-} from "./userBrief.js";
+} from "core/agent/userBrief.js";
 
 function briefOf(text: string) {
   const brief = buildUserBrief(text);

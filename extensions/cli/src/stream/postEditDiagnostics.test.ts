@@ -6,7 +6,7 @@ import {
   collectPostEditDiagnostics,
   editedPaths,
   postEditDiagnostics,
-} from "./postEditDiagnostics.js";
+} from "core/stream/postEditDiagnostics.js";
 
 function diagnostic(line: number, message: string) {
   return {

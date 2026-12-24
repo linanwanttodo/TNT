@@ -1,3 +1,4 @@
+import { currentEngineConversationId } from "../engine/context.js";
 import { EventEmitter } from "events";
 
 import { recordPermissionDecision } from "./auditLog";
@@ -5,7 +6,7 @@ import type {
   PermissionDecision,
   PermissionRequestResult,
   ToolCallRequest,
-} from "./types";
+} from "./types.js";
 
 export type { PermissionRequestResult };
 
@@ -222,3 +223,10 @@ export class ToolPermissionManager extends EventEmitter {
  * have not adopted an engine instance yet. New code holds its own.
  */
 export const toolPermissionManager = new ToolPermissionManager();
+toolPermissionManager.setSessionIdProvider(() => {
+  try {
+    return currentEngineConversationId();
+  } catch {
+    return "default";
+  }
+});

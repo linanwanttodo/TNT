@@ -7,7 +7,7 @@ import {
   pressUntilMet,
   until,
 } from "../../test-utils/renderPress.js";
-import type { SessionTreeView } from "../session/tree.js";
+import type { SessionTreeView } from "core/session/tree.js";
 
 import { symbols } from "./symbols.js";
 import { TreeSelector } from "./TreeSelector.js";

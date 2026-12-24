@@ -6,18 +6,18 @@ import { PreprocessedToolCall } from "core/tools/types.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { vi } from "vitest";
 
-import { toolPermissionManager } from "../permissions/permissionManager.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES } from "../services/types.js";
-import { ToolCall } from "../tools/index.js";
-import { searchCodeTool } from "../tools/searchCode.js";
-import { writeFileTool } from "../tools/writeFile.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { SERVICE_NAMES } from "core/services/types.js";
+import { ToolCall } from "core/tools/executeToolCall.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
 import {
   executeStreamedToolCalls,
   preprocessStreamedToolCalls,
-} from "./streamChatResponse.helpers.js";
-import { processStreamingResponse } from "./streamChatResponse.js";
+} from "core/stream/streamChatResponse.helpers.js";
+import { processStreamingResponse } from "core/stream/streamChatResponse.js";
 
 // Test the chunk processing logic that was identified as buggy
 describe("processStreamingResponse - content preservation", () => {
@@ -794,12 +794,12 @@ describe("executeStreamedToolCalls", () => {
   it("executes tool calls with allowed permissions", async () => {
     // Setup spies instead of mocks
     const permissionsModule =
-      await import("../permissions/permissionChecker.js");
+      await import("core/permissions/toolPermissionChecker.js");
     vi.spyOn(permissionsModule, "checkToolPermission").mockReturnValue({
       permission: "allow",
     });
 
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const mockedExecuteToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue("Tool execution successful");
@@ -858,7 +858,7 @@ describe("executeStreamedToolCalls", () => {
   it("handles permission denied correctly", async () => {
     // Setup permission to ask
     const permissionsModule =
-      await import("../permissions/permissionChecker.js");
+      await import("core/permissions/toolPermissionChecker.js");
     vi.spyOn(permissionsModule, "checkToolPermission").mockReturnValue({
       permission: "ask",
     });
@@ -953,12 +953,12 @@ describe("executeStreamedToolCalls", () => {
   it("handles tool execution errors", async () => {
     // Setup spies
     const permissionsModule =
-      await import("../permissions/permissionChecker.js");
+      await import("core/permissions/toolPermissionChecker.js");
     vi.spyOn(permissionsModule, "checkToolPermission").mockReturnValue({
       permission: "allow",
     });
 
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     vi.spyOn(toolsModule, "executeToolCall").mockRejectedValue(
       new Error("Execution failed"),
     );

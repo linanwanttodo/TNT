@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearWorkflowRunsForTest,
   startWorkflowRun,
-} from "../../workflow/runs.js";
+} from "core/workflow/runs.js";
 
 import {
   formatWorkflowOverflowLine,

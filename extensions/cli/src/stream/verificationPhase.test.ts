@@ -18,7 +18,7 @@ vi.mock("core/util/log.js", () => ({
 import {
   MAX_VERIFICATION_ROUNDS,
   VerificationPhase,
-} from "./verificationPhase.js";
+} from "core/stream/verificationPhase.js";
 
 const dirs: string[] = [];
 

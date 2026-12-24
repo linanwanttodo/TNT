@@ -5,8 +5,8 @@ import {
   DONT_ASK_MODE_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
-} from "./defaultPolicies.js";
-import type { ToolPermissionPolicy } from "./types.js";
+} from "core/permissions/defaultPolicies.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
 const DEFAULT_TOOL_POLICIES = getDefaultToolPolicies();
 
 describe("defaultPolicies", () => {

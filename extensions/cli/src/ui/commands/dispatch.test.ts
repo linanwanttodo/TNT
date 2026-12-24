@@ -10,7 +10,7 @@ import {
   type MockedFunction,
 } from "vitest";
 
-import type { ConfigServiceState } from "../../services/types.js";
+import type { ConfigServiceState } from "core/services/types.js";
 
 import { handleSlashCommands } from "./dispatch.js";
 
@@ -81,7 +81,7 @@ vi.mock("core/util/history.js", () => ({
 }));
 
 // Session transfer goes through the v2 store adapter.
-vi.mock("../../session/historyAdapter.js", () => ({
+vi.mock("core/session/historyAdapter.js", () => ({
   historyAdapter: {
     load: vi.fn(() => {
       throw new Error("not found");
@@ -94,7 +94,7 @@ vi.mock("../../session/historyAdapter.js", () => ({
 }));
 
 // Mock session functions
-vi.mock("../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionFilePath: vi.fn(
     () => "/home/test/.tnt/cli-sessions/continue-cli-pid-12345.json",
   ),
@@ -254,7 +254,7 @@ describe("slashCommands", () => {
     it("should use test session directory when in test mode", async () => {
       const { services } = await import("../../services/index.js");
       const { getSessionFilePath, getCurrentSession } =
-        await import("../../session/index.js");
+        await import("core/session/index.js");
 
       // Mock the session functions for this specific test
       (getSessionFilePath as any).mockReturnValue(
@@ -283,7 +283,7 @@ describe("slashCommands", () => {
     });
 
     it("should handle /title command with valid title", async () => {
-      const { updateSessionTitle } = await import("../../session/index.js");
+      const { updateSessionTitle } = await import("core/session/index.js");
 
       const result = await handleSlashCommands(
         "/title My New Session Title",
@@ -319,7 +319,7 @@ describe("slashCommands", () => {
     });
 
     it("should handle /title command when session update fails", async () => {
-      const { updateSessionTitle } = await import("../../session/index.js");
+      const { updateSessionTitle } = await import("core/session/index.js");
 
       (updateSessionTitle as any).mockImplementation(() => {
         throw new Error("Failed to save session");
@@ -338,7 +338,7 @@ describe("slashCommands", () => {
     });
 
     it("should handle /rename as an alias for /title", async () => {
-      const { updateSessionTitle } = await import("../../session/index.js");
+      const { updateSessionTitle } = await import("core/session/index.js");
       (updateSessionTitle as any).mockReset();
 
       const result = await handleSlashCommands(
@@ -465,7 +465,7 @@ describe("slashCommands", () => {
       }[],
     ) {
       const { getCurrentSession, listSubagentSessions } =
-        await import("../../session/index.js");
+        await import("core/session/index.js");
       (getCurrentSession as any).mockReturnValue({ sessionId: parentId });
       (listSubagentSessions as any).mockReturnValue(children);
     }
@@ -504,7 +504,7 @@ describe("slashCommands", () => {
 
       await handleSlashCommands("/subagents", mockAssistant);
 
-      const { listSubagentSessions } = await import("../../session/index.js");
+      const { listSubagentSessions } = await import("core/session/index.js");
       expect(listSubagentSessions).toHaveBeenCalledWith("parent");
     });
 
@@ -529,7 +529,7 @@ describe("slashCommands", () => {
 
   describe("/back", () => {
     async function mockCurrentSession(session: Record<string, unknown>) {
-      const { getCurrentSession } = await import("../../session/index.js");
+      const { getCurrentSession } = await import("core/session/index.js");
       (getCurrentSession as any).mockReturnValue(session);
     }
 

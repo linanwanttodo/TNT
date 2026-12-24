@@ -1,7 +1,8 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../engine/context.js", () => ({
+vi.mock("core/engine/context.js", () => ({
+  registerDefaultEngineServices: () => {},
   engineServices: () => ({
     chatHistory: { isReady: () => false },
   }),
@@ -16,7 +17,7 @@ import {
   MAX_LENGTH_TEXT_CONTINUATIONS,
   MAX_LENGTH_TOOL_RETRIES,
   voidTruncatedToolCalls,
-} from "./lengthRecovery.js";
+} from "core/stream/lengthRecovery.js";
 
 describe("classifyLengthFinish", () => {
   it("ignores a clean finish", () => {

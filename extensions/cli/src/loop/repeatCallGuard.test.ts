@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   normalizeRepeatCallArguments,
   RepeatCallGuard,
-} from "./repeatCallGuard.js";
+} from "core/loop/repeatCallGuard.js";
 
 const READ_ARGS = '{"filepath":"/x.txt"}';
 

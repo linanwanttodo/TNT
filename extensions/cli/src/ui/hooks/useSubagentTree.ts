@@ -1,12 +1,12 @@
 import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { useEffect, useRef, useState } from "react";
 
-import { subscribeAgentEvents } from "../../protocol/eventBus.js";
+import { subscribeAgentEvents } from "core/protocol/eventBus.js";
 import {
   getCurrentSessionId,
   listSubagentSessions,
   loadSessionById,
-} from "../../session/index.js";
+} from "core/session/index.js";
 import type { SubagentTreeEntry } from "../subagentTree.js";
 import { deriveSubagentUsage } from "../subagentTree.js";
 

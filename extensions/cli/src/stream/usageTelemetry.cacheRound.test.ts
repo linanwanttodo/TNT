@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   forgetCacheRounds,
   recallCacheRound,
-} from "../cache/cacheBreakReport.js";
+} from "core/cache/cacheBreakReport.js";
 
-import { recordRoundAccounting } from "./usageTelemetry.js";
+import { recordRoundAccounting } from "core/stream/usageTelemetry.js";
 
 const CACHE_KEY = "session-key";
 

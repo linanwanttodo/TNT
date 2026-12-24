@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { services } from "../../services/index.js";
-import { runTerminalCommandTool } from "../../tools/runTerminalCommand.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
 
 import { handleBashModeProcessing } from "./useChat.shellMode.js";
 
 // Mock the runTerminalCommandTool with the correct path for the import in shellMode.ts
-vi.mock("../../tools/runTerminalCommand.js", () => ({
+vi.mock("core/tools/runTerminalCommand.js", () => ({
   runTerminalCommandTool: {
     run: vi.fn(),
   },
@@ -30,7 +30,8 @@ const { permissionState, firePreToolUseMock } = vi.hoisted(() => ({
   firePreToolUseMock: vi.fn(),
 }));
 
-vi.mock("../../engine/context.js", () => ({
+vi.mock("core/engine/context.js", () => ({
+  registerDefaultEngineServices: () => {},
   engineServices: () => ({
     toolPermissions: {
       getState: () => ({ permissions: permissionState }),
@@ -39,7 +40,7 @@ vi.mock("../../engine/context.js", () => ({
   }),
 }));
 
-vi.mock("../../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: firePreToolUseMock,
   firePermissionRequest: vi.fn(async () => ({
     blocked: false,

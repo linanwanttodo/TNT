@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { AgentFileService } from "./AgentFileService.js";
+import { AgentFileService } from "core/services/AgentFileService.js";
 
 /**
  * These cases read real markdown out of a real temporary directory. The other

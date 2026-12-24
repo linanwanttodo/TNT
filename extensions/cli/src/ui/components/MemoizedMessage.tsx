@@ -5,7 +5,7 @@ import type {
   ChatHistoryItem,
   ToolCallState,
 } from "../../../../../core/index.js";
-import { splitServedPrompt } from "../../utils/promptNotes.js";
+import { splitServedPrompt } from "core/utils/promptNotes.js";
 import { extractThinkingContent } from "../../utils/thinkingTags.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";

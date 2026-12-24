@@ -25,12 +25,12 @@ vi.mock("./index.js", () => ({
   },
 }));
 
-vi.mock("../config/modelSelection.js", () => ({
+vi.mock("core/config/modelSelection.js", () => ({
   defaultConfigPath: () => "/tmp/config.yaml",
   writeSelectedModelName: vi.fn(),
 }));
 
-import { writeSelectedModelName } from "../config/modelSelection.js";
+import { writeSelectedModelName } from "core/config/modelSelection.js";
 
 import { listChatModels, switchChatModel } from "./modelCatalog.js";
 

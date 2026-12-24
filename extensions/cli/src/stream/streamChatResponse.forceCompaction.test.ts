@@ -7,16 +7,16 @@ const mockSessionState = vi.hoisted(() => ({
   session: { sessionId: "force-session", history: [] as any[] },
 }));
 
-import { handleAutoCompaction } from "./streamChatResponse.autoCompaction.js";
+import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 
-vi.mock("../compaction/index.js", () => ({
+vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
   findCompactionIndex: vi.fn(() => null),
   shouldAutoCompact: vi.fn(() => true),
   getAutoCompactMessage: vi.fn(() => "Auto-compacting..."),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => mockSessionState.session),
   getSessionHistoryGeneration: vi.fn(() => mockSessionState.generation),
   replaceSessionHistoryIfGeneration: vi.fn((expectedGeneration, history) => {
@@ -29,13 +29,13 @@ vi.mock("../session/index.js", () => ({
   }),
 }));
 
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   countChatHistoryItemTokens: vi.fn(() => 100),
   countToolDefinitionTokens: vi.fn(() => 50),
   getModelContextLimit: vi.fn(() => 8192),
 }));
 
-vi.mock("../utils/formatError.js", () => ({
+vi.mock("core/utils/formatError.js", () => ({
   formatError: vi.fn((error) => error.message || String(error)),
 }));
 
@@ -54,11 +54,11 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("../cache/promptCacheKey.js", () => ({
+vi.mock("core/cache/promptCacheKey.js", () => ({
   currentPromptCacheKey: vi.fn(() => undefined),
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreCompact: async () => ({ blocked: false, results: [] }),
 }));
 
@@ -89,7 +89,7 @@ describe("forced compaction past the breaker", () => {
   });
 
   it("allows one forced attempt after the breaker trips, then refuses", async () => {
-    const { compactChatHistory } = await import("../compaction/index.js");
+    const { compactChatHistory } = await import("core/compaction/index.js");
     vi.mocked(compactChatHistory).mockRejectedValue(
       new Error("summary refused"),
     );

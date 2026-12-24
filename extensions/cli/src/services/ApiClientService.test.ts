@@ -1,10 +1,10 @@
 import { describe, expect, test, beforeEach, vi } from "vitest";
 
 // Mock the config module
-vi.mock("../config/index.js");
-import * as config from "../config/index.js";
+vi.mock("core/config/index.js");
+import * as config from "core/config/index.js";
 
-import { ApiClientService } from "./ApiClientService.js";
+import { ApiClientService } from "core/services/ApiClientService.js";
 
 describe("ApiClientService", () => {
   let service: ApiClientService;

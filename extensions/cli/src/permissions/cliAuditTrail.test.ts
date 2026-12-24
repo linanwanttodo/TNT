@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { toolPermissionManager } from "./permissionManager.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 
 let previousGlobalDir: string | undefined;
 let previousSessionId: string | undefined;

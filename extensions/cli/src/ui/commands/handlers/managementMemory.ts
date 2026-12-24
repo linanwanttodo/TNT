@@ -29,7 +29,7 @@ import {
   setMemoryEnabled,
   setMemoryMaxRecall,
   setMemoryRecallEnabled,
-} from "../../../utils/memoryState.js";
+} from "core/utils/memoryState.js";
 import type { SlashCommandResult } from "../types.js";
 
 import { cwdOf, type ManagementDeps } from "./managementHelpers.js";

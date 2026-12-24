@@ -9,7 +9,7 @@ import {
   getLatestVersion,
   getVersion,
   tagFromReleaseUrl,
-} from "./version.js";
+} from "core/startup/version.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -22,7 +22,10 @@ describe("the version module", () => {
     // `getLatestVersion()` asks the releases API with a three-second budget. It
     // used to be called at module scope, so every importer - the LSP client
     // included - paid for it.
-    const source = readFileSync(path.join(here, "version.ts"), "utf-8");
+    const source = readFileSync(
+      path.join(here, "../../../../core/startup/version.ts"),
+      "utf-8",
+    );
 
     expect(source).not.toMatch(/^getLatestVersion\(\)/m);
   });
@@ -98,12 +101,15 @@ describe("the version module", () => {
       }),
     );
 
-    const fresh = await import("./version.js");
+    const fresh = await import("core/startup/version.js");
     expect(await fresh.getLatestVersion()).toBe("2.3.4");
   });
 
   it("advertises the resolved version to the language server, not a literal", () => {
-    const client = readFileSync(path.join(here, "../lsp/client.ts"), "utf-8");
+    const client = readFileSync(
+      path.join(here, "../../../../core/lsp/client.ts"),
+      "utf-8",
+    );
 
     expect(client).toContain("version: getVersion()");
     expect(client).not.toContain('"0.0.0-dev"');

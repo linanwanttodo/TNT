@@ -5,16 +5,16 @@ import path from "path";
 import { readPermissionAudit } from "core/permissions/auditLog.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetAutoDenialState } from "../permissions/autoMode.js";
+import { resetAutoDenialState } from "core/permissions/autoModeBindings.js";
 import { services } from "../services/index.js";
 
-import { checkToolPermissionApproval } from "./streamChatResponse.helpers.js";
+import { checkToolPermissionApproval } from "core/stream/streamChatResponse.helpers.js";
 
 const hooks = vi.hoisted(() => ({
   fireNotification: vi.fn(async () => ({ blocked: false, results: [] })),
   firePermissionRequest: vi.fn(),
 }));
-vi.mock("../hooks/fireHook.js", () => hooks);
+vi.mock("core/hooks/fireHook.js", () => hooks);
 
 const writeCall = () => ({
   id: "call-1",

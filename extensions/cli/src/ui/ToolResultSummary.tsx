@@ -8,8 +8,8 @@ import {
 import { Box, Text } from "ink";
 import React from "react";
 
-import { getCurrentSession } from "../session/index.js";
-import { getToolDisplayName } from "../tools/index.js";
+import { getCurrentSession } from "core/session/index.js";
+import { getToolDisplayName } from "core/tools/executeToolCall.js";
 
 import { ColoredDiff } from "./ColoredDiff.js";
 import { ChecklistDisplay } from "./components/ChecklistDisplay.js";

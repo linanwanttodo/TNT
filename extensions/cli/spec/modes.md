@@ -36,7 +36,7 @@ The composer's top border is labelled `[Plan]` in blue.
 ## `auto`
 
 The user's rules still apply; what would otherwise open a prompt is decided by
-`src/permissions/autoMode.ts` instead of the human, in this order:
+`core/permissions/autoMode.ts` instead of the human, in this order:
 
 1. read-only and metadata tools in `AUTO_SAFE_TOOLS` run without a classifier
    call;

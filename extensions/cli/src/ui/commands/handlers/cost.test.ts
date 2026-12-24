@@ -10,7 +10,7 @@ vi.mock("../../../services/index.js", () => ({
   },
 }));
 
-vi.mock("../../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionUsage: () => ({
     promptTokens: 100_000,
     completionTokens: 200,
@@ -22,11 +22,11 @@ vi.mock("../../../session/index.js", () => ({
 import {
   forgetCacheRound,
   recordCacheRound,
-} from "../../../cache/cacheBreakReport.js";
+} from "core/cache/cacheBreakReport.js";
 import {
   forgetLastRequestCacheState,
   rememberLastRequestCacheState,
-} from "../../../cache/lastRequestCacheState.js";
+} from "core/cache/lastRequestCacheState.js";
 
 import { handleCost } from "./cost.js";
 

@@ -6,22 +6,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // tests. Heavy collaborators are stubbed to pass the history through, so what
 // this file asserts is exactly the wiring — including the warm-cache gate,
 // whose temperature comes from microCompact's request clock.
-vi.mock("../cache/prefixState.js", () => ({
+vi.mock("core/cache/prefixState.js", () => ({
   recallCachePrefix: vi.fn(() => undefined),
   rememberCachePrefix: vi.fn(),
   classifyCachePrefix: vi.fn(() => undefined),
   cachePrefixKeys: vi.fn(() => ({})),
 }));
-vi.mock("../compaction/measuredContext.js", () => ({
+vi.mock("core/compaction/measuredContext.js", () => ({
   measuredRequestFor: vi.fn(() => undefined),
 }));
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePreApiCompaction: vi.fn(async (history: ChatHistoryItem[]) => ({
     chatHistory: history,
     wasCompacted: false,
   })),
 }));
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   getModelContextLimit: vi.fn(() => 1_000_000),
   getModelMaxTokens: vi.fn(() => 64_000),
   countToolDefinitionTokens: vi.fn(() => 0),
@@ -34,10 +34,10 @@ vi.mock("core/util/log.js", () => ({
 import {
   forgetLastRequest,
   noteRequestSent,
-} from "../compaction/microCompact.js";
+} from "core/compaction/microCompact.js";
 
-import { prepareRoundRequest } from "./requestPreparation.js";
-import { EVICTION_PLACEHOLDER } from "./toolOutputEviction.js";
+import { prepareRoundRequest } from "core/stream/requestPreparation.js";
+import { EVICTION_PLACEHOLDER } from "core/stream/toolOutputEviction.js";
 
 const model = {
   provider: "anthropic",

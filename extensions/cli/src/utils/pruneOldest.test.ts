@@ -4,7 +4,7 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { pruneOldest } from "./pruneOldest.js";
+import { pruneOldest } from "core/utils/pruneOldest.js";
 
 describe("pruneOldest", () => {
   let dir: string;

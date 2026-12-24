@@ -7,7 +7,7 @@ import {
   listSubagentSessions,
   setSessionGoal,
   updateSessionTitle,
-} from "../../../session/index.js";
+} from "core/session/index.js";
 import type { SlashCommandResult } from "../types.js";
 
 export async function handleFork(): Promise<SlashCommandResult> {

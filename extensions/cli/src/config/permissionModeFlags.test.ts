@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PERMISSION_MODES } from "../permissions/types.js";
+import { PERMISSION_MODES } from "core/permissions/types.js";
 
 import { resolveModeFromFlags } from "./flagProcessor.js";
 

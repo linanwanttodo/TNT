@@ -7,7 +7,7 @@ import {
   finishTeamRun,
   getCurrentTeamRunId,
   listTeamTasks,
-} from "./index.js";
+} from "core/session/index.js";
 
 const SESSION_A = "team-session-a";
 const SESSION_B = "team-session-b";

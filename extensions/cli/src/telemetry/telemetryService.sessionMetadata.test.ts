@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { telemetryService } from "./telemetryService.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
 
 describe("TelemetryService - Session Metadata", () => {
   let originalEnv: NodeJS.ProcessEnv;

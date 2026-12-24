@@ -7,17 +7,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearMeasuredRequests,
   recordMeasuredRequest,
-} from "../compaction/measuredContext.js";
-import { getSessionTeamRuns } from "../session/index.js";
+} from "core/compaction/measuredContext.js";
+import { getSessionTeamRuns } from "core/session/index.js";
 
 import {
   clearLiveSubagentRuns,
   noteSubagentRunStarted,
   noteSubagentRunFinished,
-} from "./liveRuns.js";
+} from "core/subagent/liveRuns.js";
 import { runtimeContextNote } from "./runtimeContextNote.js";
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ sessionId: "t1" })),
   getSessionTeamRuns: vi.fn(() => []),
 }));

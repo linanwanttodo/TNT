@@ -7,15 +7,15 @@ import { describe, expect, it, vi } from "vitest";
 import {
   compactChatHistory,
   findCompactionIndex,
-} from "../compaction/index.js";
-import { streamChatResponse } from "../stream/streamChatResponse.js";
+} from "core/compaction/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
 import {
   calculateContextUsagePercentage,
   countChatHistoryTokens,
-} from "./tokenizer.js";
+} from "core/utils/tokenizer.js";
 
-vi.mock("../stream/streamChatResponse.js", () => ({
+vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(),
 }));
 

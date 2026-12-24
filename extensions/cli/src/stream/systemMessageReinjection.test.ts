@@ -6,7 +6,7 @@ import {
   hashSectionText,
   planSectionReinjection,
   renderSectionLineDiff,
-} from "./systemMessageReinjection.js";
+} from "core/stream/systemMessageReinjection.js";
 
 const ENVIRONMENT_V1 = `
 Here is useful information about the environment you are running in:

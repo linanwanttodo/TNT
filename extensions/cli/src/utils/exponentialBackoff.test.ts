@@ -4,7 +4,7 @@ import {
   calculateDelay,
   isRetryableError,
   type RetryDelayOptions,
-} from "./exponentialBackoff.js";
+} from "core/utils/exponentialBackoff.js";
 
 describe("exponentialBackoff utilities", () => {
   describe("isRetryableError", () => {

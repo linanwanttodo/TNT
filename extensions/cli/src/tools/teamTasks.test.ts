@@ -2,7 +2,7 @@ import type { Tool } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const taskHook = vi.hoisted(() => ({ blocked: false, blockReason: "" }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireTaskCreated: vi.fn(async () => ({ ...taskHook })),
   fireTaskCompleted: vi.fn(async () => ({ ...taskHook })),
 }));
@@ -11,14 +11,14 @@ import {
   beginTeamRun,
   clearSessionTeamRuns,
   finishTeamRun,
-} from "../session/index.js";
+} from "core/session/index.js";
 
 import {
   taskCreateTool,
   taskGetTool,
   taskListTool,
   taskUpdateTool,
-} from "./teamTasks.js";
+} from "core/tools/teamTasks.js";
 
 async function runText(
   tool: Tool,

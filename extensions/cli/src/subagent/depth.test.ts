@@ -7,7 +7,7 @@ import {
   resolveChildDepth,
   SubagentDepthError,
   TEAM_RUN_MAX_SUBAGENT_DEPTH,
-} from "./depth.js";
+} from "core/subagent/depth.js";
 
 describe("delegation depth", () => {
   it("starts a top-level agent at depth zero", () => {

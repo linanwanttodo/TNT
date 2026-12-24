@@ -7,14 +7,14 @@ import type { ChatHistoryItem, Session, ToolCall } from "core/index.js";
 import { convertFromUnifiedHistoryWithSystemMessage } from "core/util/messageConversion.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { historyAdapter } from "./historyAdapter.js";
+import { historyAdapter } from "core/session/historyAdapter.js";
 import {
   INTERRUPTED_TOOL_RESULT_CONTENT,
   repairDanglingToolCalls,
-} from "./repairDanglingToolCalls.js";
-import { sessionStore } from "./store.js";
+} from "core/session/repairDanglingToolCalls.js";
+import { sessionStore } from "core/session/store.js";
 
-import { createSession, resumeSession } from "./index.js";
+import { createSession, resumeSession } from "core/session/index.js";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

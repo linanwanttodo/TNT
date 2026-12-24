@@ -1,6 +1,6 @@
 import chalk from "chalk";
 
-import { getVersion } from "./version.js";
+import { getVersion } from "core/startup/version.js";
 
 const d = chalk.dim;
 

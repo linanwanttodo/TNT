@@ -5,10 +5,13 @@ import * as path from "path";
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import * as config from "../config/index.js";
-import { ModelService } from "../services/ModelService.js";
+import * as config from "core/config/index.js";
+import { ModelService } from "core/services/ModelService.js";
 
-import { getPersistedModelName, persistModelName } from "./modelPersistence.js";
+import {
+  getPersistedModelName,
+  persistModelName,
+} from "core/utils/modelPersistence.js";
 
 /**
  * Fixture credentials are built at runtime so the source carries no literal
@@ -17,7 +20,7 @@ import { getPersistedModelName, persistModelName } from "./modelPersistence.js";
 const fixtureKey = (label: string): string => `fixture-${label}-key`;
 
 // Mock the config module
-vi.mock("../config/index.js");
+vi.mock("core/config/index.js");
 
 describe("Model Persistence End-to-End", () => {
   let testDir: string;

@@ -2,9 +2,9 @@ import { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
 import { useEffect, useMemo, useState } from "react";
 
-import { currentPromptCacheKey } from "../../cache/promptCacheKey.js";
-import { measuredRequestFor } from "../../compaction/measuredContext.js";
-import { getModelContextLimit } from "../../utils/tokenizer.js";
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
+import { measuredRequestFor } from "core/compaction/measuredContext.js";
+import { getModelContextLimit } from "core/utils/tokenizer.js";
 import { contextUsage, type ContextUsage } from "../utils/contextReadout.js";
 
 interface UseContextPercentageProps {

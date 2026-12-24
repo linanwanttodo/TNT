@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   composeRequestMessages,
   formatInHistoryUpdate,
-} from "./requestMessages.js";
+} from "core/stream/requestMessages.js";
 
 function historyOf(
   ...messages: Array<{ role: "user" | "assistant"; content: string }>

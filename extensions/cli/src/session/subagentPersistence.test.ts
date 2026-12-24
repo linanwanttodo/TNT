@@ -19,7 +19,7 @@ import {
   trackSessionUsage,
   updateSessionHistory,
   updateSubagentSession,
-} from "./index.js";
+} from "core/session/index.js";
 
 /**
  * The neighbouring suite mocks the history manager, and the mock writes whole

@@ -1,7 +1,7 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 
-import { getLlmApi } from "./index.js";
+import { getLlmApi } from "core/config/index.js";
 
 describe("config", () => {
   beforeEach(() => {

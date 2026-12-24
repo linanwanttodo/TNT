@@ -6,7 +6,7 @@ import {
   type EngineServices,
 } from "../engine/context.js";
 
-import { recordAutomaticPermissionDecision } from "./auditTrail.js";
+import { recordAutomaticPermissionDecision } from "core/permissions/auditTrail.js";
 import {
   clearSessionApprovals,
   clearSessionFullAccess,
@@ -14,7 +14,7 @@ import {
   hasSessionApproval,
   hasSessionFullAccess,
   rememberSessionApproval,
-} from "./sessionApprovals.js";
+} from "core/permissions/sessionApprovalBindings.js";
 
 /**
  * A host that names the conversation its work belongs to. A delegated run is

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ROOT_REALM, RealmTree } from "./realmTree.js";
+import { ROOT_REALM, RealmTree } from "core/realm/realmTree.js";
 
 describe("RealmTree", () => {
   it("starts with a single root realm", () => {

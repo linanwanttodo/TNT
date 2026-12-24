@@ -6,7 +6,10 @@ import path from "node:path";
 import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { cleanupSubagentWorktree, createSubagentWorktree } from "./worktree.js";
+import {
+  cleanupSubagentWorktree,
+  createSubagentWorktree,
+} from "core/subagent/worktree.js";
 
 let root: string;
 

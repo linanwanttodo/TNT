@@ -8,7 +8,7 @@ import {
   findRtkBinary,
   resetRtkBinaryCacheForTests,
   rewriteCommandWithRtk,
-} from "./rtk.js";
+} from "core/utils/rtk.js";
 
 const execFileMock = vi.hoisted(() => vi.fn());
 

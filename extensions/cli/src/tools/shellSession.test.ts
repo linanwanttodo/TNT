@@ -11,7 +11,7 @@ import {
   getShellSession,
   resetShellSessionsForTests,
   type ShellRunResult,
-} from "./shellSession.js";
+} from "core/tools/shellSession.js";
 
 const sessions: ShellSession[] = [];
 

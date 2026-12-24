@@ -18,16 +18,16 @@ import { logger } from "core/util/log.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
 import YAML from "yaml";
 
-import { createLlmApi } from "../config/index.js";
-import { defaultConfigPath } from "../config/modelSelection.js";
+import { createLlmApi } from "core/config/index.js";
+import { defaultConfigPath } from "core/config/modelSelection.js";
 
 import { applyModelPatch, validateModelPatch } from "./modelConfigPatch.js";
-import type { ToolPermissionServiceState } from "./ToolPermissionService.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
 import type {
   AgentFileServiceState,
   ApiClientServiceState,
   ConfigServiceState,
-} from "./types.js";
+} from "core/services/types.js";
 
 import { SERVICE_NAMES, serviceContainer, services } from "./index.js";
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { removeTreeWithinBudget } from "../../test-utils/tempTree.js";
 
-import { getLspManager } from "./manager.js";
+import { getLspManager } from "core/lsp/manager.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

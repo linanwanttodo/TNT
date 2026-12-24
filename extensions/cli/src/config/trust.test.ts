@@ -5,8 +5,12 @@ import path from "path";
 import { getEffectiveSettingsFilePaths } from "core/settings/settingsFiles.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { loadPermissionPoliciesFromSettings } from "./settings.js";
-import { isProjectTrusted, projectConfigHash, trustProject } from "./trust.js";
+import { loadPermissionPoliciesFromSettings } from "core/config/settings.js";
+import {
+  isProjectTrusted,
+  projectConfigHash,
+  trustProject,
+} from "core/config/trust.js";
 
 describe("project trust", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

@@ -1,4 +1,4 @@
-import { question } from "../utils/prompt.js";
+import { question } from "core/utils/prompt.js";
 
 /**
  * `tnt plugin <action> …`: the argv form of `/plugins`. It runs the exact

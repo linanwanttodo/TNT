@@ -29,8 +29,8 @@ import {
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../../../cli/src/hooks/fireHook";
-import { HookService } from "../../../cli/src/hooks/HookService";
+} from "core/hooks/fireHook.js";
+import { HookService } from "core/hooks/HookService.js";
 import type { AgentEvent } from "core/protocol/agentEvents";
 import { classifyAutoAction } from "core/permissions/autoMode";
 import {
@@ -63,67 +63,58 @@ import {
   requestHistory,
   startAgentTurn,
   type AgentTurnController,
-} from "../../../cli/src/session/controller";
+} from "core/session/controller.js";
 import { mcpJsonPaths } from "core/mcp/mcpConfig.js";
-import { MCPService } from "../../../cli/src/services/MCPService";
-import { advisorTool } from "../../../cli/src/tools/advisor";
-import {
-  applyPatchTool,
-  parseApplyPatch,
-} from "../../../cli/src/tools/applyPatch";
-import { askQuestionTool } from "../../../cli/src/tools/askQuestion";
-import { astSearchTool } from "../../../cli/src/tools/astSearch";
+import { MCPService } from "core/services/MCPService.js";
+import { advisorTool } from "core/tools/advisor.js";
+import { applyPatchTool, parseApplyPatch } from "core/tools/applyPatch.js";
+import { askQuestionTool } from "core/tools/askQuestion.js";
+import { astSearchTool } from "core/tools/astSearch.js";
 import { browserTool } from "core/tools/browser";
-import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
-import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
+import { callHierarchyTool } from "core/tools/callHierarchy.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
 import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
-import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
-import { completionTool } from "../../../cli/src/tools/completion";
+import { codeTool, isCodeModeEnabled } from "core/tools/codeMode.js";
+import { completionTool } from "core/tools/completion.js";
 import { computerTool } from "core/tools/computer";
 import { debugTool } from "core/tools/debug";
-import { definitionTool } from "../../../cli/src/tools/definition";
-import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
-import { diagnosticsTool } from "../../../cli/src/tools/diagnostics";
-import { documentSymbolTool } from "../../../cli/src/tools/documentSymbol";
-import { editTool } from "../../../cli/src/tools/edit";
+import { definitionTool } from "core/tools/definition.js";
+import { deleteFileTool } from "core/tools/deleteFile.js";
+import { diagnosticsTool } from "core/tools/diagnostics.js";
+import { documentSymbolTool } from "core/tools/documentSymbol.js";
+import { editTool } from "core/tools/edit.js";
 import { fetchTool } from "core/tools/fetch";
-import { findSymbolTool } from "../../../cli/src/tools/findSymbol";
-import { globFilesTool } from "../../../cli/src/tools/globFiles";
-import { hoverTool } from "../../../cli/src/tools/hover";
+import { findSymbolTool } from "core/tools/findSymbol.js";
+import { globFilesTool } from "core/tools/globFiles.js";
+import { hoverTool } from "core/tools/hover.js";
 import { importGraphTool } from "core/tools/importGraph";
 import { listFilesTool } from "core/tools/listFiles";
-import { mcpToolsFromConnections } from "../../../cli/src/tools/mcp";
-import { multiEditTool } from "../../../cli/src/tools/multiEdit";
-import { notebookEditTool } from "../../../cli/src/tools/notebookEdit";
-import {
-  enterPlanModeTool,
-  exitPlanModeTool,
-} from "../../../cli/src/tools/planMode";
+import { mcpToolsFromConnections } from "core/tools/mcp.js";
+import { multiEditTool } from "core/tools/multiEdit.js";
+import { notebookEditTool } from "core/tools/notebookEdit.js";
+import { enterPlanModeTool, exitPlanModeTool } from "core/tools/planMode.js";
 import { readFileTool } from "core/tools/readFile";
-import { referencesTool } from "../../../cli/src/tools/references";
-import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
-import { searchCodeTool } from "../../../cli/src/tools/searchCode";
-import { toolSearchTool } from "../../../cli/src/tools/selection/search";
-import { todoTool } from "../../../cli/src/tools/todo";
-import { skillsTool } from "../../../cli/src/tools/skills";
+import { referencesTool } from "core/tools/references.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { toolSearchTool } from "core/tools/selection/search.js";
+import { todoTool } from "core/tools/todo.js";
+import { skillsTool } from "core/tools/skills.js";
 import { sortToolsByName } from "core/tools/stableOrder";
-import {
-  listSubagentsTool,
-  subagentTool,
-} from "../../../cli/src/tools/subagent";
+import { listSubagentsTool, subagentTool } from "core/tools/subagent.js";
 import {
   sendMessageTool,
   taskOutputTool,
   taskStopTool,
-} from "../../../cli/src/tools/subagentControls";
+} from "core/tools/subagentControls.js";
 import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig";
 import type { Tool as CliTool } from "core/tools/types";
-import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
+import { uploadArtifactTool } from "core/tools/uploadArtifact.js";
 import { runInWorkspaceScope } from "core/util/workspaceScope";
 import { viewDiffTool } from "core/tools/viewDiff";
 import { webSearchTool } from "core/tools/webSearch.js";
 import { writeChecklistTool } from "core/tools/writeChecklist";
-import { writeFileTool } from "../../../cli/src/tools/writeFile";
+import { writeFileTool } from "core/tools/writeFile.js";
 
 /**
  * The built-in tools this host offers without resolving anything first:
@@ -1627,10 +1618,9 @@ export async function compactVsCodeEngineHistory(
   const prefix = fullHistory.slice(0, end);
   const suffix = fullHistory.slice(end);
 
-  const { compactChatHistory } =
-    await import("../../../cli/src/compaction/index");
+  const { compactChatHistory } = await import("core/compaction/index.js");
   const { summarizeWithEngine } =
-    await import("../../../cli/src/stream/summarizeWithEngine");
+    await import("core/stream/summarizeWithEngine.js");
 
   const result = await runInWorkspaceScope(host.workspaceRoot, () =>
     runWithEngineServices(host.services, () =>

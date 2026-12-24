@@ -2,9 +2,9 @@ import type { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
 import { describe, expect, it } from "vitest";
 
-import type { MeasuredRequest } from "./measuredContext.js";
+import type { MeasuredRequest } from "core/compaction/measuredContext.js";
 
-import { shouldAutoCompact } from "./index.js";
+import { shouldAutoCompact } from "core/compaction/index.js";
 
 const model = {
   provider: "test",

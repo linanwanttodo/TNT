@@ -7,14 +7,14 @@ import type {
   MCPServiceState,
   MCPTool,
   ModelServiceState,
-} from "../services/types.js";
+} from "core/services/types.js";
 
 import {
   convertMcpToolToInternalTool,
   getAllAvailableTools,
   mcpToolName,
   mcpToolsFromConnections,
-} from "./index.js";
+} from "core/tools/executeToolCall.js";
 
 function tool(name: string): MCPTool {
   return {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   registerShutdownCallback,
   runShutdownCallbacks,
-} from "./processShutdown.js";
+} from "core/utils/processShutdown.js";
 
 describe("the shutdown callback registry", () => {
   it("runs the latest callback per key", () => {

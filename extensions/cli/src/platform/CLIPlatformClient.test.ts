@@ -3,15 +3,26 @@ import * as fs from "node:fs";
 import { FQSN, SecretResult, SecretType } from "@tnt/config-yaml";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLIPlatformClient } from "./CLIPlatformClient.js";
+import { CLIPlatformClient } from "core/platform/CLIPlatformClient.js";
 
 // Mock fs module
-vi.mock("node:fs", () => ({
+vi.mock("node:fs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:fs")>()),
   existsSync: vi.fn(),
   readFileSync: vi.fn(),
 }));
 
 // Mock env module
+vi.mock("core/util/log.js", () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    getLogPath: () => "/tmp/tnt-test.log",
+  },
+}));
+
 vi.mock("core/util/env.js", () => ({
   env: {
     continueHome: "/home/user/.continue",

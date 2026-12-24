@@ -5,7 +5,7 @@ import React, { useEffect, useState } from "react";
 import {
   FileIndexServiceState,
   FileItem,
-} from "../services/FileIndexService.js";
+} from "core/services/FileIndexService.js";
 import { services } from "../services/index.js";
 
 import { useServices } from "./hooks/useService.js";

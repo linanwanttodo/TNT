@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PeerBoard, truncateToBytes, utf8Bytes } from "./board.js";
+import { PeerBoard, truncateToBytes, utf8Bytes } from "core/peer/board.js";
 
 describe("PeerBoard", () => {
   it("caps one message in bytes and marks the truncation", () => {

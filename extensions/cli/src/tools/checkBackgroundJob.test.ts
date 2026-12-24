@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
 import { runWithEngineServices } from "../engine/context.js";
-import { backgroundJobService } from "../services/BackgroundJobService.js";
-import { getCurrentSessionId } from "../session/index.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
+import { getCurrentSessionId } from "core/session/index.js";
 
-import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
 
 const runText = textRun(checkBackgroundJobTool);
 

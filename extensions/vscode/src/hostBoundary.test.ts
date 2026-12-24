@@ -61,11 +61,11 @@ import { describe, expect, it } from "vitest";
  * took the ledger from 47 modules / 48 edges to 43 / 43; `engine/context` moved
  * in a parallel change, so the ledger now holds 42.
  *
- * What is left is blocked on one file: `startup/version` resolves the CLI's
- * `package.json` by walking up from its own location, so moving it into core
- * would report core's version to both hosts. The LSP tools and
- * `tools/completion` reach it, and the rest of the ledger is engine state
- * that the migration plan schedules for the last batches.
+ * The sixth batch moved the remaining engine modules - the turn loop,
+ * stream, tools, hooks, permissions, session, LSP and startup - into `core/`.
+ * `startup/version` gained a host package-root port so it reports the host's
+ * version instead of core's. That took the ledger from 42 modules / 42 edges
+ * to zero, so the boundary is now held at zero in both directions.
  *
  * The companion typecheck config (`tsconfig.host.json`) compiles these CLI
  * sources as part of the VS Code program so their types are checked too.
@@ -79,50 +79,7 @@ const RELATIVE_IMPORT =
   /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'](\.{1,2}\/[^"']+)["']/g;
 const RESOLVE_EXTENSIONS = ["", ".ts", ".tsx", ".d.ts", ".js", ".json"];
 
-const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
-  "compaction/index": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "config/settings": { "src/commands/managementData.ts": 1 },
-  "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "session/controller": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "session/index": { "src/extension/VsCodeMessenger.ts": 1 },
-  "stream/summarizeWithEngine": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "subagent/agentState": { "src/commands/managementData.ts": 1 },
-  "subagent/markdownAgents": { "src/commands/managementData.ts": 1 },
-  "tools/advisor": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/applyPatch": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/askQuestion": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/astSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/callHierarchy": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/checkBackgroundJob": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/codeMode": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/completion": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/definition": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/deleteFile": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/diagnostics": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/documentSymbol": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/edit": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/findSymbol": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/globFiles": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/hover": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/mcp": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/multiEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/notebookEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/planMode": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/references": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/runTerminalCommand": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/searchCode": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/selection/search": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/skills": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/subagent": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/subagentControls": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/todo": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/uploadArtifact": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/writeFile": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "utils/memoryState": { "src/commands/managementData.ts": 1 },
-  "utils/skillsState": { "src/commands/managementData.ts": 1 },
-};
+const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {};
 
 const SKIP_DIRECTORIES = new Set([
   "node_modules",
@@ -214,7 +171,7 @@ describe("the VS Code host dependency boundary with the CLI", () => {
 
   it("scans a real tree of host sources", () => {
     expect(sourceFiles(SRC_ROOT).length).toBeGreaterThan(60);
-    expect(Object.keys(observed).length).toBeGreaterThan(0);
+    expect(observed).toEqual({});
   });
 
   it("adds no CLI import beyond the frozen ledger", () => {

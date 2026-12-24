@@ -9,7 +9,7 @@ import {
   readSavedWorkflow,
   saveWorkflow,
   type SavedWorkflowDirs,
-} from "./saved.js";
+} from "core/workflow/savedDefaults.js";
 
 let root: string;
 let dirs: SavedWorkflowDirs;

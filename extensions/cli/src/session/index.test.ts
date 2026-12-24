@@ -25,7 +25,7 @@ import {
   startNewSession,
   updateSessionHistory,
   updateSessionTitle,
-} from "./index.js";
+} from "core/session/index.js";
 
 // Mock dependencies first, before any imports
 vi.mock("os", () => ({
@@ -64,7 +64,7 @@ const mockSessionStore: any = vi.hoisted(() => ({
   releaseLease: vi.fn(),
   clearAll: vi.fn(),
 }));
-vi.mock("./store.js", () => ({
+vi.mock("core/session/store.js", () => ({
   sessionStore: mockSessionStore,
 }));
 

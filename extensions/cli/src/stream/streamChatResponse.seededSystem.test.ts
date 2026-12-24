@@ -35,12 +35,12 @@ vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("./handleToolCalls.js", () => ({
+vi.mock("core/stream/handleToolCalls.js", () => ({
   getRequestTools: vi.fn(async () => []),
   handleToolCalls: vi.fn(async () => false),
 }));
 
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePreApiCompaction: vi.fn(async (chatHistory: ChatHistoryItem[]) => ({
     chatHistory,
     wasCompacted: false,
@@ -57,7 +57,7 @@ vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
   })),
 }));
 
-import { streamChatResponse } from "./streamChatResponse.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 
 function item(role: "system" | "user", content: string): ChatHistoryItem {
   return {

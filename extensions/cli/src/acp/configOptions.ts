@@ -5,7 +5,7 @@ import {
   writeSettingsValue,
 } from "core/settings/settingsFiles.js";
 
-import type { PermissionMode } from "../permissions/types.js";
+import type { PermissionMode } from "core/permissions/types.js";
 import {
   getReasoningOverride,
   parseReasoningDepth,
@@ -13,7 +13,7 @@ import {
   restoreReasoningOverride,
   setReasoningOverride,
   type ReasoningDepth,
-} from "../session/reasoningOverride.js";
+} from "core/session/reasoningOverride.js";
 
 import { invalidParams } from "./errors.js";
 

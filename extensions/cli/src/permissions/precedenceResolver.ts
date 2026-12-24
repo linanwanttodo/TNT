@@ -8,7 +8,7 @@ import {
 } from "core/permissions/rules.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
 
-import { loadPermissionPoliciesFromSettings } from "../config/settings.js";
+import { loadPermissionPoliciesFromSettings } from "core/config/settings.js";
 
 export interface PermissionSources {
   commandLineFlags?: CorePermissionSources["commandLineFlags"];

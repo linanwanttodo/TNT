@@ -1,5 +1,5 @@
 import { messageQueue } from "../../stream/messageQueue.js";
-import { backgroundSignalManager } from "../../utils/backgroundSignalManager.js";
+import { backgroundSignalManager } from "core/utils/backgroundSignalManager.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { toggleReasoningExpanded } from "../reasoningFold.js";
 import { toggleToolOutputExpanded } from "../toolOutputFold.js";
@@ -54,7 +54,7 @@ export function handleControlKeys(options: ControlKeysOptions): boolean {
   // Handle Ctrl+D to exit
   if (key.ctrl && key.name === "d") {
     exit();
-    void import("../../utils/exit.js").then(({ gracefulExit }) =>
+    void import("core/utils/exit.js").then(({ gracefulExit }) =>
       gracefulExit(0),
     );
     return true;

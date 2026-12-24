@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { notebookEditTool } from "./notebookEdit.js";
+import { notebookEditTool } from "core/tools/notebookEdit.js";
 
 let workspace: string;
 let file: string;

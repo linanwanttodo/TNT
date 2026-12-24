@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { globalDir } from "core/util/globalDir.js";
 import { logger } from "core/util/log.js";
 
-import { sessionStore } from "../session/store.js";
+import { sessionStore } from "core/session/store.js";
 
 const execFileAsync = promisify(execFile);
 

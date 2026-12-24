@@ -2,9 +2,9 @@ import { Box, Text, useInput } from "ink";
 import React, { useEffect, useState } from "react";
 
 import { currentEngineSessionId } from "../engine/context.js";
-import { backgroundJobService } from "../services/BackgroundJobService.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
 import { buildTaskBoard, type BoardItem } from "../services/taskBoard.js";
-import { getCurrentSession } from "../session/index.js";
+import { getCurrentSession } from "core/session/index.js";
 
 import { themedBoxStyles } from "./styles.js";
 import { symbols } from "./symbols.js";

@@ -5,12 +5,12 @@ const teamsValue = vi.hoisted(() => ({
 }));
 const executeMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../subagent/executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: executeMock,
 }));
 
-vi.mock("../team/loader.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../team/loader.js")>();
+vi.mock("core/team/loader.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/team/loader.js")>();
   return { ...actual, loadTeams: vi.fn(() => teamsValue.value) };
 });
 
@@ -18,11 +18,11 @@ import {
   ACCEPT_EDITS_MODE_POLICIES,
   getDefaultToolPolicies,
   PLAN_MODE_POLICIES,
-} from "../permissions/defaultPolicies.js";
+} from "core/permissions/defaultPolicies.js";
 import { services } from "../services/index.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
-import type { ModelServiceState } from "../services/types.js";
-import { SERVICE_NAMES } from "../services/types.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import type { ModelServiceState } from "core/services/types.js";
+import { SERVICE_NAMES } from "core/services/types.js";
 import {
   clearSessionTeamModelOverride,
   clearSessionTeamRuns,
@@ -30,13 +30,13 @@ import {
   MAX_TEAM_RUN_MEMBERS,
   setSessionActiveTeam,
   setSessionTeamModelOverride,
-} from "../session/index.js";
-import { resolveDispatchableAgent } from "../subagent/get-agents.js";
-import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
-import type { TeamDefinition } from "../team/loader.js";
+} from "core/session/index.js";
+import { resolveDispatchableAgent } from "core/subagent/get-agents.js";
+import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
+import type { TeamDefinition } from "core/team/loader.js";
 
-import { getAllAvailableTools } from "./registry.js";
-import { composeLeadBrief, summonTeamTool } from "./team.js";
+import { getAllAvailableTools } from "core/tools/registry.js";
+import { composeLeadBrief, summonTeamTool } from "core/tools/team.js";
 
 const sessionModel = {
   name: "work-model",

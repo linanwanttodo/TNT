@@ -6,7 +6,7 @@ import {
   cacheHitFloor,
   meetsCacheHitFloor,
   tailCacheHitRate,
-} from "./cacheHitGuard.js";
+} from "core/cache/cacheHitGuard.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();

@@ -10,7 +10,7 @@ import {
   warn,
   loggers,
   suppressConsoleInfo,
-} from "./console.js";
+} from "core/utils/console.js";
 
 describe("logging utilities", () => {
   let consoleInfoSpy: ReturnType<typeof vi.spyOn>;

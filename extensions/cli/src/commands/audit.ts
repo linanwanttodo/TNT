@@ -4,7 +4,7 @@ import {
   type PermissionAuditEntry,
 } from "core/permissions/auditLog.js";
 
-import { currentOrLatestSessionId } from "../session/index.js";
+import { currentOrLatestSessionId } from "core/session/index.js";
 import { safeStdout } from "../startup/init.js";
 
 export interface AuditOptions {

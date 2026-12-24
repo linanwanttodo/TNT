@@ -24,6 +24,7 @@ const packageRoot = path.resolve(
   "..",
 );
 
+const repoRoot = path.resolve(packageRoot, "..", "..");
 const DOC = path.join(packageRoot, "AGENTS.md");
 const PACKAGE_JSON = JSON.parse(
   fs.readFileSync(path.join(packageRoot, "package.json"), "utf-8"),
@@ -119,7 +120,7 @@ function scan(): { separated: string[]; bare: Mention[]; dirs: string[] } {
 
 function insidePackage(candidate: string, base: string): string | undefined {
   const full = path.resolve(base, candidate);
-  if (!full.startsWith(packageRoot)) {
+  if (!full.startsWith(repoRoot)) {
     return undefined;
   }
   const parts = full.split(path.sep);
@@ -138,9 +139,16 @@ function resolvesDir(candidate: string, everyDir: string[]): boolean {
     candidate,
     `src/${raw}`,
     ...everyDir.map((dir) => `${dir.replace(/\/$/, "")}/${raw}`),
-  ].map((dir) => path.resolve(packageRoot, dir));
+  ]
+    .map((dir) => path.resolve(packageRoot, dir))
+    .concat(
+      [
+        `core/${raw}`,
+        ...everyDir.map((dir) => `core/${dir.replace(/\/$/, "")}/${raw}`),
+      ].map((dir) => path.resolve(repoRoot, dir)),
+    );
   return bases.some((full) => {
-    if (!full.startsWith(packageRoot)) {
+    if (!full.startsWith(repoRoot)) {
       return false;
     }
     const parts = full.split(path.sep);
@@ -162,13 +170,22 @@ function resolvesFile(
   // would attribute `logger.ts` to whichever `src/.../` was mentioned last. The
   // table's directories are written below `src/`, which the prose leaves implicit,
   // so each is tried both ways.
+  const sharedDirs = [
+    repoRoot,
+    path.resolve(repoRoot, "core"),
+    ...everyDir.map((dir) =>
+      path.resolve(repoRoot, "core", dir.replace(/^\.?\//, "")),
+    ),
+  ];
   const bases = [
     ...(context ? [context] : []),
     ...everyDir,
     ...everyDir.map((dir) => `src/${dir.replace(/^\.?\//, "")}`),
     "src",
     ".",
-  ].map((dir) => path.resolve(packageRoot, dir));
+  ]
+    .map((dir) => path.resolve(packageRoot, dir))
+    .concat(sharedDirs);
   return bases.some((base) => {
     const full = insidePackage(candidate, base);
     return (

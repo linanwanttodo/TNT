@@ -6,10 +6,7 @@ import { promisify } from "util";
 
 import { logger } from "core/util/log.js";
 
-import {
-  fireWorktreeCreate,
-  fireWorktreeRemove,
-} from "../../hooks/fireHook.js";
+import { fireWorktreeCreate, fireWorktreeRemove } from "core/hooks/fireHook.js";
 
 const execFileAsync = promisify(execFile);
 

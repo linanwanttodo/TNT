@@ -26,7 +26,7 @@ vi.mock("core/util/atomicWrite.js", async (importOriginal) => {
   };
 });
 
-import { trustProject } from "./trust.js";
+import { trustProject } from "core/config/trust.js";
 
 describe("mcp.json", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

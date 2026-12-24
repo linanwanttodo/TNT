@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   trackSessionUsage: vi.fn(),
   getCurrentSessionId: vi.fn(() => "turn-ledger-session"),
 }));
 
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     recordTokenUsage: vi.fn(),
     recordCost: vi.fn(),
@@ -27,9 +27,9 @@ const cacheBreakReport = vi.hoisted(() => ({
   writeCacheBreakReport: vi.fn(() => "/tmp/cache-break.json"),
 }));
 
-vi.mock("../cache/cacheBreakReport.js", async (importOriginal) => {
+vi.mock("core/cache/cacheBreakReport.js", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../cache/cacheBreakReport.js")>();
+    await importOriginal<typeof import("core/cache/cacheBreakReport.js")>();
   return {
     ...actual,
     writeCacheBreakReport: cacheBreakReport.writeCacheBreakReport,
@@ -40,8 +40,8 @@ import {
   forgetCacheRounds,
   recordCacheRound,
   SYSTEM_PROMPT_REWRITE_REASON,
-} from "../cache/cacheBreakReport.js";
-import type { RequestHeader } from "../cache/requestHeader.js";
+} from "core/cache/cacheBreakReport.js";
+import type { RequestHeader } from "core/cache/requestHeader.js";
 
 import {
   beginTurnUsage,
@@ -49,7 +49,7 @@ import {
   peekTurnUsage,
   peekTurnUsageRows,
   recordRoundAccounting,
-} from "./usageTelemetry.js";
+} from "core/stream/usageTelemetry.js";
 
 const fullUsage = {
   prompt_tokens: 4_000,

@@ -3,7 +3,7 @@ import { readFileTool } from "core/tools/readFile.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { executeStreamedToolCalls } from "./streamChatResponse.helpers.js";
+import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
 
 const empty = (): Partial<HookEventResult> => ({ blocked: false, results: [] });
 
@@ -12,7 +12,7 @@ const fireHooks = vi.hoisted(() => ({
   firePostToolUse: vi.fn(async (..._args: unknown[]) => empty()),
   firePostToolUseFailure: vi.fn(async (..._args: unknown[]) => empty()),
 }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: (...args: unknown[]) => fireHooks.firePreToolUse(...args),
   firePostToolUse: (...args: unknown[]) => fireHooks.firePostToolUse(...args),
   firePostToolUseFailure: (...args: unknown[]) =>
@@ -45,7 +45,7 @@ describe("hook additionalContext reaches the model", () => {
   });
 
   it("carries both hooks' context inside the tool result", async () => {
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue("file body");
@@ -78,7 +78,7 @@ describe("hook additionalContext reaches the model", () => {
   });
 
   it("carries a failed call's context into the errored result", async () => {
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockRejectedValue(new Error("disk full"));
@@ -105,7 +105,7 @@ describe("hook additionalContext reaches the model", () => {
   });
 
   it("leaves the result alone when no hook adds context", async () => {
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue("file body");

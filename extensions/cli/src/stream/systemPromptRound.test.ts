@@ -5,7 +5,7 @@ import {
   appendSystemPromptUpdates,
   reanchorSystemPromptUpdates,
   type SystemPromptRoundState,
-} from "./systemPromptRound.js";
+} from "core/stream/systemPromptRound.js";
 
 function makeState(
   partial: Partial<SystemPromptRoundState> = {},

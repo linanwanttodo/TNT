@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { hasSuppliedPrompt, isHeadlessMode, isServe } from "./cli.js";
+import { hasSuppliedPrompt, isHeadlessMode, isServe } from "core/utils/cli.js";
 
 describe("CLI utility functions", () => {
   let originalArgv: string[];

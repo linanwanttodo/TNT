@@ -4,9 +4,9 @@ import path from "path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getLspManager } from "../lsp/manager.js";
+import { getLspManager } from "core/lsp/manager.js";
 
-import { hoverTool } from "./hover.js";
+import { hoverTool } from "core/tools/hover.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

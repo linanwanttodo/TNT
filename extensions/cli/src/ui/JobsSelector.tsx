@@ -6,7 +6,7 @@ import React, { useEffect, useState } from "react";
 import {
   BackgroundJob,
   backgroundJobService,
-} from "../services/BackgroundJobService.js";
+} from "core/services/BackgroundJobService.js";
 
 import { themedBoxStyles } from "./styles.js";
 import { symbols } from "./symbols.js";

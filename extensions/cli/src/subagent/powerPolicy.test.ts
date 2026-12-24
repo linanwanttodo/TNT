@@ -10,7 +10,7 @@ import {
   POWER_POLICY_CACHE_TTL_MS,
   resetPowerPolicyRuntime,
   runInDispatchScope,
-} from "./dispatchScope.js";
+} from "core/subagent/dispatchScope.js";
 import {
   acquireSubagentSlot,
   acquireTeamMemberSlot,
@@ -30,8 +30,8 @@ import {
   setSubagentConcurrencyCap,
   setTeamMemberConcurrencyCap,
   withTeamMemberSlot,
-} from "./memberLimiter.js";
-import type { AgentRunContext } from "./runContext.js";
+} from "core/subagent/memberLimiter.js";
+import type { AgentRunContext } from "core/subagent/runContext.js";
 
 const LOW_BATTERY: PowerState = {
   percent: 20,

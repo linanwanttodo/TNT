@@ -6,7 +6,7 @@ import { DEFAULT_SECURITY_IGNORE_FILETYPES } from "core/indexing/ignore.js";
 import { MARKER_FILE_CREATED } from "core/tools/resultMarkers.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { writeFileTool } from "./writeFile.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 
 /**
  * Read and Edit already refuse files that may hold credentials; Write did not,

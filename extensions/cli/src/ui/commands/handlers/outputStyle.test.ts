@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getSessionOutputStyle,
   setSessionOutputStyle,
-} from "../../../session/index.js";
+} from "core/session/index.js";
 
 import { handleOutputStyle } from "./outputStyle.js";
 

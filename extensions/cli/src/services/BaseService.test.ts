@@ -4,7 +4,7 @@ import {
   BaseService,
   hasDependencies,
   type ServiceWithDependencies,
-} from "./BaseService.js";
+} from "core/services/BaseService.js";
 
 // Test implementation of BaseService
 interface TestState {
