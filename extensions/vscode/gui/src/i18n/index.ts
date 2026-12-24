@@ -418,7 +418,7 @@ const DICT: Record<Language, Record<string, string>> = {
     "model.addFavorite": "Add to favorites",
     "model.removeFavorite": "Remove from favorites",
     "model.kernelLocked":
-      "The kernel is locked for this session. Start a new session to switch.",
+      "The ACP backend is locked once the session has messages. Start a new session to switch.",
     "model.kernelNativeDesc": "Built-in TNT engine",
     "model.kernelNotInstalled": "Not installed",
     "model.kernelDisabled": "Disabled",
@@ -1290,7 +1290,7 @@ const DICT: Record<Language, Record<string, string>> = {
     "model.speed": "速度",
     "model.addFavorite": "加入收藏",
     "model.removeFavorite": "取消收藏",
-    "model.kernelLocked": "本会话内核已锁定，新开会话才能切换。",
+    "model.kernelLocked": "发送第一条消息后 ACP 后端已锁定，新开会话才能切换。",
     "model.kernelNativeDesc": "TNT 内置引擎",
     "model.kernelNotInstalled": "未安装",
     "model.kernelDisabled": "已禁用",

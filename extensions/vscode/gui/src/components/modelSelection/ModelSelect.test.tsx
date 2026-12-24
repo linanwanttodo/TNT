@@ -281,7 +281,7 @@ describe("ModelSelect", () => {
     ).toBeInTheDocument();
   });
 
-  it("has no backend level once the session has messages", async () => {
+  it("hides the backend layer and explains the lock once the session has messages", async () => {
     const { user, store } = await renderWithModel();
     store.dispatch(
       sessionSlice.actions.newSession({
@@ -301,6 +301,63 @@ describe("ModelSelect", () => {
 
     expect(await screen.findByLabelText("Auto")).toBeInTheDocument();
     expect(screen.queryByText("ACP backend")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The ACP backend is locked once the session has messages. Start a new session to switch.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Claude Code/ })).toBeNull();
     expect(store.getState().session.kernelLocked).toBe(true);
+    expect(store.getState().session.kernelId).toBe("tnt");
+  });
+
+  it("keeps models and reasoning depth switchable after the backend is locked", async () => {
+    const { user, store, ideMessenger } = await renderWithProviders(
+      <ModelSelect />,
+    );
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "model-a",
+      provider: "openai",
+      title: "alpha-model",
+      underlyingProviderName: "openai",
+    } as never);
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "model-b",
+      provider: "openai",
+      title: "beta-model",
+      underlyingProviderName: "openai",
+    } as never);
+    store.dispatch(
+      sessionSlice.actions.newSession({
+        sessionId: "s2",
+        title: "t",
+        history: [
+          {
+            message: { role: "user", content: "hi", id: "m1" },
+            contextItems: [],
+          },
+        ],
+        mode: "agent",
+      } as any),
+    );
+
+    await user.click(screen.getByTestId("model-select-button"));
+    const dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: /alpha-model/ }),
+    );
+
+    expect(store.getState().config.config.selectedModelByRole.chat?.title).toBe(
+      "alpha-model",
+    );
+
+    const slider = await screen.findByRole("slider", { name: "Reasoning" });
+    fireEvent.change(slider, { target: { value: "4" } });
+    fireEvent.mouseUp(slider);
+    expect(slider.getAttribute("aria-valuetext")).toBe("Max");
+    expect(
+      JSON.parse(localStorage.getItem("agentModelConfigs") ?? "{}"),
+    ).toMatchObject({ "alpha-model": { effort: "Max" } });
+    expect(store.getState().session.kernelId).toBe("tnt");
   });
 });
