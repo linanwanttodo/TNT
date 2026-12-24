@@ -181,7 +181,40 @@ const getCommandsMap: (
     });
   }
 
+  const addSelectionToChat = async () => {
+    const isContinueInputFocused = await sidebar.webviewProtocol.request(
+      "isContinueInputFocused",
+      undefined,
+      false,
+    );
+
+    // This is a temporary fix—sidebar.webviewProtocol.request is blocking
+    // when the GUI hasn't yet been setup and we should instead be
+    // immediately throwing an error, or returning a Result object
+    focusGUI();
+    if (!sidebar.isReady) {
+      const isReady = await waitForSidebarReady(sidebar, 5000, 100);
+      if (!isReady) {
+        return;
+      }
+    }
+
+    if (isContinueInputFocused) {
+      hideGUI();
+    } else {
+      focusGUI();
+
+      sidebar.webviewProtocol?.request(
+        "focusContinueInputWithoutClear",
+        undefined,
+      );
+
+      void addHighlightedCodeToContext(sidebar.webviewProtocol);
+    }
+  };
+
   return {
+    "tnt.addSelectionToChat": addSelectionToChat,
     "tnt.acceptDiff": async (newFileUri?: string, streamId?: string) => {
       void processDiff(
         "accept",
@@ -288,37 +321,6 @@ const getCommandsMap: (
           undefined,
           false,
         );
-        void addHighlightedCodeToContext(sidebar.webviewProtocol);
-      }
-    },
-    "tnt.focusContinueInputWithoutClear": async () => {
-      const isContinueInputFocused = await sidebar.webviewProtocol.request(
-        "isContinueInputFocused",
-        undefined,
-        false,
-      );
-
-      // This is a temporary fix—sidebar.webviewProtocol.request is blocking
-      // when the GUI hasn't yet been setup and we should instead be
-      // immediately throwing an error, or returning a Result object
-      focusGUI();
-      if (!sidebar.isReady) {
-        const isReady = await waitForSidebarReady(sidebar, 5000, 100);
-        if (!isReady) {
-          return;
-        }
-      }
-
-      if (isContinueInputFocused) {
-        hideGUI();
-      } else {
-        focusGUI();
-
-        sidebar.webviewProtocol?.request(
-          "focusContinueInputWithoutClear",
-          undefined,
-        );
-
         void addHighlightedCodeToContext(sidebar.webviewProtocol);
       }
     },

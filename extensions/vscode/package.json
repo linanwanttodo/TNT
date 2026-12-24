@@ -310,6 +310,12 @@
         "group": "TNT"
       },
       {
+        "command": "tnt.addSelectionToChat",
+        "category": "TNT",
+        "title": "Add to Chat",
+        "group": "TNT"
+      },
+      {
         "command": "tnt.debugTerminal",
         "category": "TNT",
         "title": "Debug Terminal",
@@ -676,7 +682,7 @@
       ],
       "editor/context": [
         {
-          "command": "tnt.focusContinueInputWithoutClear",
+          "command": "tnt.addSelectionToChat",
           "group": "0_tnt@1"
         },
         {

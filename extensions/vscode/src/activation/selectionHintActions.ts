@@ -13,7 +13,7 @@ export function buildSelectionHintParts(
   return [
     {
       value: "Add to Chat",
-      command: "tnt.focusContinueInputWithoutClear",
+      command: "tnt.addSelectionToChat",
     },
     { value: ` ${metaKeyLabel}+L   ` },
     {

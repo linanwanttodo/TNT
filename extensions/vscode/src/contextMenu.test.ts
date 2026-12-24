@@ -11,7 +11,7 @@ describe("editor context menu", () => {
     const editorContext = pkg.contributes.menus["editor/context"];
     expect(Array.isArray(editorContext)).toBe(true);
     expect(editorContext[0]).toEqual({
-      command: "tnt.focusContinueInputWithoutClear",
+      command: "tnt.addSelectionToChat",
       group: "0_tnt@1",
     });
     expect(editorContext[1]).toEqual({
@@ -31,8 +31,7 @@ describe("editor context menu", () => {
     );
     expect(edit.title).toBe("Edit");
     const addToChat = pkg.contributes.commands.find(
-      (command: any) =>
-        command.command === "tnt.focusContinueInputWithoutClear",
+      (command: any) => command.command === "tnt.addSelectionToChat",
     );
     expect(addToChat.title).toBe("Add to Chat");
   });

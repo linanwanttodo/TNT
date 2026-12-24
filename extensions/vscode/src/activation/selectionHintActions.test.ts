@@ -10,7 +10,7 @@ describe("selection hint actions", () => {
     expect(parts).toEqual([
       {
         value: "Add to Chat",
-        command: "tnt.focusContinueInputWithoutClear",
+        command: "tnt.addSelectionToChat",
       },
       { value: " Control+L   " },
       { value: "Edit", command: "tnt.focusEdit" },
