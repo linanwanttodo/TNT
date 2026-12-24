@@ -191,9 +191,16 @@ import { describe, expect, it } from "vitest";
  * next request.
  * It sits in every session's prefix, so the cold start is paid once on the
  * next request.
+ *
+ * 2026-12-24: `Bash` gained an `input` parameter and guidance for interactive
+ * commands: answers to y/n prompts can be pre-supplied, and password prompts
+ * are answered by the user in the composer instead of being typed by the
+ * model. The schema and description together add 1388 characters, moving the
+ * digest to 0674aed768016e98/56197 over the same 55 tools. It sits in every
+ * session's prefix, so the cold start is paid once on the next request.
  */
-const PREFIX_FINGERPRINT = "81457892ea7cc7dd";
-const PREFIX_CHARACTERS = 54_809;
+const PREFIX_FINGERPRINT = "0674aed768016e98";
+const PREFIX_CHARACTERS = 56_197;
 const PREFIX_TOOLS = 55;
 
 const ARCHITECTURE_DOC = path.resolve(

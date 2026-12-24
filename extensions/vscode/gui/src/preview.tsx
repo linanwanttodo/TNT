@@ -34,9 +34,9 @@ import { ENGINE_BUILTIN_TOOLS } from "./util/builtinTools";
 import {
   AGENT_ROLES,
   AgentAvatar,
-  KernelIcon,
   WorkflowIcon,
 } from "./components/icons/AgentAvatar";
+import { KernelIcon } from "./components/icons/kernelIcons";
 import {
   MOCK_ACP_KERNELS,
   mockAcpConfigOptions,

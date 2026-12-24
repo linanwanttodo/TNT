@@ -17,6 +17,10 @@ import type {
   MeetingMergePlanView,
   MemberRunner,
 } from "core/meeting/types";
+import {
+  mergeDiscoveredKernels,
+  type ExternalDiscoveryResult,
+} from "core/acp/externalDiscovery";
 import { MeetingRoom } from "core/meeting/room";
 import {
   AcpMemberSession,
@@ -31,6 +35,9 @@ export interface MeetingHostDeps {
   workspaceRoot: () => string | undefined;
   /** Raw `tnt.acp.kernels` setting value. */
   kernelSetting: () => unknown;
+  /** Whether to scan other tools' ACP configs. Defaults to off unless wired. */
+  getDiscoverExternal?: () => boolean;
+  discoverExternal?: () => ExternalDiscoveryResult;
   /**
    * Native member execution. Receives the member (with worktree), the
    * room prompt, abort signal and permission forwarder.
@@ -54,7 +61,18 @@ export class MeetingHostService {
   constructor(private readonly deps: MeetingHostDeps) {}
 
   private kernels(): { kernels: KernelConfig[]; errors: string[] } {
-    return parseKernelRegistry(this.deps.kernelSetting());
+    const parsed = parseKernelRegistry(this.deps.kernelSetting());
+    if (this.deps.getDiscoverExternal?.() === false) return parsed;
+    const discovery = this.deps.discoverExternal?.();
+    if (!discovery) return parsed;
+    const merged = mergeDiscoveredKernels({
+      configured: parsed.kernels,
+      discovered: discovery.backends,
+    });
+    return {
+      kernels: merged.kernels,
+      errors: [...parsed.errors, ...discovery.warnings],
+    };
   }
 
   state(): MeetingHostState {

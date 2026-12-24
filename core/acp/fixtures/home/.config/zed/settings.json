@@ -1,0 +1,14 @@
+// Zed settings (JSONC: comments and trailing commas are valid)
+{
+  "theme": "One Dark",
+  "url": "https://127.0.0.1/keep//this",
+  "agent_servers": {
+    "Zed Agent": {
+      "command": "zed-agent",
+      "args": ["acp"],
+      "env": { "ZED_TOKEN": "scoped" },
+    },
+    "Shared Agent": { "command": "shared-acp", "args": ["acp"] },
+    "Registry Only": { "type": "registry" },
+  },
+}

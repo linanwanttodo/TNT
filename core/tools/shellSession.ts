@@ -1,13 +1,25 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "child_process";
+/* eslint-disable max-lines */
+import {
+  execFileSync,
+  spawn,
+  type ChildProcessWithoutNullStreams,
+} from "child_process";
 import { randomBytes } from "crypto";
 import fs from "fs";
 import path from "path";
 
+import {
+  detectInteractivePrompt,
+  PROMPT_DEBOUNCE_MS,
+  type InteractivePrompt,
+} from "./interactivePrompt.js";
 import { logger } from "../util/log.js";
 import { workspaceRoot } from "../util/workspaceScope.js";
 
 import { engineServices } from "../engine/context.js";
 import { sandboxPolicyFromEnv, wrapWithSandbox } from "../sandbox/policy.js";
+
+import type { CommandInputOutcome } from "./commandInput.js";
 
 const ALLOWED_SHELLS = new Set(["bash", "zsh", "sh"]);
 
@@ -19,6 +31,17 @@ export interface ShellRunOptions {
   onData?: (chunk: string) => void;
   /** Identifies this run, so only its own caller can move it to the background. */
   token?: object;
+  /** Standard input fed to the command when it starts. */
+  stdinData?: string;
+  /**
+   * Called when the running command stops at a prompt. The session writes an
+   * answered value to stdin, stops the command when cancelled, and reports
+   * the prompt as a result when no surface can answer it.
+   */
+  onInputRequest?: (
+    prompt: InteractivePrompt,
+    signal: AbortSignal,
+  ) => Promise<CommandInputOutcome>;
 }
 
 export interface ShellRunResult {
@@ -105,6 +128,89 @@ interface ShellPending {
   detachedAppended: number;
   onDetachedOutput?: (chunk: string) => void;
   onDetachedFinish?: (result: ShellRunResult) => void;
+  /** Debounces the prompt check after the latest output chunk. */
+  promptTimer?: NodeJS.Timeout;
+  /** True while a prompt answer is requested from the surface. */
+  inputPending: boolean;
+  /** Length of the output at the last prompt already handed to the surface. */
+  promptCheckedLength: number;
+  /** Cancels the surface request when the run ends for another reason. */
+  inputAbort?: AbortController;
+  /** Pauses and restarts the inactivity timer around a prompt request. */
+  restartTimer: () => void;
+  onInputRequest?: (
+    prompt: InteractivePrompt,
+    signal: AbortSignal,
+  ) => Promise<CommandInputOutcome>;
+  /** The FIFO the running command reads its stdin from. */
+  stdinFd?: number;
+  stdinDir?: string;
+}
+
+interface StdinPipe {
+  fd: number;
+  path: string;
+  dir: string;
+}
+
+/**
+ * The shell reads its own script from its stdin, so a command that reads
+ * stdin would swallow the status lines that follow it. Each command gets a
+ * FIFO instead: it keeps the session's input protocol intact, and an answer
+ * typed at a prompt can be written to the waiting command whenever it comes.
+ */
+function stdinPipeBase(root: string): string {
+  try {
+    const gitPath = path.join(root, ".git");
+    const stat = fs.statSync(gitPath);
+    if (stat.isDirectory()) return gitPath;
+    if (stat.isFile()) {
+      const match = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(gitPath, "utf8"));
+      if (match?.[1]) {
+        const dir = path.resolve(root, match[1].trim());
+        if (fs.statSync(dir).isDirectory()) return dir;
+      }
+    }
+  } catch {
+    // Not a git checkout; the workspace itself works as the base.
+  }
+  return root;
+}
+
+function createStdinPipe(root: string): StdinPipe | undefined {
+  let dir: string | undefined;
+  try {
+    // The FIFO lives inside the workspace (under .git when there is one): a
+    // sandboxed shell mounts the workspace with its own private /tmp, so a
+    // FIFO in the system temp directory is invisible to the command. Keeping
+    // it under .git also keeps it out of the files the command lists.
+    dir = fs.mkdtempSync(path.join(stdinPipeBase(root), "tnt-stdin-"));
+    const fifo = path.join(dir, "stdin");
+    execFileSync("mkfifo", [fifo], { stdio: "ignore" });
+    // O_RDWR keeps the read end from waiting for a writer, so opening the
+    // FIFO here and in the shell never blocks either side.
+    const fd = fs.openSync(fifo, fs.constants.O_RDWR);
+    return { fd, path: fifo, dir };
+  } catch {
+    if (dir) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Best effort cleanup of the temporary directory.
+      }
+    }
+    return undefined;
+  }
+}
+
+function writePendingInput(pending: ShellPending, text: string): boolean {
+  if (pending.stdinFd === undefined) return false;
+  try {
+    fs.writeSync(pending.stdinFd, text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -209,7 +315,7 @@ export class ShellSession {
     if (!pending) return;
     // A detached run is no longer watched for inactivity: it belongs to a
     // background job now, which keeps running until the command ends.
-    if (!pending.detached) pending.timer.refresh();
+    if (!pending.detached && !pending.inputPending) pending.timer.refresh();
     this.buffer += chunk;
     const markerIndex = this.buffer.indexOf(`\n${pending.marker}`);
     if (markerIndex === -1) {
@@ -217,6 +323,9 @@ export class ShellSession {
         pending,
         this.buffer.length - partialMarkerLength(this.buffer, pending.marker),
       );
+      if (!pending.detached && !pending.inputPending) {
+        this.schedulePromptCheck(pending);
+      }
       return;
     }
     this.emitOutput(pending, markerIndex);
@@ -272,6 +381,9 @@ export class ShellSession {
   canDetach(token?: object): boolean {
     const pending = this.pending;
     if (!pending || this.disposed || pending.detached) return false;
+    // A command parked on a prompt needs the surface that is answering it;
+    // moving it to a background job would leave the prompt with no answer.
+    if (pending.inputPending) return false;
     if (token !== undefined && pending.token !== token) return false;
     return !this.buffer.includes(`\n${pending.marker}`);
   }
@@ -292,6 +404,7 @@ export class ShellSession {
   ): ShellDetachment | undefined {
     if (!this.canDetach(token)) return undefined;
     const pending = this.pending!;
+    this.clearPendingInput(pending);
     const outputSoFar = this.buffer;
     pending.detached = true;
     pending.detachedAppended = outputSoFar.length;
@@ -333,6 +446,104 @@ export class ShellSession {
     return true;
   }
 
+  private schedulePromptCheck(pending: ShellPending): void {
+    if (!pending.onInputRequest) return;
+    if (pending.promptTimer) clearTimeout(pending.promptTimer);
+    pending.promptTimer = setTimeout(() => {
+      pending.promptTimer = undefined;
+      void this.handlePrompt(pending);
+    }, PROMPT_DEBOUNCE_MS);
+    pending.promptTimer.unref?.();
+  }
+
+  /**
+   * Drop whatever the run has outstanding with the surface: a debounced check
+   * and a pending answer request. Shutting the prompt's AbortController tells
+   * the service to clear its state and the UI to put the composer back.
+   */
+  private clearPendingInput(pending: ShellPending): void {
+    if (pending.promptTimer) {
+      clearTimeout(pending.promptTimer);
+      pending.promptTimer = undefined;
+    }
+    const controller = pending.inputAbort;
+    pending.inputAbort = undefined;
+    pending.inputPending = false;
+    controller?.abort();
+  }
+
+  private async handlePrompt(pending: ShellPending): Promise<void> {
+    if (
+      this.pending !== pending ||
+      pending.detached ||
+      pending.inputPending ||
+      !pending.onInputRequest
+    ) {
+      return;
+    }
+    if (this.buffer.includes(`\n${pending.marker}`)) return;
+    if (this.buffer.length <= pending.promptCheckedLength) return;
+
+    const prompt = detectInteractivePrompt(this.buffer);
+    if (!prompt) return;
+    pending.promptCheckedLength = this.buffer.length;
+    pending.inputPending = true;
+    // Waiting for a person is not the command going idle.
+    clearTimeout(pending.timer);
+    const controller = new AbortController();
+    pending.inputAbort = controller;
+
+    let outcome: CommandInputOutcome;
+    try {
+      outcome = await pending.onInputRequest(prompt, controller.signal);
+    } catch {
+      outcome = { status: "cancelled" };
+    }
+
+    if (this.pending !== pending || pending.detached) return;
+    pending.inputPending = false;
+    pending.inputAbort = undefined;
+
+    if (outcome.status === "answered") {
+      // The answer goes straight to the command's stdin: never echoed into
+      // the output, the session history or a log.
+      if (!this.buffer.includes(`\n${pending.marker}`)) {
+        if (!writePendingInput(pending, `${outcome.value}\n`)) {
+          this.write(`${outcome.value}\n`);
+        }
+      }
+      if (this.pending !== pending) return;
+      pending.restartTimer();
+      // Output that arrived while the person was typing may hold a new prompt.
+      if (this.buffer.length > pending.promptCheckedLength) {
+        this.schedulePromptCheck(pending);
+      }
+      return;
+    }
+
+    const output = this.buffer;
+    this.emitOutput(pending, output.length);
+    this.buffer = "";
+    this.kill();
+    if (outcome.status === "cancelled") {
+      this.settle({
+        output: `${output}\n\n[Input cancelled: the command was stopped.]`,
+        cwd: this.cwd,
+        exitCode: null,
+        timedOut: false,
+        aborted: true,
+      });
+      return;
+    }
+    this.settle({
+      output: `${output}\n\n[Command is waiting for input at "${prompt.prompt}", but no interactive surface can answer it. Re-run with a non-interactive flag or pass the answer in the input parameter.]`,
+      cwd: this.cwd,
+      exitCode: null,
+      timedOut: false,
+      aborted: true,
+    });
+  }
+
   private failPending(message: string): void {
     const pending = this.pending;
     if (!pending) {
@@ -356,6 +567,23 @@ export class ShellSession {
     if (!pending) return;
     this.pending = undefined;
     clearTimeout(pending.timer);
+    this.clearPendingInput(pending);
+    if (pending.stdinFd !== undefined) {
+      try {
+        fs.closeSync(pending.stdinFd);
+      } catch {
+        // The descriptor is already gone.
+      }
+      pending.stdinFd = undefined;
+    }
+    if (pending.stdinDir) {
+      try {
+        fs.rmSync(pending.stdinDir, { recursive: true, force: true });
+      } catch {
+        // The temporary directory is already gone.
+      }
+      pending.stdinDir = undefined;
+    }
     pending.cleanup();
     if (this.child) setChildRef(this.child, false);
     if (pending.detached) {
@@ -429,16 +657,20 @@ export class ShellSession {
     const child = this.ensureChild();
     setChildRef(child, true);
     const marker = `__TNT_DONE_${randomBytes(12).toString("hex")}__`;
+    const stdinPipe = createStdinPipe(workspaceRoot());
     const wrapped = [
       `{ ${command}`,
-      `} 2>&1`,
+      `} 2>&1${stdinPipe ? ` < '${stdinPipe.path}'` : ""}`,
       `__tnt_status=$?`,
       `printf '\\n${marker}%s\\037%s\\n' "$PWD" "$__tnt_status"`,
       "",
     ].join("\n");
 
     const result = await new Promise<ShellRunResult>((resolve) => {
-      const timer = setTimeout(() => {
+      let timer = setTimeout(() => undefined, 0);
+      clearTimeout(timer);
+
+      const onTimeout = (): void => {
         const pending = this.pending;
         if (!pending) return;
         pending.timedOut = true;
@@ -455,8 +687,14 @@ export class ShellSession {
           timedOut: true,
           aborted: false,
         });
-      }, options.timeoutMs);
-      timer.unref();
+      };
+
+      const restartTimer = (): void => {
+        clearTimeout(timer);
+        timer = setTimeout(onTimeout, options.timeoutMs);
+        timer.unref();
+        if (this.pending) this.pending.timer = timer;
+      };
 
       const onAbort = (): void => {
         const pending = this.pending;
@@ -489,7 +727,21 @@ export class ShellSession {
         release: releaseTail,
         detached: false,
         detachedAppended: 0,
+        inputPending: false,
+        promptCheckedLength: 0,
+        restartTimer,
+        onInputRequest: options.onInputRequest,
+        ...(stdinPipe
+          ? { stdinFd: stdinPipe.fd, stdinDir: stdinPipe.dir }
+          : {}),
       };
+      if (stdinPipe && options.stdinData !== undefined) {
+        const data = options.stdinData.endsWith("\n")
+          ? options.stdinData
+          : `${options.stdinData}\n`;
+        writePendingInput(this.pending, data);
+      }
+      restartTimer();
       this.write(wrapped);
     });
 

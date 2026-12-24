@@ -9,6 +9,7 @@ import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
 import { rewriteCommandWithRtk } from "../utils/rtk.js";
 
 import { presentBashOutput } from "./bashOutput.js";
+import { requestCommandInput } from "./commandInput.js";
 import { LiveToolOutput } from "./liveOutput.js";
 import { reportOutcome, reportShellOutcome } from "./runOutcome.js";
 import { getShellCommand, resolveBashTimeoutMs } from "./shellCommand.js";
@@ -23,6 +24,8 @@ export async function runInPersistentShell(
     maxChars: number;
     maxLines: number;
     parallelCount: number;
+    /** Standard input fed to the command when it starts. */
+    input?: string;
   },
 ): Promise<string> {
   emitBashToolStarted();
@@ -113,6 +116,9 @@ export async function runInPersistentShell(
         signal: options.signal,
         token: runToken,
         onData: (chunk) => liveOutput.append(chunk),
+        ...(options.input === undefined ? {} : { stdinData: options.input }),
+        onInputRequest: (prompt, signal) =>
+          requestCommandInput(prompt, command, signal),
       });
     } finally {
       backgroundSignalManager.off("backgroundRequested", moveToBackground);

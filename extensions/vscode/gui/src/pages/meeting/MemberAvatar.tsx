@@ -1,5 +1,7 @@
 import type { MeetingMember } from "core/meeting/types";
 
+import { KernelIcon } from "../../components/icons/kernelIcons";
+
 /** Avatar hues come from theme tokens so members keep distinct colours in
  * both light and dark editor themes without hard-coded hex values. */
 const AVATAR_TOKENS = [
@@ -23,23 +25,39 @@ export function MemberAvatar({
   onClick,
   title,
 }: {
-  member: Pick<MeetingMember, "id" | "name" | "status">;
+  member: Pick<
+    MeetingMember,
+    "id" | "name" | "status" | "kind" | "kernelId" | "kernelName"
+  >;
   size?: number;
   onClick?: () => void;
   title?: string;
 }) {
   const token = avatarToken(member.id);
+  const isAcp = member.kind === "acp";
   const style = {
     width: size,
     height: size,
     fontSize: Math.round(size * 0.45),
     color: token,
-    borderColor: `color-mix(in srgb, ${token} 55%, transparent)`,
-    background: `color-mix(in srgb, ${token} 18%, transparent)`,
+    borderColor: isAcp
+      ? "transparent"
+      : `color-mix(in srgb, ${token} 55%, transparent)`,
+    background: isAcp
+      ? "transparent"
+      : `color-mix(in srgb, ${token} 18%, transparent)`,
   } as const;
   const content = (
     <>
-      <span aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
+      {isAcp ? (
+        <KernelIcon
+          kernelId={member.kernelId ?? "acp"}
+          name={member.kernelName ?? member.name}
+          size={Math.max(12, size - 4)}
+        />
+      ) : (
+        <span aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
+      )}
       <span
         className="meeting-avatar-dot"
         data-status={member.status}

@@ -11,6 +11,7 @@ import type { ToolPermissionManager } from "../permissions/permissionManager.js"
 import type { PermissionMode, ToolPermissions } from "../permissions/types.js";
 import type { SystemMessageSection } from "../prompt/systemMessage.js";
 import type { AgentEvent, AgentEventInput } from "../protocol/agentEvents.js";
+import type { CommandInputPort } from "../services/CommandInputService.js";
 import type { QuizAnswer, QuizQuestion } from "../services/QuizService.js";
 import {
   currentHostedSession,
@@ -173,6 +174,12 @@ export interface EngineServices {
   permissionManager?: ToolPermissionManager;
   /** Where AskQuestion asks. Unset keeps the CLI's `quizService` singleton. */
   quiz?: QuizPort;
+  /**
+   * Where a command waiting for stdin asks its question. Unset keeps the
+   * CLI's `commandInputService` singleton, which the TUI listens to; a host
+   * with no answer surface lets the request fail as unavailable.
+   */
+  commandInput?: CommandInputPort;
   /** The history Todo replays from. Unset reads the `chatHistory` port. */
   todoHistory?: TodoHistoryPort;
   /**

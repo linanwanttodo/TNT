@@ -75,6 +75,7 @@ import {
   executeStreaming,
 } from "./useChat.stream.helpers.js";
 import {
+  ActiveCommandInput,
   ActivePermissionRequest,
   ActiveQuizQuestion,
   AttachedFile,
@@ -300,6 +301,8 @@ export function useChat({
     useState<ActivePermissionRequest | null>(null);
   const [activeQuizQuestion, setActiveQuizQuestion] =
     useState<ActiveQuizQuestion | null>(null);
+  const [activeCommandInput, setActiveCommandInput] =
+    useState<ActiveCommandInput | null>(null);
   const [compactionIndex, setCompactionIndex] = useState<number | null>(() => {
     // When resuming or forking, check for compaction markers in the loaded history
     if ((resume || fork) && currentSession.history.length > 0) {
@@ -366,6 +369,31 @@ export function useChat({
       quizSvc.off("questionRequested", onQuestionRequested);
       quizSvc.off("questionAnswered", onQuestionAnswered);
       quizSvc.off("questionCancelled", onQuestionAnswered);
+    };
+  }, []);
+
+  // Set up command input listeners: a command waiting on stdin switches the
+  // composer to a prompt state, and settles back to the normal input box when
+  // the answer is sent or the prompt is cancelled.
+  useEffect(() => {
+    const inputSvc = services.commandInput;
+
+    const onInputRequested = (pending: ActiveCommandInput) => {
+      setActiveCommandInput(pending);
+    };
+
+    const onInputSettled = () => {
+      setActiveCommandInput(null);
+    };
+
+    inputSvc.on("inputRequested", onInputRequested);
+    inputSvc.on("inputAnswered", onInputSettled);
+    inputSvc.on("inputCancelled", onInputSettled);
+
+    return () => {
+      inputSvc.off("inputRequested", onInputRequested);
+      inputSvc.off("inputAnswered", onInputSettled);
+      inputSvc.off("inputCancelled", onInputSettled);
     };
   }, []);
 
@@ -1454,6 +1482,16 @@ export function useChat({
     );
   };
 
+  const handleCommandInputAnswer = (requestId: string, value: string) => {
+    setActiveCommandInput(null);
+    services.commandInput.answerInput(requestId, value);
+  };
+
+  const handleCommandInputCancel = (requestId: string) => {
+    setActiveCommandInput(null);
+    services.commandInput.cancelInput(requestId);
+  };
+
   // A stop request from another surface truncates the in-flight
   // turn the same way Esc does. The ref keeps the handler reading current
   // state rather than the mount-time closure.
@@ -1474,6 +1512,7 @@ export function useChat({
     attachedFiles,
     activePermissionRequest,
     activeQuizQuestion,
+    activeCommandInput,
     wasInterrupted,
     turnStatus,
     queuedMessages,
@@ -1487,5 +1526,7 @@ export function useChat({
     handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
+    handleCommandInputAnswer,
+    handleCommandInputCancel,
   };
 }

@@ -15,6 +15,8 @@ export interface ComposerHandlers {
   handleTreeEntry: (entryId: string, mode: "switch" | "derive") => void;
   handleToolPermissionResponse: ComposerProps["handleToolPermissionResponse"];
   handleQuizAnswer: ComposerProps["handleQuizAnswer"];
+  handleCommandInputAnswer: ComposerProps["handleCommandInputAnswer"];
+  handleCommandInputCancel: ComposerProps["handleCommandInputCancel"];
   handleReload: ComposerProps["handleReload"];
   navigateTo: ComposerProps["navigateTo"];
   jumpToBottom: () => void;
@@ -74,6 +76,12 @@ export function useComposerCallbacks(handlers: ComposerHandlers) {
   const quizAnswer = useCallback((requestId: string, answer: string) => {
     latest.current.handleQuizAnswer(requestId, answer);
   }, []);
+  const commandInputAnswer = useCallback((requestId: string, value: string) => {
+    latest.current.handleCommandInputAnswer(requestId, value);
+  }, []);
+  const commandInputCancel = useCallback((requestId: string) => {
+    latest.current.handleCommandInputCancel(requestId);
+  }, []);
   const reload = useCallback<ComposerProps["handleReload"]>(
     () => latest.current.handleReload(),
     [],
@@ -101,6 +109,8 @@ export function useComposerCallbacks(handlers: ComposerHandlers) {
       treeEntry,
       toolPermission,
       quizAnswer,
+      commandInputAnswer,
+      commandInputCancel,
       reload,
       openEditSelector,
       openAddModel,
@@ -115,6 +125,8 @@ export function useComposerCallbacks(handlers: ComposerHandlers) {
       treeEntry,
       toolPermission,
       quizAnswer,
+      commandInputAnswer,
+      commandInputCancel,
       reload,
       openEditSelector,
       openAddModel,
