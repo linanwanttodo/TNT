@@ -10,6 +10,7 @@ import { translate } from "../../../i18n";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { setKernels } from "../../../redux/slices/sessionSlice";
 import { SettingsRow } from "../components/SettingsRow";
+import { SettingsSwitch } from "../components/SettingsControls";
 
 /**
  * ACP kernel management, mounted at the end of the Models settings tab
@@ -128,17 +129,15 @@ export function AcpKernelsSection() {
                   {translate("acp.remove")}
                 </button>
               )}
-              <button
-                type="button"
-                aria-label={`${translate("acp.enabled")} ${kernel.name}`}
-                className="agent-switch"
-                data-on={kernel.enabled}
+              <SettingsSwitch
+                checked={kernel.enabled}
+                label={`${translate("acp.enabled")} ${kernel.name}`}
                 disabled={busy || kernel.kind === "native"}
-                onClick={() =>
+                onChange={(enabled) =>
                   void run({
                     action: "setEnabled",
                     kernelId: kernel.id,
-                    enabled: !kernel.enabled,
+                    enabled,
                   })
                 }
               />
