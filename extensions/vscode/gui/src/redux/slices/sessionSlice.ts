@@ -1388,6 +1388,20 @@ export const sessionSlice = createSlice({
         state.history as ProjectedHistoryItem[],
         action.payload,
       ) as typeof state.history;
+      if (event.type === "notice") {
+        // Engine notices (including live-edit diagnostics) are shown in the
+        // chat as host messages; they never enter session history.
+        state.localCommandMessages = [
+          ...state.localCommandMessages,
+          {
+            id: uuidv4(),
+            text: event.message,
+            anchor: state.history.filter(
+              (item) => item.message.role !== "system",
+            ).length,
+          },
+        ];
+      }
       if (event.type === "question.requested") {
         // The event carries the full `questions` set plus the legacy
         // single-question fields; normalizeAskQuestions reads either
