@@ -2,11 +2,11 @@ import fs from "fs";
 import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { env } from "core/util/env.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 
 import { logger } from "../utils/logger.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
-import { env } from "./env.js";
 import { isProjectTrusted } from "./trust.js";
 
 /**

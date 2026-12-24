@@ -3,12 +3,12 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
 import { bubblewrapBinary } from "../sandbox/policy.js";
 import { jobManager } from "../services/JobManager.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";

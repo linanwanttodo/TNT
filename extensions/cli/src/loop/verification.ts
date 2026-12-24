@@ -8,7 +8,7 @@
  * the same answer instead of each deciding what "verified" means.
  */
 
-import type { ToolRunOutcome } from "../tools/types.js";
+import type { ToolRunOutcome } from "core/tools/types.js";
 
 export type CheckKind = "test" | "typecheck" | "lint" | "build" | "custom";
 

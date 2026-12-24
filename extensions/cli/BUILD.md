@@ -83,7 +83,7 @@ TNT is not published on npm.
 The state directory is `TNT_GLOBAL_DIR`, falling back to the older `TNT_GLOBAL_DIR` and then to
 `~/.tnt`. It holds `settings.json`, `sessions/`, `permissions.yaml` and the `cache-breaks/` report
 directory, so setting it moves all four together. Both names are read in
-`src/config/globalDir.ts`; the older one is kept because it is already present in existing shells and
+`core/util/globalDir.ts`; the older one is kept because it is already present in existing shells and
 CI configuration, where ignoring it would look like a lost configuration rather than a rename.
 
 Logging level is `TNT_LOG_LEVEL`, falling back to `TNT_LOG_LEVEL`; a value the logger does not

@@ -66,6 +66,41 @@ Subagents inherit the parent prompt cache key, so delegation reuses the parent
 prefix instead of paying for a fresh one. Nested delegation is deliberately not
 allowed to fan out further, because each new prefix costs a full cache write.
 
+### The cache warming report
+
+`/cost` ends with a `Cache warming` section that prices what keeping the cache
+entry warm would save. It reads the last round's prompt size, the model's cache
+price table and the recent hit rate, and prints one verdict plus its arithmetic:
+
+```
+Cache warming: no warm, expected savings below the floor
+  Prompt 90,000 tokens, cache lifetime 5m, session remaining unknown (one refresh window assumed)
+  Refresh 1 x $0.0450 = $0.0450; a miss costs $0.5175 more
+  Continuation 15.0%, hit rate 92.0%, savings $0.0264 against a $0.0500 floor
+```
+
+Nothing is sent: the section reports what a refresh and a miss would cost, so
+the numbers can be read against a real session before anything acts on them.
+
+A refresh is judged **worth warming** when the expected savings of every refresh
+the remaining session needs clears **$0.05**. One refresh costs a cache read of
+the whole prompt plus one output token; a miss costs the difference between
+writing and reading the prefix; expected savings are
+`continuation x hit rate x miss cost x refreshes` minus the refresh bill.
+
+The verdict is **no warm** for anything the client cannot price: no prompt size
+yet, a model with no cache price table (every provider but Anthropic today since
+only that table carries a cache read/write split), a provider whose cache
+lifetime TNT does not know, a lifetime at or below ten seconds, a miss that costs
+no more than a read, or a session that ends before the entry expires. The verdict
+line says which case applies.
+
+Continuation is the chance a real request arrives inside one cache lifetime;
+without a measured cadence it is 0.15. The hit rate is the recent rounds' share
+of the prompt served from cache, and an unknown hit rate counts as a prefix that
+keeps being read. A session with no estimated end is priced as a single refresh
+window.
+
 ## Controlling the turn length
 
 `--max-steps <n>` caps the number of model rounds in a single turn. It is a

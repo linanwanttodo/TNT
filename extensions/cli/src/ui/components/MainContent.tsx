@@ -1,8 +1,9 @@
 import { Box } from "ink";
-import React from "react";
+import React, { type RefObject } from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
 import type { QueuedMessage } from "../../stream/messageQueue.js";
+import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import type { SessionNotice } from "../sessionNotices.js";
 
 import type { ScrollViewMetrics } from "./ScrollView.js";
@@ -37,6 +38,10 @@ interface MainContentProps {
   showScrollbar?: boolean;
   /** Terminal-only rows anchored in the transcript; never in the conversation. */
   notices?: readonly SessionNotice[];
+  /** Where the transcript publishes its layout for mouse hit testing. */
+  geometry?: RefObject<TranscriptGeometry | null>;
+  /** Conversation rows a selection covers; they must stay mounted to copy. */
+  selectionRows?: { start: number; end: number } | null;
 }
 
 /**
@@ -67,6 +72,8 @@ export const MainContent: React.FC<MainContentProps> = ({
   onContentShift,
   showScrollbar,
   notices,
+  geometry,
+  selectionRows,
 }) => {
   return (
     <Box
@@ -95,6 +102,8 @@ export const MainContent: React.FC<MainContentProps> = ({
         onContentShift={onContentShift}
         showScrollbar={showScrollbar}
         notices={notices}
+        geometry={geometry}
+        selectionRows={selectionRows}
       />
     </Box>
   );

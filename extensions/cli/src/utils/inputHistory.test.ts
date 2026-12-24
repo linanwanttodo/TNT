@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import { env } from "../config/env.js";
+import { env } from "core/util/env.js";
 
 import { InputHistory } from "./inputHistory.js";
 

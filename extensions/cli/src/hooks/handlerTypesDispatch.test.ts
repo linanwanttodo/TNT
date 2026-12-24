@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 
 const hooksDir = path.dirname(fileURLToPath(import.meta.url));
+const coreHooksDir = path.resolve(hooksDir, "../../../../core/hooks");
 
 /**
  * `HookHandler` is a union of interfaces discriminated on `type`, and the
@@ -18,7 +19,7 @@ const hooksDir = path.dirname(fileURLToPath(import.meta.url));
  * this guard had when it first searched the whole file.
  */
 function declaredHandlerTypes(): string[] {
-  const types = fs.readFileSync(path.join(hooksDir, "types.ts"), "utf-8");
+  const types = fs.readFileSync(path.join(coreHooksDir, "types.ts"), "utf-8");
   return [
     ...new Set(
       [...types.matchAll(/^\s*type:\s*"([a-z]+)"/gm)].map((match) => match[1]),

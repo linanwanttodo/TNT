@@ -12,8 +12,7 @@ import {
   parseKernelRegistry,
   type KernelConfig,
 } from "core/meeting/node/index.js";
-
-import { globalDir } from "../config/globalDir.js";
+import { globalDir } from "core/util/globalDir.js";
 
 function readKernelsFrom(file: string): {
   kernels: KernelConfig[];

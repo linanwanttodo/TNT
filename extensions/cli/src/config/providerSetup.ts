@@ -12,13 +12,13 @@ import * as path from "path";
 
 import chalk from "chalk";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { env } from "core/util/env.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
 import YAML from "yaml";
 
 import { t } from "../i18n/index.js";
 import { question } from "../utils/prompt.js";
 
-import { env } from "./env.js";
 import { defaultConfigPath } from "./modelSelection.js";
 import { loadSettings } from "./settings.js";
 

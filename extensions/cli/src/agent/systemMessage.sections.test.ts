@@ -30,7 +30,7 @@ vi.mock("../config/hubLoader.js", () => ({
 }));
 // Discovery reads the checkout this suite runs in; the section shape is what is
 // under test, so pin it to one project document.
-vi.mock("./projectDocs.js", () => ({
+vi.mock("core/prompt/projectDocs.js", () => ({
   loadProjectDocs: vi.fn(() => [
     {
       label: "AGENTS.md",

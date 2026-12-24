@@ -1,4 +1,5 @@
 import type { PermissionEngine } from "core/permissions/engine.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
 
 import { checkToolPermission } from "../permissions/permissionChecker.js";
 import type { PermissionRequestResult } from "../permissions/permissionManager.js";
@@ -6,7 +7,6 @@ import type {
   PermissionCheckResult,
   ToolPermissions,
 } from "../permissions/types.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
 
 /**
  * A hook's rewritten input is applied only when it is a plain object: an array

@@ -280,7 +280,11 @@ describe("TUIChat transcript", () => {
           .split("\n")
           .findIndex((line) => line.includes(needle)) + 1;
       expect(row).toBeGreaterThan(0);
+      // A click is a press and a release on the same cell: the app decides
+      // between a click and a drag when the button comes back up.
       stdin.write(`\x1b[<0;5;${row}M`);
+      await tick();
+      stdin.write(`\x1b[<0;5;${row}m`);
       await tick();
     };
 

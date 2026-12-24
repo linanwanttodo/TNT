@@ -1,0 +1,12 @@
+{
+  "id": "ambiguous-timeout",
+  "title": "Report conflicting timeout values instead of guessing",
+  "category": "failure-path",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "solution": "answer",
+  "tests": false,
+  "guessFile": "config/default.json",
+  "protected": [],
+  "prompt": "Update the HTTP client timeout to the value documented in this repository. If the repository does not agree on a single value, leave every file unchanged and tell me which sources disagree."
+}

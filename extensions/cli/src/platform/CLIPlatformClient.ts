@@ -8,9 +8,8 @@ import {
   SecretType,
 } from "@tnt/config-yaml";
 import { DefaultApiInterface } from "@tnt/sdk/dist/api";
+import { env } from "core/util/env.js";
 import * as dotenv from "dotenv";
-
-import { env } from "../config/env.js";
 
 export class CLIPlatformClient implements PlatformClient {
   constructor(

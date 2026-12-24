@@ -54,6 +54,45 @@ Reasoning streams into the transcript as it arrives and folds behind
 `Thinking...` when the turn ends. Click a folded block to open it, or press
 `Ctrl+O` to toggle every finished block. Open blocks stay open.
 
+## Math
+
+Answers often carry LaTeX. TNT renders `$...$` and `$$...$$` as Unicode when the
+expression stays inside a fixed subset, and otherwise prints the span exactly as
+written, dollar signs included. Nothing is stacked vertically, so fractions read
+`1/2` and stay readable in a narrow terminal.
+
+| Renders                | Examples                                                           |
+| ---------------------- | ------------------------------------------------------------------ |
+| Greek letters          | `\alpha`, `\Gamma`, `\epsilon`, `\varphi`                          |
+| Sub- and superscripts  | `x^2`, `a_{i+1}`, `\sum_{i=1}^{n}`                                 |
+| Operators, relations   | `\pm`, `\times`, `\cdot`, `\le`, `\ne`, `\approx`, `\in`, `\mid`   |
+| Arrows                 | `\to`, `\Rightarrow`, `\leftrightarrow`, `\mapsto`                 |
+| Fractions, roots       | `\frac{a}{b}`, `\dfrac{1}{2}`, `\sqrt{x+1}`, `\sqrt[3]{x}`         |
+| Sets and logic         | `\mathbb{R}`, `\forall`, `\exists`, `\subseteq`, `\emptyset`       |
+| Functions and limits   | `\sin x`, `\log_2 8`, `\lim_{x \to 0}`, `\max_i`, `\operatorname`   |
+| Accents and decoration | `\hat{x}`, `\vec{v}`, `\overline{AB}`, `\boxed{5}`, `\binom{n}{k}` |
+| Spacing and escapes    | `\quad`, `\,`, `\%`, `\$`, `\{`, `\!`                              |
+| Plain wrappers         | `\text{if }`, `\mathrm{d}`, `\mathbf{v}`, `\left( ... \right)`     |
+
+Passed through unchanged, with the span left as source:
+
+- environments and matrices: `\begin{matrix}`, `\begin{cases}`, `\begin{aligned}`
+- any command not in the table above, including misspellings
+- malformed input: unbalanced braces, a dangling `^` or `_`, an empty span
+- expressions longer than 4000 characters or nested more than 32 levels deep
+
+A `$$...$$` block renders on one line, newlines collapsed, and a `\\` break
+inside it becomes a line break. An inline span must open and close next to
+non-space text and stay on one line, so `$5 and $10` stays money. A span is only converted when it carries a LaTeX
+construct (`\`, `^`, `_` or `{`), which keeps `$HOME` and `$x$` in dollars.
+Fenced code blocks and inline code spans are never touched, and `\$` stays
+escaped.
+
+`/latex off` stops the conversion and remembers the choice; `/latex on` turns it
+back on. The choice is saved as `"latexMath": "off"` (or `"on"`) in
+`.tnt/settings.json` or `~/.tnt/settings.json`. Rendering is on by default, and
+with it off the transcript is printed byte for byte as before.
+
 ## Images
 
 Press `Ctrl+V` in the composer to attach an image from the clipboard. The image
@@ -127,7 +166,12 @@ the palette without running anything.
 | `Tab`                 | accept the highlighted completion                     |
 | `Ctrl+V`              | attach an image from the clipboard                    |
 | `PageUp` / `PageDown` | scroll the transcript one page                        |
-| `Ctrl+T`              | toggle mouse capture (Shift+drag selects while captured) |
+| `Ctrl+T`              | toggle mouse capture (Shift+drag selects natively)    |
+| `Shift+Up` / `Shift+Down` | extend a text selection one row                    |
+| `Shift+Left` / `Shift+Right` | extend a text selection one cell               |
+| `Shift+Home` / `Shift+End` | extend a text selection to the row's edge       |
+| `Ctrl+Shift+A`        | select the whole transcript                          |
+| `Ctrl+Shift+C`        | copy the selection again                             |
 | `Home` / `End`        | jump to the start / live tail                         |
 | `Ctrl+End`            | jump to the live tail while the composer has focus    |
 | mouse wheel           | scroll the transcript                                 |
@@ -136,6 +180,53 @@ the palette without running anything.
 | `Ctrl+L`              | clear the screen                                      |
 | `Ctrl+C`              | clear the input, twice to exit                        |
 | `Ctrl+D`              | exit                                                  |
+
+## Vim mode
+
+`/vim` switches the composer to vim keys and saves the choice; `/vim off` switches back. It is off by default, and while it is off every key behaves as the table above says.
+
+Insert mode is the composer you already know: typing, IME input, `@` and `/` work unchanged. `Esc` moves to normal mode and the footer names the mode that is live. In normal mode:
+
+- `h` `j` `k` `l` move; `w` `b` `e` move by word (`W` `B` `E` by big word); `0` `^` `$` go to the line edges; `gg` and `G` go to the first and last line; a count prefixes any of them.
+- `i` `a` `I` `A` `o` `O` return to insert mode.
+- `x` and `X` delete a character; `d`, `c` and `y` take a motion or a doubled key (`dd`, `cc`, `yy`); `p` and `P` paste the buffer's register; `r` replaces one character; `~` toggles case; `J` joins lines; `>` and `<` indent by two columns; `u` undoes.
+- `f` `F` `t` `T` find a character on the line, and `;` and `,` repeat the last find.
+- `.` repeats the last change that stayed in normal mode.
+- Arrows, `Enter`, `Tab` and the modified keys keep the meaning they have without vim.
+
+`Esc` keeps interrupting a running turn and closing an open panel: while the agent streams, while a compaction runs, while the command palette or the file search is open, and while shell mode is active, `Esc` behaves exactly as it does without vim. Because vim needs that key, `Esc` no longer opens the message editor while vim keys are on; take a queued message back with `Ctrl+R` instead.
+
+Not implemented: visual mode, macros, registers, `/` and `?` search, and the `:` command line.
+
+## Selecting and copying
+
+Drag over the transcript to select text, and keep dragging past the last visible
+row: the view scrolls and the selection grows through the rows it passes, so one
+drag can span several pages. The selection is anchored to the conversation, not
+to the screen — scrolling afterwards moves the highlight with the text it was
+drawn over.
+
+Releasing the mouse copies the selection and shows how many lines went out.
+Once a range exists, `Shift`+arrow keys grow it a cell at a time, `Shift+Home`
+and `Shift+End` take it to the edge of its row, `Ctrl+Shift+A` selects the whole
+transcript, `Esc` clears the highlight and `Ctrl+Shift+C` copies it again.
+Typing into the composer drops the highlight and hands the keys back to the
+input. The copied text has the layout's gutter and trailing blanks removed; the
+indentation a code block carries is kept.
+
+The copy goes to the terminal with OSC 52 and to the system clipboard of the
+machine TNT runs on, whichever of the two answers. OSC 52 is what makes copying
+work over SSH and in containers, where no desktop clipboard is reachable; a
+platform helper (`wl-copy`, `xclip`, `xsel`, `pbcopy`, `clip`) is tried as well
+so local GUI applications see the text. When neither can take it, the selection
+is written to a file under the temporary directory and the path is reported
+above the composer. `TNT_OSC_CLIPBOARD=0` skips the OSC 52 request;
+`TNT_COPY_ON_SELECT=0` turns off copying on release and leaves only the explicit
+keys.
+
+Hold `Shift` while dragging, or press `Ctrl+T` first, to let the terminal's own
+selection take over. That path can only reach the rows on screen: TNT runs in
+the alternate buffer, so the terminal keeps no scrollback of the conversation.
 
 ## Custom key bindings
 

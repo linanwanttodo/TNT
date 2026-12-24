@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { workspaceRoot } from "core/permissions/workspacePath.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
@@ -17,7 +18,6 @@ import {
   matchesToolPattern,
 } from "./permissionChecker.js";
 import { ToolPermissions } from "./types.js";
-import { workspaceRoot } from "./workspacePath.js";
 
 // Create a mock function for evaluateToolCallPolicy
 const mockEvaluateToolCallPolicy = vi.fn();

@@ -1,4 +1,4 @@
-import type { ToolRunContext, ToolRunStatus } from "./types.js";
+import type { ToolRunContext, ToolRunStatus } from "core/tools/types.js";
 
 /** Why each way of not finishing is reported. */
 const REASONS: Record<ToolRunStatus, string> = {

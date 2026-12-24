@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import type { ToolRunOutcome } from "core/tools/types.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../utils/logger.js", () => ({
@@ -12,9 +14,6 @@ vi.mock("../utils/logger.js", () => ({
     warn: vi.fn(),
   },
 }));
-
-import type { ToolRunOutcome } from "../tools/types.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import {
   MAX_VERIFICATION_ROUNDS,

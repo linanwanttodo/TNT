@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import type { ToolRunOutcome } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
@@ -12,7 +13,6 @@ import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { resetShellSessionsForTests } from "./shellSession.js";
-import type { ToolRunOutcome } from "./types.js";
 
 const runText = textRun(runTerminalCommandTool);
 const checkText = textRun(checkBackgroundJobTool);

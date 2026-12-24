@@ -12,7 +12,7 @@ vi.mock("node:fs", () => ({
 }));
 
 // Mock env module
-vi.mock("../config/env.js", () => ({
+vi.mock("core/util/env.js", () => ({
   env: {
     continueHome: "/home/user/.continue",
   },

@@ -2,8 +2,7 @@ import fs from "fs";
 import path from "path";
 
 import { writeFileAtomically } from "core/util/atomicWrite.js";
-
-import { env } from "../config/env.js";
+import { env } from "core/util/env.js";
 
 const MAX_HISTORY_SIZE = 1000;
 

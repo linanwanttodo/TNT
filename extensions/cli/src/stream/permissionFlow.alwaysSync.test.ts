@@ -1,5 +1,6 @@
 import { PermissionEngine } from "core/permissions/engine.js";
 import { ruleListsToPolicies } from "core/permissions/rules.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { describe, expect, it, vi } from "vitest";
 
 // The process-wide service registry drags in the whole CLI; this
@@ -24,7 +25,6 @@ import {
   runWithEngineServices,
   type EngineServices,
 } from "../engine/context.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
 
 import { checkToolPermissionApproval } from "./permissionFlow.js";
 

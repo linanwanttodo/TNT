@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { forgetSeenFiles, markFileAsSeen } from "core/tools/fileState.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { forgetSeenFiles, markFileAsSeen } from "../tools/fileState.js";
 
 import { describeChangedFiles } from "./changedFiles.js";
 

@@ -3,21 +3,22 @@ import fs from "fs";
 import path from "path";
 import util from "util";
 
-import { engineServices } from "../engine/context.js";
-import { t } from "../i18n/index.js";
-import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
-
-import { throwIfAborted } from "./abort.js";
-import { formatToolArgument } from "./formatters.js";
-import { checkIfRipgrepIsInstalled } from "./searchCode.js";
+import { throwIfAborted } from "core/tools/abort.js";
+import { formatToolArgument } from "core/tools/formatters.js";
 import {
   defaultSearchExcludes,
   formatToolError,
   inlineToolResultMaxChars,
   spillToolOutput,
-} from "./toolOutput.js";
-import { Tool, ToolRunContext } from "./types.js";
+} from "core/tools/toolOutput.js";
+import { Tool, ToolRunContext } from "core/tools/types.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
+import { engineServices } from "../engine/context.js";
+import { t } from "../i18n/index.js";
+import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
+
+import { checkIfRipgrepIsInstalled } from "./searchCode.js";
 
 const execFilePromise = util.promisify(execFile);
 

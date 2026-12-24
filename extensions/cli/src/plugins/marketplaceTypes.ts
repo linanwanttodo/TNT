@@ -1,6 +1,6 @@
 /**
  * On-disk shapes for the plugin marketplace, field-compatible with the layout
- * that `src/plugins/directories.ts` mirrors, so a tree written by another tool
+ * that `core/plugins/directories.ts` mirrors, so a tree written by another tool
  * can be read without migration.
  */
 
@@ -92,7 +92,7 @@ export interface MarketplacePluginEntry {
   source: PluginSource;
   version?: string;
   description?: string;
-  /** Storefront fields the web UI renders when a catalogue declares them. */
+  /** Storefront fields the VS Code webview renders from a catalogue. */
   icon?: string;
   displayName?: string;
   displayNameI18n?: Record<string, string>;

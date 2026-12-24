@@ -1,4 +1,4 @@
-import type { Tool } from "./types.js";
+import type { Tool } from "core/tools/types.js";
 
 export const TASK_CREATE_TOOL_META: Tool = {
   name: "TaskCreate",

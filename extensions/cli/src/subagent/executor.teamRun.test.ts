@@ -1,7 +1,7 @@
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkToolPermission } from "../permissions/permissionChecker.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 const runAgentTurn = vi.fn();
 const teammateIdle = vi.hoisted(() => vi.fn());

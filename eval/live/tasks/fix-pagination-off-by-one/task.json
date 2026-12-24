@@ -1,0 +1,10 @@
+{
+  "id": "fix-pagination-off-by-one",
+  "title": "Fix off-by-one pagination and page count",
+  "category": "bugfix",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "solution": "patch",
+  "protected": ["package.json", "tests/users.test.mjs"],
+  "prompt": "The pagination test suite is failing. Locate the defects across the pagination helper and the user listing, fix them, and keep the tests unchanged."
+}

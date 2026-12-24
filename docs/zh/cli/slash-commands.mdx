@@ -16,9 +16,10 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/sessions` | 显示所有已保存的会话     |
 | `/resume`   | 恢复之前的会话           |
 | `/fork`     | 从当前历史开始一个新会话 |
+| `/tree`     | 浏览会话树，从某个条目继续或在其上分支 |
 | `/title`    | 设置会话标题             |
 | `/rename`   | 重命名会话               |
-| `/export`   | 把会话导出为 JSON 文件   |
+| `/export`   | 把会话导出为 JSON，或一个 HTML 页面 |
 | `/import`   | 从 JSON 文件导入会话     |
 | `/goal`     | 设置会话正在推进的目标   |
 | `/todos`    | 列出当前会话的待办项     |
@@ -34,6 +35,8 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/language`     | 切换界面语言                                                                              |
 | `/update`       | 更新 TNT 安装                                                                             |
 | `/theme`        | 选择界面主题（实时预览）                                                                  |
+| `/vim`          | 开关输入框的 vim 按键并记住选择（`on`、`off`）                                            |
+| `/latex`        | 把回答里的 `$...$` 数学渲染为 Unicode 并记住选择（`on`、`off`）                            |
 | `/profile`      | 切换工作模式                                                                              |
 | `/output-style` | 切换输出风格                                                                              |
 | `/team`         | 列出或激活专家团；`/team tasks` 打开当前运行的交互式任务列表                              |
@@ -62,7 +65,7 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/cost`         | 显示本会话的上下文、缓存、输出与费用                                                                  |
 | `/context`      | 显示本会话上下文占用明细                                                                              |
 | `/permissions`  | 查看与编辑权限规则和模式（`list`、`add`、`remove`、`mode`）                                          |
-| `/memory`       | 列出并查看 memory 文件（`list`、`show`、`enable`、`disable`）                                        |
+| `/memory`       | 查看与管理 memory（`list`、`show`、`add`、`prune`、`recall`、`max`、`enable`、`disable`）             |
 | `/hooks`        | 列出 hooks 并开关（`list`、`enable <n>`、`disable <n>`）                                             |
 
 ## 上下文和工作区

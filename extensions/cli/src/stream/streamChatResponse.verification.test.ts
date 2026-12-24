@@ -4,13 +4,13 @@ import path from "node:path";
 
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import type { ToolRunOutcome } from "core/tools/types.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TerminationReason } from "../loop/termination.js";
-import type { ToolRunOutcome } from "../tools/types.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import { streamChatResponse } from "./streamChatResponse.js";
 

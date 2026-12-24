@@ -1,7 +1,7 @@
 import type { AssistantConfig } from "@tnt/sdk";
+import type { QuizItemAnswer } from "core/services/QuizService.js";
 import React from "react";
 
-import type { QuizItemAnswer } from "../../services/QuizService.js";
 import type {
   ActivePermissionRequest,
   ActiveQuizQuestion,

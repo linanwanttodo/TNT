@@ -1,7 +1,7 @@
+import { HOOK_EVENT_NAMES } from "core/hooks/types.js";
 import { describe, expect, it } from "vitest";
 
 import { facetsForHookEvent, HOOK_EVENT_FACETS } from "./facets.js";
-import { HOOK_EVENT_NAMES } from "./types.js";
 
 describe("hook facets", () => {
   it("names at least one facet for every event", () => {

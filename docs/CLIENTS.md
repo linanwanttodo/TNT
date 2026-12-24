@@ -28,19 +28,27 @@ extension - and ACP lets a third-party editor drive the CLI over stdio.
   `core/` yet, so `extensions/vscode` currently imports CLI engine modules
   directly by relative path: `session/controller` (`startAgentTurn`), the
   built-in tools under `tools/`, `permissions/`, `hooks/` (`HookService`,
-  `fireHook`, `hookConfig`, `types`), `agent/systemMessage` and
-  `agent/systemMessageSections`, `engine/context`, `protocol/events`,
-  `services/MCPService`, `config/` (`env`, `settings`, `settingsFiles`,
-  `mcpConfig`), `compaction/manual`, `mcp/marketplace`, the plugin modules
-  (`plugins/loader`, `plugins/discover`, `plugins/installCounts`,
-  `plugins/marketplaceCommand`, `plugins/marketplaceManager`,
+  `fireHook`, `hookConfig`), `agent/systemMessage` and
+  `agent/systemMessageSections`, `engine/context`,
+  `services/MCPService`, `config/` (`settings`, `settingsFiles`, `mcpConfig`),
+  `compaction/manual`, `mcp/marketplace`, the plugin modules (`plugins/loader`,
+  `plugins/discover`, `plugins/marketplaceCommand`, `plugins/marketplaceManager`,
   `plugins/marketplaceRegistry`, `plugins/marketplaceTypes`,
   `plugins/pluginEnablementActions`, `plugins/pluginInstall`), `subagent/`
-  (`agentState`, `builtInAgents`, `markdownAgents`) and `utils/` (`memoryState`,
-  `skillsState`, `urlGuard`, `workspaceScope`). The exact module/importer ledger
-  is frozen in `extensions/vscode/src/hostBoundary.test.ts`; it may only shrink
-  as the shared kernel moves into `core/`. The CLI does not import
-  `extensions/vscode`.
+  (`agentState`, `markdownAgents`) and `utils/` (`memoryState`, `skillsState`).
+  The exact module/importer ledger is frozen in
+  `extensions/vscode/src/hostBoundary.test.ts`; it may only shrink as the shared
+  kernel moves into `core/`. The CLI does not import `extensions/vscode`.
+  The first batch of that move already landed: `config/env` and
+  `config/globalDir` live in `core/util/`, and `utils/{urlGuard,workspaceScope}`,
+  `plugins/{directories,installCounts}`, `tools/{toolsConfig,builtInToolNames}`
+  and `subagent/backgroundRuns` moved with them, taking the ledger from 81
+  modules and 89 edges to 73 and 80. The second batch took the tool contract and
+  the tool leaves that only imported each other - `tools/types`,
+  `tools/{stableOrder,writeChecklist,listFiles,abort,formatters,resultMarkers}`,
+  `services/QuizService`, `hooks/types`, `subagent/builtInAgents`,
+  `team/restrictions` and `utils/displayPath` - and deleted the
+  `protocol/events` re-export shim, taking it to 63 modules and 69 edges.
 - **The VS Code host** instantiates `Core` in-process in
   `extensions/vscode/src/extension/VsCodeExtension.ts`, with `VsCodeIde` as the
   editor implementation, and renders the React GUI in `extensions/vscode/gui`
@@ -80,6 +88,9 @@ TNT and built against this repository's `core/`.
   quick pick and workspace state.
 - The GUI lives at `extensions/vscode/gui` and is built in place with Vite. The
   packaged extension loads `gui/assets/index.js` and `gui/assets/index.css`.
+  `gui/assets`, `gui/fonts` and `gui/logos` are build output and stay out of
+  version control; `npm run build:gui` in `extensions/vscode` regenerates them
+  from `gui/src` and `gui/public`.
 - Autocomplete and next edit run through the providers in `core/autocomplete`
   and `core/nextEdit`; they are not a second engine.
 - Configuration is the same local state as the CLI: `~/.tnt/config.yaml`,
@@ -106,7 +117,7 @@ the extension's messenger.
 - `extensions/cli/src/session/controller.ts` is the only production importer of
   `streamChatResponse.ts`. It stamps each turn with a session id, a turn id and
   a monotonic sequence, then maps engine callbacks to the events in
-  `extensions/cli/src/protocol/events.ts`.
+  `core/protocol/agentEvents.ts`.
 - The TUI, headless mode, `tnt serve` and each ACP worker all enter through that
   controller. No surface runs a tool itself.
 - Core supplies configuration, providers, tokenization, indexing and shared
@@ -155,16 +166,15 @@ the host.
 
 There are two protocols because there are two hosts:
 
-| Protocol                                                    | Owner        | Used by                                                         |
-| ----------------------------------------------------------- | ------------ | --------------------------------------------------------------- |
-| Core messenger contract in `core/protocol`                  | the engine   | VS Code webview and the extension host                          |
-| CLI agent events in `extensions/cli/src/protocol/events.ts` | the CLI host | TUI, headless, `tnt serve`, ACP, and currently the VS Code host |
+| Protocol                                       | Owner      | Used by                                               |
+| ---------------------------------------------- | ---------- | ----------------------------------------------------- |
+| Core messenger contract in `core/protocol`     | the engine | VS Code webview and the extension host                |
+| Agent events in `core/protocol/agentEvents.ts` | the engine | TUI, headless, `tnt serve`, ACP, and the VS Code host |
 
 Do not translate one into the other inside a host. A host renders its own
 protocol; the engine contract stays behind the `IDE` interface or the CLI
-controller. The VS Code engine host currently consumes `AgentEvent` from the
-CLI events contract; the target is to move that contract into `core/` with the
-rest of the shared kernel.
+controller. The VS Code engine host consumes `AgentEvent` from
+`core/protocol/agentEvents.ts`, the same contract every other surface renders.
 
 ## Adding a host
 

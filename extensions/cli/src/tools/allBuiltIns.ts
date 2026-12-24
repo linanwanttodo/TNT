@@ -1,3 +1,12 @@
+import { browserTool } from "core/tools/browser.js";
+import { computerTool } from "core/tools/computer.js";
+import { fetchTool } from "core/tools/fetch.js";
+import { importGraphTool } from "core/tools/importGraph.js";
+import { listFilesTool } from "core/tools/listFiles.js";
+import { readFileTool } from "core/tools/readFile.js";
+import { viewDiffTool } from "core/tools/viewDiff.js";
+import { writeChecklistTool } from "core/tools/writeChecklist.js";
+
 import {
   ASSIGN_TEAM_MODEL_TOOL_META,
   LIST_SUBAGENTS_TOOL_META,
@@ -12,30 +21,24 @@ import { advisorTool } from "./advisor.js";
 import { applyPatchTool } from "./applyPatch.js";
 import { askQuestionTool } from "./askQuestion.js";
 import { astSearchTool } from "./astSearch.js";
-import { browserTool } from "./browser.js";
 import { callHierarchyTool } from "./callHierarchy.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { codebaseSearchTool } from "./codebaseSearch.js";
 import { codeTool } from "./codeMode.js";
 import { completionTool } from "./completion.js";
-import { computerTool } from "./computer.js";
 import { definitionTool } from "./definition.js";
 import { deleteFileTool } from "./deleteFile.js";
 import { diagnosticsTool } from "./diagnostics.js";
 import { documentSymbolTool } from "./documentSymbol.js";
 import { editTool } from "./edit.js";
 import { exitTool } from "./exit.js";
-import { fetchTool } from "./fetch.js";
 import { findSymbolTool } from "./findSymbol.js";
 import { globFilesTool } from "./globFiles.js";
 import { hoverTool } from "./hover.js";
-import { importGraphTool } from "./importGraph.js";
-import { listFilesTool } from "./listFiles.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
 import { PEER_TOOL_META } from "./peerMeta.js";
 import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
-import { readFileTool } from "./readFile.js";
 import { referencesTool } from "./references.js";
 import { reportFailureTool } from "./reportFailure.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
@@ -51,10 +54,8 @@ import {
 } from "./teamTaskMeta.js";
 import { todoTool } from "./todo.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
-import { viewDiffTool } from "./viewDiff.js";
 import { webSearchTool } from "./webSearch.js";
 import { WORKFLOW_TOOL_META } from "./workflow.js";
-import { writeChecklistTool } from "./writeChecklist.js";
 import { writeFileTool } from "./writeFile.js";
 
 // putting in here for circular import issue

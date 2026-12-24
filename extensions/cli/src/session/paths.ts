@@ -2,7 +2,8 @@ import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 
-import { globalDir } from "../config/globalDir.js";
+import { globalDir } from "core/util/globalDir.js";
+
 import { resolveWithin } from "../utils/pathGuard.js";
 
 /**

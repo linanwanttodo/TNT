@@ -13,6 +13,7 @@ import type {
   ToolPermissions,
   ToolPolicyVerdict,
 } from "core/permissions/types.js";
+import { defaultWorkspaceBoundary } from "core/permissions/workspacePath.js";
 
 import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
 import { parseApplyPatch } from "../tools/applyPatch.js";
@@ -21,7 +22,6 @@ import {
   cliPermissionCheckContext,
   registerCliToolCatalog,
 } from "./cliCheckContext.js";
-import { cliWorkspaceBoundary } from "./workspacePath.js";
 
 export { cliPermissionCheckContext };
 
@@ -67,5 +67,5 @@ export function checkToolPermission(
 }
 
 export function outsideWorkspaceNotice(filePath: unknown): string {
-  return coreOutsideWorkspaceNotice(filePath, cliWorkspaceBoundary);
+  return coreOutsideWorkspaceNotice(filePath, defaultWorkspaceBoundary);
 }

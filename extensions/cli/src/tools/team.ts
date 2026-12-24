@@ -1,4 +1,10 @@
 import type { TeamRunMode } from "core/index.js";
+import {
+  linkedAbortController,
+  type Tool,
+  type ToolRunContext,
+} from "core/tools/types.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { t } from "../i18n/index.js";
 import { services } from "../services/index.js";
@@ -26,7 +32,6 @@ import {
   type TeamDefinition,
   type TeamMember,
 } from "../team/loader.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 import { hostWorkflowDispatch } from "../workflow/host.js";
 import { startWorkflowRun } from "../workflow/runs.js";
 import {
@@ -36,11 +41,6 @@ import {
 } from "../workflow/teamScript.js";
 
 import { resolveAgentState } from "./subagent.js";
-import {
-  linkedAbortController,
-  type Tool,
-  type ToolRunContext,
-} from "./types.js";
 
 const RUN_MODES: readonly TeamRunMode[] = ["auto", "parallel", "serial"];
 

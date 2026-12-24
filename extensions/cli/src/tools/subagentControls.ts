@@ -1,3 +1,5 @@
+import type { Tool } from "core/tools/types.js";
+
 import {
   currentEngineSessionId,
   engineServices,
@@ -25,7 +27,6 @@ import type { SubagentRun } from "../subagent/runtime/spawner.js";
 import { shareTeamBrief } from "../team/intercom.js";
 
 import { resolveAgentState } from "./subagent.js";
-import type { Tool } from "./types.js";
 
 function parentSessionId(): string {
   const id = currentEngineSessionId();

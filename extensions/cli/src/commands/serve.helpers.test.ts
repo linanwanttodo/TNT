@@ -3,10 +3,10 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem } from "core/index.js";
+import { markFileAsSeen } from "core/tools/fileState.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSession, getCurrentSession } from "../session/index.js";
-import { markFileAsSeen } from "../tools/fileState.js";
 import { splitServedPrompt } from "../utils/promptNotes.js";
 
 import {
@@ -26,7 +26,7 @@ vi.mock("../stream/streamChatResponse.js", () => ({ streamChatResponse }));
 const hooks = vi.hoisted(() => {
   const ok = async (
     ..._args: unknown[]
-  ): Promise<Partial<import("../hooks/types.js").HookEventResult>> => ({
+  ): Promise<Partial<import("core/hooks/types.js").HookEventResult>> => ({
     blocked: false,
     results: [],
   });

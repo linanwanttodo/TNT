@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import type { Tool, ToolRunContext } from "core/tools/types.js";
 import {
   parseWorkflowMeta,
   type WorkflowLimits,
@@ -13,7 +14,6 @@ import { startWorkflowRun } from "../workflow/runs.js";
 import { readSavedWorkflow } from "../workflow/saved.js";
 
 import { resolveAgentState } from "./subagent.js";
-import type { Tool, ToolRunContext } from "./types.js";
 
 /**
  * The Workflow tool: the main agent writes an orchestration script, the

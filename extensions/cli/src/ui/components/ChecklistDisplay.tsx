@@ -1,7 +1,7 @@
+import { MARKER_TASK_LIST } from "core/tools/resultMarkers.js";
 import { Box, Text } from "ink";
 import React from "react";
 
-import { MARKER_TASK_LIST } from "../../tools/resultMarkers.js";
 import { symbols } from "../symbols.js";
 import { useTheme } from "../theme/tokens.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";

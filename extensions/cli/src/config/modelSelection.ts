@@ -3,13 +3,13 @@ import path from "path";
 
 import { SettingsService } from "core/settings/service.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { env } from "core/util/env.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
 import YAML from "yaml";
 
 import { t } from "../i18n/index.js";
 import { logger } from "../utils/logger.js";
 
-import { env } from "./env.js";
 import { loadSettings } from "./settings.js";
 
 /**

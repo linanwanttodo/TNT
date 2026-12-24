@@ -11,8 +11,6 @@ import {
 /**
  * `/worktree` — list, create and remove managed worktrees from the CLI.
  *
- * The WebUI composer header has a checkbox; the CLI offers the same three
- * operations through this slash command so the feature is not web-only.
  * Worktrees are TNT-managed (under `~/.tnt/worktrees/`), created from a
  * branch/tag/HEAD, and their directory is the session cwd.
  */

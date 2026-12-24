@@ -5,7 +5,8 @@ import type {
   HookHandler,
   HookMatcherGroup,
   HookSettingsFile,
-} from "../hooks/types.js";
+} from "core/hooks/types.js";
+
 import { logger } from "../utils/logger.js";
 
 import type { LoadedPlugin } from "./manifest.js";

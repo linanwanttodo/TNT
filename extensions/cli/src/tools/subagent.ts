@@ -1,4 +1,11 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { builtInAgentByName } from "core/subagent/builtInAgents.js";
+import {
+  linkedAbortController,
+  Tool,
+  ToolRunContext,
+} from "core/tools/types.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
 import { createLlmApi } from "../config/index.js";
 import {
@@ -30,7 +37,6 @@ import {
   resumeSubagentRun,
 } from "../subagent/asyncExecutor.js";
 import { composeSubagentBrief } from "../subagent/brief.js";
-import { builtInAgentByName } from "../subagent/builtInAgents.js";
 import { executeSubAgent } from "../subagent/executor.js";
 import {
   generateSubagentToolDescription,
@@ -52,9 +58,6 @@ import {
 } from "../subagent/report.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
 import { logger } from "../utils/logger.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
-
-import { linkedAbortController, Tool, ToolRunContext } from "./types.js";
 
 /**
  * Agents contributed by installed plugins. Failures are swallowed because a

@@ -11,6 +11,7 @@ import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
 import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
+import { handleLatex } from "./latex.js";
 import { handleLoop } from "./loop.js";
 import {
   handleAgents,
@@ -33,12 +34,14 @@ import {
   handleSessions,
   handleSubagents,
   handleTitle,
+  handleTree,
 } from "./sessions.js";
 import { handleExport, handleImport } from "./sessionTransfer.js";
 import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTaskBoard } from "./taskBoard.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
+import { handleVim } from "./vim.js";
 import { handleWorkflow, handleWorkflows } from "./workflow.js";
 import { handleWorktree } from "./worktree.js";
 
@@ -59,6 +62,8 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     model: () => ({ openModelSelector: true }),
     brief: (args) => handleBrief(args),
     think: (args) => handleThink(args),
+    vim: (args) => handleVim(args),
+    latex: (args) => handleLatex(args),
     theme: () => ({ openThemeSelector: true }),
     config: (args) => handleConfig(args),
     compact: () => {
@@ -69,6 +74,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
       return { openSessionSelector: true };
     },
     fork: handleFork,
+    tree: handleTree,
     title: handleTitle,
     rename: handleTitle,
     goal: handleGoal,

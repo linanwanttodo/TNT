@@ -1,9 +1,8 @@
 import fs from "fs";
 import path from "path";
 
+import { env } from "core/util/env.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { env } from "../config/env.js";
 
 /**
  * The locale is stored in settings.json, the same file the hook loader reads,

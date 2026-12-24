@@ -154,6 +154,14 @@ jobs:
           cd extensions/vscode
           npm run tsc:check
 
+      # The host's ESLint config went missing in the monorepo import, so `npm run
+      # lint` failed here with "couldn't find a configuration file" and nothing
+      # ran the lane. It is checked like the CLI's now.
+      - name: Lint the host
+        run: |
+          cd extensions/vscode
+          npm run lint
+
       - name: Guard the VS Code -> CLI import ledger
         run: |
           cd extensions/vscode
@@ -178,6 +186,20 @@ jobs:
         run: |
           cd extensions/vscode/gui
           npm run tsc:check
+
+      - name: Lint the webview
+        run: |
+          cd extensions/vscode/gui
+          npm run lint
+
+      # The webview bundle is generated, not committed, so the PR gate builds it
+      # from source here: a clean checkout has to reproduce the assets the
+      # packaged extension loads, and the release workflow is the only other
+      # place that runs this build.
+      - name: Build the webview
+        run: |
+          cd extensions/vscode/gui
+          npm run build
 
   test:
     strategy:

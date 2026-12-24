@@ -1,0 +1,10 @@
+{
+  "id": "trace-missing-export",
+  "title": "Find the existing implementation behind a broken public export",
+  "category": "tool-use",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "solution": "patch",
+  "protected": ["package.json", "tests/headers.test.mjs"],
+  "prompt": "The test suite is failing because a public helper is missing. The implementation already exists somewhere in the repository: locate it and expose it as `parseRetryAfter` from the package entry point instead of reimplementing it. Keep the tests unchanged."
+}

@@ -14,6 +14,8 @@ import type {
   MessageContent,
   MessagePart,
 } from "core/index.js";
+import { setAdditionalWorkspaceDirectories } from "core/permissions/workspacePath.js";
+import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { loadSettings } from "../config/settings.js";
@@ -25,7 +27,6 @@ import {
   takeSessionStartContext,
 } from "../hooks/fireHook.js";
 import type { PermissionMode } from "../permissions/types.js";
-import { setAdditionalWorkspaceDirectories } from "../permissions/workspacePath.js";
 import {
   initializeServices,
   serviceContainer,
@@ -55,7 +56,6 @@ import {
   setTerminalRunner,
 } from "../tools/terminalRunner.js";
 import { readTodoState } from "../tools/todo.js";
-import { setWorkspaceFileService } from "../tools/workspaceFiles.js";
 import { sameDirectory } from "../utils/canonicalPath.js";
 import { logger } from "../utils/logger.js";
 import { composeServedPrompt } from "../utils/promptNotes.js";

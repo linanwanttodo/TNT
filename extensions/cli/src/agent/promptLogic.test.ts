@@ -18,15 +18,19 @@ const originalUserProfile = process.env.USERPROFILE;
 process.env.HOME = home;
 process.env.USERPROFILE = home;
 
-vi.mock("../utils/workspaceScope.js", () => ({
+vi.mock("core/util/workspaceScope.js", () => ({
   workspaceRoot: () => tmp,
 }));
-vi.mock("../utils/memoryState.js", () => ({ isMemoryEnabled: () => false }));
+vi.mock("../utils/memoryState.js", () => ({
+  isMemoryEnabled: () => false,
+  isMemoryRecallEnabled: () => false,
+  memoryMaxRecall: () => 5,
+}));
 vi.mock("../utils/rtk.js", () => ({
   findRtkBinary: () => null,
   RTK_GUIDANCE: "",
 }));
-vi.mock("./projectDocs.js", () => ({
+vi.mock("core/prompt/projectDocs.js", () => ({
   loadProjectDocs: () => [{ label: "AGENTS.md", text: "PROJECT-DOC-BODY" }],
 }));
 vi.mock("../config/hubLoader.js", () => ({

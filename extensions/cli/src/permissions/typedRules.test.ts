@@ -1,6 +1,5 @@
+import type { Tool } from "core/tools/types.js";
 import { describe, expect, it } from "vitest";
-
-import type { Tool } from "../tools/types.js";
 
 import { checkToolPermission } from "./permissionChecker.js";
 import { parseToolPattern } from "./permissionsYamlLoader.js";

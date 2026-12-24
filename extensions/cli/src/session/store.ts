@@ -13,9 +13,9 @@ import type {
   ToolCallState,
 } from "core/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { globalDirOverride } from "core/util/globalDir.js";
 
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
-import { globalDirOverride } from "../config/globalDir.js";
 import { canonicalPath } from "../utils/canonicalPath.js";
 import { logger } from "../utils/logger.js";
 import { resolveWithin } from "../utils/pathGuard.js";
@@ -36,6 +36,11 @@ import {
   getTranscriptPath,
 } from "./paths.js";
 import { installSignalFlush } from "./signalFlush.js";
+import {
+  SessionTreeTracker,
+  type SessionTreeView,
+  type TreeRecordLike,
+} from "./tree.js";
 
 /**
  * How many deleted sessions the trash keeps. A conversation the user asked to
@@ -251,6 +256,30 @@ export interface SessionSnapshotRecord {
   history: ChatHistoryItem[];
 }
 
+/**
+ * The conversation moved to another entry of the tree.
+ *
+ * A rewind can only express "the visible history is a prefix of itself", which
+ * is why a divergence used to duplicate bodies. A checkout names the entry the
+ * conversation continues from, so the projection is rebuilt from the tree and a
+ * sibling branch costs one record, not its transcript again.
+ *
+ * `branch` describes the summary written with the switch: which entry it
+ * stands for (`messageId`) and how much of the tree it covers, so the picker
+ * can label the node without re-reading the summary.
+ */
+export interface SessionCheckoutRecord {
+  type: "checkout";
+  timestamp: string;
+  /** The entry the conversation continues from; null is an empty history. */
+  leafId: string | null;
+  branch?: {
+    messageId: string;
+    fromLeafId: string | null;
+    entries: number;
+  };
+}
+
 export type SessionRecord =
   | SessionHeaderRecord
   | SessionMessageRecord
@@ -258,7 +287,8 @@ export type SessionRecord =
   | SessionCompactionRecord
   | SessionInfoRecord
   | SessionRewindRecord
-  | SessionSnapshotRecord;
+  | SessionSnapshotRecord
+  | SessionCheckoutRecord;
 
 type SessionInfoFields = Omit<SessionInfoRecord, "type" | "timestamp">;
 
@@ -280,6 +310,22 @@ export interface LoadedSession {
   session: Session;
   meta: SessionMeta;
   origin: "v2" | "legacy";
+}
+
+export interface SessionCheckoutOptions {
+  /** The entry the conversation continues from; null is an empty history. */
+  leafId: string | null;
+  /** Appended after the path: the summary of the branch being left. */
+  summaryItem?: ChatHistoryItem;
+  /** What the summary covers, recorded beside it for the picker. */
+  summaryOf?: { fromLeafId: string | null; entries: number };
+}
+
+export interface SessionCheckoutResult {
+  /** The history the caller installs as the live session's. */
+  history: ChatHistoryItem[];
+  /** Where the conversation now continues from. */
+  leafId: string | null;
 }
 
 export type SessionStoreErrorCode =
@@ -869,12 +915,17 @@ function projectRecords(
       if (isCompactionItem(item)) compactionIds.add(ensureMessageId(item));
     }
   };
+  // The tree keeps every entry the log introduced, including the ones a rewind
+  // or a checkout left off the visible chain; a checkout replay rebuilds the
+  // visible history from it.
+  const tree = new SessionTreeTracker();
   if (base) {
     for (const item of base.history) {
       const id = ensureMessageId(item);
       timestamps.set(id, messageTimestampOf(item) ?? base.timestamp);
       if (isCompactionItem(item)) compactionIds.add(id);
     }
+    tree.seed(base.history, base.timestamp);
   }
   rebuildIndex();
 
@@ -895,6 +946,7 @@ function projectRecords(
       setMessageTimestamp(item, record.timestamp);
       history.push(item);
       byId.set(record.messageId, history.length - 1);
+      tree.message(record.messageId, record.parentId, item, record.timestamp);
       continue;
     }
 
@@ -906,6 +958,9 @@ function projectRecords(
       timestamps.set(record.messageId, record.timestamp);
       setMessageTimestamp(patched, record.timestamp);
       history[index] = patched;
+      // The tracker already took the whole-item shape of a legacy patch; this
+      // hands it the field-level result the projection just computed.
+      tree.patch(record.messageId, patched);
       continue;
     }
 
@@ -919,11 +974,13 @@ function projectRecords(
         return item;
       });
       compactionIds.add(record.firstKeptMessageId);
+      tree.replace(history, record.timestamp);
       rebuildIndex();
       continue;
     }
 
     if (record.type === "rewind") {
+      tree.rewind(record.messageId);
       if (record.messageId === null) {
         history = [];
         byId.clear();
@@ -947,6 +1004,18 @@ function projectRecords(
         return item;
       });
       noteCompactions(history);
+      tree.replace(history, record.timestamp);
+      rebuildIndex();
+      continue;
+    }
+
+    if (record.type === "checkout") {
+      tree.checkout(record.leafId);
+      if (record.branch) tree.markBranchSummary(record.branch.messageId);
+      const path = tree.historyAt();
+      if (!path) continue;
+      history = path;
+      noteCompactions(history);
       rebuildIndex();
       continue;
     }
@@ -969,6 +1038,86 @@ function projectRecords(
   history = normalizeHistoryForPersist(history);
 
   return { header, history, scalars, compactionIds, lastTimestamp };
+}
+
+/**
+ * Feeds one record to a tree tracker on its own. The projection tracks the
+ * same records while it also rebuilds the visible history; this path (the
+ * picker's listing) has no visible history to rebuild and keeps no bodies.
+ * A field-level patch is skipped here: it changes a tool result's state, not
+ * the text a row shows.
+ */
+function applyTreeRecord(
+  tree: SessionTreeTracker,
+  record: TreeRecordLike,
+): void {
+  if (record.type === "message") {
+    if (record.messageId && record.item) {
+      tree.message(
+        record.messageId,
+        record.parentId,
+        record.item,
+        record.timestamp ?? "",
+      );
+    }
+    return;
+  }
+  if (record.type === "message-patch") {
+    if (record.messageId && record.item) {
+      tree.patch(record.messageId, record.item);
+    }
+    return;
+  }
+  if (record.type === "compaction" || record.type === "snapshot") {
+    if (Array.isArray(record.history)) {
+      tree.replace(record.history, record.timestamp ?? "");
+    }
+    return;
+  }
+  if (record.type === "rewind") {
+    tree.rewind(record.messageId ?? null);
+    return;
+  }
+  if (record.type === "checkout") {
+    tree.checkout(record.leafId ?? null);
+    if (record.branch) tree.markBranchSummary(record.branch.messageId);
+  }
+}
+
+/**
+ * A legacy flat file as a tree. Those files carry no message ids, so the
+ * position in the chain names the entry: the ids stay stable across reads,
+ * which is what a picker selection has to survive until the session is
+ * migrated on its first write.
+ */
+function legacyTree(
+  history: readonly ChatHistoryItem[],
+  timestamp: string,
+): SessionTreeTracker {
+  const tree = new SessionTreeTracker();
+  const normalized = normalizeHistoryForPersist(history);
+  normalized.forEach((item, index) => {
+    (item as ItemWithId).messageId = `${LEGACY_ENTRY_PREFIX}${index}`;
+    setMessageTimestamp(item, timestamp);
+  });
+  tree.seed(normalized, timestamp);
+  return tree;
+}
+
+/** The prefix that names a legacy file's entries by position. */
+const LEGACY_ENTRY_PREFIX = "msg-legacy-";
+
+/** The entry a legacy-file selection names, once the session has been migrated. */
+function migratedTarget(
+  tree: SessionTreeTracker,
+  leafId: string | null,
+): string | null {
+  if (leafId === null || !leafId.startsWith(LEGACY_ENTRY_PREFIX)) {
+    return leafId;
+  }
+  const index = Number(leafId.slice(LEGACY_ENTRY_PREFIX.length));
+  if (!Number.isInteger(index) || index < 0) return leafId;
+  return tree.view().nodes[index]?.id ?? leafId;
 }
 
 function legacyMeta(
@@ -1469,6 +1618,206 @@ export class SessionStore {
       recordsSinceSnapshot: 0,
     });
     return { session, meta, origin: "legacy" };
+  }
+
+  /**
+   * The session as a tree: every entry the log introduced, plus the entry the
+   * conversation continues from.
+   *
+   * Unlike `load` this reads the whole log rather than the tail past the last
+   * snapshot: the snapshot carries only the visible chain, and a switch may
+   * land on an entry that chain does not show. Rows are built from previews, so
+   * listing a large session does not hold every body.
+   */
+  readTree(sessionId: string): SessionTreeView | null {
+    assertSessionId(sessionId);
+    this.flushPending(sessionId);
+
+    const transcript = getTranscriptPath(sessionId);
+    if (fs.existsSync(transcript)) {
+      return this.replayTree(transcript, false).view();
+    }
+
+    const legacyPath = getLegacySessionPath(sessionId);
+    if (!fs.existsSync(legacyPath)) return null;
+    const legacy = this.readLegacy(sessionId, legacyPath);
+    return legacyTree(legacy.history, nowIso()).view();
+  }
+
+  private replayTree(
+    transcriptPath: string,
+    keepItems: boolean,
+  ): SessionTreeTracker {
+    const tree = new SessionTreeTracker(keepItems);
+    const lines = fs.readFileSync(transcriptPath, "utf8").split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let record: unknown;
+      try {
+        record = readJsonLine(trimmed);
+      } catch {
+        // A partial trailing append is not a tree entry.
+        continue;
+      }
+      if (isRecord(record) && typeof record.type === "string") {
+        applyTreeRecord(tree, record as unknown as TreeRecordLike);
+      }
+    }
+    return tree;
+  }
+
+  /**
+   * The entries on the chain at `entryId`, oldest first, with the last
+   * compaction applied - the history a session standing at that entry holds.
+   */
+  pathTo(sessionId: string, entryId: string | null): ChatHistoryItem[] | null {
+    assertSessionId(sessionId);
+    this.flushPending(sessionId);
+
+    const transcript = getTranscriptPath(sessionId);
+    if (fs.existsSync(transcript)) {
+      return this.replayTree(transcript, true).historyAt(entryId);
+    }
+
+    const legacyPath = getLegacySessionPath(sessionId);
+    if (!fs.existsSync(legacyPath)) return null;
+    const legacy = this.readLegacy(sessionId, legacyPath);
+    return legacyTree(legacy.history, nowIso()).historyAt(entryId);
+  }
+
+  /**
+   * Move the conversation to another entry of the session tree and make the
+   * given history the persisted one.
+   *
+   * One `checkout` record is written, plus the branch summary when there is
+   * one, so switching between two branches any number of times costs neither a
+   * copy of either branch nor a rewritten transcript. `session.history` is not
+   * touched: the caller installs the returned history, and the next sync finds
+   * nothing to append.
+   */
+  checkout(
+    session: Session,
+    options: SessionCheckoutOptions,
+  ): SessionCheckoutResult {
+    assertSessionId(session.sessionId);
+    this.flushPending(session.sessionId);
+    return this.withWriteLease(session.sessionId, () =>
+      this.checkoutLocked(session, options),
+    );
+  }
+
+  private checkoutLocked(
+    session: Session,
+    options: SessionCheckoutOptions,
+  ): SessionCheckoutResult {
+    let previous = this.bound.get(session.sessionId);
+    if (!previous) {
+      throw new SessionStoreError(
+        "NOT_FOUND",
+        `Session ${session.sessionId} has no transcript to branch from`,
+      );
+    }
+    // A session still in the flat-file format is converted first, as any other
+    // write would: a branch needs parent links, and the flat file has none.
+    // The conversion reads the stored history, which is not necessarily the
+    // session the caller passed (a caller may hold only its id).
+    if (previous.origin === "legacy") {
+      const loaded = this.load(session.sessionId);
+      if (!loaded) {
+        throw new SessionStoreError(
+          "NOT_FOUND",
+          `Session ${session.sessionId} has no transcript to branch from`,
+        );
+      }
+      if (loaded.origin === "legacy") {
+        this.migrateLegacy(loaded.session, loaded.meta);
+      }
+      previous = this.bound.get(session.sessionId);
+    }
+    if (!previous || previous.origin !== "v2") {
+      throw new SessionStoreError(
+        "NOT_FOUND",
+        `Session ${session.sessionId} has no transcript to branch from`,
+      );
+    }
+    const transcriptPath = getTranscriptPath(session.sessionId);
+    if (!fs.existsSync(transcriptPath)) {
+      throw new SessionStoreError(
+        "NOT_FOUND",
+        `Session ${session.sessionId} transcript is gone`,
+      );
+    }
+    if (fs.statSync(transcriptPath).size !== previous.meta.sizeBytes) {
+      throw new SessionStoreError(
+        "CONFLICT",
+        `Session ${session.sessionId} changed on disk since it was loaded; reload before branching`,
+      );
+    }
+
+    const tree = this.replayTree(transcriptPath, true);
+    const leafId = migratedTarget(tree, options.leafId);
+    const path = tree.historyAt(leafId);
+    if (!path) {
+      throw new SessionStoreError(
+        "NOT_FOUND",
+        `Session ${session.sessionId} has no entry ${options.leafId ?? "(empty)"} to continue from`,
+      );
+    }
+
+    const timestamp = nowIso();
+    const records: SessionRecord[] = [];
+    const history = [...path];
+    let nextLeafId = leafId;
+    if (options.summaryItem) {
+      const item = options.summaryItem;
+      const messageId = ensureMessageId(item);
+      setMessageTimestamp(item, messageTimestampOf(item) ?? timestamp);
+      records.push({
+        type: "message",
+        messageId,
+        parentId: leafId,
+        timestamp,
+        item,
+      });
+      history.push(item);
+      nextLeafId = messageId;
+    }
+    records.push({
+      type: "checkout",
+      timestamp,
+      leafId: nextLeafId,
+      ...(options.summaryItem && nextLeafId
+        ? {
+            branch: {
+              messageId: nextLeafId,
+              fromLeafId: options.summaryOf?.fromLeafId ?? null,
+              entries: options.summaryOf?.entries ?? 0,
+            },
+          }
+        : {}),
+    });
+    this.appendRecords(session.sessionId, records);
+
+    const next = normalizeHistoryForPersist(history);
+    const scalars = scalarOf(session);
+    const meta = this.buildMeta(
+      { ...session, history: next },
+      previous.meta.source,
+      previous.meta,
+    );
+    this.bound.set(session.sessionId, {
+      history: next,
+      scalars,
+      meta,
+      origin: "v2",
+      compactionIds: new Set(
+        next.filter(isCompactionItem).map((item) => ensureMessageId(item)),
+      ),
+      recordsSinceSnapshot: previous.recordsSinceSnapshot + records.length,
+    });
+    this.writeMeta(session.sessionId, meta);
+    return { history, leafId: nextLeafId };
   }
 
   /**

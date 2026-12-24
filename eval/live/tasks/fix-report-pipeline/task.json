@@ -1,0 +1,10 @@
+{
+  "id": "fix-report-pipeline",
+  "title": "Fix collection, sorting and totals across the report pipeline",
+  "category": "bugfix",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "solution": "patch",
+  "protected": ["package.json", "tests/report.test.mjs"],
+  "prompt": "The report test is failing. Trace the pipeline across `src/report/collect.mjs`, `src/report/sort.mjs` and `src/report/render.mjs`, fix the defects, and keep the tests unchanged."
+}

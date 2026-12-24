@@ -90,6 +90,11 @@ export function handleSessions(): SlashCommandResult {
   return { openSessionSelector: true };
 }
 
+/** `/tree` opens the picker; headless runs get the listing instead. */
+export function handleTree(): SlashCommandResult {
+  return { openTreeSelector: true };
+}
+
 export function handleSubagents(): SlashCommandResult {
   const parent = getCurrentSession();
   const children = listSubagentSessions(parent.sessionId);

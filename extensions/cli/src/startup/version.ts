@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
-import { assertConfiguredHttpUrl } from "../utils/urlGuard.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 
 export function getVersion(): string {
   try {

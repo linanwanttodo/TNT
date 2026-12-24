@@ -1,4 +1,5 @@
 import type { ChatHistoryItem } from "core";
+import { VERIFICATION_AGENT } from "core/subagent/builtInAgents.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { checkToolPermission } from "../permissions/permissionChecker.js";
@@ -9,7 +10,6 @@ import type {
 import type { ModelServiceState } from "../services/types.js";
 import { streamChatResponse } from "../stream/streamChatResponse.js";
 
-import { VERIFICATION_AGENT } from "./builtInAgents.js";
 import { executeSubAgent } from "./executor.js";
 import type { AgentRunContext } from "./runContext.js";
 

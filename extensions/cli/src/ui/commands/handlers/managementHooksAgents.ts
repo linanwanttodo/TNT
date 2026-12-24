@@ -1,3 +1,6 @@
+import { HOOK_EVENT_NAMES, type HookHandler } from "core/hooks/types.js";
+import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
+
 import {
   getEffectiveSettingsFilePaths,
   getUserSettingsPath,
@@ -9,14 +12,12 @@ import {
   hookIdentity,
   loadDisabledHookIdentities,
 } from "../../../hooks/hookConfig.js";
-import { HOOK_EVENT_NAMES, type HookHandler } from "../../../hooks/types.js";
 import { t } from "../../../i18n/index.js";
 import { loadAllPlugins } from "../../../plugins/loader.js";
 import {
   isSubagentEnabled,
   subagentStateKey,
 } from "../../../subagent/agentState.js";
-import { BUILT_IN_AGENTS } from "../../../subagent/builtInAgents.js";
 import {
   loadMarkdownAgents,
   markdownAgentIsEnabled,

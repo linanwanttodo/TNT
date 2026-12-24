@@ -1,4 +1,4 @@
-import type { Tool } from "./types.js";
+import type { Tool } from "core/tools/types.js";
 
 /**
  * Peer exploration as a tool the main agent reaches for on its own judgment.

@@ -1,3 +1,6 @@
+import { fetchTool } from "core/tools/fetch.js";
+import { listFilesTool } from "core/tools/listFiles.js";
+import { readFileTool } from "core/tools/readFile.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { serviceContainer } from "../services/ServiceContainer.js";
@@ -5,10 +8,7 @@ import { SERVICE_NAMES } from "../services/types.js";
 import { generateSubagentToolDescription } from "../subagent/get-agents.js";
 
 import { applyPatchTool } from "./applyPatch.js";
-import { fetchTool } from "./fetch.js";
 import { globFilesTool } from "./globFiles.js";
-import { listFilesTool } from "./listFiles.js";
-import { readFileTool } from "./readFile.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { searchCodeTool } from "./searchCode.js";
 import { SKILLS_TOOL_META } from "./skills.js";

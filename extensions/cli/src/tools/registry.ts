@@ -1,3 +1,15 @@
+import { browserTool } from "core/tools/browser.js";
+import { computerTool } from "core/tools/computer.js";
+import { fetchTool } from "core/tools/fetch.js";
+import { importGraphTool } from "core/tools/importGraph.js";
+import { listFilesTool } from "core/tools/listFiles.js";
+import { readFileTool } from "core/tools/readFile.js";
+import { sortToolsByName } from "core/tools/stableOrder.js";
+import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
+import type { Tool } from "core/tools/types.js";
+import { viewDiffTool } from "core/tools/viewDiff.js";
+import { writeChecklistTool } from "core/tools/writeChecklist.js";
+
 import { t } from "../i18n/index.js";
 import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
 import type { MCPServiceState, ModelServiceState } from "../services/types.js";
@@ -9,38 +21,31 @@ import { applyPatchTool } from "./applyPatch.js";
 import { askQuestionTool } from "./askQuestion.js";
 import { assignTeamModelTool } from "./assignTeamModel.js";
 import { astSearchTool } from "./astSearch.js";
-import { browserTool } from "./browser.js";
 import { callHierarchyTool } from "./callHierarchy.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { codebaseSearchTool } from "./codebaseSearch.js";
 import { codeTool, isCodeModeEnabled } from "./codeMode.js";
 import { completionTool } from "./completion.js";
-import { computerTool } from "./computer.js";
 import { definitionTool } from "./definition.js";
 import { deleteFileTool } from "./deleteFile.js";
 import { diagnosticsTool } from "./diagnostics.js";
 import { documentSymbolTool } from "./documentSymbol.js";
 import { editTool } from "./edit.js";
 import { exitTool } from "./exit.js";
-import { fetchTool } from "./fetch.js";
 import { findSymbolTool } from "./findSymbol.js";
 import { globFilesTool } from "./globFiles.js";
 import { hoverTool } from "./hover.js";
-import { importGraphTool } from "./importGraph.js";
-import { listFilesTool } from "./listFiles.js";
 import { mcpToolsFromConnections } from "./mcp.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
 import { peerTool } from "./peer.js";
 import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
-import { readFileTool } from "./readFile.js";
 import { referencesTool } from "./references.js";
 import { reportFailureTool } from "./reportFailure.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { checkIfRipgrepIsInstalled, searchCodeTool } from "./searchCode.js";
 import { toolSearchTool } from "./selection/search.js";
 import { skillsTool } from "./skills.js";
-import { sortToolsByName } from "./stableOrder.js";
 import { statusTool } from "./status.js";
 import { listSubagentsTool, subagentTool } from "./subagent.js";
 import {
@@ -56,13 +61,9 @@ import {
   taskUpdateTool,
 } from "./teamTasks.js";
 import { todoTool } from "./todo.js";
-import { isBetaUploadArtifactToolEnabled } from "./toolsConfig.js";
-import type { Tool } from "./types.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
-import { viewDiffTool } from "./viewDiff.js";
 import { webSearchTool } from "./webSearch.js";
 import { workflowTool } from "./workflow.js";
-import { writeChecklistTool } from "./writeChecklist.js";
 import { writeFileTool } from "./writeFile.js";
 
 /**

@@ -17,9 +17,10 @@ language, see [Language](/cli/i18n).
 | `/sessions` | show all saved sessions                          |
 | `/resume`   | resume a previous session                        |
 | `/fork`     | start a new session from the current history     |
+| `/tree`     | browse the session tree, continue from an entry or branch off it |
 | `/title`    | set the session title                            |
 | `/rename`   | rename the session                               |
-| `/export`   | export the session to a JSON file                |
+| `/export`   | export the session as JSON, or as one HTML page  |
 | `/import`   | import a session from a JSON file                |
 | `/goal`     | set the goal that the session is working towards |
 | `/todos`    | list this session's todo items                   |
@@ -35,6 +36,8 @@ language, see [Language](/cli/i18n).
 | `/language`     | change the interface language                                                                                |
 | `/update`       | update the TNT installation                                                                                  |
 | `/theme`        | pick the UI theme with a live preview                                                                        |
+| `/vim`          | turn vim keys in the composer on or off, and remember the choice (`on`, `off`)                               |
+| `/latex`        | render `$...$` math in answers as Unicode, and remember the choice (`on`, `off`)                             |
 | `/profile`      | switch the mode of work                                                                                      |
 | `/output-style` | switch the output style                                                                                      |
 | `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list                    |
@@ -63,7 +66,7 @@ language, see [Language](/cli/i18n).
 | `/cost`         | show context, cache, output and cost for this session                                                      |
 | `/context`      | show this session's context usage breakdown                                                                |
 | `/permissions`  | list and edit permission rules and mode (`list`, `add`, `remove`, `mode`)                                  |
-| `/memory`       | list and inspect memory files (`list`, `show`, `enable`, `disable`)                                        |
+| `/memory`       | inspect and manage memory (`list`, `show`, `add`, `prune`, `recall`, `max`, `enable`, `disable`)           |
 | `/hooks`        | list hooks and toggle them (`list`, `enable <n>`, `disable <n>`)                                           |
 
 ## Context and workspace

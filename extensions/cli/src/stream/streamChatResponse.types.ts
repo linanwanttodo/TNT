@@ -1,5 +1,6 @@
 import { CompletionOptions } from "@tnt/config-yaml";
 import type { ToolStatus } from "core/index.js";
+import { ToolCallPreview, ToolRunOutcome } from "core/tools/types.js";
 import type { TurnTimeInjector } from "core/util/timeContext.js";
 import type { ChatCompletionCreateParamsStreaming } from "openai/resources.mjs";
 
@@ -10,7 +11,6 @@ import {
   getReasoningOverride,
   restoreReasoningOverride,
 } from "../session/reasoningOverride.js";
-import { ToolCallPreview, ToolRunOutcome } from "../tools/types.js";
 
 /** Extra per-request fields a surface may need alongside a permission prompt. */
 export interface ToolPermissionRequestDetails {

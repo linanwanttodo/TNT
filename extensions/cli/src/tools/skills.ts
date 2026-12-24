@@ -5,13 +5,12 @@ import {
   skillGroupNames,
   skillGroupsEnabled,
 } from "core/config/markdown/skillCatalog.js";
+import { readFileTool } from "core/tools/readFile.js";
+import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
-import { loadMarkdownSkills } from "../utils/loadMarkdownSkills.js";
+import { loadMarkdownSkills, type Skill } from "../utils/loadMarkdownSkills.js";
 import { logger } from "../utils/logger.js";
-
-import { readFileTool } from "./readFile.js";
-import { Tool } from "./types.js";
 
 /**
  * The rules that decide whether a skill call is worth making. They live here
@@ -50,24 +49,37 @@ export const SKILLS_TOOL_META: Tool = {
   run: async () => "",
 };
 
+/**
+ * The catalog half of the tool description. `catalog` holds the skills the
+ * model may pick on its own; `installed` counts every enabled skill, so a
+ * workspace whose skills all run only on request says that instead of
+ * claiming there are none.
+ */
+function renderCatalog(catalog: Skill[], installed: number): string {
+  if (catalog.length === 0) {
+    return installed === 0
+      ? "No skills are installed for this workspace, so there is nothing for this tool to read."
+      : "No skill is offered for automatic selection: every installed skill sets disable-model-invocation and runs only when the user asks for it by name.";
+  }
+  return renderSkillCatalog(catalog, {
+    grouped: shouldGroupSkills(catalog, skillGroupsEnabled()),
+    expandHint:
+      "Call this tool with `group` set to a group name to see that group's skill descriptions, then call it again with `skill_name` to read the chosen skill. Expand a group only when its summary or member names match the task.",
+  });
+}
+
 export const skillsTool = async (): Promise<Tool> => {
   const { skills: allSkills } = await loadMarkdownSkills();
+  // A call that names a skill reads any enabled one; disable-model-invocation
+  // only hides a skill from the catalog the model picks from by itself.
   const skills = allSkills.filter((skill) => skill.enabled !== false);
+  const catalog = skills.filter((skill) => !skill.disableModelInvocation);
 
   return {
     ...SKILLS_TOOL_META,
     interruptible: "never",
 
-    description: `${SKILLS_INTRO}
-${
-  skills.length > 0
-    ? renderSkillCatalog(skills, {
-        grouped: shouldGroupSkills(skills, skillGroupsEnabled()),
-        expandHint:
-          "Call this tool with `group` set to a group name to see that group's skill descriptions, then call it again with `skill_name` to read the chosen skill. Expand a group only when its summary or member names match the task.",
-      })
-    : "No skills are installed for this workspace, so there is nothing for this tool to read."
-}`,
+    description: `${SKILLS_INTRO}\n${renderCatalog(catalog, skills.length)}`,
     run: async (args: any, context?: { toolCallId: string }) => {
       const skill_name =
         typeof args?.skill_name === "string" && args.skill_name.trim()
@@ -88,11 +100,11 @@ ${
       }
 
       if (group) {
-        const expansion = renderSkillGroupExpansion(skills, group);
+        const expansion = renderSkillGroupExpansion(catalog, group);
         if (!expansion) {
           throw new TntError(
             TntErrorReason.SkillNotFound,
-            `Skill group "${group}" not found. Available groups: ${skillGroupNames(skills).join(", ") || "none"}`,
+            `Skill group "${group}" not found. Available groups: ${skillGroupNames(catalog).join(", ") || "none"}`,
           );
         }
         return expansion;
@@ -100,7 +112,9 @@ ${
 
       const skill = skills.find((sk) => sk.name === skill_name);
       if (!skill) {
-        const availableSkills = skills.map((sk) => sk.name).join(", ");
+        // A name the model got wrong is answered with the catalog it was
+        // offered; an explicit-only skill is reachable when the user names it.
+        const availableSkills = catalog.map((sk) => sk.name).join(", ");
         throw new TntError(
           TntErrorReason.SkillNotFound,
           `Skill "${skill_name}" not found. Available skills: ${availableSkills || "none"}`,

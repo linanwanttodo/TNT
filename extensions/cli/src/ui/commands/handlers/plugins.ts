@@ -253,7 +253,7 @@ async function handleSearch(
 
 /**
  * The installed-plugin listing, as text. Both the terminal (which opens the
- * plugin browser) and a surface without one (headless, the web UI's message
+ * plugin browser) and a surface without one (headless, `tnt serve`'s message
  * route) read this, so the two never disagree about what is installed.
  * Disabled plugins are listed with their state: hiding them would make
  * `/plugins enable` undiscoverable exactly when it is needed.

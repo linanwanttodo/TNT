@@ -14,7 +14,7 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { env } from "../../src/config/env.js";
+import { env } from "core/util/env.js";
 
 import {
   corpusFiles,

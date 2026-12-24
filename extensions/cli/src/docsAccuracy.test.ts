@@ -56,6 +56,9 @@ const EXTERNAL_PATHS: string[] = [
   ".claude/settings.json",
   ".tnt/settings.json",
   ".tnt/TNT.md",
+  // Where the agent writes the memories it keeps; like settings and TNT.md it
+  // lives in a user's own tree, never in this repository.
+  ".tnt/memory",
   ".claude-plugin/plugin.json",
   "agents/review.md",
 ];
@@ -208,8 +211,12 @@ describe("the architecture notes name files that exist", () => {
   const removedPlaces = [...places.keys()].filter(
     (p) => !resolve(p) && REMOVED_PLACES.includes(p),
   );
+  // A place the notes describe rather than ship - a user's own directory - is
+  // declared external exactly like a settings file, and is still required to be
+  // named by a doc in the list test above.
   const placeOffenders = [...places.keys()].filter(
-    (p) => !resolve(p) && !REMOVED_PLACES.includes(p),
+    (p) =>
+      !resolve(p) && !REMOVED_PLACES.includes(p) && !EXTERNAL_PATHS.includes(p),
   );
 
   it("reads a document that really carries the paths it is meant to check", () => {

@@ -1,0 +1,47 @@
+---
+title: "Image Orientation and EXIF"
+description: "How TNT reads EXIF orientation, corrects rotated JPEG pixels before a model sees them, and degrades without an image processor."
+---
+
+## Supported input
+
+TNT reads the EXIF Orientation tag (0x0112) from JPEG files: the `Exif\0\0`
+payload of an APP1 segment and its embedded TIFF header, in both little-endian
+(`II`) and big-endian (`MM`) byte order. Orientation values 1 through 8 are
+recognized:
+
+| Value | Meaning |
+| --- | --- |
+| 1 | Upright (identity) |
+| 2 | Mirror horizontal |
+| 3 | Rotate 180 degrees |
+| 4 | Mirror vertical |
+| 5 | Mirror horizontal and rotate 270 degrees clockwise |
+| 6 | Rotate 90 degrees clockwise |
+| 7 | Mirror horizontal and rotate 90 degrees clockwise |
+| 8 | Rotate 270 degrees clockwise |
+
+Values 5-8 swap width and height. PNG and GIF have no EXIF orientation; WebP
+EXIF chunks are not read and are treated as upright. A missing, truncated,
+wrong-endian, wrong-type or out-of-range tag is treated as orientation 1.
+
+## Before an image reaches the model
+
+TNT corrects the pixels when an existing optional processor is available and
+falls back to an explicit orientation note otherwise:
+
+1. **Pasted images in the CLI** are converted through Sharp when it is
+   installed. Sharp applies the EXIF orientation before resizing, so the
+   stored JPEG is upright.
+2. **Images opened with the Read tool** are auto-oriented with ImageMagick
+   (`magick` or `convert`) using `-auto-orient` when the binary is on `PATH`.
+   The tool result says `Auto-oriented from EXIF orientation N`.
+3. **Without Sharp or ImageMagick**, the original bytes are returned unchanged
+   and the Read tool result carries an `EXIF orientation is N` note describing
+   the transform needed (and whether width and height are swapped). Pasted
+   images get the same note appended to the message.
+
+Auto-orientation re-encodes the JPEG (quality 92 for ImageMagick, 85 for
+Sharp), so it is not mathematically lossless. No new native or WASM image
+library is required; the external binary is optional and only used when the
+image carries a non-upright orientation tag.

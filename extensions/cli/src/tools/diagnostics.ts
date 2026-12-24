@@ -1,11 +1,11 @@
 import fs from "fs";
 import path from "path";
 
+import { Tool } from "core/tools/types.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
+
 import type { LspDiagnostic } from "../lsp/client.js";
 import { getLspManager } from "../lsp/manager.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
-
-import { Tool } from "./types.js";
 
 const SEVERITY_NAMES = ["error", "warning", "info", "hint"];
 

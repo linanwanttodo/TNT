@@ -14,11 +14,37 @@ import { describe, expect, it } from "vitest";
  *
  * This is a ratchet, not an approval list. The ledger below records the exact
  * current import edges as module path -> importer file -> count, measured
- * 2026-12-20. It may only shrink as A1-根治 moves the shared kernel into
+ * 2026-12-23. It may only shrink as A1-根治 moves the shared kernel into
  * `core/` (or `packages/`): moving one module to `core/` deletes its entry
  * here, and any new CLI import, new importer or extra import of an existing
  * module fails the guard. The reverse direction (CLI sources importing the VS
  * Code extension) is held at zero.
+ *
+ * The first batch of that move took the leaf modules whose only imports were
+ * node builtins: `config/env` and `config/globalDir` (now `core/util/`), the
+ * `utils/{urlGuard,workspaceScope}` helpers, `plugins/{directories,installCounts}`,
+ * `tools/{toolsConfig,builtInToolNames}` and `subagent/backgroundRuns`. That
+ * change took the ledger from 81 modules / 89 edges to 73 / 80.
+ *
+ * The second batch took the type definitions and the tool modules that only
+ * imported each other: `tools/types`, `tools/{stableOrder,writeChecklist}`,
+ * `tools/{listFiles,abort,formatters,resultMarkers}`, `services/QuizService`,
+ * `hooks/types`, `subagent/builtInAgents` and `team/restrictions` now live in
+ * `core/`, and `protocol/events` is gone - it existed only to re-export
+ * `core/protocol/agentEvents`. That took the ledger from 71 modules / 78 edges
+ * to 63 / 69. The plan for the rest is `plans/kernel-migration.md` in the crew
+ * artifacts.
+ *
+ * The third batch took the file and retrieval tools, which only imported the
+ * output helpers and each other: `utils/truncateOutput`, the `tools/{fileState,
+ * toolOutput,workspaceFiles,readFile,fetchCache,fetchUrlGuard,fetch,viewDiff,
+ * browserClient,browser,computerDriver,imageCompression,computer,importGraph}`
+ * group and `retrieval/importGraph` now live in `core/tools`, `core/util` and
+ * `core/indexing`. `extensions/cli/src/permissions/workspacePath.ts` is gone
+ * too: it was a second `WorkspaceBoundary` wrapping the async workspace scope
+ * next to core's process-wide one, so core's default boundary now follows that
+ * scope and the CLI callers use it directly. That took the ledger from 63
+ * modules / 69 edges to 57 / 63.
  *
  * The companion typecheck config (`tsconfig.host.json`) compiles these CLI
  * sources as part of the VS Code program so their types are checked too.
@@ -33,14 +59,7 @@ const RELATIVE_IMPORT =
 const RESOLVE_EXTENSIONS = ["", ".ts", ".tsx", ".d.ts", ".js", ".json"];
 
 const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
-  "agent/systemMessage": { "src/engine/VsCodeEngineHost.ts": 2 },
-  "agent/systemMessageSections": { "src/engine/VsCodeEngineHost.ts": 1 },
   "compaction/index": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "config/env": {
-    "src/commands/managementData.ts": 1,
-    "src/plugins/pluginManager.ts": 1,
-  },
-  "config/globalDir": { "src/extension/VsCodeMessenger.ts": 1 },
   "config/mcpConfig": {
     "src/engine/VsCodeEngineHost.ts": 1,
     "src/plugins/pluginManager.ts": 1,
@@ -54,10 +73,8 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/hookConfig": { "src/commands/managementData.ts": 1 },
-  "hooks/types": { "src/commands/managementData.ts": 1 },
   "mcp/marketplace": { "src/plugins/pluginManager.ts": 1 },
   "plugins/discover": { "src/plugins/pluginManager.ts": 1 },
-  "plugins/installCounts": { "src/plugins/pluginManager.ts": 1 },
   "plugins/loader": {
     "src/commands/managementData.ts": 1,
     "src/plugins/pluginManager.test.ts": 1,
@@ -73,67 +90,46 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
     "src/plugins/pluginManager.ts": 1,
   },
   "plugins/pluginInstall": { "src/plugins/pluginManager.ts": 1 },
-  "protocol/events": {
-    "src/engine/VsCodeEngineHost.test.ts": 1,
-    "src/engine/VsCodeEngineHost.ts": 1,
-  },
   "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "services/QuizService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/controller": { "src/engine/VsCodeEngineHost.ts": 1 },
   "session/index": { "src/extension/VsCodeMessenger.ts": 1 },
   "stream/summarizeWithEngine": { "src/engine/VsCodeEngineHost.ts": 1 },
   "subagent/agentState": { "src/commands/managementData.ts": 1 },
-  "subagent/backgroundRuns": { "src/extension/VsCodeMessenger.ts": 1 },
-  "subagent/builtInAgents": { "src/commands/managementData.ts": 1 },
   "subagent/markdownAgents": { "src/commands/managementData.ts": 1 },
   "tools/advisor": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/applyPatch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/askQuestion": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/astSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/browser": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/builtInToolNames": { "src/engine/VsCodeEngineHost.test.ts": 1 },
   "tools/callHierarchy": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/checkBackgroundJob": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codebaseSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/codeMode": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/completion": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/computer": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/definition": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/deleteFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/diagnostics": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/documentSymbol": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/edit": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/fetch": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/findSymbol": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/globFiles": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/hover": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/importGraph": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/listFiles": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/mcp": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/multiEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/notebookEdit": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/planMode": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/readFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/references": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/runTerminalCommand": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/searchCode": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/selection/search": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/skills": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/stableOrder": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/subagent": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/subagentControls": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/todo": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/toolsConfig": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/types": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/uploadArtifact": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/viewDiff": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/webSearch": { "src/engine/VsCodeEngineHost.ts": 1 },
-  "tools/writeChecklist": { "src/engine/VsCodeEngineHost.ts": 1 },
   "tools/writeFile": { "src/engine/VsCodeEngineHost.ts": 1 },
   "utils/memoryState": { "src/commands/managementData.ts": 1 },
   "utils/skillsState": { "src/commands/managementData.ts": 1 },
-  "utils/urlGuard": { "src/plugins/pluginManager.ts": 1 },
-  "utils/workspaceScope": { "src/engine/VsCodeEngineHost.ts": 1 },
 };
 
 const SKIP_DIRECTORIES = new Set([

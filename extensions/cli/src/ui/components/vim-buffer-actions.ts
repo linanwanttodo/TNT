@@ -86,6 +86,9 @@ export type VimAction = Extract<
   | { type: "vim_yank_to_end_of_line" }
   | { type: "vim_paste_after" }
   | { type: "vim_paste_before" }
+  | { type: "vim_join_lines" }
+  | { type: "vim_indent_lines" }
+  | { type: "vim_dedent_lines" }
 >;
 
 /**
@@ -115,6 +118,15 @@ function findCharInLine(
     }
   }
   return found;
+}
+
+/** Columns one `>` or `<` adds or removes (vim's default shiftwidth). */
+export const VIM_SHIFT_WIDTH = 2;
+
+/** Characters of leading whitespace, with a tab counted once like vim does. */
+function leadingIndentWidth(line: string): number {
+  const match = /^[ \t]*/.exec(line);
+  return Math.min(match ? match[0].length : 0, VIM_SHIFT_WIDTH);
 }
 
 /**
@@ -1838,6 +1850,74 @@ export function handleVimAction(
           preferredCol: null,
         });
       }
+    }
+
+    case "vim_join_lines": {
+      const { count } = action.payload;
+      const joins = Math.min(Math.max(count, 1), lines.length - cursorRow - 1);
+      if (joins <= 0) return state;
+
+      const nextState = detachExpandedPaste(pushUndo(state));
+      const newLines = [...nextState.lines];
+      const joinCol = cpLen(newLines[cursorRow] || "");
+      for (let i = 0; i < joins; i++) {
+        const current = newLines[cursorRow] || "";
+        // Vim drops the joined line's indentation and puts one space between
+        // the halves; an empty half contributes no space.
+        const following = (newLines[cursorRow + 1] || "").replace(/^\s+/, "");
+        const separator = current === "" || following === "" ? "" : " ";
+        newLines[cursorRow] = current + separator + following;
+        newLines.splice(cursorRow + 1, 1);
+      }
+
+      const joinedLine = newLines[cursorRow] || "";
+      return {
+        ...nextState,
+        lines: newLines,
+        cursorRow,
+        cursorCol: Math.min(joinCol, Math.max(0, cpLen(joinedLine) - 1)),
+        preferredCol: null,
+      };
+    }
+
+    case "vim_indent_lines":
+    case "vim_dedent_lines": {
+      const { count } = action.payload;
+      const indent = action.type === "vim_indent_lines";
+      const linesToShift = Math.min(
+        Math.max(count, 1),
+        lines.length - cursorRow,
+      );
+      if (linesToShift <= 0) return state;
+
+      const nextState = detachExpandedPaste(pushUndo(state));
+      const newLines = [...nextState.lines];
+      let cursorDelta = 0;
+      for (let i = cursorRow; i < cursorRow + linesToShift; i++) {
+        const line = newLines[i] || "";
+        // A blank line stays blank rather than growing invisible whitespace.
+        const removed = indent ? 0 : leadingIndentWidth(line);
+        if (indent) {
+          if (line !== "") newLines[i] = " ".repeat(VIM_SHIFT_WIDTH) + line;
+        } else if (removed > 0) {
+          newLines[i] = line.slice(removed);
+        }
+        if (i === cursorRow) {
+          cursorDelta = indent ? (line === "" ? 0 : VIM_SHIFT_WIDTH) : -removed;
+        }
+      }
+
+      const targetLine = newLines[cursorRow] || "";
+      return {
+        ...nextState,
+        lines: newLines,
+        cursorRow,
+        cursorCol: Math.max(
+          0,
+          Math.min(cursorCol + cursorDelta, Math.max(0, cpLen(targetLine) - 1)),
+        ),
+        preferredCol: null,
+      };
     }
 
     default: {

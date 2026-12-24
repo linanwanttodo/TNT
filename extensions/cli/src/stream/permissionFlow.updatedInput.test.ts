@@ -1,8 +1,8 @@
+import type { HookEventResult } from "core/hooks/types.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { HookEventResult } from "../hooks/types.js";
 import type { ToolPermissions } from "../permissions/types.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
 
 import { checkToolPermissionApproval } from "./permissionFlow.js";
 

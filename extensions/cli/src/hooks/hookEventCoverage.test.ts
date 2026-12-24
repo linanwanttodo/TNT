@@ -2,12 +2,11 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { HOOK_EVENT_NAMES } from "core/hooks/types.js";
 import { describe, expect, it } from "vitest";
 
-import { HOOK_EVENT_NAMES } from "./types.js";
-
 /**
- * `src/hooks/types.ts` opens with "These types match the exact schemas from Claude
+ * `core/hooks/types.ts` opens with "These types match the exact schemas from Claude
  * Code so that any hook written for `claude` works with `tnt` out of the box", and it
  * declares seventeen event names. Four of them are never fired by any production
  * source: `TeammateIdle`, `TaskCompleted`, `WorktreeCreate`, `WorktreeRemove`. A user
@@ -25,7 +24,8 @@ const sourceRoot = path.resolve(
   "..",
 );
 
-const TYPES = path.join(sourceRoot, "hooks", "types.ts");
+const coreRoot = path.resolve(sourceRoot, "..", "..", "..", "core");
+const TYPES = path.join(coreRoot, "hooks", "types.ts");
 
 /** Compatibility-only events: none left as of 2026-10-20. */
 const UNFIRED: string[] = [];

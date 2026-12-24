@@ -1,3 +1,4 @@
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -5,7 +6,6 @@ import {
   resetAgentEventBus,
   subscribeAgentEvents,
 } from "./eventBus.js";
-import type { AgentEvent } from "./events.js";
 
 function notice(sessionId: string, message: string): AgentEvent {
   return {

@@ -10,7 +10,7 @@ vi.mock("./permissionManager.js", () => ({
   toolPermissionManager: { approveRequest, rejectRequest },
 }));
 
-vi.mock("../services/QuizService.js", () => ({
+vi.mock("core/services/QuizService.js", () => ({
   quizService: { answerQuestion },
 }));
 

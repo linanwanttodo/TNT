@@ -1,4 +1,9 @@
 import type { ChatHistoryItem } from "core/index.js";
+import {
+  clearBackgroundSubagentRegistry,
+  registerBackgroundSubagentRun,
+  unregisterBackgroundSubagentRun,
+} from "core/subagent/backgroundRuns.js";
 
 import { publishAgentEvent } from "../protocol/eventBus.js";
 import { ROOT_REALM, realmTree, type RealmId } from "../realm/realmTree.js";
@@ -11,10 +16,9 @@ import {
 import { logger } from "../utils/logger.js";
 
 import {
-  clearBackgroundSubagentRegistry,
-  registerBackgroundSubagentRun,
-  unregisterBackgroundSubagentRun,
-} from "./backgroundRuns.js";
+  clearInjectedSubagentCompletions,
+  injectSubagentCompletion,
+} from "./completionInjection.js";
 import { currentDispatchScope } from "./dispatchScope.js";
 import { executeSubAgent, type SubAgentResult } from "./executor.js";
 import type { AgentRunContext } from "./runContext.js";
@@ -105,6 +109,7 @@ function publishCompletion(run: SubagentRun, result: SubAgentResult): void {
     timestamp: Date.now(),
     message: `Subagent ${run.agentType} (${run.sessionId}) ${outcome}.\n${summary}\nUse TaskOutput for the full report.`,
   });
+  injectSubagentCompletion(run, result);
 }
 
 function publishSteer(run: SubagentRun, message: string): void {
@@ -437,11 +442,12 @@ export function clearAsyncSubagentRuns(): void {
   clearSubagentRuns();
   executionChains.clear();
   clearBackgroundSubagentRegistry();
+  clearInjectedSubagentCompletions();
 }
 
 export {
   backgroundSubagentRunCount,
   stopAllBackgroundSubagents,
-} from "./backgroundRuns.js";
+} from "core/subagent/backgroundRuns.js";
 
 export type { SubAgentResult };

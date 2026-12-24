@@ -1,0 +1,47 @@
+diff --git a/src/config/env.mjs b/src/config/env.mjs
+index d11d9f4..660947b 100644
+--- a/src/config/env.mjs
++++ b/src/config/env.mjs
+@@ -1,7 +1,14 @@
++function parseBoolean(value) {
++  const normalized = String(value).trim().toLowerCase();
++  if (["1", "true", "yes"].includes(normalized)) return true;
++  if (["0", "false", "no"].includes(normalized)) return false;
++  throw new Error(`invalid boolean value: ${value}`);
++}
++
+ export function readEnv(env = process.env) {
+   const overrides = {};
+   if (env.PORT) overrides.server = { port: Number(env.PORT) };
+   if (env.CACHE_TTL) overrides.cache = { ttlSeconds: Number(env.CACHE_TTL) };
+-  if ("DEBUG" in env) overrides.debug = Boolean(env.DEBUG);
++  if ("DEBUG" in env) overrides.debug = parseBoolean(env.DEBUG);
+   return overrides;
+ }
+diff --git a/src/config/load.mjs b/src/config/load.mjs
+index 90826b2..2e73152 100644
+--- a/src/config/load.mjs
++++ b/src/config/load.mjs
+@@ -1,6 +1,21 @@
+ import { DEFAULTS } from "./defaults.mjs";
+ import { readEnv } from "./env.mjs";
+ 
++function isPlainObject(value) {
++  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
++}
++
++function merge(base, override) {
++  const result = { ...base };
++  for (const [key, value] of Object.entries(override ?? {})) {
++    result[key] =
++      isPlainObject(value) && isPlainObject(base[key])
++        ? merge(base[key], value)
++        : value;
++  }
++  return result;
++}
++
+ export function loadConfig(fileConfig = {}, env = process.env) {
+-  return { ...DEFAULTS, ...fileConfig, ...readEnv(env) };
++  return merge(merge(DEFAULTS, fileConfig), readEnv(env));
+ }

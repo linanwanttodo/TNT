@@ -129,6 +129,29 @@ describe("subagentTool", () => {
     );
   });
 
+  it("does not inject a foreground completion into the parent queue", async () => {
+    const { messageQueue } = await import("../stream/messageQueue.js");
+    const enqueue = vi.spyOn(messageQueue, "enqueueMessage");
+    vi.mocked(executeSubAgent).mockResolvedValue({
+      success: true,
+      response: "subagent-output",
+    } as any);
+
+    const tool = await subagentTool();
+    await tool.run(
+      {
+        description: "Inspect safely",
+        prompt: "Inspect the implementation",
+        subagent_name: "test-model",
+        run_in_background: false,
+      },
+      { toolCallId: "tool-call-id", parallelToolCallCount: 1 },
+    );
+
+    expect(enqueue).not.toHaveBeenCalled();
+    enqueue.mockRestore();
+  });
+
   it("allows an explicit isolation argument to override the agent default", async () => {
     vi.mocked(resolveDispatchableAgent).mockReturnValue({
       systemMessage: "persona",

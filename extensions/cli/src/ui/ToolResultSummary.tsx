@@ -1,15 +1,15 @@
 import path from "path";
 
+import {
+  MARKER_FILE_CREATED,
+  MARKER_PERMISSION_DENIED,
+} from "core/tools/resultMarkers.js";
 import { Box, Text } from "ink";
 import React from "react";
 
 import { t } from "../i18n/index.js";
 import { getCurrentSession } from "../session/index.js";
 import { getToolDisplayName } from "../tools/index.js";
-import {
-  MARKER_FILE_CREATED,
-  MARKER_PERMISSION_DENIED,
-} from "../tools/resultMarkers.js";
 
 import { ColoredDiff } from "./ColoredDiff.js";
 import { ChecklistDisplay } from "./components/ChecklistDisplay.js";
