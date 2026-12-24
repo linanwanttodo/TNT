@@ -504,6 +504,13 @@
         "title": "Open Agent",
         "icon": "$(window)",
         "group": "TNT"
+      },
+      {
+        "command": "tnt.openScheduledTasks",
+        "category": "TNT",
+        "title": "Open Scheduled Tasks",
+        "icon": "$(clock)",
+        "group": "TNT"
       }
     ],
     "keybindings": [
@@ -721,8 +728,13 @@
           "when": "view == tnt.tntAgentView"
         },
         {
-          "command": "tnt.openConfigPage",
+          "command": "tnt.openScheduledTasks",
           "group": "navigation@4",
+          "when": "view == tnt.tntAgentView"
+        },
+        {
+          "command": "tnt.openConfigPage",
+          "group": "navigation@5",
           "when": "view == tnt.tntAgentView"
         },
         {

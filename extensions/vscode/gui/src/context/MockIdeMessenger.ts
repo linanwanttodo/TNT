@@ -249,6 +249,7 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
     return { current: previewBranch, branches: [...previewBranches] };
   },
   "settings/openEditor": async () => undefined,
+  "scheduled/openEditor": async () => undefined,
   "fim/updateSettings": async (patch) => ({
     enabled: true,
     modelTitle: "",

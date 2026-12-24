@@ -794,6 +794,10 @@ export class VsCodeMessenger {
       }
     });
 
+    this.onWebview("scheduled/openEditor", async () => {
+      await vscode.commands.executeCommand("tnt.openScheduledTasks");
+    });
+
     const composerDeps = async (): Promise<ComposerSideCallDeps> => {
       const configHandler = await this.configHandlerPromise;
       const { config } = await configHandler.loadConfig();

@@ -36,6 +36,7 @@ import {
 import { TntConsoleWebviewViewProvider } from "./TntConsoleWebviewViewProvider";
 import { TntAgentWebviewViewProvider } from "./TntAgentWebviewViewProvider";
 import { closeAgentPanel, openAgentPanel } from "./agentPanel/agentPanelHost";
+import { ScheduledTasksPanel } from "./scheduled/scheduledPanel";
 import { processDiff } from "./diff/processDiff";
 import {
   createDiagnosticActionHost,
@@ -56,6 +57,7 @@ import { getMetaKeyLabel } from "./util/util";
 import { openEditorAndRevealRange } from "./util/vscode";
 import { VsCodeIde } from "./VsCodeIde";
 let settingsPanel: vscode.WebviewPanel | undefined;
+let scheduledTasksPanel: ScheduledTasksPanel | undefined;
 
 function focusGUI() {
   // The Agent panel is an editor tab; opening it is idempotent (singleton +
@@ -453,6 +455,13 @@ const getCommandsMap: (
     },
     "tnt.applyCodeFromChat": () => {
       void sidebar.webviewProtocol.request("applyCodeFromChat", undefined);
+    },
+    "tnt.openScheduledTasks": () => {
+      scheduledTasksPanel ??= new ScheduledTasksPanel({
+        extensionContext,
+        sidebar,
+      });
+      scheduledTasksPanel.open();
     },
     "tnt.openConfigPage": (tab?: string) => {
       // Settings open as an editor tab, singleton + reveal.

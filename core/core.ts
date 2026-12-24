@@ -20,6 +20,7 @@ import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
 import { scheduledStore, startScheduledHost } from "./scheduled/host";
+import { previewSchedule } from "./scheduled/store";
 import { callTool } from "./tools/callTool";
 import {
   deniedByPermissionMode,
@@ -374,6 +375,7 @@ export class Core {
       on("scheduled/history", (msg) =>
         scheduledStore().history(msg.data?.limit ?? 100, msg.data?.taskId),
       );
+      on("scheduled/preview", (msg) => previewSchedule(msg.data));
     }
 
     on("devdata/log", async (msg) => {
