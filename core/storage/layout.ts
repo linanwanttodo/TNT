@@ -137,8 +137,6 @@ const ENTRY_CATEGORIES: Record<string, StorageCategoryId> = {
 
   ".tntrc.json": "config",
   ".tntignore": "config",
-  ".continueignore": "config",
-  ".continuerc.json": "config",
   ".migrations": "config",
   ".onboarding_complete": "config",
   ".retention-state.json": "config",
