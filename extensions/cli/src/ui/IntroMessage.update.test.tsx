@@ -58,7 +58,6 @@ describe("IntroMessage update line", () => {
     vi.stubEnv("NO_COLOR", "");
 
     const frame = frameOf(<IntroMessage />);
-    // The banner prints the package version, which moves with a release bump.
     const bannerAt = frame.indexOf(`TNT CLI v${getVersion()}`);
     const updateAt = frame.indexOf("Update available: v0.0.5 -> v0.1.0");
 
