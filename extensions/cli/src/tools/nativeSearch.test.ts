@@ -2,6 +2,9 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { globFilesTool } from "core/tools/globFiles.js";
+import { resetGrepPoolForTests } from "core/tools/nativeSearch/grep.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const spawned = vi.hoisted(() => ({ calls: [] as unknown[] }));
@@ -17,10 +20,6 @@ vi.mock("child_process", () => ({
     return {};
   },
 }));
-
-import { globFilesTool } from "core/tools/globFiles.js";
-import { resetGrepPoolForTests } from "core/tools/nativeSearch/grep.js";
-import { searchCodeTool } from "core/tools/searchCode.js";
 
 let dir: string;
 const previousCwd = process.cwd();

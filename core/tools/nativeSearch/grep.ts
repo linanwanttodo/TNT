@@ -61,10 +61,7 @@ interface PendingJob {
 }
 
 function poolSize(): number {
-  const cpus =
-    typeof os.availableParallelism === "function"
-      ? os.availableParallelism()
-      : os.cpus().length;
+  const cpus = os.cpus().length;
   return Math.max(1, Math.min(8, cpus - 1));
 }
 
