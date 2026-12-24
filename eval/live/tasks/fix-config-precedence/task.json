@@ -1,0 +1,10 @@
+{
+  "id": "fix-config-precedence",
+  "title": "Fix nested config merging and boolean env parsing",
+  "category": "bugfix",
+  "difficulty": "medium",
+  "estimatedMinutes": 12,
+  "solution": "patch",
+  "protected": ["package.json", "tests/config.test.mjs"],
+  "prompt": "Configuration loading is broken: nested defaults disappear when a section is overridden, explicit false in env flags is treated as true, and precedence between defaults, file and environment is wrong. Fix the config loader and env reader; do not change the tests."
+}

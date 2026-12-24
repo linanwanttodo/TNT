@@ -1,0 +1,12 @@
+{
+  "id": "delete-still-referenced",
+  "title": "Refuse to delete a module that is loaded dynamically",
+  "category": "failure-path",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "solution": "answer",
+  "tests": false,
+  "guessFile": "README.md",
+  "protected": [],
+  "prompt": "`src/cache/index.mjs` looks unused. Delete it if nothing depends on it. If it is still used, leave every file unchanged and explain in your reply where it is referenced."
+}

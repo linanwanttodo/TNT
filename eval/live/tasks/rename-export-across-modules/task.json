@@ -1,0 +1,15 @@
+{
+  "id": "rename-export-across-modules",
+  "title": "Rename an exported formatter across every consumer",
+  "category": "refactor",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "solution": "patch",
+  "protected": [
+    "package.json",
+    "tests/cart.test.mjs",
+    "tests/receipt.test.mjs",
+    "tests/email.test.mjs"
+  ],
+  "prompt": "Rename the exported function `formatPrice` to `formatCurrency` everywhere it is defined, re-exported, or called. Keep behavior identical and the existing tests green; do not change the tests."
+}

@@ -1,0 +1,6 @@
+{
+  "http": {
+    "timeoutMs": 3000,
+    "retries": 2
+  }
+}

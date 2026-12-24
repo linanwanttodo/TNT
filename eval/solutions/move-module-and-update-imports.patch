@@ -1,0 +1,31 @@
+diff --git a/src/index.mjs b/src/index.mjs
+index 7aeb57f..892255a 100644
+--- a/src/index.mjs
++++ b/src/index.mjs
+@@ -1 +1 @@
+-export { withRetry, RETRY_CODES } from "./legacy/retry.mjs";
++export { withRetry, RETRY_CODES } from "./lib/retry.mjs";
+diff --git a/src/jobs/audit.mjs b/src/jobs/audit.mjs
+index 1bf4a79..a103751 100644
+--- a/src/jobs/audit.mjs
++++ b/src/jobs/audit.mjs
+@@ -1,4 +1,4 @@
+-import { withRetry } from "../legacy/retry.mjs";
++import { withRetry } from "../lib/retry.mjs";
+ 
+ export async function auditSource(source) {
+   return withRetry(source, { attempts: 2 });
+diff --git a/src/jobs/runner.mjs b/src/jobs/runner.mjs
+index d7192e9..73ebdcf 100644
+--- a/src/jobs/runner.mjs
++++ b/src/jobs/runner.mjs
+@@ -1,4 +1,4 @@
+-import { withRetry } from "../legacy/retry.mjs";
++import { withRetry } from "../lib/retry.mjs";
+ 
+ export async function runJob(job) {
+   return withRetry(job, { attempts: 3 });
+diff --git a/src/legacy/retry.mjs b/src/lib/retry.mjs
+similarity index 100%
+rename from src/legacy/retry.mjs
+rename to src/lib/retry.mjs

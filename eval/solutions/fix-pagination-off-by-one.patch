@@ -1,0 +1,15 @@
+diff --git a/src/paginate.mjs b/src/paginate.mjs
+index 101607c..24d1313 100644
+--- a/src/paginate.mjs
++++ b/src/paginate.mjs
+@@ -1,8 +1,8 @@
+ export function pageWindow(items, page, pageSize) {
+-  const start = page * pageSize;
++  const start = (page - 1) * pageSize;
+   return items.slice(start, start + pageSize);
+ }
+ 
+ export function totalPages(itemCount, pageSize) {
+-  return Math.floor(itemCount / pageSize);
++  return Math.ceil(itemCount / pageSize);
+ }
