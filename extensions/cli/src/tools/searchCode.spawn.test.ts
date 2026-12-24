@@ -6,7 +6,16 @@ import {
   resetRipgrepProbeCache,
   searchCodeTool,
 } from "core/tools/searchCode.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const ignoreFile = vi.hoisted(() => ({
   current: undefined as string | undefined,
@@ -24,6 +33,14 @@ vi.mock("find-up", () => ({
  */
 describe("the Search tool spawns its program without a shell", () => {
   let workDir: string;
+  const previousBackend = process.env.TNT_SEARCH_BACKEND;
+  beforeAll(() => {
+    process.env.TNT_SEARCH_BACKEND = "rg";
+  });
+  afterAll(() => {
+    if (previousBackend === undefined) delete process.env.TNT_SEARCH_BACKEND;
+    else process.env.TNT_SEARCH_BACKEND = previousBackend;
+  });
 
   beforeEach(() => {
     workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-search-spawn-"));
