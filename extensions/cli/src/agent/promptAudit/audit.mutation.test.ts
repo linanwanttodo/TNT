@@ -31,7 +31,8 @@ import {
  * CI. The release check still runs one real red/green pass against the prompt
  * text, recorded in the handoff report.
  */
-const ENVIRONMENT_TEXT = "\nWorking directory: /tmp/tnt-prompt-audit";
+const ENVIRONMENT_TEXT =
+  "\nWorking directory: /tmp/tnt-prompt-audit\nPlatform: linux\nToday's date: 2026-01-01\nModel: audit-model\nHostname: audit-host\nLocal time: 00:00 (UTC+00:00)\nBattery: 50% (discharging)";
 
 const DEFAULT_CONTEXT: AuditContext = {
   memoryEnabled: true,

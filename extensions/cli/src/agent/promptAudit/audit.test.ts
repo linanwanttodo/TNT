@@ -8,6 +8,7 @@ import {
   SECTION_REGISTRY,
   SYSTEM_SECTION_MARKERS,
   basePromptText,
+  buildEnvironmentSection,
   buildSystemMessageSections,
   joinSystemMessageSections,
 } from "core/prompt/systemMessage.js";
@@ -51,7 +52,12 @@ Here is useful information about the environment you are running in:
 Working directory: /tmp/tnt-prompt-audit
 Is directory a git repo: true
 Platform: linux
+OS: Linux 6.8.0
+Hostname: audit-host
+Model: audit-model (provider: openai)
 Today's date: 2026-01-01
+Local time: 00:00 (UTC+00:00)
+Battery: 50% (discharging)
 </env>`;
 
 const FIXTURE_RULES = [
@@ -357,5 +363,58 @@ describe("prompt audit: the product is the assembled prefix", () => {
     expect(joinSystemMessageSections(products.sections)).toContain(
       "# When rules conflict",
     );
+  });
+});
+
+describe("prompt audit: environment block carries identity and machine facts", () => {
+  it("environment-facts-render-from-the-builder", () => {
+    const environmentText = buildEnvironmentSection({
+      cwd: "/tmp/tnt-prompt-audit",
+      isGitRepo: true,
+      gitStatus: "Working tree clean",
+      platform: "linux",
+      date: "2026-01-01",
+      os: "Linux 6.8.0",
+      hostname: "audit-host",
+      model: "audit-model",
+      provider: "openai",
+      localTime: "00:00 (UTC+00:00)",
+      battery: { percent: 50, state: "discharging" },
+    });
+    const products: AuditProducts = {
+      sections: buildSystemMessageSections({
+        mode: DEFAULT_CONTEXT.mode,
+        baseText: basePromptText(DEFAULT_CONTEXT.memoryEnabled),
+        environmentText,
+        ruleSources: [],
+      }),
+    };
+    const clause = CLAUSES.find((entry) => entry.id === "environment-facts");
+    expect(clause).toBeDefined();
+    expect(formatFailures(assertClause(clause!, products))).toBe("");
+
+    const environmentSection = products.sections.find(
+      (section) => section.name === "environment",
+    );
+    // Machine identity sits in the volatile section, so a rebuilt prompt can
+    // change it without moving the cached prefix.
+    expect(environmentSection?.volatile).toBe(true);
+    expect(environmentSection?.text).toContain(
+      "Model: audit-model (provider: openai)",
+    );
+    expect(environmentSection?.text).toContain("Battery: 50% (discharging)");
+    expect(environmentSection?.text).toContain("Hostname: audit-host");
+  });
+
+  it("environment-facts-omit-unknown-platform-details", () => {
+    const environmentText = buildEnvironmentSection({
+      cwd: "/tmp/tnt-prompt-audit",
+      isGitRepo: false,
+      gitStatus: "Not a git repository",
+      platform: "linux",
+      date: "2026-01-01",
+    });
+    expect(environmentText).not.toContain("Battery:");
+    expect(environmentText).not.toContain("Model:");
   });
 });

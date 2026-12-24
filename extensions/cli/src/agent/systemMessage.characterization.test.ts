@@ -19,6 +19,15 @@ vi.mock("core/prompt/instructionIncludes.js", () => ({
 }));
 // Discovery reads the checkout this suite happens to run in; pin it so the
 // composition under test cannot follow a machine's own AGENTS.md files.
+// The machine facts (host, OS, battery) are read from the host, so pin them:
+// the composition under test must not follow the machine that runs the suite.
+vi.mock("core/prompt/environmentInfo.js", () => ({
+  readMachineInfo: vi.fn(() => ({
+    hostname: "tnt-test-host",
+    os: "TestOS 1.0",
+    battery: { percent: 73, state: "charging" },
+  })),
+}));
 vi.mock("core/prompt/projectDocs.js", () => ({
   loadProjectDocs: vi.fn(() => [
     {
@@ -66,6 +75,20 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
+function expectedLocalTime(): string {
+  const start = new Date(`${pinnedDate}T00:00:00Z`);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const offsetMinutes = -start.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const absolute = Math.abs(offsetMinutes);
+  const day = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(
+    start.getDate(),
+  )}`;
+  return `${day} ${pad(start.getHours())}:${pad(start.getMinutes())} (UTC${sign}${pad(
+    Math.floor(absolute / 60),
+  )}:${pad(absolute % 60)})`;
+}
+
 /** The environment block exactly as the module renders it under this suite. */
 function expectedEnvironmentSection(): string {
   return `
@@ -74,7 +97,11 @@ Here is useful information about the environment you are running in:
 Working directory: ${process.cwd()}
 Is directory a git repo: false
 Platform: ${process.platform}
+OS: TestOS 1.0
+Hostname: tnt-test-host
 Today's date: ${pinnedDate}
+Local time: ${expectedLocalTime()}
+Battery: 73% (charging)
 </env>
 
 As you answer the user's questions, you can use the following context:

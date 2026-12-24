@@ -142,6 +142,16 @@ export const CLAUSES: readonly ClauseAssertion[] = [
     why: "The anti-fabrication rule is the point of the section; without these two phrases it degrades into advice.",
     priority: "p0",
   },
+  {
+    id: "environment-facts",
+    section: "environment",
+    anchor:
+      "Here is useful information about the environment you are running in:",
+    ordered: ["Working directory:", "Platform:", "Today's date:"],
+    required: ["Model:", "Hostname:", "Local time:", "Battery:"],
+    why: "The environment block is where the model learns which model it is and what machine it sits on; dropping those lines leaves identity and battery questions unanswerable from context.",
+    priority: "p1",
+  },
 ];
 
 /**
