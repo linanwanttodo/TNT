@@ -3,6 +3,8 @@ import type { AcpConfigOption } from "./acpTypes";
 import {
   availableLevels,
   currentSelectOptionName,
+  favoriteKey,
+  favoritesFirst,
   flattenSelectOptions,
   initialSelectorState,
   kernelLevelAvailable,
@@ -185,5 +187,29 @@ describe("nativeConfigOptions", () => {
         "128K",
       );
     }
+  });
+});
+
+describe("favorite and details helpers", () => {
+  it("scopes favorite keys to the backend and moves favorites first", () => {
+    expect(favoriteKey("claude-code", "sonnet")).toBe("claude-code::sonnet");
+    const items = ["alpha", "beta", "gamma"];
+    expect(
+      favoritesFirst(items, [favoriteKey("tnt", "gamma")], (item) =>
+        favoriteKey("tnt", item),
+      ),
+    ).toEqual(["gamma", "alpha", "beta"]);
+    expect(favoritesFirst(items, [], (item) => item)).toEqual(items);
+  });
+
+  it("labels the native details controls as Reasoning and Fast mode", () => {
+    const parts = partitionConfigOptions(
+      nativeConfigOptions({
+        models: [],
+        prefs: {},
+      }),
+    );
+    expect(parts.effort[0]).toMatchObject({ name: "Reasoning" });
+    expect(parts.options[0]).toMatchObject({ id: "fast", name: "Fast mode" });
   });
 });

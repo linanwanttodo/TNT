@@ -71,5 +71,16 @@ describe("icons render", () => {
     expect(kernelMarkFor("gemini")).toBe("gemini");
     expect(kernelMarkFor("tnt")).toBe("tnt");
     expect(kernelMarkFor("whatever")).toBe("acp");
+
+    const { container } = render(
+      <div>
+        <KernelIcon kernelId="tnt" name="TNT" />
+        <KernelIcon kernelId="my-agent" name="Mine" />
+      </div>,
+    );
+    const tnt = container.querySelector('[data-kernel-mark="tnt"]');
+    expect(tnt?.querySelector("path")).not.toBeNull();
+    const custom = container.querySelector('[data-kernel-mark="acp"]');
+    expect(custom?.textContent).toBe("M");
   });
 });
