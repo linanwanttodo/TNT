@@ -3,8 +3,8 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { UpdateServiceState } from "../services/types.js";
-import { getVersion } from "../startup/version.js";
 import { UpdateStatus } from "../services/types.js";
+import { getVersion } from "../startup/version.js";
 
 import { IntroMessage } from "./IntroMessage.js";
 
