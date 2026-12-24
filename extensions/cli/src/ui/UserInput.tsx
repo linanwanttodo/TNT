@@ -34,6 +34,7 @@ import { getLastTurnUsage, peekTurnUsage } from "../stream/usageTelemetry.js";
 import { escapeEvents } from "../utils/cli.js";
 import { getClipboardImage } from "../utils/clipboard.js";
 import { InputHistory } from "../utils/inputHistory.js";
+import { formatVoiceElapsed, waveformBars } from "../voice/format.js";
 
 import { getAllSlashCommands, type SlashCommand } from "./commands/index.js";
 import {
@@ -1335,7 +1336,8 @@ const UserInput: React.FC<UserInputProps> = ({
           <Text color={theme.text.secondary} dimColor>
             {voiceInput.phase === "recording"
               ? t("composer.voiceRecording", {
-                  seconds: voiceInput.elapsedSeconds,
+                  wave: waveformBars(voiceInput.levels),
+                  time: formatVoiceElapsed(voiceInput.elapsedSeconds),
                 })
               : t("composer.voiceTranscribing")}
           </Text>
