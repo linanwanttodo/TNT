@@ -81,13 +81,13 @@ export const ReviewProgress: React.FC<ReviewProgressProps> = ({
               {t("review.count", {
                 count: checks.length,
                 plural: checks.length === 1 ? "" : "s",
-                branch: baseBranch,
+                branch: baseBranch ?? "",
               })}
             </Text>
             <Text dimColor>─</Text>
             <Text>
               {t("review.changedFiles", {
-                count: changedFileCount,
+                count: changedFileCount ?? 0,
                 plural: changedFileCount === 1 ? "" : "s",
               })}
             </Text>
