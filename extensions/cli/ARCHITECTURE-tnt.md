@@ -451,8 +451,16 @@ data` section (mask values rather than quoting them), a temp-directory exception
   the same 54 tools. It sits in every session's prefix, so the cold start is
   paid once on the next request.
 
+- **Prefix changelog, 2026-12-25:** `Read` gained a `pages` argument for PDF
+  text (at most 20 pages per call), and `Archive` (zip/tar list and
+  single-entry extract), `Sqlite` (read-only query) and opt-in `GenerateImage`
+  joined the registry. Three new definitions plus the Read schema add 2511
+  characters, moving the digest to `57fdaa1ab7e121c9`/53889 over 57 tools. The
+  definitions sit in every session's prefix; `GenerateImage` is only offered
+  when its opt-in switch is set, so a default session does not bill it.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `d34351025cd2a165` over 54 tools and 51378 characters (name + description + parameter schema, in
+  `57fdaa1ab7e121c9` over 57 tools and 53889 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

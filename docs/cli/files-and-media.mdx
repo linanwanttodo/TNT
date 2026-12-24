@@ -1,0 +1,108 @@
+---
+title: "Files and media"
+description: "Read PDFs, archives and SQLite databases, and generate images locally."
+---
+
+The default tool set reads text and images directly. Three more local readers
+cover the binary files a coding session runs into: PDFs through `Read`, and
+archives and SQLite databases through their own tools. Image generation is an
+opt-in tool that reuses an OpenAI-compatible endpoint you already configured.
+
+## PDFs with `Read`
+
+`Read` extracts the embedded text layer of a `.pdf` file page by page. Each
+page starts with a `[Page N]` label and the rest of the output follows the
+normal line-numbered read format. Pass `pages` to choose a section:
+
+```
+Read({ filepath: "report.pdf", pages: "2-4" })
+```
+
+- `pages` accepts one page (`"2"`), a range (`"1-3"`), or a comma list
+  (`"1-2,5"`); page numbers start at 1.
+- One call returns at most 20 pages. When a PDF has more pages, the result
+  names the omitted range and how to continue; the normal character and line
+  caps apply too, and a cut answer names the page range to resume from.
+- Pages without a text layer are labelled as such. If every requested page
+  has no text layer (the common case for a scanned PDF), the read fails with a
+  recovery step: render the pages to images (`pdftoppm`) and Read those, or run
+  OCR (`tesseract`) first. The reader never returns binary noise as text.
+- Encrypted PDFs are refused with a hint to decrypt a copy first
+  (`qpdf --decrypt input.pdf output.pdf`).
+
+The extractor is local and dependency-free; it reads FlateDecode streams,
+cross-reference object streams, ToUnicode CMaps and the standard PDF text
+operators.
+
+## Archives
+
+The `Archive` tool inspects `.zip`, `.tar` and `.tar.gz` files. Listing is the
+default; extracting one entry never writes into the workspace:
+
+```
+Archive({ filepath: "dist.zip" })
+Archive({ filepath: "dist.zip", action: "extract", entry: "package.json" })
+```
+
+- `action: "list"` returns each entry with its size (and compressed size for
+  zip). Listings stop at 500 entries and say how many were left out.
+- `action: "extract"` needs an exact `entry` from the listing. A text entry is
+  returned inline, truncated at the normal tool result limit. A binary entry is
+  written to a temporary directory under the system temp path and its path is
+  returned so `Read` or `Bash` can inspect it.
+- Entry names are reduced to their base name before writing, so a path like
+  `../../escape.txt` stays inside the temporary directory.
+- Extraction is limited to 25 MB per entry and archives are read whole below
+  256 MB; larger archives should be handled with `unzip -p` or `tar -xOf` in
+  Bash.
+
+## SQLite
+
+The `Sqlite` tool queries `.sqlite`, `.sqlite3` and `.db` files read-only,
+using Node's built-in SQLite driver — no `sqlite3` CLI is required.
+
+```
+Sqlite({ filepath: "app.db" })
+Sqlite({ filepath: "app.db", query: "SELECT id, name FROM users LIMIT 10" })
+```
+
+- Without `query`, the tool lists tables and views with row counts and their
+  `CREATE` statements.
+- With `query`, it runs a single `SELECT`, `WITH`, `EXPLAIN` or `PRAGMA`
+  statement and returns up to 200 rows as JSON lines. Larger integers are
+  returned as strings, and BLOBs as `<blob N bytes>`.
+- The database is opened read-only; writes and multi-statement scripts are
+  refused before a statement is prepared.
+
+## Images
+
+`Read` already returns `png`, `jpeg`, `webp` and `gif` files as image content
+for vision models, replaces transparency and EXIF orientation when a pixel
+converter is available, and `Computer` captures screenshots. The `GenerateImage`
+tool adds the other direction.
+
+### `GenerateImage`
+
+This tool is **off by default** and only advertised when the opt-in is set:
+
+```
+TNT_IMAGE_GENERATION=1 tnt
+```
+
+When enabled, it posts to an OpenAI-compatible `POST {apiBase}/images/generations`
+endpoint. By default it reuses the active chat model's endpoint and key when
+the provider is OpenAI-compatible. To point at a different service, set its
+own values:
+
+| Variable | Purpose |
+| --- | --- |
+| `TNT_IMAGE_API_BASE` | OpenAI-compatible base URL ending in `/v1` |
+| `TNT_IMAGE_API_KEY` | Key for that endpoint (never taken from the chat model when the base is overridden) |
+| `TNT_IMAGE_MODEL` | Image model name, default `gpt-image-1` |
+
+The call takes a required `prompt` and optional `size` (for example
+`"1024x1024"`). The generated image is returned inline so a vision model can
+see it; an optional `filepath` ending in `.png` also writes a copy inside the
+workspace. Under the default policy table the tool asks before each call
+(`ask`), and plan mode excludes it because the request spends provider credit
+and may write a file.

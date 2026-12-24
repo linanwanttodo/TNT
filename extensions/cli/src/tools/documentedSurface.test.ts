@@ -66,6 +66,8 @@ const GATED_TOOLS: Record<string, string> = {
   UploadArtifact: "the beta upload flag",
   // Code Mode is opt-in through settings (`codeMode: true`) or TNT_CODE_MODE=1.
   Code: "the Code Mode opt-in switch",
+  // Image generation is opt-in through TNT_IMAGE_GENERATION=1.
+  GenerateImage: "the image generation opt-in switch",
   // Subagent/team dispatch is native now: all four dispatch tools ship with
   // delegation, and none is gated on an active roster.
 };
@@ -82,6 +84,7 @@ interface RunConfig {
   betaSubagent?: boolean;
   betaUpload?: boolean;
   codeMode?: boolean;
+  imageGeneration?: boolean;
   canDelegate?: boolean;
   team?: boolean;
 }
@@ -93,6 +96,8 @@ async function offered(config: RunConfig): Promise<string[]> {
   setBetaUploadArtifactToolEnabled(config.betaUpload === true);
   setSessionActiveTeam(config.team === true ? "dev" : undefined);
   process.env.TNT_CODE_MODE = config.codeMode === true ? "1" : "0";
+  process.env.TNT_IMAGE_GENERATION =
+    config.imageGeneration === true ? "1" : "0";
   const tools = await getAllAvailableTools(
     config.headless === true,
     config.canDelegate !== false,
@@ -108,6 +113,7 @@ const SHIPPED_CONFIGS: RunConfig[] = [
   { betaSubagent: true, team: true },
   { agent: true, betaUpload: true },
   { codeMode: true },
+  { imageGeneration: true },
 ];
 
 async function offeredByConfigs(configs: RunConfig[]): Promise<Set<string>> {
@@ -136,6 +142,7 @@ describe("the composed tool surface is a partition", () => {
     setBetaUploadArtifactToolEnabled(false);
     setSessionActiveTeam(undefined);
     delete process.env.TNT_CODE_MODE;
+    delete process.env.TNT_IMAGE_GENERATION;
   });
 
   it("accounts for every built-in name under some shipped configuration", async () => {
@@ -177,6 +184,9 @@ describe("the composed tool surface is a partition", () => {
 
     const codeMode = new Set(await offered({ codeMode: true }));
     expect(codeMode.has("Code")).toBe(true);
+
+    const imageGeneration = new Set(await offered({ imageGeneration: true }));
+    expect(imageGeneration.has("GenerateImage")).toBe(true);
 
     // Team tools ship alongside the subagent ones: a roster is a larger
     // dispatch pool, not a mode the user has to switch on first.

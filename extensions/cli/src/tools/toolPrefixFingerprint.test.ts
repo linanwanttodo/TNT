@@ -186,10 +186,18 @@ import { sortToolsByName } from "./stableOrder.js";
  * 464), moving the digest to d34351025cd2a165/51378 over the same 54 tools.
  * It sits in every session's prefix, so the cold start is paid once on the
  * next request.
+ *
+ * 2026-12-25: `Read` gained a `pages` argument for PDF text (at most 20 pages
+ * per call), and `Archive` (zip/tar list and single-entry extract), `Sqlite`
+ * (read-only query) and opt-in `GenerateImage` joined the registry. Three new
+ * definitions plus the Read schema add 2511 characters, moving the digest from
+ * d34351025cd2a165/51378 to 57fdaa1ab7e121c9/53889 over 57 tools. The
+ * definitions sit in every session's prefix; `GenerateImage` is only offered
+ * when its opt-in switch is set, so a default session does not bill it.
  */
-const PREFIX_FINGERPRINT = "d34351025cd2a165";
-const PREFIX_CHARACTERS = 51_378;
-const PREFIX_TOOLS = 54;
+const PREFIX_FINGERPRINT = "57fdaa1ab7e121c9";
+const PREFIX_CHARACTERS = 53_889;
+const PREFIX_TOOLS = 57;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

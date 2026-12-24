@@ -39,7 +39,8 @@
               "cli/tui",
               "cli/modes",
               "cli/slash-commands",
-              "cli/context"
+              "cli/context",
+              "cli/files-and-media"
             ]
           },
           {

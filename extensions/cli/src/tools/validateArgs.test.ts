@@ -60,7 +60,7 @@ describe("validateToolCallArgs", () => {
 
     expect(error).toBeInstanceOf(TntError);
     expect(error.message).toContain(
-      'Expected: {"filepath": string, "start_line"?: number, "end_line"?: number, "offset"?: number, "limit"?: number}',
+      'Expected: {"filepath": string, "start_line"?: number, "end_line"?: number, "offset"?: number, "limit"?: number, "pages"?: string}',
     );
   });
 

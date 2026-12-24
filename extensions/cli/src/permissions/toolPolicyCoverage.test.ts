@@ -41,6 +41,7 @@ describe("tool policy coverage", () => {
   /** Names a plain TUI run may or may not be offered, and why. */
   const CONDITIONALLY_OFFERED: Record<string, string> = {
     Exit: "only a headless run is told to exit",
+    GenerateImage: "needs TNT_IMAGE_GENERATION=1",
     Search: "needs ripgrep on the machine",
     Status: "posts to the platform for an agent, which --id names",
     ReportFailure: "reports to the platform for an agent, which --id names",
