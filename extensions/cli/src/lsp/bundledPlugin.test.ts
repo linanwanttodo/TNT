@@ -36,12 +36,19 @@ function deps() {
 }
 
 function writeBinary(name: string): void {
+  if (process.platform === "win32") {
+    fs.writeFileSync(
+      path.join(binDir, `${name}.cmd`),
+      `@"${process.execPath}" "${SERVER}" %*\r\n`,
+    );
+    return;
+  }
   const file = path.join(binDir, name);
   fs.writeFileSync(
     file,
     `#!/bin/sh\nexec "${process.execPath}" "${SERVER}" "$@"\n`,
   );
-  if (process.platform !== "win32") fs.chmodSync(file, 0o755);
+  fs.chmodSync(file, 0o755);
 }
 
 async function installBundledPlugin(): Promise<void> {
