@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 
+import { TNT_SIGNET_PATH } from "../svg/ContinueSignet";
+
 /**
  * Hand-drawn SVG marks for agents and kernels. No third-party logos: kernel
  * marks are letters/geometric shapes, subagent avatars are original little
@@ -303,8 +305,8 @@ export function kernelMarkFor(kernelId: string, name?: string): KernelMark {
 
 /**
  * Kernel mark shown before the model name for external kernels (native TNT
- * shows none in the composer). Original letter/geometric marks, not the
- * vendors' logos.
+ * uses the repository's own signet). Other kernels use original letter or
+ * geometric marks, not third-party logos.
  */
 export function KernelIcon({
   kernelId,
@@ -351,17 +353,9 @@ export function KernelIcon({
         </text>
       )}
       {mark === "tnt" && (
-        <text
-          x="12"
-          y="16.5"
-          textAnchor="middle"
-          fontSize="12"
-          fontWeight="700"
-          fill={fg}
-          fontFamily="inherit"
-        >
-          T
-        </text>
+        <g transform="translate(4.2 4.4) scale(0.147)">
+          <path d={TNT_SIGNET_PATH} fill={fg} />
+        </g>
       )}
       {mark === "codex" && (
         <path
@@ -380,16 +374,17 @@ export function KernelIcon({
         />
       )}
       {mark === "acp" && (
-        <g fill={fg}>
-          <circle cx="7" cy="12" r="2.4" />
-          <circle cx="17" cy="7" r="2.4" />
-          <circle cx="17" cy="17" r="2.4" />
-          <path
-            d="M9 10.8 L15 8.2 M9 13.2 L15 15.8"
-            stroke={fg}
-            strokeWidth="1.8"
-          />
-        </g>
+        <text
+          x="12"
+          y="16.5"
+          textAnchor="middle"
+          fontSize="12"
+          fontWeight="700"
+          fill={fg}
+          fontFamily="inherit"
+        >
+          {(name?.trim() || kernelId).slice(0, 1).toUpperCase()}
+        </text>
       )}
     </svg>
   );

@@ -1,38 +1,57 @@
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import { sessionSlice } from "../../redux/slices/sessionSlice";
 import { addAndSelectChatModel } from "../../util/test/config";
 import { renderWithProviders } from "../../util/test/render";
 import ModelSelect from "./ModelSelect";
 
-async function renderWithModel() {
-  const rendered = await renderWithProviders(<ModelSelect />);
-  addAndSelectChatModel(rendered.store, rendered.ideMessenger, {
+async function renderWithModel(
+  model: Record<string, unknown> = {
     model: "deepseek-flash",
     provider: "deepseek",
     title: "deepseek-flash",
     underlyingProviderName: "deepseek",
     apiBase: "https://api.deepseek.com",
     contextLength: 500_000,
-  });
+  },
+) {
+  const rendered = await renderWithProviders(<ModelSelect />);
+  addAndSelectChatModel(rendered.store, rendered.ideMessenger, model as never);
   return rendered;
 }
 
 type User = Awaited<ReturnType<typeof renderWithProviders>>["user"];
 
-/** Empty session opens on the kernel level; pick TNT to reach models. */
+/** Empty session opens on the backend level; pick TNT to reach models. */
 async function openModelLevel(user: User) {
   await user.click(screen.getByTestId("model-select-button"));
   await user.click(await screen.findByRole("button", { name: /TNT/ }));
 }
 
+async function openDetails(user: User, modelName: string | RegExp) {
+  await openModelLevel(user);
+  const dialog = screen.getByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: modelName }));
+}
+
 describe("ModelSelect", () => {
-  it("opens on the kernel level for an empty session, uninstalled kernels greyed out", async () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("opens on the ACP backend level: TNT first with its logo, unavailable backends greyed out", async () => {
     const { user } = await renderWithModel();
 
     await user.click(screen.getByTestId("model-select-button"));
 
-    expect(await screen.findByText("Kernel")).toBeInTheDocument();
+    expect(await screen.findByText("ACP backend")).toBeInTheDocument();
+    const kernels = screen.getAllByRole("button", {
+      name: /TNT|Claude Code|Codex/,
+    });
+    expect(kernels[0].textContent).toContain("TNT");
+    expect(
+      kernels[0].querySelector('[data-kernel-mark="tnt"] path'),
+    ).not.toBeNull();
     expect(
       await screen.findByRole("button", { name: /Claude Code/ }),
     ).toBeEnabled();
@@ -69,8 +88,15 @@ describe("ModelSelect", () => {
     expect(button?.disabled).toBe(false);
   });
 
-  it("shows Auto, MAX Mode (preference-only) and the model endpoint", async () => {
-    const { user } = await renderWithModel();
+  it("shows Auto, MAX Mode (preference-only), the endpoint and the price when priced", async () => {
+    const { user } = await renderWithModel({
+      model: "claude-3-5-sonnet-20241022",
+      provider: "anthropic",
+      title: "claude-sonnet",
+      underlyingProviderName: "anthropic",
+      apiBase: "https://api.anthropic.com",
+      contextLength: 200_000,
+    });
     await openModelLevel(user);
 
     const auto = await screen.findByLabelText("Auto");
@@ -81,33 +107,122 @@ describe("ModelSelect", () => {
     expect(screen.getByText("Preference only")).toBeInTheDocument();
     await user.click(maxMode);
     expect(maxMode.getAttribute("data-on")).toBe("true");
-    expect(await screen.findByText("API.DEEPSEEK.COM")).toBeInTheDocument();
+    expect(await screen.findByText("API.ANTHROPIC.COM")).toBeInTheDocument();
+    expect(screen.getByText("$3 / $15")).toBeInTheDocument();
   });
 
-  it("Edit opens a separate Context/Effort/Options panel, keeping the 128K preset", async () => {
+  it("filters the model list with the search box", async () => {
     const { user } = await renderWithModel();
     await openModelLevel(user);
 
-    // No merged side panel before Edit is clicked.
-    expect(screen.queryByText("Context")).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("deepseek-flash")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Search models"), "missing");
+    expect(within(dialog).queryByText("deepseek-flash")).toBeNull();
+    await user.clear(screen.getByLabelText("Search models"));
+    await user.type(screen.getByLabelText("Search models"), "flash");
+    expect(within(dialog).getByText("deepseek-flash")).toBeInTheDocument();
+  });
 
-    await user.click(
-      await screen.findByRole("button", { name: "Edit deepseek-flash" }),
-    );
+  it("selecting a model opens the details panel: context, price, reasoning, Fast mode and favorite", async () => {
+    const { user, store } = await renderWithModel({
+      model: "claude-3-5-sonnet-20241022",
+      provider: "anthropic",
+      title: "claude-sonnet",
+      underlyingProviderName: "anthropic",
+      contextLength: 200_000,
+    });
+    await openDetails(user, /claude-sonnet/);
 
-    expect(await screen.findByText("Context")).toBeInTheDocument();
-    expect(screen.getByText("Effort")).toBeInTheDocument();
-    expect(screen.getByText("Options")).toBeInTheDocument();
-    expect(screen.getByLabelText("Fast")).toBeInTheDocument();
+    expect(await screen.findByText("Context window")).toBeInTheDocument();
+    expect(
+      screen.getByRole("slider", { name: "Reasoning" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Fast mode")).toBeInTheDocument();
+    expect(screen.getByText("Price")).toBeInTheDocument();
+    expect(screen.getByText("Input per 1M")).toBeInTheDocument();
+    expect(screen.getByText("Output per 1M")).toBeInTheDocument();
     expect(screen.getByText(/Saved as a preference only/)).toBeInTheDocument();
 
-    expect(screen.getByRole("button", { name: "500K" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "200K" })).toBeInTheDocument();
     const contextItem = screen.getByRole("button", { name: "128K" });
     await user.click(contextItem);
     expect(contextItem.getAttribute("data-active")).toBe("true");
+
+    const slider = screen.getByRole("slider", { name: "Reasoning" });
+    fireEvent.change(slider, { target: { value: "4" } });
+    fireEvent.mouseUp(slider);
+    expect(slider.getAttribute("aria-valuetext")).toBe("Max");
+    const stored = JSON.parse(
+      localStorage.getItem("agentModelConfigs") ?? "{}",
+    );
+    expect(stored["claude-sonnet"].effort).toBe("Max");
+
+    const fast = screen.getByLabelText("Fast mode");
+    expect(fast.getAttribute("data-on")).toBe("false");
+    await user.click(fast);
+    expect(fast.getAttribute("data-on")).toBe("true");
+
+    const favorite = screen.getByRole("button", { name: "Add to favorites" });
+    expect(favorite.getAttribute("aria-pressed")).toBe("false");
+    await user.click(favorite);
+    expect(
+      screen.getByRole("button", { name: "Remove from favorites" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      JSON.parse(localStorage.getItem("favoriteModels") ?? "[]"),
+    ).toContain("tnt::claude-sonnet");
+    expect(store.getState().session.kernelId).toBe("tnt");
   });
 
-  it("picking an external kernel loads its dynamic models and options", async () => {
+  it("Esc walks back one level at a time and then closes", async () => {
+    const { user } = await renderWithModel();
+    await openDetails(user, /deepseek-flash/);
+
+    expect(
+      await screen.findByRole("slider", { name: "Reasoning" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("slider", { name: "Reasoning" })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    expect(screen.getByLabelText("Search models")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("ACP backend")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Search models")).toBeNull();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("favorites sort first in the model list", async () => {
+    localStorage.setItem("favoriteModels", JSON.stringify(["tnt::beta-model"]));
+    const { user, store, ideMessenger } = await renderWithProviders(
+      <ModelSelect />,
+    );
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "model-b",
+      provider: "openai",
+      title: "beta-model",
+      underlyingProviderName: "openai",
+    } as never);
+    addAndSelectChatModel(store, ideMessenger, {
+      model: "model-a",
+      provider: "openai",
+      title: "alpha-model",
+      underlyingProviderName: "openai",
+    } as never);
+
+    await openModelLevel(user);
+
+    const dialog = screen.getByRole("dialog");
+    const labels = within(dialog)
+      .getAllByRole("button", { name: /model$/ })
+      .map((button) => button.textContent);
+    expect(labels[0]).toContain("beta-model");
+  });
+
+  it("picking an external backend really switches, loads its models and applies details", async () => {
     const { user, store } = await renderWithModel();
 
     await user.click(screen.getByTestId("model-select-button"));
@@ -116,25 +231,58 @@ describe("ModelSelect", () => {
     );
 
     // Model list comes from the kernel's category=model option, grouped.
-    expect(await screen.findByText("Claude")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sonnet" })).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Claude")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Sonnet" }),
+    ).toBeInTheDocument();
     expect(store.getState().session.kernelId).toBe("claude-code");
 
-    await user.click(screen.getByRole("button", { name: "Edit Sonnet" }));
-    expect(await screen.findByText("Context")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Sonnet" }));
+    expect(await screen.findByText("Context window")).toBeInTheDocument();
     expect(screen.getByLabelText("Fast")).toBeInTheDocument();
     // External options are real: no preference-only disclaimer.
     expect(screen.queryByText(/Saved as a preference only/)).toBeNull();
 
     // Switching effort round-trips through acp/setConfigOption.
-    await user.click(screen.getByRole("button", { name: "Max" }));
-    const effort = store
-      .getState()
-      .session.acpConfigOptions.find((option) => option.id === "effort");
-    expect(effort).toMatchObject({ currentValue: "max" });
+    const slider = screen.getByRole("slider", { name: "Reasoning" });
+    fireEvent.change(slider, { target: { value: "2" } });
+    fireEvent.mouseUp(slider);
+    await waitFor(() =>
+      expect(
+        store
+          .getState()
+          .session.acpConfigOptions.find((option) => option.id === "effort"),
+      ).toMatchObject({ currentValue: "max" }),
+    );
+
+    await user.click(screen.getByLabelText("Fast"));
+    await waitFor(() =>
+      expect(
+        store
+          .getState()
+          .session.acpConfigOptions.find((option) => option.id === "fast"),
+      ).toMatchObject({ currentValue: true }),
+    );
   });
 
-  it("has no kernel level once the session has messages", async () => {
+  it("is keyboard reachable: ArrowDown moves into the list and Enter opens details", async () => {
+    const { user } = await renderWithModel();
+    await openModelLevel(user);
+
+    expect(screen.getByLabelText("Search models")).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    const row = within(screen.getByRole("dialog")).getByRole("button", {
+      name: /deepseek-flash/,
+    });
+    expect(row).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("slider", { name: "Reasoning" }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no backend level once the session has messages", async () => {
     const { user, store } = await renderWithModel();
     store.dispatch(
       sessionSlice.actions.newSession({
@@ -153,7 +301,7 @@ describe("ModelSelect", () => {
     await user.click(screen.getByTestId("model-select-button"));
 
     expect(await screen.findByLabelText("Auto")).toBeInTheDocument();
-    expect(screen.queryByText("Kernel")).not.toBeInTheDocument();
+    expect(screen.queryByText("ACP backend")).not.toBeInTheDocument();
     expect(store.getState().session.kernelLocked).toBe(true);
   });
 });

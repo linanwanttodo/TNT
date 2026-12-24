@@ -52,6 +52,26 @@ local server is usually all that is needed.
 `/model` opens a picker over the configured models. The choice is stored with the
 session, so resuming it later restores the same model.
 
+## Model selector in VS Code
+
+The VS Code extension's model selector has three levels:
+
+1. **ACP backend** — TNT's own engine first (with the repository's TNT mark),
+   then the ACP agents configured under `tnt.acp.kernels` and the shipped
+   presets. Picking another backend really opens an ACP session on it; the
+   backend is locked once the first message is sent.
+2. **Models** — the models reported by that backend, searchable by name. Native
+   models also show their input and output price per million tokens when the
+   pricing table used for billing covers them.
+3. **Details** — the selected model's context window, price, reasoning depth
+   slider, Fast mode switch and favorite toggle. A control the backend does not
+   report is not shown. For the native engine, context, reasoning depth and
+   Fast mode are stored preferences only until the engine consumes them.
+
+Esc walks back one level (details, then models, then backends) and closes the
+selector from the first level; the arrow keys move between rows. Favorites are
+saved per backend in local storage and sorted first in the model list.
+
 ## Role models
 
 `roles` narrows what a model may run. Compaction summaries, session titles, the

@@ -200,6 +200,11 @@ export function currentSelectOptionName(
 
 export const NATIVE_EFFORTS = ["Low", "Medium", "High", "Extra High", "Max"];
 
+export interface ModelPrice {
+  input: number;
+  output: number;
+}
+
 export interface NativeModelOption {
   value: string;
   title: string;
@@ -207,6 +212,39 @@ export interface NativeModelOption {
   tag?: string;
   disabled?: boolean;
   contextLength?: number;
+  /** Input/output price per million tokens when the price table covers it. */
+  price?: ModelPrice;
+}
+
+/** Format a per-million-token price like `$3` or `$0.15`. */
+export function formatUsdPerMTok(value: number): string {
+  return `$${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
+
+/** Compact list form: input / output per 1M tokens. */
+export function formatModelPrice(price: ModelPrice): string {
+  return `${formatUsdPerMTok(price.input)} / ${formatUsdPerMTok(price.output)}`;
+}
+
+/** Favorites are scoped to the backend whose model list reported the model. */
+export function favoriteKey(kernelId: string, modelValue: string): string {
+  return `${kernelId}::${modelValue}`;
+}
+
+/** Stable order: favorites first, everything else keeps its previous order. */
+export function favoritesFirst<T>(
+  items: T[],
+  favorites: string[],
+  keyOf: (item: T) => string,
+): T[] {
+  if (favorites.length === 0) {
+    return items;
+  }
+  const set = new Set(favorites);
+  return [
+    ...items.filter((item) => set.has(keyOf(item))),
+    ...items.filter((item) => !set.has(keyOf(item))),
+  ];
 }
 
 export function formatContextLength(value?: number): string {
@@ -265,7 +303,7 @@ export function nativeConfigOptions(input: {
     {
       type: "select",
       id: "effort",
-      name: "Effort",
+      name: "Reasoning",
       category: "thought_level",
       currentValue: prefs.effort ?? "High",
       options: NATIVE_EFFORTS.map((value) => ({ value, name: value })),
@@ -273,7 +311,7 @@ export function nativeConfigOptions(input: {
     {
       type: "boolean",
       id: "fast",
-      name: "Fast",
+      name: "Fast mode",
       category: "speed",
       currentValue: prefs.fast ?? false,
     },

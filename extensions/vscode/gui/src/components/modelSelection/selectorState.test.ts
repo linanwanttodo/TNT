@@ -3,7 +3,11 @@ import type { AcpConfigOption } from "./acpTypes";
 import {
   availableLevels,
   currentSelectOptionName,
+  favoriteKey,
+  favoritesFirst,
   flattenSelectOptions,
+  formatModelPrice,
+  formatUsdPerMTok,
   initialSelectorState,
   kernelLevelAvailable,
   nativeConfigOptions,
@@ -185,5 +189,36 @@ describe("nativeConfigOptions", () => {
         "128K",
       );
     }
+  });
+});
+
+describe("price and favorite helpers", () => {
+  it("formats per-million prices compactly", () => {
+    expect(formatUsdPerMTok(3)).toBe("$3");
+    expect(formatUsdPerMTok(0.15)).toBe("$0.15");
+    expect(formatUsdPerMTok(12.5)).toBe("$12.5");
+    expect(formatModelPrice({ input: 3, output: 15 })).toBe("$3 / $15");
+  });
+
+  it("scopes favorite keys to the backend and moves favorites first", () => {
+    expect(favoriteKey("claude-code", "sonnet")).toBe("claude-code::sonnet");
+    const items = ["alpha", "beta", "gamma"];
+    expect(
+      favoritesFirst(items, [favoriteKey("tnt", "gamma")], (item) =>
+        favoriteKey("tnt", item),
+      ),
+    ).toEqual(["gamma", "alpha", "beta"]);
+    expect(favoritesFirst(items, [], (item) => item)).toEqual(items);
+  });
+
+  it("labels the native details controls as Reasoning and Fast mode", () => {
+    const parts = partitionConfigOptions(
+      nativeConfigOptions({
+        models: [],
+        prefs: {},
+      }),
+    );
+    expect(parts.effort[0]).toMatchObject({ name: "Reasoning" });
+    expect(parts.options[0]).toMatchObject({ id: "fast", name: "Fast mode" });
   });
 });

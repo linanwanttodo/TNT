@@ -5,6 +5,7 @@ import type { Usage } from "..";
 import {
   calculateRequestCost,
   CostBreakdown,
+  modelPricePerMTok,
   modelTokenPrices,
 } from "./calculateRequestCost";
 
@@ -278,5 +279,35 @@ describe("modelTokenPrices", () => {
   it("has no spread for a provider or model it cannot price", () => {
     expect(modelTokenPrices("openai", "gpt-4o")).toBeUndefined();
     expect(modelTokenPrices("anthropic", "some-local-model")).toBeUndefined();
+  });
+});
+
+describe("modelPricePerMTok", () => {
+  it("prices Anthropic and OpenAI models by their longest matching prefix", () => {
+    expect(modelPricePerMTok("anthropic", "claude-sonnet-4-6")).toEqual({
+      input: 3,
+      output: 15,
+    });
+    expect(modelPricePerMTok("Anthropic", "claude-3-5-haiku-20241022")).toEqual(
+      { input: 0.8, output: 4 },
+    );
+    expect(modelPricePerMTok("openai", "gpt-4o-mini-2024-07-18")).toEqual({
+      input: 0.15,
+      output: 0.6,
+    });
+    expect(modelPricePerMTok("openai", "gpt-4o")).toEqual({
+      input: 2.5,
+      output: 10,
+    });
+    expect(modelPricePerMTok("openai", "gpt-4")).toEqual({
+      input: 30,
+      output: 60,
+    });
+  });
+
+  it("has no price for a provider or model no table covers", () => {
+    expect(modelPricePerMTok("deepseek", "deepseek-chat")).toBeUndefined();
+    expect(modelPricePerMTok("openai", "some-local-model")).toBeUndefined();
+    expect(modelPricePerMTok("anthropic", "gpt-4o")).toBeUndefined();
   });
 });
