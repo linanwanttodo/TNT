@@ -14,7 +14,7 @@ import { selectUseActiveFile } from "../../redux/selectors";
 import { exitEdit } from "../../redux/thunks/edit";
 import { useTranslation } from "../../i18n";
 import { isMetaEquivalentKeyPressed } from "../../util";
-import { ToolTip } from "../gui/Tooltip";
+import { CursorToolTip } from "../gui/CursorTooltip";
 import ModelSelect from "../modelSelection/ModelSelect";
 import { ModeSelect } from "../ModeSelect";
 import { useFontSize } from "../ui/font";
@@ -126,14 +126,17 @@ function InputToolbar(props: InputToolbarProps) {
                   }
                 }}
               />
-              <ToolTip place="top" content={t("composer.attachFile")}>
-                <HoverItem
-                  className="hidden items-center sm:flex"
+              <CursorToolTip place="top" content={t("composer.attachFile")}>
+                <button
+                  type="button"
+                  className="agent-composer-attach"
+                  aria-label={t("composer.attachFile")}
+                  data-testid="composer-attach-file"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <PaperClipIcon className="h-3.5 w-3.5" />
-                </HoverItem>
-              </ToolTip>
+                </button>
+              </CursorToolTip>
             </>
           )}
           {isInEdit && (

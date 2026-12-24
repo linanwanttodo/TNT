@@ -216,19 +216,6 @@
           },
           "description": "Ids of ACP kernels (built-in presets or user kernels) that are disabled in the kernel picker."
         },
-        "tnt.defaultWindow": {
-          "type": "string",
-          "enum": [
-            "ide",
-            "agent"
-          ],
-          "enumDescriptions": [
-            "Start in the IDE window; open the Agent window on demand",
-            "Open the Agent window automatically on startup"
-          ],
-          "default": "ide",
-          "markdownDescription": "Which window TNT opens by default. Mirrors the unified-settings key `ui.defaultWindow`."
-        },
         "tnt.models.commitMessage": {
           "type": "string",
           "default": "",
@@ -300,7 +287,7 @@
       {
         "command": "tnt.focusEdit",
         "category": "TNT",
-        "title": "Add to Edit",
+        "title": "Edit",
         "group": "TNT"
       },
       {
@@ -311,6 +298,12 @@
       },
       {
         "command": "tnt.focusContinueInputWithoutClear",
+        "category": "TNT",
+        "title": "Add to Chat",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.addSelectionToChat",
         "category": "TNT",
         "title": "Add to Chat",
         "group": "TNT"
@@ -421,6 +414,18 @@
         "group": "TNT"
       },
       {
+        "command": "tnt.fixWithTnt",
+        "category": "TNT",
+        "title": "Fix with TNT",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.addToTnt",
+        "category": "TNT",
+        "title": "Add to TNT",
+        "group": "TNT"
+      },
+      {
         "command": "tnt.codebaseForceReIndex",
         "category": "TNT",
         "title": "Codebase Force Re-Index",
@@ -492,27 +497,6 @@
         "group": "TNT"
       },
       {
-        "command": "tnt.openAgentWindow",
-        "category": "TNT",
-        "title": "Open Agent Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
-        "command": "tnt.openEditorWindow",
-        "category": "TNT",
-        "title": "Open Editor Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
-        "command": "tnt.toggleAgentWindow",
-        "category": "TNT",
-        "title": "Toggle Agent Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
         "command": "tnt.generateCommitMessage",
         "category": "TNT",
         "title": "Generate Commit Message",
@@ -521,12 +505,6 @@
       }
     ],
     "keybindings": [
-      {
-        "command": "tnt.toggleAgentWindow",
-        "mac": "cmd+alt+a",
-        "key": "ctrl+alt+a",
-        "when": "!terminalFocus"
-      },
       {
         "command": "tnt.focusContinueInput",
         "mac": "cmd+l",
@@ -671,19 +649,30 @@
           "command": "tnt.openInNewWindow"
         },
         {
-          "command": "tnt.openAgentWindow"
-        },
-        {
-          "command": "tnt.toggleAgentWindow"
-        },
-        {
           "command": "tnt.generateCommitMessage"
         }
       ],
       "editor/context": [
         {
-          "submenu": "tnt.tntSubMenu",
-          "group": "0_tnt"
+          "command": "tnt.addSelectionToChat",
+          "group": "0_tnt@1"
+        },
+        {
+          "command": "tnt.focusEdit",
+          "group": "0_tnt@2",
+          "when": "!editorReadonly"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "tnt.fixWithTnt",
+          "group": "1_modification",
+          "when": "view == workbench.panel.markers.view"
+        },
+        {
+          "command": "tnt.addToTnt",
+          "group": "1_modification",
+          "when": "view == workbench.panel.markers.view"
         }
       ],
       "editor/title/run": [
@@ -722,11 +711,6 @@
           "when": "view == tnt.tntAgentView"
         },
         {
-          "command": "tnt.openAgentWindow",
-          "group": "navigation@3",
-          "when": "view == tnt.tntAgentView"
-        },
-        {
           "command": "tnt.openConfigPage",
           "group": "navigation@4",
           "when": "view == tnt.tntAgentView"
@@ -738,11 +722,6 @@
         }
       ],
       "editor/title": [
-        {
-          "command": "tnt.openAgentWindow",
-          "group": "navigation@0",
-          "when": "activeWebviewPanelId != tnt.tntAgentView"
-        },
         {
           "command": "tnt.newSession",
           "group": "navigation@1",
@@ -760,11 +739,11 @@
           "group": "navigation@top"
         }
       ],
-      "scm/inputBox": [
+      "scm/title": [
         {
           "command": "tnt.generateCommitMessage",
           "group": "navigation",
-          "when": "scmProvider == git"
+          "when": "config.git.enabled && scmProvider == git"
         }
       ]
     },

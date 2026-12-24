@@ -16,9 +16,6 @@ import { ROUTES } from "../util/navigation";
 import { FatalErrorIndicator } from "./config/FatalErrorNotice";
 import TextDialog from "./dialogs";
 import { useMainEditor } from "./mainInput/TipTapEditor";
-import AgentWindowShell, {
-  isAgentWindowSurface,
-} from "./AgentWindow/AgentWindowShell";
 import OSRContextMenu from "./OSRContextMenu";
 
 const LayoutTopDiv = styled(CustomScrollbarDiv)<{ $fill: boolean }>`
@@ -238,13 +235,7 @@ const Layout = () => {
             />
 
             <GridDiv $fill={isHome}>
-              {isHome && isAgentWindowSurface() ? (
-                <AgentWindowShell>
-                  <Outlet />
-                </AgentWindowShell>
-              ) : (
-                <Outlet />
-              )}
+              <Outlet />
               {/* The fatal error for chat is shown below input */}
               {!isHome && <FatalErrorIndicator />}
             </GridDiv>

@@ -82,9 +82,10 @@ async function autoConnect(): Promise<SlashCommandResult> {
   }
 
   // Static errors: TNT's LSP stack, fed by installed plugins — the
-  // marketplace can carry language-server plugins.
+  // marketplace can carry language-server plugins. Report what is running
+  // without starting every declared server.
   const manager = getLspManager();
-  const servers = await manager.ensureStarted(process.cwd());
+  const servers = manager.runningServers().length;
   lines.push(
     servers > 0
       ? `  ${chalk.cyan(t("ide.lspChannel"))} ${chalk.green(t("ide.serversRunning", { count: servers }))}`

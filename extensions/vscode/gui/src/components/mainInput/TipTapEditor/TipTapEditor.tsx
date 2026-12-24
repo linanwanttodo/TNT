@@ -24,6 +24,7 @@ import { useMainEditor } from "./MainEditorProvider";
 import "./TipTapEditor.css";
 import { createEditorConfig, getPlaceholderText } from "./utils/editorConfig";
 import { handleFileAttachment } from "./utils/fileAttachment";
+import { insertInlineImage } from "./utils/selectionInserts";
 import { useEditorEventHandlers } from "./utils/keyHandlers";
 
 export interface TipTapEditorProps {
@@ -272,10 +273,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
             { modelSupportsImages: supportsImages },
             {
               insertImage: (dataUrl) => {
-                const { schema } = editor.state;
-                const node = schema.nodes.image.create({ src: dataUrl });
-                const tr = editor.state.tr.insert(0, node);
-                editor.view.dispatch(tr);
+                insertInlineImage(editor, dataUrl);
               },
               insertAttachment: (attachment) => {
                 editor.commands.insertContentAt(editor.state.selection.from, [
@@ -333,12 +331,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
               { modelSupportsImages: supportsImages },
               {
                 insertImage: (dataUrl) => {
-                  const { schema } = editor.state;
-                  const node = schema.nodes.image.create({ src: dataUrl });
-                  editor.commands.command(({ tr }) => {
-                    tr.insert(tr.selection.from, node);
-                    return true;
-                  });
+                  insertInlineImage(editor, dataUrl);
                 },
                 insertAttachment: (attachment) => {
                   editor.commands.insertContentAt(editor.state.selection.from, [

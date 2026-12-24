@@ -553,11 +553,11 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
-  /** Pinned to the top of the Agent window session rail. */
+  /** Pinned to the top of the session list. */
   pinned?: boolean;
-  /** Soft-deleted: hidden unless "Include Archived" is on. */
+  /** Soft-deleted: hidden from the active session list. */
   archived?: boolean;
-  /** Marked unread from the Agent window rail; cleared on open. */
+  /** Marked unread in the session list; cleared on open. */
   unread?: boolean;
   /**
    * Delegation/model fields mirrored from the session on save, so list

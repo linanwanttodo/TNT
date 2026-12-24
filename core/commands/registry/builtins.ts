@@ -102,6 +102,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
     ],
   }),
   builtin("ide", "cmd.ide", { surfaces: ["cli"] }),
+  builtin("lsp", "cmd.lsp", { surfaces: ["cli"] }),
   builtin("diagnostics", "cmd.diagnostics"),
   builtin("index", "cmd.index"),
   builtin("rename", "cmd.rename"),
@@ -110,6 +111,13 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("tasks", "cmd.tasks"),
   builtin("cost", "cmd.cost"),
   builtin("usage", "cmd.usage", { surfaces: ["cli"] }),
+  builtin("ssh", "cmd.ssh", {
+    surfaces: ["cli"],
+    subcommands: [
+      { name: "status", descriptionKey: "ssh.sub.status" },
+      { name: "disconnect", descriptionKey: "ssh.sub.disconnect" },
+    ],
+  }),
   builtin("sessions", "cmd.sessions"),
   builtin("subagents", "cmd.subagents"),
   builtin("workflow", "cmd.workflow"),

@@ -63,15 +63,6 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
   "edit/addCurrentSelection": [undefined, void];
   "edit/clearDecorations": [undefined, void];
   "session/share": [{ sessionId: string }, void];
-  /** Agent window: open a VS Code diff for a repo-relative path. */
-  "vscode/openGitDiff": [
-    { root: string; path: string; staged: boolean; untracked: boolean },
-    void,
-  ];
-  /** Agent window: close it and return focus to the IDE window. */
-  "vscode/openEditorWindow": [undefined, void];
-  /** Agent window right rail: open/focus a VS Code terminal. */
-  "vscode/openTerminal": [undefined, void];
   "workflow/list": [undefined, WorkflowListResponse];
   "workflow/start": [WorkflowStartRequest, { runId: string }];
   "workflow/confirmResponse": [{ runId: string; approved: boolean }, void];

@@ -98,6 +98,7 @@ export function processToolCallDelta(
   toolCallDelta: any,
   toolCallsMap: Map<string, ToolCall>,
   indexToIdMap: Map<number, string>,
+  callbacks?: StreamCallbacks,
 ): void {
   let toolCallId: string | undefined;
 
@@ -153,6 +154,12 @@ export function processToolCallDelta(
   if (toolCallDelta.function?.arguments) {
     const fragment = toolCallDelta.function.arguments;
     toolCall.argumentsStr += fragment;
+    callbacks?.onToolCallDelta?.({
+      toolCallId,
+      toolName: toolCall.name,
+      argumentsStr: toolCall.argumentsStr,
+      fragment,
+    });
     const scan = toolCall.argScan ?? {
       depth: 0,
       inString: false,

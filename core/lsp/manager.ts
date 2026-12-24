@@ -2,16 +2,31 @@ import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
 
+import { hasRootMarkers, resolveLspCommand } from "./config.js";
 import { loadAllPlugins } from "../plugins/loader.js";
 import { logger } from "../util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
-import { LspClient, LspDiagnostic, LspServerConfig } from "./client.js";
+import { LspClient, LspDiagnostic } from "./client.js";
 import {
   flattenDocumentSymbols,
   normalizeCallHierarchy,
+  normalizeCompletion,
   normalizeLocations,
+  renderHover,
+  type LspCompletionItem,
 } from "./normalize.js";
+import {
+  configuredIdleTimeoutMs,
+  declarationSupportsFile,
+  describeServerStatuses,
+  toResolvedDeclaration,
+  type LspServerStatus,
+  type RunningServer,
+} from "./serverDeclarations.js";
+
+export { COMPLETION_KINDS } from "./normalize.js";
+export type { LspCompletionItem } from "./normalize.js";
 
 const DIAGNOSTIC_TIMEOUT_MS = 3_000;
 const POLL_INTERVAL_MS = 50;
@@ -59,39 +74,6 @@ export interface LspDocumentSymbol {
   character?: number;
 }
 
-interface RunningServer {
-  name: string;
-  client: LspClient;
-}
-
-/**
- * A plugin declares its servers as manifest data, so every field is validated
- * before a process is spawned: a malformed entry is skipped and named rather
- * than run.
- */
-function toServerConfig(raw: unknown): LspServerConfig | null {
-  if (!raw || typeof raw !== "object") return null;
-  const config = raw as Record<string, unknown>;
-  if (typeof config.command !== "string" || !config.command.trim()) return null;
-  const args = Array.isArray(config.args)
-    ? config.args.filter((arg): arg is string => typeof arg === "string")
-    : undefined;
-  const env =
-    config.env && typeof config.env === "object" && !Array.isArray(config.env)
-      ? Object.fromEntries(
-          Object.entries(config.env as Record<string, unknown>).filter(
-            (entry): entry is [string, string] => typeof entry[1] === "string",
-          ),
-        )
-      : undefined;
-  return {
-    command: config.command,
-    args,
-    env,
-    initializationOptions: config.initializationOptions,
-  };
-}
-
 /**
  * Keeps plugin language servers alive for a workspace and remembers the last
  * diagnostics each one published. Servers start lazily on the first request so
@@ -100,47 +82,163 @@ function toServerConfig(raw: unknown): LspServerConfig | null {
 export class LspManager {
   private readonly servers = new Map<string, RunningServer>();
   private readonly diagnostics = new Map<string, LspDiagnostic[]>();
+  private readonly reclaimed = new Set<string>();
   private starting: Promise<void> | null = null;
+  private rootPath: string | null = null;
+  private idleTimer: NodeJS.Timeout | null = null;
+  private readonly idleTimeoutMs: number;
 
-  async ensureStarted(rootPath: string): Promise<number> {
-    if (!this.starting) {
-      this.starting = this.startAll(rootPath).finally(() => {
-        this.starting = null;
-      });
-    }
-    await this.starting;
-    return this.servers.size;
+  constructor(idleTimeoutMs: number = configuredIdleTimeoutMs()) {
+    this.idleTimeoutMs = idleTimeoutMs;
   }
 
-  private async startAll(rootPath: string): Promise<void> {
+  /**
+   * Start the declared servers this workspace needs. Without a file that is
+   * every applicable server (the workspace-symbol query needs them all);
+   * with a file only the servers whose declaration covers that file start.
+   * Nothing is spawned for a server that is already running.
+   */
+  async ensureStarted(rootPath: string, filePath?: string): Promise<number> {
+    this.rootPath = rootPath;
+    if (this.starting) await this.starting;
+    this.starting = this.startEligible(rootPath, filePath).finally(() => {
+      this.starting = null;
+    });
+    await this.starting;
+    if (!filePath) return this.servers.size;
+    const absolute = path.resolve(filePath);
+    return [...this.servers.values()].filter((server) =>
+      declarationSupportsFile(server.declaration, absolute),
+    ).length;
+  }
+
+  private async startEligible(
+    rootPath: string,
+    filePath?: string,
+  ): Promise<void> {
+    const absolute = filePath ? path.resolve(filePath) : undefined;
     const declared = loadAllPlugins().lspServers;
+    // typescript-language-server and the native `tsc --lsp` speak the same
+    // language; prefer the former when both binaries exist rather than
+    // paying for two TypeScript servers.
+    const preferTypescriptLs = declared.some((server) => {
+      if (!server.name.endsWith("-typescript-language-server")) return false;
+      const parsed = toResolvedDeclaration(server.config);
+      return (
+        parsed !== null &&
+        resolveLspCommand(parsed.declaration.command, rootPath) !== null
+      );
+    });
     for (const server of declared) {
       if (this.servers.has(server.name)) continue;
-      const config = toServerConfig(server.config);
-      if (!config) {
+      const resolved = toResolvedDeclaration(server.config);
+      if (!resolved) {
         logger.warn(
           `Skipping language server ${server.name}: no usable command`,
         );
         continue;
       }
+      if (preferTypescriptLs && server.name.endsWith("-typescript-native")) {
+        continue;
+      }
+      const { declaration, config } = resolved;
+      if (
+        declaration.rootMarkers.length > 0 &&
+        !hasRootMarkers(rootPath, declaration.rootMarkers)
+      ) {
+        continue;
+      }
+      if (absolute && !declarationSupportsFile(declaration, absolute)) {
+        continue;
+      }
+      const executable = resolveLspCommand(declaration.command, rootPath);
+      if (!executable) {
+        logger.warn(
+          `Language server ${server.name} is not installed (${declaration.command})${declaration.installHint ? `: ${declaration.installHint}` : ""}`,
+        );
+        continue;
+      }
       try {
-        const client = await LspClient.start(config, {
-          rootPath,
-          onDiagnostics: (uri, published) => {
-            this.diagnostics.set(uri, published);
+        const client = await LspClient.start(
+          { ...config, command: executable },
+          {
+            rootPath,
+            onDiagnostics: (uri, published) => {
+              this.diagnostics.set(uri, published);
+            },
+            onServerError: (message) => {
+              logger.warn(`Language server ${server.name}: ${message}`);
+              this.servers.delete(server.name);
+            },
           },
-          onServerError: (message) => {
-            logger.warn(`Language server ${server.name}: ${message}`);
-            this.servers.delete(server.name);
-          },
+        );
+        this.servers.set(server.name, {
+          name: server.name,
+          client,
+          declaration,
+          lastUsedAt: Date.now(),
         });
-        this.servers.set(server.name, { name: server.name, client });
+        this.reclaimed.delete(server.name);
       } catch (error) {
         logger.warn(
           `Language server ${server.name} did not start: ${(error as Error).message}`,
         );
       }
     }
+  }
+
+  /** The running servers that serve this file; starts them on first use. */
+  private async clientsForFile(absolute: string): Promise<RunningServer[]> {
+    const root = this.rootPath ?? path.dirname(absolute);
+    await this.ensureStarted(root, absolute);
+    return [...this.servers.values()].filter((server) =>
+      declarationSupportsFile(server.declaration, absolute),
+    );
+  }
+
+  private touch(entries: RunningServer[]): RunningServer[] {
+    const now = Date.now();
+    for (const entry of entries) entry.lastUsedAt = now;
+    if (entries.length > 0) this.scheduleIdleSweep();
+    return entries;
+  }
+
+  private scheduleIdleSweep(): void {
+    if (this.idleTimer || this.idleTimeoutMs <= 0) return;
+    const arm = () => {
+      this.idleTimer = setTimeout(() => {
+        this.idleTimer = null;
+        void this.sweepIdle();
+      }, this.idleTimeoutMs);
+      this.idleTimer.unref?.();
+    };
+    arm();
+  }
+
+  /**
+   * Stop servers that have not been asked anything for the idle window. They
+   * remain declared, so the next matching request starts a fresh one.
+   */
+  async sweepIdle(): Promise<string[]> {
+    const now = Date.now();
+    const idle = [...this.servers.values()].filter(
+      (server) => now - server.lastUsedAt >= this.idleTimeoutMs,
+    );
+    for (const server of idle) {
+      this.servers.delete(server.name);
+      this.reclaimed.add(server.name);
+      await server.client.dispose().catch(() => {});
+    }
+    if (this.servers.size > 0) this.scheduleIdleSweep();
+    return idle.map((server) => server.name);
+  }
+
+  describeServers(rootPath: string): LspServerStatus[] {
+    return describeServerStatuses(
+      rootPath,
+      new Set(this.servers.keys()),
+      this.reclaimed,
+    );
   }
 
   runningServers(): string[] {
@@ -163,7 +261,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -196,7 +295,8 @@ export class LspManager {
     } catch {
       return null;
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -221,7 +321,8 @@ export class LspManager {
   async findSymbols(query: string): Promise<LspSymbol[]> {
     const trimmed = query.trim();
     if (!trimmed) return [];
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch([...this.servers.values()]);
+    const clients = entries.map((entry) => entry.client);
     const answers = await Promise.all(
       clients.map(async (client) => {
         try {
@@ -258,7 +359,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -295,7 +397,8 @@ export class LspManager {
     } catch {
       return null;
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -342,7 +445,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -379,7 +483,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -404,7 +509,8 @@ export class LspManager {
   async collectDiagnostics(filePath: string): Promise<LspDiagnostic[]> {
     const absolute = path.resolve(filePath);
     const uri = pathToFileURL(absolute).toString();
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     if (clients.length === 0) return [];
 
     this.diagnostics.delete(uri);
@@ -435,87 +541,32 @@ export class LspManager {
    * the session that started it.
    */
   stopAllNow(): void {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
     const clients = [...this.servers.values()].map((entry) => entry.client);
     this.servers.clear();
     this.diagnostics.clear();
+    this.reclaimed.clear();
     for (const client of clients) {
       client.killNow();
     }
   }
 
   async dispose(): Promise<void> {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
     const clients = [...this.servers.values()].map((entry) => entry.client);
     this.servers.clear();
     this.diagnostics.clear();
+    this.reclaimed.clear();
     await Promise.all(
       clients.map((client) => client.dispose().catch(() => {})),
     );
   }
-}
-
-export interface LspCompletionItem {
-  label: string;
-  kind?: number;
-  detail?: string;
-}
-
-/** CompletionItemKind values, named for the ones worth showing. */
-export const COMPLETION_KINDS: Record<number, string> = {
-  1: "text",
-  2: "method",
-  3: "function",
-  4: "constructor",
-  5: "field",
-  6: "variable",
-  7: "class",
-  8: "interface",
-  9: "module",
-  10: "property",
-  13: "enum",
-  14: "keyword",
-  15: "snippet",
-  21: "constant",
-  22: "struct",
-};
-
-/** A completion answer is a bare list or a list wrapped with isIncomplete. */
-export function normalizeCompletion(answer: unknown): LspCompletionItem[] {
-  if (!answer) return [];
-  const items = Array.isArray(answer)
-    ? answer
-    : Array.isArray((answer as { items?: unknown }).items)
-      ? (answer as { items: unknown[] }).items
-      : [];
-  const normalized: LspCompletionItem[] = [];
-  for (const item of items) {
-    if (!item || typeof item !== "object") continue;
-    const entry = item as Record<string, unknown>;
-    if (typeof entry.label !== "string") continue;
-    normalized.push({
-      label: entry.label,
-      kind: typeof entry.kind === "number" ? entry.kind : undefined,
-      detail: typeof entry.detail === "string" ? entry.detail : undefined,
-    });
-  }
-  return normalized;
-}
-
-/** A hover answer is a string, a marked string, or a list of either. */
-export function renderHover(answer: unknown): string | null {
-  if (!answer || typeof answer !== "object") return null;
-  const contents = (answer as { contents?: unknown }).contents;
-  if (typeof contents === "string") return contents.trim() || null;
-  if (Array.isArray(contents)) {
-    const parts = contents
-      .map((entry) => renderHover({ contents: entry }))
-      .filter((entry): entry is string => Boolean(entry));
-    return parts.join("\n") || null;
-  }
-  if (contents && typeof contents === "object") {
-    const value = (contents as { value?: unknown }).value;
-    if (typeof value === "string") return value.trim() || null;
-  }
-  return null;
 }
 
 const managers = new Map<string, LspManager>();
