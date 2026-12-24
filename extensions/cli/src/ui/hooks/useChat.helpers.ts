@@ -320,6 +320,7 @@ interface HandleSpecialCommandsOptions {
   message: string;
   isRemoteMode: boolean;
   remoteUrl?: string;
+  remoteToken?: string;
   exit: () => void;
   onShowDiff?: (diffContent: string) => void;
   onShowStatusMessage?: (message: string) => void;
@@ -331,10 +332,15 @@ interface HandleSpecialCommandsOptions {
 async function handleRemoteDiffCommand(
   remoteUrl: string,
   onShowDiff?: (diffContent: string) => void,
+  remoteToken?: string,
 ): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/diff`);
-    const response = await fetch(`${remoteUrl}/diff`);
+    const response = await fetch(`${remoteUrl}/diff`, {
+      headers: remoteToken
+        ? { Authorization: `Bearer ${remoteToken.trim()}` }
+        : undefined,
+    });
     if (!response.ok) {
       throw new Error(`Failed to fetch diff: ${response.statusText}`);
     }
@@ -359,10 +365,15 @@ async function handleRemoteDiffCommand(
 async function handleRemoteApplyCommand(
   remoteUrl: string,
   onShowStatusMessage?: (message: string) => void,
+  remoteToken?: string,
 ): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/diff`);
-    const response = await fetch(`${remoteUrl}/diff`);
+    const response = await fetch(`${remoteUrl}/diff`, {
+      headers: remoteToken
+        ? { Authorization: `Bearer ${remoteToken.trim()}` }
+        : undefined,
+    });
     if (!response.ok) {
       throw new Error(`Failed to fetch diff: ${response.statusText}`);
     }
@@ -411,6 +422,7 @@ export async function handleSpecialCommands({
   message,
   isRemoteMode,
   remoteUrl,
+  remoteToken,
   exit,
   onShowDiff,
   onShowStatusMessage,
@@ -420,7 +432,7 @@ export async function handleSpecialCommands({
   // Handle /exit command in remote mode
   if (isRemoteMode && remoteUrl && trimmedMessage === "/exit") {
     const { handleRemoteExit } = await import("./useChat.remote.helpers.js");
-    await handleRemoteExit(remoteUrl, exit);
+    await handleRemoteExit(remoteUrl, exit, remoteToken);
     return true;
   }
 
@@ -430,7 +442,7 @@ export async function handleSpecialCommands({
     remoteUrl &&
     (trimmedMessage === "/diff" || trimmedMessage.startsWith("/diff "))
   ) {
-    await handleRemoteDiffCommand(remoteUrl, onShowDiff);
+    await handleRemoteDiffCommand(remoteUrl, onShowDiff, remoteToken);
     return true;
   }
 
@@ -440,7 +452,7 @@ export async function handleSpecialCommands({
     remoteUrl &&
     (trimmedMessage === "/apply" || trimmedMessage.startsWith("/apply "))
   ) {
-    await handleRemoteApplyCommand(remoteUrl, onShowStatusMessage);
+    await handleRemoteApplyCommand(remoteUrl, onShowStatusMessage, remoteToken);
     return true;
   }
 

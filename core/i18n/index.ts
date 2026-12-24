@@ -22,6 +22,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 };
 
 const en = {
+  "cli.invalidRemoteUrl": "Invalid remote URL: {message}",
   "cli.modelFlagRemoved":
     "Error: --model no longer loads models from the hub; add models to the assistant configuration file",
   "cli.mcpFlagRemoved":
@@ -1502,6 +1503,7 @@ const en = {
 export type TranslationKey = keyof typeof en;
 
 const zhCN: Record<TranslationKey, string> = {
+  "cli.invalidRemoteUrl": "远程 URL 无效：{message}",
   "cli.modelFlagRemoved":
     "错误：--model 不再从 hub 加载模型；请改为在助手配置文件中添加模型",
   "cli.mcpFlagRemoved":

@@ -1,6 +1,5 @@
 import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
-import { logger } from "core/util/log.js";
 import { Box } from "ink";
 import React, {
   useCallback,
@@ -37,6 +36,7 @@ import {
 } from "./hooks/useTUIChatEffects.js";
 import { useIntroMessage, useSelectors } from "./hooks/useTUIChatHooks.js";
 import { useTurnSummary } from "./hooks/useTurnSummary.js";
+import { loadAndSetSession } from "./loadAndSetSession.js";
 import { clearSessionNotices, useSessionNotices } from "./sessionNotices.js";
 import {
   useTerminalStatusLight,
@@ -52,7 +52,7 @@ import { sanitizeTerminalText } from "./utils/terminalTextSafety.js";
 
 interface TUIChatProps {
   remoteUrl?: string;
-
+  remoteToken?: string;
   initialPrompt?: string;
   resume?: boolean;
   /** Specific session a resume should open; omitted means the newest root. */
@@ -64,45 +64,9 @@ interface TUIChatProps {
   additionalPrompts?: string[];
 }
 
-// Helper function to load and set session
-async function loadAndSetSession(
-  sessionId: string,
-  closeCurrentScreen: () => void,
-  setChatHistory: (history: any) => void,
-  setShowIntroMessage: (show: boolean) => void,
-  setDisplayedSession: (session: Session | null) => void,
-) {
-  try {
-    // Close the session selector
-    closeCurrentScreen();
-
-    // Import session functions
-    const { selectSession } = await import("../session/index.js");
-
-    // Load the session and move the session manager onto it, so later saves
-    // append to the conversation on screen.
-    const session = selectSession(sessionId);
-    if (!session) {
-      logger.error(`Session ${sessionId} could not be loaded.`);
-      return;
-    }
-
-    // Set the chat history from the session
-    setChatHistory(session.history);
-
-    // Track which session is on screen so a delegated transcript can be
-    // labelled and made read-only.
-    setDisplayedSession(session);
-
-    // Clear the intro message since we're now showing a resumed session
-    setShowIntroMessage(false);
-  } catch (error) {
-    console.error(t("chat.sessionLoadFailed"), error);
-  }
-}
-
 const TUIChat: React.FC<TUIChatProps> = ({
   remoteUrl,
+  remoteToken,
   initialPrompt,
   resume,
   sessionId,
@@ -225,6 +189,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onRefreshStatic: () => setStaticRefreshTrigger((prev) => prev + 1),
     isRemoteMode,
     remoteUrl,
+    remoteToken,
     isReadOnlySession: !!subagentView,
     onShowDiff: handleShowDiff,
     onShowStatusMessage: handleShowStatusMessage,

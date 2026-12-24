@@ -38,6 +38,7 @@ export interface UseChatProps {
   // Remote mode props
   isRemoteMode?: boolean;
   remoteUrl?: string;
+  remoteToken?: string;
   /**
    * True while a delegated transcript is open. Slash commands still work so
    * the user can leave it, but new turns are refused.
