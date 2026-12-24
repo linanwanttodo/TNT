@@ -71,9 +71,12 @@ fails and dim when it is cancelled. Consecutive finished calls collapse into
 one summary line (`Read 2 files, listed 1 directory · 1 failed`) with the
 failure count in red; calls that are still running and failed calls keep their
 own rows, and a single call stays a full row. Click the line or press `Ctrl+O`
-to expand it: every member shows its complete input and output, and the
-summary keeps the call count instead of dumping every result into the
-transcript.
+to expand it: every member shows its complete input and at most 30 output
+lines, and the summary keeps the call count instead of dumping every result
+into the transcript. Past the ceiling the block says `N more lines omitted`
+and names the file under `~/.tnt/tool-output` that holds the full output, so
+`Read` can fetch the rest; set `TNT_TOOL_OUTPUT_MAX_LINES` to change the
+ceiling.
 
 ## Math
 
