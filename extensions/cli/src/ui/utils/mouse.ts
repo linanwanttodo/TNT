@@ -9,8 +9,8 @@
  * at a time.
  */
 
-export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
-export const MOUSE_DISABLE = "\x1b[?1000l\x1b[?1002l\x1b[?1006l";
+export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?1004h";
+export const MOUSE_DISABLE = "\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?1004l";
 
 const SGR_PREFIX = "\x1b[<";
 const MAX_BUFFER = 4096;
@@ -27,7 +27,10 @@ export type MouseEventName =
   | "middle-drag"
   | "right-drag"
   /** Motion with no button held, reported by hover-tracking terminals. */
-  | "move";
+  | "move"
+  /** Terminal window focus reporting (DECSET 1004). */
+  | "focus-in"
+  | "focus-out";
 
 export interface MouseEvent {
   name: MouseEventName;
@@ -38,6 +41,20 @@ export interface MouseEvent {
   ctrl: boolean;
   meta: boolean;
   shift: boolean;
+}
+
+const FOCUS_IN = "\x1b[I";
+const FOCUS_OUT = "\x1b[O";
+
+function focusEvent(name: "focus-in" | "focus-out"): MouseEvent {
+  return {
+    name,
+    col: 0,
+    row: 0,
+    ctrl: false,
+    meta: false,
+    shift: false,
+  };
 }
 
 function eventName(code: number, isRelease: boolean): MouseEventName | null {
@@ -107,6 +124,16 @@ export function drainMouseEvents(buffer: string): {
   let rest = buffer.slice(0, MAX_BUFFER);
 
   while (rest.length > 0) {
+    if (rest.startsWith(FOCUS_IN)) {
+      events.push(focusEvent("focus-in"));
+      rest = rest.slice(FOCUS_IN.length);
+      continue;
+    }
+    if (rest.startsWith(FOCUS_OUT)) {
+      events.push(focusEvent("focus-out"));
+      rest = rest.slice(FOCUS_OUT.length);
+      continue;
+    }
     const parsed = parseSgrMouseEvent(rest);
     if (parsed) {
       if (parsed.event) events.push(parsed.event);

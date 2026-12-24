@@ -9,6 +9,7 @@ import {
   type CellMove,
   isCollapsed,
   moveCell,
+  movedBeyondClickThreshold,
   spanRows,
 } from "../selection/cells.js";
 import {
@@ -52,7 +53,7 @@ export interface TranscriptSelection {
   /** Selection keys; returns true when the key belonged to the selection. */
   handleKeypress: (key: Key) => boolean;
   clearSelection: () => void;
-  copySelection: () => void;
+  copySelection: (options?: { keepSelection?: boolean }) => void;
   selectAll: () => void;
 }
 
@@ -167,35 +168,44 @@ export function useTranscriptSelection({
     setRange(null);
   }, [selection]);
 
-  const copySelection = useCallback(() => {
-    if (!selection || !hasInkSelection(selection)) return;
-    const text = normalizeCopiedText(selectedText(selection));
-    if (text === "") {
-      statusRef.current?.(t("selection.copyEmpty"));
-      return;
-    }
-    const lines = countCopiedLines(text);
-    void copyText(text)
-      .then((outcome) => {
-        if (outcome.channels.includes("file") && outcome.file) {
-          statusRef.current?.(t("selection.copyFile", { path: outcome.file }));
-          return;
-        }
-        const copied =
-          lines === 1
-            ? t("selection.copiedLine", { count: lines })
-            : t("selection.copiedLines", { count: lines });
-        statusRef.current?.(copied);
-      })
-      .catch(() => {
-        statusRef.current?.(t("selection.copyFailed"));
-      });
-  }, [selection]);
+  const copySelection = useCallback(
+    (options: { keepSelection?: boolean } = {}) => {
+      if (!selection || !hasInkSelection(selection)) return;
+      const text = normalizeCopiedText(selectedText(selection));
+      if (text === "") {
+        statusRef.current?.(t("selection.copyEmpty"));
+        if (!options.keepSelection) clearSelection();
+        return;
+      }
+      const lines = countCopiedLines(text);
+      if (!options.keepSelection) clearSelection();
+      void copyText(text)
+        .then((outcome) => {
+          if (outcome.channels.includes("file") && outcome.file) {
+            statusRef.current?.(
+              t("selection.copyFile", { path: outcome.file }),
+            );
+            return;
+          }
+          const copied =
+            lines === 1
+              ? t("selection.copiedLine", { count: lines })
+              : t("selection.copiedLines", { count: lines });
+          statusRef.current?.(copied);
+        })
+        .catch(() => {
+          statusRef.current?.(t("selection.copyFailed"));
+        });
+    },
+    [clearSelection, selection],
+  );
 
   const finishDrag = useCallback(() => {
     draggingRef.current = false;
     stopAutoScroll();
-    if (process.env.TNT_COPY_ON_SELECT !== "0") copySelection();
+    if (process.env.TNT_COPY_ON_SELECT !== "0") {
+      copySelection({ keepSelection: true });
+    }
   }, [copySelection, stopAutoScroll]);
 
   const updateFocus = useCallback(() => {
@@ -258,6 +268,9 @@ export function useTranscriptSelection({
       const position = { row: event.row - 1, col: event.col - 1 };
 
       if (event.name === "left-press") {
+        // A press cancels the previous highlight: a click must leave no
+        // selection behind, and a drag starts a fresh range.
+        clearSelection();
         pressRef.current = position;
         pointerRef.current = position;
         return true;
@@ -268,9 +281,9 @@ export function useTranscriptSelection({
         if (!press) return false;
         pointerRef.current = position;
         if (!draggingRef.current) {
-          // One cell of movement is a drag: a terminal can report a motion at
-          // the press cell for a stationary click.
-          if (press.row === position.row && press.col === position.col) {
+          // Moving off the press cell is a drag: a terminal can report a
+          // motion at the press cell for a stationary click.
+          if (!movedBeyondClickThreshold(press, position)) {
             return true;
           }
           if (!startDrag(press)) return true;
@@ -299,7 +312,14 @@ export function useTranscriptSelection({
 
       return false;
     },
-    [finishDrag, startDrag, stopAutoScroll, updateEdge, updateFocus],
+    [
+      clearSelection,
+      finishDrag,
+      startDrag,
+      stopAutoScroll,
+      updateEdge,
+      updateFocus,
+    ],
   );
 
   const extend = useCallback(

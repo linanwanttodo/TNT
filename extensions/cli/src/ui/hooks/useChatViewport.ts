@@ -8,8 +8,21 @@ import {
 
 import type { ScrollViewMetrics } from "../components/ScrollView.js";
 import { KeypressPriority } from "../contexts/KeypressContext.js";
+import { getComposerSelectionChannel } from "../selection/composerChannel.js";
+import {
+  type ContextMenuAction,
+  type ContextMenuItem,
+  type ContextMenuTarget,
+  contextMenuEnabled,
+  contextMenuItems,
+  firstEnabledIndex,
+  moveMenuIndex,
+  performContextMenuAction,
+} from "../selection/contextMenu.js";
+import { setTerminalFocused } from "../selection/highlight.js";
 import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import { dispatchClick } from "../utils/clickRegions.js";
+import type { MouseEvent } from "../utils/mouse.js";
 import { WheelFrameBatch } from "../utils/wheelFrameBatch.js";
 import { WheelScrollAccelerator } from "../utils/wheelScroll.js";
 
@@ -36,6 +49,20 @@ interface ViewportState {
   following: boolean;
 }
 
+export interface ContextMenuState {
+  row: number;
+  col: number;
+  items: ContextMenuItem[];
+  selectedIndex: number;
+}
+
+interface OpenContextMenu {
+  row: number;
+  col: number;
+  target: ContextMenuTarget;
+  selectedIndex: number;
+}
+
 export interface ChatViewport {
   /** Rows hidden above the window, already clamped to the content. */
   scrollTop: number;
@@ -48,6 +75,9 @@ export interface ChatViewport {
   mouseCapture: boolean;
   /** Drag and keyboard selection over the transcript. */
   selection: TranscriptSelection;
+  /** Right-click menu for the transcript and the composer, when open. */
+  contextMenu: ContextMenuState | null;
+  runContextMenuAction: (action: ContextMenuAction) => void;
   /**
    * Where the transcript publishes its layout for hit testing. Owned here
    * because both the drag and the component that draws the rows need it.
@@ -104,6 +134,9 @@ export function useChatViewport({
   useLayoutRevision();
   const wheelRef = useRef<WheelScrollAccelerator | null>(null);
   wheelRef.current ??= new WheelScrollAccelerator("auto");
+  const [contextMenu, setContextMenu] = useState<OpenContextMenu | null>(null);
+  const contextMenuRef = useRef<OpenContextMenu | null>(null);
+  const [, setFocusRevision] = useState(0);
 
   const onMetrics = useCallback((metrics: ScrollViewMetrics) => {
     setState((previous) => {
@@ -202,6 +235,60 @@ export function useChatViewport({
     onStatusMessage,
   });
 
+  const itemsForMenu = useCallback(
+    (menu: OpenContextMenu): ContextMenuItem[] => {
+      const composer = getComposerSelectionChannel();
+      return contextMenuItems({
+        hasSelection:
+          menu.target === "composer"
+            ? !!composer?.hasSelection()
+            : selection.hasSelection,
+        targetHasText:
+          menu.target === "composer"
+            ? !!composer?.hasText()
+            : state.contentHeight > 0,
+      });
+    },
+    [selection.hasSelection, state.contentHeight],
+  );
+
+  const closeContextMenu = useCallback(() => {
+    contextMenuRef.current = null;
+    setContextMenu(null);
+  }, []);
+
+  const openContextMenu = useCallback(
+    (target: ContextMenuTarget, row: number, col: number) => {
+      const menu: OpenContextMenu = { row, col, target, selectedIndex: 0 };
+      const items = itemsForMenu(menu);
+      menu.selectedIndex = firstEnabledIndex(items);
+      contextMenuRef.current = menu;
+      setContextMenu(menu);
+    },
+    [itemsForMenu],
+  );
+
+  const runContextMenuAction = useCallback(
+    (action: ContextMenuAction) => {
+      const menu = contextMenuRef.current;
+      if (!menu) return;
+      const composer = getComposerSelectionChannel();
+      performContextMenuAction(action, menu.target, {
+        copy: (target) => {
+          if (target === "composer") composer?.copySelection();
+          else selection.copySelection();
+        },
+        paste: () => composer?.pasteClipboard(),
+        selectAll: (target) => {
+          if (target === "composer") composer?.selectAll();
+          else selection.selectAll();
+        },
+      });
+      closeContextMenu();
+    },
+    [closeContextMenu, selection],
+  );
+
   // Wheel events arrive in bursts faster than a frame; the batch applies one
   // net delta per frame instead of one render per notch.
   const wheelBatchRef = useRef<WheelFrameBatch | null>(null);
@@ -210,6 +297,52 @@ export function useChatViewport({
 
   const handleKeypress = useCallback(
     (key: Key): boolean | undefined => {
+      const openMenu = contextMenuRef.current;
+      if (openMenu) {
+        if (key.name === "escape") {
+          closeContextMenu();
+          return true;
+        }
+        if (key.name === "up" || key.name === "down") {
+          const items = itemsForMenu(openMenu);
+          const next: OpenContextMenu = {
+            ...openMenu,
+            selectedIndex: moveMenuIndex(
+              openMenu.selectedIndex,
+              key.name === "down" ? 1 : -1,
+              items,
+            ),
+          };
+          contextMenuRef.current = next;
+          setContextMenu(next);
+          return true;
+        }
+        if (key.name === "enter") {
+          const item = itemsForMenu(openMenu)[openMenu.selectedIndex];
+          if (item?.enabled) {
+            runContextMenuAction(item.id);
+            return true;
+          }
+        }
+        closeContextMenu();
+        return false;
+      }
+      const composer = getComposerSelectionChannel();
+      if (composer?.hasSelection()) {
+        if (key.name === "escape") {
+          composer.clearSelection();
+          return true;
+        }
+        if (key.ctrl && key.shift && key.name === "c") {
+          composer.copySelection();
+          return true;
+        }
+        if (key.ctrl && key.shift && key.name === "a") {
+          composer.selectAll();
+          return true;
+        }
+        if (key.insertable) composer.clearSelection();
+      }
       // Selection keys come first: while a range is highlighted, Shift+arrows
       // grow it instead of moving the view under it.
       if (selection.handleKeypress(key)) {
@@ -237,7 +370,16 @@ export function useChatViewport({
       }
       return undefined;
     },
-    [jumpToBottom, page, scrollBy, scrollTo, selection],
+    [
+      closeContextMenu,
+      itemsForMenu,
+      jumpToBottom,
+      page,
+      runContextMenuAction,
+      scrollBy,
+      scrollTo,
+      selection,
+    ],
   );
 
   useKeypress(handleKeypress, {
@@ -245,20 +387,87 @@ export function useChatViewport({
     priority: KeypressPriority.Critical,
   });
 
-  useMouseEvents(
-    (event) => {
+  const handleRightClick = useCallback(
+    (event: MouseEvent) => {
+      const composer = getComposerSelectionChannel();
+      const onComposer = !!composer?.hitTest(event.row, event.col);
+      if (contextMenuEnabled()) {
+        openContextMenu(
+          onComposer ? "composer" : "transcript",
+          event.row,
+          event.col,
+        );
+        return;
+      }
+      if (onComposer && composer?.hasSelection()) {
+        composer.copySelection();
+      } else if (!onComposer && selection.hasSelection) {
+        selection.copySelection();
+      } else {
+        composer?.pasteClipboard();
+      }
+    },
+    [openContextMenu, selection],
+  );
+
+  const handleMouseEvent = useCallback(
+    (event: MouseEvent) => {
+      if (event.name === "focus-in" || event.name === "focus-out") {
+        setTerminalFocused(event.name === "focus-in");
+        setFocusRevision((revision) => revision + 1);
+        return;
+      }
       if (event.name === "scroll-up") {
         wheelBatchRef.current!.add(-wheelRef.current!.next(-1, Date.now()));
-      } else if (event.name === "scroll-down") {
+        return;
+      }
+      if (event.name === "scroll-down") {
         wheelBatchRef.current!.add(wheelRef.current!.next(1, Date.now()));
-      } else {
-        // A press is only a click once it is released without moving; the
-        // selection hook owns that distinction and calls the click path.
+        return;
+      }
+      if (contextMenuRef.current) {
+        if (event.name === "left-release") {
+          dispatchClick(event.row, event.col);
+          closeContextMenu();
+        } else if (event.name === "right-press") {
+          closeContextMenu();
+        }
+        return;
+      }
+      if (event.name === "right-press") {
+        handleRightClick(event);
+        return;
+      }
+      const composer = getComposerSelectionChannel();
+      if (
+        process.platform === "darwin" &&
+        event.name === "left-press" &&
+        event.ctrl
+      ) {
+        handleRightClick(event);
+        return;
+      }
+      if (event.name === "left-press") {
+        // Pressing anywhere starts a new gesture: old highlights in either
+        // surface are canceled before the press is interpreted.
+        selection.clearSelection();
+        composer?.clearSelection();
+      }
+      if (composer?.handleMouse(event)) return;
+      if (
+        event.name === "left-press" ||
+        event.name === "left-drag" ||
+        event.name === "left-release"
+      ) {
         selection.handleMouse(event);
       }
     },
-    { isActive: isActive && mouseCapture },
+    [closeContextMenu, handleRightClick, selection],
   );
+
+  useMouseEvents(handleMouseEvent, { isActive: isActive && mouseCapture });
+
+  const menuItems = contextMenu ? itemsForMenu(contextMenu) : [];
 
   return {
     scrollTop: visibleScrollTop,
@@ -268,6 +477,15 @@ export function useChatViewport({
     contentHeight: state.contentHeight,
     mouseCapture,
     selection,
+    contextMenu: contextMenu
+      ? {
+          row: contextMenu.row,
+          col: contextMenu.col,
+          items: menuItems,
+          selectedIndex: contextMenu.selectedIndex,
+        }
+      : null,
+    runContextMenuAction,
     geometry,
     onMetrics,
     scrollBy,

@@ -14,6 +14,7 @@ import { liveHub, type LiveRuntime } from "../protocol/liveHub.js";
 
 import { handleSlashCommands } from "./commands/index.js";
 import { Composer } from "./components/Composer.js";
+import { ContextMenu } from "./components/ContextMenu.js";
 import { MainContent } from "./components/MainContent.js";
 import {
   persistThemeChoice,
@@ -374,6 +375,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onContentShift,
     jumpToBottom,
     selection,
+    contextMenu,
+    runContextMenuAction,
     geometry: transcriptGeometry,
   } = useChatViewport({
     isActive: navState.currentScreen === "chat",
@@ -482,6 +485,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
           following={following}
           onJumpToLatest={jumpToBottom}
           statusMessage={statusMessage}
+          onShowStatusMessage={handleShowStatusMessage}
           isScreenActive={isScreenActive}
           services={services}
           handleModelSelect={handleModelSelect}
@@ -532,6 +536,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
           isVerboseMode={isVerboseMode}
           totalCost={getTotalSessionCost()}
         />
+        <ContextMenu menu={contextMenu} onAction={runContextMenuAction} />
       </Box>
     </ThemeProvider>
   );

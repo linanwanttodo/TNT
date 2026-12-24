@@ -1,6 +1,7 @@
 import { getLocale, t } from "core/i18n/index.js";
 import { formatToolArgument } from "core/tools/formatters.js";
 import { getToolDisplayName } from "core/tools/registry.js";
+import { spillToolOutput } from "core/tools/toolOutput.js";
 import {
   aggregateToolCalls,
   formatToolAggregateParts,
@@ -10,6 +11,7 @@ import React, {
   memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -31,6 +33,11 @@ import {
   separateDiffAndNotes,
   ToolDiffView,
 } from "./ToolDiffView.js";
+import {
+  omittedOutputHint,
+  planOutput,
+  savedToolOutputPath,
+} from "./toolOutputPreview.js";
 import { ToolResultBlock } from "./ToolResultBlock.js";
 
 /** Shell tools read as `$ command`. */
@@ -45,14 +52,6 @@ const SHELL_TOOLS = new Set([
 export function isShellTool(displayName: string): boolean {
   return SHELL_TOOLS.has(displayName.toLowerCase());
 }
-
-/**
- * Collapsed calls show the command row and nothing else, the way the reference
- * client does: the output is what made a long transcript unreadable and every
- * byte of it is still one click away. A failed call keeps its tail, because
- * the reason is the one thing a reader needs without asking.
- */
-const COLLAPSED_ERROR_TAIL_LINES = 3;
 
 export interface ToolItemDisplayProps {
   toolState: ToolCallState;
@@ -228,37 +227,6 @@ function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m ${remainder}s`;
 }
 
-interface OutputPreview {
-  lines: string[];
-  hiddenAbove: number;
-  hiddenBelow: number;
-}
-
-function planOutput(
-  output: string,
-  expanded: boolean,
-  keepTail: boolean,
-): OutputPreview {
-  const lines = output.replace(/\s+$/, "").split("\n");
-  if (expanded) {
-    return { lines, hiddenAbove: 0, hiddenBelow: 0 };
-  }
-
-  // Collapsed: only a failed call keeps a few lines, so the reason is on
-  // screen. A successful call is its command row and a line count.
-  if (keepTail && lines.length > COLLAPSED_ERROR_TAIL_LINES) {
-    return {
-      lines: lines.slice(-COLLAPSED_ERROR_TAIL_LINES),
-      hiddenAbove: lines.length - COLLAPSED_ERROR_TAIL_LINES,
-      hiddenBelow: 0,
-    };
-  }
-  if (keepTail) {
-    return { lines, hiddenAbove: 0, hiddenBelow: 0 };
-  }
-  return { lines: [], hiddenAbove: lines.length, hiddenBelow: 0 };
-}
-
 /**
  * One tool call: a two-column dot gutter, then the name and its subject, with
  * the output indented underneath. Clicking the call folds or unfolds the
@@ -278,10 +246,14 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
     const dotColor = toolDotColor(dot, live, blinkVisible, activeTheme);
     const displayName = getToolDisplayName(toolName);
     const description = sanitizeTerminalText(describeCall(toolName, args));
-    const rawOutput = sanitizeTerminalText(
-      toolState.output?.length
-        ? toolState.output.map((item) => item.content).join("\n")
-        : "",
+    const rawOutput = useMemo(
+      () =>
+        sanitizeTerminalText(
+          toolState.output?.length
+            ? toolState.output.map((item) => item.content).join("\n")
+            : "",
+        ),
+      [toolState.output],
     );
     // A failed call with no captured output still has to say what happened.
     const output =
@@ -301,6 +273,8 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
     );
     const expanded = override ?? (globalExpanded || !terminal);
     const [durationMs, setDurationMs] = useState<number | null>(null);
+    const [spilledPath, setSpilledPath] = useState<string | null>(null);
+    const spilledOutput = useRef<string | null>(null);
     const wasTerminal = useRef(terminal);
     const startedAt = useRef<number | null>(null);
     const endedAt = useRef<number | null>(null);
@@ -345,11 +319,37 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
       ? separateDiffAndNotes(output)
       : { notes: "", diff: "" };
 
-    const preview = planOutput(
-      output,
-      expanded,
-      toolState.status === "errored",
+    const preview = useMemo(
+      () =>
+        planOutput(output, {
+          expanded,
+          keepTail: toolState.status === "errored",
+        }),
+      [output, expanded, toolState.status],
     );
+    const existingSavedPath = savedToolOutputPath(rawOutput);
+    const savedPath = existingSavedPath ?? spilledPath;
+
+    // A finished output past the ceiling keeps its whole text in a file, so
+    // the omitted-lines notice can name a path the reader can open with Read.
+    useEffect(() => {
+      if (!expanded || !terminal || preview.hiddenBelow <= 0 || !rawOutput) {
+        return;
+      }
+      if (existingSavedPath || spilledOutput.current === rawOutput) {
+        return;
+      }
+      spilledOutput.current = rawOutput;
+      setSpilledPath(spillToolOutput(toolName, rawOutput) ?? null);
+    }, [
+      expanded,
+      terminal,
+      preview.hiddenBelow,
+      rawOutput,
+      existingSavedPath,
+      toolName,
+    ]);
+
     const duration =
       durationMs === null ? undefined : formatDuration(durationMs);
     const toggleHint =
@@ -432,7 +432,7 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
               </Text>
               {preview.hiddenBelow > 0 ? (
                 <Text color={activeTheme.tool.hint}>
-                  ... ({preview.hiddenBelow} more lines)
+                  {omittedOutputHint(preview.hiddenBelow, savedPath, terminal)}
                 </Text>
               ) : null}
               {preview.hiddenAbove === 0 && expanded ? (

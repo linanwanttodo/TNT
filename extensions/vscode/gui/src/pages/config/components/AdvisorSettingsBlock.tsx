@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { useTranslation } from "../../../i18n";
+import { SettingsSelect } from "./SettingsControls";
 import {
   setSettingsMirror,
   useSettingsMirror,
@@ -83,9 +84,8 @@ export function AdvisorSettingsBlock({
           </span>
         </div>
         <div className="agent-settings-control">
-          <select
-            className="agent-settings-select"
-            aria-label={t("models.advisor.mode")}
+          <SettingsSelect
+            label={t("models.advisor.mode")}
             value={mode ?? ""}
             onChange={(event) => {
               const next = event.target.value;
@@ -96,7 +96,7 @@ export function AdvisorSettingsBlock({
             <option value="session">{t("models.advisor.modeSession")}</option>
             <option value="model">{t("models.advisor.modeModel")}</option>
             <option value="agent">{t("models.advisor.modeAgent")}</option>
-          </select>
+          </SettingsSelect>
         </div>
       </div>
 
@@ -113,9 +113,8 @@ export function AdvisorSettingsBlock({
             </span>
           </div>
           <div className="agent-settings-control">
-            <select
-              className="agent-settings-select"
-              aria-label={t("models.advisor.model")}
+            <SettingsSelect
+              label={t("models.advisor.model")}
               value={advisor.model ?? ""}
               disabled={modelTitles.length === 0}
               onChange={(event) => {
@@ -129,7 +128,7 @@ export function AdvisorSettingsBlock({
                   {title}
                 </option>
               ))}
-            </select>
+            </SettingsSelect>
           </div>
         </div>
       )}
