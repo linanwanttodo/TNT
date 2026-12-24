@@ -1,0 +1,94 @@
+---
+title: "Fault Tolerance"
+description: "How a model call recovers from retries, truncated output, context overflow and empty replies."
+---
+
+## Four layers
+
+A model request can fail in four distinct ways. Each layer has its own budget,
+its own log line and its own user-facing notice:
+
+| Layer | Trigger | Recovery |
+| --- | --- | --- |
+| Retry | Transient provider error or rate limit | Back off and resend the request |
+| Max tokens | `finish_reason` is `length` or `max_tokens` | continue the reply or void the truncated tool call |
+| Context overflow | Provider refuses the prompt as too long | Compact the history and retry the round |
+| Empty response | No text and no tool call | Classify the cause and retry, nudge or stop |
+
+The budgets are per user turn. A new message starts them from zero, and a
+round that makes progress clears the relevant counter so separate incidents
+do not consume each other's budget.
+
+## Retry
+
+### What is retried
+
+A provider error is classified before the retry decision:
+
+| Class | Examples | Retried |
+| --- | --- | --- |
+| `rate_limit` | HTTP 429, quota or rate-limit message | Yes |
+| `transient` | HTTP 5xx (including 529), network errors, timeouts, stalled streams | Yes |
+| `auth` | HTTP 401 or 403, invalid API key | No |
+| `context_overflow` | prompt too long, context length exceeded | No - handled by compaction |
+| `client` | Other HTTP 4xx | No |
+
+### Backoff
+
+The computed delay is exponential (`1s`, multiplied by `1.6` per attempt, capped
+at `30s`) with 50-100 percent jitter. A provider's own wait outranks the computed
+one: `Retry-After` is read first, then `x-ratelimit-reset-after`,
+`x-ratelimit-reset` or `ratelimit-reset`. The wait is capped at five minutes. An
+attempt that already streamed bytes to the client is never retried, because
+replaying it would duplicate text and tool-call deltas.
+
+### Observability
+
+Each transport outcome is filed as a developer-panel event with the attempt,
+the fault class, the status code and the delay: `model_retry_scheduled`,
+`model_stream_stalled` and `model_request_failed`. After the first two silent
+attempts the CLI prints a `Retrying ...` warning naming the wait and the error.
+
+## Max tokens
+
+A reply stopped by the output budget is a prefix, not an answer:
+
+- Pure text is continued: the partial answer stays in history and a synthetic
+  notice asks the model to continue where it stopped, stay concise, and split
+  large files or command output across calls. Up to three continuations are
+  allowed.
+- Tool calls are never executed from a truncated reply. They are recorded with
+  a synthetic failure result so the history stays valid and the model re-emits
+  the complete call on the next round. Up to three retries are allowed.
+
+While continuing, the CLI shows `The reply reached the output token limit.
+Continuing it (attempt N).`. When the budget is spent the turn ends truncated
+with a notice saying the text above is incomplete.
+
+## Context overflow
+
+When the provider refuses the request because it does not fit the window, the
+loop compacts the history under force and spends the same round again. Up to two
+recoveries are allowed. The CLI logs the refusal and shows `Context window
+overflow: compacting the conversation and retrying (N/2).`. After the last
+attempt the turn fails with the provider's own words in the error.
+
+## Empty response
+
+A round with no text and no tool calls is classified before it can be mistaken
+for a finished answer:
+
+| Cause | Detection | Handling |
+| --- | --- | --- |
+| `content_filter` | `content_filter`, `refusal`, `safety` and similar finish reasons | Stop, do not retry; suggest rephrasing |
+| `reasoning_only` | Reasoning arrived but no answer | Retry with a nudge to write the answer |
+| `tool_blocked` | A tool-call finish reason with no complete call | Retry with a nudge to re-emit a valid call |
+| `transient_empty` | Clean `stop` or no finish reason, with nothing in it | Retry |
+| `unknown_finish` | Explicit but unrecognized finish reason | Stop; do not treat as completion |
+
+Retryable causes are attempted twice (`Retrying (N/2): ...`). If they persist,
+a reasoning-only or blocked-tool reply ends the turn with a notice naming the
+cause and a non-zero exit status. A plain empty `stop` still ends as a normal
+empty answer so headless JSON consumers receive a valid document. Each decision
+is logged, and the classification never retries a reply the provider blocked
+with a content filter.

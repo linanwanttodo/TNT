@@ -41,11 +41,13 @@
               "cli/vscode-terminal",
               "cli/vscode-problems",
               "cli/remote",
+              "cli/review",
               "cli/ssh",
               "cli/modes",
               "cli/slash-commands",
               "cli/usage",
               "cli/context",
+              "cli/fault-tolerance",
               "cli/memory",
               "cli/debugging",
               "cli/images"

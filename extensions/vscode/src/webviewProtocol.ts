@@ -27,12 +27,34 @@ export class VsCodeWebviewProtocol implements IMessenger<
     target?: vscode.Webview,
   ): string {
     const id = messageId ?? uuidv4();
-    (target ?? this.webview)?.postMessage({
-      messageType,
-      data,
-      messageId: id,
-    });
+    if (target) {
+      void target.postMessage({ messageType, data, messageId: id });
+      return id;
+    }
+    // Host pushes reach every attached agent surface (sidebar chat and the
+    // editor Agent panel) so both stay in sync; a reply to a request names
+    // its target explicitly.
+    for (const webview of this.agentWebviews()) {
+      void webview.postMessage({ messageType, data, messageId: id });
+    }
     return id;
+  }
+
+  private agentWebviews(): vscode.Webview[] {
+    const webviews: vscode.Webview[] = [];
+    for (const role of ["primary", "agentPanel"]) {
+      const webview = this.webviews.get(role);
+      if (webview) {
+        webviews.push(webview);
+      }
+    }
+    return webviews;
+  }
+
+  private activeAgentRole: "primary" | "agentPanel" = "primary";
+
+  setActiveAgentRole(role: "primary" | "agentPanel"): void {
+    this.activeAgentRole = role;
   }
 
   /** Push to every attached webview (sidebar + editor settings panel). */
@@ -87,6 +109,10 @@ export class VsCodeWebviewProtocol implements IMessenger<
         throw new Error(
           `Invalid webview protocol msg: ${summarizeWebviewMessageForLog(msg)}`,
         );
+      }
+
+      if (role === "primary" || role === "agentPanel") {
+        this.activeAgentRole = role;
       }
 
       const respond = (message: any) =>
@@ -161,6 +187,9 @@ export class VsCodeWebviewProtocol implements IMessenger<
     this.webviewListeners.get(role)?.dispose();
     this.webviewListeners.delete(role);
     this.webviews.delete(role);
+    if (role === "agentPanel" && this.activeAgentRole === "agentPanel") {
+      this.activeAgentRole = "primary";
+    }
   }
 
   webviewFor(role: string): vscode.Webview | undefined {
@@ -189,9 +218,18 @@ export class VsCodeWebviewProtocol implements IMessenger<
   ): Promise<ToWebviewProtocol[T][1]> {
     const messageId = uuidv4();
     return new Promise(async (resolve) => {
+      const resolveTarget = () => {
+        if (role) {
+          return this.webviews.get(role);
+        }
+        if (this.activeAgentRole === "agentPanel") {
+          return this.webviews.get("agentPanel") ?? this.webview;
+        }
+        return this.webview;
+      };
       if (retry) {
         let i = 0;
-        while (!this.webview) {
+        while (!resolveTarget()) {
           if (i >= 10) {
             resolve(undefined);
             return;
@@ -202,7 +240,7 @@ export class VsCodeWebviewProtocol implements IMessenger<
         }
       }
 
-      const target = role ? this.webviews.get(role) : this.webview;
+      const target = resolveTarget();
       this.send(messageType, data, messageId, target);
 
       if (target) {

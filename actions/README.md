@@ -23,7 +23,7 @@ Provides high-level PR assessment with overall feedback and recommendations.
 name: PR General Review
 on:
   pull_request:
-    types: [opened, ready_for_review]
+    types: [opened, ready_for_review, synchronize, reopened]
   issue_comment:
     types: [created]
 
@@ -93,12 +93,39 @@ The workflow requires these permissions:
 
 ## Triggering Reviews
 
+The CLI can also run the review itself on a pull request, writing a sticky
+summary comment, inline comments on the diff, and an optional check run:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g @tnt/cli@latest
+      - run: tnt review --pr ${{ github.event.pull_request.number }} --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+See `docs/cli/review.mdx` for the full behavior.
+
 The action can be triggered in two ways:
 
 ### Automatic Triggers
 
-- When a PR is opened by a team member (OWNER, MEMBER, or COLLABORATOR)
-- When a PR is marked as "ready for review" by a team member
+- When a PR is opened, updated, reopened or marked as "ready for review" by a team member (OWNER, MEMBER, or COLLABORATOR)
 
 ### Manual Triggers
 

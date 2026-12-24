@@ -1,0 +1,123 @@
+---
+title: "Pull request review"
+description: "Run tnt review on a branch or a GitHub pull request, and write findings back as a summary and inline comments."
+---
+
+`tnt review` runs one or more review checklists against a diff. Each checklist
+runs in its own worker process inside a fresh git worktree, so reviewers read the
+changed code without touching your working tree. With `--pr`, the same run reads
+the pull request from GitHub and posts its result back to the pull request.
+
+## Checklists
+
+Reviewers come from `--review-agents`, or from `.tnt/agents/*.md` and
+`.tnt/checks/*.md` when the flag is absent. A checklist is a local markdown file
+with review rules; its name is used in the report.
+
+A reviewer may return a machine-readable block at the end of its answer:
+
+```text
+<tnt-findings>
+high|src/payments.ts:123|what is wrong, and why it matters
+</tnt-findings>
+```
+
+Each line is `severity|file[:line]|message`, with severity `critical`, `high`,
+`medium` or `low`. Findings drive the summary, the inline comments and the exit
+status.
+
+## Local review
+
+```bash
+tnt review                      # branch diff against the default branch
+tnt review --uncommitted        # working tree against HEAD
+tnt review --range main...HEAD  # an explicit git range
+tnt review --commit abc1234     # one commit as it stood
+tnt review --format json        # machine-readable report
+tnt review --fix                # apply the reviewers' patches locally
+```
+
+The shell exits `0` when every checklist passed with no findings and `1` when a
+checklist failed, errored or reported findings.
+
+## Reviewing a pull request
+
+```bash
+tnt review --pr 42
+tnt review --pr 42 --check
+```
+
+`--pr` takes a pull request number, URL or branch and reads the change from
+GitHub with `gh`, so the local branch does not need to be checked out or up to
+date. The command:
+
+1. reads the PR diff and metadata with `gh pr view` and `gh pr diff`;
+2. fetches `pull/<n>/head` into the local object store and reviews that tree in
+   a worktree;
+3. posts one summary comment on the pull request and an inline review comment
+   for each finding whose `file:line` falls on a line in the diff;
+4. exits `0` for a pass and `1` when issues were found, so it works as a
+   required check.
+
+Findings that cannot be placed on a diff line (a missing line number, or a line
+outside the hunks) still appear in the summary comment.
+
+Re-running a review replaces its own output: the summary comment found by its
+marker is updated in place, and earlier inline comments from `tnt review` are
+deleted before the new ones are posted. Other review comments on the pull
+request are left alone.
+
+### Check runs
+
+With `--check`, the command also writes a check run named `tnt review` for the
+pull request head, with conclusion `success` or `failure`. The token needs
+`checks: write` in addition to `pull-requests: write`.
+
+### Requirements
+
+- `gh` installed and authenticated (`gh auth login`), or `GITHUB_TOKEN` set in
+  the environment;
+- a git remote named `origin` that can fetch `pull/<n>/head`;
+- model credentials configured for TNT, as for any other command.
+
+## GitHub Actions
+
+The repository ships a composite action at
+`linanwanttodo/TNT/actions/general-review@main`. To run the CLI review on pull
+request events instead:
+
+```yaml
+name: TNT Review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g @tnt/cli@latest
+      - run: tnt review --pr ${{ github.event.pull_request.number }} --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+The job fails when the review finds issues, which makes it usable as a required
+status check. Use `--review-agents <paths...>` to name checklists explicitly
+when they are not under `.tnt/`.
+
+## Fixes
+
+`--fix` applies reviewer patches to the local working tree. PR mode never pushes
+a branch or creates a commit; take the patch from the report or the suggested
+changes and push it yourself.

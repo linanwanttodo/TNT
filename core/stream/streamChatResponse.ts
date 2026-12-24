@@ -29,10 +29,19 @@ import { advanceCurrentSessionToolResultCache } from "../tools/toolResultCache.j
 import { readTodoState } from "../tools/todo.js";
 import { getModelContextLimit } from "../utils/tokenizer.js";
 
+import {
+  classifyEmptyResponse,
+  emptyResponseNudge,
+  emptyResponseRetryNotice,
+  emptyResponseTerminalNotice,
+  MAX_EMPTY_RESPONSE_RETRIES,
+} from "./emptyResponse.js";
 import { getRequestTools, handleToolCalls } from "./handleToolCalls.js";
 import {
   appendLengthContinuation,
   classifyLengthFinish,
+  lengthContinuationNotice,
+  lengthToolRetryNotice,
   lengthTruncationNotice,
   voidTruncatedToolCalls,
 } from "./lengthRecovery.js";
@@ -598,10 +607,14 @@ async function runStreamChatResponse(
         );
       }
       noteOverflowRecovery(state, OVERFLOW_RECOVERIES);
-      logger.warn("Provider refused the request for length", {
+      logger.warn("Context window overflow: compacting and retrying", {
         attempt: state.overflowRecoveries,
+        maxAttempts: OVERFLOW_RECOVERIES,
         error: terminalStopMessage,
       });
+      callbacks?.onSystemMessage?.(
+        `Context window overflow: compacting the conversation and retrying (${state.overflowRecoveries}/${OVERFLOW_RECOVERIES}).`,
+      );
       continue;
     }
 
@@ -700,7 +713,11 @@ async function runStreamChatResponse(
         continuedLengthText = true;
         logger.info("Continuing length-truncated reply", {
           attempt: lengthRecovery.attempt,
+          finishReason,
         });
+        callbacks?.onSystemMessage?.(
+          lengthContinuationNotice(lengthRecovery.attempt),
+        );
         await handleToolCalls({
           toolCalls: [],
           chatHistory,
@@ -713,6 +730,9 @@ async function runStreamChatResponse(
         chatHistory = appendLengthContinuation(chatHistory);
       } else {
         state.lengthRecovery.toolRetries += 1;
+        callbacks?.onSystemMessage?.(
+          lengthToolRetryNotice(lengthRecovery.attempt),
+        );
         chatHistory = voidTruncatedToolCalls({
           toolCalls,
           chatHistory,
@@ -732,6 +752,77 @@ async function runStreamChatResponse(
     // of this one.
     state.lengthRecovery.textContinuations = 0;
     state.lengthRecovery.toolRetries = 0;
+
+    // Nothing visible came back. Classifying what kind of nothing it was is
+    // what separates a content filter (do not retry) from a reasoning-only
+    // reply or an upstream flake (retry with the right nudge). A round that
+    // does produce an answer or a tool call clears the retry budget so a
+    // later incident starts fresh.
+    const emptyClassification = classifyEmptyResponse({
+      content,
+      reasoning,
+      toolCallCount: toolCalls.length,
+      finishReason,
+    });
+    if (emptyClassification.kind !== "not_empty") {
+      handleContentDisplay(content, callbacks, isHeadless);
+      const kind = emptyClassification.kind;
+
+      if (!emptyClassification.retryable) {
+        const notice = emptyResponseTerminalNotice(kind);
+        logger.warn("Model returned an empty reply; not retrying", {
+          kind,
+          finishReason,
+        });
+        callbacks?.onSystemMessage?.(notice);
+        return finish(
+          kind === "content_filter" ? "content_filtered" : "empty_response",
+        );
+      }
+
+      if (state.emptyResponse.retries >= MAX_EMPTY_RESPONSE_RETRIES) {
+        const notice = emptyResponseTerminalNotice(kind);
+        logger.warn("Empty-response recovery budget spent", {
+          kind,
+          attempts: state.emptyResponse.retries,
+          finishReason,
+        });
+        callbacks?.onSystemMessage?.(notice);
+        // A clean stop with nothing in it is still a completed round as far
+        // as callers are concerned: headless JSON consumers treat an empty
+        // answer as a document, not a failure. The other retryable kinds are
+        // incomplete replies and do end the turn as failures.
+        return finish(
+          kind === "transient_empty" ? "no_tool_calls" : "empty_response",
+        );
+      }
+
+      state.emptyResponse.retries += 1;
+      const attempt = state.emptyResponse.retries;
+      logger.info("Recovering from an empty model reply", {
+        kind,
+        attempt,
+        finishReason,
+        hadReasoning: Boolean(reasoning?.trim()),
+      });
+      callbacks?.onSystemMessage?.(
+        emptyResponseRetryNotice(kind, attempt, MAX_EMPTY_RESPONSE_RETRIES),
+      );
+      const nudge = emptyResponseNudge(kind);
+      if (nudge) {
+        chatHistory = appendHiddenHistoryItem(chatHistory, {
+          message: { role: "user", content: nudge },
+          contextItems: [],
+          hidden: true,
+        });
+      }
+      if (state.budget.recordStep() === "steps_exhausted") {
+        return finish("max_steps");
+      }
+      await callbacks?.onRoundBoundary?.();
+      continue;
+    }
+    state.emptyResponse.retries = 0;
 
     fullResponse += content;
 

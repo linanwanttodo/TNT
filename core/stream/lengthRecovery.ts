@@ -43,12 +43,30 @@ export function createLengthRecoveryState(): LengthRecoveryState {
   return { textContinuations: 0, toolRetries: 0 };
 }
 
+const LENGTH_FINISH_REASONS: ReadonlySet<string> = new Set([
+  "length",
+  "max_tokens",
+  "max-tokens",
+  "max_output_tokens",
+  "model_length",
+]);
+
+/**
+ * Whether a provider's finish reason says the output budget ran out. OpenAI
+ * compatible gateways say `length`; some vendors say `max_tokens` or
+ * `max_output_tokens` for the same cut-off, and dropping those would present a
+ * truncated reply as complete.
+ */
+export function isLengthFinishReason(finishReason?: string): boolean {
+  return finishReason !== undefined && LENGTH_FINISH_REASONS.has(finishReason);
+}
+
 export function classifyLengthFinish(input: {
   finishReason?: string;
   toolCallCount: number;
   state: LengthRecoveryState;
 }): LengthRecovery {
-  if (input.finishReason !== "length") {
+  if (!isLengthFinishReason(input.finishReason)) {
     return { kind: "none" };
   }
   if (input.toolCallCount > 0) {
@@ -71,8 +89,27 @@ export function classifyLengthFinish(input: {
 export const LENGTH_CONTINUATION_INSTRUCTION =
   "[System notice] Your previous reply was cut off at the output token " +
   "limit. Continue exactly where you stopped, without repeating what you " +
-  "already wrote and without restarting. If you were about to call a tool, " +
-  "emit the complete tool call now.";
+  "already wrote and without restarting. Keep the continuation concise: take " +
+  "one small step at a time, avoid long explanations, and write large files " +
+  "or command output in smaller chunks across multiple tool calls. If you " +
+  "were about to call a tool, emit the complete tool call now.";
+
+/** The user-readable notice for a reply that is being continued. */
+export function lengthContinuationNotice(attempt: number): string {
+  return (
+    `The reply reached the output token limit. Continuing it ` +
+    `(attempt ${attempt}).`
+  );
+}
+
+/** The user-readable notice for a truncated tool call that was not executed. */
+export function lengthToolRetryNotice(attempt: number): string {
+  return (
+    `The reply reached the output token limit while writing a tool call. ` +
+    `The incomplete call was not run; asking the model to resend it ` +
+    `(attempt ${attempt}).`
+  );
+}
 
 export const LENGTH_TOOL_VOID_RESULT =
   "Error: this tool call was not executed. The response hit the output " +
