@@ -71,10 +71,10 @@ export function emptyUsageTotals(): UsageTotals {
 }
 
 /**
- * The footer readout: the cache hit rate of the last round and the measured
- * context share. Those are the two numbers a reader watches; the session's
- * token arrows and its cost are reported by `/cost` on demand, so the footer
- * does not spend width on them every frame.
+ * The footer readout: the session's cache hit rate and the measured context
+ * share. Those are the two numbers a reader watches; the session's token
+ * arrows and its cost are reported by `/cost` on demand, so the footer does
+ * not spend width on them every frame.
  */
 export function formatStatusReadout(input: {
   rate: number | undefined;
