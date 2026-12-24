@@ -2,6 +2,12 @@ import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
 
+import {
+  hasRootMarkers,
+  parseLspServerDeclaration,
+  resolveLspCommand,
+  type LspServerDeclaration,
+} from "core/lsp/config.js";
 import { loadAllPlugins } from "core/plugins/loader.js";
 import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
@@ -62,6 +68,41 @@ export interface LspDocumentSymbol {
 interface RunningServer {
   name: string;
   client: LspClient;
+  declaration: LspServerDeclaration;
+  lastUsedAt: number;
+}
+
+const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
+
+function configuredIdleTimeoutMs(): number {
+  const raw = Number(process.env.TNT_LSP_IDLE_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_IDLE_TIMEOUT_MS;
+}
+
+/** Whether a declaration serves this file, by extension or file name. */
+function declarationSupportsFile(
+  declaration: LspServerDeclaration,
+  filePath: string,
+): boolean {
+  const map = declaration.extensionToLanguage;
+  if (!map || Object.keys(map).length === 0) return true;
+  const extension = path.extname(filePath).toLowerCase();
+  const base = path.basename(filePath).toLowerCase();
+  for (const key of Object.keys(map)) {
+    const normalized = key.toLowerCase();
+    if (normalized.startsWith(".")) {
+      if (normalized === extension) return true;
+    } else if (normalized === base || normalized === extension.slice(1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A declared server together with the fields TNT reads beyond spawning it. */
+interface ResolvedDeclaration {
+  declaration: LspServerDeclaration;
+  config: LspServerConfig;
 }
 
 /**
@@ -69,27 +110,37 @@ interface RunningServer {
  * before a process is spawned: a malformed entry is skipped and named rather
  * than run.
  */
-function toServerConfig(raw: unknown): LspServerConfig | null {
-  if (!raw || typeof raw !== "object") return null;
-  const config = raw as Record<string, unknown>;
-  if (typeof config.command !== "string" || !config.command.trim()) return null;
-  const args = Array.isArray(config.args)
-    ? config.args.filter((arg): arg is string => typeof arg === "string")
-    : undefined;
-  const env =
-    config.env && typeof config.env === "object" && !Array.isArray(config.env)
-      ? Object.fromEntries(
-          Object.entries(config.env as Record<string, unknown>).filter(
-            (entry): entry is [string, string] => typeof entry[1] === "string",
-          ),
-        )
-      : undefined;
+function toResolvedDeclaration(raw: unknown): ResolvedDeclaration | null {
+  const declaration = parseLspServerDeclaration(raw);
+  if (!declaration) return null;
   return {
-    command: config.command,
-    args,
-    env,
-    initializationOptions: config.initializationOptions,
+    declaration,
+    config: {
+      command: declaration.command,
+      args: declaration.args,
+      env: declaration.env,
+      initializationOptions: declaration.initializationOptions,
+      settings: declaration.settings,
+      extensionToLanguage: declaration.extensionToLanguage,
+    },
   };
+}
+
+export interface LspServerStatus {
+  name: string;
+  plugin: string;
+  command: string;
+  args: string[];
+  rootMarkers: string[];
+  extensions: string[];
+  /** The workspace holds one of the server's root markers (or it declared none). */
+  applicable: boolean;
+  /** The command resolves from the project's bins or PATH. */
+  installed: boolean;
+  running: boolean;
+  /** Was started for this workspace and reclaimed after sitting idle. */
+  reclaimed: boolean;
+  installHint?: string;
 }
 
 /**
@@ -100,47 +151,172 @@ function toServerConfig(raw: unknown): LspServerConfig | null {
 export class LspManager {
   private readonly servers = new Map<string, RunningServer>();
   private readonly diagnostics = new Map<string, LspDiagnostic[]>();
+  private readonly reclaimed = new Set<string>();
   private starting: Promise<void> | null = null;
+  private rootPath: string | null = null;
+  private idleTimer: NodeJS.Timeout | null = null;
+  private readonly idleTimeoutMs: number;
 
-  async ensureStarted(rootPath: string): Promise<number> {
-    if (!this.starting) {
-      this.starting = this.startAll(rootPath).finally(() => {
-        this.starting = null;
-      });
-    }
-    await this.starting;
-    return this.servers.size;
+  constructor(idleTimeoutMs: number = configuredIdleTimeoutMs()) {
+    this.idleTimeoutMs = idleTimeoutMs;
   }
 
-  private async startAll(rootPath: string): Promise<void> {
+  /**
+   * Start the declared servers this workspace needs. Without a file that is
+   * every applicable server (the workspace-symbol query needs them all);
+   * with a file only the servers whose declaration covers that file start.
+   * Nothing is spawned for a server that is already running.
+   */
+  async ensureStarted(rootPath: string, filePath?: string): Promise<number> {
+    this.rootPath = rootPath;
+    if (this.starting) await this.starting;
+    this.starting = this.startEligible(rootPath, filePath).finally(() => {
+      this.starting = null;
+    });
+    await this.starting;
+    if (!filePath) return this.servers.size;
+    const absolute = path.resolve(filePath);
+    return [...this.servers.values()].filter((server) =>
+      declarationSupportsFile(server.declaration, absolute),
+    ).length;
+  }
+
+  private async startEligible(
+    rootPath: string,
+    filePath?: string,
+  ): Promise<void> {
+    const absolute = filePath ? path.resolve(filePath) : undefined;
     const declared = loadAllPlugins().lspServers;
     for (const server of declared) {
       if (this.servers.has(server.name)) continue;
-      const config = toServerConfig(server.config);
-      if (!config) {
+      const resolved = toResolvedDeclaration(server.config);
+      if (!resolved) {
         logger.warn(
           `Skipping language server ${server.name}: no usable command`,
         );
         continue;
       }
+      const { declaration, config } = resolved;
+      if (
+        declaration.rootMarkers.length > 0 &&
+        !hasRootMarkers(rootPath, declaration.rootMarkers)
+      ) {
+        continue;
+      }
+      if (absolute && !declarationSupportsFile(declaration, absolute)) {
+        continue;
+      }
+      const executable = resolveLspCommand(declaration.command, rootPath);
+      if (!executable) {
+        logger.warn(
+          `Language server ${server.name} is not installed (${declaration.command})${declaration.installHint ? `: ${declaration.installHint}` : ""}`,
+        );
+        continue;
+      }
       try {
-        const client = await LspClient.start(config, {
-          rootPath,
-          onDiagnostics: (uri, published) => {
-            this.diagnostics.set(uri, published);
+        const client = await LspClient.start(
+          { ...config, command: executable },
+          {
+            rootPath,
+            onDiagnostics: (uri, published) => {
+              this.diagnostics.set(uri, published);
+            },
+            onServerError: (message) => {
+              logger.warn(`Language server ${server.name}: ${message}`);
+              this.servers.delete(server.name);
+            },
           },
-          onServerError: (message) => {
-            logger.warn(`Language server ${server.name}: ${message}`);
-            this.servers.delete(server.name);
-          },
+        );
+        this.servers.set(server.name, {
+          name: server.name,
+          client,
+          declaration,
+          lastUsedAt: Date.now(),
         });
-        this.servers.set(server.name, { name: server.name, client });
+        this.reclaimed.delete(server.name);
       } catch (error) {
         logger.warn(
           `Language server ${server.name} did not start: ${(error as Error).message}`,
         );
       }
     }
+  }
+
+  /** The running servers that serve this file; starts them on first use. */
+  private async clientsForFile(absolute: string): Promise<RunningServer[]> {
+    const root = this.rootPath ?? path.dirname(absolute);
+    await this.ensureStarted(root, absolute);
+    return [...this.servers.values()].filter((server) =>
+      declarationSupportsFile(server.declaration, absolute),
+    );
+  }
+
+  private touch(entries: RunningServer[]): RunningServer[] {
+    const now = Date.now();
+    for (const entry of entries) entry.lastUsedAt = now;
+    if (entries.length > 0) this.scheduleIdleSweep();
+    return entries;
+  }
+
+  private scheduleIdleSweep(): void {
+    if (this.idleTimer || this.idleTimeoutMs <= 0) return;
+    const arm = () => {
+      this.idleTimer = setTimeout(() => {
+        this.idleTimer = null;
+        void this.sweepIdle();
+      }, this.idleTimeoutMs);
+      this.idleTimer.unref?.();
+    };
+    arm();
+  }
+
+  /**
+   * Stop servers that have not been asked anything for the idle window. They
+   * remain declared, so the next matching request starts a fresh one.
+   */
+  async sweepIdle(): Promise<string[]> {
+    const now = Date.now();
+    const idle = [...this.servers.values()].filter(
+      (server) => now - server.lastUsedAt >= this.idleTimeoutMs,
+    );
+    for (const server of idle) {
+      this.servers.delete(server.name);
+      this.reclaimed.add(server.name);
+      await server.client.dispose().catch(() => {});
+    }
+    if (this.servers.size > 0) this.scheduleIdleSweep();
+    return idle.map((server) => server.name);
+  }
+
+  /**
+   * What every declared server would do in this workspace, for `/lsp`: whether
+   * its root markers match, whether its binary is installed, and whether it is
+   * already running. Nothing is started by asking.
+   */
+  describeServers(rootPath: string): LspServerStatus[] {
+    const statuses: LspServerStatus[] = [];
+    for (const server of loadAllPlugins().lspServers) {
+      const resolved = toResolvedDeclaration(server.config);
+      if (!resolved) continue;
+      const { declaration } = resolved;
+      const applicable =
+        declaration.rootMarkers.length === 0 ||
+        hasRootMarkers(rootPath, declaration.rootMarkers);
+      statuses.push({
+        name: server.name,
+        plugin: server.plugin,
+        command: declaration.command,
+        args: declaration.args,
+        rootMarkers: declaration.rootMarkers,
+        extensions: Object.keys(declaration.extensionToLanguage ?? {}),
+        applicable,
+        installed: resolveLspCommand(declaration.command, rootPath) !== null,
+        running: this.servers.has(server.name),
+        reclaimed: this.reclaimed.has(server.name),
+        installHint: declaration.installHint,
+      });
+    }
+    return statuses;
   }
 
   runningServers(): string[] {
@@ -163,7 +339,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -196,7 +373,8 @@ export class LspManager {
     } catch {
       return null;
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -221,7 +399,8 @@ export class LspManager {
   async findSymbols(query: string): Promise<LspSymbol[]> {
     const trimmed = query.trim();
     if (!trimmed) return [];
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch([...this.servers.values()]);
+    const clients = entries.map((entry) => entry.client);
     const answers = await Promise.all(
       clients.map(async (client) => {
         try {
@@ -258,7 +437,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -295,7 +475,8 @@ export class LspManager {
     } catch {
       return null;
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -342,7 +523,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -379,7 +561,8 @@ export class LspManager {
     } catch {
       return [];
     }
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     for (const client of clients) {
       client.openOrUpdate(absolute, text);
       try {
@@ -404,7 +587,8 @@ export class LspManager {
   async collectDiagnostics(filePath: string): Promise<LspDiagnostic[]> {
     const absolute = path.resolve(filePath);
     const uri = pathToFileURL(absolute).toString();
-    const clients = [...this.servers.values()].map((entry) => entry.client);
+    const entries = this.touch(await this.clientsForFile(absolute));
+    const clients = entries.map((entry) => entry.client);
     if (clients.length === 0) return [];
 
     this.diagnostics.delete(uri);
@@ -435,18 +619,28 @@ export class LspManager {
    * the session that started it.
    */
   stopAllNow(): void {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
     const clients = [...this.servers.values()].map((entry) => entry.client);
     this.servers.clear();
     this.diagnostics.clear();
+    this.reclaimed.clear();
     for (const client of clients) {
       client.killNow();
     }
   }
 
   async dispose(): Promise<void> {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
     const clients = [...this.servers.values()].map((entry) => entry.client);
     this.servers.clear();
     this.diagnostics.clear();
+    this.reclaimed.clear();
     await Promise.all(
       clients.map((client) => client.dispose().catch(() => {})),
     );

@@ -1,3 +1,4 @@
+import { NO_LANGUAGE_SERVER_GUIDANCE } from "core/lsp/messages.js";
 import fs from "fs";
 import path from "path";
 
@@ -77,9 +78,12 @@ Returns nothing when the project has no language server configured or the server
     }
 
     const manager = getLspManager();
-    const running = await manager.ensureStarted(currentWorkspaceRoot());
+    const running = await manager.ensureStarted(
+      currentWorkspaceRoot(),
+      absolute,
+    );
     if (running === 0) {
-      return "No language server is configured. A plugin can declare one under lspServers in its manifest.";
+      return NO_LANGUAGE_SERVER_GUIDANCE;
     }
 
     const hierarchy = await manager.callHierarchyAt(

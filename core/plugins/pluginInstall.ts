@@ -3,11 +3,11 @@ import path from "path";
 
 import { t } from "../i18n/index.js";
 
+import { getMarketplaceRecord } from "./bundledMarketplace.js";
 import { invalidatePluginCache } from "./loader.js";
 import { parseMarketplaceManifest } from "./marketplaceManager.js";
 import {
   loadInstalledPlugins,
-  loadKnownMarketplaces,
   recordPluginInstallation,
   removePluginInstallation,
   restorePluginInstallations,
@@ -58,7 +58,7 @@ export interface InstalledPlugin {
 
 /** Resolve the marketplace manifest entry and target location for an install. */
 function loadInstallTarget(marketplaceName: string, pluginName: string) {
-  const record = loadKnownMarketplaces()[marketplaceName];
+  const record = getMarketplaceRecord(marketplaceName);
   if (!record) {
     throw new PluginInstallError(
       t("plugins.noMarketplace", { name: marketplaceName }),
@@ -331,7 +331,7 @@ export async function installPluginWithDependencies(
   const order: { marketplace: string; name: string; id: string }[] = [];
 
   const manifestFor = (marketplace: string) => {
-    const record = loadKnownMarketplaces()[marketplace];
+    const record = getMarketplaceRecord(marketplace);
     if (!record) {
       throw new PluginInstallError(
         t("plugins.noMarketplace", { name: marketplace }),

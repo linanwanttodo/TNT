@@ -21,7 +21,7 @@ const MAX_DIAGNOSTICS = 20;
 const MAX_LINE_CHARS = 300;
 
 export interface DiagnosticManager {
-  ensureStarted(rootPath: string): Promise<number>;
+  ensureStarted(rootPath: string, filePath?: string): Promise<number>;
   collectDiagnostics(filePath: string): Promise<LspDiagnostic[]>;
 }
 
@@ -75,16 +75,12 @@ export async function collectPostEditDiagnostics(
   }
 
   try {
-    const running = await manager.ensureStarted(root);
-    if (running === 0) {
-      return undefined;
-    }
-
     const lines: string[] = [];
     for (const file of files) {
-      const diagnostics = await manager.collectDiagnostics(
-        path.resolve(root, file),
-      );
+      const absolute = path.resolve(root, file);
+      const running = await manager.ensureStarted(root, absolute);
+      if (running === 0) continue;
+      const diagnostics = await manager.collectDiagnostics(absolute);
       const room = MAX_DIAGNOSTICS - lines.length;
       for (const diagnostic of diagnostics.slice(0, room)) {
         lines.push(bounded(formatDiagnostic(file, diagnostic)));

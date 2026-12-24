@@ -16,6 +16,8 @@ export interface LspServerConfig {
   args?: string[];
   env?: Record<string, string>;
   initializationOptions?: unknown;
+  settings?: unknown;
+  extensionToLanguage?: Record<string, string>;
 }
 
 export interface LspDiagnostic {
@@ -86,16 +88,19 @@ export class LspClient {
   private readonly timeoutMs: number;
   private readonly onDiagnostics?: LspClientOptions["onDiagnostics"];
   private readonly onServerError?: LspClientOptions["onServerError"];
+  private readonly extensionToLanguage: Record<string, string>;
   private stderrTail = "";
 
   private constructor(
     child: ChildProcessWithoutNullStreams,
+    config: LspServerConfig,
     options: LspClientOptions,
   ) {
     this.child = child;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_LSP_TIMEOUT_MS;
     this.onDiagnostics = options.onDiagnostics;
     this.onServerError = options.onServerError;
+    this.extensionToLanguage = config.extensionToLanguage ?? {};
     this.wire();
   }
 
@@ -113,6 +118,7 @@ export class LspClient {
         env: { ...process.env, ...(config.env ?? {}) },
         stdio: ["pipe", "pipe", "pipe"],
       }),
+      config,
       options,
     );
     return client.handshake(config, options);
@@ -156,6 +162,11 @@ export class LspClient {
       throw new LspProtocolError(t("lsp.noInitializeResponse"));
     }
     this.notify("initialized", {});
+    if (config.settings !== undefined) {
+      this.notify("workspace/didChangeConfiguration", {
+        settings: config.settings,
+      });
+    }
     return this;
   }
 
@@ -185,7 +196,9 @@ export class LspClient {
 
   openDocument(filePath: string, text: string): void {
     const uri = pathToFileURL(path.resolve(filePath)).toString();
-    const languageId = languageIdForPath(filePath);
+    const extension = path.extname(filePath).toLowerCase();
+    const languageId =
+      this.extensionToLanguage[extension] ?? languageIdForPath(filePath);
     this.openDocuments.set(uri, { text, languageId, version: 1 });
     this.notify("textDocument/didOpen", {
       textDocument: { uri, languageId, version: 1, text },

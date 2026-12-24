@@ -1108,6 +1108,7 @@ const en = {
     "You are the user's proxy while the {team} team is active. A team is the same dispatch mechanism as a subagent at a larger scale: its roster is a wider pool of experts. Decide yourself whether a task needs one subagent, several running in parallel or in sequence, or the whole team through SummonTeam; you own planning, ordering and reporting. A session goal, if set, is context to align with, never a precondition: without one, work from the user's request as usual. Declare file scopes so non-overlapping work runs in parallel and overlapping work is serialized. Report when a result is ready, a decision is needed, or the work failed. /team off leaves the roster.",
   "agent.autoConvoke":
     "Auto-convoke is enabled. When a task itself needs several deliverable subtasks, collaboration across roles, or the user names a team, you may convene a team directly with SummonTeam and tell the user once which team you used and how to stop it with /team off. Small single-piece work stays with you: never convene a team for it. A session goal is optional context, neither a trigger nor a precondition.",
+  "cmd.lsp": "Language server status",
   "cmd.diagnostics": "Language server diagnostics",
   "cmd.index": "Codebase index",
   "index.usage": "Usage: /index [status] | /index embed [name]",
@@ -1130,10 +1131,21 @@ const en = {
   "index.disabled":
     "Indexing is not enabled: the config declares no codebase context provider, so there is nothing to index.",
   "index.failed": "Indexing failed: {message}",
+  "lsp.title": "Language servers",
+  "lsp.none":
+    "No language server is declared. Install the bundled LSP plugin with /plugins install lsp@tnt --yes, or declare one under lspServers in a plugin manifest.",
+  "lsp.stateRunning": "running",
+  "lsp.stateDiscovered": "discovered, not started",
+  "lsp.stateIdle": "reclaimed while idle",
+  "lsp.stateMissing": "not installed",
+  "lsp.stateInactive": "no matching root marker in this project",
+  "lsp.installHint": "install: {hint}",
+  "lsp.footer":
+    "Servers start on demand for the queried file and stop after sitting idle. /plugins manages declarations.",
   "diagnostics.usage": "Usage: /diagnostics <file>",
   "diagnostics.missing": "No such file: {path}",
   "diagnostics.noServers":
-    "No language server is running. Declare one in a plugin manifest under lspServers.",
+    "No language server is running. Install the bundled LSP plugin with /plugins install lsp@tnt --yes, or declare one in a plugin manifest under lspServers.",
   "diagnostics.clean": "No diagnostics for {path}.",
   "diagnostics.header": "{count} diagnostic(s) for {path}:",
   "diagnostics.severity.error": "error",
@@ -2533,6 +2545,7 @@ const zhCN: Record<TranslationKey, string> = {
     "你是使用者的代理，{team} 团队已激活。团队与子代理是同一种派发机制的不同规模：名册只是更大的专家池。由你自行决定任务需要单个子代理、多个并行或串行派发、还是用 SummonTeam 召集整个团队；规划、顺序与汇报都由你负责。会话目标若已设置只是对齐用的上下文，不是前提：没有也照常按用户请求工作。声明文件范围，让不重叠的工作并行、重叠的工作串行。结果就绪、需要决策或失败时汇报。/team off 退出名册。",
   "agent.autoConvoke":
     "已开启自动召集。当任务本身需要拆成多个可交付子任务、涉及多角色协作、或用户点名团队时，你可以直接用 SummonTeam 召集团队，并转呈一次用了哪个团队、如何用 /team off 停止。小活不召集：单一交付物由你自己完成。会话目标只是可选上下文，既不是触发条件也不是前提。",
+  "cmd.lsp": "语言服务器状态",
   "cmd.diagnostics": "语言服务器诊断",
   "cmd.index": "代码库索引",
   "index.usage": "用法：/index [status] | /index embed [名称]",
@@ -2552,10 +2565,21 @@ const zhCN: Record<TranslationKey, string> = {
   "index.disabled":
     "索引未启用：配置中没有声明 codebase 上下文提供者，没有可索引的内容。",
   "index.failed": "索引失败：{message}",
+  "lsp.title": "语言服务器",
+  "lsp.none":
+    "尚未声明任何语言服务器。用 /plugins install lsp@tnt --yes 安装内置 LSP 插件，或在插件清单的 lspServers 中自行声明。",
+  "lsp.stateRunning": "运行中",
+  "lsp.stateDiscovered": "已发现，未启动",
+  "lsp.stateIdle": "空闲已回收",
+  "lsp.stateMissing": "未安装",
+  "lsp.stateInactive": "当前项目没有匹配的根标记",
+  "lsp.installHint": "安装：{hint}",
+  "lsp.footer":
+    "服务器按查询文件的语言按需启动，空闲后自动停止。/plugins 管理声明。",
   "diagnostics.usage": "用法：/diagnostics <文件>",
   "diagnostics.missing": "文件不存在：{path}",
   "diagnostics.noServers":
-    "没有运行中的语言服务器。请在插件清单的 lspServers 中声明。",
+    "没有运行中的语言服务器。用 /plugins install lsp@tnt --yes 安装内置 LSP 插件，或在插件清单的 lspServers 中自行声明。",
   "diagnostics.clean": "{path} 没有诊断信息。",
   "diagnostics.header": "{path} 共 {count} 条诊断：",
   "diagnostics.severity.error": "错误",

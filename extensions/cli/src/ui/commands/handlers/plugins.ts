@@ -1,4 +1,5 @@
 import chalk from "chalk";
+import { BUILTIN_MARKETPLACE_NAME } from "core/plugins/bundledMarketplace.js";
 import { t } from "core/i18n/index.js";
 import {
   ensureDefaultMarketplace,
@@ -81,15 +82,19 @@ async function handleInstall(
   if (!reference) {
     return { output: t("plugin.installUsage"), ok: false };
   }
+  const { name, marketplace } = splitPluginReference(reference);
   // A bare install with nothing registered auto-adds the official catalogue
-  // instead of dead-ending on "add a marketplace first".
-  if (Object.keys(loadKnownMarketplaces()).length === 0) {
+  // instead of dead-ending on "add a marketplace first". The bundled
+  // marketplace needs neither registration nor network access.
+  if (
+    marketplace !== BUILTIN_MARKETPLACE_NAME &&
+    Object.keys(loadKnownMarketplaces()).length === 0
+  ) {
     const ensured = await ensureDefaultMarketplace();
     if (!ensured.registered) {
       return { output: ensured.message, ok: false };
     }
   }
-  const { name, marketplace } = splitPluginReference(reference);
   const resolved = resolveMarketplace(name, marketplace);
   if (!resolved.marketplace) {
     return { output: resolved.problem ?? t("plugin.noMarketplace"), ok: false };
