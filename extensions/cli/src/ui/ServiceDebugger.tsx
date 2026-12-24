@@ -37,9 +37,9 @@ const ServiceDebugger: React.FC<ServiceDebuggerProps> = ({
 }) => {
   const theme = useTheme();
   const getServiceStatus = (serviceName: string, service: any) => {
-    if (!service) return t("debug.notLoaded");
-    if (service.error) return t("debug.serviceError", { error: service.error });
-    return t("debug.ready", { mark: symbols().check });
+    if (!service) return "x Not loaded";
+    if (service.error) return `x Error: ${service.error}`;
+    return `${symbols().check} Ready`;
   };
 
   const getServiceDetails = (serviceName: string, service: any) => {
@@ -50,13 +50,11 @@ const ServiceDebugger: React.FC<ServiceDebuggerProps> = ({
           : t("debug.noConfig");
       case "model":
         return service?.model
-          ? t("debug.modelLabel", { name: service.model.name })
+          ? `Model: ${service.model.name}`
           : t("debug.noModel");
       case "mcp":
         return service?.mcpService
-          ? t("debug.toolsLabel", {
-              count: service.mcpService.getTools()?.length || 0,
-            })
+          ? `Tools: ${service.mcpService.getTools()?.length || 0}`
           : t("debug.noMcp");
       case "apiClient":
         return service?.apiClient ? t("debug.apiReady") : t("debug.noApi");
@@ -68,36 +66,22 @@ const ServiceDebugger: React.FC<ServiceDebuggerProps> = ({
   return (
     <Box {...themedBoxStyles(theme)}>
       <Text bold color={theme.accent}>
-        {t("debug.title")}
+        🔧 Service Debug Info
       </Text>
       <Text> </Text>
 
       <Text color={theme.status.warning}>{t("debug.overallStatus")}</Text>
+      <Text>Loading: {loading ? "~ Yes" : `${symbols().check} No`}</Text>
+      <Text>All Ready: {allReady ? `${symbols().check} Yes` : "x No"}</Text>
       <Text>
-        {t("debug.loading", {
-          value: loading ? "~ Yes" : `${symbols().check} No`,
-        })}
-      </Text>
-      <Text>
-        {t("debug.allReady", {
-          value: allReady ? `${symbols().check} Yes` : "x No",
-        })}
-      </Text>
-      <Text>
-        {t("debug.servicesLoading", {
-          value: servicesLoading ? "~ Yes" : `${symbols().check} No`,
-        })}
+        Services Loading: {servicesLoading ? "~ Yes" : `${symbols().check} No`}
       </Text>
 
-      {error && (
-        <Text color={theme.status.error}>
-          {t("debug.error", { error: String(error) })}
-        </Text>
-      )}
+      {error && <Text color={theme.status.error}>Error: {String(error)}</Text>}
 
       {servicesError && (
         <Text color={theme.status.error}>
-          {t("debug.servicesError", { error: String(servicesError) })}
+          Services Error: {String(servicesError)}
         </Text>
       )}
 
@@ -125,30 +109,16 @@ const ServiceDebugger: React.FC<ServiceDebuggerProps> = ({
 
       <Text> </Text>
       <Text color={theme.status.warning}>{t("debug.introConditions")}</Text>
+      <Text>Services ready: {allReady ? symbols().check : "x"}</Text>
+      <Text>Has config: {services.config?.config ? symbols().check : "x"}</Text>
+      <Text>Has model: {services.model?.model ? symbols().check : "x"}</Text>
       <Text>
-        {t("debug.servicesReady", {
-          mark: allReady ? symbols().check : "x",
-        })}
-      </Text>
-      <Text>
-        {t("debug.hasConfig", {
-          mark: services.config?.config ? symbols().check : "x",
-        })}
-      </Text>
-      <Text>
-        {t("debug.hasModel", {
-          mark: services.model?.model ? symbols().check : "x",
-        })}
-      </Text>
-      <Text>
-        {t("debug.hasMcp", {
-          mark: services.mcp?.mcpService ? symbols().check : "x",
-        })}
+        Has MCP service: {services.mcp?.mcpService ? symbols().check : "x"}
       </Text>
 
       <Text> </Text>
       <Text color="gray" italic>
-        {t("debug.commentOut")}
+        Comment out this component when debugging is complete
       </Text>
     </Box>
   );
