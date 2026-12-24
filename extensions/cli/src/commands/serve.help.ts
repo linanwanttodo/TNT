@@ -9,12 +9,16 @@ export function renderServerStartupHelp(
   port: number,
   timeoutSeconds: number,
   tokenGateActive = false,
+  sessionId?: string,
 ): string[] {
   const lines = [
     t("serve.started", { port }),
+    ...(sessionId ? [t("serve.session", { id: sessionId })] : []),
     t("serve.endpoints"),
     ...t("serve.endpointList").split("\n"),
-    t("serve.inactivity", { seconds: timeoutSeconds }),
+    timeoutSeconds > 0
+      ? t("serve.inactivity", { seconds: timeoutSeconds })
+      : t("serve.inactivityDisabled"),
   ];
   if (tokenGateActive) {
     lines.push(t("serve.tokenGateActive"));

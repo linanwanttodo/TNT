@@ -205,6 +205,58 @@ describe("E2E: the serve HTTP surface", () => {
     expect(exited.status).toBe(200);
   }, 60000);
 
+  it("prints the session id and keeps serving with --timeout 0", async () => {
+    const chunks: string[] = [];
+    const port = await freePort();
+    baseUrl = `http://127.0.0.1:${port}`;
+    child = execaNode(
+      context.cliPath,
+      [
+        "serve",
+        "--config",
+        context.configPath,
+        "--port",
+        String(port),
+        "--timeout",
+        "0",
+      ],
+      {
+        cwd: context.testDir,
+        env: {
+          ...process.env,
+          TNT_TEST: "true",
+          HOME: context.testDir,
+          TNT_GLOBAL_DIR: context.testDir + "/.tnt",
+        },
+        reject: false,
+      },
+    );
+    child.stdout?.on("data", (data) => chunks.push(String(data)));
+    child.stderr?.on("data", (data) => chunks.push(String(data)));
+
+    const state = await waitFor("GET /state to answer", async () => {
+      const current = await get("/state");
+      return current.status === 200 ? current : undefined;
+    });
+    const sessionId = state.body.session?.sessionId;
+    expect(typeof sessionId).toBe("string");
+
+    await waitFor("the banner to print the session id", async () => {
+      const output = chunks.join("");
+      return output.includes(String(sessionId)) &&
+        output.includes("no idle timeout")
+        ? output
+        : undefined;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const stillUp = await get("/state");
+    expect(stillUp.status).toBe(200);
+
+    const exited = await post("/exit");
+    expect(exited.status).toBe(200);
+  }, 60000);
+
   it("binds loopback only by default", async () => {
     await startServe();
     await waitFor("GET /state to answer", async () => {
