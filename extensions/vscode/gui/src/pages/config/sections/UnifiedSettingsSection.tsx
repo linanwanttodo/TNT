@@ -10,6 +10,7 @@ import {
   type SettingsSourceView,
 } from "../../../util/settingsMirror";
 import { SettingsRow } from "../components/SettingsRow";
+import { SettingsSelect, SettingsSwitch } from "../components/SettingsControls";
 
 export type SettingsSectionId =
   "models" | "permissions" | "appearance" | "tools" | "advanced";
@@ -265,6 +266,18 @@ export const SETTINGS_FIELDS: FieldDef[] = [
   },
   {
     section: "advanced",
+    key: "context.contextWindow",
+    label: ["Context window (tokens)", "上下文窗口（tokens）"],
+    desc: [
+      "Global override for the model context window; a per-model contextLength wins, empty uses model metadata",
+      "全局覆盖模型上下文窗口；模型级 contextLength 优先，留空则用模型元数据",
+    ],
+    type: "number",
+    min: 1024,
+    max: 10000000,
+  },
+  {
+    section: "advanced",
     key: "autocomplete.enabled",
     label: ["Tab autocomplete", "Tab 补全"],
     desc: ["Inline completion suggestions", "行内补全建议"],
@@ -336,12 +349,18 @@ function listToText(value: unknown): string {
   return Array.isArray(value) ? value.join("\n") : "";
 }
 
+const SECTION_TITLE_KEYS: Partial<Record<SettingsSectionId, string>> = {
+  permissions: "settings.nav.permissions",
+  appearance: "settings.nav.appearance",
+  advanced: "settings.nav.advanced",
+};
+
 export function UnifiedSettingsSection({
   section,
 }: {
   section: SettingsSectionId;
 }) {
-  const { language } = useTranslation();
+  const { t, language } = useTranslation();
   const zh = language === "zh";
   const ideMessenger = useContext(IdeMessengerContext);
   const mirror = useSettingsMirror();
@@ -386,8 +405,11 @@ export function UnifiedSettingsSection({
     }
   };
 
+  const titleKey = SECTION_TITLE_KEYS[section];
+
   return (
     <div className="agent-settings-page">
+      {titleKey && <h1 className="agent-settings-page-title">{t(titleKey)}</h1>}
       <div className="agent-settings-row">
         <div className="agent-settings-text">
           <span className="agent-settings-title">
@@ -407,15 +429,15 @@ export function UnifiedSettingsSection({
             onChange={(e) => setQuery(e.target.value)}
             className="agent-settings-input"
           />
-          <select
-            aria-label={zh ? "写入层" : "Write layer"}
+          <SettingsSelect
+            label={zh ? "写入层" : "Write layer"}
             value={layer}
             onChange={(e) => setLayer(e.target.value as Layer)}
           >
             <option value="user">{zh ? "用户" : "User"}</option>
             <option value="project">{zh ? "项目" : "Project"}</option>
             <option value="local">{zh ? "本地" : "Local"}</option>
-          </select>
+          </SettingsSelect>
         </div>
       </div>
       {error && <div role="alert">{error}</div>}
@@ -504,12 +526,10 @@ export function UnifiedSettingsSection({
           if (field.type === "toggle") {
             return (
               <SettingsRow key={field.key} title={title} description={desc}>
-                <button
-                  type="button"
-                  aria-label={field.label[zh ? 1 : 0]}
-                  className="agent-switch"
-                  data-on={!!value}
-                  onClick={() => void update(field.key, !value)}
+                <SettingsSwitch
+                  checked={!!value}
+                  label={field.label[zh ? 1 : 0]}
+                  onChange={(next) => void update(field.key, next)}
                 />
               </SettingsRow>
             );
@@ -517,8 +537,8 @@ export function UnifiedSettingsSection({
           if (field.type === "select") {
             return (
               <SettingsRow key={field.key} title={title} description={desc}>
-                <select
-                  aria-label={field.label[zh ? 1 : 0]}
+                <SettingsSelect
+                  label={field.label[zh ? 1 : 0]}
                   value={String(value ?? "")}
                   onChange={(e) => void update(field.key, e.target.value)}
                 >
@@ -535,7 +555,7 @@ export function UnifiedSettingsSection({
                           : "Bypass permissions (set in settings.json; not selectable here)"}
                       </option>
                     )}
-                </select>
+                </SettingsSelect>
               </SettingsRow>
             );
           }
@@ -552,6 +572,10 @@ export function UnifiedSettingsSection({
                     setDrafts((d) => ({ ...d, [field.key]: e.target.value }))
                   }
                   onBlur={(e) => {
+                    if (e.target.value.trim() === "") {
+                      void update(field.key, undefined);
+                      return;
+                    }
                     const n = Number(e.target.value);
                     if (Number.isFinite(n)) void update(field.key, n);
                   }}

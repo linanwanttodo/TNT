@@ -1,5 +1,6 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { Usage } from "core/index.js";
+import { appendUsageRecord } from "core/usage/usageLedger.js";
 import { calculateRequestCost } from "core/util/calculateRequestCost.js";
 import { logger } from "core/util/log.js";
 import type { ChatCompletionTool } from "openai/resources.mjs";
@@ -30,7 +31,7 @@ import {
   type CachePrefixVerdict,
 } from "../cache/prefixState.js";
 import type { RequestHeader } from "../cache/requestHeader.js";
-import { engineServices } from "../engine/context.js";
+import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import { trackSessionUsage, type SessionUsageMeta } from "../session/index.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 
@@ -144,6 +145,17 @@ function usageRowMeta(dims: RoundUsageDims): SessionUsageMeta | undefined {
       : {}),
   };
   return Object.keys(meta).length > 0 ? meta : undefined;
+}
+
+function usageSessionId(hostSessionId: string | undefined): string {
+  if (hostSessionId) {
+    return hostSessionId;
+  }
+  try {
+    return currentEngineSessionId();
+  } catch {
+    return "";
+  }
 }
 
 export function recordStreamTelemetry(options: {
@@ -273,6 +285,20 @@ export function recordStreamTelemetry(options: {
   } else {
     trackSessionUsage(cost, usage, requestKind, unpriced, usageMeta);
   }
+
+  appendUsageRecord({
+    timestamp: Date.now(),
+    sessionId: usageSessionId(hostSession?.sessionId),
+    model: model.model,
+    inputTokens: actualInputTokens,
+    outputTokens: actualOutputTokens,
+    cacheReadTokens: cacheTokens.cacheReadTokens ?? 0,
+    cacheWriteTokens: cacheTokens.cacheWriteTokens ?? 0,
+    cost,
+    currency: "USD",
+    estimated: unpriced || !fullUsage,
+    ...(unpriced ? { unpriced: true } : {}),
+  });
 
   telemetryService.recordResponseTime(
     totalDuration,

@@ -4547,7 +4547,6 @@
   cursor: default;
 }
 
-<<<<<<< HEAD
 /* Todo checklist card, AskQuestion card, and sub-agent status row.
    Same quiet bordered box as .agent-tool-card: 10px radius, hairline
    stroke, gray scale from the --tnt-* tokens, no hard-coded colors. */
@@ -5573,5 +5572,649 @@ button.agent-ask-option:hover:not(:disabled) {
   }
   .agent-window-context {
     display: none;
+  }
+}
+
+/* ── Settings surface: Cursor-style flat rows, hairline dividers and
+   lightweight controls. These rules replace the older card-based
+   settings styles declared earlier in this file. ── */
+.agent-settings-shell {
+  background: var(--tnt-pane);
+}
+
+.agent-settings-nav {
+  width: 236px;
+  gap: 12px;
+  padding: 18px 12px;
+  border-right: 1px solid var(--tnt-stroke-tertiary);
+  background: transparent;
+}
+
+.agent-settings-back {
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--tnt-text-secondary);
+}
+
+.agent-settings-search {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--tnt-bg-tertiary);
+  color: var(--tnt-text-tertiary);
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+.agent-settings-search:hover {
+  background: var(--tnt-bg-quaternary);
+}
+.agent-settings-search:focus-within {
+  border-color: var(--tnt-stroke-focused);
+  background: var(--tnt-bg-primary);
+}
+.agent-settings-search input {
+  font-size: 12.5px;
+  color: var(--tnt-text-primary);
+}
+.agent-settings-search input::placeholder {
+  color: var(--tnt-text-quaternary);
+}
+
+.agent-settings-nav-list {
+  gap: 1px;
+  margin-top: 0;
+}
+.agent-settings-rail-title {
+  padding: 2px 8px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--tnt-text-tertiary);
+}
+.agent-settings-nav-item {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--tnt-text-secondary);
+  transition:
+    background-color 0.1s ease,
+    color 0.1s ease;
+}
+.agent-settings-nav-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  opacity: 0.7;
+}
+.agent-settings-nav-label {
+  flex: 1;
+  min-width: 0;
+}
+.agent-settings-nav-item:hover {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+.agent-settings-nav-item[data-active="true"] {
+  background: var(--tnt-bg-active);
+  color: var(--tnt-text-primary);
+  font-weight: 500;
+}
+.agent-settings-nav-sep {
+  height: 1px;
+  margin: 10px 8px;
+  background: var(--tnt-stroke-tertiary);
+}
+
+.agent-settings-content-scroll {
+  padding: 28px 36px 48px;
+}
+.agent-settings-page {
+  max-width: 720px;
+}
+.agent-settings-page-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.agent-settings-subtitle {
+  margin: 0 0 22px;
+  color: var(--tnt-text-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.agent-settings-heading {
+  margin: 28px 0 4px;
+  padding: 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--tnt-text-tertiary);
+}
+.agent-settings-heading:first-of-type {
+  margin-top: 4px;
+}
+
+/* Rows read as a flat list separated by hairlines, not cards. */
+.agent-settings-group {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.agent-settings-group > * + * {
+  border-top: 1px solid var(--tnt-stroke-tertiary);
+}
+.agent-settings-row {
+  min-height: 54px;
+  gap: 20px;
+  padding: 11px 6px;
+  border-radius: 0;
+  transition: background-color 0.1s ease;
+}
+.agent-settings-group .agent-settings-row:hover {
+  background: color-mix(in srgb, var(--tnt-base) 3.5%, transparent);
+}
+.agent-settings-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 19px;
+  color: var(--tnt-text-primary);
+}
+.agent-settings-desc {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--tnt-text-tertiary);
+}
+
+/* Inline inputs: quiet hairline field that only gains weight on focus. */
+.agent-settings-shell .agent-settings-page input,
+.agent-settings-shell .agent-settings-page select,
+.agent-settings-shell .agent-settings-page textarea {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tnt-text-primary);
+  font-size: 12.5px;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.agent-settings-shell .agent-settings-page textarea {
+  height: auto;
+  padding: 7px 9px;
+  line-height: 18px;
+  resize: vertical;
+}
+.agent-settings-shell .agent-settings-page input:hover,
+.agent-settings-shell .agent-settings-page select:hover,
+.agent-settings-shell .agent-settings-page textarea:hover {
+  border-color: var(--tnt-stroke-primary);
+}
+.agent-settings-shell .agent-settings-page input:focus,
+.agent-settings-shell .agent-settings-page select:focus,
+.agent-settings-shell .agent-settings-page textarea:focus {
+  outline: none;
+  border-color: var(--tnt-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tnt-focus) 22%, transparent);
+}
+.agent-settings-shell .agent-settings-page input[type="number"] {
+  width: 96px;
+  text-align: right;
+}
+
+/* Thin-border dropdown. The native select stays functional for keyboard
+   and tests; the chevron is drawn on the wrapper. */
+.agent-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.agent-select-chevron {
+  position: absolute;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  color: var(--tnt-text-tertiary);
+  pointer-events: none;
+}
+.agent-settings-shell .agent-settings-page .agent-select-input,
+.agent-select-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px;
+  cursor: pointer;
+}
+.agent-settings-control .agent-select-input {
+  min-width: 132px;
+}
+
+/* Lightweight switch (native button, role="switch"). */
+.agent-switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tnt-base) 18%, transparent);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.12s ease;
+}
+.agent-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--tnt-text-secondary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition:
+    transform 0.15s ease,
+    background-color 0.15s ease;
+}
+.agent-switch[data-on="true"] {
+  background: var(--tnt-accent);
+}
+.agent-switch[data-on="true"]::after {
+  transform: translateX(14px);
+  background: var(--tnt-accent-foreground);
+}
+.agent-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Visible keyboard focus for every interactive settings control. */
+.agent-settings-shell button:focus-visible,
+.agent-settings-shell a:focus-visible,
+.agent-modal-backdrop button:focus-visible,
+.agent-switch:focus-visible {
+  outline: 2px solid var(--tnt-focus);
+  outline-offset: 2px;
+}
+
+/* Model list toolbar and row bits. */
+.agent-models-toolbar {
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.agent-models-search {
+  flex: 1 1 auto;
+  height: 30px;
+  border: 1px solid var(--tnt-stroke-tertiary);
+  background: transparent;
+}
+.agent-models-search:focus-within {
+  border-color: var(--tnt-stroke-focused);
+}
+.agent-models-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tnt-text-primary);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+.agent-models-add:hover {
+  border-color: var(--tnt-stroke-primary);
+  background: var(--tnt-bg-tertiary);
+}
+.agent-models-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.agent-models-more {
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-models-more:hover {
+  color: var(--tnt-text-primary);
+}
+.agent-model-current {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--tnt-accent);
+  background: color-mix(in srgb, var(--tnt-accent) 13%, transparent);
+}
+.agent-settings-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--tnt-text-tertiary);
+}
+.agent-settings-icon-btn:hover {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+/* Role selector button (headless UI listbox) shares the thin select look. */
+.agent-select-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tnt-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+.agent-select-button:hover {
+  border-color: var(--tnt-stroke-primary);
+  background: var(--tnt-bg-quaternary);
+}
+
+/* Add-model drawer. */
+.agent-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  justify-content: flex-end;
+  background: color-mix(in srgb, #000 34%, transparent);
+  animation: agent-settings-fade-in 0.14s ease-out;
+}
+.agent-model-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100vw);
+  height: 100%;
+  background: color-mix(in srgb, var(--tnt-bg-elevated) 94%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  backdrop-filter: blur(20px) saturate(1.1);
+  color: var(--tnt-text-primary);
+  border-left: 1px solid var(--tnt-stroke-secondary);
+  box-shadow: -16px 0 40px rgb(0 0 0 / 0.25);
+  animation: agent-settings-drawer-in 0.18s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.agent-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--tnt-stroke-tertiary);
+}
+.agent-drawer-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.agent-drawer-subtitle {
+  margin: 6px 0 0;
+  max-width: 380px;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+  line-height: 17px;
+}
+.agent-drawer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tnt-text-tertiary);
+  cursor: pointer;
+}
+.agent-drawer-close:hover {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+.agent-drawer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px 24px;
+}
+.agent-drawer-section + .agent-drawer-section {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--tnt-stroke-tertiary);
+}
+.agent-drawer-section-title {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--tnt-text-tertiary);
+}
+.agent-drawer-section-desc {
+  margin: -6px 0 10px;
+  color: var(--tnt-text-tertiary);
+  font-size: 12px;
+}
+.agent-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.agent-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.agent-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--tnt-text-secondary);
+}
+.agent-field-required {
+  color: var(--tnt-status-error);
+}
+.agent-field-hint {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--tnt-text-tertiary);
+}
+.agent-field input,
+.agent-field select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tnt-text-primary);
+  font-size: 13px;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.agent-field .agent-select {
+  display: flex;
+  width: 100%;
+}
+.agent-field .agent-select-input {
+  padding-right: 28px;
+}
+.agent-field input:hover,
+.agent-field select:hover {
+  border-color: var(--tnt-stroke-primary);
+}
+.agent-field input:focus,
+.agent-field select:focus {
+  outline: none;
+  border-color: var(--tnt-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tnt-focus) 22%, transparent);
+}
+.agent-role-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agent-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tnt-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.agent-role-chip::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+}
+.agent-role-chip:hover {
+  border-color: var(--tnt-stroke-primary);
+  color: var(--tnt-text-primary);
+}
+.agent-role-chip[data-on="true"] {
+  border-color: color-mix(in srgb, var(--tnt-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--tnt-accent) 13%, transparent);
+  color: var(--tnt-text-primary);
+}
+.agent-role-chip[data-on="true"]::before {
+  opacity: 1;
+  background: var(--tnt-accent);
+}
+.agent-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--tnt-stroke-tertiary);
+}
+.agent-drawer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tnt-text-primary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+.agent-drawer-btn:hover {
+  border-color: var(--tnt-stroke-primary);
+  background: var(--tnt-bg-quaternary);
+}
+.agent-drawer-btn-primary {
+  border-color: transparent;
+  background: var(--vscode-button-background, var(--tnt-accent));
+  color: var(--vscode-button-foreground, var(--tnt-accent-foreground));
+}
+.agent-drawer-btn-primary:hover {
+  border-color: transparent;
+  background: var(--vscode-button-hoverBackground, var(--tnt-accent));
+  filter: brightness(1.05);
+}
+.agent-drawer-btn:disabled,
+.agent-drawer-close:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.agent-add-model-error {
+  margin-top: 14px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--tnt-status-error) 35%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--tnt-status-error) 9%, transparent);
+  color: var(--vscode-errorForeground, var(--tnt-status-error));
+  font-size: 12px;
+  line-height: 17px;
+}
+
+@keyframes agent-settings-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes agent-settings-drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-modal-backdrop,
+  .agent-model-drawer {
+    animation: none;
+  }
+}
+@media (max-width: 520px) {
+  .agent-field-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

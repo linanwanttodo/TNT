@@ -96,5 +96,5 @@ models:
 
 ## 上下文和压缩
 
-TNT 从模型元数据推导上下文窗口，找不到时使用 `contextLength`。用量接近上限时
-会自动压缩会话；见[上下文和压缩](/zh/cli/context)。
+TNT 按 `contextLength`、全局设置 `context.contextWindow`、模型元数据、200k 默认值
+的顺序解析上下文窗口。用量接近上限时会自动压缩会话；见[上下文和压缩](/zh/cli/context)。

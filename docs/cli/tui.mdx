@@ -71,16 +71,20 @@ fails and dim when it is cancelled. Consecutive finished calls collapse into
 one summary line (`Read 2 files, listed 1 directory · 1 failed`) with the
 failure count in red; calls that are still running and failed calls keep their
 own rows, and a single call stays a full row. Click the line or press `Ctrl+O`
-to expand it: every member shows its complete input and output, and the
-summary keeps the call count instead of dumping every result into the
-transcript.
+to expand it: every member shows its complete input and at most 30 output
+lines, and the summary keeps the call count instead of dumping every result
+into the transcript. Past the ceiling the block says `N more lines omitted`
+and names the file under `~/.tnt/tool-output` that holds the full output, so
+`Read` can fetch the rest; set `TNT_TOOL_OUTPUT_MAX_LINES` to change the
+ceiling.
 
 ## Math
 
-Answers often carry LaTeX. TNT renders `$...$` and `$$...$$` as Unicode when the
-expression stays inside a fixed subset, and otherwise prints the span exactly as
-written, dollar signs included. Nothing is stacked vertically, so fractions read
-`1/2` and stay readable in a narrow terminal.
+LaTeX is native to answers: `$...$` and `$$...$$` render as Unicode wherever
+they appear, with no command to turn anything on. An expression inside the
+supported subset converts; anything else is printed exactly as written, dollar
+signs included. Nothing is stacked vertically, so fractions read `1/2` and stay
+readable in a narrow terminal.
 
 | Renders                | Examples                                                           |
 | ---------------------- | ------------------------------------------------------------------ |
@@ -102,17 +106,15 @@ Passed through unchanged, with the span left as source:
 - malformed input: unbalanced braces, a dangling `^` or `_`, an empty span
 - expressions longer than 4000 characters or nested more than 32 levels deep
 
-A `$$...$$` block renders on one line, newlines collapsed, and a `\\` break
-inside it becomes a line break. An inline span must open and close next to
-non-space text and stay on one line, so `$5 and $10` stays money. A span is only converted when it carries a LaTeX
-construct (`\`, `^`, `_` or `{`), which keeps `$HOME` and `$x$` in dollars.
-Fenced code blocks and inline code spans are never touched, and `\$` stays
-escaped.
+A `$$...$$` block always renders, on one line with newlines collapsed, and a
+`\\` break inside it becomes a line break. An inline span must open and close
+next to non-space text and stay on one line, so `$5 and $10` stays money, and it
+must carry a LaTeX construct or math operator (`\`, `^`, `_`, `{`, `=`, `+` and
+so on), which keeps `$HOME` and `$x$` in dollars. Fenced code blocks and inline
+code spans are never touched, and `\$` stays escaped.
 
-`/latex off` stops the conversion and remembers the choice; `/latex on` turns it
-back on. The choice is saved as `"latexMath": "off"` (or `"on"`) in
-`.tnt/settings.json` or `~/.tnt/settings.json`. Rendering is on by default, and
-with it off the transcript is printed byte for byte as before.
+There is no command to enable it. A reader who wants the raw LaTeX source can
+set `"latexMath": "off"` in `.tnt/settings.json` or `~/.tnt/settings.json`.
 
 ## Images
 
@@ -227,13 +229,28 @@ drag can span several pages. The selection is anchored to the conversation, not
 to the screen — scrolling afterwards moves the highlight with the text it was
 drawn over.
 
-Releasing the mouse copies the selection and shows how many lines went out.
-Once a range exists, `Shift`+arrow keys grow it a cell at a time, `Shift+Home`
-and `Shift+End` take it to the edge of its row, `Ctrl+Shift+A` selects the whole
-transcript, `Esc` clears the highlight and `Ctrl+Shift+C` copies it again.
-Typing into the composer drops the highlight and hands the keys back to the
+The highlight is a solid terminal-style block: white background with black text
+while the terminal window is focused, a quieter block while you are in another
+window. A press cancels the previous highlight immediately; releasing without
+moving is a plain click, and only moving off the press cell starts a drag.
+Releasing a drag copies the selection and shows how many lines went out. Once a
+range exists, `Shift`+arrow keys grow it a cell at a time, `Shift+Home` and
+`Shift+End` take it to the edge of its row, `Ctrl+Shift+A` selects the whole
+transcript, `Esc` clears the highlight and `Ctrl+Shift+C` copies it and clears
+it. Typing into the composer drops the highlight and hands the keys back to the
 input. The copied text has the layout's gutter and trailing blanks removed; the
 indentation a code block carries is kept.
+
+The same selection works inside the composer: drag across the text to select and
+copy it, or double-click to select a word. Vim normal mode leaves the mouse to
+the transcript instead, and IME input is untouched.
+
+Right-click opens a context menu with Copy, Paste and Select all; entries that
+have nothing to act on are disabled. Paste writes into the composer at the caret
+(or replaces its selection). On macOS `Ctrl`+click opens the same menu. Some
+Windows and Linux terminals paste on right-click; `TNT_RIGHT_CLICK_MENU=0` turns
+the menu off so right-click copies the current selection when there is one and
+pastes into the composer otherwise.
 
 The copy goes to the terminal with OSC 52 and to the system clipboard of the
 machine TNT runs on, whichever of the two answers. OSC 52 is what makes copying
@@ -246,8 +263,10 @@ above the composer. `TNT_OSC_CLIPBOARD=0` skips the OSC 52 request;
 keys.
 
 Hold `Shift` while dragging, or press `Ctrl+T` first, to let the terminal's own
-selection take over. That path can only reach the rows on screen: TNT runs in
-the alternate buffer, so the terminal keeps no scrollback of the conversation.
+selection take over. The app's menu is only active while TNT owns the mouse, so
+this path also restores the terminal's native right-click copy and paste. That
+path can only reach the rows on screen: TNT runs in the alternate buffer, so the
+terminal keeps no scrollback of the conversation.
 
 ## Custom key bindings
 

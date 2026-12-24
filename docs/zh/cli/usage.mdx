@@ -1,0 +1,143 @@
+---
+title: "用量与花费"
+description: "本地 token 用量、花费、热力图与机器可读的用量导出。"
+---
+
+TNT 发出的每一次模型请求都会记入本地用量账本：输入、输出、缓存读与缓存写
+token、模型、会话，以及按模型价目表算出的费用。这些数据只保存在本机，不会上传。
+
+同一份数据同时驱动 CLI 的 `/usage`、`tnt usage`、VS Code 扩展设置里的
+**用量与统计** 页面，以及发给 ACP 客户端的用量通知。
+
+## CLI
+
+- `/usage` 显示最近 7 天与 30 天的汇总、随终端宽度自适应的字符热力图、按会话
+  花费与按模型拆分。
+- `tnt usage` 在对话外打印同一份报告。
+- `tnt usage --json` 输出下面描述的机器可读导出；`--days <n>` 指定窗口天数
+  （默认 30，最大 371）。
+
+## VS Code
+
+在扩展面板打开 **设置 -> 用量与统计**。页面显示最近 7 天或 30 天的 token 与
+花费、GitHub 风格的每日热力图、可排序的按会话花费列表（点击会话展开模型明细）
+以及按模型拆分。还没有用量时显示空态。
+
+## 数据位置
+
+| 路径 | 内容 |
+| --- | --- |
+| `$TNT_HOME/usage/usage-YYYY-MM-DD.jsonl` | 每次模型请求一行 JSON（默认位于 `~/.tnt/usage/`）。 |
+| `$TNT_HOME/sessions/<session-id>/meta.json` | 会话元数据，包含累计的 `usage` 字段。 |
+| `$TNT_HOME/sessions/<session-id>/session.jsonl` | 会话记录；assistant 条目的 `item.message.usage` 保存该条消息的用量。 |
+
+设置了 `TNT_GLOBAL_DIR` 时 `$TNT_HOME` 跟随它；`TNT_USAGE_DIR` 可以单独覆盖账本目录。
+
+账本按本地自然日分文件追加写入。每次追加时会清理 371 天之前的文件，单日文件
+达到 512 KB 后不再追加，因此在小磁盘上目录也有上限。损坏或无法解析的行会被
+跳过，不会让整个报告失败。
+
+账本每行的字段：
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `timestamp` | number | 请求结束时的 Unix 毫秒时间戳。 |
+| `sessionId` | string | 发起请求的会话；未知时为空。 |
+| `model` | string | 本次请求使用的模型 id。 |
+| `inputTokens` | number | 服务商报告的提示 token。 |
+| `outputTokens` | number | 服务商报告的生成 token。 |
+| `cacheReadTokens` | number | 从提示缓存读取的 token。 |
+| `cacheWriteTokens` | number | 写入提示缓存的 token。 |
+| `cost` | number | 按模型价目表算出的费用，币种见 `currency`。 |
+| `currency` | string | ISO 4217 币种代码；模型价目以 `USD` 计价。 |
+| `estimated` | boolean | 费用为估算值或模型没有价格时为 true。 |
+| `unpriced` | boolean | 模型价目表中查不到该模型时为 true。 |
+
+## JSON 导出结构
+
+`tnt usage --json` 返回下面的对象。`schemaVersion` 当前为 `1`，删除字段或改变
+字段含义时会递增。
+
+```json
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-24T12:00:00.000Z",
+  "currency": "USD",
+  "windowDays": 30,
+  "days": [
+    {
+      "date": "2026-12-24",
+      "requests": 12,
+      "inputTokens": 120000,
+      "outputTokens": 18000,
+      "cacheReadTokens": 90000,
+      "cacheWriteTokens": 4000,
+      "totalTokens": 138000,
+      "costUsd": 0.42,
+      "unpricedRequests": 0,
+      "estimatedRequests": 0
+    }
+  ],
+  "totals": {
+    "requests": 12,
+    "inputTokens": 120000,
+    "outputTokens": 18000,
+    "cacheReadTokens": 90000,
+    "cacheWriteTokens": 4000,
+    "totalTokens": 138000,
+    "costUsd": 0.42,
+    "unpricedRequests": 0,
+    "estimatedRequests": 0
+  },
+  "sessions": [
+    {
+      "sessionId": "session-uuid",
+      "firstUsedAt": "2026-12-24T11:00:00.000Z",
+      "lastUsedAt": "2026-12-24T11:58:00.000Z",
+      "requests": 12,
+      "inputTokens": 120000,
+      "outputTokens": 18000,
+      "cacheReadTokens": 90000,
+      "cacheWriteTokens": 4000,
+      "totalTokens": 138000,
+      "costUsd": 0.42,
+      "unpricedRequests": 0,
+      "estimatedRequests": 0,
+      "models": [
+        {
+          "model": "claude-sonnet-4-5",
+          "requests": 12,
+          "inputTokens": 120000,
+          "outputTokens": 18000,
+          "cacheReadTokens": 90000,
+          "cacheWriteTokens": 4000,
+          "totalTokens": 138000,
+          "costUsd": 0.42,
+          "unpricedRequests": 0,
+          "estimatedRequests": 0
+        }
+      ]
+    }
+  ],
+  "models": []
+}
+```
+
+`days` 是连续的自然日、从旧到新，没有请求的日期也包含在内。
+`totalTokens` 等于 `inputTokens + outputTokens`，缓存 token 单独列出。
+`sessions` 按费用从高到低排序，费用相同再按 token 数排序。`generatedAt`、
+`firstUsedAt`、`lastUsedAt` 为 ISO 8601 时间。
+
+## ACP 会话更新
+
+TNT 作为 ACP agent 运行时，每次提示结束都会发送 `usage_update` 会话通知：
+
+- `used` 与 `size`：当前上下文 token 数与上下文窗口上限。
+- `cost`：费用非零时为 `{ "amount": number, "currency": "USD" }`。
+- `_meta.tnt.usage`：会话累计 token（采用 ACP 的 usage 字段形状
+  `{ totalTokens, inputTokens, outputTokens, cachedReadTokens, cachedWriteTokens }`），
+  并带 `currency` 与 `estimated` 标记。
+
+提示响应本身也在 `usage` 字段与 `_meta.tnt` 下携带同样的累计 token，
+`_meta.tnt.cost` 携带累计费用与无价格请求数。只读取标准 `usage_update` 字段的
+客户端仍能得到上下文用量与费用；读取 `_meta.tnt` 的客户端可以得到完整明细。

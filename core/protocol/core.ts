@@ -301,6 +301,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     undefined,
     { model: string; promptTokens: number; generatedTokens: number }[],
   ];
+  "usage/getStats": [
+    undefined | { windowDays?: number },
+    import("../usage/usageSummary").UsageSummary,
+  ];
   "rtk/getGain": [undefined, import("../util/rtk").RtkGainView];
   "rtk/install": [undefined, import("../util/rtk").RtkGainView];
   "rtk/upgrade": [undefined, import("../util/rtk").RtkGainView];

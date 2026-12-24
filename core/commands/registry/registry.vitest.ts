@@ -139,7 +139,7 @@ describe("builtin descriptors", () => {
     expect(promptNames).toEqual(["init", "import-skill"]);
   });
 
-  it("marks clear immediate and restricts ide/exit/theme/config/vim/latex/debug to the CLI", () => {
+  it("marks clear immediate and restricts ide/exit/theme/config/vim/debug/usage to the CLI", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
@@ -151,14 +151,14 @@ describe("builtin descriptors", () => {
       "theme",
       "config",
       "vim",
-      "latex",
       "debug",
+      "usage",
     ]) {
       expect(byName.get(name)?.surfaces).toEqual(["cli"]);
     }
     for (const command of BUILTIN_COMMAND_DESCRIPTORS) {
       if (
-        !["ide", "exit", "theme", "config", "vim", "latex", "debug"].includes(
+        !["ide", "exit", "theme", "config", "vim", "debug", "usage"].includes(
           command.name,
         )
       ) {

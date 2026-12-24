@@ -43,6 +43,7 @@ interface ChatScreenContentProps {
   isRemoteMode: boolean;
   onShowEditSelector?: () => void;
   onOpenPalette?: () => void;
+  onShowStatusMessage?: (message: string) => void;
   /** Set while a delegated transcript is open. */
   subagentView?: { parentSessionId: string; subagentType: string } | null;
 }
@@ -65,6 +66,7 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
   isRemoteMode,
   onShowEditSelector,
   onOpenPalette,
+  onShowStatusMessage,
   subagentView,
 }) => {
   if (activeQuizQuestion) {
@@ -113,6 +115,7 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
         isRemoteMode={isRemoteMode}
         onShowEditSelector={onShowEditSelector}
         onOpenPalette={onOpenPalette}
+        onStatusMessage={onShowStatusMessage}
       />
     </>
   );

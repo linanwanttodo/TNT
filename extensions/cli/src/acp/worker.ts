@@ -79,6 +79,7 @@ import { requestToolPermission } from "./permissions.js";
 import { createAcpTerminalRunner } from "./terminal.js";
 import { createStdioStream } from "./transport.js";
 import {
+  acpUsagePayload,
   eventToUpdate,
   planUpdateFromTodoResult,
   planUpdateFromTodos,
@@ -623,10 +624,12 @@ export async function runAcpWorker(
 
     try {
       const { model } = modelState();
+      const sessionUsage = getSessionUsage();
       const usage = usageUpdate(
         countChatHistoryTokens(history, model),
         getModelContextLimit(model),
-        getSessionUsage().totalCost,
+        sessionUsage.totalCost,
+        sessionUsage,
       );
       if (usage) await sendUpdate(context.client, sessionId, usage);
     } catch (error) {
@@ -765,10 +768,12 @@ export async function runAcpWorker(
 
     await state.updateChain;
 
+    const sessionUsage = getSessionUsage();
     const usage = usageUpdate(
       countChatHistoryTokens(services.chatHistory.getHistoryForLLM(), model),
       getModelContextLimit(model),
-      getSessionUsage().totalCost,
+      sessionUsage.totalCost,
+      sessionUsage,
     );
     if (usage) {
       try {
@@ -790,7 +795,21 @@ export async function runAcpWorker(
 
     saveSession();
     if (interrupted && stopReason === "end_turn") stopReason = "cancelled";
-    return { stopReason } satisfies acp.PromptResponse;
+    const responseUsage = acpUsagePayload(sessionUsage);
+    return {
+      stopReason,
+      usage: responseUsage,
+      _meta: {
+        tnt: {
+          usage: responseUsage,
+          cost: {
+            amount: sessionUsage.totalCost,
+            currency: "USD",
+            unpricedRequests: sessionUsage.unpricedRequests ?? 0,
+          },
+        },
+      },
+    } as acp.PromptResponse;
   });
 
   // `session/set_mode` and the `mode` config option are the same switch, so

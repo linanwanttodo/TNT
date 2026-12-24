@@ -13,7 +13,6 @@ import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
 import { handleIdeCommand } from "./ide.js";
 import { handleLanguage } from "./language.js";
-import { handleLatex } from "./latex.js";
 import { handleLoop } from "./loop.js";
 import {
   handleAgents,
@@ -43,6 +42,7 @@ import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTaskBoard } from "./taskBoard.js";
 import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
+import { handleUsage } from "./usage.js";
 import { handleVim } from "./vim.js";
 import { handleWorkflow, handleWorkflows } from "./workflow.js";
 import { handleWorktree } from "./worktree.js";
@@ -65,7 +65,6 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     brief: (args) => handleBrief(args),
     think: (args) => handleThink(args),
     vim: (args) => handleVim(args),
-    latex: (args) => handleLatex(args),
     debug: () => handleDebug(),
     theme: () => ({ openThemeSelector: true }),
     config: (args) => handleConfig(args),
@@ -101,6 +100,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     jobs: handleJobs,
     tasks: handleTaskBoard,
     cost: handleCost,
+    usage: handleUsage,
     todos: handleTodos,
     skills: (args) => handleSkills(args),
     "import-skill": (args) => handleImportSkill(args),

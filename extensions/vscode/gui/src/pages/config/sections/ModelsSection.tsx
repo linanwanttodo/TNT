@@ -20,6 +20,9 @@ import { useSettingsMirror } from "../../../util/settingsMirror";
 import { AdvisorSettingsBlock } from "../components/AdvisorSettingsBlock";
 import { FimSettingsBlock } from "../components/FimSettingsBlock";
 import { ModelRoleRow } from "../components/ModelRoleRow";
+import { SettingsSwitch } from "../components/SettingsControls";
+
+const INITIAL_VISIBLE_MODELS = 6;
 
 const MODEL_DOCS_URLS = {
   chat: {
@@ -46,6 +49,7 @@ export function ModelsSection() {
   const jetbrains = isJetBrains();
   const [query, setQuery] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showAllModels, setShowAllModels] = useState(false);
   const settingsMirror = useSettingsMirror();
 
   function handleRoleUpdate(role: ModelRole, model: ModelDescription | null) {
@@ -112,6 +116,11 @@ export function ModelsSection() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+  const visibleModels =
+    showAllModels || query.trim()
+      ? filteredModels
+      : filteredModels.slice(0, INITIAL_VISIBLE_MODELS);
+  const hiddenModelCount = filteredModels.length - visibleModels.length;
 
   // Models saved through the inline form live in unified settings
   // (settings.models) and merge into the runtime table, so they appear
@@ -183,12 +192,13 @@ export function ModelsSection() {
         </label>
         <button
           type="button"
-          className="agent-icon-btn agent-models-add"
+          className="agent-models-add"
           title={t("models.addModel")}
           aria-label={t("models.addModel")}
           onClick={handleAddModel}
         >
-          <PlusIcon className="h-4 w-4" />
+          <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{t("models.addModel")}</span>
         </button>
       </div>
 
@@ -213,15 +223,21 @@ export function ModelsSection() {
             </div>
           </div>
         ) : (
-          filteredModels.map((model) => {
+          visibleModels.map((model) => {
             const selected = selectedChatModel?.title === model.title;
             return (
               <div key={model.title} className="agent-settings-row">
                 <div className="agent-settings-text">
-                  <span className="agent-settings-title">{model.title}</span>
+                  <span className="agent-settings-title">
+                    {model.title}
+                    {selected && (
+                      <span className="agent-model-current">
+                        {t("models.current")}
+                      </span>
+                    )}
+                  </span>
                   <span className="agent-settings-desc">
                     {model.provider} · {model.model}
-                    {selected ? ` · ${t("models.current")}` : ""}
                   </span>
                 </div>
                 <div className="agent-settings-control gap-1">
@@ -234,17 +250,33 @@ export function ModelsSection() {
                   >
                     <TrashIcon className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    className="agent-switch"
-                    data-on={selected}
-                    aria-label={model.title}
-                    onClick={() => handleRoleUpdate("chat", model)}
+                  <SettingsSwitch
+                    checked={selected}
+                    label={model.title}
+                    onChange={() => handleRoleUpdate("chat", model)}
                   />
                 </div>
               </div>
             );
           })
+        )}
+        {hiddenModelCount > 0 && (
+          <button
+            type="button"
+            className="agent-models-more"
+            onClick={() => setShowAllModels(true)}
+          >
+            {t("models.showMore", { count: hiddenModelCount })}
+          </button>
+        )}
+        {showAllModels && filteredModels.length > INITIAL_VISIBLE_MODELS && (
+          <button
+            type="button"
+            className="agent-models-more"
+            onClick={() => setShowAllModels(false)}
+          >
+            {t("models.showLess")}
+          </button>
         )}
         {settingsModels.map((entry) => (
           <div key={`settings-${entry.name}`} className="agent-settings-row">

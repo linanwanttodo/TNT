@@ -19,6 +19,7 @@ import {
   settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
 } from "core/permissions/settingsRules.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import { validContextWindow } from "core/settings/contextWindow.js";
 import { mergeLegacyConfigModels } from "core/settings/legacyConfigModels.js";
 import { migrateUnifiedSettings } from "core/settings/migration.js";
 import type {
@@ -125,6 +126,7 @@ export function loadSettings(cwd = process.cwd()): TntSettings {
   applyContextSettingsToEnv(merged);
   cachedEffectiveContextSettings = resolveContextSettings(merged);
   setModelCapabilityDefaults({
+    contextWindow: cachedEffectiveContextSettings.contextWindow,
     defaultContextLength: cachedEffectiveContextSettings.defaultContextLength,
     ollamaContextLength: cachedEffectiveContextSettings.ollamaContextLength,
   });
@@ -191,6 +193,8 @@ export interface EffectiveContextSettings {
   /** Configured output reserve; unset means derive it from the model. */
   reserveTokens?: number;
   outputHeadroomTokens: number;
+  /** Explicit global context window override; undefined keeps metadata. */
+  contextWindow?: number;
   defaultContextLength: number;
   ollamaContextLength: number;
   prepareRatio?: number;
@@ -275,6 +279,7 @@ export function resolveContextSettings(
     reserveTokens:
       positive(context.reserveTokens) ?? positive(context.reserveOutputTokens),
     outputHeadroomTokens: contextPolicy.outputHeadroomTokens,
+    contextWindow: validContextWindow(context.contextWindow),
     defaultContextLength:
       positive(context.defaultContextLength) ?? DEFAULT_CONTEXT_LENGTH,
     ollamaContextLength:
@@ -426,4 +431,7 @@ export function writeSettingValue(
 ): void {
   migrateOnce(cwd);
   settingsService(cwd).writeValue(key, value, { layer });
+  // Refresh the registered context/tokenizer settings so the next turn
+  // sees the new value without restarting the process.
+  loadSettings(cwd);
 }
