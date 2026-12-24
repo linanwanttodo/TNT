@@ -80,7 +80,7 @@ describe("the Debug tool surface", () => {
     expect(placed).toContain("line 3: verified");
 
     const hit = await run({ action: "continue" });
-    expect(hit).toContain("Continue: stopped (breakpoint)");
+    expect(hit).toContain("Resumed: stopped (breakpoint)");
     expect(hit).toContain("prog.py:3");
 
     const stack = await run({ action: "stack_trace" });

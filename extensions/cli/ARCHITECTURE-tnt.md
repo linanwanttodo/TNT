@@ -467,14 +467,21 @@ data` section (mask values rather than quoting them), a temp-directory exception
   the same 54 tools. It sits in every session's prefix, so the cold start is
   paid once on the next request.
 
+- **Prefix changelog, 2026-12-24:** `Debug` joined the registry: the agent can
+  drive a DAP adapter for breakpoints, stepping, stack frames, variables and
+  expression evaluation. One new definition adds 3431 characters (1307 of
+  description, 2116 of schema, the name and separators), moving the digest from
+  `d34351025cd2a165`/51378 to `81457892ea7cc7dd`/54809 over 55 tools. It sits
+  in every session's prefix, so the cold start is paid once on the next request.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `d34351025cd2a165` over 54 tools and 51378 characters (name + description + parameter schema, in
+  `81457892ea7cc7dd` over 55 tools and 54809 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 53 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  All 55 are in `ALL_BUILT_IN_TOOLS`: the four the request
   assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is

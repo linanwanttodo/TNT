@@ -107,6 +107,9 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "ApplyPatch", permission: "exclude" },
   { tool: "Delete", permission: "exclude" },
   { tool: "NotebookEdit", permission: "exclude" },
+  // Planning is a read-only posture: the debugger launches programs and
+  // evaluates expressions, so it stays out of plan mode entirely.
+  { tool: "Debug", permission: "exclude" },
 
   // Plan mode promises the project is not modified, so shell commands are
   // allowed only while they cannot write. A command the classifier does not

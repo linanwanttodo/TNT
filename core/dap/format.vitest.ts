@@ -84,10 +84,10 @@ describe("debug output formatting", () => {
     expect(
       formatOutcome(
         { state: "stopped", timedOut: false, summary },
-        "Continue",
+        "Resumed",
         30_000,
       ),
-    ).toBe("Continue: stopped (breakpoint) at /work/app.py:12:5 in compute");
+    ).toBe("Resumed: stopped (breakpoint) at /work/app.py:12:5 in compute");
     expect(
       formatOutcome(
         {
@@ -95,17 +95,17 @@ describe("debug output formatting", () => {
           timedOut: false,
           summary: { ...summary, status: "exited", exitCode: 2 },
         },
-        "Continue",
+        "Resumed",
         30_000,
       ),
-    ).toBe("Continue: program exited with code 2");
+    ).toBe("Resumed: program exited with code 2");
     expect(
       formatOutcome(
         { state: "running", timedOut: true, summary },
-        "Continue",
+        "Resumed",
         500,
       ),
-    ).toBe("Continue: still running after 500ms (no stop event yet).");
+    ).toBe("Resumed: still running after 500ms (no stop event yet).");
     expect(
       formatOutcome(
         { state: "terminated", timedOut: false, summary },

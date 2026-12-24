@@ -6,7 +6,7 @@ import type {
   DapStackFrame,
   DapThread,
   DebugBreakpoint,
-  DebugContinueOutcome,
+  DebugRunOutcome,
   DebugSessionSummary,
 } from "./types";
 
@@ -105,7 +105,7 @@ export function formatEvaluation(evaluation: DapEvaluateResponse): string {
 }
 
 export function formatOutcome(
-  outcome: DebugContinueOutcome,
+  outcome: DebugRunOutcome,
   verb: string,
   timeoutMs: number,
 ): string {

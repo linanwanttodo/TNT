@@ -270,7 +270,7 @@ const ACTION_HANDLERS: Record<DebugAction, ActionHandler> = {
   attach: attachProgram,
   set_breakpoints: setBreakpoints,
   clear_breakpoints: clearBreakpoints,
-  continue: stepHandler("continue", "Continue"),
+  continue: stepHandler("continue", "Resumed"),
   step_over: stepHandler("step_over", "Step over"),
   step_in: stepHandler("step_in", "Step in"),
   step_out: stepHandler("step_out", "Step out"),

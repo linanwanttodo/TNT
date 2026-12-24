@@ -21,7 +21,7 @@ import type {
   DapThread,
   DapVariable,
   DebugBreakpoint,
-  DebugContinueOutcome,
+  DebugRunOutcome,
   DebugLocation,
   DebugSessionStatus,
   DebugSessionSummary,
@@ -333,9 +333,7 @@ export class DebugSessionManager {
     };
   }
 
-  async continue(
-    options: StepRequestOptions = {},
-  ): Promise<DebugContinueOutcome> {
+  async continue(options: StepRequestOptions = {}): Promise<DebugRunOutcome> {
     const session = this.#requireCurrent();
     this.#touch(session);
     const outcome = this.#awaitStop(session, options);
@@ -350,7 +348,7 @@ export class DebugSessionManager {
   async step(
     kind: "step_over" | "step_in" | "step_out",
     options: StepRequestOptions = {},
-  ): Promise<DebugContinueOutcome> {
+  ): Promise<DebugRunOutcome> {
     const session = this.#requireCurrent();
     this.#touch(session);
     const command =
@@ -732,7 +730,7 @@ export class DebugSessionManager {
   async #finishStop(
     session: DebugSession,
     outcome: { state: "stopped" | "exited" | "terminated" } | null,
-  ): Promise<DebugContinueOutcome> {
+  ): Promise<DebugRunOutcome> {
     if (!outcome) {
       return {
         state: "running",

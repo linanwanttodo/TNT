@@ -137,11 +137,10 @@ export interface DebugSessionSummary {
   outputBytes: number;
 }
 
-export type DebugContinueState =
-  "stopped" | "exited" | "terminated" | "running";
+export type DebugRunState = "stopped" | "exited" | "terminated" | "running";
 
-export interface DebugContinueOutcome {
-  state: DebugContinueState;
+export interface DebugRunOutcome {
+  state: DebugRunState;
   timedOut: boolean;
   summary: DebugSessionSummary;
 }

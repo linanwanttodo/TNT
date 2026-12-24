@@ -22,7 +22,7 @@ let stopOnEntry = false;
 let launchArgs = {};
 let pendingLaunch = null;
 let noStop = false;
-let crashOnContinue = false;
+let crashOnResume = false;
 let allPending = false;
 
 function send(message) {
@@ -105,7 +105,7 @@ function handle(request) {
       stopOnEntry = args.stopOnEntry === true;
       const extra = args.args ?? [];
       noStop = extra.includes("--no-stop");
-      crashOnContinue = extra.includes("--crash");
+      crashOnResume = extra.includes("--crash");
       allPending = extra.includes("--pending");
       pendingLaunch = request;
       return;
@@ -140,12 +140,12 @@ function handle(request) {
       }
       return;
     case "continue": {
-      if (crashOnContinue) {
-        respond(request, { allThreadsContinued: true });
+      if (crashOnResume) {
+        respond(request);
         process.stderr.write("fake adapter: crashed on continue\n");
         process.exit(3);
       }
-      respond(request, { allThreadsContinued: true });
+      respond(request);
       if (noStop) return;
       const next = firstBreakpointLine();
       if (next !== undefined && next > currentLine) {
