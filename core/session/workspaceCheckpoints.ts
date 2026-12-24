@@ -7,7 +7,7 @@ import { promisify } from "util";
 import { writeFileAtomically } from "../util/atomicWrite.js";
 import { logger } from "../util/log.js";
 
-import { ensureSessionRoot, getSessionRoot } from "./paths.js";
+import { ensureSessionRoot } from "./paths.js";
 
 /**
  * Git-backed workspace checkpoints.
