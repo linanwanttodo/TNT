@@ -307,6 +307,9 @@ export function currentEngineSessionId(): string {
   }
   const services = engineServices();
   return (
-    services.session?.sessionId ?? services.chatHistory.getSessionId?.() ?? ""
+    services.session?.sessionId ??
+    services.sessionId?.() ??
+    services.chatHistory.getSessionId?.() ??
+    ""
   );
 }
