@@ -19,6 +19,7 @@ import type {
   TeamTaskView,
   Usage,
 } from "core/index.js";
+import { currentHostedSession } from "core/session/sessionScope.js";
 import { calculateRequestCost } from "core/util/calculateRequestCost.js";
 import { logger } from "core/util/log.js";
 import { v4 as uuidv4 } from "uuid";
@@ -47,7 +48,6 @@ import {
   recordSessionSaveFailure,
   type SaveSessionResult,
 } from "./saveStatus.js";
-import { currentHostedSession } from "./sessionScope.js";
 import {
   SessionLeaseError,
   sessionStore,

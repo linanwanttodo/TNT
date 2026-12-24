@@ -58,7 +58,8 @@ import { describe, expect, it } from "vitest";
  * The fifth batch took the four modules that closures still left free:
  * `config/mcpConfig`, `hooks/hookConfig`, `tools/codebaseSearch` (with
  * `retrieval/service` and `utils/canonicalPath`) and `tools/webSearch`. That
- * took the ledger from 47 modules / 48 edges to 43 / 43.
+ * took the ledger from 47 modules / 48 edges to 43 / 43; `engine/context` moved
+ * in a parallel change, so the ledger now holds 42.
  *
  * What is left is blocked on one file: `startup/version` resolves the CLI's
  * `package.json` by walking up from its own location, so moving it into core
@@ -81,7 +82,6 @@ const RESOLVE_EXTENSIONS = ["", ".ts", ".tsx", ".d.ts", ".js", ".json"];
 const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
   "compaction/index": { "src/engine/VsCodeEngineHost.ts": 1 },
   "config/settings": { "src/commands/managementData.ts": 1 },
-  "engine/context": { "src/engine/VsCodeEngineHost.ts": 2 },
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
   "services/MCPService": { "src/engine/VsCodeEngineHost.ts": 1 },

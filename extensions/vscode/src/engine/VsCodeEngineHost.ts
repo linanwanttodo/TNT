@@ -22,8 +22,8 @@ import {
   joinSystemMessageSections,
   type SystemMessageSection,
 } from "core/prompt/systemMessage";
-import type { EngineServices, QuizPort } from "../../../cli/src/engine/context";
-import { runWithEngineServices } from "../../../cli/src/engine/context";
+import type { EngineServices, QuizPort } from "core/engine/context";
+import { runWithEngineServices } from "core/engine/context";
 import {
   fireSessionStart,
   fireStop,

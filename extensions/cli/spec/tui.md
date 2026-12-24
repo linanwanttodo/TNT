@@ -39,6 +39,13 @@ content the way the reference CLI's header does. A narrow terminal or
 `NO_COLOR` falls back to the two-line half-block wordmark with the version
 beside it (`src/startup/asciiArt.ts`).
 
+The installed version stays in the header. When a newer release is available,
+the line under the wordmark names both versions (`v0.0.5 -> v0.1.0`); while
+the update runs it shows a bar with the percentage, and when it finishes it
+tells the reader to restart by exiting and reopening `tnt`. The notice never
+takes input focus and never appears in the composer footer
+(`src/ui/components/UpdateBanner.tsx`).
+
 ## Terminal title
 
 The tab title carries the static `✳` prefix. While a turn runs it alternates
@@ -222,8 +229,8 @@ The status bar is one row. Left to right:
   any job is live
 
 The right end holds the model name and the reasoning depth when the selected model
-declares one. The update badge appears only while an update is available or being
-applied; the installed version is not repeated here, the header carries it. The
+declares one. Update status is not shown on this row: the installed version and the
+update notice live under the header (`src/ui/components/UpdateBanner.tsx`). The
 context occupancy, cache ratio, output tokens and cost are not on the row: `/cost`
 prints them on demand (`src/ui/commands/handlers/cost.ts`). The location side
 truncates first on a narrow terminal; the bar never wraps onto a second row.
