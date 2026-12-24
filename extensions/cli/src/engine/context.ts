@@ -9,6 +9,7 @@ import {
 } from "core/engine/context.js";
 
 import { services } from "../services/index.js";
+import { enqueueAndDrain } from "../services/queuePort.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import {
   SERVICE_NAMES,
@@ -61,15 +62,7 @@ function buildDefaultEngineServices(): EngineServices {
         return "";
       }
     },
-    queueMessage: async (message: string) => {
-      const [{ messageQueue }, { turnRunnerService }] = await Promise.all([
-        import("../stream/messageQueue.js"),
-        import("../services/TurnRunnerService.js"),
-      ]);
-      const queued = await messageQueue.enqueueMessage(message);
-      turnRunnerService.startDraining();
-      return queued;
-    },
+    queueMessage: enqueueAndDrain,
   };
 }
 

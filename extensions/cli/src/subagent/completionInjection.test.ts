@@ -88,17 +88,15 @@ describe("subagent completion injection", () => {
     expect(message.length).toBeLessThan(COMPLETION_SUMMARY_LIMIT + 300);
   });
 
-  it("injects a finished background run exactly once", async () => {
+  it("injects a finished background run exactly once", () => {
     expect(injectSubagentCompletion(run(), result())).toBe(true);
     expect(injectSubagentCompletion(run(), result())).toBe(false);
 
-    await vi.waitFor(() => {
-      expect(enqueueMessage).toHaveBeenCalledTimes(1);
-      expect(startDraining).toHaveBeenCalledTimes(1);
-    });
+    expect(enqueueMessage).toHaveBeenCalledTimes(1);
     expect(enqueueMessage.mock.calls[0][0]).toContain(
       SUBAGENT_COMPLETION_MARKER,
     );
+    expect(startDraining).toHaveBeenCalledTimes(1);
   });
 
   it("does not inject a stopped or cancelled run", () => {
@@ -128,16 +126,13 @@ describe("subagent completion injection", () => {
     expect(enqueueMessage).not.toHaveBeenCalled();
   });
 
-  it("keeps completion order stable across concurrent runs", async () => {
+  it("keeps completion order stable across concurrent runs", () => {
     const first = run({ runId: "run-1", sessionId: "child-1" });
     const second = run({ runId: "run-2", sessionId: "child-2" });
 
     injectSubagentCompletion(first, result({ response: "first" }));
     injectSubagentCompletion(second, result({ response: "second" }));
 
-    await vi.waitFor(() => {
-      expect(enqueueMessage).toHaveBeenCalledTimes(2);
-    });
     expect(enqueueMessage.mock.calls.map((call) => call[0])).toEqual([
       expect.stringContaining("run_id: run-1"),
       expect.stringContaining("run_id: run-2"),
