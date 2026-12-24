@@ -16,6 +16,12 @@ import { markFileAsSeen } from "./fileState.js";
 import { autoOrientImage } from "./imageCompression.js";
 import { formatToolError } from "./toolOutput.js";
 import {
+  currentSessionToolResultCache,
+  formatToolResultCacheMiss,
+  parseToolResultUri,
+  type ToolResultCache,
+} from "./toolResultCache.js";
+import {
   isWorkspaceFileServiceActive,
   readWorkspaceTextFile,
 } from "./workspaceFiles.js";
@@ -56,6 +62,29 @@ function getReadFileMaxLines(): number {
  * is trimmed to the same character cap, which is what sends a saturated read
  * roughly that 9.6% shorter than it would otherwise be.
  */
+function missingFileError(filepath: string, cache?: ToolResultCache): TntError {
+  const cached = cache?.lookup(filepath);
+  if (cached?.status === "evicted") {
+    return new TntError(
+      TntErrorReason.Unspecified,
+      formatToolResultCacheMiss({
+        ref: filepath,
+        evicted: cached.evicted,
+        cacheDir: cache?.directory,
+      }),
+    );
+  }
+  return new TntError(
+    TntErrorReason.Unspecified,
+    formatToolError({
+      what: `file does not exist: ${filepath}`,
+      why: "there is nothing at that path to read",
+      nextStep:
+        "check the path, or find the file with Glob and read the path it returns",
+    }),
+  );
+}
+
 function numberLines(lines: string[], firstLine: number): string {
   return lines.map((line, i) => `${firstLine + i}\t${line}`).join("\n");
 }
@@ -378,6 +407,29 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
         filepath = filepath.slice(2);
       }
 
+      // A cached tool result can be recalled by its id (`tnt-result://<id>`)
+      // as well as by the path its spill note named. Reference it before
+      // resolving so the entry's idle clock restarts, and answer an evicted
+      // id with the recovery hint instead of a plain missing-file error.
+      const resultCache = currentSessionToolResultCache();
+      const referencedId = parseToolResultUri(filepath);
+      if (referencedId !== undefined) {
+        const cached = resultCache?.touch(filepath);
+        if (cached?.status === "found") {
+          filepath = cached.filePath;
+        } else {
+          throw new TntError(
+            TntErrorReason.Unspecified,
+            formatToolResultCacheMiss({
+              ref: args.filepath,
+              evicted:
+                cached?.status === "evicted" ? cached.evicted : undefined,
+              cacheDir: resultCache?.directory,
+            }),
+          );
+        }
+      }
+
       // Also enforced here, not only in `preprocess`: `preprocess` has one caller
       // (`stream/streamChatResponse.helpers.ts`) and shell mode already calls a tool's
       // `run()` directly, so the check cannot be load-bearing where it was.
@@ -389,33 +441,20 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
       }
 
       if (!isWorkspaceFileServiceActive() && !fs.existsSync(filepath)) {
-        throw new TntError(
-          TntErrorReason.Unspecified,
-          formatToolError({
-            what: `file does not exist: ${filepath}`,
-            why: "there is nothing at that path to read",
-            nextStep:
-              "check the path, or find the file with Glob and read the path it returns",
-          }),
-        );
+        throw missingFileError(filepath, resultCache);
       }
       let read: Awaited<ReturnType<typeof readWorkspaceTextFile>>;
       try {
         read = await readWorkspaceTextFile(filepath);
       } catch (error) {
         if (!isWorkspaceFileServiceActive() && !fs.existsSync(filepath)) {
-          throw new TntError(
-            TntErrorReason.Unspecified,
-            formatToolError({
-              what: `file does not exist: ${filepath}`,
-              why: "there is nothing at that path to read",
-              nextStep:
-                "check the path, or find the file with Glob and read the path it returns",
-            }),
-          );
+          throw missingFileError(filepath, resultCache);
         }
         throw error;
       }
+      // Reading a cached result counts as a reference: it restarts the idle
+      // clock and protects the entry from the next eviction pass.
+      resultCache?.touch(filepath);
       const realPath = read.realPath;
       const content = read.content;
 
