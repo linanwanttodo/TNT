@@ -16,7 +16,18 @@ export const SUBAGENT_COMPLETION_MARKER = "[subagent-completion]";
 
 export const COMPLETION_SUMMARY_LIMIT = 1000;
 
+const MAX_INJECTED_RUN_IDS = 200;
 const injectedRuns = new Set<string>();
+
+function rememberInjected(runId: string): void {
+  injectedRuns.add(runId);
+  if (injectedRuns.size > MAX_INJECTED_RUN_IDS) {
+    const oldest = injectedRuns.values().next().value;
+    if (oldest !== undefined) {
+      injectedRuns.delete(oldest);
+    }
+  }
+}
 
 /** Test seam: forget every completion already delivered in this process. */
 export function clearInjectedSubagentCompletions(): void {
@@ -100,11 +111,11 @@ export function injectSubagentCompletion(
   if (run.status === "cancelled") return false;
   if (injectedRuns.has(run.runId)) return false;
   if (historyHasCompletion(run.parentSessionId, run.runId)) {
-    injectedRuns.add(run.runId);
+    rememberInjected(run.runId);
     return false;
   }
   const message = formatSubagentCompletion(run, result);
-  injectedRuns.add(run.runId);
+  rememberInjected(run.runId);
   void engineServices().queueMessage?.(message);
   return true;
 }

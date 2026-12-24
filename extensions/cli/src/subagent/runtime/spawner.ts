@@ -27,7 +27,7 @@ export interface SubagentRun {
   readonly realmId: RealmId;
   readonly agentType: string;
   readonly agent: ModelServiceState;
-  readonly parentContext?: AgentRunContext;
+  parentContext?: AgentRunContext;
   readonly maxDelegationDepth?: number;
   readonly config?: SubagentRuntimeConfig;
   readonly parentAbortController: AbortController;
@@ -41,6 +41,28 @@ export interface SubagentRun {
 }
 
 const runs = new Map<string, SubagentRun>();
+
+/** Settled runs stay readable for TaskOutput and steering lookups. */
+export const MAX_SETTLED_SUBAGENT_RUNS = 50;
+
+function isSettled(status: SubagentRunStatus): boolean {
+  return status === "done" || status === "failed" || status === "cancelled";
+}
+
+/**
+ * Drops the oldest settled runs once more than the cap is held, so a long
+ * session that delegates repeatedly does not keep every finished child's
+ * result and parent context alive.
+ */
+function pruneSettledRuns(): void {
+  const settled = [...runs.values()].filter((run) => isSettled(run.status));
+  if (settled.length <= MAX_SETTLED_SUBAGENT_RUNS) return;
+  settled.sort((left, right) => left.updatedAt - right.updatedAt);
+  const excess = settled.length - MAX_SETTLED_SUBAGENT_RUNS;
+  for (const run of settled.slice(0, excess)) {
+    runs.delete(run.runId);
+  }
+}
 
 let sequence = 0;
 
@@ -90,6 +112,7 @@ export function createSubagentRun(input: {
     ...(run.teamRunId ? { teamRunId: run.teamRunId } : {}),
   });
   pruneSubagentLedger();
+  pruneSettledRuns();
   return run;
 }
 
@@ -133,6 +156,12 @@ export function updateSubagentRun(
     ...(run.teamRunId ? { teamRunId: run.teamRunId } : {}),
     ...(run.result ? { result: run.result } : {}),
   });
+  if (isSettled(run.status)) {
+    // The parent context is only needed while the child can still run.
+    run.parentContext = undefined;
+    run.pendingMessages = [];
+    pruneSettledRuns();
+  }
   return run;
 }
 
