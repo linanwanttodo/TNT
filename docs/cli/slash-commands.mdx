@@ -89,9 +89,9 @@ language, see [Language](/cli/i18n).
 | --------------- | ---------------------------------------------------------------------------------------------------------- |
 | `/mcp`          | manage MCP servers (`list`, `market`, `search`, `install <name> --yes`, `remove`, `enable`, `disable`)      |
 | `/ide`          | bridge an IDE over MCP: `/ide`, `/ide connect jetbrains`, `/ide tools <server>`, `/ide diagnostics <file>` |
-| `/plugins`      | plugins panel and actions (`list`, `install <name> --yes`, `uninstall`, `search`, `enable`, `disable`, `marketplace`) |
+| `/plugins`      | open the plugins panel (tabs, search, keyboard actions); subcommands remain as text fallbacks (`list`, `install <name> --yes`, `uninstall`, `search`, `enable`, `disable`, `marketplace`) |
 | `/worktree`     | list, create and remove managed worktrees (`create [ref]`, `remove <path> [--force]`)                     |
-| `/skills`       | list skills (`list`, `enable <name>`, `disable <name>`, or a skill name to run it)                          |
+| `/skills`       | open the skills panel (run, toggle, filter); `/skills:<name>` and `/<name>` run a skill directly (`list`, `enable <name>`, `disable <name>` remain as text fallbacks) |
 | `/agents`       | list built-in, markdown and plugin agents                                                                   |
 | `/import-skill` | import a skill into `~/.tnt/skills`                                                                        |
 | `/subagents`    | show the sessions delegated from this one                                                                  |

@@ -20,6 +20,7 @@ export interface UseChatProps {
   onShowMCPSelector: () => void;
   onShowMcpMarketplace?: () => void;
   onShowPluginsBrowser?: () => void;
+  onShowSkillsBrowser?: () => void;
   onShowUpdateSelector: () => void;
   onShowThemeSelector?: () => void;
   onShowConfigSelector?: () => void;

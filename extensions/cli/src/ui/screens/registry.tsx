@@ -18,6 +18,7 @@ import { MCPMarketplace } from "../MCPMarketplace.js";
 import { MCPSelector } from "../MCPSelector.js";
 import { ModelSelector } from "../ModelSelector.js";
 import { PluginsBrowser } from "../PluginsBrowser.js";
+import { SkillsBrowser } from "../SkillsBrowser.js";
 import { TaskBoardSelector } from "../TaskBoardSelector.js";
 import { TeamTasksSelector } from "../TeamTasksSelector.js";
 import { TreeSelector } from "../TreeSelector.js";
@@ -45,6 +46,18 @@ export const SCREENS: readonly ScreenDefinition[] = [
   {
     id: "plugins",
     render: (props) => <PluginsBrowser onCancel={props.closeCurrentScreen} />,
+  },
+  {
+    id: "skills",
+    render: (props) => (
+      <SkillsBrowser
+        onCancel={props.closeCurrentScreen}
+        onRun={(input) => {
+          props.closeCurrentScreen();
+          props.handleUserMessage(input);
+        }}
+      />
+    ),
   },
   {
     id: "update",

@@ -14,7 +14,13 @@ vi.mock("./commands/index.js", () => ({
     { name: "help", description: "d5", category: "system" },
     { name: "model", description: "d6", category: "system" },
     { name: "plan", description: "d7", category: "system" },
-    { name: "plugins", description: "d8", category: "system" },
+    {
+      name: "plugins",
+      description: "d8",
+      category: "system",
+      runsDirectly: true,
+      subcommands: [{ name: "list", description: "List plugins" }],
+    },
     { name: "tools", description: "d9", category: "system" },
     {
       name: "language",
