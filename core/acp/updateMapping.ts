@@ -253,18 +253,24 @@ function mapToolCallUpdate(
   }
 
   const mapped = TOOL_STATUS_MAP[status];
+  const progressEdit = diffEditOf(update, toolCallId, toolName);
   if (!mapped) {
     return [
       notice(
         `ACP tool call ${toolCallId ?? ""} reported unknown status ` +
           `"${status}"; treating it as still running.`,
       ),
-      { type: "tool.updated", toolCallId, toolName, status: "calling" },
+      {
+        type: "tool.updated",
+        toolCallId,
+        toolName,
+        status: "calling",
+        ...(progressEdit ? { edit: progressEdit } : {}),
+      },
     ];
   }
 
   if (mapped === "done" || mapped === "errored") {
-    const finishedEdit = diffEditOf(update, toolCallId, toolName);
     return [
       {
         type: "tool.finished",
@@ -275,11 +281,19 @@ function mapToolCallUpdate(
         result:
           toolCallContentToText(update.content) ||
           rawOutputToText(update.rawOutput),
-        ...(finishedEdit ? { edit: finishedEdit } : {}),
+        ...(progressEdit ? { edit: progressEdit } : {}),
       },
     ];
   }
-  return [{ type: "tool.updated", toolCallId, toolName, status: mapped }];
+  return [
+    {
+      type: "tool.updated",
+      toolCallId,
+      toolName,
+      status: mapped,
+      ...(progressEdit ? { edit: progressEdit } : {}),
+    },
+  ];
 }
 
 function mapPlan(update: Record<string, unknown>): AgentEventInput[] {

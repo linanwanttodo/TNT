@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   acpUsagePayload,
+  editSegmentUpdate,
   eventToUpdate,
   planUpdateFromTodoResult,
   planUpdateFromTodos,
@@ -102,6 +103,41 @@ describe("ACP updates", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("builds a segment update carrying the partial text and edit meta", () => {
+    expect(
+      editSegmentUpdate({
+        editId: "edit-1",
+        path: "/w/a.ts",
+        oldText: "const a = 1;\n",
+        newText: "const a = 1;\nconst b",
+        toolName: "Write",
+      }),
+    ).toMatchObject({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "edit-1",
+      name: "Write",
+      status: "in_progress",
+      _meta: {
+        tnt: {
+          edit: {
+            editId: "edit-1",
+            path: "/w/a.ts",
+            phase: "segment",
+            tool: "Write",
+          },
+        },
+      },
+      content: [
+        {
+          type: "diff",
+          path: "/w/a.ts",
+          oldText: "const a = 1;\n",
+          newText: "const a = 1;\nconst b",
+        },
+      ],
+    });
   });
 
   it("keeps the same toolCallId from started to finished", () => {
