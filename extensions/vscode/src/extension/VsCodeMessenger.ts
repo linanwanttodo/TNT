@@ -44,15 +44,8 @@ import {
   NATIVE_KERNEL_ID,
   type UserKernelConfig,
 } from "../acp/kernels";
-import {
-  getActiveSurface,
-  sessionOwnership,
-  type TntSurface,
-} from "../agentWindow/agentWindowState";
-import {
-  isStaleHistoryPrefix,
-  isStaleTurnHistory,
-} from "../agentWindow/sessionSaveGuard";
+import { isStaleHistoryPrefix, isStaleTurnHistory } from "./sessionSaveGuard";
+import { sessionOwnership } from "./sessionOwnership";
 import { ApplyManager } from "../apply";
 import {
   readAttachmentDataUrl,
@@ -111,7 +104,7 @@ import { handleLLMError } from "../util/errorHandling";
 import { showTutorial } from "../util/tutorial";
 import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
-import { VsCodeWebviewProtocol, type SurfaceMessage } from "../webviewProtocol";
+import { VsCodeWebviewProtocol } from "../webviewProtocol";
 
 import { EngineTurnRegistry } from "./engineTurnRegistry";
 import { MeetingHostService } from "../meeting/host";
@@ -217,14 +210,6 @@ export class VsCodeMessenger {
     return this.leaseStore;
   }
 
-  /** The sending surface, stamped host-side; global only as fallback. */
-  private surfaceOf(msg: SurfaceMessage): TntSurface {
-    return msg.senderSurface === "agentWindow" ||
-      msg.senderSurface === "sidebar"
-      ? msg.senderSurface
-      : getActiveSurface();
-  }
-
   private leaseConflictError(sessionId: string, pid: number): Error {
     return new Error(
       `Session ${sessionId} is open in another window (process ${pid}); ` +
@@ -234,8 +219,8 @@ export class VsCodeMessenger {
   }
 
   /** Acquires (or refreshes) this host's lease, refusing if foreign. */
-  private ensureLease(sessionId: string, surface: TntSurface): void {
-    const result = this.leases().acquire(sessionId, this.leaseOwnerId, surface);
+  private ensureLease(sessionId: string): void {
+    const result = this.leases().acquire(sessionId, this.leaseOwnerId);
     if (!result.ok) {
       throw this.leaseConflictError(sessionId, result.heldBy.pid);
     }
@@ -269,19 +254,16 @@ export class VsCodeMessenger {
   }
 
   /**
-   * Releases leases for sessions no surface displays and no turn is
-   * running on (surface switched, panel closed, load rolled back),
-   * and picks up leases for newly displayed sessions. Runs after
-   * gated operations and on every heartbeat, so a panel dispose that
-   * bypasses the messenger still frees its lease within one tick.
+   * Releases leases for sessions the sidebar no longer displays and no
+   * turn is running on (session switched, load rolled back), and picks
+   * up leases for newly displayed sessions. Runs after gated operations
+   * and on every heartbeat.
    */
   private reconcileLeases(): void {
     const desired = new Set<string>();
-    for (const surface of ["sidebar", "agentWindow"] as TntSurface[]) {
-      const current = sessionOwnership.currentSessionOf(surface);
-      if (current) {
-        desired.add(current);
-      }
+    const current = sessionOwnership.currentSessionOf();
+    if (current) {
+      desired.add(current);
     }
     for (const sessionId of this.engineTurns.keys()) {
       desired.add(sessionId);
@@ -294,13 +276,7 @@ export class VsCodeMessenger {
     }
     for (const sessionId of desired) {
       if (!this.heldLeases.has(sessionId)) {
-        const result = this.leases().acquire(
-          sessionId,
-          this.leaseOwnerId,
-          sessionOwnership.currentSessionOf("agentWindow") === sessionId
-            ? "agentWindow"
-            : "sidebar",
-        );
+        const result = this.leases().acquire(sessionId, this.leaseOwnerId);
         if (result.ok) {
           this.heldLeases.add(sessionId);
           this.startLeaseHeartbeat();
@@ -990,13 +966,9 @@ export class VsCodeMessenger {
 
     this.onWebview("agent/runTurn", async (msg) => {
       const sessionId = msg.data.sessionId;
-      // Single-writer gate: refuse a turn for a session the other
-      // surface is currently displaying, or one this surface only
-      // holds a stale copy of. A turn runs on the displayed session,
-      // so record it as current (this is what protects a fresh
-      // session that was never history/load-ed).
-      const surface = this.surfaceOf(msg as SurfaceMessage);
-      sessionOwnership.assertCanWrite(sessionId, surface);
+      // A turn runs on the displayed session, so record it as current
+      // (this is what protects a fresh session that was never
+      // history/load-ed).
       // Register before the first await: a stop pressed while config loads
       // must find this pending turn, /compact must see this turn while the
       // engine is still loading, and a second turn must not overwrite the
@@ -1016,8 +988,8 @@ export class VsCodeMessenger {
         );
       }
       try {
-        this.ensureLease(sessionId, surface);
-        sessionOwnership.noteDisplayed(sessionId, surface);
+        this.ensureLease(sessionId);
+        sessionOwnership.noteDisplayed(sessionId);
         // Every chat turn runs on an ACP agent: the session's persisted
         // external kernel, or the bundled TNT kernel for a new session. A
         // failed bind is an explicit error, never a silent in-process fallback.
@@ -1247,12 +1219,10 @@ export class VsCodeMessenger {
     // It claims the session like a turn, so it cannot rewrite history a
     // running turn is reading, and a stop aborts the summary call.
     this.onWebview("conversation/compact", async (msg) => {
-      // Compact rewrites the session file on disk; it must pass the same
-      // single-writer gate as save/runTurn instead of bypassing it.
-      const surface = this.surfaceOf(msg as SurfaceMessage);
-      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
-      this.ensureLease(msg.data.sessionId, surface);
-      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
+      // Compact rewrites the session file on disk, so it runs on the
+      // displayed session like save/runTurn.
+      this.ensureLease(msg.data.sessionId);
+      sessionOwnership.noteDisplayed(msg.data.sessionId);
       const releaseCompaction = this.sessionWork.tryAcquireCompaction(
         msg.data.sessionId,
       );
@@ -1311,44 +1281,6 @@ export class VsCodeMessenger {
     });
     this.onWebview("toggleFullScreen", (msg) => {
       vscode.commands.executeCommand("tnt.openInNewWindow");
-    });
-
-    this.onWebview("vscode/openEditorWindow", async () => {
-      await vscode.commands.executeCommand("tnt.openEditorWindow");
-    });
-
-    this.onWebview("vscode/openTerminal", () => {
-      const terminal =
-        vscode.window.activeTerminal ??
-        vscode.window.createTerminal({ name: "TNT" });
-      terminal.show();
-    });
-
-    this.onWebview("vscode/openGitDiff", async (msg) => {
-      const { root, path: relPath, staged, untracked } = msg.data;
-      const fileUri = vscode.Uri.file(`${root}/${relPath}`);
-      if (untracked) {
-        await vscode.window.showTextDocument(fileUri, { preview: true });
-        return;
-      }
-      // The built-in git extension serves the `git:` scheme; ref "" is the
-      // index, "HEAD" is the last commit. Staged view: HEAD vs index;
-      // unstaged view: index vs working tree.
-      const gitUri = (ref: string) =>
-        vscode.Uri.from({
-          scheme: "git",
-          path: fileUri.path,
-          query: JSON.stringify({ path: fileUri.fsPath, ref }),
-        });
-      const left = staged ? gitUri("HEAD") : gitUri("");
-      const right = staged ? gitUri("") : fileUri;
-      await vscode.commands.executeCommand(
-        "vscode.diff",
-        left,
-        right,
-        `${relPath} (${staged ? "staged" : "working tree"})`,
-        { preview: true },
-      );
     });
 
     this.onWebview("acceptDiff", async ({ data: { filepath, streamId } }) => {
@@ -1536,43 +1468,23 @@ export class VsCodeMessenger {
       (messageType) => messageType !== "conversation/compact",
     ).forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
-        // Session ownership gate (sidebar vs Agent window share one
-        // session store): display loads claim/transfer unless the
-        // other surface is displaying the session; saves, compacts,
-        // deletes and clears are refused for a session the other
-        // surface currently has open (or this surface only holds a
-        // stale copy of). The surface is the message's actual sender,
-        // stamped host-side by the webview protocol, not a global
-        // "active surface" that a hidden surface's async message
-        // could be misattributed to. On top of the in-host registry,
-        // the on-disk lease refuses sessions another window's host is
-        // displaying or writing.
-        const surface = this.surfaceOf(msg as SurfaceMessage);
+        // The on-disk lease refuses sessions another window's host is
+        // displaying or writing; the in-host registry tracks which
+        // session the sidebar displays for lease reconciliation and the
+        // stale-save guard.
         let rollbackLoad: (() => void) | undefined;
         if (messageType === "history/load") {
           const data = msg.data as { id?: string; purpose?: string };
           // Fetch-purpose loads (rename/export read a session without
-          // opening it) must not claim "current" — renaming another
-          // session from the history list used to hijack it. Reads
-          // are always safe; the following save is gated instead.
+          // opening it) must not claim "current".
           if (data?.id && data.purpose !== "fetch") {
-            this.ensureLease(data.id, surface);
-            const claim = sessionOwnership.beginLoad(data.id, surface);
-            if (!claim.ok) {
-              this.reconcileLeases();
-              throw new Error(
-                `Session ${data.id} is already open in ` +
-                  `${claim.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
-                  `close it there before opening it here.`,
-              );
-            }
-            rollbackLoad = claim.rollback;
+            this.ensureLease(data.id);
+            rollbackLoad = sessionOwnership.beginLoad(data.id).rollback;
           }
         } else if (messageType === "history/save") {
           const incoming = msg.data as Session;
           const sessionId = incoming?.sessionId;
           if (sessionId) {
-            sessionOwnership.assertCanWrite(sessionId, surface);
             this.assertNoForeignLease(sessionId);
             if (this.engineTurns.has(sessionId)) {
               // A turn is running and the host will save the
@@ -1587,7 +1499,7 @@ export class VsCodeMessenger {
             const finalized = this.finalizedTurns.get(sessionId);
             if (
               finalized &&
-              sessionOwnership.currentSessionOf(surface) !== sessionId &&
+              sessionOwnership.currentSessionOf() !== sessionId &&
               isStaleHistoryPrefix(incoming.history, finalized.history)
             ) {
               // The same stale background save, landing after the
@@ -1597,18 +1509,16 @@ export class VsCodeMessenger {
               return undefined;
             }
             // Hold the lease across the save itself (released by
-            // reconcile when no surface displays the session, e.g. a
-            // rename-save of another session).
-            this.ensureLease(sessionId, surface);
+            // reconcile when the sidebar no longer displays the
+            // session, e.g. a rename-save of another session).
+            this.ensureLease(sessionId);
           }
         } else if (messageType === "history/delete") {
           const sessionId = (msg.data as { id?: string })?.id;
           if (sessionId) {
-            sessionOwnership.assertCanDelete(sessionId, surface);
             this.assertNoForeignLease(sessionId);
           }
         } else if (messageType === "history/clear") {
-          sessionOwnership.assertCanClear(surface);
           const foreign = this.leases().listLive(this.leaseOwnerId);
           if (foreign.length > 0) {
             throw this.leaseConflictError(foreign[0].sessionId, foreign[0].pid);

@@ -41,6 +41,7 @@ import {
 } from "./sessions.js";
 import { handleExport, handleImport } from "./sessionTransfer.js";
 import { handleImportSkill, handleSkills } from "./skills.js";
+import { handleSsh } from "./ssh.js";
 import { handleTaskBoard } from "./taskBoard.js";
 import { handleThink } from "./think.js";
 import { handleUsage } from "./usage.js";
@@ -103,6 +104,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     tasks: handleTaskBoard,
     cost: handleCost,
     usage: handleUsage,
+    ssh: (args) => handleSsh(args),
     todos: handleTodos,
     skills: (args) => handleSkills(args),
     "import-skill": (args) => handleImportSkill(args),

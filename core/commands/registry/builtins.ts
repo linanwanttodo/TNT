@@ -111,6 +111,13 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("tasks", "cmd.tasks"),
   builtin("cost", "cmd.cost"),
   builtin("usage", "cmd.usage", { surfaces: ["cli"] }),
+  builtin("ssh", "cmd.ssh", {
+    surfaces: ["cli"],
+    subcommands: [
+      { name: "status", descriptionKey: "ssh.sub.status" },
+      { name: "disconnect", descriptionKey: "ssh.sub.disconnect" },
+    ],
+  }),
   builtin("sessions", "cmd.sessions"),
   builtin("subagents", "cmd.subagents"),
   builtin("workflow", "cmd.workflow"),

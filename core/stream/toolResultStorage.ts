@@ -6,7 +6,10 @@ import { excerptToolOutput } from "../util/toolOutputExcerpt.js";
 import { envOrScaledOutputChars } from "../util/truncateOutput.js";
 
 import { resultBudgetForTool } from "../compaction/resultBudget.js";
-import { pruneOldest } from "../utils/pruneOldest.js";
+import {
+  sessionToolResultCache,
+  toolResultUri,
+} from "../tools/toolResultCache.js";
 
 /**
  * How much of a tool result the model is given inline. A search, an MCP server
@@ -18,7 +21,6 @@ import { pruneOldest } from "../utils/pruneOldest.js";
  */
 const DEFAULT_MAX_INLINE_CHARS = 25_000;
 const PREVIEW_CHARS = 2_000;
-const MAX_STORED_PER_SESSION = 50;
 
 export function maxInlineToolResultChars(contextWindow?: number): number {
   return envOrScaledOutputChars(
@@ -76,23 +78,36 @@ export async function spillOversizedToolResult(options: {
   }
 
   let storedPath: string | undefined;
+  let storedId: string | undefined;
   try {
     // Loaded on demand: this runs on every tool result, and the session module
     // pulls in the store that not every entry point needs.
     const { getCurrentSession, getToolResultsDir } =
       await import("../session/index.js");
-    const dir = getToolResultsDir(getCurrentSession().sessionId);
-    const candidate = path.join(
-      dir,
-      `${STORED_RESULT_PREFIX}${safeFileName(callId)}.txt`,
-    );
-    fs.writeFileSync(candidate, content, "utf-8");
-    // Only a finished write is worth pointing the model at.
-    storedPath = candidate;
-    pruneOldest(dir, MAX_STORED_PER_SESSION, {
-      filter: (file) =>
-        file.startsWith(STORED_RESULT_PREFIX) && file.endsWith(".txt"),
+    const sessionId = getCurrentSession().sessionId;
+    const resultId = safeFileName(callId);
+    const cache = sessionToolResultCache(sessionId);
+    const stored = cache.store({
+      toolName,
+      content,
+      id: resultId,
+      callId,
     });
+    if (stored) {
+      storedPath = stored.path;
+      storedId = stored.id;
+    } else {
+      // The cache refused it (an oversized result past the byte cap, or no
+      // writable folder): fall back to a plain file in the same directory so
+      // the output is still reachable.
+      const dir = getToolResultsDir(sessionId);
+      const candidate = path.join(
+        dir,
+        `${STORED_RESULT_PREFIX}${resultId}.txt`,
+      );
+      fs.writeFileSync(candidate, content, "utf-8");
+      storedPath = candidate;
+    }
   } catch (error) {
     logger.warn("Could not store oversized tool result", {
       toolName,
@@ -108,7 +123,11 @@ export async function spillOversizedToolResult(options: {
     storedPath ? Math.min(PREVIEW_CHARS, limit) : limit,
   ).text;
   const tail = storedPath
-    ? `Full output of ${toolName} (${content.length.toLocaleString()} characters) saved to ${storedPath}. Read or search that file for the part you need.`
+    ? `Full output of ${toolName} (${content.length.toLocaleString()} characters) saved to ${storedPath}${
+        storedId
+          ? ` (tool-result id ${storedId}, recallable with Read ${toolResultUri(storedId)})`
+          : ""
+      }. Read or search that file for the part you need.`
     : `${toolName} returned ${content.length.toLocaleString()} characters and the excess could not be saved; only the excerpt above is available.`;
 
   return `${preview}\n\n[... ${tail}]`;

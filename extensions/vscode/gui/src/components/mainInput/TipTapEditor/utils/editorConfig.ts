@@ -27,6 +27,7 @@ import { uiSubmitWithCtrlEnter } from "../../../../util/settingsMirror";
 import {
   Attachment,
   CodeBlock,
+  CodeFence,
   Mention,
   PromptBlock,
   SlashCommand,
@@ -62,6 +63,7 @@ export function hasValidEditorContent(json: JSONContent): boolean {
     (c) =>
       c.type === PromptBlock.name ||
       c.type === CodeBlock.name ||
+      c.type === CodeFence.name ||
       c.type === "image" ||
       c.type === Attachment.name,
   );
@@ -194,15 +196,15 @@ export function createEditorConfig(options: {
                       { modelSupportsImages: supportsImages },
                       {
                         insertImage: (dataUrl) => {
-                          const { schema } = view.state;
-                          const node = schema.nodes.image.create({
+                          const node = view.state.schema.nodes.image.create({
                             src: dataUrl,
                           });
-                          const tr = view.state.tr.insert(
-                            view.state.selection.from,
-                            node,
+                          view.dispatch(
+                            view.state.tr.insert(
+                              view.state.selection.from,
+                              node,
+                            ),
                           );
-                          view.dispatch(tr);
                         },
                         insertAttachment: (attachment) => {
                           const { schema } = view.state;
@@ -443,6 +445,7 @@ export function createEditorConfig(options: {
       }),
       PromptBlock,
       CodeBlock,
+      CodeFence,
       Attachment,
     ],
     editorProps: {

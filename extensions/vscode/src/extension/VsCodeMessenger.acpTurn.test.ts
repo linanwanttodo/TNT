@@ -170,13 +170,13 @@ import historyManager from "core/util/history";
 import type { Session } from "core";
 import type { AgentEvent } from "core/protocol/agentEvents";
 
-import { sessionOwnership } from "../agentWindow/agentWindowState";
+import { sessionOwnership } from "./sessionOwnership";
 import { VsCodeMessenger } from "./VsCodeMessenger";
 
 type Handler = (msg: {
   messageId: string;
   data: Record<string, any>;
-  senderSurface?: "sidebar" | "agentWindow";
+  senderSurface?: "sidebar";
 }) => unknown;
 
 function makeMessenger() {
@@ -257,8 +257,7 @@ beforeEach(() => {
 
 afterEach(() => {
   messenger.messenger["acpHost"].disposeAll();
-  sessionOwnership.releaseAll("sidebar");
-  sessionOwnership.releaseAll("agentWindow");
+  sessionOwnership.releaseAll();
   testState.vscode.workspaceFolders = undefined;
   fs.rmSync(testState.sessionsDir, { recursive: true, force: true });
   fs.rmSync(workspace, { recursive: true, force: true });
@@ -338,7 +337,7 @@ describe("external ACP runTurn saves", () => {
 
     // The same stale GUI copy landing after the turn only contributes
     // metadata, not its older history.
-    sessionOwnership.noteDisplayed("other-session", "sidebar");
+    sessionOwnership.noteDisplayed("other-session");
     await messenger.handlers.get("history/save")!({
       messageId: "save-late",
       data: {

@@ -11,7 +11,14 @@ import {
 import { ctxItemToRifWithContents } from "core/commands/util";
 import { getUriDescription } from "core/util/uri";
 import { attachmentRefFromUri } from "../../../../util/attachments";
-import { Attachment, CodeBlock, Mention, PromptBlock } from "../extensions";
+import {
+  Attachment,
+  CodeBlock,
+  CodeFence,
+  Mention,
+  PromptBlock,
+} from "../extensions";
+import { codeFenceHeader } from "../extensions/CodeFence";
 import { GetContextRequest } from "./types";
 
 interface MentionAttrs {
@@ -49,6 +56,45 @@ function codeBlockToPart(
   return {
     type: "text",
     text: `\n\`\`\`${extension} ${relativePathOrBasename} (${rif.range.start.line + 1}-${rif.range.end.line + 1})\n${contextItem.content}\n\`\`\`\n`,
+  };
+}
+
+function codeFenceText(node: JSONContent): string {
+  return (node.content ?? []).map((child) => child.text ?? "").join("");
+}
+
+function codeFenceToPart(
+  node: JSONContent,
+  selectedCode: RangeInFile[],
+): MessagePart {
+  const attrs = (node.attrs ?? {}) as {
+    language?: string;
+    filePath?: string;
+    pathLabel?: string;
+    startLine?: number;
+    endLine?: number;
+  };
+  const content = codeFenceText(node);
+  const startLine = attrs.startLine ?? 0;
+  const endLine = attrs.endLine ?? 0;
+  if (attrs.filePath) {
+    selectedCode.push({
+      filepath: attrs.filePath,
+      range: {
+        start: { line: startLine, character: 0 },
+        end: { line: endLine, character: 0 },
+      },
+    });
+  }
+  const header = codeFenceHeader({
+    language: attrs.language ?? "",
+    pathLabel: attrs.pathLabel ?? "",
+    startLine,
+    endLine,
+  });
+  return {
+    type: "text",
+    text: `\n\`\`\`${header}\n${content}\n\`\`\`\n`,
   };
 }
 
@@ -120,6 +166,11 @@ function resolveParagraph(
         }
         break;
       }
+      case CodeFence.name: {
+        flushText();
+        parts.push(codeFenceToPart(child, selectedCode));
+        break;
+      }
       case Image.name:
         flushText();
         parts.push(imageNodeToPart(child.attrs?.src));
@@ -175,6 +226,18 @@ export function processEditorContent(editorState: JSONContent) {
       case CodeBlock.name: {
         const part = codeBlockToPart(p, selectedCode);
         if (part?.type === "text") {
+          if (parts[parts.length - 1]?.type === "text") {
+            (parts[parts.length - 1] as TextMessagePart).text +=
+              "\n" + part.text;
+          } else {
+            parts.push(part);
+          }
+        }
+        break;
+      }
+      case CodeFence.name: {
+        const part = codeFenceToPart(p, selectedCode);
+        if (part.type === "text") {
           if (parts[parts.length - 1]?.type === "text") {
             (parts[parts.length - 1] as TextMessagePart).text +=
               "\n" + part.text;
