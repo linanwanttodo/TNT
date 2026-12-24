@@ -8,6 +8,7 @@ import { RulesSection } from "./sections/RulesSection";
 import { StorageSection } from "./sections/StorageSection";
 import { ToolsSection } from "./sections/ToolsSection";
 import { UnifiedSettingsSection } from "./sections/UnifiedSettingsSection";
+import { UsageSection } from "./sections/UsageSection";
 
 export interface ConfigTabDef {
   id: string;
@@ -89,6 +90,15 @@ export const CONFIG_TABS: ConfigTabDef[] = [
     component: (
       <ConfigSection>
         <StorageSection />
+      </ConfigSection>
+    ),
+  },
+  {
+    id: "usage",
+    labelKey: "settings.nav.usage",
+    component: (
+      <ConfigSection>
+        <UsageSection />
       </ConfigSection>
     ),
   },

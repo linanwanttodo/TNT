@@ -1,14 +1,13 @@
 import type { Command } from "commander";
 
 /**
- * `tnt storage` (alias `tnt usage`) and `tnt uninstall`. Both implementations
+ * `tnt storage` and `tnt uninstall`. Both implementations
  * are dynamically imported so their code stays out of the eager startup
  * graph, matching `doctor`.
  */
 function registerStorageCommand(program: Command): void {
   program
     .command("storage")
-    .alias("usage")
     .description(
       "Show state directory (~/.tnt) disk usage by category and delete selected categories",
     )
@@ -69,7 +68,7 @@ function registerUninstallCommand(program: Command): void {
     );
 }
 
-/** Register `tnt storage`/`tnt usage` and `tnt uninstall` together. */
+/** Register `tnt storage` and `tnt uninstall` together. */
 export function registerStorageCommands(program: Command): void {
   registerStorageCommand(program);
   registerUninstallCommand(program);

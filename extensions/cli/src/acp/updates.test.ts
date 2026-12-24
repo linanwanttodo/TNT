@@ -2,6 +2,7 @@ import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { describe, expect, it } from "vitest";
 
 import {
+  acpUsagePayload,
   eventToUpdate,
   planUpdateFromTodoResult,
   planUpdateFromTodos,
@@ -160,6 +161,51 @@ describe("ACP updates", () => {
       sessionUpdate: "usage_update",
       used: 1200,
       size: 200_000,
+    });
+  });
+
+  it("attaches cumulative token totals in _meta.tnt.usage", () => {
+    const update = usageUpdate(1200, 200_000, 0.12, {
+      promptTokens: 1000,
+      completionTokens: 400,
+      totalCost: 0.12,
+      promptTokensDetails: { cachedTokens: 700, cacheWriteTokens: 50 },
+      unpricedRequests: 1,
+    });
+    expect(update).toEqual({
+      sessionUpdate: "usage_update",
+      used: 1200,
+      size: 200_000,
+      cost: { amount: 0.12, currency: "USD" },
+      _meta: {
+        tnt: {
+          usage: {
+            totalTokens: 1400,
+            inputTokens: 1000,
+            outputTokens: 400,
+            cachedReadTokens: 700,
+            cachedWriteTokens: 50,
+          },
+          currency: "USD",
+          estimated: true,
+        },
+      },
+    });
+  });
+
+  it("builds a cumulative ACP usage payload", () => {
+    expect(
+      acpUsagePayload({
+        promptTokens: 120,
+        completionTokens: 30,
+        totalCost: 0.01,
+      }),
+    ).toEqual({
+      totalTokens: 150,
+      inputTokens: 120,
+      outputTokens: 30,
+      cachedReadTokens: 0,
+      cachedWriteTokens: 0,
     });
   });
 

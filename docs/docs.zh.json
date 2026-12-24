@@ -41,6 +41,7 @@
               "cli/remote",
               "cli/modes",
               "cli/slash-commands",
+              "cli/usage",
               "cli/context",
               "cli/memory",
               "cli/debugging",
