@@ -6,6 +6,7 @@ import { getCurrentSession } from "../../session/index.js";
 import { requestHistory } from "../../session/prepareTurn.js";
 import { titleSessionIfUntitled } from "../../session/title.js";
 import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
+import { completedReasoning } from "../../utils/reasoning.js";
 
 interface CreateStreamCallbacksOptions {
   setChatHistory: React.Dispatch<React.SetStateAction<ChatHistoryItem[]>>;
@@ -63,6 +64,7 @@ export function createStreamCallbacks(
   };
 
   let pendingReasoning: string | null = null;
+  let roundReasoning = "";
   let reasoningFlushTimer: NodeJS.Timeout | null = null;
   const flushReasoning = () => {
     reasoningFlushTimer = null;
@@ -92,6 +94,7 @@ export function createStreamCallbacks(
     },
 
     onReasoning: (text: string) => {
+      roundReasoning += text;
       if (!onStreamingReasoning) return;
       pendingReasoning = (pendingReasoning ?? "") + text;
       if (!reasoningFlushTimer) {
@@ -111,10 +114,12 @@ export function createStreamCallbacks(
     // it, so the partial answer and the reasoning survive the abort.
     getAccumulated: () => ({
       text: pendingStreamText ?? "",
-      reasoning: pendingReasoning ?? "",
+      reasoning: pendingReasoning || roundReasoning,
     }),
 
     onContentComplete: async (content: string) => {
+      const reasoning = roundReasoning;
+      roundReasoning = "";
       clearStreamOverlay();
       clearReasoningOverlay();
       if (content) {
@@ -135,6 +140,9 @@ export function createStreamCallbacks(
                 content: content,
                 isStreaming: false,
               },
+              ...(reasoning.trim()
+                ? { reasoning: completedReasoning(reasoning) }
+                : {}),
             },
           ]);
         }

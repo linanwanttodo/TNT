@@ -109,6 +109,64 @@ describe("useChat streaming", () => {
     expect(onStreamingText).toHaveBeenLastCalledWith(null);
   });
 
+  it("keeps the round's reasoning beside the completed answer", () => {
+    let chatHistory: ChatHistoryItem[] = [];
+
+    const setChatHistory = vi.fn((updater: any) => {
+      if (typeof updater === "function") {
+        chatHistory = updater(chatHistory);
+      } else {
+        chatHistory = updater;
+      }
+    });
+
+    const callbacks = createStreamCallbacks({
+      setChatHistory,
+      setActivePermissionRequest: vi.fn(),
+    });
+
+    callbacks.onReasoning("checking the parser");
+    callbacks.onContentComplete("the answer");
+
+    expect(chatHistory).toHaveLength(1);
+    expect(chatHistory[0].message.content).toBe("the answer");
+    expect(chatHistory[0].reasoning?.text).toBe("checking the parser");
+    expect(chatHistory[0].reasoning?.active).toBe(false);
+  });
+
+  it("keeps reasoning on both the first and follow-up turns of a session", () => {
+    let chatHistory: ChatHistoryItem[] = [];
+
+    const setChatHistory = vi.fn((updater: any) => {
+      if (typeof updater === "function") {
+        chatHistory = updater(chatHistory);
+      } else {
+        chatHistory = updater;
+      }
+    });
+
+    const callbacks = createStreamCallbacks({
+      setChatHistory,
+      setActivePermissionRequest: vi.fn(),
+    });
+
+    callbacks.onReasoning("greeting thought");
+    callbacks.onContentComplete("hi there");
+    chatHistory = [
+      ...chatHistory,
+      { message: { role: "user", content: "what model" }, contextItems: [] },
+    ];
+    callbacks.onReasoning("model thought");
+    callbacks.onContentComplete("unknown");
+
+    const assistants = chatHistory.filter(
+      (item) => item.message.role === "assistant",
+    );
+    expect(assistants).toHaveLength(2);
+    expect(assistants[0].reasoning?.text).toBe("greeting thought");
+    expect(assistants[1].reasoning?.text).toBe("model thought");
+  });
+
   it("should handle content completion", () => {
     let chatHistory: ChatHistoryItem[] = [];
 
