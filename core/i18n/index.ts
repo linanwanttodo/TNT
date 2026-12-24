@@ -362,7 +362,7 @@ const en = {
     "Ask anything, / for slash commands, ! for shell mode",
   "composer.interruptHint": "esc to interrupt",
   "composer.voiceRecording":
-    "● recording {seconds}s · ctrl+space stop · esc cancel",
+    "● [{wave}] {time} recording · ctrl+space stop · esc cancel",
   "composer.voiceTranscribing": "transcribing voice…",
   "composer.queuedHint": "{count} queued · ctrl+x remove · ctrl+r edit",
   "selection.copiedLines": "copied {count} lines",
@@ -1791,7 +1791,7 @@ const zhCN: Record<TranslationKey, string> = {
   "composer.placeholderRemote": "输入内容，/ 打开命令，! 执行 shell",
   "composer.interruptHint": "esc 中断",
   "composer.voiceRecording":
-    "● 录音中 {seconds} 秒 · ctrl+space 停止 · esc 取消",
+    "● [{wave}] {time} 录音中 · ctrl+space 停止 · esc 取消",
   "composer.voiceTranscribing": "正在转写语音…",
   "composer.queuedHint": "{count} 条待发送 · ctrl+x 移除 · ctrl+r 编辑",
   "selection.copiedLines": "已复制 {count} 行",

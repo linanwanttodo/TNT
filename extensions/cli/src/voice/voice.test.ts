@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { recorderCandidates } from "./recorder.js";
+import { pcmLevel, recorderCandidates } from "./recorder.js";
 import { transcribeWav, VOICE_NOT_CONFIGURED } from "./transcribe.js";
 
 describe("recorderCandidates", () => {
@@ -118,6 +118,81 @@ describe("transcribeWav degradation", () => {
     expect(result.error).toContain("timed out");
   });
 
+  it("skips the backend when the recording is silent", async () => {
+    const fetchFn = vi.fn(async () =>
+      Response.json({ text: "should not be called" }),
+    ) as unknown as typeof fetch;
+    const localTranscribe = vi.fn(async () => "local");
+    const result = await transcribeWav(
+      {
+        env: { TNT_TRANSCRIPTION_API_BASE: "https://example.test/v1" },
+        fetchFn,
+        localTranscribe,
+        voiceIsSilent: async () => true,
+      },
+      wav,
+    );
+    expect(result.text).toBe("");
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(localTranscribe).not.toHaveBeenCalled();
+  });
+
+  it("passes the UI locale to local Whisper", async () => {
+    const localTranscribe = vi.fn(async () => "你好");
+    const result = await transcribeWav(
+      {
+        env: {},
+        locale: "zh-CN",
+        localModelDownloaded: () => true,
+        localTranscribe,
+      },
+      wav,
+    );
+    expect(result.text).toBe("你好");
+    expect(localTranscribe).toHaveBeenCalledWith(
+      wav.toString("base64"),
+      "Xenova/whisper-base",
+      "zh-CN",
+    );
+  });
+
+  it("falls back to the endpoint when local transcription fails", async () => {
+    const fetchFn = vi.fn(async () =>
+      Response.json({ text: "from remote" }),
+    ) as unknown as typeof fetch;
+    const result = await transcribeWav(
+      {
+        env: {},
+        fetchFn,
+        localModelDownloaded: () => true,
+        localTranscribe: async () => {
+          throw new Error("model load failed");
+        },
+        chatModel: {
+          provider: "openai",
+          apiBase: "https://api.openai.com/v1",
+          apiKey: "chat-secret",
+        },
+      },
+      wav,
+    );
+    expect(result.text).toBe("from remote");
+  });
+
+  it("keeps the local error when no endpoint is configured", async () => {
+    const result = await transcribeWav(
+      {
+        env: {},
+        localModelDownloaded: () => true,
+        localTranscribe: async () => {
+          throw new Error("model load failed");
+        },
+      },
+      wav,
+    );
+    expect(result.error).toContain("Local transcription failed");
+  });
+
   it("passes an abort signal (timeout) to the transcription endpoint", async () => {
     let seenSignal: AbortSignal | undefined;
     const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
@@ -134,5 +209,17 @@ describe("transcribeWav degradation", () => {
     );
     expect(result.text).toBe("hello");
     expect(seenSignal).toBeInstanceOf(AbortSignal);
+  });
+});
+
+describe("pcmLevel", () => {
+  it("reports zero for silence and a higher level for louder PCM", () => {
+    const silence = Buffer.alloc(400);
+    expect(pcmLevel(silence)).toBe(0);
+    const loud = Buffer.alloc(400);
+    for (let i = 0; i < 200; i += 1) {
+      loud.writeInt16LE(16000, i * 2);
+    }
+    expect(pcmLevel(loud)).toBeGreaterThan(0.5);
   });
 });

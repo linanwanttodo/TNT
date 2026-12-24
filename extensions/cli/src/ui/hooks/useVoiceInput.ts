@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getLocale } from "core/i18n/index.js";
 import { services } from "../../services/index.js";
 import { VoiceRecorderProcess } from "../../voice/recorder.js";
 import { transcribeWav } from "../../voice/transcribe.js";
@@ -19,6 +20,7 @@ export function useVoiceInput(options: {
   const [phase, setPhase] = useState<VoiceInputPhase>("idle");
   const [error, setError] = useState<string | undefined>();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [levels, setLevels] = useState<number[]>([]);
   const recorderRef = useRef<VoiceRecorderProcess | undefined>(undefined);
   const startedAtRef = useRef(0);
   const onTextRef = useRef(options.onText);
@@ -38,7 +40,14 @@ export function useVoiceInput(options: {
     const timer = setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000));
     }, 500);
-    return () => clearInterval(timer);
+    const meter = setInterval(() => {
+      const level = recorderRef.current?.readLevel() ?? 0;
+      setLevels((prev) => [...prev.slice(-11), level]);
+    }, 120);
+    return () => {
+      clearInterval(timer);
+      clearInterval(meter);
+    };
   }, [phase]);
 
   // Never leave a recorder process holding the microphone on unmount.
@@ -71,7 +80,10 @@ export function useVoiceInput(options: {
       }
       const model = services.model.getState().model as
         { provider?: string; apiBase?: string; apiKey?: string } | undefined;
-      const result = await transcribeWav({ chatModel: model }, wav);
+      const result = await transcribeWav(
+        { chatModel: model, locale: getLocale() },
+        wav,
+      );
       if (!mountedRef.current) {
         return;
       }
@@ -121,6 +133,7 @@ export function useVoiceInput(options: {
     }
     startedAtRef.current = Date.now();
     setElapsedSeconds(0);
+    setLevels([]);
     setPhase("recording");
   }, [finishRecording, options.enabled, phase]);
 
@@ -134,5 +147,5 @@ export function useVoiceInput(options: {
     return true;
   }, [phase]);
 
-  return { phase, error, elapsedSeconds, toggle, cancel };
+  return { phase, error, elapsedSeconds, levels, toggle, cancel };
 }

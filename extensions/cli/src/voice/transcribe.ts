@@ -10,9 +10,15 @@ export interface VoiceTranscribeDeps {
   env?: NodeJS.ProcessEnv;
   fetchFn?: typeof fetch;
   chatModel?: { provider?: string; apiBase?: string; apiKey?: string };
-  localTranscribe?: (wavBase64: string, model: string) => Promise<string>;
+  locale?: string;
+  localTranscribe?: (
+    wavBase64: string,
+    model: string,
+    locale?: string,
+  ) => Promise<string>;
   localModelDownloaded?: (model: string) => boolean;
   /** Injectable for tests. */
+  voiceIsSilent?: (wav: Buffer) => Promise<boolean>;
   timeoutMs?: number;
   maxBytes?: number;
 }
@@ -45,14 +51,27 @@ export const VOICE_NOT_CONFIGURED =
 async function defaultLocalTranscribe(
   wavBase64: string,
   model: string,
+  locale?: string,
 ): Promise<string> {
   const voice = await import("core/util/voice.js");
   const result = await voice.transcribeAudio({
     wavBase64,
     sampleRate: 16000,
     model,
+    locale,
   });
   return result.text;
+}
+
+async function defaultVoiceIsSilent(wav: Buffer): Promise<boolean> {
+  try {
+    const voice = await import("core/util/voice.js");
+    const stats = voice.wavSpeechStats(wav.toString("base64"));
+    // Undecodable audio is not our call to drop; let the backend report it.
+    return stats ? voice.isLikelySilent(stats) : false;
+  } catch {
+    return false;
+  }
 }
 
 async function defaultLocalDownloaded(model: string): Promise<boolean> {
@@ -92,13 +111,14 @@ async function transcribeLocally(
   deps: VoiceTranscribeDeps,
   wavBase64: string,
   model: string,
+  locale: string | undefined,
   timeoutMs: number,
 ): Promise<{ text?: string; error?: string }> {
   try {
     const run = deps.localTranscribe ?? defaultLocalTranscribe;
     return {
       text: await withTimeout(
-        run(wavBase64, model),
+        run(wavBase64, model, locale),
         timeoutMs,
         `Local transcription timed out after ${timeoutMs}ms`,
       ),
@@ -222,15 +242,38 @@ export async function transcribeWav(
   }
   const timeoutMs = deps.timeoutMs ?? TRANSCRIPTION_TIMEOUT_MS;
   const env = deps.env ?? process.env;
+  const silenceCheck = deps.voiceIsSilent ?? defaultVoiceIsSilent;
+  if (await silenceCheck(wav)) {
+    return { text: "" };
+  }
   const wavBase64 = wav.toString("base64");
+  const provider = deps.chatModel?.provider?.toLowerCase();
 
   if (!env.TNT_TRANSCRIPTION_API_BASE) {
     const model = await resolveLocalModel(deps, env);
     if (model) {
-      return transcribeLocally(deps, wavBase64, model, timeoutMs);
+      const local = await transcribeLocally(
+        deps,
+        wavBase64,
+        model,
+        deps.locale,
+        timeoutMs,
+      );
+      if (!local.error) {
+        return local;
+      }
+      // Local runtime trouble should not lose the recording when a
+      // Whisper-compatible endpoint is already configured.
+      const remote = await transcribeRemote(
+        deps,
+        wav,
+        env,
+        provider,
+        timeoutMs,
+      );
+      return remote.error ? local : remote;
     }
   }
 
-  const provider = deps.chatModel?.provider?.toLowerCase();
   return transcribeRemote(deps, wav, env, provider, timeoutMs);
 }
