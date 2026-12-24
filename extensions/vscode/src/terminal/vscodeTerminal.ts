@@ -26,7 +26,8 @@ function createRunner(): IntegratedTerminalRunner {
           pty: pty as unknown as vscode.Pseudoterminal,
         }),
     },
-    cwd: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+    cwd: () =>
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
   });
 }
 

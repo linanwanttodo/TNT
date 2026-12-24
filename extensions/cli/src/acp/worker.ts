@@ -15,10 +15,7 @@ import type {
   MessagePart,
 } from "core/index.js";
 import { setAdditionalWorkspaceDirectories } from "core/permissions/workspacePath.js";
-import {
-  getTerminalRunner,
-  setTerminalRunner,
-} from "core/terminal/runner.js";
+import { getTerminalRunner, setTerminalRunner } from "core/terminal/runner.js";
 import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
 import { sameDirectory } from "core/util/canonicalPath.js";
 import { logger } from "core/util/log.js";

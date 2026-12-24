@@ -67,11 +67,15 @@ class FakeProcess implements TerminalProcess {
   }
 
   emit(data: string): void {
-    for (const listener of this.dataListeners) {listener(data);}
+    for (const listener of this.dataListeners) {
+      listener(data);
+    }
   }
 
   exit(exitCode: number | null, signal: string | null = null): void {
-    for (const listener of this.exitListeners) {listener({ exitCode, signal });}
+    for (const listener of this.exitListeners) {
+      listener({ exitCode, signal });
+    }
   }
 }
 

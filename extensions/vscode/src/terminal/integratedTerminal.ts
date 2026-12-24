@@ -99,7 +99,9 @@ export const spawnTerminalProcess: StartProcess = ({
     }
   };
   const emitExit = (event: ProcessExit): void => {
-    if (exitEvent) {return;}
+    if (exitEvent) {
+      return;
+    }
     exitEvent = event;
     for (const listener of exitListeners) {
       listener(event);
@@ -126,7 +128,9 @@ export const spawnTerminalProcess: StartProcess = ({
       }
     },
     write(data) {
-      if (child.exitCode !== null || child.signalCode !== null) {return;}
+      if (child.exitCode !== null || child.signalCode !== null) {
+        return;
+      }
       try {
         child.stdin?.write(data);
       } catch {
@@ -134,7 +138,9 @@ export const spawnTerminalProcess: StartProcess = ({
       }
     },
     kill() {
-      if (child.exitCode !== null || child.signalCode !== null) {return;}
+      if (child.exitCode !== null || child.signalCode !== null) {
+        return;
+      }
       if (process.platform === "win32" || child.pid === undefined) {
         child.kill();
         return;
@@ -210,7 +216,10 @@ class TerminalSession {
     return this.active;
   }
 
-  run(options: TerminalRunOptions, signal?: AbortSignal): Promise<TerminalRunResult> {
+  run(
+    options: TerminalRunOptions,
+    signal?: AbortSignal,
+  ): Promise<TerminalRunResult> {
     return new Promise<TerminalRunResult>((resolve, reject) => {
       this.queue.push({ options, signal, resolve, reject });
       if (!this.running) {
@@ -230,9 +239,7 @@ class TerminalSession {
       try {
         next.resolve(await this.execute(next.options, next.signal));
       } catch (error) {
-        next.reject(
-          error instanceof Error ? error : new Error(String(error)),
-        );
+        next.reject(error instanceof Error ? error : new Error(String(error)));
       }
     }
     this.running = false;
@@ -266,9 +273,13 @@ class TerminalSession {
       let child: TerminalProcess | null = null;
 
       const finish = (result: TerminalRunResult): void => {
-        if (settled) {return;}
+        if (settled) {
+          return;
+        }
         settled = true;
-        if (timeoutTimer) {clearTimeout(timeoutTimer);}
+        if (timeoutTimer) {
+          clearTimeout(timeoutTimer);
+        }
         signal?.removeEventListener("abort", onAbort);
         if (this.process === child) {
           this.process = null;
@@ -282,7 +293,9 @@ class TerminalSession {
       };
 
       const armTimeout = (): void => {
-        if (timeoutTimer) {clearTimeout(timeoutTimer);}
+        if (timeoutTimer) {
+          clearTimeout(timeoutTimer);
+        }
         if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
           return;
         }
@@ -301,8 +314,7 @@ class TerminalSession {
           env: process.env,
         });
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error);
         this.append(`${message}\n`);
         resolve({
           output: `${message}\n`,
@@ -346,7 +358,9 @@ class TerminalSession {
   }
 
   private handleTerminalClosed(): void {
-    if (this.closed) {return;}
+    if (this.closed) {
+      return;
+    }
     this.closed = true;
     this.process?.kill();
     for (const pending of this.queue.splice(0)) {
@@ -356,7 +370,9 @@ class TerminalSession {
   }
 
   private append(data: string): void {
-    if (data.length === 0) {return;}
+    if (data.length === 0) {
+      return;
+    }
     const text = data.replace(/\r?\n/g, "\r\n");
     this.writeEmitter.fire(text);
     this.buffer += text;
@@ -371,7 +387,9 @@ class TerminalSession {
   }
 
   sendText(text: string): boolean {
-    if (!this.process) {return false;}
+    if (!this.process) {
+      return false;
+    }
     const line = text.endsWith("\n") ? text : `${text}\n`;
     this.process.write(line);
     this.append(line);
@@ -437,7 +455,9 @@ export class IntegratedTerminalRunner implements TerminalRunner {
 
   closeSession(sessionId: string): void {
     const session = this.sessions.get(sessionId);
-    if (!session) {return;}
+    if (!session) {
+      return;
+    }
     this.sessions.delete(sessionId);
     if (this.lastActiveKey === sessionId) {
       this.lastActiveKey = null;
@@ -459,7 +479,9 @@ export class IntegratedTerminalRunner implements TerminalRunner {
     }
     if (this.lastActiveKey) {
       const session = this.sessions.get(this.lastActiveKey);
-      if (session) {return session;}
+      if (session) {
+        return session;
+      }
     }
     const all = [...this.sessions.values()];
     return all.length === 0 ? null : all[all.length - 1];
