@@ -49,7 +49,8 @@ export type AcpConfigOption =
 export interface AcpKernelInfo {
   id: string;
   name: string;
-  kind: "native" | "external";
+  /** "bundled" is the TNT agent shipped inside the extension and launched over ACP. */
+  kind: "native" | "bundled" | "external";
   command?: string;
   args?: string[];
   // NOTE: kernel env is deliberately NOT part of this GUI-facing type.

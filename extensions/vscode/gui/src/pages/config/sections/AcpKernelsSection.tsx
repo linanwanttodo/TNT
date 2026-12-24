@@ -86,7 +86,7 @@ export function AcpKernelsSection() {
 
   const kernelDescription = (kernel: AcpKernelInfo) => {
     const parts: string[] = [];
-    if (kernel.kind === "native") {
+    if (kernel.kind === "native" || kernel.kind === "bundled") {
       parts.push(translate("model.kernelNativeDesc"));
     } else if (kernel.command) {
       parts.push([kernel.command, ...(kernel.args ?? [])].join(" "));
@@ -141,7 +141,9 @@ export function AcpKernelsSection() {
               <SettingsSwitch
                 checked={kernel.enabled}
                 label={`${translate("acp.enabled")} ${kernel.name}`}
-                disabled={busy || kernel.kind === "native"}
+                disabled={
+                  busy || kernel.kind === "native" || kernel.kind === "bundled"
+                }
                 onChange={(enabled) =>
                   void run({
                     action: "setEnabled",

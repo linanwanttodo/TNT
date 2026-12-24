@@ -157,6 +157,22 @@ opens the normal TNT setup in an interactive terminal; the client runs it as a
 separate process. Without that client capability, `authMethods` is empty and
 `session/new` reports a configuration error if no model is available.
 
+## VS Code extension
+
+The TNT extension ships the TNT agent inside the vsix (`agent/tnt-cli.tar.gz`)
+and lists it first in the ACP kernel picker as the built-in TNT kernel. On the
+first chat turn the extension extracts the archive into its global storage and
+launches it over stdio with VS Code's own Electron runtime
+(`ELECTRON_RUN_AS_NODE=1`). No separate CLI install or Node runtime is needed,
+and each VS Code window owns its own agent process.
+
+The built-in kernel keeps TNT's own editing experience: the extension does not
+advertise the `fs` capability to it, so TNT reads and writes workspace files
+itself with its own diff and permission prompts instead of asking the editor a
+second time. It also declares no terminal support, so TNT runs commands locally.
+Models and settings come from the same `~/.tnt` files the CLI uses. External ACP
+kernels keep the editor file service and terminal behaviour described above.
+
 ## Current limits
 
 The current release covers the session lifecycle, prompts, streaming updates,
