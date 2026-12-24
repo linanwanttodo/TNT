@@ -1,47 +1,53 @@
-/* eslint-disable max-lines */
-/* eslint-disable max-statements   */
-import type { ChatHistoryItem, Session } from "core/index.js";
-import { useApp } from "ink";
-import { useEffect, useRef, useState } from "react";
-
-import { describeChangedFiles } from "../../agent/changedFiles.js";
-import { takeExplorationNote } from "../../agent/explorationNote.js";
-import { currentPromptCacheKey } from "../../cache/promptCacheKey.js";
-import { describeContextBudget } from "../../compaction/contextBudget.js";
-import { findCompactionIndex } from "../../compaction/index.js";
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
+import { findCompactionIndex } from "core/compaction/index.js";
 import {
   fireSessionEnd,
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../../hooks/fireHook.js";
-import { t } from "../../i18n/index.js";
-import { interactionBroker } from "../../permissions/interactionBroker.js";
-import { liveHub } from "../../protocol/liveHub.js";
-import { services } from "../../services/index.js";
-import type { QuizItemAnswer } from "../../services/QuizService.js";
-import { turnRunnerService } from "../../services/TurnRunnerService.js";
-import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
+} from "core/hooks/fireHook.js";
+import { t } from "core/i18n/index.js";
+import type { ChatHistoryItem, Session } from "core/index.js";
+import type { QuizItemAnswer } from "core/services/QuizService.js";
+import { restoreFilesAfterMessage } from "core/session/checkpoints.js";
 import {
   createSession,
   resumeSession,
   takeSessionLeaseConflict,
   getCurrentSessionId,
   updateSessionHistory,
-} from "../../session/index.js";
+} from "core/session/index.js";
+import {
+  createWorkspaceCheckpoint,
+  shouldAutoCheckpoint,
+} from "core/session/workspaceCheckpoints.js";
+import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
+import { clearSeriesSectionBaselines } from "core/stream/systemPromptSeries.js";
+import { beginTurnUsage, endTurnUsage } from "core/stream/usageTelemetry.js";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { logger } from "core/util/log.js";
+import { formatError } from "core/utils/formatError.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
+import { useApp } from "ink";
+import { useEffect, useRef, useState } from "react";
+
+import { describeChangedFiles } from "../../agent/changedFiles.js";
+import { takeExplorationNote } from "../../agent/explorationNote.js";
+import { carryBranchSummary } from "../../compaction/branchSummary.js";
+import { describeContextBudget } from "../../compaction/contextBudget.js";
+import { consolidateMemoryAfterTurn } from "../../memory/sessionConsolidation.js";
+import { interactionBroker } from "../../permissions/interactionBroker.js";
+import { liveHub } from "../../protocol/liveHub.js";
+import { services } from "../../services/index.js";
+import { turnRunnerService } from "../../services/TurnRunnerService.js";
+import type { BranchMove } from "../../session/branchSwitch.js";
+import { moveToTreeEntry } from "../../session/branchSwitch.js";
 import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
 import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
-import { clearSeriesSectionBaselines } from "../../stream/systemPromptSeries.js";
-import { beginTurnUsage, endTurnUsage } from "../../stream/usageTelemetry.js";
-import { stopAllBackgroundSubagents } from "../../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
-import { telemetryService } from "../../telemetry/telemetryService.js";
-import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
-import { formatError } from "../../utils/formatError.js";
-import { logger } from "../../utils/logger.js";
-import { composeServedPrompt } from "../../utils/promptNotes.js";
-import { assertConfiguredHttpUrl } from "../../utils/urlGuard.js";
 import { handleSlashCommands } from "../commands/index.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { notifyTurnComplete } from "../notify.js";
@@ -64,19 +70,44 @@ import {
 } from "./useChat.interrupt.js";
 import {
   handleRemoteMessage,
-  setupRemotePolling,
+  handleRemotePause,
+  handleRemotePermissionResponse,
 } from "./useChat.remote.helpers.js";
+import { setupRemoteSync } from "./useChat.remote.sync.js";
 import { handleBashModeProcessing } from "./useChat.shellMode.js";
 import {
   createStreamCallbacks,
   executeStreaming,
 } from "./useChat.stream.helpers.js";
 import {
+  ActiveCommandInput,
   ActivePermissionRequest,
   ActiveQuizQuestion,
   AttachedFile,
   UseChatProps,
 } from "./useChat.types.js";
+/* eslint-disable max-lines */
+/* eslint-disable max-statements   */
+
+async function recordTurnCheckpoint(
+  sessionId: string,
+  history: ChatHistoryItem[],
+): Promise<void> {
+  if (!shouldAutoCheckpoint()) return;
+  try {
+    const turnIndex = history.filter(
+      (item) => item.message.role === "user",
+    ).length;
+    await createWorkspaceCheckpoint({
+      sessionId,
+      workspaceDir: process.cwd(),
+      turnIndex,
+      label: `before turn ${turnIndex}`,
+    });
+  } catch (error) {
+    logger.warn("Could not create a workspace checkpoint", { error });
+  }
+}
 
 /**
  * One queued message as delivered by the shared drain loop. The render
@@ -130,8 +161,10 @@ export function useChat({
   onShowMCPSelector,
   onShowMcpMarketplace,
   onShowPluginsBrowser,
+  onShowSkillsBrowser,
   onShowSessionSelector,
   onShowSubagentsSelector,
+  onShowTreeSelector,
   onShowTeamTasksSelector,
   onLoadSession,
   onShowJobsSelector,
@@ -141,6 +174,7 @@ export function useChat({
   onRefreshStatic,
   isRemoteMode = false,
   remoteUrl,
+  remoteToken,
   isReadOnlySession = false,
   onShowDiff,
   onShowStatusMessage,
@@ -167,7 +201,7 @@ export function useChat({
       const {
         loadSessionById,
         startNewSession,
-      } = require("../../session/index.js");
+      } = require("core/session/index.js");
       const sessionToFork = loadSessionById(fork);
       if (sessionToFork) {
         return startNewSession(sessionToFork.history);
@@ -292,6 +326,8 @@ export function useChat({
     useState<ActivePermissionRequest | null>(null);
   const [activeQuizQuestion, setActiveQuizQuestion] =
     useState<ActiveQuizQuestion | null>(null);
+  const [activeCommandInput, setActiveCommandInput] =
+    useState<ActiveCommandInput | null>(null);
   const [compactionIndex, setCompactionIndex] = useState<number | null>(() => {
     // When resuming or forking, check for compaction markers in the loaded history
     if ((resume || fork) && currentSession.history.length > 0) {
@@ -361,6 +397,31 @@ export function useChat({
     };
   }, []);
 
+  // Set up command input listeners: a command waiting on stdin switches the
+  // composer to a prompt state, and settles back to the normal input box when
+  // the answer is sent or the prompt is cancelled.
+  useEffect(() => {
+    const inputSvc = services.commandInput;
+
+    const onInputRequested = (pending: ActiveCommandInput) => {
+      setActiveCommandInput(pending);
+    };
+
+    const onInputSettled = () => {
+      setActiveCommandInput(null);
+    };
+
+    inputSvc.on("inputRequested", onInputRequested);
+    inputSvc.on("inputAnswered", onInputSettled);
+    inputSvc.on("inputCancelled", onInputSettled);
+
+    return () => {
+      inputSvc.off("inputRequested", onInputRequested);
+      inputSvc.off("inputAnswered", onInputSettled);
+      inputSvc.off("inputCancelled", onInputSettled);
+    };
+  }, []);
+
   // Clean up abort controllers on unmount
   useEffect(() => {
     return () => {
@@ -378,17 +439,18 @@ export function useChat({
     };
   }, []);
 
-  // Remote mode polling
+  // Remote mode event stream and reconnectable state sync
   useEffect(() => {
     if (!isRemoteMode || !remoteUrl || process.env.NODE_ENV === "test") return;
 
-    return setupRemotePolling({
+    return setupRemoteSync({
       remoteUrl,
+      token: remoteToken,
       setIsWaitingForResponse,
-      responseStartTime,
       setResponseStartTime,
+      setActivePermissionRequest,
     });
-  }, [isRemoteMode, remoteUrl, responseStartTime]);
+  }, [isRemoteMode, remoteUrl, remoteToken]);
 
   useEffect(() => {
     // Skip initialization in remote mode or if already initialized
@@ -469,6 +531,7 @@ export function useChat({
     liveHub.publishTurnStarted(lastUserMessageRef.current ?? "");
     setResponseStartTime(Date.now());
     setInputMode(false);
+    await recordTurnCheckpoint(getCurrentSessionId(), newHistory);
     logger.debug("Starting chat response stream", {
       historyLength: newHistory.length,
     });
@@ -652,6 +715,7 @@ export function useChat({
       }
       telemetryService.stopActiveTime();
       fireStop(lastAssistantTextRef.current ?? undefined).catch(() => {});
+      void consolidateMemoryAfterTurn().catch(() => {});
 
       // The engine has actually returned, so the interrupt settles now:
       // a turn that produced nothing hands its message back to the
@@ -772,8 +836,10 @@ export function useChat({
       onShowMCPSelector,
       onShowMcpMarketplace,
       onShowPluginsBrowser,
+      onShowSkillsBrowser,
       onShowSessionSelector,
       onShowSubagentsSelector,
+      onShowTreeSelector,
       onShowTeamTasksSelector,
       onLoadSession,
       onShowJobsSelector,
@@ -886,6 +952,7 @@ export function useChat({
       message,
       isRemoteMode,
       remoteUrl,
+      remoteToken,
       exit,
       onShowDiff,
       onShowStatusMessage,
@@ -982,6 +1049,7 @@ export function useChat({
       await handleRemoteMessage({
         remoteUrl,
         messageContent: messageContentString,
+        token: remoteToken,
       });
       return;
     }
@@ -1204,24 +1272,9 @@ export function useChat({
   };
 
   const handleInterrupt = () => {
-    // In remote mode, send interrupt signal to server
+    // In remote mode, pause the run on the server
     if (isRemoteMode && remoteUrl) {
-      // Send a message to interrupt the remote server. Same pre-flight guard
-      // as every other remote call: the configured host is validated before
-      // any bytes leave, even for an interrupt.
-      void assertConfiguredHttpUrl(`${remoteUrl}/message`)
-        .then(() =>
-          fetch(`${remoteUrl}/message`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ message: "" }), // Empty message triggers interrupt
-          }),
-        )
-        .catch((error: unknown) => {
-          logger.error("Failed to send interrupt to remote server:", error);
-        });
+      void handleRemotePause(remoteUrl, remoteToken);
       return;
     }
 
@@ -1328,6 +1381,65 @@ export function useChat({
     await processMessage(newContent, undefined, false, rewindedHistory);
   };
 
+  /** A screen-only note in the transcript, outside the session history. */
+  const appendSystemLine = (content: string) => {
+    setChatHistory((prev) => [
+      ...prev,
+      { message: { role: "system", content }, contextItems: [] },
+    ]);
+  };
+
+  /**
+   * Move the conversation to another entry of the session tree.
+   *
+   * A move rewrites the history a running turn is reading, so mid-turn it
+   * refuses instead of racing the stream. The summary of the branch being left
+   * is written before the history changes, which is why the generation is
+   * checked afterwards: a turn that landed in between would otherwise be
+   * dropped by the checkout.
+   */
+  const handleTreeEntry = async (targetId: string, mode: BranchMove) => {
+    if (turnRunningRef.current) {
+      appendSystemLine(t("tree.busy"));
+      return;
+    }
+    try {
+      const result = await moveToTreeEntry({
+        targetId,
+        mode,
+        carryBranch:
+          model && llmApi
+            ? (items: ChatHistoryItem[]) =>
+                carryBranchSummary({
+                  items,
+                  model,
+                  llmApi,
+                  summarize: summarizeWithEngine,
+                })
+            : undefined,
+      });
+      messageQueue.clearMessages();
+      clearSeriesSectionBaselines(currentPromptCacheKey());
+      setChatHistory(result.history);
+      setCompactionIndex(findCompactionIndex(result.history));
+      if (mode === "derive") {
+        appendSystemLine(t("tree.derived"));
+      } else if (result.summaryError) {
+        appendSystemLine(
+          t("tree.summaryMissing", { error: result.summaryError }),
+        );
+      } else if (result.summarized > 0) {
+        appendSystemLine(t("tree.switched", { count: result.summarized }));
+      } else {
+        appendSystemLine(t("tree.switchedBare"));
+      }
+      onRefreshStatic?.();
+    } catch (error) {
+      logger.warn("Moving in the session tree failed", { error, mode });
+      appendSystemLine(t("tree.moveFailed", { error: formatError(error) }));
+    }
+  };
+
   const handleToolPermissionResponse = async (
     requestId: string,
     approved: boolean,
@@ -1337,6 +1449,16 @@ export function useChat({
   ) => {
     // Clear the active permission request
     setActivePermissionRequest(null);
+
+    if (isRemoteMode && remoteUrl) {
+      void handleRemotePermissionResponse({
+        remoteUrl,
+        requestId,
+        approved,
+        token: remoteToken,
+      });
+      return;
+    }
 
     // Send response to permission manager
     // The streamChatResponse will handle showing the appropriate message
@@ -1387,7 +1509,17 @@ export function useChat({
     );
   };
 
-  // A stop request from another surface (the web UI) truncates the in-flight
+  const handleCommandInputAnswer = (requestId: string, value: string) => {
+    setActiveCommandInput(null);
+    services.commandInput.answerInput(requestId, value);
+  };
+
+  const handleCommandInputCancel = (requestId: string) => {
+    setActiveCommandInput(null);
+    services.commandInput.cancelInput(requestId);
+  };
+
+  // A stop request from another surface truncates the in-flight
   // turn the same way Esc does. The ref keeps the handler reading current
   // state rather than the mount-time closure.
   const interruptRef = useRef(handleInterrupt);
@@ -1407,6 +1539,7 @@ export function useChat({
     attachedFiles,
     activePermissionRequest,
     activeQuizQuestion,
+    activeCommandInput,
     wasInterrupted,
     turnStatus,
     queuedMessages,
@@ -1417,7 +1550,10 @@ export function useChat({
     handleFileAttached,
     resetChatHistory,
     handleEditMessage,
+    handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
+    handleCommandInputAnswer,
+    handleCommandInputCancel,
   };
 }

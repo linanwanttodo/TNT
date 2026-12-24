@@ -1,14 +1,15 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
+import {
+  compactChatHistory,
+  type SummarizeHistory,
+} from "core/compaction/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { streamChatResponse } from "../stream/streamChatResponse.js";
-
-import { compactChatHistory, type SummarizeHistory } from "./index.js";
-
 // Mock the dependencies
-vi.mock("../stream/streamChatResponse.js", () => ({
+vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(),
 }));
 
@@ -26,7 +27,7 @@ const summarize: SummarizeHistory = async (request) => {
   return typeof response === "string" ? response : "";
 };
 
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   countChatHistoryTokens: vi.fn(),
   getModelContextLimit: vi.fn(),
   getModelMaxTokens: vi.fn(),
@@ -47,7 +48,7 @@ describe("compaction infinite loop prevention", () => {
 
   it("should not loop infinitely when pruning doesn't reduce history size", async () => {
     const { countChatHistoryTokens, getModelContextLimit, getModelMaxTokens } =
-      await import("../utils/tokenizer.js");
+      await import("core/utils/tokenizer.js");
     const mockStreamResponse = vi.mocked(streamChatResponse);
     const mockCountTokens = vi.mocked(countChatHistoryTokens);
     const mockGetContextLimit = vi.mocked(getModelContextLimit);
@@ -81,7 +82,7 @@ describe("compaction infinite loop prevention", () => {
 
   it("should not loop infinitely with history ending in assistant message", async () => {
     const { countChatHistoryTokens, getModelContextLimit, getModelMaxTokens } =
-      await import("../utils/tokenizer.js");
+      await import("core/utils/tokenizer.js");
     const mockStreamResponse = vi.mocked(streamChatResponse);
     const mockCountTokens = vi.mocked(countChatHistoryTokens);
     const mockGetContextLimit = vi.mocked(getModelContextLimit);
@@ -116,7 +117,7 @@ describe("compaction infinite loop prevention", () => {
 
   it("should successfully prune when pruning actually reduces size", async () => {
     const { countChatHistoryTokens, getModelContextLimit, getModelMaxTokens } =
-      await import("../utils/tokenizer.js");
+      await import("core/utils/tokenizer.js");
     const mockStreamResponse = vi.mocked(streamChatResponse);
     const mockCountTokens = vi.mocked(countChatHistoryTokens);
     const mockGetContextLimit = vi.mocked(getModelContextLimit);

@@ -3,9 +3,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { LspClient, languageIdForPath } from "core/lsp/client.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { LspClient, languageIdForPath } from "./client.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-lsp-"));

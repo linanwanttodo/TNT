@@ -76,6 +76,21 @@ async function buildPackagesInParallel(packages, cleanNodeModules = false) {
   return Promise.all(buildPromises);
 }
 
+async function buildSdkTypeScript() {
+  const packagePath = path.join(
+    __dirname,
+    "..",
+    "packages",
+    "sdk",
+    "typescript",
+  );
+  const apiPath = path.join(packagePath, "api");
+
+  await runCommand(npmInstallCmd, packagePath, "sdk/typescript (install)");
+  await runCommand(npmInstallCmd, apiPath, "sdk/api (install)");
+  return runCommand("npm run build", packagePath, "sdk/typescript (build)");
+}
+
 async function main() {
   try {
     console.log("🚀 Starting package builds...\n");
@@ -87,7 +102,8 @@ async function main() {
     await buildPackagesInParallel(["fetch", "config-yaml", "llm-info"]);
 
     // Phase 3: Build packages that depend on other local packages
-    await buildPackagesInParallel(["openai-adapters", "sdk"]);
+    await buildPackagesInParallel(["openai-adapters"]);
+    await buildSdkTypeScript();
 
     console.log("🎉 All packages built successfully!");
   } catch (error) {

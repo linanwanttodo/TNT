@@ -22,28 +22,20 @@ const packageRoot = path.resolve(
  * template - cannot be resolved by reading the source, and the count assertion
  * below exists so a broken scan cannot pass by finding nothing.
  */
-function dictionaryKeys(): Set<string> {
-  const source = fs.readFileSync(
-    path.join(packageRoot, "src/i18n/index.ts"),
-    "utf-8",
-  );
-  const start = source.indexOf("const en = {");
-  const open = source.indexOf("{", start);
-  let depth = 0;
-  let close = open;
-  while (close < source.length) {
-    if (source[close] === "{") {
-      depth += 1;
-    } else if (source[close] === "}") {
-      depth -= 1;
-      if (depth === 0) break;
-    }
-    close += 1;
-  }
+const DICTIONARY = path.resolve(
+  packageRoot,
+  "..",
+  "..",
+  "core",
+  "i18n",
+  "index.ts",
+);
 
-  return new Set(
-    [...source.matchAll(/^\s{2}"([A-Za-z0-9._-]+)":/gm)].map((m) => m[1]),
-  );
+function dictionaryKeys(): Set<string> {
+  const source = fs.readFileSync(DICTIONARY, "utf-8");
+  const line = source.match(/const KEYS =\s*"([^"]*)"/);
+
+  return new Set(line ? line[1].split("#") : []);
 }
 
 function literalKeyUses(): Map<string, string> {
@@ -57,7 +49,7 @@ function literalKeyUses(): Map<string, string> {
       } else if (
         /\.tsx?$/.test(entry.name) &&
         !entry.name.includes(".test.") &&
-        full !== path.join(packageRoot, "src/i18n/index.ts")
+        full !== DICTIONARY
       ) {
         const source = fs.readFileSync(full, "utf-8");
         for (const match of source.matchAll(

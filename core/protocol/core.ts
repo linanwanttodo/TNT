@@ -72,33 +72,11 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "history/list": [ListHistoryOptions, BaseSessionMetadata[]];
   "history/delete": [{ id: string }, void];
   // `purpose: "fetch"` reads a session without opening it (rename,
-  // export); hosts that track which surface displays which session
-  // must not treat a fetch as claiming the session. Default: display.
+  // export) and must not claim it as the displayed session.
   "history/load": [{ id: string; purpose?: "display" | "fetch" }, Session];
   "history/save": [Session, void];
   "history/share": [{ id: string; outputDir?: string }, void];
   "history/clear": [undefined, void];
-  "history/setFlags": [
-    { id: string; pinned?: boolean; archived?: boolean; unread?: boolean },
-    BaseSessionMetadata,
-  ];
-  "history/fork": [{ id: string }, BaseSessionMetadata];
-  "git/changes": [
-    { workspaceDirectory?: string },
-    import("../git/changes.js").GitChangesResult,
-  ];
-  "git/stage": [{ workspaceDirectory?: string; path: string }, void];
-  "git/unstage": [{ workspaceDirectory?: string; path: string }, void];
-  "git/revert": [{ workspaceDirectory?: string; path: string }, void];
-  "git/checkoutBranch": [{ workspaceDirectory?: string; branch: string }, void];
-  "workspace/listFiles": [
-    { workspaceDirectory?: string; dir?: string },
-    {
-      root: string | null;
-      entries: { name: string; path: string; isDirectory: boolean }[];
-      error?: string;
-    },
-  ];
 
   // Local scheduled tasks (automation). Definitions live in
   // ~/.tnt/scheduled; firing requires a live host process.
@@ -112,6 +90,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "scheduled/history": [
     { taskId?: string; limit?: number } | undefined,
     import("../scheduled/store").RunRecord[],
+  ];
+  "scheduled/preview": [
+    import("../scheduled/store").SchedulePreviewInput,
+    string[],
   ];
   "devdata/log": [DevDataLogEvent, void];
   "config/addOpenAiKey": [string, void];
@@ -300,6 +282,10 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "stats/getTokensPerModel": [
     undefined,
     { model: string; promptTokens: number; generatedTokens: number }[],
+  ];
+  "usage/getStats": [
+    undefined | { windowDays?: number },
+    import("../usage/usageSummary").UsageSummary,
   ];
   "rtk/getGain": [undefined, import("../util/rtk").RtkGainView];
   "rtk/install": [undefined, import("../util/rtk").RtkGainView];

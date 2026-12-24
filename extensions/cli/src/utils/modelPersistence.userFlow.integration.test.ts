@@ -3,16 +3,18 @@ import * as os from "os";
 import * as path from "path";
 
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
+import * as config from "core/config/index.js";
+import { ModelService } from "core/services/ModelService.js";
+import {
+  getPersistedModelName,
+  persistModelName,
+} from "core/utils/modelPersistence.js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { fixtureKey } from "../../test-utils/fixtureCredentials.js";
-import * as config from "../config/index.js";
-import { ModelService } from "../services/ModelService.js";
-
-import { getPersistedModelName, persistModelName } from "./modelPersistence.js";
 
 // Mock the config module
-vi.mock("../config/index.js");
+vi.mock("core/config/index.js");
 
 describe("Model Persistence User Flow", () => {
   let testDir: string;

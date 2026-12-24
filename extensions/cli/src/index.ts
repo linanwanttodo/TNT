@@ -1,13 +1,26 @@
 #!/usr/bin/env node
+/* eslint-disable max-lines -- argv entrypoint registers every subcommand in one table */
 
 // MUST be the first import - intercepts console/stdout/stderr before any dependencies load
 import "./startup/init.js";
 
 import { Command, Option } from "commander";
+import { t } from "core/i18n/index.js";
+import { captureCliLaunchSpec } from "core/services/UpdateService.js";
+import { getVersion } from "core/startup/version.js";
+import { logger } from "core/util/log.js";
+import { post } from "core/utils/apiClient.js";
+import { markUnhandledError } from "core/utils/errorState.js";
+import { gracefulExit } from "core/utils/exit.js";
 
 import { registerAuditCommand } from "./commands/auditCli.js";
-import { registerDoctorCommand } from "./commands/doctorCli.js";
+import * as doctorCommands from "./commands/doctorCli.js";
+import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
+import { registerRemoteCommand } from "./commands/remoteCli.js";
+import { registerReviewCommand } from "./commands/reviewCommand.js";
+import { registerStorageCommands } from "./commands/storageCli.js";
+import { registerUsageCommand } from "./commands/usageCommand.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -17,14 +30,7 @@ import {
   addCommonOptions,
   mergeParentOptions,
 } from "./config/sharedOptions.js";
-import { t } from "./i18n/index.js";
-import { captureCliLaunchSpec } from "./services/UpdateService.js";
 import { configureConsoleForHeadless, safeStderr } from "./startup/init.js";
-import { getVersion } from "./startup/version.js";
-import { post } from "./utils/apiClient.js";
-import { markUnhandledError } from "./utils/errorState.js";
-import { gracefulExit } from "./utils/exit.js";
-import { logger } from "./utils/logger.js";
 import { readStdinSync } from "./utils/stdin.js";
 
 // TUI lifecycle and two-stage exit state management
@@ -71,17 +77,13 @@ export function enableSigintHandler() {
     if (timeSinceLastCtrlC <= 1000 && lastCtrlCTime !== 0) {
       // Second Ctrl+C within 1 second - exit
       showExitMessage = false;
-      if (tuiUnmount) {
-        tuiUnmount();
-      }
+      tuiUnmount?.();
       await gracefulExit(0);
     } else {
       // First Ctrl+C or too much time elapsed - show exit message
       lastCtrlCTime = now;
       showExitMessage = true;
-      if (exitMessageCallback) {
-        exitMessageCallback();
-      }
+      exitMessageCallback?.();
 
       // Hide message after 1 second
       setTimeout(() => {
@@ -391,11 +393,9 @@ addCommonOptions(program)
     // with TNT_RETENTION=off): expired sessions move to the trash and the
     // trash is pruned, scheduled after the first tick so the prompt is
     // never delayed. ACP workers returned above and never reach this.
-    const { scheduleAutoRetention } = await import("./commands/doctor.js");
-    scheduleAutoRetention();
+    (await import("./commands/doctor.js")).scheduleAutoRetention();
 
-    const { chat } = await import("./commands/chat.js");
-    await chat(prompt, options);
+    await (await import("./commands/chat.js")).chat(prompt, options);
   });
 
 // List sessions subcommand
@@ -448,13 +448,61 @@ program
     await scheduleCommand(action, args ?? [], options);
   });
 
-// Serve subcommand
+(registerGoalsCommand(program),
+  registerRemoteCommand(program),
+  registerUsageCommand(program));
+
+program
+  .command("ssh <destination> [prompt]")
+  .description(
+    "Start a session on a remote host over a shared SSH connection (ControlMaster)",
+  )
+  .option(
+    "--cwd <path>",
+    "Remote directory the shell and file tools start in (default: remote home)",
+  )
+  .option(
+    "-L <spec>",
+    "Local port forward [bind:]port:host:hostport (repeatable)",
+    (value: string, previous: string[] | undefined) => [
+      ...(previous ?? []),
+      value,
+    ],
+  )
+  .option(
+    "-R <spec>",
+    "Remote port forward [bind:]port:host:hostport (repeatable)",
+    (value: string, previous: string[] | undefined) => [
+      ...(previous ?? []),
+      value,
+    ],
+  )
+  .option("--no-persist", "Close the shared connection when this session exits")
+  .option(
+    "--control-persist <seconds>",
+    "Seconds the idle connection stays alive (default: 600)",
+  )
+  .action(
+    async (
+      destination: string,
+      prompt: string | undefined,
+      options: Record<string, unknown>,
+    ) => {
+      const { runSshCommand } = await import("./commands/sshCli.js");
+      await runSshCommand(program, destination, prompt, options as never);
+    },
+  );
+
 program
   .command("serve [prompt]", { hidden: true })
   .description(
     "Start an HTTP server with /state, /events, /message, /permission, /pause, /diff and /exit endpoints",
   )
-  .option("--timeout <seconds>", "Inactivity timeout in seconds", "300")
+  .option(
+    "--timeout <seconds>",
+    "Inactivity timeout in seconds; 0 keeps the server running until stopped",
+    "300",
+  )
   .option("--port <port>", "Port to bind (default: 8000)")
   .option(
     "--host <addr>",
@@ -522,63 +570,14 @@ program
     await checks(action, prUrl);
   });
 
-// Review subcommand
-program
-  .command("review")
-  .description("Run AI-powered reviews on your changes")
-  .option("--base <ref>", "Base git ref to diff against (default: auto-detect)")
-  .option(
-    "--uncommitted",
-    "Review only uncommitted changes (staged and unstaged) instead of the branch diff",
-  )
-  .option(
-    "--commit <ref>",
-    "Review one commit as it stood, instead of the branch diff",
-  )
-  .option(
-    "--range <spec>",
-    "Review an arbitrary git range (e.g. main...HEAD, HEAD~3)",
-  )
-  .option("--format <format>", "Output format (text, json)")
-  .option("--fix", "Automatically apply suggested fixes")
-  .option("--patch", "Show patches")
-  .option("--fail-fast", "Stop on first failure")
-  .option("--review-agents <agents...>", "Specific review agents to run")
-  .option(
-    "--review-model <name>",
-    "Run the review agents on this model instead of the session model",
-  )
-  .option("--verbose", "Enable verbose logging")
-  .action(async (options) => {
-    // `--format` is declared by the root command as well, and the subcommand's
-    // copy of a colliding value-name is not what commander hands to this action:
-    // `tnt review --format json` used to arrive with no format at all, so the
-    // JSON review output was unreachable from the command line. Read whichever
-    // of the two actually holds a value, and refuse a value no format explains.
-    const requestedFormat = options.format ?? program.opts().format;
-    const { unsupportedReviewFormat } =
-      await import("./commands/reviewFormat.js");
-    if (unsupportedReviewFormat(requestedFormat) !== null) {
-      handleValidationErrors([
-        {
-          code: "INVALID_REVIEW_FORMAT",
-          message: t("cli.unsupportedFormat", {
-            value: requestedFormat,
-            command: "review",
-            expected: "text, json",
-          }),
-        },
-      ]);
-    }
-    const { review } = await import("./commands/review.js");
-    await review({ ...options, format: requestedFormat });
-  });
+registerReviewCommand(program);
 
 registerAuditCommand(program);
-registerDoctorCommand(program);
+doctorCommands.registerDoctorCommand(program);
+registerStorageCommands(program);
 registerPluginCommand(program);
+doctorCommands.registerVoiceCommand(program);
 
-// Handle unknown commands
 program.on("command:*", () => {
   console.error(
     t("common.unknownCommand", { command: program.args.join(" ") }),

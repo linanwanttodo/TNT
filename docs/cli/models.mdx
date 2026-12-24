@@ -52,8 +52,88 @@ local server is usually all that is needed.
 `/model` opens a picker over the configured models. The choice is stored with the
 session, so resuming it later restores the same model.
 
+## Model selector in VS Code
+
+The VS Code extension's model selector is a three-column popover anchored to
+the model button in the composer:
+
+1. **ACP backend rail** — a compact column of backend icons. TNT (the
+   repository's signet) is the built-in engine; the configured ACP agents and
+   shipped presets follow with their own marks. Picking another backend really
+   opens an ACP session on it; once the first message is sent the backend is
+   locked, because each agent keeps its own session format, and the rail is
+   replaced by a one-line note explaining why.
+2. **Models** — the current backend's models, searchable by name and grouped by
+   provider or backend group. Rows show availability, the endpoint and a
+   favorite star. For the TNT backend this is the same model catalog the CLI
+   reads: `models:` entries in `~/.tnt/config.yaml` plus the models saved in
+   `~/.tnt/settings.json`, merged by core, so a model configured in the CLI is
+   visible and runnable in VS Code. When the list is empty the panel names the
+   files it read instead of showing a blank list.
+3. **Details** — the selected model's name, context window (sizes the model
+   actually declares), reasoning depth when the model supports it, the
+   options reported by an external ACP backend, and a favorite toggle. No
+   control without a real operation is shown: the old Fast mode, MAX Mode,
+   Auto and preference-only switches are gone.
+
+The popover stays inside the window: it opens below the trigger when there is
+room, flips above near the bottom edge, clamps horizontally, and scrolls
+internally. On narrow panes the columns stack vertically. Esc walks back one
+level and closes from the first level; the arrow keys move between rows.
+Favorites are saved per backend in local storage and sorted first in the model
+list.
+
+## Discovered ACP backends
+
+On startup and whenever the ACP backend picker opens, TNT scans the ACP
+configuration of other local tools and adds what it finds to the backend list
+(the VS Code ACP backend rail, the ACP kernels settings section, and meeting
+`acp:<id>` members):
+
+| Source | File | Fields used |
+| --- | --- | --- |
+| Zed | `~/.config/zed/settings.json` | `agent_servers.<name>.command/args/env` (JSONC) |
+| JetBrains Air | `~/.config/JetBrains/Air/acp.json` | `agent_servers.<name>` |
+| JetBrains (legacy) | `~/.jetbrains/acp.json` | `agent_servers.<name>` |
+| Android Studio | `~/.android/studio/agent/acp.json` | `agent_servers.<name>` |
+
+Discovered backends are labelled with their source (for example, "From Zed")
+and deduplicated by display name plus command; when a backend matches a
+kernel you configured yourself, your kernel wins. The files are only read,
+never modified. Missing files are ignored, malformed files are reported as
+kernel errors and skipped, and entries without a launch `command` (such as
+registry-only references) are ignored.
+
+Turn the scan off with `"tnt.acp.discoverExternal": false` in VS Code
+settings, or with `"acp": { "discoverExternal": false }` in
+`~/.tnt/settings.json` for the CLI; a project `.tnt/settings.json` can override
+the CLI value. Manually configured kernels keep working either way.
+
+## Role models
+
+`roles` narrows what a model may run. Compaction summaries, session titles, the
+auto mode classifier and subagent runs each use the first model that declares
+their role, so a cheap model can handle them while chat keeps the strong one:
+
+```yaml
+models:
+  - name: deepseek
+    provider: openai
+    model: deepseek-chat
+    roles: [chat, edit, apply]
+  - name: fast
+    provider: openai
+    model: gpt-4.1-mini
+    roles: [summarize]
+```
+
+An entry without `roles` declares `chat`, `edit`, `apply` and `summarize`, so
+tag every model when they differ. A role no model declares runs on the selected
+chat model.
+
 ## Context and compaction
 
-TNT derives the context window from the model metadata, falling back to
-`contextLength`. When usage approaches the limit the session is compacted
-automatically; see [Context and compaction](/cli/context).
+TNT resolves the context window as `contextLength`, then the global
+`context.contextWindow` setting, then the model metadata, then the 200k default.
+When usage approaches the limit the session is compacted automatically; see
+[Context and compaction](/cli/context).

@@ -1,7 +1,8 @@
 import {
   getSkillSlashCommandName,
   loadMarkdownSkills,
-} from "../../../utils/loadMarkdownSkills.js";
+} from "core/utils/loadMarkdownSkills.js";
+
 import { BUILTIN_SLASH_COMMANDS, toSystemCommand } from "../builtins.js";
 import type {
   CommandLoadContext,
@@ -14,6 +15,13 @@ export class BuiltinCommandLoader implements CommandLoader {
 
   async loadCommands(_context: CommandLoadContext): Promise<SlashCommand[]> {
     const commands = BUILTIN_SLASH_COMMANDS.map(toSystemCommand);
+    // Both panels open on the bare command; their subcommands remain valid
+    // typed paths, but Enter on the exact name must not descend into the list.
+    for (const command of commands) {
+      if (command.name === "plugins" || command.name === "skills") {
+        command.runsDirectly = true;
+      }
+    }
     // `/skills` is a built-in descriptor now (list/enable/disable), but its
     // completion still offers the installed skill names after the verbs, so
     // `/skills <name>` stays discoverable. The skill loader no longer

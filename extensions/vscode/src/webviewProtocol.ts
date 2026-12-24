@@ -5,22 +5,11 @@ import * as vscode from "vscode";
 
 import { IMessenger } from "../../../core/protocol/messenger";
 
-import type { TntSurface } from "./agentWindow/agentWindowState";
 import { handleLLMError } from "./util/errorHandling";
 import {
   summarizeWebviewMessageForLog,
   webviewErrorLogLine,
 } from "./util/redactForLog";
-
-/**
- * A webview message with its sending surface stamped by the host.
- * The stamp is set from which webview the listener was attached to,
- * never from message contents, so a hidden surface's async message
- * cannot be misattributed to whichever surface is currently active.
- */
-export type SurfaceMessage<T = any> = Message<T> & {
-  senderSurface?: TntSurface;
-};
 
 export class VsCodeWebviewProtocol implements IMessenger<
   FromWebviewProtocol,
@@ -38,12 +27,34 @@ export class VsCodeWebviewProtocol implements IMessenger<
     target?: vscode.Webview,
   ): string {
     const id = messageId ?? uuidv4();
-    (target ?? this.webview)?.postMessage({
-      messageType,
-      data,
-      messageId: id,
-    });
+    if (target) {
+      void target.postMessage({ messageType, data, messageId: id });
+      return id;
+    }
+    // Host pushes reach every attached agent surface (sidebar chat and the
+    // editor Agent panel) so both stay in sync; a reply to a request names
+    // its target explicitly.
+    for (const webview of this.agentWebviews()) {
+      void webview.postMessage({ messageType, data, messageId: id });
+    }
     return id;
+  }
+
+  private agentWebviews(): vscode.Webview[] {
+    const webviews: vscode.Webview[] = [];
+    for (const role of ["primary", "agentPanel"]) {
+      const webview = this.webviews.get(role);
+      if (webview) {
+        webviews.push(webview);
+      }
+    }
+    return webviews;
+  }
+
+  private activeAgentRole: "primary" | "agentPanel" = "primary";
+
+  setActiveAgentRole(role: "primary" | "agentPanel"): void {
+    this.activeAgentRole = role;
   }
 
   /** Push to every attached webview (sidebar + editor settings panel). */
@@ -67,8 +78,7 @@ export class VsCodeWebviewProtocol implements IMessenger<
 
   _webview?: vscode.Webview;
   _webviewListener?: vscode.Disposable;
-  private _surface: TntSurface = "sidebar";
-  /** Attached webviews by role: "primary" (sidebar/agent window), "settings". */
+  /** Attached webviews by role: "primary" (sidebar), "settings". */
   private readonly webviews = new Map<string, vscode.Webview>();
   private readonly webviewListeners = new Map<string, vscode.Disposable>();
 
@@ -76,42 +86,33 @@ export class VsCodeWebviewProtocol implements IMessenger<
     return this._webview;
   }
 
-  /** Surface whose webview the protocol is currently attached to. */
-  get surface(): TntSurface {
-    return this._surface;
-  }
-
   set webview(webView: vscode.Webview) {
-    this.attach(webView, "primary", this._surface);
+    this.attach(webView, "primary");
   }
 
   /**
-   * Attaches the protocol to a webview by role. The primary role also sets
-   * the active surface (`surface`) and stamps every message from that
-   * webview with the surface captured here, so handlers gate on the actual
-   * sender instead of a process-global "active surface" guess.
+   * Attaches the protocol to a webview by role: the "primary" webview is
+   * the sidebar chat, which owns the request channel.
    */
-  attach(
-    webView: vscode.Webview,
-    role = "primary",
-    surface?: TntSurface,
-  ): void {
+  attach(webView: vscode.Webview, role = "primary"): void {
     if (role === "primary") {
       this._webview = webView;
-      if (surface) this._surface = surface;
     }
     this.webviews.set(role, webView);
     this.webviewListeners.get(role)?.dispose();
 
-    const senderSurface = surface ?? this._surface;
     const handleMessage = async (rawMsg: Message): Promise<void> => {
-      const msg: SurfaceMessage = { ...rawMsg, senderSurface };
+      const msg: Message = rawMsg;
       if (!("messageType" in msg) || !("messageId" in msg)) {
         // Never embed the message itself: it may carry a plaintext
         // secret (external audit I15).
         throw new Error(
           `Invalid webview protocol msg: ${summarizeWebviewMessageForLog(msg)}`,
         );
+      }
+
+      if (role === "primary" || role === "agentPanel") {
+        this.activeAgentRole = role;
       }
 
       const respond = (message: any) =>
@@ -186,6 +187,9 @@ export class VsCodeWebviewProtocol implements IMessenger<
     this.webviewListeners.get(role)?.dispose();
     this.webviewListeners.delete(role);
     this.webviews.delete(role);
+    if (role === "agentPanel" && this.activeAgentRole === "agentPanel") {
+      this.activeAgentRole = "primary";
+    }
   }
 
   webviewFor(role: string): vscode.Webview | undefined {
@@ -214,9 +218,18 @@ export class VsCodeWebviewProtocol implements IMessenger<
   ): Promise<ToWebviewProtocol[T][1]> {
     const messageId = uuidv4();
     return new Promise(async (resolve) => {
+      const resolveTarget = () => {
+        if (role) {
+          return this.webviews.get(role);
+        }
+        if (this.activeAgentRole === "agentPanel") {
+          return this.webviews.get("agentPanel") ?? this.webview;
+        }
+        return this.webview;
+      };
       if (retry) {
         let i = 0;
-        while (!this.webview) {
+        while (!resolveTarget()) {
           if (i >= 10) {
             resolve(undefined);
             return;
@@ -227,7 +240,7 @@ export class VsCodeWebviewProtocol implements IMessenger<
         }
       }
 
-      const target = role ? this.webviews.get(role) : this.webview;
+      const target = resolveTarget();
       this.send(messageType, data, messageId, target);
 
       if (target) {

@@ -1,6 +1,5 @@
+import { ServiceContainer } from "core/services/ServiceContainer.js";
 import { describe, expect, it } from "vitest";
-
-import { ServiceContainer } from "./ServiceContainer.js";
 
 const SETTLE_EVENTS = ["ready", "error"];
 

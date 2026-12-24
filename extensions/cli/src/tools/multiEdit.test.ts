@@ -2,29 +2,27 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   calculateLinesOfCodeDiff,
   getLanguageFromFilePath,
-} from "../telemetry/utils.js";
-
-import { forgetSeenFiles, markFileAsSeen } from "./fileState.js";
-import { multiEditTool } from "./multiEdit.js";
-import { generateDiff } from "./writeFile.js";
+} from "core/telemetry/utils.js";
+import { forgetSeenFiles, markFileAsSeen } from "core/tools/fileState.js";
+import { multiEditTool } from "core/tools/multiEdit.js";
+import { generateDiff } from "core/tools/writeFile.js";
+import { TntError, TntErrorReason } from "core/util/errors.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The write goes through the shared atomic helper in core, which the suite's
 // fs mock cannot reach, so the file it wrote is inspected through the real fs.
 const actualFs = await vi.importActual<typeof import("fs")>("fs");
 
 // Mock the dependencies
-vi.mock("../telemetry/telemetryService.js");
-vi.mock("../telemetry/utils.js", () => ({
+vi.mock("core/telemetry/telemetryService.js");
+vi.mock("core/telemetry/utils.js", () => ({
   calculateLinesOfCodeDiff: vi.fn().mockReturnValue({ added: 1, removed: 0 }),
   getLanguageFromFilePath: vi.fn().mockReturnValue("javascript"),
 }));
-vi.mock("./writeFile.js", () => ({
+vi.mock("core/tools/writeFile.js", () => ({
   generateDiff: vi.fn().mockReturnValue("mocked diff"),
 }));
 

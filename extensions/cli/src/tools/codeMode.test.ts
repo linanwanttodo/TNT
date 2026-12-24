@@ -2,14 +2,17 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import { ToolPermissionManager } from "core/permissions/permissionManager.js";
+import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import type { AgentEventInput } from "core/protocol/agentEvents.js";
+import {
+  CODE_MODE_TOOLS,
+  codeTool,
+  isCodeModeEnabled,
+} from "core/tools/codeMode.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runWithEngineServices } from "../engine/context.js";
-import { ToolPermissionManager } from "../permissions/permissionManager.js";
-import type { ToolPermissionPolicy } from "../permissions/types.js";
-import type { AgentEventInput } from "../protocol/events.js";
-
-import { CODE_MODE_TOOLS, codeTool, isCodeModeEnabled } from "./codeMode.js";
 
 describe("code mode pilot", () => {
   afterEach(() => {

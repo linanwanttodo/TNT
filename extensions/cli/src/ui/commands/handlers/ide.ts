@@ -1,9 +1,9 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
+import { getLspManager } from "core/lsp/manager.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { MCPServiceState, SERVICE_NAMES } from "core/services/types.js";
 
-import { t } from "../../../i18n/index.js";
-import { getLspManager } from "../../../lsp/manager.js";
-import { serviceContainer } from "../../../services/ServiceContainer.js";
-import { MCPServiceState, SERVICE_NAMES } from "../../../services/types.js";
 import type { SlashCommandResult } from "../types.js";
 
 import { handleDiagnostics } from "./diagnostics.js";
@@ -82,9 +82,10 @@ async function autoConnect(): Promise<SlashCommandResult> {
   }
 
   // Static errors: TNT's LSP stack, fed by installed plugins — the
-  // marketplace can carry language-server plugins.
+  // marketplace can carry language-server plugins. Report what is running
+  // without starting every declared server.
   const manager = getLspManager();
-  const servers = await manager.ensureStarted(process.cwd());
+  const servers = manager.runningServers().length;
   lines.push(
     servers > 0
       ? `  ${chalk.cyan(t("ide.lspChannel"))} ${chalk.green(t("ide.serversRunning", { count: servers }))}`
@@ -103,15 +104,15 @@ interface DetectedTerminal {
 
 function detectTerminal(): DetectedTerminal | null {
   if (process.env.TERM_PROGRAM === "vscode") {
-    return { label: "VS Code (integrated terminal)" };
+    return { label: t("ide.terminal.vscode") };
   }
   if (process.env.TERMINAL_EMULATOR === "JetBrains-JediTerm") {
-    return { label: "JetBrains IDE (integrated terminal)" };
+    return { label: t("ide.terminal.jetbrains") };
   }
   if (process.env.CLAUDE_CODE_SSE_PORT) {
     return {
-      label: "Claude Code extension terminal",
-      note: "another agent owns that channel",
+      label: t("ide.terminal.claude"),
+      note: t("ide.otherAgent"),
     };
   }
   return null;

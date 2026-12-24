@@ -1,8 +1,7 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { compactChatHistory } from "core/compaction/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { describe, expect, it } from "vitest";
-
-import { compactChatHistory } from "./index.js";
 
 const model = {
   provider: "test",

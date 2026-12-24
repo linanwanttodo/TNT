@@ -1,13 +1,15 @@
 import type { AssistantConfig } from "@tnt/sdk";
+import type { QuizItemAnswer } from "core/services/QuizService.js";
 import React from "react";
 
-import type { QuizItemAnswer } from "../../services/QuizService.js";
 import type {
+  ActiveCommandInput,
   ActivePermissionRequest,
   ActiveQuizQuestion,
 } from "../hooks/useChat.types.js";
 import { UserInput } from "../UserInput.js";
 
+import { CommandInputPrompt } from "./CommandInputPrompt.js";
 import { QuizPrompt } from "./QuizPrompt.js";
 import { SubagentBreadcrumb } from "./SubagentBreadcrumb.js";
 import { SubagentTreeIndicator } from "./SubagentTreeIndicator.js";
@@ -18,6 +20,7 @@ interface ChatScreenContentProps {
   contextReadout?: string;
   activePermissionRequest: ActivePermissionRequest | null;
   activeQuizQuestion: ActiveQuizQuestion | null;
+  activeCommandInput: ActiveCommandInput | null;
   handleToolPermissionResponse: (
     requestId: string,
     approved: boolean,
@@ -31,6 +34,8 @@ interface ChatScreenContentProps {
     isCustomAnswer?: boolean,
     answers?: QuizItemAnswer[],
   ) => void;
+  handleCommandInputAnswer: (requestId: string, value: string) => void;
+  handleCommandInputCancel: (requestId: string) => void;
   handleUserMessage: (message: string, imageMap?: Map<string, Buffer>) => void;
   isWaitingForResponse: boolean;
   isCompacting: boolean;
@@ -43,6 +48,7 @@ interface ChatScreenContentProps {
   isRemoteMode: boolean;
   onShowEditSelector?: () => void;
   onOpenPalette?: () => void;
+  onShowStatusMessage?: (message: string) => void;
   /** Set while a delegated transcript is open. */
   subagentView?: { parentSessionId: string; subagentType: string } | null;
 }
@@ -51,8 +57,11 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
   contextReadout,
   activePermissionRequest,
   activeQuizQuestion,
+  activeCommandInput,
   handleToolPermissionResponse,
   handleQuizAnswer,
+  handleCommandInputAnswer,
+  handleCommandInputCancel,
   handleUserMessage,
   isWaitingForResponse,
   isCompacting,
@@ -65,6 +74,7 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
   isRemoteMode,
   onShowEditSelector,
   onOpenPalette,
+  onShowStatusMessage,
   subagentView,
 }) => {
   if (activeQuizQuestion) {
@@ -73,6 +83,16 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
         questions={activeQuizQuestion.questions}
         requestId={activeQuizQuestion.requestId}
         onAnswer={handleQuizAnswer}
+      />
+    );
+  }
+
+  if (activeCommandInput) {
+    return (
+      <CommandInputPrompt
+        request={activeCommandInput}
+        onAnswer={handleCommandInputAnswer}
+        onCancel={handleCommandInputCancel}
       />
     );
   }
@@ -113,6 +133,7 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
         isRemoteMode={isRemoteMode}
         onShowEditSelector={onShowEditSelector}
         onOpenPalette={onOpenPalette}
+        onStatusMessage={onShowStatusMessage}
       />
     </>
   );

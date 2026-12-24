@@ -1,13 +1,17 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
+import { createLlmApi } from "core/config/index.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { ModelService } from "core/services/ModelService.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockModelState = vi.hoisted(() => ({
   assistant: null as { models: unknown[] } | null,
 }));
 
-vi.mock("./streamChatResponse.js", () => ({
+vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(async () => "summary text"),
 }));
 
@@ -19,15 +23,9 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("../config/index.js", () => ({
+vi.mock("core/config/index.js", () => ({
   createLlmApi: vi.fn(() => "built-summarizer-api"),
 }));
-
-import { createLlmApi } from "../config/index.js";
-import { ModelService } from "../services/ModelService.js";
-
-import { streamChatResponse } from "./streamChatResponse.js";
-import { summarizeWithEngine } from "./summarizeWithEngine.js";
 
 const mainModel = {
   name: "main-model",

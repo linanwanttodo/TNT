@@ -1,5 +1,5 @@
-import { t } from "../i18n/index.js";
-import { BUILT_IN_TOOL_NAMES } from "../tools/builtInToolNames.js";
+import { t } from "core/i18n/index.js";
+import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames.js";
 
 import {
   validateFlags,
@@ -286,6 +286,10 @@ describe("validateServeFlags", () => {
   it("refuses a timeout that cannot be a duration", () => {
     expect(validateServeFlags({ timeout: "-1" }).isValid).toBe(false);
     expect(validateServeFlags({ timeout: "5m" }).isValid).toBe(false);
+  });
+
+  it("accepts zero as the timeout that disables idle shutdown", () => {
+    expect(validateServeFlags({ timeout: "0" }).isValid).toBe(true);
   });
 });
 

@@ -2,16 +2,15 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, describe, expect, it } from "vitest";
-
-import { engineServices, runWithEngineServices } from "../engine/context.js";
-
 import {
   ShellSession,
   getShellSession,
   resetShellSessionsForTests,
   type ShellRunResult,
-} from "./shellSession.js";
+} from "core/tools/shellSession.js";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { engineServices, runWithEngineServices } from "../engine/context.js";
 
 const sessions: ShellSession[] = [];
 
@@ -363,6 +362,127 @@ describe.skipIf(process.platform === "win32")("ShellSession", () => {
     expect(finished?.exitCode).toBe(0);
     expect(finished?.output).toBe("done");
     expect(chunks.join("")).toBe("done");
+  });
+
+  describe("interactive prompts", () => {
+    it("asks for an answer when a command stops at a prompt and feeds it back", async () => {
+      const session = makeSession();
+      const asked: Array<{ kind: string; masked: boolean; prompt: string }> =
+        [];
+
+      const result = await session.run(
+        'printf "Proceed? [Y/n] "; read answer; printf "got:%s" "$answer"',
+        {
+          timeoutMs: TIMEOUT,
+          onInputRequest: async (prompt) => {
+            asked.push(prompt);
+            return { status: "answered", value: "y" };
+          },
+        },
+      );
+
+      expect(asked).toEqual([
+        { kind: "confirmation", masked: false, prompt: "Proceed? [Y/n]" },
+      ]);
+      expect(result.output).toContain("Proceed? [Y/n]");
+      expect(result.output).toContain("got:y");
+      expect(result.exitCode).toBe(0);
+    }, 15_000);
+
+    it("marks a password prompt as masked and never echoes the answer", async () => {
+      const session = makeSession();
+      const asked: Array<{ kind: string; masked: boolean }> = [];
+
+      const result = await session.run(
+        'printf "Password: "; read secret; printf "len:%s" "${#secret}"',
+        {
+          timeoutMs: TIMEOUT,
+          onInputRequest: async (prompt) => {
+            asked.push(prompt);
+            return { status: "answered", value: "hunter2" };
+          },
+        },
+      );
+
+      expect(asked[0]).toMatchObject({ kind: "password", masked: true });
+      expect(result.output).toContain("Password:");
+      expect(result.output).toContain("len:7");
+      expect(result.output).not.toContain("hunter2");
+      expect(result.exitCode).toBe(0);
+    }, 15_000);
+
+    it("stops the command and reports cancellation when the prompt is cancelled", async () => {
+      const session = makeSession();
+      const result = await session.run('printf "Password: "; read secret', {
+        timeoutMs: TIMEOUT,
+        onInputRequest: async () => ({ status: "cancelled" }),
+      });
+
+      expect(result.aborted).toBe(true);
+      expect(result.output).toContain("Input cancelled");
+      expect(session.pid).toBeUndefined();
+
+      const next = await session.run("printf alive", { timeoutMs: TIMEOUT });
+      expect(next.output).toBe("alive");
+      expect(next.exitCode).toBe(0);
+    }, 15_000);
+
+    it("reports a prompt when no surface can answer instead of waiting", async () => {
+      const session = makeSession();
+      const started = Date.now();
+      const result = await session.run(
+        'printf "Proceed? [Y/n] "; read answer',
+        {
+          timeoutMs: TIMEOUT,
+          onInputRequest: async () => ({ status: "unavailable" }),
+        },
+      );
+
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(result.output).toContain("no interactive surface");
+      expect(result.output).toContain("Proceed? [Y/n]");
+
+      const next = await session.run("printf alive", { timeoutMs: TIMEOUT });
+      expect(next.output).toBe("alive");
+    }, 15_000);
+
+    it("does not count the time spent waiting for a person as a timeout", async () => {
+      const session = makeSession();
+      const result = await session.run(
+        'printf "Proceed? [Y/n] "; read answer; printf "got:%s" "$answer"',
+        {
+          timeoutMs: 2_000,
+          onInputRequest: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 1_000));
+            return { status: "answered", value: "n" };
+          },
+        },
+      );
+
+      expect(result.timedOut).toBe(false);
+      expect(result.output).toContain("got:n");
+      expect(result.exitCode).toBe(0);
+    }, 15_000);
+
+    it("feeds pre-supplied stdin without asking the surface", async () => {
+      const session = makeSession();
+      let asked = 0;
+      const result = await session.run(
+        'read answer; printf "got:%s" "$answer"',
+        {
+          timeoutMs: TIMEOUT,
+          stdinData: "y",
+          onInputRequest: async () => {
+            asked += 1;
+            return { status: "answered", value: "" };
+          },
+        },
+      );
+
+      expect(asked).toBe(0);
+      expect(result.output).toContain("got:y");
+      expect(result.exitCode).toBe(0);
+    }, 15_000);
   });
 
   it("does not detach a run that another caller owns", async () => {

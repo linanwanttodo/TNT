@@ -205,6 +205,110 @@ describe("E2E: the serve HTTP surface", () => {
     expect(exited.status).toBe(200);
   }, 60000);
 
+  it("reopens the persisted session with --id", async () => {
+    const sessionId = "resume-session-46";
+    await startServe(["--id", sessionId]);
+    await waitFor("GET /state to answer", async () => {
+      const state = await get("/state");
+      return state.status === 200 ? state : undefined;
+    });
+
+    const posted = await post("/message", { message: "Remember this turn" });
+    expect(posted.status).toBe(200);
+    await waitFor("the answer to be stored", async () => {
+      const state = await get("/state");
+      return JSON.stringify(state.body).includes("served hello")
+        ? state
+        : undefined;
+    });
+
+    expect((await post("/exit")).status).toBe(200);
+    await child;
+
+    // A second serve on the same id comes back with the earlier history
+    // instead of an empty session.
+    await startServe(["--id", sessionId, "--timeout", "0"]);
+    const resumed = await waitFor("the resumed state", async () => {
+      const state = await get("/state");
+      if (state.status !== 200) return undefined;
+      return JSON.stringify(state.body).includes("Remember this turn")
+        ? state
+        : undefined;
+    });
+    expect(resumed.body.session?.sessionId).toBe(sessionId);
+    expect(JSON.stringify(resumed.body)).toContain("served hello");
+    expect((await post("/exit")).status).toBe(200);
+  }, 60000);
+
+  it("offers the remote client command with url and token", async () => {
+    const result = await execaNode(context.cliPath, ["remote", "--help"], {
+      cwd: context.testDir,
+      env: {
+        ...process.env,
+        TNT_TEST: "true",
+        HOME: context.testDir,
+        TNT_GLOBAL_DIR: context.testDir + "/.tnt",
+      },
+      reject: false,
+    });
+    const output = `${result.stdout}\n${result.stderr}`;
+    expect(result.exitCode).toBe(0);
+    expect(output).toContain("remote");
+    expect(output).toContain("--token");
+  }, 60000);
+
+  it("prints the session id and keeps serving with --timeout 0", async () => {
+    const chunks: string[] = [];
+    const port = await freePort();
+    baseUrl = `http://127.0.0.1:${port}`;
+    child = execaNode(
+      context.cliPath,
+      [
+        "serve",
+        "--config",
+        context.configPath,
+        "--port",
+        String(port),
+        "--timeout",
+        "0",
+      ],
+      {
+        cwd: context.testDir,
+        env: {
+          ...process.env,
+          TNT_TEST: "true",
+          HOME: context.testDir,
+          TNT_GLOBAL_DIR: context.testDir + "/.tnt",
+        },
+        reject: false,
+      },
+    );
+    child.stdout?.on("data", (data) => chunks.push(String(data)));
+    child.stderr?.on("data", (data) => chunks.push(String(data)));
+
+    const state = await waitFor("GET /state to answer", async () => {
+      const current = await get("/state");
+      return current.status === 200 ? current : undefined;
+    });
+    const sessionId = state.body.session?.sessionId;
+    expect(typeof sessionId).toBe("string");
+
+    await waitFor("the banner to print the session id", async () => {
+      const output = chunks.join("");
+      return output.includes(String(sessionId)) &&
+        output.includes("no idle timeout")
+        ? output
+        : undefined;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const stillUp = await get("/state");
+    expect(stillUp.status).toBe(200);
+
+    const exited = await post("/exit");
+    expect(exited.status).toBe(200);
+  }, 60000);
+
   it("binds loopback only by default", async () => {
     await startServe();
     await waitFor("GET /state to answer", async () => {

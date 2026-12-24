@@ -1,6 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk";
-
-import { toolPermissionManager } from "../permissions/permissionManager.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
 
 import { toolKind, toolTitle } from "./updates.js";
 

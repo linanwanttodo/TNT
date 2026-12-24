@@ -51,7 +51,7 @@ Everything else lives in its own file:
 
 | File                    | Contents                                                                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `~/.tnt/settings.json`  | permissions, hooks, environment, locale, output style, default mode, advisor reviewer                                                 |
+| `~/.tnt/settings.json`  | permissions, hooks, environment, locale, output style, default mode, advisor reviewer                                                |
 | `~/.tnt/mcp.json`       | MCP servers, see [MCP](/cli/mcp)                                                                                                     |
 | `<workspace>/.mcp.json` | project MCP servers in the Claude-compatible shape; read-only here, like the `.claude` layers, and applied only to a trusted project |
 
@@ -78,6 +78,10 @@ the current contents as trusted; editing a trusted file revokes trust.
 `permissions.yaml` is still read when `settings.json` has no `permissions`
 section, with a deprecation warning. It is never written again; new rules go to
 `settings.json`.
+
+`context.contextWindow` in `settings.json` globally overrides the model context
+window (a model's own `contextLength` still wins); see
+[Context and compaction](/cli/context#setting-the-context-window).
 
 ## Directory layout
 
@@ -121,25 +125,36 @@ removing the matching line from `.gitignore`.
 
 ## Environment variables
 
-| Variable                     | Meaning                                                                                                                                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TNT_GLOBAL_DIR`             | relocate the home directory; `sessions`, `logs` and the plugin tree move with it                                                                                                                    |
-| `TNT_TRUST_PROJECT`          | mark the current workspace trusted without the prompt                                                                                                                                               |
-| `TNT_API_BASE`               | override the API base URL from the config                                                                                                                                                           |
-| `TNT_HEADLESS_TIMEOUT`       | headless turn wall-clock bound in seconds, same as `--request-timeout`                                                                                                                              |
-| `TNT_STREAM_IDLE_TIMEOUT_MS` | how long one provider stream may stay silent before that attempt is cut and retried, default `120000`; `0` removes the bound                                                                        |
-| `TNT_PLUGINS_DIR`            | relocate the plugin tree                                                                                                                                                                            |
-| `TNT_ALT_SCREEN`             | set to `0` to use the terminal's normal buffer and scrollback; settled rows render once through `Static` and only the live tail redraws                                                             |
-| `TNT_THEME`                  | pick the UI theme for this session: `auto` (default, follows the terminal's own background), `dark`, `tencent-dark`, `tencent-light`, `light`, or the name of a file in `~/.tnt/themes/<name>.json` |
-| `TNT_SYMBOLS`                | glyph preset for the interface: `unicode` (default), `ascii` for seven-bit terminals, or `nerd` for a Nerd Font                                                                                     |
-| `TNT_HYPERLINKS`             | set to `0` for a terminal that prints OSC 8 escapes literally instead of making links clickable                                                                                                     |
-| `TNT_NOTIFY`                 | `bell` or `1` to have the terminal signal a finished turn that ran at least ten seconds; unset means no signal                                                                                      |
-| `TNT_STREAM_REVEAL`          | set to `1` to draw the streaming answer a few characters at a time; off by default because it redraws the frame at about 30 frames a second                                                         |
-| `TNT_WARM_RETRIEVAL`         | set to `0` to stop the codebase index being built when a session opens; it is built then only when the config selects the `codebase` provider                                                       |
-| `TNT_AST_SEARCH_MAX_FILES`   | cap on how many files one AstSearch call enumerates, default `4000`                                                                                                                                 |
-| `TNT_SYMBOL_INDEX`           | set to `0` to turn off the local tree-sitter declaration index, the layer FindSymbol answers from when no language server is configured                                                             |
-| `TNT_SKILL_GROUPS`           | set to `0` to list every skill description in the skills tool instead of folding them into groups when more than eight are installed; grouping keeps the catalog small and expands a group on demand |
-| `TNT_SERVE_TOKEN`            | token every `tnt serve` request must present; mandatory when `--host` binds beyond loopback, optional on it                                                                                         |
+| Variable                                | Meaning                                                                                                                                                                                              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TNT_GLOBAL_DIR`                        | relocate the home directory; `sessions`, `logs` and the plugin tree move with it                                                                                                                     |
+| `TNT_TRUST_PROJECT`                     | mark the current workspace trusted without the prompt                                                                                                                                                |
+| `TNT_API_BASE`                          | override the API base URL from the config                                                                                                                                                            |
+| `TNT_HEADLESS_TIMEOUT`                  | headless turn wall-clock bound in seconds, same as `--request-timeout`                                                                                                                               |
+| `TNT_STREAM_IDLE_TIMEOUT_MS`            | how long one provider stream may stay silent before that attempt is cut and retried, default `120000`; `0` removes the bound                                                                         |
+| `TNT_PLUGINS_DIR`                       | relocate the plugin tree                                                                                                                                                                             |
+| `TNT_ALT_SCREEN`                        | set to `0` to use the terminal's normal buffer and scrollback; settled rows render once through `Static` and only the live tail redraws                                                              |
+| `TNT_THEME`                             | pick the UI theme for this session: `auto` (default, follows the terminal's own background), `dark`, `tencent-dark`, `tencent-light`, `light`, or the name of a file in `~/.tnt/themes/<name>.json`  |
+| `TNT_SYMBOLS`                           | glyph preset for the interface: `unicode` (default), `ascii` for seven-bit terminals, or `nerd` for a Nerd Font                                                                                      |
+| `TNT_HYPERLINKS`                        | set to `0` for a terminal that prints OSC 8 escapes literally instead of making links clickable                                                                                                      |
+| `TNT_NOTIFY`                            | `bell` or `1` to have the terminal signal a finished turn that ran at least ten seconds; unset means no signal                                                                                       |
+| `TNT_OSC_CLIPBOARD`                     | set to `0` to stop copied text being sent to the terminal as OSC 52; the platform clipboard is still tried                                                                                           |
+| `TNT_COPY_ON_SELECT`                    | set to `0` to stop a finished drag copying itself; `Ctrl+Shift+C` still copies the selection                                                                                                         |
+| `TNT_RIGHT_CLICK_MENU`                  | set to `0` to disable the right-click Copy / Paste / Select all menu; right-click then copies a selection or pastes into the composer                                                                |
+| `TNT_STREAM_REVEAL`                     | set to `1` to draw the streaming answer a few characters at a time; off by default because it redraws the frame at about 30 frames a second                                                          |
+| `TNT_WARM_RETRIEVAL`                    | set to `0` to stop the codebase index being built when a session opens; it is built then only when the config selects the `codebase` provider                                                        |
+| `TNT_AUTO_INDEX`                        | `off` or `0` disables the automatic index build on session open, same as `TNT_WARM_RETRIEVAL=0`                                                                                                      |
+| `TNT_AUTO_INDEX_DELAY_MS`               | how long after session open the automatic build starts, default `1500`; the build never blocks startup                                                                                               |
+| `TNT_AUTO_INDEX_MAX_FILES`              | workspaces with more files than this are skipped by the automatic build (default `5000`); run `/index` to build them on request                                                                      |
+| `TNT_INDEX_MAX_BYTES`                   | hard cap on the index directory (`~/.tnt/index`, default `2147483648` = 2 GiB); stale tables are cleaned up and, while still over the cap, indexing is skipped instead of writing further            |
+| `TNT_INDEX_TTL_DAYS`                    | project indexes unused for this many days are removed by the maintenance pass, default `30`; session history under `~/.tnt/sessions` is never removed by index cleanup                               |
+| `TNT_AST_SEARCH_MAX_FILES`              | cap on how many files one AstSearch call enumerates, default `4000`                                                                                                                                  |
+| `TNT_SYMBOL_INDEX`                      | set to `0` to turn off the local tree-sitter declaration index, the layer FindSymbol answers from when no language server is configured                                                              |
+| `TNT_SKILL_GROUPS`                      | set to `0` to list every skill description in the skills tool instead of folding them into groups when more than eight are installed; grouping keeps the catalog small and expands a group on demand |
+| `TNT_TOOL_RESULT_CACHE_MAX_ENTRIES`     | most oversized tool results kept in one session's result cache, default `50`                                                                                                                         |
+| `TNT_TOOL_RESULT_CACHE_MAX_BYTES`       | total bytes of oversized tool results kept in one session's result cache, default `16777216` (16 MiB)                                                                                                |
+| `TNT_TOOL_RESULT_CACHE_IDLE_ITERATIONS` | model rounds a cached tool result may go unreferenced before it is evicted, default `5`                                                                                                              |
+| `TNT_SERVE_TOKEN`                       | token every `tnt serve` request must present; mandatory when `--host` binds beyond loopback, optional on it                                                                                          |
 
 Every variable the CLI reads is `TNT_*`; the older `CONTINUE_*` spellings are no
 longer read at all. One name points the other way, because it is a contract with

@@ -59,7 +59,7 @@ vocabulary is a small typed event contract.
 The engine is already shared, even though the spec index still describes the
 old approach:
 
-- `src/stream/streamChatResponse.ts` is called by the TUI
+- `core/stream/streamChatResponse.ts` is called by the TUI
   (`ui/hooks/useChat.stream.helpers.ts`), headless (`commands/chat.ts`),
   `tnt serve` (`commands/serve.helpers.ts`), subagents, review, and
   summarization.
@@ -179,7 +179,7 @@ seam.
 
 ### Phase B: event boundary
 
-B1. Add `src/protocol/events.ts` and `src/protocol/commands.ts` (done).
+B1. Add `core/protocol/agentEvents.ts` and `src/protocol/commands.ts` (done).
 Events: `turn.started`, `content.delta`, `reasoning.delta`,
 `tool.started`, `tool.updated`, `tool.finished`, `permission.requested`,
 `question.requested`, `notice`, `compaction.*`, `turn.completed`,
@@ -189,13 +189,13 @@ Commands: `prompt.submit`, `turn.interrupt`, `permission.respond`,
 Both carry `sessionId`, and events carry `turnId` plus a monotonic `seq`.
 `EventGate` drops an event a surface has already passed.
 
-B2. Add `src/stream/eventAdapter.ts` mapping `StreamCallbacks` to
+B2. Add `core/stream/eventAdapter.ts` mapping `StreamCallbacks` to
 `AgentEvent` (done). `onReasoning` and `onToolUpdate` are on
 `StreamCallbacks`; `responseChunks.ts` forwards `reasoning_content` and
 `toolExecution.ts` reports lifecycle changes. The `<think>` parser remains a
 compatibility fallback in the projection.
 
-B3. Add `src/session/controller.ts` (done). `startAgentTurn` owns one run's
+B3. Add `core/session/controller.ts` (done). `startAgentTurn` owns one run's
 abort controller and event sequence; `runAgentTurn` is the awaitable form.
 It is the only production module that imports `streamChatResponse`, with the
 summarizer as the documented exception. Queue and approval responses still
@@ -216,7 +216,7 @@ controller and the summarizer; event ordering tests pass.
 
 ### Phase C: transcript
 
-C1. `src/session/transcript.ts` (done): `MessageId`, append and appendBatch,
+C1. `core/session/transcript.ts` (done): `MessageId`, append and appendBatch,
 a staging batch, `replace` with an explicit reason, and a compaction mark.
 Ids are written onto the item as `messageId` so a persisted session reloads
 with the same identity.
@@ -237,7 +237,7 @@ Acceptance: one writer per turn, prefix tests unchanged, replay test green.
 
 ### Phase D: config and interaction
 
-D1. `src/config/snapshot.ts` (done): a frozen snapshot with a revision. The
+D1. `core/config/snapshot.ts` (done): a frozen snapshot with a revision. The
 controller captures it at run start and passes `mode` and `isHeadless` through
 `StreamRunOverrides`; the engine no longer rereads the permission mode between
 rounds. The system prompt is still resolved by the existing service at the

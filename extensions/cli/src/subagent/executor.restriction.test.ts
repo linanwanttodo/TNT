@@ -1,19 +1,17 @@
 import type { ChatHistoryItem } from "core";
-import { describe, expect, it, vi } from "vitest";
-
-import { checkToolPermission } from "../permissions/permissionChecker.js";
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
 import type {
   ToolCallRequest,
   ToolPermissionPolicy,
-} from "../permissions/types.js";
-import type { ModelServiceState } from "../services/types.js";
-import { streamChatResponse } from "../stream/streamChatResponse.js";
+} from "core/permissions/types.js";
+import type { ModelServiceState } from "core/services/types.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { VERIFICATION_AGENT } from "core/subagent/builtInAgents.js";
+import { executeSubAgent } from "core/subagent/executor.js";
+import type { AgentRunContext } from "core/subagent/runContext.js";
+import { describe, expect, it, vi } from "vitest";
 
-import { VERIFICATION_AGENT } from "./builtInAgents.js";
-import { executeSubAgent } from "./executor.js";
-import type { AgentRunContext } from "./runContext.js";
-
-vi.mock("../stream/streamChatResponse.js", () => ({
+vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(async (chatHistory: ChatHistoryItem[]) => {
     chatHistory.push({
       message: { role: "assistant", content: "checked\nVERDICT: PASS" },
@@ -23,12 +21,12 @@ vi.mock("../stream/streamChatResponse.js", () => ({
   }),
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireSubagentStart: vi.fn(async () => ({ blocked: false, results: [] })),
   fireSubagentStop: vi.fn(async () => ({ blocked: false, results: [] })),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ sessionId: "parent", history: [] })),
   saveSubagentSession: vi.fn(() => ({ sessionId: "child-session" })),
   updateSubagentSession: vi.fn((options: { sessionId: string }) => ({
@@ -40,11 +38,11 @@ vi.mock("../session/index.js", () => ({
   finishTeamMemberRun: vi.fn(),
 }));
 
-vi.mock("../utils/cli.js", () => ({
+vi.mock("core/utils/cli.js", () => ({
   escapeEvents: { on: vi.fn(), removeListener: vi.fn() },
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 

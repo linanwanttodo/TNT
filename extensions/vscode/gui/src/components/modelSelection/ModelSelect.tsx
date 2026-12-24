@@ -2,12 +2,20 @@ import {
   ArrowPathIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
   CubeIcon,
   MagnifyingGlassIcon,
   PlusIcon,
+  StarIcon,
 } from "@heroicons/react/24/outline";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { modelSupportsReasoning } from "core/llm/autodetect";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../context/Auth";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
@@ -27,8 +35,7 @@ import {
   setLocalStorage,
 } from "../../util/localStorage";
 import { useOpenSettings } from "../../util/navigation";
-import { KernelIcon } from "../icons/AgentAvatar";
-import { Divider } from "../ui/Divider";
+import { KernelIcon } from "../icons/kernelIcons";
 import {
   closeAcpSession,
   listKernels,
@@ -41,7 +48,13 @@ import {
   type AcpKernelInfo,
 } from "./acpTypes";
 import {
+  computePopoverPosition,
+  type PopoverPosition,
+} from "./popoverPosition";
+import {
   currentSelectOptionName,
+  favoriteKey,
+  favoritesFirst,
   flattenSelectOptions,
   initialSelectorState,
   kernelLevelAvailable,
@@ -58,6 +71,7 @@ interface Option extends NativeModelOption {
   /** Key configured host-side; settings models never ship the key itself. */
   hasApiKey?: boolean;
   apiBase?: string;
+  provider?: string;
   sourceFile?: string;
   isAutoDetected?: boolean;
 }
@@ -91,21 +105,16 @@ function SwitchRow({
   label,
   on,
   onToggle,
-  tag,
   title,
 }: {
   label: string;
   on: boolean;
   onToggle: () => void;
-  tag?: string;
   title?: string;
 }) {
   return (
     <div className="agent-switch-row" title={title}>
-      <span className="flex items-center gap-2">
-        {label}
-        {tag && <span className="agent-prefs-tag">{tag}</span>}
-      </span>
+      <span className="flex items-center gap-2">{label}</span>
       <button
         type="button"
         aria-label={label}
@@ -117,22 +126,98 @@ function SwitchRow({
   );
 }
 
+/** Discrete reasoning-depth slider: dragging previews, release commits. */
+function ReasoningSlider({
+  label,
+  items,
+  value,
+  onChange,
+}: {
+  label: string;
+  items: Array<{ value: string; name: string }>;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const currentIndex = Math.max(
+    0,
+    items.findIndex((item) => item.value === value),
+  );
+  const [pending, setPending] = useState(currentIndex);
+  useEffect(() => {
+    setPending(currentIndex);
+  }, [currentIndex]);
+  const commit = (index: number) => {
+    const item = items[index];
+    if (item && item.value !== value) {
+      onChange(item.value);
+    }
+  };
+  if (items.length === 0) {
+    return null;
+  }
+  if (items.length === 1) {
+    return (
+      <div className="agent-reasoning-row">
+        <span>{label}</span>
+        <span className="agent-reasoning-value">{items[0].name}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="agent-reasoning">
+      <div className="agent-reasoning-row">
+        <span>{label}</span>
+        <span className="agent-reasoning-value">{items[pending]?.name}</span>
+      </div>
+      <input
+        type="range"
+        className="agent-reasoning-slider"
+        min={0}
+        max={items.length - 1}
+        step={1}
+        value={pending}
+        aria-label={label}
+        aria-valuetext={items[pending]?.name}
+        onChange={(event) => setPending(Number(event.target.value))}
+        onMouseUp={(event) => commit(Number(event.currentTarget.value))}
+        onTouchEnd={(event) => commit(Number(event.currentTarget.value))}
+        onKeyUp={(event) => commit(Number(event.currentTarget.value))}
+        onBlur={(event) => commit(Number(event.currentTarget.value))}
+      />
+      <div className="agent-reasoning-ticks" aria-hidden="true">
+        {items.map((item, index) => (
+          <span
+            key={item.value}
+            data-active={index === pending}
+            data-edge={
+              index === 0
+                ? "start"
+                : index === items.length - 1
+                  ? "end"
+                  : undefined
+            }
+          >
+            {item.name}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** One config option rendered generically (select list or boolean switch). */
 function ConfigOptionControl({
   option,
   onChange,
-  prefsOnlyTag,
 }: {
   option: AcpConfigOption;
   onChange: (value: string | boolean) => void;
-  prefsOnlyTag?: string;
 }) {
   if (option.type === "boolean") {
     return (
       <SwitchRow
         label={option.name}
         on={option.currentValue}
-        tag={prefsOnlyTag}
         title={option.description ?? undefined}
         onToggle={() => onChange(!option.currentValue)}
       />
@@ -195,7 +280,6 @@ function ModelSelect() {
     initialSelectorState(selectorCtx),
   );
   const [modelQuery, setModelQuery] = useState("");
-  const [autoMode, setAutoMode] = useState(false);
   const [connectingKernelId, setConnectingKernelId] = useState<string | null>(
     null,
   );
@@ -203,12 +287,19 @@ function ModelSelect() {
   const [modelConfigs, setModelConfigs] = useState<
     Record<string, AgentModelPrefs>
   >(() => getLocalStorage("agentModelConfigs") ?? {});
+  const [favorites, setFavorites] = useState<string[]>(
+    () => getLocalStorage("favoriteModels") ?? [],
+  );
   const { selectedProfile } = useAuth();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const modelPickerOpenRequests = useAppSelector(
     (state) => state.ui.modelPickerOpenRequests,
   );
   const seenPickerRequests = useRef(modelPickerOpenRequests);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelPos, setPanelPos] = useState<PopoverPosition | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // `/model` with no argument: open this picker programmatically. The
   // counter makes repeat requests re-open it.
@@ -231,20 +322,43 @@ function ModelSelect() {
   const act = (action: Parameters<typeof reduceSelector>[1]) =>
     setSelector((state) => reduceSelector(state, action, selectorCtx));
 
-  // History filling (first send) removes the kernel level under us.
-  const level = normalizeSelectorState(selector, selectorCtx).level;
-
   let selectedModel = null;
   let allModels = null;
-  if (isInEdit) {
-    allModels = config.modelsByRole.edit;
-    selectedModel = config.selectedModelByRole.edit;
-  }
-  if (!selectedModel) {
-    selectedModel = config.selectedModelByRole.chat;
-  }
-  if (!allModels || allModels.length === 0) {
-    allModels = config.modelsByRole.chat;
+  // The host serializes one catalog across every role bucket, so a model the
+  // CLI configured is listed whatever roles it declared. Falls back to the
+  // role buckets when the catalog is absent (older host or test fixtures).
+  const catalog = config.modelCatalog ?? [];
+  if (catalog.length > 0) {
+    const chatCandidates = catalog.filter(
+      (model) =>
+        !model.roles ||
+        model.roles.length === 0 ||
+        model.roles.includes("chat"),
+    );
+    const editCandidates = catalog.filter((model) =>
+      model.roles?.includes("edit"),
+    );
+    if (isInEdit) {
+      allModels = editCandidates.length > 0 ? editCandidates : chatCandidates;
+      selectedModel = config.selectedModelByRole.edit;
+    }
+    if (!selectedModel) {
+      selectedModel = config.selectedModelByRole.chat;
+    }
+    if (!allModels || allModels.length === 0) {
+      allModels = chatCandidates.length > 0 ? chatCandidates : catalog;
+    }
+  } else {
+    if (isInEdit) {
+      allModels = config.modelsByRole.edit;
+      selectedModel = config.selectedModelByRole.edit;
+    }
+    if (!selectedModel) {
+      selectedModel = config.selectedModelByRole.chat;
+    }
+    if (!allModels || allModels.length === 0) {
+      allModels = config.modelsByRole.chat;
+    }
   }
 
   const nativeOptions: Option[] = useMemo(() => {
@@ -254,6 +368,7 @@ function ModelSelect() {
       apiKey: model.apiKey,
       hasApiKey: model.hasApiKey,
       apiBase: model.apiBase,
+      provider: model.provider,
       sourceFile: model.sourceFile,
       isAutoDetected: model.isFromAutoDetect,
       tag: formatEndpoint(model.apiBase),
@@ -264,13 +379,18 @@ function ModelSelect() {
         hasApiKey: model.hasApiKey,
       }),
       contextLength: model.contextLength,
+      supportsReasoning: modelSupportsReasoning(model),
     }));
-    const alpha = [...mapped].sort((a, b) => a.title.localeCompare(b.title));
+    const ordered = favoritesFirst(
+      [...mapped].sort((a, b) => a.title.localeCompare(b.title)),
+      favorites,
+      (option) => favoriteKey(NATIVE_KERNEL_ID, option.value),
+    );
     return [
-      ...alpha.filter((option) => !option.disabled),
-      ...alpha.filter((option) => option.disabled),
+      ...ordered.filter((option) => !option.disabled),
+      ...ordered.filter((option) => option.disabled),
     ];
-  }, [allModels]);
+  }, [allModels, favorites]);
 
   const editTargetOption =
     nativeOptions.find((option) => option.value === selector.editTargetId) ??
@@ -295,7 +415,8 @@ function ModelSelect() {
     setLocalStorage("agentModelConfigs", all);
   };
 
-  // Unified option shape: native prefs adapted, external as reported.
+  // Unified option shape: native capability-derived prefs adapted, external
+  // options as the backend reported them.
   const configOptions = isNative
     ? nativeConfigOptions({
         models: nativeOptions,
@@ -305,8 +426,9 @@ function ModelSelect() {
       })
     : acpConfigOptions;
   const partitioned = partitionConfigOptions(configOptions);
-  // External Auto/MAX-style booleans surface at the top like native ones;
-  // the rest stay in the Edit panel's Options section.
+  // External Auto/MAX-style booleans surface at the top of the list; the rest
+  // stay in the details column. Native exposes no such switches because the
+  // engine has no operation behind them.
   const topSwitches = isNative
     ? []
     : partitioned.options.filter(
@@ -323,7 +445,9 @@ function ModelSelect() {
   );
   const externalModelName = currentSelectOptionName(partitioned.model);
   const effortName = isNative
-    ? translate(`effort.${selectedPrefs.effort ?? "High"}`)
+    ? selectedModel && modelSupportsReasoning(selectedModel)
+      ? translate(`effort.${selectedPrefs.effort ?? "High"}`)
+      : undefined
     : currentSelectOptionName(
         partitioned.effort.find(
           (option): option is Extract<AcpConfigOption, { type: "select" }> =>
@@ -340,15 +464,22 @@ function ModelSelect() {
     }
   };
 
+  const focusSearch = () => {
+    panelRef.current
+      ?.querySelector<HTMLInputElement>(".agent-search-row input")
+      ?.focus();
+  };
+
   const pickKernel = async (kernel: AcpKernelInfo) => {
     setError(null);
     if (kernel.id === kernelId) {
       act({ type: "selectKernel" });
+      focusSearch();
       return;
     }
     setConnectingKernelId(kernel.id);
     try {
-      if (kernel.kind === "native") {
+      if (kernel.kind === "native" || kernel.kind === "bundled") {
         if (!isNative) {
           await closeAcpSession(ideMessenger, sessionId);
         }
@@ -362,6 +493,7 @@ function ModelSelect() {
         dispatch(setKernelSelection({ kernelId: kernel.id, sessionState }));
       }
       act({ type: "selectKernel" });
+      focusSearch();
     } catch (e) {
       // Stay on the kernel level and say why; never pretend it switched.
       setError(
@@ -377,21 +509,15 @@ function ModelSelect() {
   const changeConfigOption = async (
     option: AcpConfigOption,
     value: string | boolean,
-  ) => {
+  ): Promise<boolean> => {
     setError(null);
     if (isNative) {
-      // Native Context/Effort/Fast/MAX are stored prefs only (no engine
-      // consumer yet); the panel labels them as such.
       if (option.id === "context" && editTargetOption) {
         updatePrefs(editTargetOption.title, { context: String(value) });
       } else if (option.id === "effort" && editTargetOption) {
         updatePrefs(editTargetOption.title, { effort: String(value) });
-      } else if (option.id === "fast" && editTargetOption) {
-        updatePrefs(editTargetOption.title, { fast: !!value });
-      } else if (option.id === "maxMode" && selectedModel) {
-        updatePrefs(modelSelectTitle(selectedModel), { maxMode: !!value });
       }
-      return;
+      return true;
     }
     try {
       const { configOptions: fresh } = await setAcpConfigOption(
@@ -401,12 +527,24 @@ function ModelSelect() {
         value,
       );
       dispatch(setAcpConfigOptions(fresh));
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      return false;
     }
   };
 
-  const pickNativeModel = (value: string, close: () => void) => {
+  const toggleFavorite = (key: string) => {
+    setFavorites((previous) => {
+      const next = previous.includes(key)
+        ? previous.filter((entry) => entry !== key)
+        : [...previous, key];
+      setLocalStorage("favoriteModels", next);
+      return next;
+    });
+  };
+
+  const pickNativeModel = (value: string) => {
     if (value !== selectedModel?.title) {
       void dispatch(
         updateSelectedModelByRole({
@@ -416,16 +554,17 @@ function ModelSelect() {
         }),
       );
     }
-    close();
+    act({ type: "openEdit", targetId: value });
   };
 
-  const pickExternalModel = async (value: string, close: () => void) => {
-    if (!partitioned.model || value === partitioned.model.currentValue) {
-      close();
-      return;
+  const pickExternalModel = async (value: string) => {
+    if (partitioned.model && value !== partitioned.model.currentValue) {
+      const ok = await changeConfigOption(partitioned.model, value);
+      if (!ok) {
+        return;
+      }
     }
-    await changeConfigOption(partitioned.model, value);
-    close();
+    act({ type: "openEdit", targetId: value });
   };
 
   // Cmd+' cycles native models (external kernels own their model list).
@@ -478,390 +617,16 @@ function ModelSelect() {
       .toLowerCase()
       .includes(modelQuery.toLowerCase()),
   );
-  const externalModelItems = partitioned.model
-    ? flattenSelectOptions(partitioned.model).filter((item) =>
-        item.name.toLowerCase().includes(modelQuery.toLowerCase()),
-      )
-    : [];
-
-  const kernelLevel = (
-    <div className="agent-selector-card">
-      <div className="agent-selector-header">
-        <span>{translate("model.kernel")}</span>
-      </div>
-      {kernels.map((kernel) => {
-        const unavailable = !kernel.installed || !kernel.enabled;
-        const hint = !kernel.installed
-          ? (kernel.installHint ?? translate("model.kernelNotInstalled"))
-          : !kernel.enabled
-            ? translate("model.kernelDisabled")
-            : kernel.kind === "native"
-              ? translate("model.kernelNativeDesc")
-              : kernel.command;
-        return (
-          <button
-            key={kernel.id}
-            type="button"
-            className="agent-menu-item agent-kernel-row"
-            data-active={kernel.id === kernelId}
-            disabled={unavailable || connectingKernelId !== null}
-            onClick={() => void pickKernel(kernel)}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <KernelIcon kernelId={kernel.id} name={kernel.name} size={18} />
-              <span className="min-w-0">
-                <span className="line-clamp-1">{kernel.name}</span>
-                {hint && <span className="agent-kernel-hint">{hint}</span>}
-                {connectingKernelId === kernel.id && (
-                  <span className="agent-kernel-hint">
-                    {translate("model.kernelConnecting")}
-                  </span>
-                )}
-              </span>
-            </span>
-            {kernel.id === kernelId && (
-              <CheckIcon className="h-3 w-3 flex-shrink-0" />
-            )}
-          </button>
-        );
-      })}
-      {error && <div className="agent-selector-error">{error}</div>}
-    </div>
+  const externalModelItems = favoritesFirst(
+    partitioned.model
+      ? flattenSelectOptions(partitioned.model).filter((item) =>
+          item.name.toLowerCase().includes(modelQuery.toLowerCase()),
+        )
+      : [],
+    favorites,
+    (item) => favoriteKey(kernelId, item.value),
   );
 
-  const modelLevel = (close: () => void) => (
-    <div className="agent-selector-card">
-      <div className="agent-selector-header">
-        {kernelLevelAvailable(selectorCtx) ? (
-          <button
-            type="button"
-            className="agent-selector-back"
-            onClick={() => act({ type: "back" })}
-          >
-            <ChevronLeftIcon className="h-3 w-3" />
-            {currentKernel?.name ?? kernelId}
-          </button>
-        ) : (
-          <span className="flex items-center gap-1.5">
-            {!isNative && (
-              <KernelIcon kernelId={kernelId} name={currentKernel?.name} />
-            )}
-            {currentKernel?.name ?? kernelId}
-          </span>
-        )}
-      </div>
-
-      <div className="agent-search-row">
-        <MagnifyingGlassIcon className="h-3.5 w-3.5" />
-        <input
-          placeholder={translate("model.search")}
-          value={modelQuery}
-          onChange={(e) => setModelQuery(e.target.value)}
-          onKeyDown={(e) => e.stopPropagation()}
-        />
-      </div>
-
-      {isNative ? (
-        <>
-          <SwitchRow
-            label={translate("model.auto")}
-            on={autoMode}
-            onToggle={() => {
-              const next = !autoMode;
-              setAutoMode(next);
-              if (next) {
-                const first = nativeOptions.find((option) => !option.disabled);
-                if (first && first.value !== selectedModel?.title) {
-                  void dispatch(
-                    updateSelectedModelByRole({
-                      selectedProfile,
-                      role: isInEdit ? "edit" : "chat",
-                      modelTitle: first.value,
-                    }),
-                  );
-                }
-              }
-            }}
-          />
-          <SwitchRow
-            label={translate("model.maxMode")}
-            on={selectedPrefs.maxMode ?? false}
-            tag={translate("model.prefsOnlyTag")}
-            title={translate("model.prefsOnly")}
-            onToggle={() =>
-              selectedModel &&
-              updatePrefs(modelSelectTitle(selectedModel), {
-                maxMode: !(selectedPrefs.maxMode ?? false),
-              })
-            }
-          />
-        </>
-      ) : (
-        topSwitches.map((option) => (
-          <ConfigOptionControl
-            key={option.id}
-            option={option}
-            onChange={(value) => void changeConfigOption(option, value)}
-          />
-        ))
-      )}
-
-      <div className="agent-menu-sep" />
-
-      <div className="agent-model-scroll no-scrollbar">
-        {isNative ? (
-          isConfigLoading ? (
-            <div className="text-description flex items-center gap-2 px-2 pb-2 pt-1 text-xs">
-              <ArrowPathIcon className="animate-spin-slow h-3 w-3" />
-              <span>{translate("model.loadingConfig")}</span>
-            </div>
-          ) : hasNoModels ? (
-            <div className="text-description-muted px-2 py-4 text-center text-sm">
-              {translate("model.noModels")}
-            </div>
-          ) : (
-            visibleNativeOptions.map((option) => {
-              const isSelected = option.value === selectedModel?.title;
-              return (
-                <div
-                  key={option.value}
-                  className="agent-menu-item agent-model-row"
-                  data-active={selector.editTargetId === option.value}
-                >
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    disabled={option.disabled}
-                    onClick={() => pickNativeModel(option.value, close)}
-                  >
-                    <CubeIcon className="h-3 w-3 flex-shrink-0" />
-                    <span className="line-clamp-1">
-                      {option.title}
-                      {option.tag && (
-                        <span className="agent-model-endpoint ml-1.5">
-                          {option.tag}
-                        </span>
-                      )}
-                    </span>
-                    {isSelected && (
-                      <CheckIcon className="h-3 w-3 flex-shrink-0" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="agent-model-edit-btn"
-                    aria-label={`${translate("model.edit")} ${option.title}`}
-                    onClick={() =>
-                      act({ type: "openEdit", targetId: option.value })
-                    }
-                  >
-                    {translate("model.edit")}
-                  </button>
-                </div>
-              );
-            })
-          )
-        ) : externalModelItems.length === 0 ? (
-          <div className="text-description-muted px-2 py-4 text-center text-sm">
-            {translate("model.noExternalModels")}
-          </div>
-        ) : (
-          externalModelItems.map((item, index) => {
-            const showGroup =
-              item.groupName &&
-              item.groupName !== externalModelItems[index - 1]?.groupName;
-            const isSelected = partitioned.model?.currentValue === item.value;
-            return (
-              <div key={`${item.groupName ?? ""}:${item.value}`}>
-                {showGroup && (
-                  <div className="agent-menu-heading">{item.groupName}</div>
-                )}
-                <div
-                  className="agent-menu-item agent-model-row"
-                  data-active={selector.editTargetId === item.value}
-                >
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    title={item.description ?? undefined}
-                    onClick={() => void pickExternalModel(item.value, close)}
-                  >
-                    <CubeIcon className="h-3 w-3 flex-shrink-0" />
-                    <span className="line-clamp-1">{item.name}</span>
-                    {isSelected && (
-                      <CheckIcon className="h-3 w-3 flex-shrink-0" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="agent-model-edit-btn"
-                    aria-label={`${translate("model.edit")} ${item.name}`}
-                    onClick={() =>
-                      act({ type: "openEdit", targetId: item.value })
-                    }
-                  >
-                    {translate("model.edit")}
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {error && <div className="agent-selector-error">{error}</div>}
-      {!error && acpNotice && (
-        <div className="agent-selector-note">{acpNotice}</div>
-      )}
-
-      {!isNative &&
-        (partitioned.context.length > 0 ||
-          partitioned.effort.length > 0 ||
-          editOptions.length > 0) && (
-          <>
-            <div className="agent-menu-sep" />
-            <button
-              type="button"
-              className="agent-menu-item"
-              onClick={() =>
-                act({
-                  type: "openEdit",
-                  targetId: partitioned.model?.currentValue ?? kernelId,
-                })
-              }
-            >
-              {translate("model.options")}
-            </button>
-          </>
-        )}
-
-      {isNative && !isConfigLoading && (
-        <>
-          <div className="agent-menu-sep" />
-          <Divider className="!my-0" />
-          <button
-            type="button"
-            className="agent-menu-item"
-            onClick={onClickConfigureModels}
-          >
-            <span className="text-description flex flex-row items-center">
-              <PlusIcon className="mr-1.5 h-3.5 w-3.5" />
-              {translate("model.moreModels")}
-            </span>
-          </button>
-          <Divider className="!my-0" />
-          <div className="text-description flex items-center justify-start p-2">
-            <span className="block text-[10px]">
-              {translate("model.toggleHint", {
-                key: `${getMetaKeyLabel()}'`,
-              })}
-            </span>
-          </div>
-        </>
-      )}
-    </div>
-  );
-
-  const editLevel = (
-    <div className="agent-selector-card agent-selector-edit-card">
-      <div className="agent-selector-header">
-        <button
-          type="button"
-          className="agent-selector-back"
-          onClick={() => act({ type: "closeEdit" })}
-        >
-          <ChevronLeftIcon className="h-3 w-3" />
-          {translate("model.back")}
-        </button>
-      </div>
-
-      {partitioned.context.length > 0 && (
-        <>
-          <div className="agent-menu-heading">{translate("model.context")}</div>
-          {partitioned.context.map((option) => (
-            <ConfigOptionControl
-              key={option.id}
-              option={option}
-              onChange={(value) => void changeConfigOption(option, value)}
-            />
-          ))}
-          <div className="agent-menu-sep" />
-        </>
-      )}
-
-      {partitioned.effort.length > 0 && (
-        <>
-          <div className="agent-menu-heading">{translate("model.effort")}</div>
-          {partitioned.effort.map((option) => (
-            <ConfigOptionControl
-              key={option.id}
-              option={
-                isNative && option.type === "select"
-                  ? {
-                      ...option,
-                      options: option.options.map((entry) =>
-                        "group" in entry
-                          ? entry
-                          : {
-                              ...entry,
-                              name: translate(`effort.${entry.name}`),
-                            },
-                      ),
-                    }
-                  : option
-              }
-              onChange={(value) => void changeConfigOption(option, value)}
-            />
-          ))}
-          <div className="agent-menu-sep" />
-        </>
-      )}
-
-      {editOptions.length > 0 && (
-        <>
-          <div className="agent-menu-heading">{translate("model.options")}</div>
-          {editOptions.map((option) =>
-            option.type === "boolean" ? (
-              <ConfigOptionControl
-                key={option.id}
-                option={option}
-                prefsOnlyTag={
-                  isNative ? translate("model.prefsOnlyTag") : undefined
-                }
-                onChange={(value) => void changeConfigOption(option, value)}
-              />
-            ) : (
-              <div key={option.id}>
-                <div className="agent-menu-heading">{option.name}</div>
-                <ConfigOptionControl
-                  option={option}
-                  onChange={(value) => void changeConfigOption(option, value)}
-                />
-              </div>
-            ),
-          )}
-        </>
-      )}
-
-      {isNative && (
-        <div className="agent-selector-note">
-          {translate("model.prefsOnly")}
-        </div>
-      )}
-      {error && <div className="agent-selector-error">{error}</div>}
-    </div>
-  );
-
-  // Self-controlled panel: HeadlessUI Popover closed when a level switch
-  // replaced the focused panel content, so open/close is managed here.
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [panelPos, setPanelPos] = useState<{
-    left: number;
-    top?: number;
-    bottom?: number;
-  } | null>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const close = () => setPanelOpen(false);
   useEffect(() => {
     if (!panelOpen) return;
@@ -875,7 +640,23 @@ function ModelSelect() {
       }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      const normalized = normalizeSelectorState(selector, selectorCtx);
+      if (
+        normalized.level === "edit" ||
+        (normalized.level === "model" && kernelLevelAvailable(selectorCtx))
+      ) {
+        setSelector((state) =>
+          reduceSelector(
+            normalizeSelectorState(state, selectorCtx),
+            { type: "back" },
+            selectorCtx,
+          ),
+        );
+        return;
+      }
+      close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -883,7 +664,413 @@ function ModelSelect() {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [panelOpen]);
+  }, [panelOpen, selector, historyEmpty, kernelLocked]);
+
+  // Anchor the popover to the trigger, flip above when the composer sits low
+  // and clamp it inside the window. Re-measure when the content changes shape.
+  useLayoutEffect(() => {
+    if (!panelOpen) return;
+    const update = () => {
+      const button = buttonRef.current;
+      if (!button) return;
+      const anchor = button.getBoundingClientRect();
+      const panelRect = panelRef.current?.getBoundingClientRect();
+      const next = computePopoverPosition({
+        anchor,
+        panel: {
+          width: panelRect?.width || 620,
+          height: panelRect?.height || 420,
+        },
+        viewport: {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        },
+      });
+      setPanelPos((previous) =>
+        previous &&
+        previous.left === next.left &&
+        previous.top === next.top &&
+        previous.width === next.width &&
+        previous.maxHeight === next.maxHeight &&
+        previous.placement === next.placement
+          ? previous
+          : next,
+      );
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  });
+
+  const onPanelKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+      return;
+    }
+    const items = Array.from(
+      panelRef.current?.querySelectorAll<HTMLElement>(
+        ".agent-menu-item:not([disabled])",
+      ) ?? [],
+    );
+    if (items.length === 0) {
+      return;
+    }
+    const active = document.activeElement as HTMLElement | null;
+    const index = active ? items.indexOf(active) : -1;
+    const next =
+      event.key === "ArrowDown"
+        ? items[Math.min(items.length - 1, index + 1)]
+        : items[Math.max(0, index === -1 ? items.length - 1 : index - 1)];
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
+  };
+
+  const effortOption =
+    partitioned.effort.find(
+      (option): option is Extract<AcpConfigOption, { type: "select" }> =>
+        option.type === "select",
+    ) ?? null;
+  const effortItems = effortOption
+    ? flattenSelectOptions(effortOption).map((item) => ({
+        value: item.value,
+        name: isNative ? translate(`effort.${item.name}`) : item.name,
+      }))
+    : [];
+  const extraEffortOptions = partitioned.effort.filter(
+    (option) => option !== effortOption,
+  );
+  const fastOption = editOptions.find(
+    (option) => option.type === "boolean" && option.id === "fast",
+  );
+  const remainingOptions = editOptions.filter(
+    (option) => option !== fastOption,
+  );
+  const editTargetValue = isNative
+    ? (selector.editTargetId ?? selectedModel?.title)
+    : (selector.editTargetId ?? partitioned.model?.currentValue);
+  const editFavoriteKey = editTargetValue
+    ? favoriteKey(kernelId, editTargetValue)
+    : undefined;
+  const editFavorite = editFavoriteKey
+    ? favorites.includes(editFavoriteKey)
+    : false;
+  const editModelName = isNative
+    ? (editTargetOption?.title ?? editTargetValue ?? "")
+    : ((partitioned.model
+        ? flattenSelectOptions(partitioned.model).find(
+            (item) => item.value === editTargetValue,
+          )?.name
+        : undefined) ??
+      editTargetValue ??
+      "");
+  const detailTag = isNative ? editTargetOption?.tag : undefined;
+
+  const kernelRail = (
+    <div
+      className="agent-selector-rail"
+      role="group"
+      aria-label={translate("model.acpBackend")}
+    >
+      {kernels.map((kernel) => {
+        const unavailable = !kernel.installed || !kernel.enabled;
+        const baseHint = !kernel.installed
+          ? (kernel.installHint ?? translate("model.kernelNotInstalled"))
+          : !kernel.enabled
+            ? translate("model.kernelDisabled")
+            : kernel.kind === "native" || kernel.kind === "bundled"
+              ? translate("model.kernelNativeDesc")
+              : kernel.command;
+        const hint = kernel.source
+          ? `${baseHint} · ${translate("acp.fromSource", { source: kernel.source })}`
+          : baseHint;
+        const connecting = connectingKernelId === kernel.id;
+        return (
+          <button
+            key={kernel.id}
+            type="button"
+            className="agent-rail-item"
+            data-active={kernel.id === kernelId}
+            aria-label={kernel.name}
+            title={hint ? `${kernel.name} — ${hint}` : kernel.name}
+            disabled={unavailable || connectingKernelId !== null}
+            onClick={() => void pickKernel(kernel)}
+          >
+            <KernelIcon
+              kernelId={kernel.id}
+              name={kernel.name}
+              command={kernel.command}
+              args={kernel.args}
+              size={22}
+            />
+            {connecting && (
+              <ArrowPathIcon
+                className="animate-spin-slow agent-rail-spinner"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const modelList = (
+    <div className="agent-model-scroll no-scrollbar">
+      {isNative ? (
+        isConfigLoading ? (
+          <div className="agent-selector-loading">
+            <ArrowPathIcon className="animate-spin-slow h-3 w-3" />
+            <span>{translate("model.loadingConfig")}</span>
+          </div>
+        ) : hasNoModels ? (
+          <div className="agent-selector-empty">
+            <div className="agent-selector-empty-title">
+              {translate("model.noModels")}
+            </div>
+            <div className="agent-selector-empty-hint">
+              {translate("model.noModelsHint", {
+                config: config.modelSources?.configFile ?? "~/.tnt/config.yaml",
+                settings:
+                  config.modelSources?.settingsFile ?? "~/.tnt/settings.json",
+              })}
+            </div>
+          </div>
+        ) : (
+          visibleNativeOptions.map((option, index) => {
+            const previous = visibleNativeOptions[index - 1];
+            const showGroup =
+              option.provider && option.provider !== previous?.provider;
+            const isSelected = option.value === selectedModel?.title;
+            const isActive = selector.editTargetId === option.value;
+            return (
+              <div key={option.value}>
+                {showGroup && (
+                  <div className="agent-menu-heading">{option.provider}</div>
+                )}
+                <div
+                  className="agent-menu-item agent-model-row"
+                  data-active={isActive || isSelected}
+                >
+                  <button
+                    type="button"
+                    className="agent-model-button"
+                    disabled={option.disabled}
+                    onClick={() => pickNativeModel(option.value)}
+                  >
+                    <CubeIcon className="agent-row-icon" aria-hidden="true" />
+                    {favorites.includes(
+                      favoriteKey(NATIVE_KERNEL_ID, option.value),
+                    ) && (
+                      <StarIcon
+                        className="agent-favorite-star agent-row-icon"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="agent-row-name line-clamp-1">
+                      {option.title}
+                    </span>
+                    {option.tag && (
+                      <span className="agent-row-meta">{option.tag}</span>
+                    )}
+                    {isSelected && (
+                      <CheckIcon
+                        className="agent-row-check"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )
+      ) : externalModelItems.length === 0 ? (
+        <div className="agent-selector-empty">
+          <div className="agent-selector-empty-title">
+            {translate("model.noExternalModels")}
+          </div>
+          <div className="agent-selector-empty-hint">
+            {translate("model.noExternalModelsHint")}
+          </div>
+        </div>
+      ) : (
+        externalModelItems.map((item, index) => {
+          const showGroup =
+            item.groupName &&
+            item.groupName !== externalModelItems[index - 1]?.groupName;
+          const isSelected = partitioned.model?.currentValue === item.value;
+          const isActive = selector.editTargetId === item.value;
+          return (
+            <div key={`${item.groupName ?? ""}:${item.value}`}>
+              {showGroup && (
+                <div className="agent-menu-heading">{item.groupName}</div>
+              )}
+              <div
+                className="agent-menu-item agent-model-row"
+                data-active={isActive || isSelected}
+              >
+                <button
+                  type="button"
+                  className="agent-model-button"
+                  title={item.description ?? undefined}
+                  onClick={() => void pickExternalModel(item.value)}
+                >
+                  <CubeIcon className="agent-row-icon" aria-hidden="true" />
+                  {favorites.includes(favoriteKey(kernelId, item.value)) && (
+                    <StarIcon
+                      className="agent-favorite-star agent-row-icon"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="agent-row-name line-clamp-1">
+                    {item.name}
+                  </span>
+                  {isSelected && (
+                    <CheckIcon className="agent-row-check" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+
+  const details = (
+    <div className="agent-selector-details">
+      {editModelName ? (
+        <>
+          <div className="agent-selector-details-head">
+            <div className="agent-selector-details-title">{editModelName}</div>
+            {detailTag && (
+              <div className="agent-selector-details-tag">{detailTag}</div>
+            )}
+          </div>
+          <div className="agent-selector-details-body">
+            {partitioned.context.length > 0 && (
+              <div className="agent-details-section">
+                <div className="agent-menu-heading">
+                  {translate("model.contextWindow")}
+                </div>
+                {partitioned.context.map((option) => (
+                  <ConfigOptionControl
+                    key={option.id}
+                    option={option}
+                    onChange={(value) => void changeConfigOption(option, value)}
+                  />
+                ))}
+              </div>
+            )}
+            {effortOption && (
+              <div className="agent-details-section">
+                <div className="agent-menu-heading">
+                  {translate("model.reasoning")}
+                </div>
+                <ReasoningSlider
+                  label={translate("model.reasoning")}
+                  items={effortItems}
+                  value={effortOption.currentValue}
+                  onChange={(value) =>
+                    void changeConfigOption(effortOption, value)
+                  }
+                />
+              </div>
+            )}
+            {extraEffortOptions.length > 0 && (
+              <div className="agent-details-section">
+                {extraEffortOptions.map((option) => (
+                  <ConfigOptionControl
+                    key={option.id}
+                    option={option}
+                    onChange={(value) => void changeConfigOption(option, value)}
+                  />
+                ))}
+              </div>
+            )}
+            {fastOption && fastOption.type === "boolean" && (
+              <div className="agent-details-section">
+                <div className="agent-menu-heading">
+                  {translate("model.speed")}
+                </div>
+                <ConfigOptionControl
+                  option={fastOption}
+                  onChange={(value) =>
+                    void changeConfigOption(fastOption, value)
+                  }
+                />
+              </div>
+            )}
+            {remainingOptions.length > 0 && (
+              <div className="agent-details-section">
+                <div className="agent-menu-heading">
+                  {translate("model.options")}
+                </div>
+                {remainingOptions.map((option) =>
+                  option.type === "boolean" ? (
+                    <ConfigOptionControl
+                      key={option.id}
+                      option={option}
+                      onChange={(value) =>
+                        void changeConfigOption(option, value)
+                      }
+                    />
+                  ) : (
+                    <div key={option.id}>
+                      <div className="agent-menu-heading">{option.name}</div>
+                      <ConfigOptionControl
+                        option={option}
+                        onChange={(value) =>
+                          void changeConfigOption(option, value)
+                        }
+                      />
+                    </div>
+                  ),
+                )}
+              </div>
+            )}
+          </div>
+          {editFavoriteKey && (
+            <button
+              type="button"
+              className="agent-favorite-btn"
+              aria-pressed={editFavorite}
+              aria-label={
+                editFavorite
+                  ? translate("model.removeFavorite")
+                  : translate("model.addFavorite")
+              }
+              onClick={() => toggleFavorite(editFavoriteKey)}
+            >
+              <StarIcon
+                className="h-3.5 w-3.5 flex-shrink-0"
+                fill={editFavorite ? "currentColor" : "none"}
+                aria-hidden="true"
+              />
+              <span>
+                {editFavorite
+                  ? translate("model.removeFavorite")
+                  : translate("model.addFavorite")}
+              </span>
+            </button>
+          )}
+        </>
+      ) : (
+        <div className="agent-selector-empty">
+          <div className="agent-selector-empty-hint">
+            {translate("model.select")}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="relative flex" ref={wrapRef}>
@@ -895,32 +1082,32 @@ function ModelSelect() {
         style={{ borderRadius: 10 }}
         aria-haspopup="dialog"
         aria-expanded={panelOpen}
-        onClick={() => {
-          if (!panelOpen) {
-            setError(null);
-            act({ type: "open" });
-            void refreshKernels();
-            const rect = buttonRef.current?.getBoundingClientRect();
-            if (rect) {
-              // Portal + fixed positioning: the composer stacking context
-              // otherwise paints over (and swallows clicks to) the panel.
-              setPanelPos(
-                historyEmpty
-                  ? { left: rect.left, top: rect.bottom + 6 }
-                  : {
-                      left: rect.left,
-                      bottom: window.innerHeight - rect.top + 6,
-                    },
-              );
-            }
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" && panelOpen) {
+            event.preventDefault();
+            panelRef.current
+              ?.querySelector<HTMLElement>(".agent-menu-item:not([disabled])")
+              ?.focus();
           }
-          setPanelOpen(!panelOpen);
+        }}
+        onClick={() => {
+          if (panelOpen) {
+            setPanelOpen(false);
+            return;
+          }
+          setError(null);
+          act({ type: "open" });
+          void refreshKernels();
+          setPanelPos(null);
+          setPanelOpen(true);
         }}
       >
         {!isNative && (
           <KernelIcon
             kernelId={kernelId}
             name={currentKernel?.name ?? acpAgentName}
+            command={currentKernel?.command}
+            args={currentKernel?.args}
           />
         )}
         <span className="agent-pill-label">
@@ -947,21 +1134,120 @@ function ModelSelect() {
               position: "fixed",
               left: panelPos.left,
               top: panelPos.top,
-              bottom: panelPos.bottom,
+              width: panelPos.width,
+              maxHeight: panelPos.maxHeight,
               zIndex: 200000,
             }}
+            data-placement={panelPos.placement}
             role="dialog"
+            aria-label={translate("model.select")}
+            onKeyDown={onPanelKeyDown}
           >
-            {level === "kernel" ? (
-              kernelLevel
-            ) : level === "edit" ? (
-              <>
-                {modelLevel(close)}
-                {editLevel}
-              </>
-            ) : (
-              modelLevel(close)
-            )}
+            <div className="agent-selector-panel">
+              {kernelLevelAvailable(selectorCtx) && kernelRail}
+              <div className="agent-selector-main">
+                <div className="agent-selector-header">
+                  <span className="agent-selector-kernel">
+                    {!isNative && (
+                      <KernelIcon
+                        kernelId={kernelId}
+                        name={currentKernel?.name ?? acpAgentName}
+                        command={currentKernel?.command}
+                        args={currentKernel?.args}
+                        size={16}
+                      />
+                    )}
+                    <span className="agent-selector-kernel-name line-clamp-1">
+                      {currentKernel?.name ?? kernelId}
+                    </span>
+                  </span>
+                  {(currentKernel?.kind === "native" ||
+                    currentKernel?.kind === "bundled") && (
+                    <span className="agent-selector-kernel-hint">
+                      {translate("model.kernelNativeDesc")}
+                    </span>
+                  )}
+                </div>
+                {!kernelLevelAvailable(selectorCtx) && (
+                  <div className="agent-selector-note agent-kernel-locked">
+                    {translate("model.kernelLocked")}
+                  </div>
+                )}
+                <div className="agent-search-row">
+                  <MagnifyingGlassIcon
+                    className="agent-search-icon"
+                    aria-hidden="true"
+                  />
+                  <input
+                    placeholder={translate("model.search")}
+                    aria-label={translate("model.search")}
+                    autoFocus
+                    value={modelQuery}
+                    onChange={(e) => setModelQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        const items =
+                          panelRef.current?.querySelectorAll<HTMLElement>(
+                            ".agent-model-row button:not([disabled])",
+                          );
+                        if (items && items.length > 0) {
+                          items[
+                            e.key === "ArrowDown" ? 0 : items.length - 1
+                          ].focus();
+                        }
+                        return;
+                      }
+                      if (e.key !== "Escape") {
+                        e.stopPropagation();
+                      }
+                    }}
+                  />
+                </div>
+
+                {topSwitches.length > 0 && (
+                  <div className="agent-selector-switches">
+                    {topSwitches.map((option) => (
+                      <ConfigOptionControl
+                        key={option.id}
+                        option={option}
+                        onChange={(value) =>
+                          void changeConfigOption(option, value)
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {error && <div className="agent-selector-error">{error}</div>}
+                {!error && acpNotice && (
+                  <div className="agent-selector-note">{acpNotice}</div>
+                )}
+
+                {modelList}
+
+                {isNative && !isConfigLoading && (
+                  <div className="agent-selector-footer">
+                    <button
+                      type="button"
+                      className="agent-menu-item"
+                      onClick={onClickConfigureModels}
+                    >
+                      <span className="flex flex-row items-center">
+                        <PlusIcon className="mr-1.5 h-3.5 w-3.5" />
+                        {translate("model.moreModels")}
+                      </span>
+                    </button>
+                    <span className="agent-selector-hint">
+                      {translate("model.toggleHint", {
+                        key: `${getMetaKeyLabel()}'`,
+                      })}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {details}
+            </div>
           </div>,
           document.body,
         )}

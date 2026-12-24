@@ -1,5 +1,5 @@
-import { ROOT_REALM } from "../../realm/realmTree.js";
-import type { AgentRunContext } from "../runContext.js";
+import { ROOT_REALM } from "core/realm/realmTree.js";
+import type { AgentRunContext } from "core/subagent/runContext.js";
 
 /**
  * The runtime context for a delegated agent run.

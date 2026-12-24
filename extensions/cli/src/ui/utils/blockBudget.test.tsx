@@ -2,11 +2,11 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { getCurrentSession } from "core/session/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getCurrentSession } from "../../session/index.js";
 import { ToolResultSummary } from "../ToolResultSummary.js";
 
 import {

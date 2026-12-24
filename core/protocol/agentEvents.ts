@@ -27,6 +27,16 @@ export interface AgentQuizItemAnswer {
   selected?: string[];
 }
 
+/** In-editor edit lifecycle carried by an ACP tool call (`_meta.tnt.edit`). */
+export interface AgentEditEvent {
+  editId: string;
+  path: string;
+  phase: "begin" | "segment" | "end";
+  oldText?: string | null;
+  newText?: string;
+  toolName?: string;
+}
+
 export interface AgentEventBase {
   sessionId: string;
   turnId: string;
@@ -53,6 +63,8 @@ export type AgentEvent = AgentEventBase &
         args?: unknown;
         /** Set when a composite tool (e.g. a Code script) made this call. */
         parentToolCallId?: string;
+        /** Edit lifecycle for in-editor apply/highlight animations. */
+        edit?: AgentEditEvent;
       }
     | {
         type: "tool.updated";
@@ -60,6 +72,7 @@ export type AgentEvent = AgentEventBase &
         toolName: string;
         status: ToolStatusName;
         parentToolCallId?: string;
+        edit?: AgentEditEvent;
       }
     | {
         type: "tool.finished";
@@ -69,6 +82,7 @@ export type AgentEvent = AgentEventBase &
         status: ToolStatusName;
         result?: string;
         parentToolCallId?: string;
+        edit?: AgentEditEvent;
       }
     | {
         type: "permission.requested";
@@ -80,6 +94,16 @@ export type AgentEvent = AgentEventBase &
         parentToolCallId?: string;
         /** Why this call escalated (hook reason, narrowed allow, …). */
         escalationReason?: string;
+        /** ACP tool call presentation details, when the agent reported them. */
+        toolTitle?: string;
+        toolKind?: string;
+        locations?: unknown[];
+        /** The agent's own permission options (ACP option ids and kinds). */
+        permissionOptions?: Array<{
+          optionId: string;
+          name: string;
+          kind: string;
+        }>;
       }
     | {
         type: "permission.resolved";

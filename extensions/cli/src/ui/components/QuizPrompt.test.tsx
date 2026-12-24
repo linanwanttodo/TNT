@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { t } from "../../i18n/index.js";
 import { symbols } from "../symbols.js";
 
 import { QuizPrompt, type QuizPromptQuestion } from "./QuizPrompt.js";

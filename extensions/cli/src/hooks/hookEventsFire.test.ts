@@ -2,11 +2,11 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { HOOK_EVENT_NAMES } from "core/hooks/types.js";
 import { describe, expect, it } from "vitest";
 
-import { HOOK_EVENT_NAMES } from "./types.js";
-
 const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const coreDir = path.resolve(srcDir, "..", "..", "..", "core");
 
 /**
  * Naming an event in `HOOK_EVENT_NAMES` is a promise that a plugin or a
@@ -26,6 +26,7 @@ function productionSources(dir: string): string[] {
     } else if (
       /\.tsx?$/.test(entry.name) &&
       !entry.name.includes(".test.") &&
+      !entry.name.includes(".vitest.") &&
       !full.endsWith(path.join("hooks", "fireHook.ts")) &&
       !full.endsWith(path.join("hooks", "types.ts"))
     ) {
@@ -37,10 +38,10 @@ function productionSources(dir: string): string[] {
 
 describe("the hook events the CLI claims to support", () => {
   const fireHookSource = fs.readFileSync(
-    path.join(srcDir, "hooks", "fireHook.ts"),
+    path.join(coreDir, "hooks", "fireHook.ts"),
     "utf-8",
   );
-  const sources = productionSources(srcDir);
+  const sources = [...productionSources(srcDir), ...productionSources(coreDir)];
 
   it("walks enough production sources for the check to mean something", () => {
     expect(sources.length).toBeGreaterThan(100);

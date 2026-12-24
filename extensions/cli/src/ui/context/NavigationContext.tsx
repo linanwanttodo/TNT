@@ -17,8 +17,10 @@ export type NavigationScreen =
   | "mcp" // MCP selector
   | "mcpMarket" // MCP marketplace
   | "plugins" // Plugin browser
+  | "skills" // Skills browser
   | "session" // Session selector
   | "subagents" // Delegated transcripts of the current session
+  | "tree" // Entries of the current session, for switching or branching
   | "diff" // Full-screen diff overlay
   | "update" // Update selector
   | "edit" // Edit message selector

@@ -1,7 +1,7 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
+import { readTodoState } from "core/tools/todo.js";
 
-import { t } from "../../../i18n/index.js";
-import { readTodoState } from "../../../tools/todo.js";
 import { symbols } from "../../symbols.js";
 import type { SlashCommandResult } from "../types.js";
 

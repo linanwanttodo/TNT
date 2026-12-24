@@ -1,15 +1,17 @@
+import { t } from "core/i18n/index.js";
+import { PermissionMode } from "core/permissions/types.js";
+import { logger } from "core/util/log.js";
+import { isHeadlessMode, isTTYless } from "core/utils/cli.js";
 import { RenderOptions } from "ink";
 import React from "react";
 
-import { t } from "../i18n/index.js";
 import { enableSigintHandler, setTUIUnmount } from "../index.js";
-import { PermissionMode } from "../permissions/types.js";
 import { initializeServices } from "../services/index.js";
 import { ServiceContainerProvider } from "../services/ServiceContainerContext.js";
-import { isHeadlessMode, isTTYless } from "../utils/cli.js";
-import { logger } from "../utils/logger.js";
 
 import { AppRoot } from "./AppRoot.js";
+import { loadKeyMatchers } from "./key/keyMatchers.js";
+import { selectionStyle } from "./selection/highlight.js";
 import {
   detectedTerminalIsDark,
   probeTerminalIsDark,
@@ -165,6 +167,7 @@ export async function startTUIChat(
     // appearing twice: the writer owns the rows it paints, so a settled
     // message is not printed again by the next frame.
     terminalBuffer: true,
+    selectionStyle,
     stdin: stdinToUse,
     stdout: process.stdout,
     stderr: process.stderr,
@@ -172,6 +175,14 @@ export async function startTUIChat(
 
   if (alternateScreenEnabled()) {
     enterAlternateScreen();
+  }
+  const {
+    matchers: keyMatchers,
+    config: keyBindingConfig,
+    errors,
+  } = await loadKeyMatchers();
+  for (const error of errors) {
+    logger.warn(error);
   }
   const { unmount } = renderGuardedTui(
     React.createElement(ServiceContainerProvider, {
@@ -184,6 +195,8 @@ export async function startTUIChat(
         maxSteps,
         additionalRules: rule,
         additionalPrompts: prompt,
+        keyMatchers,
+        keyBindingConfig,
       }),
     }),
     renderOptions,
@@ -212,6 +225,7 @@ export async function startTUIChat(
 export async function startRemoteTUIChat(
   remoteUrl: string,
   initialPrompt?: string,
+  remoteToken?: string,
 ) {
   // Critical safeguard: Prevent TUI initialization in TTY-less environment
   if (isTTYless()) {
@@ -236,14 +250,20 @@ export async function startRemoteTUIChat(
   if (alternateScreenEnabled()) {
     enterAlternateScreen();
   }
+  const { matchers: keyMatchers, config: keyBindingConfig } =
+    await loadKeyMatchers();
   const { unmount } = renderGuardedTui(
     React.createElement(ServiceContainerProvider, {
       children: React.createElement(AppRoot, {
         remoteUrl,
+        remoteToken,
         initialPrompt,
+        keyMatchers,
+        keyBindingConfig,
       }),
     }),
     {
+      selectionStyle,
       stdin: process.stdin,
       stdout: process.stdout,
       stderr: process.stderr,

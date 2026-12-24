@@ -50,7 +50,73 @@ provider id 选择协议适配器。常见的 id：
 `/model` 打开已配置模型的选择器。选择会随会话保存，之后恢复会话时会使用同一个
 模型。
 
+## VS Code 模型选择器
+
+VS Code 扩展的模型选择器是锚定在输入框模型按钮上的三栏浮层：
+
+1. **ACP 后端图标栏** —— 紧凑的竖向图标列。第一项是 TNT 自带引擎（使用仓库
+   中的 TNT 标志），下面列出 `tnt.acp.kernels` 中配置的 ACP 代理和内置预设，
+   各用自己的标识。选择其他后端会真实打开该后端的 ACP 会话；发送第一条消息
+   后后端随会话锁定（不同 agent 的会话格式不同），图标栏会换成一行说明。
+2. **模型** —— 当前后端的模型列表，可按名称搜索，并按供应商或后端分组。每行
+   显示可用性、端点和收藏星标。TNT 后端读取的就是 CLI 使用的同一份模型目录：
+   `~/.tnt/config.yaml` 里的 `models:` 条目与 `~/.tnt/settings.json` 中保存的
+   模型，由 core 合并，因此在 CLI 配好的模型在 VS Code 中同样可见可用。列表为
+   空时会直接给出读取的文件路径，而不是空白。
+3. **详情** —— 选中模型的名称、上下文窗口（只列出模型声明支持的档位）、模型
+   支持时的推理深度、外部 ACP 后端上报的选项以及收藏按钮。背后没有真实操作的
+   控件一律不显示：旧的 Fast mode、MAX Mode、自动和“仅偏好”开关都已移除。
+
+浮层始终留在窗口内：下方有空间时在触发按钮下方展开，靠近底边时翻到上方，
+水平方向做边界收敛，内容过长时内部滚动；窄面板下三栏改为纵向堆叠。按 Esc
+逐层返回并在第一层关闭，方向键在条目间移动。收藏按后端保存在本地存储中，并
+在模型列表中排在前面。
+
+## 自动发现的 ACP 后端
+
+TNT 在启动和打开 ACP 后端选择器时会扫描其他本地工具的 ACP 配置，并把发现的
+后端加入可选列表（VS Code 的 ACP 后端图标栏、ACP 内核设置区块，以及会议中的
+`acp:<id>` 成员）：
+
+| 来源 | 文件 | 使用的字段 |
+| --- | --- | --- |
+| Zed | `~/.config/zed/settings.json` | `agent_servers.<name>.command/args/env`（JSONC） |
+| JetBrains Air | `~/.config/JetBrains/Air/acp.json` | `agent_servers.<name>` |
+| JetBrains（旧版） | `~/.jetbrains/acp.json` | `agent_servers.<name>` |
+| Android Studio | `~/.android/studio/agent/acp.json` | `agent_servers.<name>` |
+
+发现的后端会标注来源（例如「来自 Zed」），并按显示名称加命令去重；与你手动
+配置的内核重名且同命令时，以你的配置为准。这些文件只读不改。文件不存在会被
+忽略，格式损坏会记为内核错误并跳过，没有启动 `command` 的条目（如仅引用注册
+表）也会忽略。
+
+关闭方式：在 VS Code 设置中写入 `"tnt.acp.discoverExternal": false`，或在
+`~/.tnt/settings.json` 中写入 `"acp": { "discoverExternal": false }`（项目级
+`.tnt/settings.json` 可覆盖 CLI 的值）。手动配置的内核不受影响。
+
+## 角色模型
+
+`roles` 限定一个模型可以承担哪些工作。压缩摘要、会话标题、Auto 模式分类器和
+子代理运行各自使用第一个声明对应角色的模型，这样对话可以留在强模型上，这些
+调用交给便宜的模型：
+
+```yaml
+models:
+  - name: deepseek
+    provider: openai
+    model: deepseek-chat
+    roles: [chat, edit, apply]
+  - name: fast
+    provider: openai
+    model: gpt-4.1-mini
+    roles: [summarize]
+```
+
+没有写 `roles` 的条目会声明 `chat`、`edit`、`apply` 和 `summarize`，所以模型
+分工不同时要给每个模型都写上。没有任何模型声明的角色，这类调用走当前选中的
+对话模型。
+
 ## 上下文和压缩
 
-TNT 从模型元数据推导上下文窗口，找不到时使用 `contextLength`。用量接近上限时
-会自动压缩会话；见[上下文和压缩](/zh/cli/context)。
+TNT 按 `contextLength`、全局设置 `context.contextWindow`、模型元数据、200k 默认值
+的顺序解析上下文窗口。用量接近上限时会自动压缩会话；见[上下文和压缩](/zh/cli/context)。

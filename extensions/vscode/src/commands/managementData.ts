@@ -1,42 +1,37 @@
 import fs from "fs";
 import path from "path";
 
-import { env } from "../../../cli/src/config/env";
-import { loadSettings } from "../../../cli/src/config/settings";
+import { contextWindowValueError } from "core/settings/contextWindow.js";
+import { env } from "core/util/env";
+import { loadSettings } from "core/config/settings.js";
 import {
   deleteSettingsValue,
   getEffectiveSettingsFilePaths,
   getUserSettingsPath,
   readSettingsFile,
   writeSettingsValue,
-} from "../../../cli/src/config/settingsFiles";
+} from "core/settings/settingsFiles.js";
 import {
   DISABLED_HOOKS_KEY,
   hookIdentity,
   loadDisabledHookIdentities,
   loadHooksConfig,
-} from "../../../cli/src/hooks/hookConfig";
-import type { HookHandler } from "../../../cli/src/hooks/types";
-import {
-  isSkillEnabled,
-  setSkillEnabled,
-} from "../../../cli/src/utils/skillsState";
-import { loadAllPlugins } from "../../../cli/src/plugins/loader";
-import { listInstalledPlugins as listPluginSnapshot } from "../../../cli/src/plugins/pluginEnablementActions";
+} from "core/hooks/hookConfig.js";
+import type { HookHandler } from "core/hooks/types";
+import { isSkillEnabled, setSkillEnabled } from "core/utils/skillsState.js";
+import { loadAllPlugins } from "core/plugins/loader.js";
+import { listInstalledPlugins as listPluginSnapshot } from "core/plugins/pluginEnablementActions.js";
 import {
   isSubagentEnabled,
   setSubagentEnabled,
   subagentStateKey,
-} from "../../../cli/src/subagent/agentState";
-import { BUILT_IN_AGENTS } from "../../../cli/src/subagent/builtInAgents";
+} from "core/subagent/agentState.js";
+import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents";
 import {
   loadMarkdownAgents,
   markdownAgentIsEnabled,
-} from "../../../cli/src/subagent/markdownAgents";
-import {
-  isMemoryEnabled,
-  setMemoryEnabled,
-} from "../../../cli/src/utils/memoryState";
+} from "core/subagent/markdownAgents.js";
+import { isMemoryEnabled, setMemoryEnabled } from "core/utils/memoryState.js";
 import { McpManager, PluginManager } from "../plugins/pluginManager";
 
 import type { ManagementService } from "./hostCommands";
@@ -69,6 +64,10 @@ const CONFIG_KEYS: { key: string; description: string }[] = [
   {
     key: "disabledHooks",
     description: "Disabled hook identities (JSON array)",
+  },
+  {
+    key: "context.contextWindow",
+    description: "Global model context window in tokens",
   },
 ];
 
@@ -199,6 +198,10 @@ export function createManagementService(options: {
           );
         }
         const value = parseConfigValue(rawValue);
+        if (key === "context.contextWindow") {
+          const problem = contextWindowValueError(value);
+          if (problem) throw new Error(`context.contextWindow ${problem}`);
+        }
         writeSettingsValue(getUserSettingsPath(), key, value);
         return { key, value };
       },

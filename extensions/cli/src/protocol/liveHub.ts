@@ -1,5 +1,5 @@
-import { publishAgentEvent } from "./eventBus.js";
-import type { AgentEvent } from "./events.js";
+import type { AgentEvent } from "core/protocol/agentEvents.js";
+import { publishAgentEvent } from "core/protocol/eventBus.js";
 
 /**
  * The terminal side of a shared conversation, modelled on atomcode's `Live`

@@ -4,14 +4,13 @@ import {
   type CommandDescriptor,
   type CommandSubcommand,
 } from "core/commands/registry/index.js";
-
 import {
   LOCALES,
   LOCALE_LABELS,
   t,
   type Locale,
   type TranslationKey,
-} from "../../i18n/index.js";
+} from "core/i18n/index.js";
 
 import type { SlashCommand, SystemCommand } from "./types.js";
 
@@ -73,8 +72,26 @@ function toBuiltinCommandSpec(
   };
 }
 
-export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] =
-  BUILTIN_COMMAND_DESCRIPTORS.map(toBuiltinCommandSpec);
+/**
+ * CLI-only commands stay out of the shared registry: their handlers and their
+ * workspace state exist in this host alone, so other surfaces have nothing to
+ * offer. `/checkpoint` restores the CLI's working tree from its git snapshot.
+ */
+const CLI_ONLY_SLASH_COMMANDS: BuiltinCommandSpec[] = [
+  {
+    name: "checkpoint",
+    descriptionKey: "cmd.checkpoint",
+    subcommands: [
+      { name: "list", description: t("checkpoint.sub.list") },
+      { name: "restore", description: t("checkpoint.sub.restore") },
+    ],
+  },
+];
+
+export const BUILTIN_SLASH_COMMANDS: BuiltinCommandSpec[] = [
+  ...BUILTIN_COMMAND_DESCRIPTORS.map(toBuiltinCommandSpec),
+  ...CLI_ONLY_SLASH_COMMANDS,
+];
 
 export const REMOTE_MODE_SLASH_COMMANDS: BuiltinCommandSpec[] =
   REMOTE_COMMAND_DESCRIPTORS.map(toBuiltinCommandSpec);

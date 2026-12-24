@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
-
 import {
   firstFatalStderrLine,
   installerCommand,
   shouldAutoUpdate,
   shouldCheckForUpdates,
-} from "./UpdateService.js";
+} from "core/services/UpdateService.js";
+import { compareVersions } from "core/startup/version.js";
+import { describe, expect, it } from "vitest";
 
 describe("whether the CLI asks GitHub for updates", () => {
   it("never asks from a dev build", () => {
@@ -18,6 +18,23 @@ describe("whether the CLI asks GitHub for updates", () => {
     // `unknown` cannot be compared, so compareVersions answers "same"; asking is harmless
     // and keeps the pre-existing behaviour.
     expect(shouldCheckForUpdates("unknown")).toBe(true);
+  });
+
+  it("offers no update when the installed version is higher than the release", () => {
+    // A local build ahead of the newest published release must not advertise it.
+    const current = "0.0.7";
+    const latest = "0.0.6";
+    const isUpdateAvailable = compareVersions(current, latest) === "older";
+
+    expect(isUpdateAvailable).toBe(false);
+    expect(
+      shouldAutoUpdate({
+        autoUpdate: true,
+        isUpdateAvailable,
+        status: "idle",
+        alreadyAutoUpdated: false,
+      }),
+    ).toBe(false);
   });
 });
 

@@ -1,4 +1,7 @@
-import { extractToolCalls, getToolDisplayName } from "./index.js";
+import {
+  extractToolCalls,
+  getToolDisplayName,
+} from "core/tools/executeToolCall.js";
 
 describe("tools/index utilities", () => {
   describe("getToolDisplayName", () => {

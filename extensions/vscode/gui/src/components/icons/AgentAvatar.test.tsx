@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   AGENT_ROLES,
   AgentAvatar,
-  KernelIcon,
   WorkflowIcon,
   agentRoleForName,
   isSubagentToolName,
-  kernelMarkFor,
 } from "./AgentAvatar";
+import { KernelIcon, kernelMarkFor } from "./kernelIcons";
 
 describe("agentRoleForName", () => {
   it("maps role keywords in English and Chinese", () => {
@@ -71,5 +70,23 @@ describe("icons render", () => {
     expect(kernelMarkFor("gemini")).toBe("gemini");
     expect(kernelMarkFor("tnt")).toBe("tnt");
     expect(kernelMarkFor("whatever")).toBe("acp");
+
+    const { container } = render(
+      <div>
+        <KernelIcon kernelId="tnt" name="TNT" />
+        <KernelIcon kernelId="my-agent" name="Mine" />
+      </div>,
+    );
+    const tnt = container.querySelector('[data-kernel-mark="tnt"]');
+    expect(tnt?.querySelector("path")).not.toBeNull();
+    const custom = container.querySelector('[data-kernel-mark="acp"]');
+    // Custom ACP backends use a plug mark, never an initial letter.
+    expect(custom?.querySelector("text")).toBeNull();
+    expect(custom?.querySelectorAll("path").length).toBeGreaterThan(0);
+    for (const mark of ["claude", "codex", "gemini", "acp"]) {
+      const svg = container.querySelector(`[data-kernel-mark="${mark}"]`) ??
+        document.querySelector(`[data-kernel-mark="${mark}"]`);
+      expect(svg?.querySelector("text")).toBeNull();
+    }
   });
 });

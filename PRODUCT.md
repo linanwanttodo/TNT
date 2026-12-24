@@ -6,7 +6,7 @@ product
 
 ## Users
 
-Local developers and operators who run TNT on their own machine and use the terminal or loopback Web UI to inspect workspaces, settings and agent sessions. They work with local files, local model credentials and local command, skill and hook configuration.
+Local developers and operators who run TNT on their own machine and use the terminal or the VS Code webview to inspect workspaces, settings and agent sessions. They work with local files, local model credentials and local command, skill and hook configuration.
 
 ## Product Purpose
 
@@ -30,4 +30,4 @@ Do not imitate hosted SaaS account dashboards, login walls, pricing pages, upgra
 
 ## Accessibility & Inclusion
 
-Target WCAG 2.1 AA for the Web UI. Preserve keyboard and IME input, visible focus, readable contrast and reduced-motion behavior. Settings must remain usable without an account, pointer device or cloud connection.
+Target WCAG 2.1 AA for the VS Code webview GUI. Preserve keyboard and IME input, visible focus, readable contrast and reduced-motion behavior. Settings must remain usable without an account, pointer device or cloud connection.

@@ -2,16 +2,17 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import type { PluginOutputStyle } from "core/plugins/loader.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The shared test setup mocks systemMessage.js so suites never touch the
 // service container. These assertions are about the real renderer.
 const { buildOutputStyleSection, constructSystemMessage } =
-  await vi.importActual<typeof import("./systemMessage.js")>(
-    "./systemMessage.js",
+  await vi.importActual<typeof import("core/agent/systemMessage.js")>(
+    "core/agent/systemMessage.js",
   );
-const { serviceContainer } = await import("../services/ServiceContainer.js");
-const { SERVICE_NAMES } = await import("../services/types.js");
+const { serviceContainer } = await import("core/services/ServiceContainer.js");
+const { SERVICE_NAMES } = await import("core/services/types.js");
 
 describe("buildOutputStyleSection", () => {
   it("returns nothing when no style is active", () => {
@@ -19,13 +20,14 @@ describe("buildOutputStyleSection", () => {
   });
 
   it("renders the active style as its own section", () => {
-    const section = buildOutputStyleSection({
+    const style: PluginOutputStyle = {
       name: "demo:terse",
       plugin: "demo",
       description: "Short answers",
       prompt: "Answer in one line.",
       forceForPlugin: true,
-    });
+    };
+    const section = buildOutputStyleSection(style);
 
     expect(section).toContain(
       '<context name="outputStyle" source="demo:terse">',

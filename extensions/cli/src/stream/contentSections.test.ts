@@ -1,9 +1,7 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { estimateContentSections } from "core/stream/contentSections.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
 import { describe, expect, it } from "vitest";
-
-import { composeServedPrompt } from "../utils/promptNotes.js";
-
-import { estimateContentSections } from "./contentSections.js";
 
 function user(text: string): ChatHistoryItem {
   return { message: { role: "user", content: text }, contextItems: [] };

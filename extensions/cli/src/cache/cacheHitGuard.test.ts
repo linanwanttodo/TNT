@@ -1,12 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import {
   CACHE_HIT_TAIL_ROUNDS,
   DEFAULT_CACHE_HIT_FLOOR,
   cacheHitFloor,
   meetsCacheHitFloor,
   tailCacheHitRate,
-} from "./cacheHitGuard.js";
+} from "core/cache/cacheHitGuard.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
   vi.unstubAllEnvs();

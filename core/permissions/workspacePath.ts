@@ -2,6 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { workspaceRoot as scopedWorkspaceRoot } from "../util/workspaceScope.js";
+
 /**
  * Resolve `candidate` against `root` and refuse anything that lands outside
  * it. Pure string judgment on the resolved path; it does not follow
@@ -179,8 +181,13 @@ export class WorkspaceBoundary {
  * Process-wide boundary for hosts that run one session per process and
  * have not adopted an engine instance yet. New code should hold its own
  * {@link WorkspaceBoundary} (the permission engine does).
+ *
+ * The root follows the async workspace scope, so a subagent running in its
+ * own worktree resolves tool paths there rather than in the process cwd.
  */
-export const defaultWorkspaceBoundary = new WorkspaceBoundary();
+export const defaultWorkspaceBoundary = new WorkspaceBoundary(
+  scopedWorkspaceRoot,
+);
 
 export function workspaceRoot(): string {
   return defaultWorkspaceBoundary.root();

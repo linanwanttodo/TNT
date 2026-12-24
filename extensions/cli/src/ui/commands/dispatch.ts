@@ -1,12 +1,13 @@
 import type { AssistantConfig } from "@tnt/sdk";
 import { parseSlashInput } from "core/commands/registry/index.js";
-
-import { t } from "../../i18n/index.js";
-import { telemetryService } from "../../telemetry/telemetryService.js";
+import { t } from "core/i18n/index.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
 import {
   getSkillSlashCommandName,
   loadMarkdownSkills,
-} from "../../utils/loadMarkdownSkills.js";
+} from "core/utils/loadMarkdownSkills.js";
+
+import { buildSkillInvocationInput } from "../../utils/skillInvocation.js";
 
 import { createCommandHandlers } from "./handlers/index.js";
 import {
@@ -55,6 +56,17 @@ export async function handleSlashCommands(
 
   telemetryService.recordSlashCommand(command);
 
+  // `/skills:<name>` (and the full-width colon an IME produces) names one
+  // skill directly; the handler's name form is the same as `/skills <name>`.
+  const colon = command.search(/[:：]/);
+  if (colon > 0) {
+    const namespace = command.slice(0, colon).toLowerCase();
+    const member = command.slice(colon + 1);
+    if (namespace === "skills" && member) {
+      return await commandHandlers.skills([member], assistant);
+    }
+  }
+
   const handler = commandHandlers[command];
   if (handler) {
     return await handler(args, assistant);
@@ -97,12 +109,14 @@ export async function handleSlashCommands(
   const enabledSkills = skills.filter((skill) => skill.enabled !== false);
   if (enabledSkills.length) {
     const matchingSkill = enabledSkills.find(
-      (skill) => getSkillSlashCommandName(skill) === parsed.normalizedName,
+      (skill) =>
+        getSkillSlashCommandName(skill) === parsed.normalizedName ||
+        skill.name.trim().toLowerCase() === parsed.normalizedName,
     );
 
     if (matchingSkill) {
       return {
-        newInput: `Load the skill using the **Skills** tool and then set the **skill_name** parameter to "${matchingSkill.name}".`,
+        newInput: buildSkillInvocationInput(matchingSkill.name),
       };
     }
   }

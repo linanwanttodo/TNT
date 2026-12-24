@@ -1,9 +1,9 @@
+import { setLocale } from "core/i18n/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pressUntil, pressUntilMet } from "../../test-utils/renderPress.js";
-import { setLocale } from "../i18n/index.js";
 
 import { Selector, type SelectorOption } from "./Selector.js";
 

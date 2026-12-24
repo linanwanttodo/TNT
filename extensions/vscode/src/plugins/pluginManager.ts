@@ -20,14 +20,14 @@ import {
   getUserSettingsPath,
   readSettingsStringArray,
   writeSettingsValue,
-} from "../../../cli/src/config/settingsFiles";
+} from "core/settings/settingsFiles.js";
 import {
   loadMcpJsonServers,
   removeMcpServer,
   setMcpServerDisabled,
   type McpServerEditResult,
-} from "../../../cli/src/config/mcpConfig";
-import { env } from "../../../cli/src/config/env";
+} from "core/mcp/mcpConfig.js";
+import { env } from "core/util/env";
 import {
   MCP_MARKETPLACE,
   installResolvedServer,
@@ -35,7 +35,7 @@ import {
   type MarketplaceServer,
   type RegistryServerEntry,
   type ResolvedMarketplaceServer,
-} from "../../../cli/src/mcp/marketplace";
+} from "core/mcp/marketplace.js";
 
 export { resolveRegistryServer };
 import {
@@ -43,34 +43,34 @@ import {
   loadMarketplaceCatalogs,
   searchCatalogPlugins,
   type CatalogEntry,
-} from "../../../cli/src/plugins/discover";
-import { getInstallCounts } from "../../../cli/src/plugins/installCounts";
-import { invalidatePluginCache } from "../../../cli/src/plugins/loader";
+} from "core/plugins/discover.js";
+import { getInstallCounts } from "core/plugins/installCounts";
+import { invalidatePluginCache } from "core/plugins/loader.js";
 import {
   describeMarketplaceSource,
   parseMarketplaceSource,
   suggestedMarketplaceName,
-} from "../../../cli/src/plugins/marketplaceCommand";
+} from "core/plugins/marketplaceCommand.js";
 import {
   addMarketplace,
   createDefaultDeps,
   parseMarketplaceManifest,
   refreshMarketplace,
-} from "../../../cli/src/plugins/marketplaceManager";
+} from "core/plugins/marketplaceManager.js";
 import {
   forgetMarketplace,
   loadKnownMarketplaces,
-} from "../../../cli/src/plugins/marketplaceRegistry";
-import type { MarketplacePluginEntry } from "../../../cli/src/plugins/marketplaceTypes";
+} from "core/plugins/marketplaceRegistry.js";
+import type { MarketplacePluginEntry } from "core/plugins/marketplaceTypes.js";
 import {
   listInstalledPlugins as listPluginSnapshot,
   setPluginEnabled,
-} from "../../../cli/src/plugins/pluginEnablementActions";
+} from "core/plugins/pluginEnablementActions.js";
 import {
   installPluginWithDependencies,
   uninstallPlugin,
-} from "../../../cli/src/plugins/pluginInstall";
-import { assertPublicHttpUrl } from "../../../cli/src/utils/urlGuard";
+} from "core/plugins/pluginInstall.js";
+import { assertPublicHttpUrl } from "core/util/urlGuard";
 
 /**
  * Host-side plugin + MCP management for the VS Code pane.

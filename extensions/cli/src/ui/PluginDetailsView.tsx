@@ -1,9 +1,8 @@
+import { t } from "core/i18n/index.js";
+import type { MarketplacePluginEntry } from "core/plugins/marketplaceTypes.js";
+import { estimatePluginTokens } from "core/plugins/pluginComponents.js";
 import { Box, Text } from "ink";
 import React from "react";
-
-import { t } from "../i18n/index.js";
-import type { MarketplacePluginEntry } from "../plugins/marketplaceTypes.js";
-import { estimatePluginTokens } from "../plugins/pluginComponents.js";
 
 import {
   componentsFor,

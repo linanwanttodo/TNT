@@ -1,5 +1,5 @@
 /**
- * The model configuration store behind the web UI's Models settings page.
+ * The model configuration store behind the provider setup flow.
  *
  * `modelCatalog.ts` answers "which chat model is this process running" and
  * moves between existing entries; this file owns the entries themselves. They
@@ -12,22 +12,21 @@
 import fs from "fs";
 
 import { modelRolesSchema } from "@tnt/config-yaml";
-import { writeFileAtomically } from "core/util/atomicWrite.js";
-import { setConfigFilePermissions } from "core/util/paths.js";
-import YAML from "yaml";
-
-import { createLlmApi } from "../config/index.js";
-import { defaultConfigPath } from "../config/modelSelection.js";
-import { t } from "../i18n/index.js";
-import { logger } from "../utils/logger.js";
-
-import { applyModelPatch, validateModelPatch } from "./modelConfigPatch.js";
-import type { ToolPermissionServiceState } from "./ToolPermissionService.js";
+import { createLlmApi } from "core/config/index.js";
+import { defaultConfigPath } from "core/config/modelSelection.js";
+import { t } from "core/i18n/index.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
 import type {
   AgentFileServiceState,
   ApiClientServiceState,
   ConfigServiceState,
-} from "./types.js";
+} from "core/services/types.js";
+import { writeFileAtomically } from "core/util/atomicWrite.js";
+import { logger } from "core/util/log.js";
+import { setConfigFilePermissions } from "core/util/paths.js";
+import YAML from "yaml";
+
+import { applyModelPatch, validateModelPatch } from "./modelConfigPatch.js";
 
 import { SERVICE_NAMES, serviceContainer, services } from "./index.js";
 
@@ -223,8 +222,8 @@ function writeModelDoc(file: string, doc: YAML.Document): void {
 
 /**
  * Add a model entry to config.yaml. The written entry defaults to a chat
- * role when the caller sends none, so a model added from the web UI shows up
- * in the chat model list immediately.
+ * role when the caller sends none, so a model added here shows up in the chat
+ * model list immediately.
  */
 export async function addDeclaredModel(
   input: ModelConfigInput,

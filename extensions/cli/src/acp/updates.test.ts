@@ -1,8 +1,13 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { describe, expect, it } from "vitest";
 
-import type { AgentEvent } from "../protocol/events.js";
-
 import {
+  acpUsagePayload,
+  editSegmentUpdate,
   eventToUpdate,
   planUpdateFromTodoResult,
   planUpdateFromTodos,
@@ -37,6 +42,101 @@ describe("ACP updates", () => {
     ).toMatchObject({
       sessionUpdate: "agent_thought_chunk",
       content: { type: "text", text: "thought" },
+    });
+  });
+
+  it("publishes edit lifecycle metadata and a diff for file edits", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-acp-edit-"));
+    const file = path.join(dir, "a.ts");
+    fs.writeFileSync(file, "const a = 1;\n");
+    const editSnapshots = new Map<
+      string,
+      { path: string; oldText: string | null; toolName: string }
+    >();
+    const options = { ...enabled, editSnapshots };
+    try {
+      const started = eventToUpdate(
+        {
+          ...base,
+          type: "tool.started",
+          toolName: "Edit",
+          toolCallId: "edit-1",
+          args: { file_path: file, old_string: "1", new_string: "2" },
+        },
+        options,
+      );
+      expect(started).toMatchObject({
+        sessionUpdate: "tool_call",
+        _meta: {
+          tnt: { edit: { editId: "edit-1", path: file, phase: "begin" } },
+        },
+      });
+      fs.writeFileSync(file, "const a = 2;\n");
+      const finished = eventToUpdate(
+        {
+          ...base,
+          seq: 2,
+          type: "tool.finished",
+          toolName: "Edit",
+          toolCallId: "edit-1",
+          status: "done",
+          result: "edited",
+        },
+        options,
+      );
+      expect(finished).toMatchObject({
+        sessionUpdate: "tool_call_update",
+        _meta: {
+          tnt: { edit: { editId: "edit-1", path: file, phase: "end" } },
+        },
+        content: [
+          { type: "content" },
+          {
+            type: "diff",
+            path: file,
+            oldText: "const a = 1;\n",
+            newText: "const a = 2;\n",
+          },
+        ],
+      });
+      expect(editSnapshots.size).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("builds a segment update carrying the partial text and edit meta", () => {
+    expect(
+      editSegmentUpdate({
+        editId: "edit-1",
+        path: "/w/a.ts",
+        oldText: "const a = 1;\n",
+        newText: "const a = 1;\nconst b",
+        toolName: "Write",
+      }),
+    ).toMatchObject({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "edit-1",
+      name: "Write",
+      status: "in_progress",
+      _meta: {
+        tnt: {
+          edit: {
+            editId: "edit-1",
+            path: "/w/a.ts",
+            phase: "segment",
+            tool: "Write",
+          },
+        },
+      },
+      content: [
+        {
+          type: "diff",
+          path: "/w/a.ts",
+          oldText: "const a = 1;\n",
+          newText: "const a = 1;\nconst b",
+        },
+      ],
     });
   });
 
@@ -161,6 +261,51 @@ describe("ACP updates", () => {
       sessionUpdate: "usage_update",
       used: 1200,
       size: 200_000,
+    });
+  });
+
+  it("attaches cumulative token totals in _meta.tnt.usage", () => {
+    const update = usageUpdate(1200, 200_000, 0.12, {
+      promptTokens: 1000,
+      completionTokens: 400,
+      totalCost: 0.12,
+      promptTokensDetails: { cachedTokens: 700, cacheWriteTokens: 50 },
+      unpricedRequests: 1,
+    });
+    expect(update).toEqual({
+      sessionUpdate: "usage_update",
+      used: 1200,
+      size: 200_000,
+      cost: { amount: 0.12, currency: "USD" },
+      _meta: {
+        tnt: {
+          usage: {
+            totalTokens: 1400,
+            inputTokens: 1000,
+            outputTokens: 400,
+            cachedReadTokens: 700,
+            cachedWriteTokens: 50,
+          },
+          currency: "USD",
+          estimated: true,
+        },
+      },
+    });
+  });
+
+  it("builds a cumulative ACP usage payload", () => {
+    expect(
+      acpUsagePayload({
+        promptTokens: 120,
+        completionTokens: 30,
+        totalCost: 0.01,
+      }),
+    ).toEqual({
+      totalTokens: 150,
+      inputTokens: 120,
+      outputTokens: 30,
+      cachedReadTokens: 0,
+      cachedWriteTokens: 0,
     });
   });
 

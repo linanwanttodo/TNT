@@ -1,9 +1,10 @@
+import "./packageRoot.js";
 /**
  * Early initialization that must happen before ANY other imports
  * This file intercepts console and stdout/stderr to prevent dependency logging
  */
 
-import { isHeadlessMode as checkIsHeadlessMode } from "../utils/cli.js";
+import { isHeadlessMode as checkIsHeadlessMode } from "core/utils/cli.js";
 
 // Check if we're in headless mode by looking at process arguments
 // We need to do this before any imports to catch early logging

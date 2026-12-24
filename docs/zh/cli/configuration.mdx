@@ -74,6 +74,9 @@ rules:
 当 `settings.json` 没有 `permissions` 段时，仍会读取 `permissions.yaml`，
 并打印弃用警告。它不会再被写入；新规则写入 `settings.json`。
 
+`settings.json` 里的 `context.contextWindow` 会全局覆盖模型上下文窗口（模型自己的
+`contextLength` 仍然优先）；见[上下文和压缩](/zh/cli/context#设置上下文窗口)。
+
 ## 目录结构
 
 | 路径                           | 用途                            |
@@ -112,25 +115,36 @@ rules:
 
 ## 环境变量
 
-| 变量                         | 含义                                                                                                                                                      |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TNT_GLOBAL_DIR`             | 迁移主目录；`sessions`、`logs` 和插件目录一起移动                                                                                                         |
-| `TNT_TRUST_PROJECT`          | 免提示将当前工作区标记为已信任                                                                                                                            |
-| `TNT_API_BASE`               | 覆盖配置中的 API base URL                                                                                                                                 |
-| `TNT_HEADLESS_TIMEOUT`       | 无头模式的回合墙钟上限（秒），等同 `--request-timeout`                                                                                                    |
-| `TNT_STREAM_IDLE_TIMEOUT_MS` | 单次 provider 流式响应允许静默多久（毫秒），默认 `120000`；超时后该次尝试被切断并重试，设为 `0` 取消上限                                                  |
-| `TNT_PLUGINS_DIR`            | 迁移插件目录                                                                                                                                              |
-| `TNT_ALT_SCREEN`             | 设为 `0` 时使用终端普通缓冲区和滚动历史；已完成的对话只经 `Static` 写入一次，只有实时尾部重绘                                                             |
-| `TNT_THEME`                  | 为本次会话选择界面主题：`auto`（默认，跟随终端自身背景明暗）、`dark`、`tencent-dark`、`tencent-light`、`light`，或 `~/.tnt/themes/<名字>.json` 里的文件名 |
-| `TNT_SYMBOLS`                | 界面字形预设：`unicode`（默认）、七位终端用 `ascii`、装了 Nerd Font 用 `nerd`                                                                             |
-| `TNT_HYPERLINKS`             | 设为 `0` 时不再输出 OSC 8 链接序列，适用于会把转义原样打出来的终端                                                                                        |
-| `TNT_NOTIFY`                 | 设为 `bell` 或 `1` 时，跑满十秒以上的回合结束时给出终端提醒；不设则无提醒                                                                                 |
-| `TNT_STREAM_REVEAL`          | 设为 `1` 时流式回答逐字出现；默认关闭，因为它大约以 30 帧/秒重绘整帧                                                                                      |
-| `TNT_WARM_RETRIEVAL`         | 设为 `0` 时不在会话开始时构建代码库索引；只有配置里选了 `codebase` provider 才会构建                                                                      |
-| `TNT_AST_SEARCH_MAX_FILES`   | 单次 AstSearch 枚举的文件数上限，默认 `4000`                                                                                                             |
-| `TNT_SYMBOL_INDEX`           | 设为 `0` 关闭本地 tree-sitter 声明索引——无语言服务器时 FindSymbol 由它作答                                                                              |
-| `TNT_SKILL_GROUPS`           | 设为 `0` 时在技能工具中列出每个技能的完整描述，而不是在安装超过八个技能时折叠成组；分组可减小目录体积并按需展开 |
-| `TNT_SERVE_TOKEN`            | `tnt serve` 每个请求必须携带的令牌；`--host` 绑定到非环回地址时必填，环回时可选用                                                                                              |
+| 变量                                    | 含义                                                                                                                                                      |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TNT_GLOBAL_DIR`                        | 迁移主目录；`sessions`、`logs` 和插件目录一起移动                                                                                                         |
+| `TNT_TRUST_PROJECT`                     | 免提示将当前工作区标记为已信任                                                                                                                            |
+| `TNT_API_BASE`                          | 覆盖配置中的 API base URL                                                                                                                                 |
+| `TNT_HEADLESS_TIMEOUT`                  | 无头模式的回合墙钟上限（秒），等同 `--request-timeout`                                                                                                    |
+| `TNT_STREAM_IDLE_TIMEOUT_MS`            | 单次 provider 流式响应允许静默多久（毫秒），默认 `120000`；超时后该次尝试被切断并重试，设为 `0` 取消上限                                                  |
+| `TNT_PLUGINS_DIR`                       | 迁移插件目录                                                                                                                                              |
+| `TNT_ALT_SCREEN`                        | 设为 `0` 时使用终端普通缓冲区和滚动历史；已完成的对话只经 `Static` 写入一次，只有实时尾部重绘                                                             |
+| `TNT_THEME`                             | 为本次会话选择界面主题：`auto`（默认，跟随终端自身背景明暗）、`dark`、`tencent-dark`、`tencent-light`、`light`，或 `~/.tnt/themes/<名字>.json` 里的文件名 |
+| `TNT_SYMBOLS`                           | 界面字形预设：`unicode`（默认）、七位终端用 `ascii`、装了 Nerd Font 用 `nerd`                                                                             |
+| `TNT_HYPERLINKS`                        | 设为 `0` 时不再输出 OSC 8 链接序列，适用于会把转义原样打出来的终端                                                                                        |
+| `TNT_NOTIFY`                            | 设为 `bell` 或 `1` 时，跑满十秒以上的回合结束时给出终端提醒；不设则无提醒                                                                                 |
+| `TNT_OSC_CLIPBOARD`                     | 设为 `0` 时不再把复制内容以 OSC 52 发送给终端；仍会尝试平台剪贴板                                                                                         |
+| `TNT_COPY_ON_SELECT`                    | 设为 `0` 时拖拽结束不自动复制；`Ctrl+Shift+C` 仍可复制当前选区                                                                                            |
+| `TNT_RIGHT_CLICK_MENU`                  | 设为 `0` 关闭右键的复制 / 粘贴 / 全选菜单；此时右键有选区就复制，否则粘贴到输入框                                                                         |
+| `TNT_STREAM_REVEAL`                     | 设为 `1` 时流式回答逐字出现；默认关闭，因为它大约以 30 帧/秒重绘整帧                                                                                      |
+| `TNT_WARM_RETRIEVAL`                    | 设为 `0` 时不在会话开始时构建代码库索引；只有配置里选了 `codebase` provider 才会构建                                                                      |
+| `TNT_AUTO_INDEX`                        | 设为 `off` 或 `0` 时关闭会话打开时的自动索引，等同 `TNT_WARM_RETRIEVAL=0`                                                                                 |
+| `TNT_AUTO_INDEX_DELAY_MS`               | 打开会话后延迟多久开始自动构建，默认 `1500` 毫秒；约定不阻塞启动                                                                                          |
+| `TNT_AUTO_INDEX_MAX_FILES`              | 文件数超过此值的仓库跳过自动构建（默认 `5000`）；需要时用 `/index` 手动构建                                                                               |
+| `TNT_INDEX_MAX_BYTES`                   | 索引目录（`~/.tnt/index`，默认 `2147483648` = 2 GiB）的硬上限；超限时先清理过期表，仍超限则跳过索引写入                                                   |
+| `TNT_INDEX_TTL_DAYS`                    | 超过这些天未使用的项目索引由维护流程删除，默认 `30`；索引清理不会删除 `~/.tnt/sessions` 下的会话历史                                                      |
+| `TNT_AST_SEARCH_MAX_FILES`              | 单次 AstSearch 枚举的文件数上限，默认 `4000`                                                                                                              |
+| `TNT_SYMBOL_INDEX`                      | 设为 `0` 关闭本地 tree-sitter 声明索引——无语言服务器时 FindSymbol 由它作答                                                                                |
+| `TNT_SKILL_GROUPS`                      | 设为 `0` 时在技能工具中列出每个技能的完整描述，而不是在安装超过八个技能时折叠成组；分组可减小目录体积并按需展开                                           |
+| `TNT_TOOL_RESULT_CACHE_MAX_ENTRIES`     | 每个会话工具结果缓存最多保留的条数，默认 `50`                                                                                                             |
+| `TNT_TOOL_RESULT_CACHE_MAX_BYTES`       | 每个会话工具结果缓存保留的总字节数，默认 `16777216`（16 MiB）                                                                                             |
+| `TNT_TOOL_RESULT_CACHE_IDLE_ITERATIONS` | 缓存结果连续多少轮模型请求未被引用后驱逐，默认 `5`                                                                                                        |
+| `TNT_SERVE_TOKEN`                       | `tnt serve` 每个请求必须携带的令牌；`--host` 绑定到非环回地址时必填，环回时可选用                                                                         |
 
 CLI 读取的变量一律是 `TNT_*`，旧的 `CONTINUE_*` 拼写已不再被读取。有一个名字朝相反方向：它不是本程序读取的设置，而是交给用户自己写的脚本的契约，因此 hook 进程会同时收到 `CONTINUE_PROJECT_DIR`、`TNT_PROJECT_DIR` 与 `CLAUDE_PROJECT_DIR`，这份重复在一个大版本后移除。
 

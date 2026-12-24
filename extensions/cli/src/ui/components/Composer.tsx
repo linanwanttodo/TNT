@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, type DOMElement } from "ink";
 import React, { useRef } from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { t } from "../../i18n/index.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 import { useTheme } from "../theme/tokens.js";
 import type { ThemeName } from "../theme/tokens.js";
@@ -21,6 +21,7 @@ interface ComposerProps {
   /** Returns the transcript to the live tail. */
   onJumpToLatest: () => void;
   statusMessage: string;
+  onShowStatusMessage?: (message: string) => void;
   isScreenActive: (screen: any) => boolean;
   services: any;
   handleModelSelect: (model: any) => Promise<void>;
@@ -30,6 +31,7 @@ interface ComposerProps {
   closeCurrentScreen: () => void;
   activePermissionRequest: any;
   activeQuizQuestion: any;
+  activeCommandInput: any;
   handleToolPermissionResponse: (
     requestId: string,
     approved: boolean,
@@ -38,6 +40,8 @@ interface ComposerProps {
     forSession?: boolean,
   ) => void;
   handleQuizAnswer: (requestId: string, answer: string) => void;
+  handleCommandInputAnswer: (requestId: string, value: string) => void;
+  handleCommandInputCancel: (requestId: string) => void;
   handleUserMessage: (message: string, imageMap?: Map<string, Buffer>) => void;
   /** Appends a system line to the transcript, for a screen's own outcome. */
   showSystemMessage?: (message: string) => void;
@@ -55,6 +59,8 @@ interface ComposerProps {
   diffContent: string;
   chatHistory: ChatHistoryItem[];
   handleEditMessage: (messageIndex: number, newContent: string) => void;
+  /** Move to an entry of the session tree. */
+  handleTreeEntry?: (entryId: string, mode: "switch" | "derive") => void;
   onShowEditSelector: () => void;
   onShowAddModelSelector?: () => void;
   onOpenPalette?: () => void;
@@ -117,10 +123,14 @@ export const Composer: React.FC<ComposerProps> = React.memo((props) => {
         closeCurrentScreen={props.closeCurrentScreen}
         activePermissionRequest={props.activePermissionRequest}
         activeQuizQuestion={props.activeQuizQuestion}
+        activeCommandInput={props.activeCommandInput}
         handleToolPermissionResponse={props.handleToolPermissionResponse}
         handleQuizAnswer={props.handleQuizAnswer}
+        handleCommandInputAnswer={props.handleCommandInputAnswer}
+        handleCommandInputCancel={props.handleCommandInputCancel}
         handleUserMessage={props.handleUserMessage}
         showSystemMessage={props.showSystemMessage}
+        onShowStatusMessage={props.onShowStatusMessage}
         isWaitingForResponse={props.isWaitingForResponse}
         isCompacting={props.isCompacting}
         inputMode={props.inputMode}
@@ -132,6 +142,7 @@ export const Composer: React.FC<ComposerProps> = React.memo((props) => {
         diffContent={props.diffContent}
         chatHistory={props.chatHistory}
         handleEditMessage={props.handleEditMessage}
+        handleTreeEntry={props.handleTreeEntry}
         onShowEditSelector={props.onShowEditSelector}
         onShowAddModelSelector={props.onShowAddModelSelector}
         onOpenPalette={props.onOpenPalette}

@@ -1,23 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.unmock("./systemMessage.js");
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.unmock("core/agent/systemMessage.js");
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi.fn((spec: string) => Promise.resolve(spec)),
 }));
-vi.mock("../utils/memoryState.js", () => ({
+vi.mock("core/utils/memoryState.js", () => ({
   isMemoryEnabled: vi.fn(() => true),
+  isMemoryRecallEnabled: vi.fn(() => true),
+  memoryMaxRecall: vi.fn(() => 5),
 }));
 
-const { isMemoryEnabled } = await import("../utils/memoryState.js");
+const { isMemoryEnabled } = await import("core/utils/memoryState.js");
 
 const { buildSystemMessageSections, constructSystemMessage } =
-  await import("./systemMessage.js");
+  await import("core/agent/systemMessage.js");
 
 async function baseText(): Promise<string> {
   const sections = await buildSystemMessageSections("default", [], undefined);

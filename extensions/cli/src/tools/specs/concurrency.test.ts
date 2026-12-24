@@ -1,6 +1,8 @@
+import {
+  claimForToolCall,
+  normalizePathKey,
+} from "core/tools/specs/concurrency.js";
 import { describe, expect, it } from "vitest";
-
-import { claimForToolCall, normalizePathKey } from "./concurrency.js";
 
 describe("claimForToolCall", () => {
   it("treats read-only tools as unserialized", () => {

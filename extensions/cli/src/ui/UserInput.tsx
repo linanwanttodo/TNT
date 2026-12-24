@@ -4,29 +4,37 @@
 import os from "node:os";
 
 import { type AssistantConfig } from "@tnt/sdk";
+import { t } from "core/i18n/index.js";
+import type { PermissionMode } from "core/permissions/types.js";
+import type { FileIndexServiceState } from "core/services/FileIndexService.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import { getLastTurnUsage, peekTurnUsage } from "core/stream/usageTelemetry.js";
+import { logger } from "core/util/log.js";
+import { escapeEvents } from "core/utils/cli.js";
+import { InputHistory } from "core/utils/inputHistory.js";
 import { Box, Text, useApp } from "ink";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
-import { t } from "../i18n/index.js";
-import type { PermissionMode } from "../permissions/types.js";
-import type { FileIndexServiceState } from "../services/FileIndexService.js";
 import {
   SERVICE_NAMES,
   serviceContainer,
   services,
 } from "../services/index.js";
-import type { ToolPermissionServiceState } from "../services/ToolPermissionService.js";
+import { isVimEnabled, subscribeEditorMode } from "../session/editorMode.js";
 import {
   clearPromptSuggestion,
   markPromptSuggestionShown,
   usePromptSuggestion,
 } from "../session/promptSuggestion.js";
 import { messageQueue } from "../stream/messageQueue.js";
-import { getLastTurnUsage, peekTurnUsage } from "../stream/usageTelemetry.js";
-import { escapeEvents } from "../utils/cli.js";
 import { getClipboardImage } from "../utils/clipboard.js";
-import { InputHistory } from "../utils/inputHistory.js";
-import { logger } from "../utils/logger.js";
+import { formatVoiceElapsed, waveformBars } from "../voice/format.js";
 
 import { getAllSlashCommands, type SlashCommand } from "./commands/index.js";
 import {
@@ -35,6 +43,7 @@ import {
 } from "./components/BottomStatusBar.js";
 import { GoalIndicator } from "./components/GoalIndicator.js";
 import { modeBadge } from "./components/ModeIndicator.js";
+import { RemoteModeBadge } from "./components/RemoteModeBadge.js";
 import { SessionSaveWarning } from "./components/SessionSaveWarning.js";
 import { SuggestionOverlay } from "./components/SuggestionOverlay.js";
 import {
@@ -48,12 +57,16 @@ import { consumeComposerDraft, useComposerDraft } from "./composerDraft.js";
 import { FileSearchUI } from "./FileSearchUI.js";
 import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
 import { useHistorySearch } from "./hooks/useHistorySearch.js";
+import { useKeyBindingConfig, useKeyMatchers } from "./hooks/useKeyMatchers.js";
 import { useKeypress, type Key } from "./hooks/useKeypress.js";
 import { useLocale } from "./hooks/useLocale.js";
 import { useServices } from "./hooks/useService.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { handleControlKeys } from "./hooks/useUserInput.js";
 import { useVoiceInput } from "./hooks/useVoiceInput.js";
+import { isVoiceToggleKey } from "./hooks/voiceShortcut.js";
+import { Command } from "./key/keyBindings.js";
+import { formatCommand } from "./key/keybindingUtils.js";
 import { filterSlashLevel, parseSlashInput } from "./slashCommandParser.js";
 import { SlashCommandUI } from "./SlashCommandUI.js";
 import {
@@ -71,10 +84,18 @@ import {
   type SuggestionItem,
 } from "./suggestionSources.js";
 import { useTheme } from "./theme/tokens.js";
-import { UpdateNotification } from "./UpdateNotification.js";
 import { composeRule } from "./utils/borderLine.js";
 import { formatCostAmount } from "./utils/contextUsageLine.js";
 import { keyPerfMark, keyPerfSettle, keyPerfSummary } from "./utils/keyPerf.js";
+import { applyVimCommands } from "./vim/apply.js";
+import { transitionVim } from "./vim/transition.js";
+import {
+  INITIAL_VIM_PERSISTENT_STATE,
+  INITIAL_VIM_STATE,
+  type VimMode,
+  type VimPersistentState,
+  type VimState,
+} from "./vim/types.js";
 
 // Small presentational helper to reduce cyclomatic complexity in UserInput
 const SlashCommandsMaybe: React.FC<{
@@ -222,7 +243,7 @@ async function attachFileContent(
     absolutePath = path.resolve(filePath);
   } else {
     try {
-      const { resolveWithin } = await import("../utils/pathGuard.js");
+      const { resolveWithin } = await import("core/utils/pathGuard.js");
       absolutePath = resolveWithin(process.cwd(), filePath);
     } catch (error) {
       console.error(
@@ -359,6 +380,7 @@ interface UserInputProps {
   isRemoteMode?: boolean;
   onShowEditSelector?: () => void;
   onOpenPalette?: () => void;
+  onStatusMessage?: (message: string) => void;
 }
 
 /**
@@ -390,9 +412,11 @@ const ComposerFooter: React.FC<{
   mode: PermissionMode;
   isRemoteMode: boolean;
   remoteUrl?: string;
+  /** The composer's editor mode, when vim keys are on. */
+  editorMode?: VimMode;
   /** Context share and session cost, centred under the box. */
   contextReadout?: string;
-}> = ({ mode, isRemoteMode, remoteUrl, contextReadout }) => {
+}> = ({ mode, isRemoteMode, remoteUrl, editorMode, contextReadout }) => {
   const theme = useTheme();
   const badge = modeBadge(mode, theme);
   const directory =
@@ -423,6 +447,21 @@ const ComposerFooter: React.FC<{
           <Text color={badge.color} bold>
             {badge.label}
           </Text>
+          {/* Vim keys say which editing mode is live next to the permission
+              badge: two axes, never one badge. */}
+          {editorMode ? (
+            <Text
+              color={
+                editorMode === "normal" ? theme.accent : theme.text.secondary
+              }
+              bold={editorMode === "normal"}
+            >
+              {" "}
+              {editorMode === "normal"
+                ? t("ui.vimNormalMode")
+                : t("ui.vimInsertMode")}
+            </Text>
+          ) : null}
           {!isRemoteMode && directory ? (
             <Text color={theme.text.subtle}> {directory}</Text>
           ) : null}
@@ -459,7 +498,7 @@ const ComposerFooter: React.FC<{
             </Text>
           )}
           <Box marginLeft={1}>
-            <UpdateNotification isRemoteMode={isRemoteMode} />
+            <RemoteModeBadge isRemoteMode={isRemoteMode} />
           </Box>
         </Box>
       </Box>
@@ -486,6 +525,7 @@ const UserInput: React.FC<UserInputProps> = ({
   isRemoteMode = false,
   onShowEditSelector,
   onOpenPalette,
+  onStatusMessage,
 }) => {
   const locale = useLocale();
   const theme = useTheme();
@@ -752,11 +792,16 @@ const UserInput: React.FC<UserInputProps> = ({
         // A parent with children is completed (opening them), never submitted
         // alone; a leaf runs only once a prefix was deliberately typed.
         const hasChildren = (selected.subcommands?.length ?? 0) > 0;
+        // An exact panel command runs on Enter even with subcommands present;
+        // typing a prefix still completes it and a trailing space lists them.
+        const runsDirectly =
+          selected.runsDirectly === true &&
+          selected.name.toLowerCase() === slashCommandFilter.toLowerCase();
         const canRun =
           key.name === "enter" &&
           slashCommandFilter !== "" &&
           commandName !== "title" &&
-          !hasChildren;
+          (!hasChildren || runsDirectly);
 
         if (hasParent && canRun) {
           // A child of the open level: run "/parent child".
@@ -856,6 +901,69 @@ const UserInput: React.FC<UserInputProps> = ({
     inputHistory.resetNavigation();
     historySearch.reset();
   }, [buffer, historySearch]);
+
+  // Vim keys are off by default and switch on through `/vim`; the store is
+  // external because the command handler is a sibling of the composer.
+  const vimEnabled = useSyncExternalStore(
+    subscribeEditorMode,
+    isVimEnabled,
+    isVimEnabled,
+  );
+  const [vimMode, setVimMode] = useState<VimMode>(INITIAL_VIM_STATE.mode);
+  const vimStateRef = useRef<VimState>(INITIAL_VIM_STATE);
+  const vimPersistentRef = useRef<VimPersistentState>(
+    INITIAL_VIM_PERSISTENT_STATE,
+  );
+
+  const applyVimState = (next: VimState): void => {
+    vimStateRef.current = next;
+    setVimMode(next.mode);
+  };
+
+  // Turning the feature off mid-edit leaves the session in insert mode, so the
+  // badge disappears together with the key handling.
+  useEffect(() => {
+    if (!vimEnabled && vimStateRef.current.mode !== "insert") {
+      applyVimState(INITIAL_VIM_STATE);
+    }
+  }, [vimEnabled]);
+
+  /**
+   * Escape belongs to vim only when nothing else is waiting for it: while a
+   * turn streams, while it compacts, and while any overlay is open the key
+   * keeps its existing meaning, which is what leaves interrupt reachable from
+   * normal mode.
+   */
+  const vimOwnsEscape = (): boolean =>
+    !isCompacting &&
+    !isWaitingForResponse &&
+    !showSlashCommands &&
+    !showFileSearch &&
+    !showBashMode &&
+    !historySearch.search.active;
+
+  /**
+   * Reads one key against the vim state machine. Returns true when vim consumed
+   * the key, false to let the composer's own path keep it.
+   */
+  const dispatchVimKeys = (key: Key): boolean => {
+    if (!vimEnabled) return false;
+    if (key.name === "escape" && !vimOwnsEscape()) return false;
+
+    const outcome = transitionVim(
+      vimStateRef.current,
+      vimPersistentRef.current,
+      key,
+    );
+    if (outcome.state !== vimStateRef.current) {
+      applyVimState(outcome.state);
+    }
+    if (!outcome.handled) return false;
+
+    vimPersistentRef.current = outcome.persistent;
+    applyVimCommands(bufferRef.current, outcome.commands);
+    return true;
+  };
 
   /**
    * Every key the composer answers before the buffer sees the input: the
@@ -990,6 +1098,9 @@ const UserInput: React.FC<UserInputProps> = ({
       setShowSlashCommands(false);
       setShowBashMode(false);
       setInputText("");
+      // A submitted prompt finishes the vim edit: the next keystroke is
+      // typing, not a command nobody asked for.
+      applyVimState(INITIAL_VIM_STATE);
     }
   };
 
@@ -1064,6 +1175,8 @@ const UserInput: React.FC<UserInputProps> = ({
     consumeComposerDraft(pendingDraft.id);
   }, [pendingDraft, buffer]);
 
+  const keyMatchers = useKeyMatchers();
+  const keyBindingConfig = useKeyBindingConfig();
   const voiceInput = useVoiceInput({
     enabled: !isRemoteMode,
     onText: (text) => {
@@ -1100,11 +1213,7 @@ const UserInput: React.FC<UserInputProps> = ({
       return true;
     }
 
-    if (
-      key.ctrl &&
-      (key.name === "space" || key.sequence === "\u0000") &&
-      !isRemoteMode
-    ) {
+    if (!isRemoteMode && isVoiceToggleKey(key, keyMatchers)) {
       voiceInput.toggle();
       return true;
     }
@@ -1130,6 +1239,13 @@ const UserInput: React.FC<UserInputProps> = ({
         onOpenPalette,
       })
     ) {
+      return true;
+    }
+
+    // Vim keys sit between the global controls and the composer: Ctrl+C,
+    // Ctrl+P and the rest keep their meaning, while normal-mode letters, counts
+    // and Escape never reach the suggestion lists or the history.
+    if (dispatchVimKeys(key)) {
       return true;
     }
 
@@ -1229,7 +1345,9 @@ const UserInput: React.FC<UserInputProps> = ({
           <Text color={theme.text.secondary} dimColor>
             {voiceInput.phase === "recording"
               ? t("composer.voiceRecording", {
-                  seconds: voiceInput.elapsedSeconds,
+                  wave: waveformBars(voiceInput.levels),
+                  time: formatVoiceElapsed(voiceInput.elapsedSeconds),
+                  key: formatCommand(Command.VOICE_MODE_PTT, keyBindingConfig),
                 })
               : t("composer.voiceTranscribing")}
           </Text>
@@ -1331,6 +1449,8 @@ const UserInput: React.FC<UserInputProps> = ({
             buffer={buffer}
             placeholder={placeholderText}
             focus={inputMode || isWaitingForResponse}
+            allowMouseSelection={!vimEnabled || vimMode !== "normal"}
+            onStatusMessage={onStatusMessage}
           />
         </Box>
       </Box>
@@ -1352,6 +1472,7 @@ const UserInput: React.FC<UserInputProps> = ({
       {/* Mode and directory left, model and reasoning depth right. */}
       <ComposerFooter
         mode={currentMode}
+        editorMode={vimEnabled ? vimMode : undefined}
         isRemoteMode={isRemoteMode}
         remoteUrl={undefined}
         contextReadout={contextReadout}

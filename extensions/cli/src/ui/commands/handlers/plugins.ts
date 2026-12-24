@@ -1,23 +1,24 @@
 import chalk from "chalk";
-
-import { t } from "../../../i18n/index.js";
+import { t } from "core/i18n/index.js";
+import { BUILTIN_MARKETPLACE_NAME } from "core/plugins/bundledMarketplace.js";
 import {
   ensureDefaultMarketplace,
   loadMarketplaceCatalogs,
   searchCatalogPlugins,
-} from "../../../plugins/discover.js";
-import { runMarketplaceCommand } from "../../../plugins/marketplaceCommand.js";
-import { createDefaultDeps } from "../../../plugins/marketplaceManager.js";
-import { loadKnownMarketplaces } from "../../../plugins/marketplaceRegistry.js";
+} from "core/plugins/discover.js";
+import { runMarketplaceCommand } from "core/plugins/marketplaceCommand.js";
+import { createDefaultDeps } from "core/plugins/marketplaceManager.js";
+import { loadKnownMarketplaces } from "core/plugins/marketplaceRegistry.js";
 import {
   listInstalledPlugins as pluginSnapshot,
   setPluginEnabled,
-} from "../../../plugins/pluginEnablementActions.js";
+} from "core/plugins/pluginEnablementActions.js";
 import {
   describePluginInstallSource,
   installPluginWithDependencies,
   uninstallPlugin,
-} from "../../../plugins/pluginInstall.js";
+} from "core/plugins/pluginInstall.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 /**
@@ -81,15 +82,19 @@ async function handleInstall(
   if (!reference) {
     return { output: t("plugin.installUsage"), ok: false };
   }
+  const { name, marketplace } = splitPluginReference(reference);
   // A bare install with nothing registered auto-adds the official catalogue
-  // instead of dead-ending on "add a marketplace first".
-  if (Object.keys(loadKnownMarketplaces()).length === 0) {
+  // instead of dead-ending on "add a marketplace first". The bundled
+  // marketplace needs neither registration nor network access.
+  if (
+    marketplace !== BUILTIN_MARKETPLACE_NAME &&
+    Object.keys(loadKnownMarketplaces()).length === 0
+  ) {
     const ensured = await ensureDefaultMarketplace();
     if (!ensured.registered) {
       return { output: ensured.message, ok: false };
     }
   }
-  const { name, marketplace } = splitPluginReference(reference);
   const resolved = resolveMarketplace(name, marketplace);
   if (!resolved.marketplace) {
     return { output: resolved.problem ?? t("plugin.noMarketplace"), ok: false };
@@ -253,7 +258,7 @@ async function handleSearch(
 
 /**
  * The installed-plugin listing, as text. Both the terminal (which opens the
- * plugin browser) and a surface without one (headless, the web UI's message
+ * plugin browser) and a surface without one (headless, `tnt serve`'s message
  * route) read this, so the two never disagree about what is installed.
  * Disabled plugins are listed with their state: hiding them would make
  * `/plugins enable` undiscoverable exactly when it is needed.

@@ -1,7 +1,8 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../util/test/render";
 import { sessionSlice } from "../../redux/slices/sessionSlice";
+import { setSettingsMirror } from "../../util/settingsMirror";
 import { ContextUsagePanel } from "./ContextUsagePanel";
 
 describe("ContextUsagePanel", () => {
@@ -36,5 +37,81 @@ describe("ContextUsagePanel", () => {
     // no collapsed summary bar left above the composer.
     fireEvent.click(screen.getByTitle("Close context usage"));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows window, remaining and cache, and writes a new window", async () => {
+    setSettingsMirror({ context: { contextWindow: 400_000 } }, [], {}, []);
+    const { store, ideMessenger } = await renderWithProviders(
+      <ContextUsagePanel />,
+    );
+    const request = vi.spyOn(ideMessenger, "request");
+    act(() => {
+      store.dispatch(
+        sessionSlice.actions.setContextUsage({
+          contextWindow: 400_000,
+          systemPrompt: 1_000,
+          tools: 5_000,
+          mcp: 0,
+          skills: 0,
+          conversation: 4_000,
+          messageCount: 2,
+          used: 10_000,
+          remaining: 390_000,
+          usedPercent: 2.5,
+          remainingPercent: 97.5,
+          measuredPromptTokens: 10_500,
+          cacheReadTokens: 8_000,
+          cacheWriteTokens: 500,
+          cacheHitRate: 8_000 / 10_500,
+        }),
+      );
+    });
+
+    expect(await screen.findByText("Context window")).toBeInTheDocument();
+    expect(screen.getByText("400K tokens")).toBeInTheDocument();
+    expect(screen.getByText("Remaining")).toBeInTheDocument();
+    expect(screen.getByText("390K (97.5%)")).toBeInTheDocument();
+    expect(screen.getByText("8K read / 500 write (76.2%)")).toBeInTheDocument();
+
+    const input = screen.getByLabelText(
+      "Context window (tokens)",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "600000" } });
+    fireEvent.click(screen.getByText("Apply"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("settings/update", {
+        key: "context.contextWindow",
+        value: 600000,
+        layer: "user",
+      }),
+    );
+    expect(
+      await screen.findByText("Context window updated."),
+    ).toBeInTheDocument();
+  });
+
+  it("rejects a window outside the allowed range without writing", async () => {
+    setSettingsMirror({}, [], {}, []);
+    const { ideMessenger, store } = await renderWithProviders(
+      <ContextUsagePanel />,
+    );
+    act(() => {
+      store.dispatch(sessionSlice.actions.setContextPercentage(0));
+    });
+    const request = vi.spyOn(ideMessenger, "request");
+    const input = screen.getByLabelText(
+      "Context window (tokens)",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "10" } });
+    fireEvent.click(screen.getByText("Apply"));
+    expect(
+      await screen.findByText(
+        "Context window must be an integer between 1024 and 10000000 tokens.",
+      ),
+    ).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalledWith(
+      "settings/update",
+      expect.anything(),
+    );
   });
 });

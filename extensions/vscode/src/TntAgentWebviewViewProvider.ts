@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-import { getActiveSurface } from "./agentWindow/agentWindowState";
+import { isAgentPanelOpen } from "./agentPanel/agentPanelHost";
 import { getTheme } from "./util/getTheme";
 import { getExtensionVersion, getvsCodeUriScheme } from "./util/util";
 import { getExtensionUri, getNonce, getUniqueId } from "./util/vscode";
@@ -13,7 +13,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
   public webviewProtocol: VsCodeWebviewProtocol;
 
   public get isReady(): boolean {
-    return !!this.webview;
+    return !!this.webview || isAgentPanelOpen();
   }
 
   resolveWebviewView(
@@ -23,23 +23,15 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
   ): void | Thenable<void> {
     this._webviewView = webviewView;
     this._webview = webviewView.webview;
-    // While the Agent window is open it owns the shared protocol;
-    // re-resolving the sidebar view must not steal it back (that would
-    // leave the Agent panel dead and let the sidebar write sessions the
-    // panel is displaying). The sidebar webview is remembered and
-    // reattached when the panel closes.
-    const agentWindowOwnsProtocol = getActiveSurface() === "agentWindow";
-    if (!agentWindowOwnsProtocol) {
-      this.webviewProtocol.attach(webviewView.webview, "primary", "sidebar");
-    }
+    this.webviewProtocol.attach(webviewView.webview, "primary");
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) {
+        this.webviewProtocol.setActiveAgentRole("primary");
+      }
+    });
     webviewView.webview.html = this.getSidebarContent(
       this.extensionContext,
       webviewView,
-      undefined,
-      undefined,
-      false,
-      "sidebar",
-      !agentWindowOwnsProtocol,
     );
   }
 
@@ -59,7 +51,8 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
       console.warn("no webview found during reset");
       return;
     }
-    this.webviewProtocol.attach(this._webview, "primary", "sidebar");
+    this.webviewProtocol.attach(this._webview, "primary");
+    this.webviewProtocol.setActiveAgentRole("primary");
   }
 
   sendMainUserInput(input: string) {
@@ -101,9 +94,9 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     page: string | undefined = undefined,
     edits: FileEdit[] | undefined = undefined,
     isFullScreen = false,
-    surface: "sidebar" | "agentWindow" = "sidebar",
     assignProtocol = true,
     initialRoute: string | undefined = undefined,
+    surface: "sidebar" | "editor" = "sidebar",
   ): string {
     const extensionUri = getExtensionUri();
     let scriptUri: string;
@@ -155,7 +148,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
 
     const currentTheme = getTheme();
     if (assignProtocol) {
-      this.webviewProtocol.attach(panel.webview, "primary", surface);
+      this.webviewProtocol.attach(panel.webview, "primary");
     }
 
     return `<!DOCTYPE html>
@@ -200,7 +193,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
           ) || [],
         )}</script>
         <script>window.isFullScreen = ${isFullScreen}</script>
-        <script>window.tntSurface = "${surface}"</script>
+        <script>window.tntAgentSurface = "${surface}"</script>
         ${
           initialRoute
             ? `<script>window.tntInitialRoute = ${JSON.stringify(initialRoute)}</script>`

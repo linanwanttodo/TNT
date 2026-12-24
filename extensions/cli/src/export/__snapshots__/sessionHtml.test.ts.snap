@@ -1,0 +1,13 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`session HTML export > keeps a snapshot of the page structure 1`] = `
+"<div class="shell">
+<header class="hero"><h1>Demo session</h1><div class="meta"><span><b>Workspace</b> /work/tnt</span><span><b>Model</b> model-x</span><span><b>Entries</b> 2</span><span><b>Exported</b> 2026-01-02T03:04:05.000Z</span><span><b>Cost</b> $0.0123</span><span><b>Session</b> 11111111-2222-3333-4444-555555555555</span></div><div class="controls"><button type="button" id="expand-all">Expand all</button><button type="button" id="collapse-all">Collapse all</button></div></header>
+<nav class="toc"><h2>Contents</h2><ol><li><a href="#m-0">Rename the parser</a></li></ol></nav>
+<main><section class="turn user" id="m-0"><div class="who">You</div><div class="plain">Rename the parser</div></section><div class="turn assistant"><div class="who">Assistant</div><details class="thinking"><summary>Thinking</summary><pre class="ansi">Reading the module first.</pre></details><div class="prose"><p>Done. The parser is renamed.</p></div><section class="tool"><div class="tool-head"><span class="tool-name">Read</span><span class="tool-arg">src/index.ts</span></div><div class="tool-body"><details><summary>Input</summary><pre class="ansi">{
+  &quot;path&quot;: &quot;/work/tnt/src/index.ts&quot;
+}</pre></details></div><div class="tool-body"><details><summary>Output</summary><pre class="ansi">line one
+line two</pre></details></div></section></div></main>
+<footer>Exported by TNT on 2026-01-02</footer>
+</div>"
+`;

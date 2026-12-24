@@ -2,7 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { HookService } from "core/hooks/HookService.js";
+import type { PreToolUseInput } from "core/hooks/types.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
+
+import { HookFixtures } from "../../test-utils/hookFixtures.js";
 
 // hookRunner reaches for the service registry, and that module constructs a
 // HookService; mocked here so importing the class does not run into its own
@@ -11,11 +15,6 @@ vi.mock("../services/index.js", () => ({
   services: {},
   serviceContainer: { get: async () => ({}) },
 }));
-
-import { HookFixtures } from "../../test-utils/hookFixtures.js";
-
-import { HookService } from "./HookService.js";
-import type { PreToolUseInput } from "./types.js";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-hook-service-"));
 const fixtures = new HookFixtures(workDir);
@@ -64,7 +63,7 @@ describe("HookService once wiring", () => {
 
     const runs = Number((await fs.promises.readFile(counter, "utf-8")).trim());
     expect(runs).toBe(1);
-    expect(service.getState().onceKeys.size).toBe(1);
+    expect(service.getState().onceKeys.get("sess-1")?.size).toBe(1);
   }, 30_000);
 
   it("keeps spent handlers spent across a config reload", async () => {
@@ -104,5 +103,47 @@ describe("HookService once wiring", () => {
     expect(Number((await fs.promises.readFile(counter, "utf-8")).trim())).toBe(
       1,
     );
+  }, 30_000);
+
+  it("keeps the once state per session", async () => {
+    const counterA = path.join(workDir, "session-a-count");
+    const counterB = path.join(workDir, "session-b-count");
+    const service = new HookService();
+    service.getState().config.PreToolUse = [
+      {
+        matcher: "*",
+        hooks: [
+          {
+            type: "command",
+            command: fixtures.bump(counterA),
+            once: true,
+          },
+        ],
+      },
+    ];
+
+    await service.fireEvent(input());
+    service.getState().config.PreToolUse = [
+      {
+        matcher: "*",
+        hooks: [
+          {
+            type: "command",
+            command: fixtures.bump(counterB),
+            once: true,
+          },
+        ],
+      },
+    ];
+    await service.fireEvent({ ...input(), session_id: "sess-2" });
+
+    expect(Number((await fs.promises.readFile(counterA, "utf-8")).trim())).toBe(
+      1,
+    );
+    expect(Number((await fs.promises.readFile(counterB, "utf-8")).trim())).toBe(
+      1,
+    );
+    expect(service.getState().onceKeys.get("sess-1")?.size).toBe(1);
+    expect(service.getState().onceKeys.get("sess-2")?.size).toBe(1);
   }, 30_000);
 });

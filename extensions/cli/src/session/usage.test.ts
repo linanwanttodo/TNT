@@ -1,18 +1,3 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("fs");
-vi.mock("uuid", () => ({ v4: vi.fn(() => "cold-start-session") }));
-vi.mock("../utils/logger.js", () => ({
-  logger: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
-import { logger } from "../utils/logger.js";
-
 import {
   clearSession,
   compactionReductionBucket,
@@ -20,7 +5,20 @@ import {
   noteUnreportedRequest,
   trackCompactionReduction,
   trackSessionUsage,
-} from "./index.js";
+} from "core/session/index.js";
+import { logger } from "core/util/log.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("fs");
+vi.mock("uuid", () => ({ v4: vi.fn(() => "cold-start-session") }));
+vi.mock("core/util/log.js", () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 
 describe("session cold-start cache attribution", () => {
   beforeEach(() => {

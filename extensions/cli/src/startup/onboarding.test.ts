@@ -8,7 +8,7 @@ import { initializeWithOnboarding } from "./onboarding.js";
 
 const questionMock = vi.fn();
 
-vi.mock("../utils/prompt.js", () => ({
+vi.mock("core/utils/prompt.js", () => ({
   question: (...args: unknown[]) => questionMock(...args),
 }));
 
@@ -181,7 +181,7 @@ describe("TNT_USE_BEDROCK environment variable", () => {
     vi.spyOn(console, "log").mockImplementation(mockConsoleLog);
 
     // Mock the config module
-    vi.doMock("../config/index.js", () => ({ initialize: mockInitialize }));
+    vi.doMock("core/config/index.js", () => ({ initialize: mockInitialize }));
   });
 
   afterEach(() => {
@@ -266,7 +266,7 @@ describe("interactive provider onboarding writes a real config file", () => {
     // transport it opened points at this case's home and still holds a handle
     // there. Close that instance - not the one this file imported first - and the
     // directory below is removable on the first try.
-    const { closeLogs } = await import("../utils/logger.js");
+    const { closeLogs } = await import("core/util/log.js");
     await closeLogs();
     if (originalGlobalDir === undefined) {
       delete process.env.TNT_GLOBAL_DIR;
@@ -354,7 +354,7 @@ describe("onboarding when an existing install has no model", () => {
   });
 
   afterEach(async () => {
-    const { closeLogs } = await import("../utils/logger.js");
+    const { closeLogs } = await import("core/util/log.js");
     await closeLogs();
     if (originalGlobalDir === undefined) {
       delete process.env.TNT_GLOBAL_DIR;

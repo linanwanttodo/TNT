@@ -1,16 +1,17 @@
+import { t } from "core/i18n/index.js";
 import {
   segmentToolEntries,
   type ToolSegmentEntry,
 } from "core/util/toolAggregation.js";
 import { Box, Text } from "ink";
-import React from "react";
+import React, { type RefObject } from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { t } from "../../i18n/index.js";
 import type { QueuedMessage } from "../../stream/messageQueue.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import { useTurnProgress } from "../hooks/useTurnProgress.js";
 import { IntroMessage } from "../IntroMessage.js";
+import type { TranscriptGeometry } from "../selection/inkSelection.js";
 import {
   noticesByHistoryIndex,
   type SessionNotice,
@@ -131,6 +132,10 @@ interface TranscriptContentProps {
   verbose?: boolean;
   /** Terminal-only rows, placed where their command ran. */
   notices?: readonly SessionNotice[];
+  /** Where the transcript publishes its layout for mouse hit testing. */
+  geometry?: RefObject<TranscriptGeometry | null>;
+  /** Conversation rows a selection covers; they must stay mounted to copy. */
+  selectionRows?: { start: number; end: number } | null;
 }
 
 /**
@@ -160,6 +165,8 @@ export const TranscriptContent: React.FC<TranscriptContentProps> = ({
   isBashToolRunning,
   verbose = false,
   notices = EMPTY_NOTICES,
+  geometry,
+  selectionRows,
 }) => {
   const { columns } = useTerminalSize();
   // The provider reports exact usage only at the end of a turn; while it
@@ -411,6 +418,8 @@ export const TranscriptContent: React.FC<TranscriptContentProps> = ({
       onContentShift={onContentShift}
       showScrollbar={showScrollbar}
       width={columns}
+      geometry={geometry}
+      selectionRows={selectionRows}
     />
   );
 };

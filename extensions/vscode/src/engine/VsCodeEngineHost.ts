@@ -1,4 +1,5 @@
 import type { ModelConfig, ModelRole } from "@tnt/config-yaml";
+import { configuredModelDescriptions } from "core/config/modelCatalog";
 import { constructLlmApi, type BaseLlmApi } from "@tnt/openai-adapters";
 import type {
   ChatHistoryItem,
@@ -14,19 +15,25 @@ import { DEFAULT_CHAT_SYSTEM_MESSAGE } from "core/llm/defaultSystemMessages";
 import fs from "fs";
 import { createHistoryItem } from "core/util/messageConversion";
 
-import { buildSystemMessageSections } from "../../../cli/src/agent/systemMessage";
-import type { SystemMessageSection } from "../../../cli/src/agent/systemMessage";
-import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageSections";
-import type { EngineServices, QuizPort } from "../../../cli/src/engine/context";
-import { runWithEngineServices } from "../../../cli/src/engine/context";
+import { collectSharedRuleSources } from "core/prompt/ruleSources";
+import {
+  basePromptText,
+  buildSystemMessageSections,
+  defaultEnvironmentSection,
+  joinSystemMessageSections,
+  type SystemMessageSection,
+} from "core/prompt/systemMessage";
+import type { EngineServices, QuizPort } from "core/engine/context";
+import { runWithEngineServices } from "core/engine/context";
 import {
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../../../cli/src/hooks/fireHook";
-import { HookService } from "../../../cli/src/hooks/HookService";
-import type { AgentEvent } from "../../../cli/src/protocol/events";
+} from "core/hooks/fireHook.js";
+import { HookService } from "core/hooks/HookService.js";
+import type { AgentEvent } from "core/protocol/agentEvents";
+import type { StreamCallbacks } from "core/stream/streamChatResponse.types";
 import { classifyAutoAction } from "core/permissions/autoMode";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
@@ -53,71 +60,63 @@ import {
   type QuizAnswer,
   type QuizItemAnswer,
   type QuizQuestion,
-} from "../../../cli/src/services/QuizService";
+} from "core/services/QuizService";
 import {
   requestHistory,
   startAgentTurn,
   type AgentTurnController,
-} from "../../../cli/src/session/controller";
-import { mcpJsonPaths } from "../../../cli/src/config/mcpConfig";
-import { MCPService } from "../../../cli/src/services/MCPService";
-import { advisorTool } from "../../../cli/src/tools/advisor";
-import {
-  applyPatchTool,
-  parseApplyPatch,
-} from "../../../cli/src/tools/applyPatch";
-import { askQuestionTool } from "../../../cli/src/tools/askQuestion";
-import { astSearchTool } from "../../../cli/src/tools/astSearch";
-import { browserTool } from "../../../cli/src/tools/browser";
-import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
-import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
-import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
-import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
-import { completionTool } from "../../../cli/src/tools/completion";
-import { computerTool } from "../../../cli/src/tools/computer";
-import { definitionTool } from "../../../cli/src/tools/definition";
-import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
-import { diagnosticsTool } from "../../../cli/src/tools/diagnostics";
-import { documentSymbolTool } from "../../../cli/src/tools/documentSymbol";
-import { editTool } from "../../../cli/src/tools/edit";
-import { fetchTool } from "../../../cli/src/tools/fetch";
-import { findSymbolTool } from "../../../cli/src/tools/findSymbol";
-import { globFilesTool } from "../../../cli/src/tools/globFiles";
-import { hoverTool } from "../../../cli/src/tools/hover";
-import { importGraphTool } from "../../../cli/src/tools/importGraph";
-import { listFilesTool } from "../../../cli/src/tools/listFiles";
-import { mcpToolsFromConnections } from "../../../cli/src/tools/mcp";
-import { multiEditTool } from "../../../cli/src/tools/multiEdit";
-import { notebookEditTool } from "../../../cli/src/tools/notebookEdit";
-import {
-  enterPlanModeTool,
-  exitPlanModeTool,
-} from "../../../cli/src/tools/planMode";
-import { readFileTool } from "../../../cli/src/tools/readFile";
-import { referencesTool } from "../../../cli/src/tools/references";
-import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
-import { searchCodeTool } from "../../../cli/src/tools/searchCode";
-import { toolSearchTool } from "../../../cli/src/tools/selection/search";
-import { todoTool } from "../../../cli/src/tools/todo";
-import { skillsTool } from "../../../cli/src/tools/skills";
-import { sortToolsByName } from "../../../cli/src/tools/stableOrder";
-import {
-  listSubagentsTool,
-  subagentTool,
-} from "../../../cli/src/tools/subagent";
+} from "core/session/controller.js";
+import { mcpJsonPaths } from "core/mcp/mcpConfig.js";
+import { MCPService } from "core/services/MCPService.js";
+import { advisorTool } from "core/tools/advisor.js";
+import { applyPatchTool, parseApplyPatch } from "core/tools/applyPatch.js";
+import { askQuestionTool } from "core/tools/askQuestion.js";
+import { astSearchTool } from "core/tools/astSearch.js";
+import { browserTool } from "core/tools/browser";
+import { callHierarchyTool } from "core/tools/callHierarchy.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
+import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
+import { codeTool, isCodeModeEnabled } from "core/tools/codeMode.js";
+import { completionTool } from "core/tools/completion.js";
+import { computerTool } from "core/tools/computer";
+import { debugTool } from "core/tools/debug";
+import { definitionTool } from "core/tools/definition.js";
+import { deleteFileTool } from "core/tools/deleteFile.js";
+import { diagnosticsTool } from "core/tools/diagnostics.js";
+import { documentSymbolTool } from "core/tools/documentSymbol.js";
+import { editTool } from "core/tools/edit.js";
+import { fetchTool } from "core/tools/fetch";
+import { findSymbolTool } from "core/tools/findSymbol.js";
+import { globFilesTool } from "core/tools/globFiles.js";
+import { hoverTool } from "core/tools/hover.js";
+import { importGraphTool } from "core/tools/importGraph";
+import { listFilesTool } from "core/tools/listFiles";
+import { mcpToolsFromConnections } from "core/tools/mcp.js";
+import { multiEditTool } from "core/tools/multiEdit.js";
+import { notebookEditTool } from "core/tools/notebookEdit.js";
+import { enterPlanModeTool, exitPlanModeTool } from "core/tools/planMode.js";
+import { readFileTool } from "core/tools/readFile";
+import { referencesTool } from "core/tools/references.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { toolSearchTool } from "core/tools/selection/search.js";
+import { todoTool } from "core/tools/todo.js";
+import { skillsTool } from "core/tools/skills.js";
+import { sortToolsByName } from "core/tools/stableOrder";
+import { listSubagentsTool, subagentTool } from "core/tools/subagent.js";
 import {
   sendMessageTool,
   taskOutputTool,
   taskStopTool,
-} from "../../../cli/src/tools/subagentControls";
-import { isBetaUploadArtifactToolEnabled } from "../../../cli/src/tools/toolsConfig";
-import type { Tool as CliTool } from "../../../cli/src/tools/types";
-import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
-import { runInWorkspaceScope } from "../../../cli/src/utils/workspaceScope";
-import { viewDiffTool } from "../../../cli/src/tools/viewDiff";
-import { webSearchTool } from "../../../cli/src/tools/webSearch";
-import { writeChecklistTool } from "../../../cli/src/tools/writeChecklist";
-import { writeFileTool } from "../../../cli/src/tools/writeFile";
+} from "core/tools/subagentControls.js";
+import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig";
+import type { Tool as CliTool } from "core/tools/types";
+import { uploadArtifactTool } from "core/tools/uploadArtifact.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope";
+import { viewDiffTool } from "core/tools/viewDiff";
+import { webSearchTool } from "core/tools/webSearch.js";
+import { writeChecklistTool } from "core/tools/writeChecklist";
+import { writeFileTool } from "core/tools/writeFile.js";
 
 /**
  * The built-in tools this host offers without resolving anything first:
@@ -148,6 +147,7 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   viewDiffTool,
   browserTool,
   computerTool,
+  debugTool,
   enterPlanModeTool,
   exitPlanModeTool,
   codebaseSearchTool,
@@ -183,7 +183,7 @@ export function toolsForHost(
   return codeModeOptIn || isCodeModeEnabled() ? [...base, codeTool] : base;
 }
 
-export type EngineAgentMode = "agent" | "plan" | "chat";
+export type EngineAgentMode = "agent" | "plan" | "debug" | "chat";
 
 export interface VsCodeEngineHostOptions {
   session: Session;
@@ -192,6 +192,12 @@ export interface VsCodeEngineHostOptions {
   agentMode: EngineAgentMode;
   permissionEngine?: PermissionEngine;
   emit: (event: AgentEvent) => void;
+  /**
+   * Extra engine callbacks for this turn. The VS Code host passes an
+   * `onToolCallDelta` listener so edits stream into the editor while the
+   * model is still writing them; the event stream stays on `emit`.
+   */
+  callbacks?: StreamCallbacks;
   /** Unanswered AskQuestion timeout; defaults to DEFAULT_QUIZ_TIMEOUT_MS. */
   quizTimeoutMs?: number;
   persist?: (session: Session) => void;
@@ -959,14 +965,22 @@ export async function systemMessageSectionsFor(
   }
 
   const root = options.workspaceRoot ?? process.cwd();
-  const sections = await runInWorkspaceScope(root, () =>
-    buildSystemMessageSections(
-      options.mode,
-      undefined,
-      undefined,
-      false,
-      options.agentMode === "plan" ? "plan" : undefined,
-    ),
+  const sections = await runInWorkspaceScope(root, async () =>
+    buildSystemMessageSections({
+      mode: options.mode,
+      profile:
+        options.agentMode === "plan"
+          ? "plan"
+          : options.agentMode === "debug"
+            ? "debug"
+            : undefined,
+      baseText: basePromptText(false),
+      environmentText: defaultEnvironmentSection(root, {
+        model: options.model.model,
+        provider: options.model.provider,
+      }),
+      ruleSources: await collectSharedRuleSources({ cwd: root }),
+    }),
   );
 
   if (options.agentMode !== "chat") {
@@ -996,40 +1010,7 @@ export function modelConfigFor(model: ModelDescription): ModelConfig {
   } as ModelConfig;
 }
 
-/**
- * The configured models the host engine carries, each once and with its
- * declared roles, so shared role lookup sees the same table the CLI reads
- * from config.yaml. The same LLM instance sits in every role bucket it
- * belongs to, so object identity is the dedupe key.
- */
-export function configuredModelDescriptions(
-  modelsByRole: Readonly<Partial<Record<ModelRole, readonly ILLM[]>>>,
-): ModelDescription[] {
-  const seen = new Set<ILLM>();
-  const descriptions: ModelDescription[] = [];
-  for (const roleModels of Object.values(modelsByRole)) {
-    for (const llm of roleModels ?? []) {
-      if (seen.has(llm)) continue;
-      seen.add(llm);
-      descriptions.push({
-        title: llm.title ?? llm.model,
-        provider: llm.providerName,
-        underlyingProviderName: llm.underlyingProviderName,
-        model: llm.model,
-        apiKey: llm.apiKey,
-        apiBase: llm.apiBase,
-        roles: llm.roles,
-        contextLength: llm.knownContextLength,
-        completionOptions: llm.completionOptions,
-        requestOptions: llm.requestOptions,
-        baseAgentSystemMessage: llm.baseAgentSystemMessage,
-        basePlanSystemMessage: llm.basePlanSystemMessage,
-        baseChatSystemMessage: llm.baseChatSystemMessage,
-      });
-    }
-  }
-  return descriptions;
-}
+export { configuredModelDescriptions };
 
 export function llmApiFor(model: ModelDescription): BaseLlmApi {
   const api = constructLlmApi({
@@ -1560,6 +1541,7 @@ export async function startVsCodeEngineTurn(
         chatHistory: requestHistory(servedHistory(chatHistory, hookNotes)),
         model: modelConfig,
         llmApi,
+        callbacks: options.callbacks,
         runOverrides: {
           isHeadless: false,
           mode: permissionEngine.currentMode,
@@ -1620,10 +1602,9 @@ export async function compactVsCodeEngineHistory(
   const prefix = fullHistory.slice(0, end);
   const suffix = fullHistory.slice(end);
 
-  const { compactChatHistory } =
-    await import("../../../cli/src/compaction/index");
+  const { compactChatHistory } = await import("core/compaction/index.js");
   const { summarizeWithEngine } =
-    await import("../../../cli/src/stream/summarizeWithEngine");
+    await import("core/stream/summarizeWithEngine.js");
 
   const result = await runInWorkspaceScope(host.workspaceRoot, () =>
     runWithEngineServices(host.services, () =>

@@ -1,6 +1,5 @@
+import { setLocale } from "core/i18n/index.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { setLocale } from "../i18n/index.js";
 
 const store = vi.hoisted(() => ({
   read: vi.fn(),
@@ -38,7 +37,7 @@ vi.mock("./modelConfigStore.js", () => ({
   updateDeclaredModel: store.update,
 }));
 
-vi.mock("../config/modelSelection.js", () => ({
+vi.mock("core/config/modelSelection.js", () => ({
   defaultConfigPath: () => "/tmp/config.yaml",
   writeSelectedModelName: vi.fn(),
 }));

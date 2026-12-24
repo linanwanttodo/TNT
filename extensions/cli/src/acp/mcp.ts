@@ -1,6 +1,5 @@
 import type * as acp from "@agentclientprotocol/sdk";
-
-import type { MCPServerConfig } from "../services/types.js";
+import type { MCPServerConfig } from "core/services/types.js";
 
 /**
  * ACP describes MCP servers per session. TNT's configured-server shape accepts

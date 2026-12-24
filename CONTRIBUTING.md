@@ -10,6 +10,7 @@
   - [Prerequisites](#prerequisites)
   - [Install and Build](#install-and-build)
   - [Run TNT From Source](#run-tnt-from-source)
+  - [Build the VS Code Extension](#build-the-vs-code-extension)
   - [Preview the Documentation](#preview-the-documentation)
 - [Git Workflow](#git-workflow)
 - [What Makes a Good PR](#what-makes-a-good-pr)
@@ -83,6 +84,29 @@ npm run dev                                    # tsx src/dev.ts, no build needed
 npm run build && node dist/tnt.js              # the bundle the e2e suites spawn
 ```
 
+## Build the VS Code Extension
+
+The webview at `extensions/vscode/gui` is its own Vite project, and its output is
+not tracked: `gui/assets`, `gui/fonts` and `gui/logos` are generated, and the
+packaged extension loads all three at runtime. After the packages and `core/`
+are installed, a fresh clone builds them with:
+
+```bash
+cd extensions/vscode
+npm install                                    # extension and webview dependencies
+npm run build:gui                              # vite build, then copy dist/ into gui/assets, gui/fonts, gui/logos
+```
+
+`npm run build` does the same and also compiles the extension bundle. The
+webview build type-checks the `core/` sources it imports, so it fails when
+`core/node_modules` or the workspace packages are missing; run
+`node ./scripts/build-packages.js` and `cd core && npm install` first.
+
+`npm run package` copies `gui/dist` into the extension and stops at `gui build
+did not produce index.js` unless the webview was built first. Debugging the
+extension needs none of that: a development-mode host loads the webview from
+the Vite dev server, started with `npm run dev` in `extensions/vscode/gui`.
+
 ## Preview the Documentation
 
 ```bash
@@ -145,6 +169,18 @@ DEEPSEEK_API_KEY=... npx vitest run src/test/deepseek-cache.live.test.ts
 ```
 
 Never pipe a test run through `grep` or `head` when you need its exit code — a pipeline reports the last command.
+
+Tests must isolate the user's global directory: point `TNT_GLOBAL_DIR` (and `HOME` when a case exercises the home anchor) at a temporary directory created with `mkdtemp`, and clean it up afterwards. A test that writes the real `~/.tnt` — settings, config, sessions, index — must never land on the developer's machine. The suites already set a throwaway global directory in their vitest setup as a fallback; a test that runs outside that setup (or exercises the home anchor itself) still has to isolate on its own.
+
+## Changing the system prompt
+
+The shared prompt in `core/llm/defaultSystemMessages.ts` is billed on every session, so it has two guards and one rule:
+
+- `extensions/cli/src/agent/systemPrefixFingerprint.test.ts` freezes the static bytes. When a change is intended, move the digests, the character counts and the prefix changelog in `extensions/cli/ARCHITECTURE-tnt.md` in the same PR.
+- `extensions/cli/src/agent/promptAudit/` holds the semantic assertions: an anchor heading, the keywords that may not be reworded away, the order they keep, and the switch gates that decide which sections appear. A prompt edit updates the row that owns the rule in `clauses.ts` or `gates.ts`.
+- Each row is proven by a counterexample in `audit.mutation.test.ts`; add one when you add a row. Never weaken a row so a rewrite passes: if the rule itself changed, change the row and the prompt together and say why in the PR.
+
+Run `npx vitest run src/agent/promptAudit` after a prompt edit, or `-t <clause-id>` for one row.
 
 # Review Process
 

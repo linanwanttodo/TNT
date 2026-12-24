@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 49 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(49);
+  it("covers the 54 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(54);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(49);
+    ).toBe(54);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
@@ -139,23 +139,45 @@ describe("builtin descriptors", () => {
     expect(promptNames).toEqual(["init", "import-skill"]);
   });
 
-  it("marks clear immediate and restricts ide/exit/theme/config to the CLI", () => {
+  it("marks clear immediate and restricts ide/exit/theme/config/vim/debug/usage/lsp/ssh to the CLI", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
 
     expect(byName.get("clear")?.immediate).toBe(true);
-    for (const name of ["ide", "exit", "theme", "config"]) {
+    for (const name of [
+      "ide",
+      "exit",
+      "theme",
+      "config",
+      "vim",
+      "debug",
+      "usage",
+      "lsp",
+      "ssh",
+    ]) {
       expect(byName.get(name)?.surfaces).toEqual(["cli"]);
     }
     for (const command of BUILTIN_COMMAND_DESCRIPTORS) {
-      if (!["ide", "exit", "theme", "config"].includes(command.name)) {
+      if (
+        ![
+          "ide",
+          "exit",
+          "theme",
+          "config",
+          "vim",
+          "debug",
+          "usage",
+          "lsp",
+          "ssh",
+        ].includes(command.name)
+      ) {
         expect(command.surfaces).toBeUndefined();
       }
     }
   });
 
-  it("carries subcommands for think, mcp, team, meeting and language", () => {
+  it("carries subcommands for think, mcp, plugins, meeting and language", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
@@ -180,11 +202,6 @@ describe("builtin descriptors", () => {
       "remove",
       "enable",
       "disable",
-    ]);
-    expect(byName.get("team")?.subcommands?.map((sub) => sub.name)).toEqual([
-      "tasks",
-      "off",
-      "create",
     ]);
     expect(byName.get("plugins")?.subcommands?.map((sub) => sub.name)).toEqual([
       "list",

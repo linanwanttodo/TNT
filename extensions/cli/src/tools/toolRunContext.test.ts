@@ -1,8 +1,6 @@
+import { executeToolCall } from "core/tools/executeToolCall.js";
+import type { PreprocessedToolCall, Tool } from "core/tools/types.js";
 import { describe, expect, it, vi } from "vitest";
-
-import type { PreprocessedToolCall, Tool } from "./types.js";
-
-import { executeToolCall } from "./index.js";
 
 /** A tool that records the context it was handed, and does nothing else. */
 function fakeTool() {

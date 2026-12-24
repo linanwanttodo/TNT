@@ -1,10 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
+import { shouldAutoCompact } from "core/compaction/index.js";
 import type { ChatHistoryItem } from "core/index.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { shouldAutoCompact } from "../compaction/index.js";
-
-import { logger } from "./logger.js";
+import { logger } from "core/util/log.js";
 import {
   DEFAULT_CONTEXT_LENGTH,
   calculateContextUsagePercentage,
@@ -14,10 +11,11 @@ import {
   getModelContextLimit,
   getModelMaxTokens,
   validateContextLength,
-} from "./tokenizer.js";
+} from "core/utils/tokenizer.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the logger
-vi.mock("./logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -928,6 +926,24 @@ describe("getModelMaxTokens", () => {
     expect(getModelContextLimit(model({ contextLength: 500_000 }))).toBe(
       500_000,
     );
+  });
+
+  it("resolves metadata < global setting < per-model override", () => {
+    const deepseek = model({ provider: "deepseek", model: "deepseek-chat" });
+    expect(getModelContextLimit(deepseek)).toBe(1_000_000);
+    expect(getModelContextLimit(deepseek, { contextWindow: 256_000 })).toBe(
+      256_000,
+    );
+    expect(
+      getModelContextLimit(
+        model({
+          provider: "deepseek",
+          model: "deepseek-chat",
+          contextLength: 64_000,
+        }),
+        { contextWindow: 256_000 },
+      ),
+    ).toBe(64_000);
   });
 
   it("honors settings-level unknown-window defaults", () => {

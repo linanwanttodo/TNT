@@ -1,18 +1,20 @@
+import { processRule } from "core/config/hubLoader.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { processRule } from "../config/hubLoader.js";
 
 import { prependPrompt, processAndCombinePrompts } from "./promptProcessor.js";
 
 // Mock the args module
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi.fn(),
 }));
 
 // Mock the logger
-vi.mock("./logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
     warn: vi.fn(),
+    error: vi.fn(),
   },
 }));
 
@@ -115,7 +117,7 @@ describe("promptProcessor", () => {
       const mockProcessPromptOrRule = vi.mocked(processRule);
       mockProcessPromptOrRule.mockRejectedValue(new Error("test error"));
 
-      const { logger } = await import("./logger.js");
+      const { logger } = await import("core/util/log.js");
 
       await processAndCombinePrompts(["bad-prompt"]);
 

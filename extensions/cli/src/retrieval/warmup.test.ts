@@ -2,12 +2,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getRetrievalService } from "core/retrieval/service.js";
+import {
+  selectsCodebaseProvider,
+  warmRetrieval,
+} from "core/retrieval/warmup.js";
+import { env } from "core/util/env.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { env } from "../config/env.js";
-
-import { getRetrievalService } from "./service.js";
-import { selectsCodebaseProvider, warmRetrieval } from "./warmup.js";
 
 /**
  * The warm-up is a session-start behaviour, so the cases below run against a
@@ -40,7 +41,13 @@ models:
 `;
 
 let workspace: string;
-let previousFlag: string | undefined;
+const trackedEnv = [
+  "TNT_WARM_RETRIEVAL",
+  "TNT_AUTO_INDEX",
+  "TNT_AUTO_INDEX_DELAY_MS",
+  "TNT_AUTO_INDEX_MAX_FILES",
+];
+const previousEnv: Record<string, string | undefined> = {};
 
 function writeConfig(text: string): void {
   fs.mkdirSync(env.continueHome, { recursive: true });
@@ -62,7 +69,12 @@ async function waitFor(
 }
 
 beforeEach(() => {
-  previousFlag = process.env.TNT_WARM_RETRIEVAL;
+  for (const name of trackedEnv) {
+    previousEnv[name] = process.env[name];
+  }
+  // The suite starts the build immediately; the default delay is exercised
+  // by its own case below.
+  process.env.TNT_AUTO_INDEX_DELAY_MS = "0";
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-warmup-"));
   fs.writeFileSync(
     path.join(workspace, "warm.ts"),
@@ -71,10 +83,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (previousFlag === undefined) {
-    delete process.env.TNT_WARM_RETRIEVAL;
-  } else {
-    process.env.TNT_WARM_RETRIEVAL = previousFlag;
+  for (const name of trackedEnv) {
+    if (previousEnv[name] === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = previousEnv[name];
+    }
   }
   fs.rmSync(workspace, { recursive: true, force: true });
 });
@@ -115,5 +129,41 @@ describe("warming the retrieval index at session start", () => {
     process.env.TNT_WARM_RETRIEVAL = "0";
 
     expect(await warmRetrieval(workspace)).toBe(false);
+  }, 120_000);
+
+  it("can be turned off with TNT_AUTO_INDEX=off", async () => {
+    writeConfig(WITH_CODEBASE);
+    process.env.TNT_AUTO_INDEX = "off";
+
+    expect(await warmRetrieval(workspace)).toBe(false);
+  }, 120_000);
+
+  it("delays the automatic build so opening a project stays responsive", async () => {
+    writeConfig(WITH_CODEBASE);
+    process.env.TNT_AUTO_INDEX_DELAY_MS = "300";
+
+    expect(await warmRetrieval(workspace)).toBe(true);
+    const service = getRetrievalService(workspace);
+    expect(service.isIndexing()).toBe(false);
+    expect(
+      await waitFor(
+        async () => service.isIndexing() || (await service.hasIndex()),
+      ),
+    ).toBe(true);
+    expect(await waitFor(async () => !service.isIndexing())).toBe(true);
+  }, 120_000);
+
+  it("skips automatic indexing for workspaces above the file cap", async () => {
+    writeConfig(WITH_CODEBASE);
+    fs.writeFileSync(
+      path.join(workspace, "second.ts"),
+      "export const b = 2;\n",
+    );
+    process.env.TNT_AUTO_INDEX_MAX_FILES = "1";
+
+    expect(await warmRetrieval(workspace)).toBe(true);
+    const service = getRetrievalService(workspace);
+    expect(await waitFor(async () => !service.isIndexing())).toBe(true);
+    expect(await service.hasIndex()).toBe(false);
   }, 120_000);
 });

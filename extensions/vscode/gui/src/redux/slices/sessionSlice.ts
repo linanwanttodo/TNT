@@ -27,6 +27,7 @@ import {
   ToolCallDelta,
   ToolCallState,
 } from "core";
+import type { ContextUsage } from "core/context/contextUsage";
 import { mergeReasoningDetails } from "core/llm/openaiTypeConverters";
 import {
   isPermissionMode,
@@ -275,6 +276,7 @@ type SessionState = {
   isPruned?: boolean;
   contextPercentage?: number;
   tokenBreakdown?: ContextTokenBreakdown;
+  contextUsage?: ContextUsage;
   messageTimestamps?: Record<string, number>;
   inlineErrorMessage?: InlineErrorMessageType;
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
@@ -570,6 +572,7 @@ export const sessionSlice = createSlice({
         state.isPruned = false;
         state.contextPercentage = undefined;
         state.tokenBreakdown = undefined;
+        state.contextUsage = undefined;
         state.localCommandMessages = state.localCommandMessages.filter(
           (msg) => msg.anchor <= index + 1,
         );
@@ -585,6 +588,7 @@ export const sessionSlice = createSlice({
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.tokenBreakdown = undefined;
+      state.contextUsage = undefined;
     },
     deleteCompaction: (state, action: PayloadAction<number>) => {
       // Removes the conversation summary from the specified message
@@ -854,6 +858,7 @@ export const sessionSlice = createSlice({
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.tokenBreakdown = undefined;
+      state.contextUsage = undefined;
       state.engineTurnActive = false;
       state.engineTurnStopping = false;
       state.messageTimestamps = {};
@@ -1352,7 +1357,7 @@ export const sessionSlice = createSlice({
     engineEventReceived: (state, action: PayloadAction<AgentEvent>) => {
       const event = action.payload;
       // Record the real per-session status for every session, so the
-      // Agent window can show parallel turns truthfully.
+      // the session list can show parallel turns truthfully.
       if (event.type === "turn.started") {
         state.sessionRunStates[event.sessionId] = {
           status: "running",
@@ -1383,6 +1388,20 @@ export const sessionSlice = createSlice({
         state.history as ProjectedHistoryItem[],
         action.payload,
       ) as typeof state.history;
+      if (event.type === "notice") {
+        // Engine notices (including live-edit diagnostics) are shown in the
+        // chat as host messages; they never enter session history.
+        state.localCommandMessages = [
+          ...state.localCommandMessages,
+          {
+            id: uuidv4(),
+            text: event.message,
+            anchor: state.history.filter(
+              (item) => item.message.role !== "system",
+            ).length,
+          },
+        ];
+      }
       if (event.type === "question.requested") {
         // The event carries the full `questions` set plus the legacy
         // single-question fields; normalizeAskQuestions reads either
@@ -1441,6 +1460,12 @@ export const sessionSlice = createSlice({
       action: PayloadAction<ContextTokenBreakdown | undefined>,
     ) => {
       state.tokenBreakdown = action.payload;
+    },
+    setContextUsage: (
+      state,
+      action: PayloadAction<ContextUsage | undefined>,
+    ) => {
+      state.contextUsage = action.payload;
     },
     setMessageTimestamp: (
       state,
@@ -1544,6 +1569,7 @@ export const {
   setIsPruned,
   setContextPercentage,
   setTokenBreakdown,
+  setContextUsage,
   setMessageTimestamp,
   setCompactionLoading,
   engineEventReceived,

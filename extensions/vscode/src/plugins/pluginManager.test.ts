@@ -4,7 +4,7 @@ import path from "path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { invalidatePluginCache } from "../../../cli/src/plugins/loader";
+import { invalidatePluginCache } from "core/plugins/loader.js";
 import {
   McpManager,
   PluginManager,

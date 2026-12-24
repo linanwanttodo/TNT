@@ -38,6 +38,16 @@ The line under the composer reports, from left to right:
 | model     | selected model                                            |
 | thinking  | reasoning effort when the model exposes it                |
 
+## Updates
+
+The startup wordmark is centered at the top of the transcript, with the
+version, model and help line centered beneath it; narrow terminals drop to a
+compact wordmark instead of wrapping. When a newer release is available, a
+centered line under the banner names the current and target versions
+(`v0.0.5 -> v0.1.0`). While the update installs it shows a progress bar and
+percentage, and once it finishes it reports the new version and how to
+restart: exit and reopen `tnt`. The notice never takes input focus.
+
 ## Composer
 
 The placeholder lists what the input understands: plain text, `@` to attach
@@ -48,11 +58,86 @@ are listed, at most five; completed items appear in the `Todos done/total`
 header, and further unfinished ones collapse into `· +N` there. The todo panel
 disappears when nothing is left unfinished.
 
+## Interactive commands
+
+A command that stops at a prompt no longer waits for the inactivity timeout.
+TNT watches the end of its output and switches the composer to a prompt state:
+
+- A `[Y/n]` confirmation or a value prompt shows the command's own prompt. Type
+  the answer and press Enter; TNT writes it to the waiting command's stdin.
+  The same answer can be supplied in advance with the Bash tool's `input`
+  parameter when the agent already knows it.
+- A password or passphrase prompt is masked. The value goes only to the
+  command; it is not shown to the model, written to the transcript or logged.
+- Press Esc (or Ctrl+C) to cancel. TNT stops the command and reports the prompt
+  as cancelled.
+
+Prefer flags that never prompt: `-y` for apt-get, dnf, yum and docker,
+`--no-input` for pip, `GIT_TERMINAL_PROMPT=0` for git network prompts, and
+non-interactive flags for editors and `rm`. `sudo` cannot read a password from a
+pipe unless it is given `-S`; use `sudo -n` when credentials are already cached,
+and if it reports that a terminal is required, run that command yourself.
+Commands started in the background get no interactive answers, so give them
+non-interactive flags.
+
 ## Thinking
 
 Reasoning streams into the transcript as it arrives and folds behind
 `Thinking...` when the turn ends. Click a folded block to open it, or press
 `Ctrl+O` to toggle every finished block. Open blocks stay open.
+
+## Tool calls
+
+Each tool call prints a status dot and its name or command: dim while queued,
+alternating gray and white while running, green when it succeeds, red when it
+fails and dim when it is cancelled. Consecutive finished calls collapse into
+one summary line (`Read 2 files, listed 1 directory · 1 failed`) with the
+failure count in red; calls that are still running and failed calls keep their
+own rows, and a single call stays a full row. Click the line or press `Ctrl+O`
+to expand it: every member shows its complete input and at most 30 output
+lines, and the summary keeps the call count instead of dumping every result
+into the transcript. Past the ceiling the block says `N more lines omitted`
+and names the file under `~/.tnt/tool-output` that holds the full output, so
+`Read` can fetch the rest; set `TNT_TOOL_OUTPUT_MAX_LINES` to change the
+ceiling.
+
+## Math
+
+LaTeX is native to answers: `$...$` and `$$...$$` render as Unicode wherever
+they appear, with no command to turn anything on. An expression inside the
+supported subset converts; anything else is printed exactly as written, dollar
+signs included. Nothing is stacked vertically, so fractions read `1/2` and stay
+readable in a narrow terminal.
+
+| Renders                | Examples                                                           |
+| ---------------------- | ------------------------------------------------------------------ |
+| Greek letters          | `\alpha`, `\Gamma`, `\epsilon`, `\varphi`                          |
+| Sub- and superscripts  | `x^2`, `a_{i+1}`, `\sum_{i=1}^{n}`                                 |
+| Operators, relations   | `\pm`, `\times`, `\cdot`, `\le`, `\ne`, `\approx`, `\in`, `\mid`   |
+| Arrows                 | `\to`, `\Rightarrow`, `\leftrightarrow`, `\mapsto`                 |
+| Fractions, roots       | `\frac{a}{b}`, `\dfrac{1}{2}`, `\sqrt{x+1}`, `\sqrt[3]{x}`         |
+| Sets and logic         | `\mathbb{R}`, `\forall`, `\exists`, `\subseteq`, `\emptyset`       |
+| Functions and limits   | `\sin x`, `\log_2 8`, `\lim_{x \to 0}`, `\max_i`, `\operatorname`   |
+| Accents and decoration | `\hat{x}`, `\vec{v}`, `\overline{AB}`, `\boxed{5}`, `\binom{n}{k}` |
+| Spacing and escapes    | `\quad`, `\,`, `\%`, `\$`, `\{`, `\!`                              |
+| Plain wrappers         | `\text{if }`, `\mathrm{d}`, `\mathbf{v}`, `\left( ... \right)`     |
+
+Passed through unchanged, with the span left as source:
+
+- environments and matrices: `\begin{matrix}`, `\begin{cases}`, `\begin{aligned}`
+- any command not in the table above, including misspellings
+- malformed input: unbalanced braces, a dangling `^` or `_`, an empty span
+- expressions longer than 4000 characters or nested more than 32 levels deep
+
+A `$$...$$` block always renders, on one line with newlines collapsed, and a
+`\\` break inside it becomes a line break. An inline span must open and close
+next to non-space text and stay on one line, so `$5 and $10` stays money, and it
+must carry a LaTeX construct or math operator (`\`, `^`, `_`, `{`, `=`, `+` and
+so on), which keeps `$HOME` and `$x$` in dollars. Fenced code blocks and inline
+code spans are never touched, and `\$` stays escaped.
+
+There is no command to enable it. A reader who wants the raw LaTeX source can
+set `"latexMath": "off"` in `.tnt/settings.json` or `~/.tnt/settings.json`.
 
 ## Images
 
@@ -126,8 +211,14 @@ the palette without running anything.
 | `Up` / `Down`         | move through earlier input                            |
 | `Tab`                 | accept the highlighted completion                     |
 | `Ctrl+V`              | attach an image from the clipboard                    |
+| `Ctrl+Q`              | start or stop voice input (`Esc` cancels recording)   |
 | `PageUp` / `PageDown` | scroll the transcript one page                        |
-| `Ctrl+T`              | toggle mouse capture (Shift+drag selects while captured) |
+| `Ctrl+T`              | toggle mouse capture (Shift+drag selects natively)    |
+| `Shift+Up` / `Shift+Down` | extend a text selection one row                    |
+| `Shift+Left` / `Shift+Right` | extend a text selection one cell               |
+| `Shift+Home` / `Shift+End` | extend a text selection to the row's edge       |
+| `Ctrl+Shift+A`        | select the whole transcript                          |
+| `Ctrl+Shift+C`        | copy the selection again                             |
 | `Home` / `End`        | jump to the start / live tail                         |
 | `Ctrl+End`            | jump to the live tail while the composer has focus    |
 | mouse wheel           | scroll the transcript                                 |
@@ -137,13 +228,92 @@ the palette without running anything.
 | `Ctrl+C`              | clear the input, twice to exit                        |
 | `Ctrl+D`              | exit                                                  |
 
+## Vim mode
+
+`/vim` switches the composer to vim keys and saves the choice; `/vim off` switches back. It is off by default, and while it is off every key behaves as the table above says.
+
+Insert mode is the composer you already know: typing, IME input, `@` and `/` work unchanged. `Esc` moves to normal mode and the footer names the mode that is live. In normal mode:
+
+- `h` `j` `k` `l` move; `w` `b` `e` move by word (`W` `B` `E` by big word); `0` `^` `$` go to the line edges; `gg` and `G` go to the first and last line; a count prefixes any of them.
+- `i` `a` `I` `A` `o` `O` return to insert mode.
+- `x` and `X` delete a character; `d`, `c` and `y` take a motion or a doubled key (`dd`, `cc`, `yy`); `p` and `P` paste the buffer's register; `r` replaces one character; `~` toggles case; `J` joins lines; `>` and `<` indent by two columns; `u` undoes.
+- `f` `F` `t` `T` find a character on the line, and `;` and `,` repeat the last find.
+- `.` repeats the last change that stayed in normal mode.
+- Arrows, `Enter`, `Tab` and the modified keys keep the meaning they have without vim.
+
+`Esc` keeps interrupting a running turn and closing an open panel: while the agent streams, while a compaction runs, while the command palette or the file search is open, and while shell mode is active, `Esc` behaves exactly as it does without vim. Because vim needs that key, `Esc` no longer opens the message editor while vim keys are on; take a queued message back with `Ctrl+R` instead.
+
+Not implemented: visual mode, macros, registers, `/` and `?` search, and the `:` command line.
+
+## Selecting and copying
+
+Drag over the transcript to select text, and keep dragging past the last visible
+row: the view scrolls and the selection grows through the rows it passes, so one
+drag can span several pages. The selection is anchored to the conversation, not
+to the screen — scrolling afterwards moves the highlight with the text it was
+drawn over.
+
+The highlight is a solid terminal-style block: white background with black text
+while the terminal window is focused, a quieter block while you are in another
+window. A press cancels the previous highlight immediately; releasing without
+moving is a plain click, and only moving off the press cell starts a drag.
+Releasing a drag copies the selection and shows how many lines went out. Once a
+range exists, `Shift`+arrow keys grow it a cell at a time, `Shift+Home` and
+`Shift+End` take it to the edge of its row, `Ctrl+Shift+A` selects the whole
+transcript, `Esc` clears the highlight and `Ctrl+Shift+C` copies it and clears
+it. Typing into the composer drops the highlight and hands the keys back to the
+input. The copied text has the layout's gutter and trailing blanks removed; the
+indentation a code block carries is kept.
+
+The same selection works inside the composer: drag across the text to select and
+copy it, or double-click to select a word. Vim normal mode leaves the mouse to
+the transcript instead, and IME input is untouched.
+
+Right-click opens a context menu with Copy, Paste and Select all; entries that
+have nothing to act on are disabled. Paste writes into the composer at the caret
+(or replaces its selection). On macOS `Ctrl`+click opens the same menu. Some
+Windows and Linux terminals paste on right-click; `TNT_RIGHT_CLICK_MENU=0` turns
+the menu off so right-click copies the current selection when there is one and
+pastes into the composer otherwise.
+
+The copy goes to the terminal with OSC 52 and to the system clipboard of the
+machine TNT runs on, whichever of the two answers. OSC 52 is what makes copying
+work over SSH and in containers, where no desktop clipboard is reachable; a
+platform helper (`wl-copy`, `xclip`, `xsel`, `pbcopy`, `clip`) is tried as well
+so local GUI applications see the text. When neither can take it, the selection
+is written to a file under the temporary directory and the path is reported
+above the composer. `TNT_OSC_CLIPBOARD=0` skips the OSC 52 request;
+`TNT_COPY_ON_SELECT=0` turns off copying on release and leaves only the explicit
+keys.
+
+Hold `Shift` while dragging, or press `Ctrl+T` first, to let the terminal's own
+selection take over. The app's menu is only active while TNT owns the mouse, so
+this path also restores the terminal's native right-click copy and paste. That
+path can only reach the rows on screen: TNT runs in the alternate buffer, so the
+terminal keeps no scrollback of the conversation.
+
 ## Custom key bindings
 
-Custom key bindings are not wired up yet: the interactive UI always uses its
-built-in key matchers for the keys in the table above, and there is no
-`/hotkeys` command. The source contains an unused parser for
-`~/.tnt/keybindings.json`, but no production code loads it, so creating that
-file currently has no effect.
+Keys can be added to or removed from any command in the table above through
+`~/.tnt/keybindings.json` (or `$TNT_GLOBAL_DIR/keybindings.json`), read once at
+startup. The file is a JSON array of `{ "command", "key" }` entries; a plain
+entry adds a key, and a leading `-` on the command removes one:
+
+```json title="~/.tnt/keybindings.json"
+[
+  { "command": "app.voiceModePTT", "key": "ctrl+space" },
+  { "command": "-app.voiceModePTT", "key": "ctrl+q" }
+]
+```
+
+Keys use `ctrl+`, `shift+`, `alt+` and `cmd+` prefixes followed by a single
+character, `space`, `enter`, `tab`, `escape` or a function key. The first
+binding listed for a command is the one printed in hints; a key added to a
+command does not release the same key from other commands, so remove the old
+binding when two commands claim it. Voice input is `app.voiceModePTT` and
+defaults to `Ctrl+Q`: `Ctrl+Space` is the input-method switch in many desktop
+environments, and terminals do not reliably distinguish modified Space keys.
+While recording, `Esc` always cancels.
 
 <Tip>
   `/exit` and `Ctrl+C` twice leave the session. Sessions are saved as they run,

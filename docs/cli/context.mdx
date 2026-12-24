@@ -9,16 +9,40 @@ The status line reports the share of the context window in use. The figure count
 the system message, the tool definitions and the whole conversation, which is why
 it can be non-zero before the first question is answered.
 
+## Environment context
+
+The system message ends with a volatile `<env>` block built from this machine at
+the start of the session. It tells the model which model it is and what it is
+running on, so questions like "which model are you" or "how much battery is
+left" can be answered from context:
+
+| Line                                                       | Source                                                                    |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `Working directory`, `Is directory a git repo`, `Platform` | the workspace the session opened in                                       |
+| `OS`                                                       | this machine's OS type and release                                        |
+| `Hostname`                                                 | this machine's host name                                                  |
+| `Model`                                                    | the active model id and provider of the session (`/model` switches it)    |
+| `Today's date`, `Local time`                               | the clock at the start of the session, with the UTC offset                |
+| `Battery`                                                  | local charging state and percentage, only on machines that have a battery |
+
+Everything in the block is read locally and is never sent anywhere except as
+part of the prompt to the model you configured. The battery line is omitted
+where the platform cannot report one (desktop, server or container), and no
+other section is added for it. The block is volatile, not part of the cached
+static prefix: when a line changes mid-session (a model switch, a battery
+reading), the change is appended as a small update instead of rewriting the
+cached prompt.
+
 ## Automatic compaction
 
 A session is compacted before it can overflow the window. With the default
 context policy:
 
-| Setting | Value |
-| --- | --- |
-| Compact when input reaches | 90 percent of the context window |
+| Setting                        | Value                                                |
+| ------------------------------ | ---------------------------------------------------- |
+| Compact when input reaches     | 90 percent of the context window                     |
 | Kept verbatim after compaction | 16 percent of the input capacity, at most 32k tokens |
-| Headroom reserved for output | 64 tokens |
+| Headroom reserved for output   | 64 tokens                                            |
 
 The 90 percent trigger is a ratio, not a fixed cap: the remaining ten percent
 covers this turn's reply, the content the check has not seen yet, and the
@@ -26,10 +50,10 @@ measurement's own lag. By default there is no absolute cap - a model's declared
 window is the budget. Two optional environment variables put token bounds back
 on it:
 
-| Variable | Effect |
-| --- | --- |
+| Variable              | Effect                                                                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TNT_COMPACT_CEILING` | absolute token ceiling on the compaction trigger; a smaller value compacts earlier, a larger one lets the working set grow, but never past the 90 percent ratio |
-| `TNT_COMPACT_RETAIN` | absolute token ceiling on the tail kept verbatim; replaces the built-in 32k ceiling, and the 16 percent ratio bound wins when it is smaller |
+| `TNT_COMPACT_RETAIN`  | absolute token ceiling on the tail kept verbatim; replaces the built-in 32k ceiling, and the 16 percent ratio bound wins when it is smaller                     |
 
 Both accept positive integers only; an unset or invalid value leaves the
 corresponding default in place (`TNT_COMPACT_CEILING` unset means no absolute
@@ -48,6 +72,34 @@ round.
 `/compact` performs the same operation on demand, which is useful before a long
 task rather than in the middle of one.
 
+## Tool result cache
+
+A tool result too large for the inline budget is written to a file under the
+session's `tool-results` directory, and the model receives an excerpt plus the
+path and cache id of the whole output. The session keeps an index of those
+results (`tool-result-cache.json` beside the directory) and treats every model
+round as one iteration:
+
+- Reading a cached result again, by its path or with Read on
+  `tnt-result://<id>`, restarts its idle clock and protects it from eviction.
+- A result nobody references for five iterations, or one pushed past the cache
+  caps, is evicted together with its file.
+- When the model asks for an id or path that was evicted, Read returns a
+  recovery hint instead of a plain missing-file error: re-run the original tool
+  call for read-only work, and inspect files instead of repeating commands
+  that change state.
+
+The caps are configurable:
+
+| Variable                                | Default             | Effect                                                    |
+| --------------------------------------- | ------------------- | --------------------------------------------------------- |
+| `TNT_TOOL_RESULT_CACHE_MAX_ENTRIES`     | `50`                | most cached results kept per session                      |
+| `TNT_TOOL_RESULT_CACHE_MAX_BYTES`       | `16777216` (16 MiB) | total bytes of cached results kept per session            |
+| `TNT_TOOL_RESULT_CACHE_IDLE_ITERATIONS` | `5`                 | model rounds a result may go unreferenced before eviction |
+
+The cache lives under the session (`~/.tnt/sessions/<id>/tool-results`), so
+deleting the session removes its cached results too.
+
 ## Prompt caching
 
 Every request after the first reuses a prefix of the previous one so the provider
@@ -55,16 +107,80 @@ can serve the cached part at a lower price. The status line reports cache reads
 when the provider sends them, and the log records misses together with the prefix
 state that changed, which is what usually explains a sudden drop in cache hits:
 
-| Cause | Effect |
-| --- | --- |
-| the system message changed | the whole prefix is invalidated |
-| tools were added or removed | the tool block changes, cache is rebuilt |
-| a subagent run had a different prefix | its own cache is separate |
-| compaction rewrote the history | a new prefix starts after the boundary |
+| Cause                                 | Effect                                   |
+| ------------------------------------- | ---------------------------------------- |
+| the system message changed            | the whole prefix is invalidated          |
+| tools were added or removed           | the tool block changes, cache is rebuilt |
+| a subagent run had a different prefix | its own cache is separate                |
+| compaction rewrote the history        | a new prefix starts after the boundary   |
 
 Subagents inherit the parent prompt cache key, so delegation reuses the parent
 prefix instead of paying for a fresh one. Nested delegation is deliberately not
 allowed to fan out further, because each new prefix costs a full cache write.
+
+### The cache warming report
+
+`/cost` ends with a `Cache warming` section that prices what keeping the cache
+entry warm would save. It reads the last round's prompt size, the model's cache
+price table and the recent hit rate, and prints one verdict plus its arithmetic:
+
+```
+Cache warming: no warm, expected savings below the floor
+  Prompt 90,000 tokens, cache lifetime 5m, session remaining unknown (one refresh window assumed)
+  Refresh 1 x $0.0450 = $0.0450; a miss costs $0.5175 more
+  Continuation 15.0%, hit rate 92.0%, savings $0.0264 against a $0.0500 floor
+```
+
+Nothing is sent: the section reports what a refresh and a miss would cost, so
+the numbers can be read against a real session before anything acts on them.
+
+A refresh is judged **worth warming** when the expected savings of every refresh
+the remaining session needs clears **$0.05**. One refresh costs a cache read of
+the whole prompt plus one output token; a miss costs the difference between
+writing and reading the prefix; expected savings are
+`continuation x hit rate x miss cost x refreshes` minus the refresh bill.
+
+The verdict is **no warm** for anything the client cannot price: no prompt size
+yet, a model with no cache price table (every provider but Anthropic today since
+only that table carries a cache read/write split), a provider whose cache
+lifetime TNT does not know, a lifetime at or below ten seconds, a miss that costs
+no more than a read, or a session that ends before the entry expires. The verdict
+line says which case applies.
+
+Continuation is the chance a real request arrives inside one cache lifetime;
+without a measured cadence it is 0.15. The hit rate is the recent rounds' share
+of the prompt served from cache, and an unknown hit rate counts as a prefix that
+keeps being read. A session with no estimated end is priced as a single refresh
+window.
+
+## Setting the context window
+
+TNT takes the window from the model metadata unless an override is configured.
+The precedence, highest first:
+
+1. a model's `contextLength` (the entry in `config.yaml`, or `models[].contextLength`
+   in `settings.json`)
+2. `context.contextWindow` in `settings.json`, the global override
+3. the model catalogue metadata
+4. the 200k default for an unknown model (8k for an unknown Ollama model)
+
+The global override can be set from the CLI with `/context 1000000`
+(or `/context set 1000000`), cleared with
+`/config unset context.contextWindow`, and read back with `/config list` or
+`/config get context.contextWindow`. The longer
+`/config set context.contextWindow 1000000` form keeps working. In VS Code,
+the same key is under Settings -> Advanced -> Context window, and the
+context panel's window field writes the same `settings.json`. The value must be
+a whole number between 1024 and 10000000 tokens; an invalid value is rejected
+with a readable error and the previous window stays in effect. The resolved
+window drives the compaction trigger, token budgets and the context readout.
+
+`/context` without an argument prints the breakdown: the resolved window, the
+provider-measured prompt size from the last request, the estimated system
+prompt, tool definitions and conversation tokens, the remaining tokens and
+percentage, and cache reads/writes. The VS Code context panel (the percentage
+ring above the composer) shows the same numbers from the same core report and
+lets you edit the window in place.
 
 ## Controlling the turn length
 

@@ -1,7 +1,7 @@
+import { cacheHitRateFromTotal } from "core/cache/cacheUsage.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { peekTurnUsage } from "core/stream/usageTelemetry.js";
 import { useRef } from "react";
-
-import { peekTurnUsage } from "../../stream/usageTelemetry.js";
 
 /**
  * What one user turn has done so far, read while it streams.
@@ -55,7 +55,11 @@ export function useTurnProgress(input: {
   const inputTokens = usage?.inputTokens ?? 0;
   const outputTokens = (usage?.outputTokens ?? 0) + input.streamingTokens;
   const cacheRead = usage?.cacheReadTokens ?? 0;
-  const cacheRate = inputTokens > 0 ? cacheRead / inputTokens : undefined;
+  const cacheWrite = usage?.cacheWriteTokens ?? 0;
+  const cacheRate =
+    inputTokens > 0
+      ? cacheHitRateFromTotal(inputTokens, cacheRead, cacheWrite)
+      : undefined;
 
   return {
     toolCalls,

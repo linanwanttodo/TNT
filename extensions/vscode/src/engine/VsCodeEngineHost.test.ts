@@ -9,9 +9,8 @@ const reviewerApis = vi.hoisted(
   () => new Map<string, Record<string, unknown>>(),
 );
 
-vi.mock("../../../cli/src/config/index.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../cli/src/config/index.js")>();
+vi.mock("core/config/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/config/index.js")>();
   return {
     ...actual,
     createLlmApi: (model: Record<string, unknown>) => {
@@ -22,8 +21,8 @@ vi.mock("../../../cli/src/config/index.js", async (importOriginal) => {
 });
 
 import { PermissionEngine } from "core/permissions/engine";
-import type { AgentEvent } from "../../../cli/src/protocol/events";
-import { BUILT_IN_TOOL_NAMES } from "../../../cli/src/tools/builtInToolNames";
+import type { AgentEvent } from "core/protocol/agentEvents";
+import { BUILT_IN_TOOL_NAMES } from "core/tools/builtInToolNames";
 import {
   accumulateSessionUsage,
   compactVsCodeEngineHistory,
@@ -1032,7 +1031,9 @@ describe("tool surface parity", () => {
       }),
     );
     const previousHome = process.env.HOME;
+    const previousGlobalDir = process.env.TNT_GLOBAL_DIR;
     process.env.HOME = home;
+    process.env.TNT_GLOBAL_DIR = path.join(home, ".tnt");
     try {
       const turn = await startVsCodeEngineTurn({
         session: {
@@ -1055,6 +1056,11 @@ describe("tool surface parity", () => {
         delete process.env.HOME;
       } else {
         process.env.HOME = previousHome;
+      }
+      if (previousGlobalDir === undefined) {
+        delete process.env.TNT_GLOBAL_DIR;
+      } else {
+        process.env.TNT_GLOBAL_DIR = previousGlobalDir;
       }
     }
   });
@@ -1094,7 +1100,9 @@ describe("tool surface parity", () => {
       }),
     );
     const previousHome = process.env.HOME;
+    const previousGlobalDir = process.env.TNT_GLOBAL_DIR;
     process.env.HOME = home;
+    process.env.TNT_GLOBAL_DIR = path.join(home, ".tnt");
     try {
       const script: ScriptedResponse[] = [
         { tool: "mcp__echo__echo", args: { text: "hi" } },
@@ -1122,6 +1130,11 @@ describe("tool surface parity", () => {
         delete process.env.HOME;
       } else {
         process.env.HOME = previousHome;
+      }
+      if (previousGlobalDir === undefined) {
+        delete process.env.TNT_GLOBAL_DIR;
+      } else {
+        process.env.TNT_GLOBAL_DIR = previousGlobalDir;
       }
     }
   });

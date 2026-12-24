@@ -1,13 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./loadMarkdownSkills.js", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("./loadMarkdownSkills.js")>();
+vi.mock("core/utils/loadMarkdownSkills.js", async (importOriginal) => {
+  const mod =
+    await importOriginal<typeof import("core/utils/loadMarkdownSkills.js")>();
   return {
     ...mod,
   };
 });
 
-vi.mock("../config/env.js", () => ({
+vi.mock("core/util/log.js", () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    getLogPath: () => "/tmp/tnt-test.log",
+  },
+}));
+
+vi.mock("core/util/env.js", () => ({
   env: {
     continueHome: "/mock/home/.continue",
   },
@@ -18,12 +29,12 @@ describe("loadMarkdownSkills", () => {
   let originalCwd: string;
   let fs: typeof import("fs");
   let path: typeof import("path");
-  let loadMarkdownSkills: typeof import("./loadMarkdownSkills.js").loadMarkdownSkills;
+  let loadMarkdownSkills: typeof import("core/utils/loadMarkdownSkills.js").loadMarkdownSkills;
 
   beforeEach(async () => {
     fs = await import("fs");
     path = await import("path");
-    const mod = await import("./loadMarkdownSkills.js");
+    const mod = await import("core/utils/loadMarkdownSkills.js");
     loadMarkdownSkills = mod.loadMarkdownSkills;
 
     originalCwd = process.cwd();
@@ -120,5 +131,133 @@ Content
     expect(result.skills).toHaveLength(2);
     const names = result.skills.map((s) => s.name).sort();
     expect(names).toEqual(["Skill One", "Skill Two"]);
+  });
+
+  describe("disable-model-invocation", () => {
+    const writeSkill = (
+      dir: string,
+      frontmatter: string,
+      body = "Body\n",
+    ): string => {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, "SKILL.md");
+      fs.writeFileSync(file, `---\n${frontmatter}\n---\n\n${body}`);
+      return file;
+    };
+
+    it("reads the flag from frontmatter", async () => {
+      writeSkill(
+        path.join(tmpDir, ".tnt", "skills", "manual"),
+        "name: manual\ndescription: Only on request\ndisable-model-invocation: true",
+      );
+
+      const result = await loadMarkdownSkills();
+      expect(result.errors).toEqual([]);
+      expect(result.skills).toHaveLength(1);
+      expect(result.skills[0].disableModelInvocation).toBe(true);
+    });
+
+    it("leaves the skill selectable when the flag is absent", async () => {
+      writeSkill(
+        path.join(tmpDir, ".tnt", "skills", "auto"),
+        "name: auto\ndescription: Picked by the model",
+      );
+
+      const result = await loadMarkdownSkills();
+      expect(result.skills[0].disableModelInvocation).toBe(false);
+    });
+
+    it("rejects a non-boolean flag instead of guessing", async () => {
+      writeSkill(
+        path.join(tmpDir, ".tnt", "skills", "broken"),
+        'name: broken\ndescription: Quoted flag\ndisable-model-invocation: "true"',
+      );
+
+      const result = await loadMarkdownSkills();
+      expect(result.skills).toEqual([]);
+      expect(result.errors).toHaveLength(1);
+    });
+  });
+
+  describe("name conflicts and links", () => {
+    const writeSkill = (dir: string, name: string): string => {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, "SKILL.md");
+      fs.writeFileSync(
+        file,
+        `---\nname: ${name}\ndescription: ${name} skill\n---\n\nBody\n`,
+      );
+      return file;
+    };
+
+    // Windows only creates directory links without elevation as junctions.
+    const linkDir = (target: string, linkPath: string) => {
+      fs.symlinkSync(
+        target,
+        linkPath,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+    };
+
+    it("keeps the earlier search path and reports the shadowed copy", async () => {
+      writeSkill(path.join(tmpDir, ".tnt", "skills", "deploy"), "deploy");
+      writeSkill(
+        path.join(tmpDir, ".claude", "skills", "deploy-copy"),
+        "deploy",
+      );
+
+      const result = await loadMarkdownSkills();
+
+      expect(result.skills).toHaveLength(1);
+      expect(result.skills[0].path).toBe(
+        path.join(".tnt", "skills", "deploy", "SKILL.md"),
+      );
+      expect(result.diagnostics).toEqual([
+        {
+          kind: "duplicate",
+          name: "deploy",
+          winnerPath: path.join(".tnt", "skills", "deploy", "SKILL.md"),
+          loserPath: path.join(".claude", "skills", "deploy-copy", "SKILL.md"),
+        },
+      ]);
+    });
+
+    it("loads a skill folder linked in from outside and says where it points", async () => {
+      const sharedDir = path.join(tmpDir, "vendor", "shared");
+      writeSkill(sharedDir, "shared");
+      const skillsDir = path.join(tmpDir, ".tnt", "skills");
+      fs.mkdirSync(skillsDir, { recursive: true });
+      linkDir(sharedDir, path.join(skillsDir, "shared"));
+
+      const result = await loadMarkdownSkills();
+
+      expect(result.skills).toHaveLength(1);
+      expect(result.skills[0].name).toBe("shared");
+      expect(result.diagnostics).toEqual([
+        {
+          kind: "symlinkOutside",
+          name: "shared",
+          path: path.join(".tnt", "skills", "shared", "SKILL.md"),
+          // Resolved the same way the loader resolves it: Windows reports the
+          // short form for a temp path until realpath expands it.
+          target: await fs.promises.realpath(sharedDir),
+        },
+      ]);
+    });
+
+    it("loads one file reached through two search paths once", async () => {
+      writeSkill(path.join(tmpDir, ".tnt", "skills", "current"), "current");
+      const claudeDir = path.join(tmpDir, ".claude", "skills");
+      fs.mkdirSync(claudeDir, { recursive: true });
+      linkDir(
+        path.join(tmpDir, ".tnt", "skills", "current"),
+        path.join(claudeDir, "current"),
+      );
+
+      const result = await loadMarkdownSkills();
+
+      expect(result.skills).toHaveLength(1);
+      expect(result.diagnostics).toEqual([]);
+    });
   });
 });

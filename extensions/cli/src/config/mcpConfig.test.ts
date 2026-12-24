@@ -2,6 +2,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { trustProject } from "core/config/trust.js";
+import {
+  loadMcpJsonServers,
+  mcpJsonPaths,
+  removeMcpServer,
+  setMcpServerDisabled,
+} from "core/mcp/mcpConfig.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const writeControl = vi.hoisted(() => ({ failFor: null as string | null }));
@@ -19,14 +26,6 @@ vi.mock("core/util/atomicWrite.js", async (importOriginal) => {
     },
   };
 });
-
-import {
-  loadMcpJsonServers,
-  mcpJsonPaths,
-  removeMcpServer,
-  setMcpServerDisabled,
-} from "./mcpConfig.js";
-import { trustProject } from "./trust.js";
 
 describe("mcp.json", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;

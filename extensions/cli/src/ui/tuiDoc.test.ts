@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { t } from "core/i18n/index.js";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -59,16 +60,19 @@ describe("spec/tui.md agrees with the status bar and mode badge", () => {
 
   it("states the badge colours the component uses", () => {
     const colours =
-      /default: \{ label: "Manual", color: \(theme\) => theme\.text\.primary \}/.test(
+      /default: \{ label: "mode\.manual", color: \(theme\) => theme\.text\.primary \}/.test(
         mode,
       ) &&
-      /plan: \{ label: "Plan", color: \(theme\) => theme\.accent \}/.test(
+      /plan: \{ label: "mode\.plan", color: \(theme\) => theme\.accent \}/.test(
         mode,
       ) &&
       /bypassPermissions: \{[\s\S]*color: \(theme\) => theme\.status\.error/.test(
         mode,
       );
     expect(colours).toBe(true);
+    expect(t("mode.manual")).toBe("Manual");
+    expect(t("mode.plan")).toBe("Plan");
+    expect(t("mode.bypassPermissions")).toBe("Bypass permissions");
     expect(/\[Manual\]/.test(flat)).toBe(true);
     expect(/\[Plan\]/.test(flat)).toBe(true);
     expect(/\[Bypass permissions\]/.test(flat)).toBe(true);
@@ -225,7 +229,7 @@ describe("spec/tui.md agrees with the status bar and mode badge", () => {
 
   it("sends the usage figures to /cost only while the doc says so", () => {
     const cost = read(path.join(here, "commands", "handlers", "cost.ts"));
-    expect(/cache ratio/.test(flat)).toBe(/Cache hit/.test(cost));
-    expect(/output tokens/.test(flat)).toBe(/Output:/.test(cost));
+    expect(/cache ratio/.test(flat)).toBe(/t\("cost\.cacheHit"/.test(cost));
+    expect(/output tokens/.test(flat)).toBe(/t\("cost\.output"/.test(cost));
   });
 });

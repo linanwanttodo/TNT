@@ -1,5 +1,3 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-
 import {
   ApiRequestError,
   del,
@@ -7,15 +5,16 @@ import {
   makeAuthenticatedRequest,
   post,
   put,
-} from "./apiClient.js";
+} from "core/utils/apiClient.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("../config/env.js", () => ({
+vi.mock("core/util/env.js", () => ({
   env: {
     apiBase: "http://localhost:3001",
   },
 }));
 
-vi.mock("./logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -210,7 +209,8 @@ describe("apiClient", () => {
 
   describe("error classes", () => {
     test("AuthenticationRequiredError should have correct properties", async () => {
-      const { AuthenticationRequiredError } = await import("./apiClient.js");
+      const { AuthenticationRequiredError } =
+        await import("core/utils/apiClient.js");
       const error = new AuthenticationRequiredError();
 
       expect(error.name).toBe("AuthenticationRequiredError");
@@ -220,7 +220,8 @@ describe("apiClient", () => {
     });
 
     test("AuthenticationRequiredError should accept custom message", async () => {
-      const { AuthenticationRequiredError } = await import("./apiClient.js");
+      const { AuthenticationRequiredError } =
+        await import("core/utils/apiClient.js");
       const customMessage = "Custom auth error";
       const error = new AuthenticationRequiredError(customMessage);
 

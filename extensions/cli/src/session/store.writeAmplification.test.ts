@@ -4,18 +4,21 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem, Session, ToolCallState } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { getSessionDir, getSessionRoot, getTranscriptPath } from "./paths.js";
+import {
+  getSessionDir,
+  getSessionRoot,
+  getTranscriptPath,
+} from "core/session/paths.js";
 import {
   INTERRUPTED_TOOL_RESULT_CONTENT,
   repairDanglingToolCalls,
-} from "./repairDanglingToolCalls.js";
+} from "core/session/repairDanglingToolCalls.js";
 import {
   META_WRITE_THROTTLE_MS,
   STATE_SYNC_DEBOUNCE_MS,
   sessionStore,
-} from "./store.js";
+} from "core/session/store.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let previousGlobalDir: string | undefined;
 let previousCliTest: string | undefined;

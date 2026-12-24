@@ -1,13 +1,12 @@
 import readline from "readline";
 
+import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
 import {
   maybeRunAutoRetention,
   runRetention,
   type RetentionReport,
 } from "core/util/retention.js";
-
-import { globalDir } from "../config/globalDir.js";
-import { logger } from "../utils/logger.js";
 
 import {
   collectDoctorReport,
@@ -293,6 +292,9 @@ export async function doctorCommand(
  * retries. Failures are logged, never surfaced to the session.
  */
 export function scheduleAutoRetention(): void {
+  void import("./storage.js").then(({ scheduleAutoStorageCaps }) =>
+    scheduleAutoStorageCaps(),
+  );
   setImmediate(() => {
     void (async () => {
       // Protect this process's current session explicitly. The lease and
@@ -309,9 +311,9 @@ export function scheduleAutoRetention(): void {
       // the daily throttle is only stamped by a completed pass, so the
       // next start retries. The ids are also passed as a provider, so
       // a session switched to mid-pass is re-checked before each rename.
-      let session: typeof import("../session/index.js");
+      let session: typeof import("core/session/index.js");
       try {
-        session = await import("../session/index.js");
+        session = await import("core/session/index.js");
       } catch {
         // No session module state to protect; lease checks still apply.
         return maybeRunAutoRetention(globalDir());

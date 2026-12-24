@@ -1,11 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
-
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import {
   getTerminalRunner,
   setTerminalRunner,
   type TerminalRunner,
-} from "./terminalRunner.js";
+} from "core/terminal/runner.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 afterEach(() => {
   setTerminalRunner(null);

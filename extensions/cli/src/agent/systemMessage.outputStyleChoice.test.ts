@@ -2,24 +2,22 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { trustProject } from "core/config/trust.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { trustProject } from "../config/trust.js";
 
 // The session module owns the chosen style; this suite controls that choice and
 // leaves every other export of the module intact.
 const chosen = vi.hoisted(() => ({ value: undefined as string | undefined }));
-vi.mock("../session/index.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../session/index.js")>();
+vi.mock("core/session/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/session/index.js")>();
   return { ...actual, getSessionOutputStyle: () => chosen.value };
 });
 
-const { constructSystemMessage } =
-  await vi.importActual<typeof import("./systemMessage.js")>(
-    "./systemMessage.js",
-  );
-const { serviceContainer } = await import("../services/ServiceContainer.js");
-const { SERVICE_NAMES } = await import("../services/types.js");
+const { constructSystemMessage } = await vi.importActual<
+  typeof import("core/agent/systemMessage.js")
+>("core/agent/systemMessage.js");
+const { serviceContainer } = await import("core/services/ServiceContainer.js");
+const { SERVICE_NAMES } = await import("core/services/types.js");
 
 let pluginsDir: string;
 let previousOverride: string | undefined;

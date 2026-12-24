@@ -1,8 +1,7 @@
+import { getLocale, setLocale, type Locale } from "core/i18n/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
-
-import { getLocale, setLocale, type Locale } from "../../i18n/index.js";
 
 import { SubagentBreadcrumb } from "./SubagentBreadcrumb.js";
 

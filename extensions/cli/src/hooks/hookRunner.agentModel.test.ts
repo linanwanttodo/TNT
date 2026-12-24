@@ -1,3 +1,10 @@
+import { runHooks } from "core/hooks/hookRunner.js";
+import type {
+  AgentHookHandler,
+  HookHandler,
+  HooksConfig,
+  PreToolUseInput,
+} from "core/hooks/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const captured = vi.hoisted(() => ({
@@ -14,12 +21,12 @@ const sessionState = vi.hoisted(() => ({
 }));
 
 vi.mock("../services/index.js", () => ({
-  services: { model: { isReady: () => true } },
+  services: { model: { isReady: () => true, getState: () => sessionState } },
   serviceContainer: { get: async () => sessionState },
   SERVICE_NAMES: { MODEL: "model" },
 }));
 
-vi.mock("../services/ModelService.js", () => ({
+vi.mock("core/services/ModelService.js", () => ({
   ModelService: {
     findModelByName: (_state: unknown, name: string) =>
       name === "cheap-model"
@@ -33,14 +40,14 @@ vi.mock("../services/ModelService.js", () => ({
   },
 }));
 
-vi.mock("../subagent/executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: vi.fn(async ({ agent }: any) => {
     captured.subagentAgent = agent;
     return { success: true, response: '{"decision":"allow"}' };
   }),
 }));
 
-vi.mock("../utils/exponentialBackoff.js", () => ({
+vi.mock("core/utils/exponentialBackoff.js", () => ({
   chatCompletionStreamWithBackoff: vi.fn(async (llmApi: any, request: any) => {
     captured.completion = { llmApiId: llmApi?.id, model: request.model };
     return {
@@ -57,7 +64,7 @@ vi.mock("../utils/exponentialBackoff.js", () => ({
   }),
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -65,14 +72,6 @@ vi.mock("../utils/logger.js", () => ({
     warn: (message: string) => captured.warns.push(message),
   },
 }));
-
-import { runHooks } from "./hookRunner.js";
-import type {
-  AgentHookHandler,
-  HookHandler,
-  HooksConfig,
-  PreToolUseInput,
-} from "./types.js";
 
 function input(): PreToolUseInput {
   return {

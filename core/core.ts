@@ -20,6 +20,7 @@ import Ollama from "./llm/llms/Ollama";
 import { EditAggregator } from "./nextEdit/context/aggregateEdits";
 import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
 import { scheduledStore, startScheduledHost } from "./scheduled/host";
+import { previewSchedule } from "./scheduled/store";
 import { callTool } from "./tools/callTool";
 import {
   deniedByPermissionMode,
@@ -28,17 +29,8 @@ import {
 import { ChatDescriber } from "./util/chatDescriber";
 import { compactConversation } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
-import {
-  getGitChanges,
-  gitCheckoutBranch,
-  gitRevert,
-  gitStage,
-  gitUnstage,
-} from "./git/changes";
 import historyManager from "./util/history";
 import { SettingsService } from "./settings/service";
-import { listWorkspaceFiles } from "./workspace/listFiles";
-import { resolveAllowedWorkspaceDir } from "./workspace/workspaceDir";
 import {
   editConfigFile,
   getTntGlobalPath,
@@ -356,65 +348,6 @@ export class Core {
       historyManager.clearAll();
     });
 
-    on("history/setFlags", (msg) => {
-      const { id, ...flags } = msg.data;
-      return historyManager.setFlags(id, flags);
-    });
-
-    on("history/fork", (msg) => {
-      return historyManager.fork(msg.data.id);
-    });
-
-    // Agent window Changes / Files panels: real git + fs state. The
-    // webview names a workspaceDirectory with each request, but it is
-    // only honored when it is one of the IDE's open workspace folders;
-    // anything else is refused instead of letting webview content aim
-    // git stage/revert/checkout or file listing at an arbitrary repo.
-    const resolveWorkspaceDir = async (given?: string) => {
-      const dirs = await this.ide.getWorkspaceDirs();
-      return resolveAllowedWorkspaceDir(given, dirs);
-    };
-
-    on("git/changes", async (msg) => {
-      return getGitChanges(
-        await resolveWorkspaceDir(msg.data?.workspaceDirectory),
-      );
-    });
-
-    on("git/stage", async (msg) => {
-      await gitStage(
-        await resolveWorkspaceDir(msg.data.workspaceDirectory),
-        msg.data.path,
-      );
-    });
-
-    on("git/unstage", async (msg) => {
-      await gitUnstage(
-        await resolveWorkspaceDir(msg.data.workspaceDirectory),
-        msg.data.path,
-      );
-    });
-
-    on("git/revert", async (msg) => {
-      await gitRevert(
-        await resolveWorkspaceDir(msg.data.workspaceDirectory),
-        msg.data.path,
-      );
-    });
-
-    on("git/checkoutBranch", async (msg) => {
-      await gitCheckoutBranch(
-        await resolveWorkspaceDir(msg.data.workspaceDirectory),
-        msg.data.branch,
-      );
-    });
-
-    on("workspace/listFiles", async (msg) => {
-      return listWorkspaceFiles(
-        await resolveWorkspaceDir(msg.data?.workspaceDirectory),
-        msg.data?.dir ?? "",
-      );
-    });
     // Local scheduled tasks. Starting the host scheduler here means
     // tasks fire while the editor is open; the lock keeps multiple
     // windows from double-firing. Notifications are toasts only and
@@ -442,6 +375,7 @@ export class Core {
       on("scheduled/history", (msg) =>
         scheduledStore().history(msg.data?.limit ?? 100, msg.data?.taskId),
       );
+      on("scheduled/preview", (msg) => previewSchedule(msg.data));
     }
 
     on("devdata/log", async (msg) => {
@@ -744,8 +678,7 @@ export class Core {
     });
 
     // Provide messenger to utils so they can interact with GUI + state
-    TTS.messenger = this.messenger;
-    ChatDescriber.messenger = this.messenger;
+    TTS.messenger = ChatDescriber.messenger = this.messenger;
 
     on("tts/kill", async () => {
       void TTS.kill();
@@ -763,8 +696,9 @@ export class Core {
     });
 
     on("conversation/compact", async (msg) => {
-      const currentModel = (await this.configHandler.loadConfig()).config
-        ?.selectedModelByRole.chat;
+      const selected = (await this.configHandler.loadConfig()).config
+        ?.selectedModelByRole;
+      const currentModel = selected?.summarize ?? selected?.chat;
 
       if (!currentModel) {
         throw new Error("No chat model selected");
@@ -927,13 +861,12 @@ export class Core {
 
     on("addAutocompleteModel", this.handleAddAutocompleteModel.bind(this));
 
-    on("stats/getTokensPerDay", async (msg) => {
-      const rows = await DevDataSqliteDb.getTokensPerDay();
-      return rows;
-    });
-    on("stats/getTokensPerModel", async (msg) => {
-      const rows = await DevDataSqliteDb.getTokensPerModel();
-      return rows;
+    on("stats/getTokensPerDay", () => DevDataSqliteDb.getTokensPerDay());
+    on("stats/getTokensPerModel", () => DevDataSqliteDb.getTokensPerModel());
+    on("usage/getStats", async (msg) => {
+      const { readUsageSummary } = await import("./usage/usageLedger");
+      const windowDays = msg.data?.windowDays;
+      return readUsageSummary(windowDays === undefined ? {} : { windowDays });
     });
 
     on("index/forceReIndex", async ({ data }) => {

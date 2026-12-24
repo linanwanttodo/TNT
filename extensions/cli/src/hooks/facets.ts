@@ -1,4 +1,4 @@
-import type { HookEventName } from "./types.js";
+import type { HookEventName } from "core/hooks/types.js";
 
 /**
  * What a hook is allowed to contribute, independent of which event fires it.

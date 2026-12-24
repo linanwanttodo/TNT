@@ -16,6 +16,12 @@ export interface SlashCommand {
   source?: CommandSource;
   /** Argument hint shown next to the command in a palette (`/think <depth>`). */
   inputHint?: string;
+  /**
+   * Enter on the exact command name runs it even when subcommands exist: the
+   * command opens its own panel, and the subcommands stay reachable by typing
+   * the full path or a trailing space.
+   */
+  runsDirectly?: boolean;
 }
 
 export interface SystemCommand extends SlashCommand {
@@ -38,9 +44,11 @@ export interface SlashCommandResult {
   openMcpSelector?: boolean;
   openMcpMarketplace?: boolean;
   openPluginsBrowser?: boolean;
+  openSkillsBrowser?: boolean;
   openUpdateSelector?: boolean;
   openSessionSelector?: boolean;
   openSubagentsSelector?: boolean;
+  openTreeSelector?: boolean;
   openTeamTasksSelector?: boolean;
   /** Load this session instead of the current one, e.g. returning to a parent. */
   loadSessionId?: string;

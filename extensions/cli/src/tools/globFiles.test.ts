@@ -3,15 +3,14 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { globFilesTool } from "core/tools/globFiles.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ripgrep = vi.hoisted(() => ({ installed: true }));
 
-vi.mock("./searchCode.js", () => ({
+vi.mock("core/tools/searchCode.js", () => ({
   checkIfRipgrepIsInstalled: async () => ripgrep.installed,
 }));
-
-import { globFilesTool } from "./globFiles.js";
 
 let dir: string;
 const previousCwd = process.cwd();

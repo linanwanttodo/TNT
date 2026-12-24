@@ -1,13 +1,15 @@
+import { t } from "core/i18n/index.js";
 import React, { useEffect, useState } from "react";
 
-import { t } from "../i18n/index.js";
 import { services } from "../services/index.js";
 
 import { Selector, SelectorOption } from "./Selector.js";
+import { formatTokens } from "./utils/contextReadout.js";
 
 interface ModelOption extends SelectorOption {
   index: number;
   provider: string;
+  contextLength?: number;
 }
 
 interface ModelSelectorProps {
@@ -36,13 +38,32 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         const availableModels = services.model.getAvailableChatModels();
         const currentIndex = services.model.getCurrentModelIndex();
 
-        const modelOptions: ModelOption[] = availableModels.map((model) => ({
-          id: `${model.provider}-${model.name}-${model.index}`,
-          name: model.name,
-          displaySuffix: model.provider ? `  (${model.provider})` : undefined,
-          index: model.index,
-          provider: model.provider,
-        }));
+        const contextWindowFor = (
+          services.model as {
+            getModelContextWindow?: (index: number) => number | undefined;
+          }
+        ).getModelContextWindow;
+        const modelOptions: ModelOption[] = availableModels.map((model) => {
+          const contextLength = contextWindowFor?.call(
+            services.model,
+            model.index,
+          );
+          const suffix = [
+            model.provider,
+            contextLength
+              ? `${formatTokens(contextLength)} context`
+              : undefined,
+          ].filter((part): part is string => !!part);
+          return {
+            id: `${model.provider}-${model.name}-${model.index}`,
+            name: model.name,
+            displaySuffix:
+              suffix.length > 0 ? `  (${suffix.join(" · ")})` : undefined,
+            index: model.index,
+            provider: model.provider,
+            contextLength,
+          };
+        });
 
         setModels(modelOptions);
         setCurrentModelIndex(currentIndex);

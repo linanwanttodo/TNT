@@ -1,7 +1,7 @@
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
+import { executeSubAgent } from "core/subagent/executor.js";
+import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { checkToolPermission } from "../permissions/permissionChecker.js";
-import { workspaceRoot as currentWorkspaceRoot } from "../utils/workspaceScope.js";
 
 const runAgentTurn = vi.fn();
 const teammateIdle = vi.hoisted(() => vi.fn());
@@ -11,11 +11,11 @@ const createWorktree = vi.hoisted(() =>
 const cleanupWorktree = vi.hoisted(() =>
   vi.fn(async (_worktree: string) => undefined),
 );
-vi.mock("../session/controller.js", () => ({
+vi.mock("core/session/controller.js", () => ({
   runAgentTurn: (...args: unknown[]) => runAgentTurn(...args),
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireSubagentStart: vi.fn().mockResolvedValue(undefined),
   fireSubagentStop: vi.fn().mockResolvedValue(undefined),
   fireTeammateIdle: (...args: unknown[]) => teammateIdle(...args),
@@ -33,7 +33,7 @@ const updateSubagentSession = vi.hoisted(() =>
   })),
 );
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({
     sessionId: "root",
     history: [],
@@ -47,18 +47,18 @@ vi.mock("../session/index.js", () => ({
   finishTeamMemberRun,
 }));
 
-vi.mock("../utils/cli.js", () => ({
+vi.mock("core/utils/cli.js", () => ({
   escapeEvents: { on: vi.fn(), removeListener: vi.fn() },
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("./worktree.js", () => ({
+vi.mock("core/subagent/worktree.js", () => ({
   createSubagentWorktree: () => createWorktree(),
   cleanupSubagentWorktree: (worktree: string) => cleanupWorktree(worktree),
 }));
-vi.mock("../utils/loadMarkdownSkills.js", () => ({
+vi.mock("core/utils/loadMarkdownSkills.js", () => ({
   loadMarkdownSkills: vi.fn(async () => ({
     skills: [
       {
@@ -86,8 +86,6 @@ vi.mock("../services/index.js", () => ({
     },
   },
 }));
-
-import { executeSubAgent } from "./executor.js";
 
 const state = (name: string) =>
   ({

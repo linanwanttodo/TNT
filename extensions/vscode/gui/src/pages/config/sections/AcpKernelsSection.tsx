@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { KernelIcon } from "../../../components/icons/AgentAvatar";
+import { KernelIcon } from "../../../components/icons/kernelIcons";
 import {
   listKernels,
   manageKernel,
@@ -10,6 +10,7 @@ import { translate } from "../../../i18n";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { setKernels } from "../../../redux/slices/sessionSlice";
 import { SettingsRow } from "../components/SettingsRow";
+import { SettingsSwitch } from "../components/SettingsControls";
 
 /**
  * ACP kernel management, mounted at the end of the Models settings tab
@@ -85,13 +86,16 @@ export function AcpKernelsSection() {
 
   const kernelDescription = (kernel: AcpKernelInfo) => {
     const parts: string[] = [];
-    if (kernel.kind === "native") {
+    if (kernel.kind === "native" || kernel.kind === "bundled") {
       parts.push(translate("model.kernelNativeDesc"));
     } else if (kernel.command) {
       parts.push([kernel.command, ...(kernel.args ?? [])].join(" "));
     }
     if (kernel.builtin) {
       parts.push(translate("acp.builtin"));
+    }
+    if (kernel.source) {
+      parts.push(translate("acp.fromSource", { source: kernel.source }));
     }
     if (!kernel.installed) {
       parts.push(kernel.installHint ?? translate("model.kernelNotInstalled"));
@@ -115,8 +119,14 @@ export function AcpKernelsSection() {
             description={kernelDescription(kernel)}
           >
             <span className="flex items-center gap-2">
-              <KernelIcon kernelId={kernel.id} name={kernel.name} size={18} />
-              {!kernel.builtin && (
+              <KernelIcon
+                kernelId={kernel.id}
+                name={kernel.name}
+                command={kernel.command}
+                args={kernel.args}
+                size={18}
+              />
+              {!kernel.builtin && !kernel.source && (
                 <button
                   type="button"
                   className="agent-selector-back"
@@ -128,17 +138,17 @@ export function AcpKernelsSection() {
                   {translate("acp.remove")}
                 </button>
               )}
-              <button
-                type="button"
-                aria-label={`${translate("acp.enabled")} ${kernel.name}`}
-                className="agent-switch"
-                data-on={kernel.enabled}
-                disabled={busy || kernel.kind === "native"}
-                onClick={() =>
+              <SettingsSwitch
+                checked={kernel.enabled}
+                label={`${translate("acp.enabled")} ${kernel.name}`}
+                disabled={
+                  busy || kernel.kind === "native" || kernel.kind === "bundled"
+                }
+                onChange={(enabled) =>
                   void run({
                     action: "setEnabled",
                     kernelId: kernel.id,
-                    enabled: !kernel.enabled,
+                    enabled,
                   })
                 }
               />

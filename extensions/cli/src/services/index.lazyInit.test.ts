@@ -22,7 +22,7 @@ describe("ensureServicesInitialized", () => {
     await mod.ensureServicesInitialized({ headless: true });
 
     const model = mod.serviceContainer.getSync<
-      import("./types.js").ModelServiceState
+      import("core/services/types.js").ModelServiceState
     >(mod.SERVICE_NAMES.MODEL);
     expect(model.state).toBe("ready");
     expect(model.value?.model?.model).toBe("gpt-4");

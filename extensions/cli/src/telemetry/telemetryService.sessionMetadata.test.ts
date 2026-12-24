@@ -1,6 +1,5 @@
+import { telemetryService } from "core/telemetry/telemetryService.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { telemetryService } from "./telemetryService.js";
 
 describe("TelemetryService - Session Metadata", () => {
   let originalEnv: NodeJS.ProcessEnv;
@@ -12,7 +11,7 @@ describe("TelemetryService - Session Metadata", () => {
     originalArgv = [...process.argv];
 
     // Mock logger to prevent console output during tests
-    vi.mock("../utils/logger.js", () => ({
+    vi.mock("core/util/log.js", () => ({
       logger: {
         debug: vi.fn(),
         info: vi.fn(),

@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React, { memo, useMemo } from "react";
 
@@ -236,17 +237,20 @@ export const ToolDiffView = memo<ToolDiffViewProps>(
 
     const toggleHint =
       hiddenAbove > 0
-        ? `... (${hiddenAbove} earlier ${
-            hiddenAbove === 1 ? "line" : "lines"
-          }, click to expand)`
+        ? t("diff.earlierLines", {
+            count: hiddenAbove,
+            line: hiddenAbove === 1 ? t("diff.line") : t("diff.lines"),
+          })
         : expanded
-          ? "click to collapse"
+          ? t("diff.clickToCollapse")
           : "";
 
     if (total === 0) {
       return (
         <Box flexDirection="column">
-          <Text color={activeTheme.tool.hint}>No visible changes.</Text>
+          <Text color={activeTheme.tool.hint}>
+            {t("diff.noVisibleChanges")}
+          </Text>
         </Box>
       );
     }
@@ -319,7 +323,7 @@ export const ToolDiffView = memo<ToolDiffViewProps>(
 
         {hiddenBelow > 0 ? (
           <Text color={activeTheme.tool.hint}>
-            ... ({hiddenBelow} more lines)
+            {t("diff.moreLines", { count: hiddenBelow })}
           </Text>
         ) : null}
 

@@ -1,37 +1,38 @@
 import chalk from "chalk";
+import { ExtendedCommandOptions } from "core/commands/BaseCommandOptions.js";
+import { loadSettings } from "core/config/settings.js";
+import { t } from "core/i18n/index.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
+import { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import {
+  AgentFileServiceState,
+  ConfigServiceState,
+  ModelServiceState,
+} from "core/services/types.js";
+import { getCompleteStateSnapshot } from "core/session/index.js";
+import { prepareTurn } from "core/session/prepareTurn.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
+import { reportFailureTool } from "core/tools/reportFailure.js";
+import { logger } from "core/util/log.js";
+import { gracefulExit, updateAgentMetadata } from "core/utils/exit.js";
+import { formatError } from "core/utils/formatError.js";
 import express, { Request, Response } from "express";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
+import { startAutonomousGoalHost } from "../autonomous/host.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
-import { loadSettings } from "../config/settings.js";
-import { t } from "../i18n/index.js";
 import { setAgentId } from "../index.js";
-import { toolPermissionManager } from "../permissions/permissionManager.js";
 import {
   getService,
   initializeServices,
   SERVICE_NAMES,
   services,
 } from "../services/index.js";
-import { ToolPermissionServiceState } from "../services/ToolPermissionService.js";
-import {
-  AgentFileServiceState,
-  ConfigServiceState,
-  ModelServiceState,
-} from "../services/types.js";
-import { getCompleteStateSnapshot } from "../session/index.js";
-import { prepareTurn } from "../session/prepareTurn.js";
 import { messageQueue } from "../stream/messageQueue.js";
-import { telemetryService } from "../telemetry/telemetryService.js";
-import { reportFailureTool } from "../tools/reportFailure.js";
 import { runEnvironmentInstallSafe } from "../utils/environmentHandler.js";
-import { gracefulExit, updateAgentMetadata } from "../utils/exit.js";
-import { formatError } from "../utils/formatError.js";
-import { logger } from "../utils/logger.js";
 import { prependPrompt } from "../utils/promptProcessor.js";
 import { readStdinSync } from "../utils/stdin.js";
 
-import { ExtendedCommandOptions } from "./BaseCommandOptions.js";
 import { renderServerStartupHelp } from "./serve.help.js";
 import {
   attachBindErrorHandler,
@@ -128,7 +129,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
   }
 
   const timeoutSeconds = parseInt(options.timeout || "300", 10);
-  const timeoutMs = timeoutSeconds * 1000;
+  const idleTimeoutMs = timeoutSeconds > 0 ? timeoutSeconds * 1000 : 0;
   const port = parseInt(options.port || "8000", 10);
 
   // The token is resolved once, before anything binds: a non-loopback host
@@ -219,6 +220,12 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     currentAbortController: null,
     serverRunning: true,
     pendingPermission: null,
+  };
+
+  let autonomousGoalHost: ReturnType<typeof startAutonomousGoalHost> = null;
+  const stopAutonomousGoalHost = () => {
+    autonomousGoalHost?.stop();
+    autonomousGoalHost = null;
   };
 
   const syncSessionHistory = () => {
@@ -382,6 +389,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     // Give a moment for the response to be sent
     const handleExitResponse = async () => {
       server.close(async () => {
+        stopAutonomousGoalHost();
         telemetryService.stopActiveTime();
 
         // Update metadata one final time before exiting (with completion flag)
@@ -415,9 +423,11 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       port,
       timeoutSeconds,
       Boolean(serveToken),
+      state.session.sessionId,
     )) {
       console.log(chalk.dim(line));
     }
+    autonomousGoalHost = startAutonomousGoalHost("cli-serve");
 
     // Run environment install script after server startup
     void runEnvironmentInstallSafe();
@@ -564,43 +574,52 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
     }
   }
 
-  // Check for inactivity and shutdown
-  inactivityChecker = setInterval(() => {
-    if (!state.isProcessing && Date.now() - state.lastActivity > timeoutMs) {
-      console.log(
-        chalk.yellow(
-          t("serve.inactivityShutdown", { seconds: timeoutSeconds }),
-        ),
-      );
-      state.serverRunning = false;
-      stopStorageSync();
-      server.close(async () => {
-        telemetryService.stopActiveTime();
+  // Check for inactivity and shutdown; --timeout 0 keeps the server alive.
+  if (idleTimeoutMs > 0) {
+    inactivityChecker = setInterval(() => {
+      if (
+        !state.isProcessing &&
+        Date.now() - state.lastActivity > idleTimeoutMs
+      ) {
+        console.log(
+          chalk.yellow(
+            t("serve.inactivityShutdown", { seconds: timeoutSeconds }),
+          ),
+        );
+        state.serverRunning = false;
+        stopStorageSync();
+        server.close(async () => {
+          stopAutonomousGoalHost();
+          telemetryService.stopActiveTime();
 
-        // Update metadata one final time before exiting (with completion flag)
-        try {
-          const history = services.chatHistory?.getHistory();
-          await updateAgentMetadata({ history, isComplete: true });
-        } catch (err) {
-          logger.debug("Failed to update metadata (non-critical)", err as any);
-        }
+          // Update metadata one final time before exiting (with completion flag)
+          try {
+            const history = services.chatHistory?.getHistory();
+            await updateAgentMetadata({ history, isComplete: true });
+          } catch (err) {
+            logger.debug(
+              "Failed to update metadata (non-critical)",
+              err as any,
+            );
+          }
 
-        // Every way out of the server is a session ending for the hooks, and it
-        // is awaited before the exit: a command hook that archives the
-        // transcript would otherwise be killed mid-run.
-        await endServedSession("other");
+          // Every way out of the server is a session ending for the hooks, and it
+          // is awaited before the exit: a command hook that archives the
+          // transcript would otherwise be killed mid-run.
+          await endServedSession("other");
 
-        gracefulExit(0).catch((err) => {
-          logger.error(`Graceful exit failed: ${formatError(err)}`);
-          process.exit(1);
+          gracefulExit(0).catch((err) => {
+            logger.error(`Graceful exit failed: ${formatError(err)}`);
+            process.exit(1);
+          });
         });
-      });
-      if (inactivityChecker) {
-        clearInterval(inactivityChecker);
-        inactivityChecker = null;
+        if (inactivityChecker) {
+          clearInterval(inactivityChecker);
+          inactivityChecker = null;
+        }
       }
-    }
-  }, 1000);
+    }, 1000);
+  }
 
   // Handle graceful shutdown
   process.on("SIGINT", () => {
@@ -612,6 +631,7 @@ export async function serve(prompt?: string, options: ServeOptions = {}) {
       inactivityChecker = null;
     }
     server.close(async () => {
+      stopAutonomousGoalHost();
       telemetryService.stopActiveTime();
 
       // Update metadata one final time before exiting (with completion flag)

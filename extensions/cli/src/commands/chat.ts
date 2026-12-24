@@ -2,69 +2,74 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import chalk from "chalk";
 import { ChatHistoryItem, Session } from "core";
-
-import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
-import { describeChangedFiles } from "../agent/changedFiles.js";
-import { takeExplorationNote } from "../agent/explorationNote.js";
-import { describeContextBudget } from "../compaction/contextBudget.js";
-import { findCompactionIndex } from "../compaction/index.js";
-import { compactHistoryOnce } from "../compaction/manual.js";
-import { processCommandFlags } from "../config/flagProcessor.js";
-import type { OutputFormat } from "../config/outputFormat.js";
-import { loadSettings } from "../config/settings.js";
-import { runCompletionNotify } from "../hooks/completionNotify.js";
+import { ExtendedCommandOptions } from "core/commands/BaseCommandOptions.js";
+import { findCompactionIndex } from "core/compaction/index.js";
+import type { OutputFormat } from "core/config/outputFormat.js";
+import { loadSettings } from "core/config/settings.js";
 import {
   fireSessionEnd,
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../hooks/fireHook.js";
-import { t } from "../i18n/index.js";
+} from "core/hooks/fireHook.js";
+import { t } from "core/i18n/index.js";
 import {
   describeTermination,
   exitCodeForTermination,
   isNormalTermination,
   type TerminationReason,
-} from "../loop/termination.js";
-import type { TurnBudgetLimits } from "../loop/turnBudget.js";
-import { initializeServices, services } from "../services/index.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
+} from "core/loop/termination.js";
+import type { TurnBudgetLimits } from "core/loop/turnBudget.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
 import {
   AgentFileServiceState,
   ModelServiceState,
   SERVICE_NAMES,
-} from "../services/types.js";
+} from "core/services/types.js";
 import {
   getCurrentSession,
   getLastSessionSaveFailure,
   getSessionUsage,
   loadSession,
   updateSessionHistory,
-} from "../session/index.js";
-import { requestHistory } from "../session/prepareTurn.js";
-import { titleSessionIfUntitled } from "../session/title.js";
-import { safeStderr, safeStdout } from "../startup/init.js";
-import type { StreamCallbacks } from "../stream/streamChatResponse.types.js";
-import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
-import { telemetryService } from "../telemetry/telemetryService.js";
-import { handleSlashCommands } from "../ui/commands/index.js";
-import { startTUIChat, type StartTUIChatOptions } from "../ui/index.js";
-import { suppressConsoleInfo } from "../utils/console.js";
-import * as logging from "../utils/console.js";
-import { gracefulExit } from "../utils/exit.js";
-import { formatAnthropicError, formatError } from "../utils/formatError.js";
-import { logger } from "../utils/logger.js";
-import { question } from "../utils/prompt.js";
-import { composeServedPrompt } from "../utils/promptNotes.js";
-import { prependPrompt } from "../utils/promptProcessor.js";
-import { stripThinkTags } from "../utils/thinkingTags.js";
+} from "core/session/index.js";
+import { requestHistory } from "core/session/prepareTurn.js";
+import {
+  createWorkspaceCheckpoint,
+  shouldAutoCheckpoint,
+} from "core/session/workspaceCheckpoints.js";
+import type { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
+import { logger } from "core/util/log.js";
+import { suppressConsoleInfo } from "core/utils/console.js";
+import * as logging from "core/utils/console.js";
+import { gracefulExit } from "core/utils/exit.js";
+import { formatAnthropicError, formatError } from "core/utils/formatError.js";
+import { question } from "core/utils/prompt.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
 import {
   calculateContextUsagePercentage,
   countChatHistoryTokens,
-} from "../utils/tokenizer.js";
+} from "core/utils/tokenizer.js";
 
-import { ExtendedCommandOptions } from "./BaseCommandOptions.js";
+import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
+import { describeChangedFiles } from "../agent/changedFiles.js";
+import { takeExplorationNote } from "../agent/explorationNote.js";
+import { describeContextBudget } from "../compaction/contextBudget.js";
+import { compactHistoryOnce } from "../compaction/manual.js";
+import { processCommandFlags } from "../config/flagProcessor.js";
+import { runCompletionNotify } from "../hooks/completionNotify.js";
+import { consolidateMemoryAfterTurn } from "../memory/sessionConsolidation.js";
+import { initializeServices, services } from "../services/index.js";
+import { titleSessionIfUntitled } from "../session/title.js";
+import { safeStderr, safeStdout } from "../startup/init.js";
+import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
+import { handleSlashCommands } from "../ui/commands/index.js";
+import { startTUIChat, type StartTUIChatOptions } from "../ui/index.js";
+import { prependPrompt } from "../utils/promptProcessor.js";
+import { stripThinkTags } from "../utils/thinkingTags.js";
+
 import { armTimeout, resolveTimeoutSeconds } from "./headlessTimeout.js";
 import {
   describeSchemaForPrompt,
@@ -131,7 +136,7 @@ export async function initializeChatHistory(
   // Fork from an existing session if --fork flag is used
   if (options.fork) {
     const { loadSessionById, startNewSession } =
-      await import("../session/index.js");
+      await import("core/session/index.js");
     const sessionToFork = loadSessionById(options.fork);
     if (sessionToFork) {
       logger.info(chalk.yellow(t("chat.forking")));
@@ -249,7 +254,7 @@ async function getStreamingResponse(
     // The turn controller pulls in the tool registry and the codebase index,
     // which is tens of megabytes; loading it here keeps the interactive first
     // paint from paying for a graph only an actual turn needs.
-    const { runAgentTurn } = await import("../session/controller.js");
+    const { runAgentTurn } = await import("core/session/controller.js");
     response = await runAgentTurn({
       chatHistory: history,
       model,
@@ -327,7 +332,7 @@ async function handleAutoCompaction(
   format?: OutputFormat,
 ): Promise<number | null> {
   const { handleAutoCompaction: coreAutoCompaction } =
-    await import("../stream/streamChatResponse.autoCompaction.js");
+    await import("core/stream/streamChatResponse.autoCompaction.js");
 
   // Custom callbacks for headless mode console output
   const callbacks = {
@@ -557,6 +562,22 @@ async function processMessage(options: ProcessMessageOptions): Promise<{
     contentWithAttachments(prompt, mentions.attachments),
     mentions.contextItems,
   );
+
+  if (shouldAutoCheckpoint()) {
+    try {
+      const turnIndex = services.chatHistory
+        .getHistory()
+        .filter((item) => item.message.role === "user").length;
+      await createWorkspaceCheckpoint({
+        sessionId: getCurrentSession().sessionId,
+        workspaceDir: process.cwd(),
+        turnIndex,
+        label: `before turn ${turnIndex}`,
+      });
+    } catch (error) {
+      logger.warn("Could not create a workspace checkpoint", { error });
+    }
+  }
 
   // Get AI response with potential tool usage
   if (!isHeadless) {
@@ -858,6 +879,7 @@ async function runHeadlessMode(
     );
   }
   await fireStop(answeredText).catch(() => {});
+  await consolidateMemoryAfterTurn().catch(() => {});
   await fireSessionEnd("other").catch(() => {});
   // A `notify` command in the settings cascade learns the turn is done, with
   // the same payload Codex hands its notifier. It cannot fail the run.

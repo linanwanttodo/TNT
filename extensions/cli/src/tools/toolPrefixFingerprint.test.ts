@@ -3,16 +3,14 @@ import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { describe, expect, it } from "vitest";
-
 import {
   LIST_SUBAGENTS_TOOL_META,
   SUBAGENT_TOOL_META,
-} from "../subagent/index.js";
-
-import { ALL_BUILT_IN_TOOLS } from "./allBuiltIns.js";
-import { SKILLS_TOOL_META } from "./skills.js";
-import { sortToolsByName } from "./stableOrder.js";
+} from "core/subagent/index.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { SKILLS_TOOL_META } from "core/tools/skills.js";
+import { sortToolsByName } from "core/tools/stableOrder.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * Tool definitions are billed as part of the cached prompt prefix, so a wording
@@ -184,20 +182,26 @@ import { sortToolsByName } from "./stableOrder.js";
  * falls back and the result lists the configured models, so the main agent
  * knows where to learn the names. The schema grows by 2 characters (462 to
  * 464), moving the digest to d34351025cd2a165/51378 over the same 54 tools.
+ *
+ * 2026-12-24: `Debug` joined the registry, so the agent can drive a DAP
+ * adapter (breakpoints, stepping, stack, variables, evaluate). One new
+ * definition adds 3431 characters (1307 description, 2116 schema), moving the
+ * digest from d34351025cd2a165/51378 to 81457892ea7cc7dd/54809 over 55 tools.
+ * It sits in every session's prefix, so the cold start is paid once on the
+ * next request.
  * It sits in every session's prefix, so the cold start is paid once on the
  * next request.
  *
- * 2026-12-25: `Read` gained a `pages` argument for PDF text (at most 20 pages
- * per call), and `Archive` (zip/tar list and single-entry extract), `Sqlite`
- * (read-only query) and opt-in `GenerateImage` joined the registry. Three new
- * definitions plus the Read schema add 2511 characters, moving the digest from
- * d34351025cd2a165/51378 to 57fdaa1ab7e121c9/53889 over 57 tools. The
- * definitions sit in every session's prefix; `GenerateImage` is only offered
- * when its opt-in switch is set, so a default session does not bill it.
+ * 2026-12-24: `Bash` gained an `input` parameter and guidance for interactive
+ * commands: answers to y/n prompts can be pre-supplied, and password prompts
+ * are answered by the user in the composer instead of being typed by the
+ * model. The schema and description together add 1388 characters, moving the
+ * digest to 0674aed768016e98/56197 over the same 55 tools. It sits in every
+ * session's prefix, so the cold start is paid once on the next request.
  */
-const PREFIX_FINGERPRINT = "57fdaa1ab7e121c9";
-const PREFIX_CHARACTERS = 53_889;
-const PREFIX_TOOLS = 57;
+const PREFIX_FINGERPRINT = "63234ea9c9926acb";
+const PREFIX_CHARACTERS = 58_708;
+const PREFIX_TOOLS = 58;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -333,7 +337,16 @@ describe("the tool list as billed prefix", () => {
             options: { eager: true },
           ): Record<string, Record<string, unknown>>;
         }
-      ).glob(["./*.ts", "!./**/*.test.ts"], { eager: true }),
+      ).glob(
+        [
+          "../../../../core/tools/*.ts",
+          "!../../../../core/tools/**/*.test.ts",
+          "!../../../../core/tools/**/*.vitest.ts",
+        ],
+        {
+          eager: true,
+        },
+      ),
     )
       .flatMap((module) =>
         Object.values(module).filter(

@@ -22,7 +22,7 @@ const services = read("src", "services", "index.ts");
 const ui = read("src", "ui", "index.ts");
 const chat = read("src", "commands", "chat.ts");
 const serve = read("src", "commands", "serve.ts");
-const i18n = read("src", "i18n", "index.ts");
+const i18n = read("..", "..", "core", "i18n", "index.ts");
 
 describe("spec/onboarding.md agrees with the flow", () => {
   it("reads the page and every source it names", () => {
@@ -108,12 +108,12 @@ describe("spec/onboarding.md agrees with the flow", () => {
 
   it("keeps the i18n keys it quotes", () => {
     for (const key of [
-      '"setup.bedrock"',
-      '"startup.anthropicKey"',
-      '"setup.saved"',
-      '"startup.failedToLoadConfigFrom"',
+      "setup.bedrock",
+      "startup.anthropicKey",
+      "setup.saved",
+      "startup.failedToLoadConfigFrom",
     ]) {
-      expect(i18n).toContain(key);
+      expect(i18n).toContain(`#${key}#`);
     }
   });
 });

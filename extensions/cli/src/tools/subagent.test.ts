@@ -1,33 +1,45 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { services } from "../services/index.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
 import {
   dispatchSubAgent,
   resumeSubagentRun,
-} from "../subagent/asyncExecutor.js";
-import { executeSubAgent } from "../subagent/executor.js";
+} from "core/subagent/asyncExecutor.js";
+import { executeSubAgent } from "core/subagent/executor.js";
 import {
   getAgentNames,
   resolveDispatchableAgent,
-} from "../subagent/get-agents.js";
-import { SUBAGENT_TOOL_META } from "../subagent/index.js";
+} from "core/subagent/get-agents.js";
+import { SUBAGENT_TOOL_META } from "core/subagent/index.js";
+import { subagentTool } from "core/tools/subagent.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { subagentTool } from "./subagent.js";
+import { services } from "../services/index.js";
 
-vi.mock("../subagent/get-agents.js");
-vi.mock("../subagent/executor.js");
-vi.mock("../subagent/asyncExecutor.js");
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/subagent/get-agents.js");
+vi.mock("core/subagent/executor.js");
+vi.mock("core/subagent/asyncExecutor.js");
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn(),
   },
 }));
+const modelStateMock = vi.hoisted(() => ({ current: undefined as any }));
+
 vi.mock("../services/index.js", () => ({
   services: {
     chatHistory: {
       getSessionId: vi.fn().mockReturnValue("parent-session-id"),
       addToolResult: vi.fn(),
+    },
+    model: {
+      getState: () => modelStateMock.current,
+    },
+    toolPermissions: {
+      getState: () => ({ currentMode: "default", isHeadless: false }),
+      getCurrentMode: () => "default",
+      isHeadless: () => false,
+    },
+    systemMessage: {
+      getSystemMessage: vi.fn(async () => "base prompt"),
     },
   },
 }));
@@ -55,6 +67,7 @@ describe("subagentTool", () => {
     vi.clearAllMocks();
     vi.mocked(resolveDispatchableAgent).mockReset();
     vi.mocked(serviceContainer.get).mockResolvedValue(modelServiceState);
+    modelStateMock.current = modelServiceState;
   });
 
   it("preprocess throws when agent is not found", async () => {
@@ -127,6 +140,29 @@ describe("subagentTool", () => {
         isolation: "worktree",
       }),
     );
+  });
+
+  it("does not inject a foreground completion into the parent queue", async () => {
+    const { messageQueue } = await import("../stream/messageQueue.js");
+    const enqueue = vi.spyOn(messageQueue, "enqueueMessage");
+    vi.mocked(executeSubAgent).mockResolvedValue({
+      success: true,
+      response: "subagent-output",
+    } as any);
+
+    const tool = await subagentTool();
+    await tool.run(
+      {
+        description: "Inspect safely",
+        prompt: "Inspect the implementation",
+        subagent_name: "test-model",
+        run_in_background: false,
+      },
+      { toolCallId: "tool-call-id", parallelToolCallCount: 1 },
+    );
+
+    expect(enqueue).not.toHaveBeenCalled();
+    enqueue.mockRestore();
   });
 
   it("allows an explicit isolation argument to override the agent default", async () => {

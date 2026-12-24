@@ -1,8 +1,11 @@
 import * as zlib from "node:zlib";
 
+import {
+  PdfError,
+  extractPdfText,
+  parsePageSelection,
+} from "core/tools/pdfText.js";
 import { describe, expect, it } from "vitest";
-
-import { PdfError, extractPdfText, parsePageSelection } from "./pdfText.js";
 
 function pdfFromObjects(objects: string[], trailer = ""): Buffer {
   let body = "%PDF-1.4\n";

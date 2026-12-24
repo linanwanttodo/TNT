@@ -1,3 +1,4 @@
+import { getLocale, t } from "core/i18n/index.js";
 import {
   COMMON_SETTING_FIELDS,
   cycleSettingValue,
@@ -9,8 +10,6 @@ import {
 } from "core/settings/configCommand.js";
 import { Box, Text } from "ink";
 import React, { useMemo, useState } from "react";
-
-import { getLocale } from "../i18n/index.js";
 
 import { configCommandPorts } from "./commands/handlers/config.js";
 import { Selector, type SelectorOption } from "./Selector.js";
@@ -50,18 +49,14 @@ export function ConfigSelector({
     return {
       id: field.key,
       field,
-      name: `${zh ? field.labelZh : field.label}  ${formatSettingValue(value)}  [${source}]${cyclable ? "" : zh ? "  （/config set 编辑）" : "  (edit via /config set)"}`,
+      name: `${zh ? field.labelZh : field.label}  ${formatSettingValue(value)}  [${source}]${cyclable ? "" : t("config.selector.readonly")}`,
     };
   });
 
   return (
     <Box flexDirection="column">
       <Selector
-        title={
-          zh
-            ? "设置（Enter 切换，Esc 返回）"
-            : "Settings (Enter to change, Esc to go back)"
-        }
+        title={t("config.selector.title")}
         options={options}
         selectedIndex={selectedIndex}
         loading={false}
@@ -75,11 +70,7 @@ export function ConfigSelector({
             option.field.defaultValue;
           const next = cycleSettingValue(option.field, current);
           if (next === undefined) {
-            setNotice(
-              zh
-                ? `用 /config set ${option.field.key} <值> 编辑`
-                : `Edit with /config set ${option.field.key} <value>`,
-            );
+            setNotice(t("config.selector.editHint", { key: option.field.key }));
             return;
           }
           const result = executeConfigCommand(

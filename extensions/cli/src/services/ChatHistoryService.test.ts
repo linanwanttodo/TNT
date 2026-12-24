@@ -1,10 +1,9 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { ChatHistoryService } from "core/services/ChatHistoryService.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChatHistoryService } from "./ChatHistoryService.js";
-
 // Mock the dependencies
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   updateSessionHistory: vi.fn(),
   loadSession: vi.fn(),
   createSession: vi.fn((history) => ({
@@ -15,7 +14,7 @@ vi.mock("../session/index.js", () => ({
   })),
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -148,7 +147,7 @@ describe("ChatHistoryService", () => {
     });
 
     it("should not save to session in remote mode", async () => {
-      const { updateSessionHistory } = await import("../session/index.js");
+      const { updateSessionHistory } = await import("core/session/index.js");
 
       await service.initialize(undefined, true);
       service.addUserMessage("Remote message");

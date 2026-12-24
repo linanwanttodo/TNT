@@ -1,6 +1,7 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,16 +32,16 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("./handleToolCalls.js", () => ({
+vi.mock("core/stream/handleToolCalls.js", () => ({
   getRequestTools: vi.fn(async () => []),
   handleToolCalls: vi.fn(async () => false),
 }));
 
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePreApiCompaction: vi.fn(async (chatHistory: ChatHistoryItem[]) => ({
     chatHistory,
     wasCompacted: false,
@@ -56,8 +57,6 @@ vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
     wasCompacted: false,
   })),
 }));
-
-import { streamChatResponse } from "./streamChatResponse.js";
 
 function item(role: "system" | "user", content: string): ChatHistoryItem {
   return {

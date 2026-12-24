@@ -1,9 +1,9 @@
+import { t } from "core/i18n/index.js";
+import { logger } from "core/util/log.js";
 import React from "react";
 
-import { t } from "../../i18n/index.js";
 import { applyProviderSetup } from "../../services/modelCatalog.js";
 import { ProviderSetupScreen } from "../../startup/ProviderSetupScreen.js";
-import { logger } from "../../utils/logger.js";
 import { CommandPalette } from "../CommandPalette.js";
 import { ChatScreenContent } from "../components/ChatScreenContent.js";
 import type { ScreenContentProps } from "../components/ScreenContent.js";
@@ -18,8 +18,10 @@ import { MCPMarketplace } from "../MCPMarketplace.js";
 import { MCPSelector } from "../MCPSelector.js";
 import { ModelSelector } from "../ModelSelector.js";
 import { PluginsBrowser } from "../PluginsBrowser.js";
+import { SkillsBrowser } from "../SkillsBrowser.js";
 import { TaskBoardSelector } from "../TaskBoardSelector.js";
 import { TeamTasksSelector } from "../TeamTasksSelector.js";
+import { TreeSelector } from "../TreeSelector.js";
 import { UpdateSelector } from "../UpdateSelector.js";
 
 /**
@@ -44,6 +46,18 @@ export const SCREENS: readonly ScreenDefinition[] = [
   {
     id: "plugins",
     render: (props) => <PluginsBrowser onCancel={props.closeCurrentScreen} />,
+  },
+  {
+    id: "skills",
+    render: (props) => (
+      <SkillsBrowser
+        onCancel={props.closeCurrentScreen}
+        onRun={(input) => {
+          props.closeCurrentScreen();
+          props.handleUserMessage(input);
+        }}
+      />
+    ),
   },
   {
     id: "update",
@@ -145,6 +159,18 @@ export const SCREENS: readonly ScreenDefinition[] = [
     ),
   },
   {
+    id: "tree",
+    render: (props) => (
+      <TreeSelector
+        onExit={props.closeCurrentScreen}
+        onSelect={async (entryId, mode) => {
+          props.closeCurrentScreen();
+          props.handleTreeEntry?.(entryId, mode);
+        }}
+      />
+    ),
+  },
+  {
     id: "jobs",
     render: (props) => <JobsSelector onCancel={props.closeCurrentScreen} />,
   },
@@ -189,8 +215,11 @@ export const SCREENS: readonly ScreenDefinition[] = [
         contextReadout={props.contextReadout}
         activePermissionRequest={props.activePermissionRequest}
         activeQuizQuestion={props.activeQuizQuestion}
+        activeCommandInput={props.activeCommandInput}
         handleToolPermissionResponse={props.handleToolPermissionResponse}
         handleQuizAnswer={props.handleQuizAnswer}
+        handleCommandInputAnswer={props.handleCommandInputAnswer}
+        handleCommandInputCancel={props.handleCommandInputCancel}
         handleUserMessage={props.handleUserMessage}
         isWaitingForResponse={props.isWaitingForResponse}
         isCompacting={props.isCompacting}

@@ -5,13 +5,12 @@ import { MemoryRouter } from "react-router-dom";
 import "./styles/theme-tokens.css";
 import "./styles/agent-pane.css";
 import "./index.css";
-import AgentWindowShell from "./components/AgentWindow/AgentWindowShell";
 import { Chat } from "./pages/gui/Chat";
 import ConfigPage from "./pages/config";
-import Automation from "./pages/automation";
 import HistoryPage from "./pages/history";
 import MeetingPage from "./pages/meeting";
 import Stats from "./pages/stats";
+import ScheduledPage from "./pages/scheduled";
 import { AuthProvider } from "./context/Auth";
 import { IdeMessengerProvider } from "./context/IdeMessenger";
 import {
@@ -34,9 +33,9 @@ import { ENGINE_BUILTIN_TOOLS } from "./util/builtinTools";
 import {
   AGENT_ROLES,
   AgentAvatar,
-  KernelIcon,
   WorkflowIcon,
 } from "./components/icons/AgentAvatar";
+import { KernelIcon } from "./components/icons/kernelIcons";
 import {
   MOCK_ACP_KERNELS,
   mockAcpConfigOptions,
@@ -223,82 +222,6 @@ store.dispatch(
 // Make the preview interactive: model add/delete/select and shared settings
 // update the in-memory store instead of being dropped by the mock messenger.
 
-// ── Agent-window preview data (mock, in-memory only) ────────────────────
-// Stateful so pin/archive/fork/delete/stage/revert visibly work in the
-// browser preview. This is preview scaffolding, not product data.
-const previewSessions: any[] = [
-  {
-    sessionId: "preview-session",
-    title: "帮我看一下这个项目，全面分析",
-    dateCreated: new Date().toISOString(),
-    workspaceDirectory: "/home/user/project",
-    pinned: true,
-  },
-  {
-    sessionId: "preview-1",
-    title: "Refactor auth middleware",
-    dateCreated: new Date(Date.now() - 3600000).toISOString(),
-    workspaceDirectory: "/home/user/project",
-  },
-  {
-    sessionId: "preview-2",
-    title: "Fix flaky workflow test",
-    dateCreated: new Date(Date.now() - 86400000).toISOString(),
-    workspaceDirectory: "/home/user/project",
-    unread: true,
-  },
-  {
-    sessionId: "preview-3",
-    title: "Old experiment",
-    dateCreated: new Date(Date.now() - 9 * 86400000).toISOString(),
-    workspaceDirectory: "/home/user/other-repo",
-    archived: true,
-  },
-  {
-    sessionId: "preview-4",
-    title: "Docs sweep",
-    dateCreated: new Date(Date.now() - 2 * 86400000).toISOString(),
-    workspaceDirectory: "/home/user/other-repo",
-  },
-];
-const previewGit: any = {
-  root: "/home/user/project",
-  branch: "lotus/agent-window-v2",
-  branches: ["lotus/agent-window-v2", "main"],
-  files: [
-    {
-      path: "extensions/vscode/gui/src/pages/gui/Chat.tsx",
-      indexStatus: " ",
-      worktreeStatus: "M",
-      stagedAdditions: 0,
-      stagedDeletions: 0,
-      unstagedAdditions: 6,
-      unstagedDeletions: 3,
-      binary: false,
-    },
-    {
-      path: "extensions/vscode/gui/src/styles/agent-pane.css",
-      indexStatus: "M",
-      worktreeStatus: " ",
-      stagedAdditions: 2,
-      stagedDeletions: 1,
-      unstagedAdditions: 0,
-      unstagedDeletions: 0,
-      binary: false,
-    },
-    {
-      path: "notes/todo.md",
-      indexStatus: "?",
-      worktreeStatus: "?",
-      stagedAdditions: 0,
-      stagedDeletions: 0,
-      unstagedAdditions: 12,
-      unstagedDeletions: 0,
-      binary: false,
-    },
-  ],
-};
-
 let previewFimSettings = {
   enabled: true,
   modelTitle: "qwen2.5-coder-1.5b",
@@ -466,6 +389,7 @@ mock.responseHandlers = {
     return { ...previewSettingsPayload(), modelName } as any;
   },
   "settings/openEditor": async () => undefined as any,
+  "scheduled/openEditor": async () => undefined as any,
   "settings/reportLocalStorage": async () =>
     ({ applied: [], ignored: [] }) as any,
   // System slash commands, mirroring the host's command set so the
@@ -473,94 +397,7 @@ mock.responseHandlers = {
   "commands/list": async () => ({ commands: MOCK_SYSTEM_COMMANDS }) as any,
   "commands/execute": async (input: any) =>
     executeMockSystemCommand(input, mock.mockCommandState) as any,
-  "history/list": async () => previewSessions.map((s) => ({ ...s })) as any,
-  "history/setFlags": async ({ id, ...flags }: any) => {
-    const found = previewSessions.find((s) => s.sessionId === id);
-    if (found) {
-      Object.assign(found, flags);
-    }
-    return { ...found } as any;
-  },
-  "history/fork": async ({ id }: any) => {
-    const source = previewSessions.find((s) => s.sessionId === id);
-    const forked = {
-      ...source,
-      sessionId: `preview-fork-${Date.now()}`,
-      title: `${source?.title ?? "Session"} (fork)`,
-      dateCreated: new Date().toISOString(),
-      pinned: false,
-      archived: false,
-    };
-    previewSessions.unshift(forked);
-    return { ...forked } as any;
-  },
-  "history/delete": async ({ id }: any) => {
-    const index = previewSessions.findIndex((s) => s.sessionId === id);
-    if (index >= 0) {
-      previewSessions.splice(index, 1);
-    }
-    return undefined as any;
-  },
-  "history/load": async ({ id }: any) => {
-    const found = previewSessions.find((s) => s.sessionId === id);
-    return {
-      sessionId: id,
-      title: found?.title ?? "New Agent",
-      workspaceDirectory: found?.workspaceDirectory ?? "/home/user/project",
-      history: [],
-    } as any;
-  },
-  "history/save": async () => undefined as any,
-  "git/changes": async () => JSON.parse(JSON.stringify(previewGit)) as any,
-  "git/stage": async ({ path }: any) => {
-    const file = previewGit.files.find((f: any) => f.path === path);
-    if (file) {
-      file.indexStatus = file.indexStatus === "?" ? "A" : "M";
-      file.worktreeStatus = " ";
-      file.stagedAdditions += file.unstagedAdditions;
-      file.stagedDeletions += file.unstagedDeletions;
-      file.unstagedAdditions = 0;
-      file.unstagedDeletions = 0;
-    }
-    return undefined as any;
-  },
-  "git/unstage": async ({ path }: any) => {
-    const file = previewGit.files.find((f: any) => f.path === path);
-    if (file) {
-      file.indexStatus = " ";
-      file.worktreeStatus = "M";
-      file.unstagedAdditions += file.stagedAdditions;
-      file.unstagedDeletions += file.stagedDeletions;
-      file.stagedAdditions = 0;
-      file.stagedDeletions = 0;
-    }
-    return undefined as any;
-  },
-  "git/revert": async ({ path }: any) => {
-    previewGit.files = previewGit.files.filter((f: any) => f.path !== path);
-    return undefined as any;
-  },
-  "git/checkoutBranch": async ({ branch }: any) => {
-    previewGit.branch = branch;
-    return undefined as any;
-  },
-  "workspace/listFiles": async ({ dir }: any) =>
-    ({
-      root: "/home/user/project",
-      entries: dir
-        ? [
-            { name: "index.ts", path: `${dir}/index.ts`, isDirectory: false },
-            { name: "README.md", path: `${dir}/README.md`, isDirectory: false },
-          ]
-        : [
-            { name: "extensions", path: "extensions", isDirectory: true },
-            { name: "core", path: "core", isDirectory: true },
-            { name: "package.json", path: "package.json", isDirectory: false },
-          ],
-    }) as any,
-  "vscode/openGitDiff": async () => undefined as any,
-  "vscode/openEditorWindow": async () => undefined as any,
-  "vscode/openTerminal": async () => undefined as any,
+  "history/list": async () => [] as any,
   "scheduled/list": async () =>
     [
       {
@@ -767,6 +604,17 @@ function previewSettingsPayload() {
 
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "chat";
+if (params.get("editor") === "1") {
+  (window as { tntAgentSurface?: string }).tntAgentSurface = "editor";
+}
+// Preview-only theme override so the settings surface can be inspected in
+// both editor themes without a VS Code host adding the body class.
+const previewTheme = params.get("theme");
+if (previewTheme === "light") {
+  document.body.classList.add("vscode-light");
+} else if (previewTheme === "dark") {
+  document.body.classList.add("vscode-dark");
+}
 
 // ACP selector demo: ?screen=selector is an empty session (clicking the
 // model pill opens the kernel level); &kernel=claude-code pre-selects the
@@ -1415,6 +1263,24 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => (
   </MemoryRouter>
 );
 
+// Screenshot aids for the editor Agent panel overlays.
+if (params.get("plus") === "1") {
+  setTimeout(() => {
+    document.querySelector<HTMLButtonElement>(".agent-plus-button")?.click();
+  }, 700);
+}
+if (params.get("branch") === "1") {
+  setTimeout(() => {
+    [...document.querySelectorAll<HTMLButtonElement>(".agent-editor-meta-item")]
+      .find(
+        (el) =>
+          el.textContent?.includes("main") ||
+          el.textContent?.includes("master"),
+      )
+      ?.click();
+  }, 700);
+}
+
 // Screenshot aid: `&expand=1` opens the first tool aggregate line.
 if (params.get("expand")) {
   setTimeout(() => {
@@ -1447,8 +1313,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         </div>
       ) : screen === "meeting" ? (
         <MeetingPage />
-      ) : screen === "automation" ? (
-        <Automation />
+      ) : screen === "scheduled" || screen === "automation" ? (
+        <ScheduledPage />
       ) : screen === "history" ? (
         <HistoryPage />
       ) : screen === "stats" ? (
@@ -1458,12 +1324,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <PreviewDialogs />
           <ConfigPage />
         </>
-      ) : params.get("surface") === "agent" ? (
-        <div style={{ height: "100vh" }}>
-          <AgentWindowShell>
-            <Chat />
-          </AgentWindowShell>
-        </div>
       ) : (
         <Chat />
       )}

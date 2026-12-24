@@ -24,6 +24,7 @@ import { useMainEditor } from "./MainEditorProvider";
 import "./TipTapEditor.css";
 import { createEditorConfig, getPlaceholderText } from "./utils/editorConfig";
 import { handleFileAttachment } from "./utils/fileAttachment";
+import { insertInlineImage } from "./utils/selectionInserts";
 import { useEditorEventHandlers } from "./utils/keyHandlers";
 
 export interface TipTapEditorProps {
@@ -272,10 +273,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
             { modelSupportsImages: supportsImages },
             {
               insertImage: (dataUrl) => {
-                const { schema } = editor.state;
-                const node = schema.nodes.image.create({ src: dataUrl });
-                const tr = editor.state.tr.insert(0, node);
-                editor.view.dispatch(tr);
+                insertInlineImage(editor, dataUrl);
               },
               insertAttachment: (attachment) => {
                 editor.commands.insertContentAt(editor.state.selection.from, [
@@ -308,6 +306,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
         />
         <InputToolbar
           isMainInput={props.isMainInput}
+          composerEmpty={props.composerEmpty}
           contextButton={props.contextButton}
           toolbarOptions={props.toolbarOptions}
           activeKey={activeKey}
@@ -333,12 +332,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
               { modelSupportsImages: supportsImages },
               {
                 insertImage: (dataUrl) => {
-                  const { schema } = editor.state;
-                  const node = schema.nodes.image.create({ src: dataUrl });
-                  editor.commands.command(({ tr }) => {
-                    tr.insert(tr.selection.from, node);
-                    return true;
-                  });
+                  insertInlineImage(editor, dataUrl);
                 },
                 insertAttachment: (attachment) => {
                   editor.commands.insertContentAt(editor.state.selection.from, [
@@ -380,6 +374,7 @@ const MemoInner = memo(
     prev.placeholder === next.placeholder &&
     prev.historyKey === next.historyKey &&
     prev.inputId === next.inputId &&
+    prev.composerEmpty === next.composerEmpty &&
     prev.contextButton === next.contextButton &&
     toolbarOptionsEqual(prev.toolbarOptions, next.toolbarOptions) &&
     (prev.availableContextProviders?.length || 0) ===

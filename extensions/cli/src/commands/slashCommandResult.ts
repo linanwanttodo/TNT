@@ -3,8 +3,8 @@ import type { SlashCommandResult } from "../ui/commands/types.js";
 /**
  * What a surface without pickers can do with a dispatched slash command.
  *
- * The terminal opens screens for the selector flags; headless runs and the
- * web UI's message route have nowhere to put them, so they are reported
+ * The terminal opens screens for the selector flags; headless runs and
+ * `tnt serve`'s message route have nowhere to put them, so they are reported
  * instead of being dropped on the floor.
  */
 export type SlashOutcome =

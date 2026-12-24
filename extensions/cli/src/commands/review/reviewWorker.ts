@@ -8,15 +8,16 @@
 
 import * as fs from "fs";
 
-import { t } from "../../i18n/index.js";
+import { t } from "core/i18n/index.js";
+import type { ModelServiceState } from "core/services/types.js";
+import { runAgentTurn } from "core/session/controller.js";
+
 import {
   initializeServices,
   getService,
   services,
   SERVICE_NAMES,
 } from "../../services/index.js";
-import type { ModelServiceState } from "../../services/types.js";
-import { runAgentTurn } from "../../session/controller.js";
 
 import type { DiffContext } from "./diffContext.js";
 import { FINDINGS_CONTRACT } from "./findings.js";

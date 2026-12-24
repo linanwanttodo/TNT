@@ -1249,6 +1249,8 @@ declare global {
     analytics?: AnalyticsConfig;
     docs?: SiteIndexingConfig[];
     tools: Tool[];
+    modelCatalog?: ModelDescription[];
+    modelSources?: { configFile: string; settingsFile: string };
   }
   
   export interface BrowserSerializedTntConfig {

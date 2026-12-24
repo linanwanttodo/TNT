@@ -1,20 +1,18 @@
+import type { ModelServiceState } from "core/services/types.js";
+import { resolveDispatchableAgent } from "core/subagent/get-agents.js";
+import type { TeamDefinition } from "core/team/loader.js";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../plugins/loader.js", () => ({
+vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: () => ({
     agents: [{ name: "foo:reviewer", content: "plugin reviewer prompt" }],
   }),
 }));
-vi.mock("../config/index.js", () => ({
+vi.mock("core/config/index.js", () => ({
   createLlmApi: vi.fn(() => ({ id: "api" })),
   getLlmApi: vi.fn(() => ({ id: "api" })),
   applyOllamaContextWindow: vi.fn(async (model: any) => model),
 }));
-
-import type { ModelServiceState } from "../services/types.js";
-import type { TeamDefinition } from "../team/loader.js";
-
-import { resolveDispatchableAgent } from "./get-agents.js";
 
 function pluginAgentFor(name: string) {
   return resolveDispatchableAgent(name, stateOf());

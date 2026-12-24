@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 async function freshModule() {
   vi.resetModules();
-  return (await import("./version.js")) as typeof import("./version.js");
+  return (await import("core/startup/version.js")) as typeof import("core/startup/version.js");
 }
 
 function releaseResponse(tag: string | null, ok = true) {

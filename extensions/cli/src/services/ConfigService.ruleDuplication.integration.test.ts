@@ -1,13 +1,11 @@
 import { decodePackageIdentifier } from "@tnt/config-yaml";
+import { BaseCommandOptions } from "core/commands/BaseCommandOptions.js";
+import { isStringRule } from "core/config/hubLoader.js";
+import { ConfigService } from "core/services/ConfigService.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BaseCommandOptions } from "../commands/BaseCommandOptions.js";
-import { isStringRule } from "../config/hubLoader.js";
-
-import { ConfigService } from "./ConfigService.js";
-
 // Mock the required functions - need to match the import path used by ConfigService
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   isStringRule: vi.fn(),
 }));
 
@@ -20,7 +18,7 @@ vi.mock("@tnt/config-yaml", async (importOriginal) => ({
   })),
 }));
 
-vi.mock("../config/loader.js", () => ({
+vi.mock("core/config/loader.js", () => ({
   loadConfiguration: vi.fn(),
 }));
 
@@ -28,7 +26,7 @@ vi.mock("../auth/workos.js", () => ({
   loadAuthConfig: vi.fn(),
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),

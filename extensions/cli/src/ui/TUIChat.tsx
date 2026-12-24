@@ -1,4 +1,6 @@
+import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
+import { getCurrentSession, getTotalSessionCost } from "core/session/index.js";
 import { Box } from "ink";
 import React, {
   useCallback,
@@ -8,13 +10,11 @@ import React, {
   useState,
 } from "react";
 
-import { t } from "../i18n/index.js";
 import { liveHub, type LiveRuntime } from "../protocol/liveHub.js";
-import { getCurrentSession, getTotalSessionCost } from "../session/index.js";
-import { logger } from "../utils/logger.js";
 
 import { handleSlashCommands } from "./commands/index.js";
 import { Composer } from "./components/Composer.js";
+import { ContextMenu } from "./components/ContextMenu.js";
 import { MainContent } from "./components/MainContent.js";
 import {
   persistThemeChoice,
@@ -37,6 +37,7 @@ import {
 } from "./hooks/useTUIChatEffects.js";
 import { useIntroMessage, useSelectors } from "./hooks/useTUIChatHooks.js";
 import { useTurnSummary } from "./hooks/useTurnSummary.js";
+import { loadAndSetSession } from "./loadAndSetSession.js";
 import { clearSessionNotices, useSessionNotices } from "./sessionNotices.js";
 import {
   useTerminalStatusLight,
@@ -52,7 +53,7 @@ import { sanitizeTerminalText } from "./utils/terminalTextSafety.js";
 
 interface TUIChatProps {
   remoteUrl?: string;
-
+  remoteToken?: string;
   initialPrompt?: string;
   resume?: boolean;
   /** Specific session a resume should open; omitted means the newest root. */
@@ -64,45 +65,9 @@ interface TUIChatProps {
   additionalPrompts?: string[];
 }
 
-// Helper function to load and set session
-async function loadAndSetSession(
-  sessionId: string,
-  closeCurrentScreen: () => void,
-  setChatHistory: (history: any) => void,
-  setShowIntroMessage: (show: boolean) => void,
-  setDisplayedSession: (session: Session | null) => void,
-) {
-  try {
-    // Close the session selector
-    closeCurrentScreen();
-
-    // Import session functions
-    const { selectSession } = await import("../session/index.js");
-
-    // Load the session and move the session manager onto it, so later saves
-    // append to the conversation on screen.
-    const session = selectSession(sessionId);
-    if (!session) {
-      logger.error(`Session ${sessionId} could not be loaded.`);
-      return;
-    }
-
-    // Set the chat history from the session
-    setChatHistory(session.history);
-
-    // Track which session is on screen so a delegated transcript can be
-    // labelled and made read-only.
-    setDisplayedSession(session);
-
-    // Clear the intro message since we're now showing a resumed session
-    setShowIntroMessage(false);
-  } catch (error) {
-    console.error(t("chat.sessionLoadFailed"), error);
-  }
-}
-
 const TUIChat: React.FC<TUIChatProps> = ({
   remoteUrl,
+  remoteToken,
   initialPrompt,
   resume,
   sessionId,
@@ -163,8 +128,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
 
   const handleShowStatusMessage = useCallback((message: string) => {
     setStatusMessage(message);
-    // Short confirmations can fade quickly; a message carrying a URL (the
-    // /webui answer with its token) has to stay around long enough to copy.
+    // Short confirmations can fade quickly; a message carrying a URL has to
+    // stay around long enough to copy.
     const ttl = message.length > 60 ? 20000 : 3000;
     setTimeout(() => {
       setStatusMessage((current) => (current === message ? "" : current));
@@ -181,6 +146,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     inputMode,
     activePermissionRequest,
     activeQuizQuestion,
+    activeCommandInput,
     wasInterrupted,
     queuedMessages,
     streamingText,
@@ -190,8 +156,11 @@ const TUIChat: React.FC<TUIChatProps> = ({
     handleFileAttached,
     resetChatHistory,
     handleEditMessage,
+    handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
+    handleCommandInputAnswer,
+    handleCommandInputCancel,
     turnStatus,
   } = useChat({
     assistant: services.config?.config || undefined,
@@ -208,11 +177,13 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onShowMCPSelector: () => navigateTo("mcp"),
     onShowMcpMarketplace: () => navigateTo("mcpMarket"),
     onShowPluginsBrowser: () => navigateTo("plugins"),
+    onShowSkillsBrowser: () => navigateTo("skills"),
     onShowUpdateSelector: () => navigateTo("update"),
     onShowThemeSelector: () => navigateTo("theme"),
     onShowConfigSelector: () => navigateTo("config"),
     onShowSessionSelector: () => navigateTo("session"),
     onShowSubagentsSelector: () => navigateTo("subagents"),
+    onShowTreeSelector: () => navigateTo("tree"),
     onShowTeamTasksSelector: () => navigateTo("teamTasks"),
     onLoadSession: (id: string) => loadSessionRef.current(id),
     onShowJobsSelector: () => navigateTo("jobs"),
@@ -223,6 +194,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onRefreshStatic: () => setStaticRefreshTrigger((prev) => prev + 1),
     isRemoteMode,
     remoteUrl,
+    remoteToken,
     isReadOnlySession: !!subagentView,
     onShowDiff: handleShowDiff,
     onShowStatusMessage: handleShowStatusMessage,
@@ -323,7 +295,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
   const handleExportSession = useCallback(
     async (sessionId: string) => {
       try {
-        const { loadSessionById } = await import("../session/index.js");
+        const { loadSessionById } = await import("core/session/index.js");
         const fs = await import("fs");
         const path = await import("path");
 
@@ -387,7 +359,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
   const isInputDisabled =
     navState.currentScreen !== "chat" ||
     !!activePermissionRequest ||
-    !!activeQuizQuestion;
+    !!activeQuizQuestion ||
+    !!activeCommandInput;
 
   // Every streaming delta re-renders this component; the composer callbacks
   // are stable wrappers so the input row stays off that path. See
@@ -399,17 +372,30 @@ const TUIChat: React.FC<TUIChatProps> = ({
   const isBashToolRunning = useBashToolRunning();
 
   const { rows } = useTerminalSize();
-  const { following, scrollTop, onMetrics, onContentShift, jumpToBottom } =
-    useChatViewport({
-      isActive: navState.currentScreen === "chat",
-    });
+  const {
+    following,
+    scrollTop,
+    onMetrics,
+    onContentShift,
+    jumpToBottom,
+    selection,
+    contextMenu,
+    runContextMenuAction,
+    geometry: transcriptGeometry,
+  } = useChatViewport({
+    isActive: navState.currentScreen === "chat",
+    onStatusMessage: handleShowStatusMessage,
+  });
   const composer = useComposerCallbacks({
     handleUserMessage,
     handleInterrupt,
     handleFileAttached,
     handleEditMessage,
+    handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
+    handleCommandInputAnswer,
+    handleCommandInputCancel,
     handleReload,
     navigateTo,
     jumpToBottom,
@@ -443,7 +429,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
 
   const sessionStatus: SessionStatus = activePermissionRequest
     ? "waiting"
-    : activeQuizQuestion
+    : activeQuizQuestion || activeCommandInput
       ? "waiting"
       : isWaitingForResponse || isCompacting
         ? "working"
@@ -495,6 +481,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
           onContentShift={onContentShift}
           showScrollbar
           notices={notices}
+          geometry={transcriptGeometry}
+          selectionRows={selection.rows}
         />
 
         <Composer
@@ -503,6 +491,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
           following={following}
           onJumpToLatest={jumpToBottom}
           statusMessage={statusMessage}
+          onShowStatusMessage={handleShowStatusMessage}
           isScreenActive={isScreenActive}
           services={services}
           handleModelSelect={handleModelSelect}
@@ -512,8 +501,11 @@ const TUIChat: React.FC<TUIChatProps> = ({
           closeCurrentScreen={closeCurrentScreen}
           activePermissionRequest={activePermissionRequest}
           activeQuizQuestion={activeQuizQuestion}
+          activeCommandInput={activeCommandInput}
           handleToolPermissionResponse={composer.toolPermission}
           handleQuizAnswer={composer.quizAnswer}
+          handleCommandInputAnswer={composer.commandInputAnswer}
+          handleCommandInputCancel={composer.commandInputCancel}
           handleUserMessage={composer.submit}
           showSystemMessage={(content) =>
             setChatHistory((prev) => [
@@ -537,6 +529,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
           diffContent={diffContent}
           chatHistory={chatHistory}
           handleEditMessage={composer.editMessage}
+          handleTreeEntry={composer.treeEntry}
           onShowEditSelector={composer.openEditSelector}
           onShowAddModelSelector={composer.openAddModel}
           onOpenPalette={composer.openPalette}
@@ -552,6 +545,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
           isVerboseMode={isVerboseMode}
           totalCost={getTotalSessionCost()}
         />
+        <ContextMenu menu={contextMenu} onAction={runContextMenuAction} />
       </Box>
     </ThemeProvider>
   );

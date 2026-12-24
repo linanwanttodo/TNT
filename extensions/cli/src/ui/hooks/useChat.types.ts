@@ -1,9 +1,9 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { Session } from "core/index.js";
-
-import { QuestionRequestedEvent } from "../../services/QuizService.js";
-import { ToolCallPreview } from "../../tools/types.js";
+import type { CommandInputRequest } from "core/services/CommandInputService.js";
+import { QuestionRequestedEvent } from "core/services/QuizService.js";
+import { ToolCallPreview } from "core/tools/types.js";
 
 export interface UseChatProps {
   assistant?: AssistantUnrolled;
@@ -21,12 +21,14 @@ export interface UseChatProps {
   onShowMCPSelector: () => void;
   onShowMcpMarketplace?: () => void;
   onShowPluginsBrowser?: () => void;
+  onShowSkillsBrowser?: () => void;
   onShowUpdateSelector: () => void;
   onShowThemeSelector?: () => void;
   onShowConfigSelector?: () => void;
   onShowModelSelector?: () => void;
   onShowSessionSelector?: () => void;
   onShowSubagentsSelector?: () => void;
+  onShowTreeSelector?: () => void;
   onShowTeamTasksSelector?: () => void;
   onLoadSession?: (sessionId: string) => void | Promise<void>;
   onShowJobsSelector?: () => void;
@@ -38,6 +40,7 @@ export interface UseChatProps {
   // Remote mode props
   isRemoteMode?: boolean;
   remoteUrl?: string;
+  remoteToken?: string;
   /**
    * True while a delegated transcript is open. Slash commands still work so
    * the user can leave it, but new turns are refused.
@@ -61,6 +64,8 @@ export interface ActivePermissionRequest {
 }
 
 export type ActiveQuizQuestion = QuestionRequestedEvent;
+
+export type ActiveCommandInput = CommandInputRequest;
 
 export interface RemoteServerState {
   session: Session;

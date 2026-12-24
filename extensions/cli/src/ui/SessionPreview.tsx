@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { Box, type DOMElement, measureElement, Text, useInput } from "ink";
 import React, {
@@ -7,8 +8,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-
-import { t } from "../i18n/index.js";
 
 import { ScrollBarColumn } from "./components/ScrollBarColumn.js";
 import { themedBoxStyles } from "./styles.js";
@@ -31,7 +30,7 @@ function formatMessageContent(content: string | any): string {
       ? textPart.text
       : "(multimodal message)";
   }
-  return "(unknown content type)";
+  return t("session.unknownContent");
 }
 
 /**
@@ -130,9 +129,9 @@ export function SessionPreview({
     return (
       <Box {...themedBoxStyles(theme)} flexDirection="column" width="100%">
         <Text color={theme.accent} bold>
-          Preview
+          {t("session.preview")}
         </Text>
-        <Text color={theme.text.secondary}>(no messages)</Text>
+        <Text color={theme.text.secondary}>{t("session.noMessages")}</Text>
       </Box>
     );
   }

@@ -1,6 +1,6 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 
-import { t } from "../../../i18n/index.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**
@@ -20,7 +20,7 @@ export async function handleIndex(
     return { output: t("index.usage") };
   }
 
-  const { getRetrievalService } = await import("../../../retrieval/service.js");
+  const { getRetrievalService } = await import("core/retrieval/service.js");
   const service = getRetrievalService();
 
   if (subcommand === "embed") {
@@ -66,7 +66,7 @@ export async function handleIndex(
 
 type RetrievalServiceHandle = Awaited<
   ReturnType<
-    (typeof import("../../../retrieval/service.js"))["getRetrievalService"]
+    (typeof import("core/retrieval/service.js"))["getRetrievalService"]
   >
 >;
 

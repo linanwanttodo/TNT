@@ -1,20 +1,19 @@
 import * as http from "http";
 import type { AddressInfo } from "net";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   matchesDomain,
   parseDuckDuckGoLite,
   parseExaSearchText,
   queryWithDomains,
   webSearchTool,
-} from "./webSearch.js";
+} from "core/tools/webSearch.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The suite drives a real loopback server, which the guard exists to keep
 // production traffic away from; the guard's own behavior is covered in
 // urlGuard.test.ts, so here it passes the configured endpoint through.
-vi.mock("../utils/urlGuard.js", () => ({
+vi.mock("core/util/urlGuard.js", () => ({
   assertPublicHttpUrl: (raw: string) => Promise.resolve(new URL(raw)),
   fetchPublicUrl: (raw: string | URL, init?: RequestInit) =>
     fetch(raw, { ...init, redirect: "manual" }),

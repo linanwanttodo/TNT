@@ -2,11 +2,6 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
-
-import { DESTRUCTIVE_COMMAND_NOTICE } from "./destructiveCommands.js";
 import {
   DANGEROUS_ALLOW_NOTICE,
   GIT_ALIAS_ALLOW_NOTICE,
@@ -15,9 +10,12 @@ import {
   checkToolPermission,
   matchesArguments,
   matchesToolPattern,
-} from "./permissionChecker.js";
-import { ToolPermissions } from "./types.js";
-import { workspaceRoot } from "./workspacePath.js";
+} from "core/permissions/toolPermissionChecker.js";
+import { ToolPermissions } from "core/permissions/types.js";
+import { DESTRUCTIVE_COMMAND_NOTICE } from "core/permissions/workspaceDestructiveCommands.js";
+import { workspaceRoot } from "core/permissions/workspacePath.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Create a mock function for evaluateToolCallPolicy
 const mockEvaluateToolCallPolicy = vi.fn();

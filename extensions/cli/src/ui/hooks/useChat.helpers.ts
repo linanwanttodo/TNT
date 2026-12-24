@@ -2,14 +2,14 @@ import * as path from "node:path";
 
 import { attachmentRefForPath } from "core/attachments/attachmentStore.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { loadSession, startNewSession } from "core/session/index.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
+import { logger } from "core/util/log.js";
 import { getLastNPathParts } from "core/util/uri.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { expandMentions, isImageFilePath } from "../../agent/atMentions.js";
-import { loadSession, startNewSession } from "../../session/index.js";
-import { telemetryService } from "../../telemetry/telemetryService.js";
-import { logger } from "../../utils/logger.js";
-import { assertConfiguredHttpUrl } from "../../utils/urlGuard.js";
 import { appendSessionNotice, clearSessionNotices } from "../sessionNotices.js";
 import { symbols } from "../symbols.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";
@@ -46,8 +46,10 @@ interface ProcessSlashCommandResultOptions {
   onShowMCPSelector?: () => void;
   onShowMcpMarketplace?: () => void;
   onShowPluginsBrowser?: () => void;
+  onShowSkillsBrowser?: () => void;
   onShowSessionSelector?: () => void;
   onShowSubagentsSelector?: () => void;
+  onShowTreeSelector?: () => void;
   onShowTeamTasksSelector?: () => void;
   onLoadSession?: (sessionId: string) => void | Promise<void>;
   onShowJobsSelector?: () => void;
@@ -70,8 +72,10 @@ export function processSlashCommandResult({
   onShowMCPSelector,
   onShowMcpMarketplace,
   onShowPluginsBrowser,
+  onShowSkillsBrowser,
   onShowSessionSelector,
   onShowSubagentsSelector,
+  onShowTreeSelector,
   onShowTeamTasksSelector,
   onLoadSession,
   onShowJobsSelector,
@@ -80,7 +84,7 @@ export function processSlashCommandResult({
   onClear,
 }: ProcessSlashCommandResultOptions): string | null {
   if (result.exit) {
-    void import("../../utils/exit.js").then(({ gracefulExit }) =>
+    void import("core/utils/exit.js").then(({ gracefulExit }) =>
       gracefulExit(0),
     );
   }
@@ -113,12 +117,14 @@ export function processSlashCommandResult({
     [result.openMcpSelector, onShowMCPSelector],
     [result.openMcpMarketplace, onShowMcpMarketplace],
     [result.openPluginsBrowser, onShowPluginsBrowser],
+    [result.openSkillsBrowser, onShowSkillsBrowser],
     [result.openUpdateSelector, onShowUpdateSelector],
     [result.openThemeSelector, onShowThemeSelector],
     [result.openConfigSelector, onShowConfigSelector],
     [result.openModelSelector, onShowModelSelector],
     [result.openSessionSelector, onShowSessionSelector],
     [result.openSubagentsSelector, onShowSubagentsSelector],
+    [result.openTreeSelector, onShowTreeSelector],
     [result.openTeamTasksSelector, onShowTeamTasksSelector],
     [result.openJobsSelector, onShowJobsSelector],
     [result.openTaskBoard, onShowTaskBoard],
@@ -317,6 +323,7 @@ interface HandleSpecialCommandsOptions {
   message: string;
   isRemoteMode: boolean;
   remoteUrl?: string;
+  remoteToken?: string;
   exit: () => void;
   onShowDiff?: (diffContent: string) => void;
   onShowStatusMessage?: (message: string) => void;
@@ -328,10 +335,15 @@ interface HandleSpecialCommandsOptions {
 async function handleRemoteDiffCommand(
   remoteUrl: string,
   onShowDiff?: (diffContent: string) => void,
+  remoteToken?: string,
 ): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/diff`);
-    const response = await fetch(`${remoteUrl}/diff`);
+    const response = await fetch(`${remoteUrl}/diff`, {
+      headers: remoteToken
+        ? { Authorization: `Bearer ${remoteToken.trim()}` }
+        : undefined,
+    });
     if (!response.ok) {
       throw new Error(`Failed to fetch diff: ${response.statusText}`);
     }
@@ -356,10 +368,15 @@ async function handleRemoteDiffCommand(
 async function handleRemoteApplyCommand(
   remoteUrl: string,
   onShowStatusMessage?: (message: string) => void,
+  remoteToken?: string,
 ): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/diff`);
-    const response = await fetch(`${remoteUrl}/diff`);
+    const response = await fetch(`${remoteUrl}/diff`, {
+      headers: remoteToken
+        ? { Authorization: `Bearer ${remoteToken.trim()}` }
+        : undefined,
+    });
     if (!response.ok) {
       throw new Error(`Failed to fetch diff: ${response.statusText}`);
     }
@@ -408,6 +425,7 @@ export async function handleSpecialCommands({
   message,
   isRemoteMode,
   remoteUrl,
+  remoteToken,
   exit,
   onShowDiff,
   onShowStatusMessage,
@@ -417,7 +435,7 @@ export async function handleSpecialCommands({
   // Handle /exit command in remote mode
   if (isRemoteMode && remoteUrl && trimmedMessage === "/exit") {
     const { handleRemoteExit } = await import("./useChat.remote.helpers.js");
-    await handleRemoteExit(remoteUrl, exit);
+    await handleRemoteExit(remoteUrl, exit, remoteToken);
     return true;
   }
 
@@ -427,7 +445,7 @@ export async function handleSpecialCommands({
     remoteUrl &&
     (trimmedMessage === "/diff" || trimmedMessage.startsWith("/diff "))
   ) {
-    await handleRemoteDiffCommand(remoteUrl, onShowDiff);
+    await handleRemoteDiffCommand(remoteUrl, onShowDiff, remoteToken);
     return true;
   }
 
@@ -437,7 +455,7 @@ export async function handleSpecialCommands({
     remoteUrl &&
     (trimmedMessage === "/apply" || trimmedMessage.startsWith("/apply "))
   ) {
-    await handleRemoteApplyCommand(remoteUrl, onShowStatusMessage);
+    await handleRemoteApplyCommand(remoteUrl, onShowStatusMessage, remoteToken);
     return true;
   }
 

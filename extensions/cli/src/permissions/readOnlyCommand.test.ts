@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
-
-import { PLAN_MODE_POLICIES } from "./defaultPolicies.js";
+import { PLAN_MODE_POLICIES } from "core/permissions/defaultPolicies.js";
 import {
   checkToolPermission,
   READ_ONLY_MODE_DENIAL,
-} from "./permissionChecker.js";
+} from "core/permissions/toolPermissionChecker.js";
+import { describe, expect, it } from "vitest";
+
 import { isReadOnlyCommand } from "./readOnlyCommand.js";
 
 describe("isReadOnlyCommand", () => {

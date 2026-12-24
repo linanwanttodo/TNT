@@ -10,7 +10,13 @@
 import {
   defaultConfigPath,
   writeSelectedModelName,
-} from "../config/modelSelection.js";
+} from "core/config/modelSelection.js";
+import { t } from "core/i18n/index.js";
+import type {
+  ConfigServiceState,
+  ModelServiceState,
+} from "core/services/types.js";
+
 import {
   DEFAULT_CONTEXT_LENGTH,
   mapProtocolToProvider,
@@ -18,14 +24,12 @@ import {
   responsesApiFlagFor,
   type ProviderSetup,
 } from "../config/providerSetup.js";
-import { t } from "../i18n/index.js";
 
 import {
   addDeclaredModel,
   readDeclaredModels,
   updateDeclaredModel,
 } from "./modelConfigStore.js";
-import type { ConfigServiceState, ModelServiceState } from "./types.js";
 
 import { SERVICE_NAMES, serviceContainer } from "./index.js";
 import { services } from "./index.js";
@@ -89,7 +93,7 @@ export async function switchChatModel(index: number): Promise<ChatModelOption> {
         selectedModel: info.name,
       });
     } catch (error) {
-      const { logger } = await import("../utils/logger.js");
+      const { logger } = await import("core/util/log.js");
       logger.debug("Failed to save the selected model:", error as Error);
     }
   }

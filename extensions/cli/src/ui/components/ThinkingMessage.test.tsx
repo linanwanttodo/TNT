@@ -1,9 +1,9 @@
+import { setLocale } from "core/i18n/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { setLocale } from "../../i18n/index.js";
 import {
   resetReasoningFold,
   toggleReasoningExpanded,
@@ -153,6 +153,51 @@ describe("MemoizedMessage with think tags", () => {
     expect(frame).toContain("Here is the final answer.");
     expect(frame).not.toContain("<think>");
     expect(frame).not.toContain("</think>");
+  });
+
+  it("shows folded reasoning for the first and follow-up assistant turns", () => {
+    const history: ChatHistoryItem[] = [
+      {
+        message: { role: "user", content: "hi" },
+        contextItems: [],
+      },
+      {
+        message: { role: "assistant", content: "hello" },
+        contextItems: [],
+        reasoning: {
+          active: false,
+          text: "first thought",
+          startAt: 0,
+          endAt: 1,
+        },
+      },
+      {
+        message: { role: "user", content: "what model" },
+        contextItems: [],
+      },
+      {
+        message: { role: "assistant", content: "unknown" },
+        contextItems: [],
+        reasoning: {
+          active: false,
+          text: "second thought",
+          startAt: 2,
+          endAt: 3,
+        },
+      },
+    ];
+
+    const frame = frameOf(
+      <>
+        {history.map((item, index) => (
+          <MemoizedMessage key={index} item={item} index={index} />
+        ))}
+      </>,
+    );
+
+    expect(frame.match(/Thinking {2}click to expand/g)).toHaveLength(2);
+    expect(frame).not.toContain("first thought");
+    expect(frame).not.toContain("second thought");
   });
 
   it("folds an unclosed think block instead of showing the raw tag", () => {

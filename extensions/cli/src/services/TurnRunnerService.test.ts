@@ -1,4 +1,9 @@
 import {
+  backgroundSubagentRunCount,
+  clearBackgroundSubagentRegistry,
+  registerBackgroundSubagentRun,
+} from "core/subagent/backgroundRuns.js";
+import {
   afterEach,
   describe,
   expect,
@@ -8,11 +13,6 @@ import {
 } from "vitest";
 
 import { messageQueue, type QueuedMessage } from "../stream/messageQueue.js";
-import {
-  backgroundSubagentRunCount,
-  clearBackgroundSubagentRegistry,
-  registerBackgroundSubagentRun,
-} from "../subagent/backgroundRuns.js";
 
 import { TurnRunnerService, type RunTurn } from "./TurnRunnerService.js";
 

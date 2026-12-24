@@ -4,11 +4,8 @@ import * as os from "os";
 import * as path from "path";
 import { promisify } from "util";
 
-import {
-  fireWorktreeCreate,
-  fireWorktreeRemove,
-} from "../../hooks/fireHook.js";
-import { logger } from "../../utils/logger.js";
+import { fireWorktreeCreate, fireWorktreeRemove } from "core/hooks/fireHook.js";
+import { logger } from "core/util/log.js";
 
 const execFileAsync = promisify(execFile);
 

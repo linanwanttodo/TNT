@@ -32,6 +32,12 @@ afterEach(() => {
 });
 
 describe("handleSkills management verbs", () => {
+  it("opens the skills browser when called with no arguments", async () => {
+    const listed = await handleSkills([]);
+    expect(listed.openSkillsBrowser).toBe(true);
+    expect(listed.output).toContain("demo");
+  });
+
   it("lists, disables and re-enables a skill through the loader state", async () => {
     const listed = await handleSkills(["list"]);
     expect(listed.output).toContain("demo [enabled]");
@@ -53,5 +59,70 @@ describe("handleSkills management verbs", () => {
   it("errors on an unknown skill instead of pretending", async () => {
     const result = await handleSkills(["disable", "ghost"]);
     expect(result.output).toContain("No skill named ghost");
+  });
+});
+
+describe("handleSkills explicit-only skills", () => {
+  const writeSkill = (relativeDir: string, frontmatter: string) => {
+    const dir = path.join(root, relativeDir);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "SKILL.md"),
+      `---\n${frontmatter}\n---\n\nBody\n`,
+    );
+  };
+
+  it("marks the skill and still runs it by name", async () => {
+    writeSkill(
+      ".tnt/skills/manual",
+      "name: manual\ndescription: Only when asked\ndisable-model-invocation: true",
+    );
+
+    const listed = await handleSkills([]);
+    expect(listed.output).toContain("manual [explicit only]");
+
+    // Invoking it by name is the whole point of the flag.
+    const run = await handleSkills(["manual"]);
+    expect(run.newInput).toContain('"manual"');
+  });
+
+  it("lists the shadowed copy and the path that wins", async () => {
+    writeSkill(".tnt/skills/deploy", "name: deploy\ndescription: Deploy it");
+    writeSkill(".claude/skills/deploy", "name: deploy\ndescription: Old copy");
+
+    const listed = await handleSkills([]);
+
+    expect(listed.output).toContain("Skill scan warnings:");
+    expect(listed.output).toContain(
+      `Skill "deploy" at ${path.join(".claude", "skills", "deploy", "SKILL.md")} is not loaded`,
+    );
+    expect(listed.output).toContain(
+      path.join(".tnt", "skills", "deploy", "SKILL.md"),
+    );
+  });
+
+  it("reports a skill folder linked in from outside the tree", async () => {
+    const sharedDir = path.join(root, "vendor", "shared");
+    const skillDir = path.join(sharedDir, "linked");
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      "---\nname: linked\ndescription: Linked skill\n---\n\nBody\n",
+    );
+    const skillsDir = path.join(root, ".tnt", "skills");
+    fs.mkdirSync(skillsDir, { recursive: true });
+    fs.symlinkSync(
+      skillDir,
+      path.join(skillsDir, "linked"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+
+    const listed = await handleSkills([]);
+
+    expect(listed.output).toContain("Skill scan warnings:");
+    expect(listed.output).toContain("outside the skills directory");
+    // The warning prints the path the loader resolved, which is the long form
+    // on Windows even when the temp directory was handed over shortened.
+    expect(listed.output).toContain(await fs.promises.realpath(skillDir));
   });
 });

@@ -2,14 +2,39 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getLocale, setLocale } from "core/i18n/index.js";
+import { RetrievalService } from "core/retrieval/service.js";
+import { env } from "core/util/env.js";
 import { GlobalContext } from "core/util/GlobalContext.js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { env } from "../../../config/env.js";
-import { getLocale, setLocale } from "../../../i18n/index.js";
-import { RetrievalService } from "../../../retrieval/service.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { handleIndex } from "./codebaseIndex.js";
+
+// This suite rewrites config.yaml, so it owns a throwaway global directory of
+// its own instead of trusting the runner setup. That way a direct run outside
+// vitest.config.ts (for example from the repository root) still cannot touch
+// the real ~/.tnt.
+const isolated = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs") as typeof import("node:fs");
+  const os = process.getBuiltinModule("node:os") as typeof import("node:os");
+  const path = process.getBuiltinModule(
+    "node:path",
+  ) as typeof import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-codebase-index-"));
+  process.env.TNT_GLOBAL_DIR = dir;
+  process.env.HOME = dir;
+  process.env.USERPROFILE = dir;
+  // The index build continues in the background after the cases finish, so
+  // the directory is removed when the worker exits rather than in afterAll.
+  process.on("exit", () => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors on exit.
+    }
+  });
+  return dir;
+});
 
 /**
  * The command works on the current working directory, which is how the CLI

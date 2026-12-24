@@ -2,35 +2,34 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { TntError, TntErrorReason } from "core/util/errors.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-// The tools' side effects outside the file itself are not what is under test.
-vi.mock("../retrieval/writeRefresh.js", () => ({
-  scheduleFileRefresh: vi.fn(),
-}));
-vi.mock("../telemetry/telemetryService.js", () => ({
-  telemetryService: {
-    recordLinesOfCodeModified: vi.fn(),
-    logToolResult: vi.fn(),
-  },
-}));
-vi.mock("../telemetry/utils.js", () => ({
-  calculateLinesOfCodeDiff: vi.fn(() => ({ added: 1, removed: 0 })),
-  getLanguageFromFilePath: vi.fn(() => "typescript"),
-}));
-
-import { editTool } from "./edit.js";
+import { editTool } from "core/tools/edit.js";
 import {
   changedFilesSinceSeen,
   changedSinceSeen,
   forgetSeenFiles,
   hasSeenFile,
   markFileAsSeen,
-} from "./fileState.js";
-import { multiEditTool } from "./multiEdit.js";
-import { readFileTool } from "./readFile.js";
-import { writeFileTool } from "./writeFile.js";
+} from "core/tools/fileState.js";
+import { multiEditTool } from "core/tools/multiEdit.js";
+import { readFileTool } from "core/tools/readFile.js";
+import { writeFileTool } from "core/tools/writeFile.js";
+import { TntError, TntErrorReason } from "core/util/errors.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The tools' side effects outside the file itself are not what is under test.
+vi.mock("core/retrieval/writeRefresh.js", () => ({
+  scheduleFileRefresh: vi.fn(),
+}));
+vi.mock("core/telemetry/telemetryService.js", () => ({
+  telemetryService: {
+    recordLinesOfCodeModified: vi.fn(),
+    logToolResult: vi.fn(),
+  },
+}));
+vi.mock("core/telemetry/utils.js", () => ({
+  calculateLinesOfCodeDiff: vi.fn(() => ({ added: 1, removed: 0 })),
+  getLanguageFromFilePath: vi.fn(() => "typescript"),
+}));
 
 let dir: string;
 let target: string;

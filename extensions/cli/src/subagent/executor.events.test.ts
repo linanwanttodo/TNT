@@ -1,15 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
-} from "../protocol/eventBus.js";
-import type { AgentEvent } from "../protocol/events.js";
-import { sessionStore } from "../session/store.js";
+} from "core/protocol/eventBus.js";
+import { sessionStore } from "core/session/store.js";
+import { executeSubAgent } from "core/subagent/executor.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { executeSubAgent } from "./executor.js";
-
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireSubagentStart: vi.fn().mockResolvedValue(undefined),
   fireSubagentStop: vi.fn().mockResolvedValue(undefined),
 }));
@@ -18,23 +16,23 @@ vi.mock("../services/index.js", () => ({
   services: { systemMessage: undefined, toolPermissions: undefined },
 }));
 
-vi.mock("../i18n/index.js", () => ({
+vi.mock("core/i18n/index.js", () => ({
   t: (key: string) => key,
 }));
 
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
 // The executor needs a runnable model to emit started/reported/finished
 // around; the failure path is what this suite exercises without one.
 const runAgentTurn = vi.fn();
-vi.mock("../session/controller.js", () => ({
+vi.mock("core/session/controller.js", () => ({
   runAgentTurn: (...args: unknown[]) => runAgentTurn(...args),
 }));
 
-vi.mock("../session/index.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../session/index.js")>();
+vi.mock("core/session/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/session/index.js")>();
   return { ...actual, getSessionActiveTeam: () => undefined };
 });
 

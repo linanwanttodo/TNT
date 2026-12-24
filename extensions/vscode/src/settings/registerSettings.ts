@@ -1,5 +1,6 @@
 import type { FromWebviewProtocol } from "core/protocol";
 import type { Message } from "core/protocol/messenger";
+import { mergeLegacyConfigModels } from "core/settings/legacyConfigModels";
 import {
   mergeGuiLocalStoragePrefs,
   migrateUnifiedSettings,
@@ -18,6 +19,7 @@ import {
   redactSettingsForWebview,
   type SettingsServiceLike,
 } from "./settingsHandlers";
+import { createStorageHandlers } from "./storageHandlers";
 
 /** Same shape as `VsCodeMessenger.onWebview`. */
 export type SettingsOnWebview = <T extends keyof FromWebviewProtocol>(
@@ -125,7 +127,9 @@ export function registerSettingsHost(
           key.startsWith("models.") ||
           key === "providers" ||
           key.startsWith("providers.") ||
-          key === "model",
+          key === "model" ||
+          key === "context.contextWindow" ||
+          key === "context",
       )
     ) {
       opts.onModelsChanged?.();
@@ -188,6 +192,29 @@ export function registerSettingsHost(
     handlers.deleteModel(msg.data),
   );
 
+  const storageHandlers = createStorageHandlers({
+    globalDir,
+    uninstallExtension: async () => {
+      const extensionId =
+        opts.context.extension?.id ?? "linanwanttodo.tnt-agent";
+      await vscode.commands.executeCommand(
+        "workbench.extensions.uninstallExtension",
+        extensionId,
+      );
+    },
+  });
+  opts.onWebview("storage/usage", () => storageHandlers.getUsage());
+  opts.onWebview("storage/delete", (msg) =>
+    storageHandlers.deleteCategories(msg.data),
+  );
+  opts.onWebview("storage/uninstall", (msg) =>
+    storageHandlers.uninstall(msg.data),
+  );
+  opts.onWebview("storage/sessions", () => storageHandlers.getSessions());
+  opts.onWebview("storage/deleteSession", (msg) =>
+    storageHandlers.deleteSession(msg.data),
+  );
+
   const unsubscribe = serviceLike.watch((settings, changedKeys, sources) => {
     // Watch broadcasts carry the full merged settings: broadcast()
     // redacts secrets exactly like settings/get (audit #15/#20). The
@@ -195,7 +222,7 @@ export function registerSettingsHost(
     // that just became malformed (or stopped being malformed).
     const loaded = service.load();
     broadcast(
-      settings,
+      mergeLegacyConfigModels(settings, globalDir),
       changedKeys,
       sources,
       loaded.layerInfos,

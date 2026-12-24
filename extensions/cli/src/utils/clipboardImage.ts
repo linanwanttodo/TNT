@@ -3,8 +3,9 @@ import { readFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { logger } from "core/util/log.js";
+
 import { runClipboardCommand } from "./clipboardCommand.js";
-import { logger } from "./logger.js";
 import { getNativeClipboardImage } from "./nativeClipboard.js";
 
 interface ClipboardImage {

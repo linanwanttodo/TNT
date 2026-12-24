@@ -2,13 +2,11 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import type { HookEventResult } from "core/hooks/types.js";
+import { executeStreamedToolCalls } from "core/stream/streamChatResponse.helpers.js";
+import { readFileTool } from "core/tools/readFile.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import type { HookEventResult } from "../hooks/types.js";
-import { readFileTool } from "../tools/readFile.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
-
-import { executeStreamedToolCalls } from "./streamChatResponse.helpers.js";
 
 const empty = (): Partial<HookEventResult> => ({ blocked: false, results: [] });
 
@@ -32,7 +30,7 @@ const fireHooks = vi.hoisted(() => ({
     results: [],
   })),
 }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreToolUse: (...args: unknown[]) => fireHooks.firePreToolUse(...args),
   firePostToolUse: (...args: unknown[]) => fireHooks.firePostToolUse(...args),
   firePostToolUseFailure: (...args: unknown[]) =>
@@ -82,7 +80,7 @@ afterEach(() => {
 describe("oversized result through the tool loop", () => {
   it("answers with a preview and keeps both the bytes and the hook note", async () => {
     const buildLog = `build started\n${"l".repeat(60_000)}`;
-    const toolsModule = await import("../tools/index.js");
+    const toolsModule = await import("core/tools/executeToolCall.js");
     const executeToolCall = vi
       .spyOn(toolsModule, "executeToolCall")
       .mockResolvedValue(buildLog);

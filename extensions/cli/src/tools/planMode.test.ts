@@ -1,15 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES } from "../services/types.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { SERVICE_NAMES } from "core/services/types.js";
 import {
   getSessionPromptProfile,
   setSessionPromptProfile,
-} from "../session/index.js";
-
-import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
-
-import { getAllAvailableTools } from "./index.js";
+} from "core/session/index.js";
+import { getAllAvailableTools } from "core/tools/executeToolCall.js";
+import { enterPlanModeTool, exitPlanModeTool } from "core/tools/planMode.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 describe("the plan mode tools", () => {
   beforeEach(() => {

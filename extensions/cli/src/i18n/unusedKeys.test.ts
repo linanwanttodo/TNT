@@ -19,16 +19,14 @@ import { describe, expect, it } from "vitest";
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
-const DICTIONARY = path.join(here, "index.ts");
+const repoRoot = path.resolve(packageRoot, "..", "..");
+const DICTIONARY = path.join(repoRoot, "core", "i18n", "index.ts");
 // The shared command descriptors live in core now and carry the CLI i18n key
 // names verbatim (`cmd.help`, `thought.level.off`, ...), so the scan has to
-// read them too or every key they resolve would look dead.
-const SCAN_DIRS = [
-  "src",
-  "e2e",
-  "test-utils",
-  path.resolve(packageRoot, "..", "..", "core", "commands", "registry"),
-];
+// read them too or every key they resolve would look dead. The shared kernel
+// asks for keys from every directory it grew, so the whole tree is read rather
+// than a list that has to be extended with each move.
+const SCAN_DIRS = ["src", "e2e", "test-utils", path.join(repoRoot, "core")];
 
 const DYNAMIC_KEY_PREFIXES: string[] = ["profile.desc."];
 
@@ -63,11 +61,8 @@ function sourceText(): string {
 
 function dictionaryKeys(): string[] {
   const text = fs.readFileSync(DICTIONARY, "utf8");
-  return [
-    ...new Set(
-      [...text.matchAll(/^  "([A-Za-z0-9.]+)":/gm)].map((match) => match[1]),
-    ),
-  ];
+  const line = text.match(/const KEYS =\s*"([^"]*)"/);
+  return line ? line[1].split("#") : [];
 }
 
 describe("the dictionary carries no key nobody asks for", () => {

@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { runMarketplaceCommand } from "core/plugins/marketplaceCommand.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { runMarketplaceCommand } from "../plugins/marketplaceCommand.js";
 
 import { pluginCommand } from "./plugin.js";
 

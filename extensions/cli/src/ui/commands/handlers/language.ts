@@ -1,5 +1,4 @@
 import chalk from "chalk";
-
 import {
   LOCALES,
   LOCALE_LABELS,
@@ -7,7 +6,8 @@ import {
   setLocale,
   t,
   type Locale,
-} from "../../../i18n/index.js";
+} from "core/i18n/index.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 export async function handleLanguage(
@@ -27,7 +27,9 @@ export async function handleLanguage(
         ...lines,
         "",
         chalk.dim(
-          `Usage: /language ${LOCALES.map((locale) => locale).join("|")}`,
+          t("language.usage", {
+            locales: LOCALES.map((locale) => locale).join("|"),
+          }),
         ),
       ].join("\n"),
     };
@@ -44,7 +46,10 @@ export async function handleLanguage(
   if (!matched) {
     return {
       output: chalk.red(
-        `Unknown language "${args[0]}". Choose one of: ${LOCALES.join(", ")}`,
+        t("language.unknown", {
+          value: args[0] ?? "",
+          locales: LOCALES.join(", "),
+        }),
       ),
     };
   }

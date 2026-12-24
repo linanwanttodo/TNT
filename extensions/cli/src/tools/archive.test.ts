@@ -3,10 +3,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 
+import { archiveTool } from "core/tools/archive.js";
 import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { archiveTool } from "./archive.js";
 
 let dir: string;
 const createdTempFiles: string[] = [];

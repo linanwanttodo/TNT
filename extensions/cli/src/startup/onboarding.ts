@@ -2,13 +2,14 @@ import * as fs from "fs";
 import * as path from "path";
 
 import chalk from "chalk";
+import { getApiClient } from "core/config/index.js";
+import { loadConfiguration } from "core/config/loader.js";
+import { defaultConfigPath } from "core/config/modelSelection.js";
+import { t } from "core/i18n/index.js";
+import { env } from "core/util/env.js";
 import { render } from "ink";
 import React from "react";
 
-import { env } from "../config/env.js";
-import { getApiClient } from "../config/index.js";
-import { loadConfiguration } from "../config/loader.js";
-import { defaultConfigPath } from "../config/modelSelection.js";
 import {
   CONFIG_PATH,
   buildConfigYaml,
@@ -17,7 +18,6 @@ import {
   writeConfig,
   type ProviderSetup,
 } from "../config/providerSetup.js";
-import { t } from "../i18n/index.js";
 import { KeypressProvider } from "../ui/contexts/KeypressContext.js";
 
 import { ProviderSetupScreen } from "./ProviderSetupScreen.js";

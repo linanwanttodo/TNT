@@ -6,9 +6,10 @@ import type { CommandDescriptor } from "./types.js";
  * `descriptionKey`s verbatim). Descriptors carry i18n keys, not translated
  * text, so a locale switch is picked up whenever a host rebuilds its list.
  *
- * Surface restrictions are the exception, not the rule: `ide`, `exit` and
- * `theme` only exist in the terminal, everything else is offered everywhere
- * and each host decides how to render its action.
+ * Surface restrictions are the exception, not the rule: `ide`, `exit`,
+ * `theme`, `config`, `vim` and `debug` only exist in the terminal,
+ * everything else is offered everywhere and each host decides how to render
+ * its action.
  */
 function builtin(
   name: string,
@@ -41,6 +42,8 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("info", "cmd.info"),
   builtin("model", "cmd.model"),
   builtin("brief", "cmd.brief"),
+  builtin("vim", "cmd.vim", { surfaces: ["cli"] }),
+  builtin("debug", "cmd.debug", { surfaces: ["cli"] }),
   builtin("think", "cmd.think", {
     // The depth is a fixed vocabulary, so completion can offer it: typing
     // `/think ` is how a reader switches without guessing the words.
@@ -69,6 +72,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("compact", "cmd.compact"),
   builtin("resume", "cmd.resume"),
   builtin("fork", "cmd.fork"),
+  builtin("tree", "cmd.tree"),
   builtin("title", "cmd.title"),
   builtin("goal", "cmd.goal"),
   builtin("plugins", "cmd.plugins", {
@@ -84,13 +88,6 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   }),
   builtin("worktree", "cmd.worktree"),
   builtin("output-style", "cmd.outputStyle"),
-  builtin("team", "cmd.team", {
-    subcommands: [
-      { name: "tasks", description: "Open the active team's task list" },
-      { name: "off", description: "Deactivate the current team" },
-      { name: "create", description: "Create a team roster" },
-    ],
-  }),
   builtin("peer", "cmd.peer"),
   builtin("loop", "cmd.loop"),
   builtin("meeting", "cmd.meeting", {
@@ -105,6 +102,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
     ],
   }),
   builtin("ide", "cmd.ide", { surfaces: ["cli"] }),
+  builtin("lsp", "cmd.lsp", { surfaces: ["cli"] }),
   builtin("diagnostics", "cmd.diagnostics"),
   builtin("index", "cmd.index"),
   builtin("rename", "cmd.rename"),
@@ -112,6 +110,14 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("jobs", "cmd.jobs"),
   builtin("tasks", "cmd.tasks"),
   builtin("cost", "cmd.cost"),
+  builtin("usage", "cmd.usage", { surfaces: ["cli"] }),
+  builtin("ssh", "cmd.ssh", {
+    surfaces: ["cli"],
+    subcommands: [
+      { name: "status", descriptionKey: "ssh.sub.status" },
+      { name: "disconnect", descriptionKey: "ssh.sub.disconnect" },
+    ],
+  }),
   builtin("sessions", "cmd.sessions"),
   builtin("subagents", "cmd.subagents"),
   builtin("workflow", "cmd.workflow"),
@@ -138,6 +144,10 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
       { name: "show", descriptionKey: "memory.sub.show" },
       { name: "enable", descriptionKey: "memory.sub.enable" },
       { name: "disable", descriptionKey: "memory.sub.disable" },
+      { name: "consolidate", descriptionKey: "memory.sub.consolidate" },
+      { name: "auto", descriptionKey: "memory.sub.auto" },
+      { name: "remove", descriptionKey: "memory.sub.remove" },
+      { name: "undo", descriptionKey: "memory.sub.undo" },
     ],
   }),
   builtin("hooks", "cmd.hooks", {

@@ -1,6 +1,5 @@
+import { flushStream } from "core/utils/exit.js";
 import { describe, expect, it } from "vitest";
-
-import { flushStream } from "./exit.js";
 
 describe("flushStream", () => {
   it("resolves only after the pending write callback fires", async () => {

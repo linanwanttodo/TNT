@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { Text } from "ink";
 import React from "react";
 
-import { t } from "../../i18n/index.js";
 import { useSessionSaveFailure } from "../hooks/useSessionSaveFailure.js";
 import { useTheme } from "../theme/tokens.js";
 

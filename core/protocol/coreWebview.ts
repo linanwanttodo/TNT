@@ -1,3 +1,4 @@
+import type { ContextUsage } from "../context/contextUsage.js";
 import type {
   AcpConfigOption,
   AcpKernelInfo,
@@ -18,6 +19,61 @@ import type {
 import type { AgentEvent, AgentQuizItemAnswer } from "./agentEvents.js";
 import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
+
+export interface StorageCategoryView {
+  id: string;
+  label: string;
+  description: string;
+  deletable: boolean;
+  paths: string[];
+  sizeBytes: number;
+  fileCount: number;
+  maxBytes?: number;
+}
+
+export interface StorageUsageView {
+  root: string;
+  generatedAt: string;
+  totalBytes: number;
+  categories: StorageCategoryView[];
+  configFiles: string[];
+  limits: { indexMaxBytes: number; cacheMaxBytes: number };
+  limitSources: { index: string; cache: string };
+  warnings: string[];
+}
+
+export interface StorageDeleteView {
+  freedBytes: number;
+  deleted: string[];
+  errors: string[];
+  usage: StorageUsageView;
+}
+
+export interface StorageUninstallView {
+  ok: boolean;
+  message?: string;
+}
+
+export interface StorageSessionView {
+  id: string;
+  kind: string;
+  title?: string;
+  sizeBytes: number;
+  updatedAtMs: number;
+  leased: boolean;
+  symlinked: boolean;
+}
+
+export interface StorageSessionsView {
+  sessions: StorageSessionView[];
+}
+
+export interface StorageDeleteSessionView {
+  ok: boolean;
+  trashedTo?: string;
+  error?: string;
+  sessions: StorageSessionView[];
+}
 
 export interface InstalledPluginView {
   id: string;
@@ -269,7 +325,7 @@ export interface AgentTurnRequest {
   /** The tool-permission mode the host holds for this turn. */
   mode: PermissionMode;
   /** The composer mode, which selects the system prompt. */
-  agentMode: "agent" | "plan" | "chat";
+  agentMode: "agent" | "plan" | "debug" | "chat";
   modelTitle?: string;
   /** Tool policy chosen in the Tools settings page, keyed by tool name. */
   toolPolicies?: Record<string, string>;
@@ -304,8 +360,40 @@ export interface SettingsPayload {
   errors?: string[];
 }
 
+/** A machine the editor-area Agent panel can run against. */
+export interface AgentPanelMachine {
+  id: string;
+  kind: "local" | "remote";
+  /** Remote host name from the editor's remote connection, when any. */
+  remoteName?: string;
+  current: boolean;
+}
+
+/** Local state the editor-area Agent panel shows above its empty composer. */
+export interface AgentPanelContext {
+  branch?: string;
+  isGit: boolean;
+  machine: "local" | "remote";
+  machines: AgentPanelMachine[];
+}
+
+export interface AgentPanelBranches {
+  current?: string;
+  branches: string[];
+}
+
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   didChangeSelectedProfile: [{ id: string }, void];
+  /** Workspace, branch and machine labels for the editor Agent panel header. */
+  "agentPanel/context": [undefined, AgentPanelContext];
+  "agentPanel/branches": [undefined, AgentPanelBranches];
+  "agentPanel/checkoutBranch": [{ name: string }, AgentPanelBranches];
+  "agentPanel/createBranch": [{ name: string }, AgentPanelBranches];
+  /** Switch machines: "connect" opens the editor's remote picker. */
+  "agentPanel/selectMachine": [
+    { id: "local" | "remote" | "connect" },
+    { ok: boolean; error?: string },
+  ];
   "permissions/setMode": [{ mode: PermissionMode; sessionId?: string }, void];
   "plugins/list": [
     undefined,
@@ -359,6 +447,8 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   ];
   /** Ask the host to open settings in an editor tab (singleton panel). */
   "settings/openEditor": [{ tab?: string } | undefined, void];
+  /** Ask the host to open the scheduled-tasks panel in an editor tab. */
+  "scheduled/openEditor": [undefined, void];
   /**
    * One-time migration report of GUI localStorage preferences. The host
    * merges them into settings (existing settings values win); on ack the
@@ -379,6 +469,26 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
    */
   "commands/list": [undefined, { commands: CommandDescriptor[] }];
   /**
+   * State directory storage usage by category, plus selective deletion and
+   * the uninstall/clean-data entry (core/storage). Host-handled like settings.
+   */
+  "storage/usage": [undefined, StorageUsageView];
+  "storage/delete": [
+    { categories: string[]; confirmed: boolean },
+    StorageDeleteView,
+  ];
+  "storage/uninstall": [
+    { target: "data" | "extension"; confirmed: boolean },
+    StorageUninstallView,
+  ];
+  /** Session files under sessions/: list with sizes, delete one to the trash. */
+  "storage/sessions": [undefined, StorageSessionsView];
+  "storage/deleteSession": [
+    { id: string; kind?: string; confirmed: boolean },
+    StorageDeleteSessionView,
+  ];
+
+  /**
    * Execute one system slash command in the host. The result is the
    * registry's discriminated union: `message` renders locally (never enters
    * model history), `prompt` expands to a normal turn, `sessionOp` asks the
@@ -392,7 +502,13 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   /** Runs one engine turn; events stream back as `agent/event`. */
   "agent/runTurn": [
     AgentTurnRequest,
-    { turnId: string; history: ChatHistoryItem[]; mode?: PermissionMode },
+    {
+      turnId: string;
+      history: ChatHistoryItem[];
+      mode?: PermissionMode;
+      /** The last request's context breakdown, recorded by the engine. */
+      contextUsage?: ContextUsage;
+    },
   ];
   "agent/interruptTurn": [{ sessionId: string }, void];
   "agent/permissionResponse": [

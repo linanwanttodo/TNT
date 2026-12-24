@@ -1,4 +1,6 @@
 import type { AssistantUnrolled } from "@tnt/config-yaml";
+import { getLocale, setLocale } from "core/i18n/index.js";
+import type { ConfigServiceState } from "core/services/types.js";
 import {
   afterEach,
   beforeEach,
@@ -8,9 +10,6 @@ import {
   vi,
   type MockedFunction,
 } from "vitest";
-
-import { getLocale, setLocale } from "../../i18n/index.js";
-import type { ConfigServiceState } from "../../services/types.js";
 
 import { handleSlashCommands } from "./dispatch.js";
 
@@ -36,7 +35,7 @@ vi.mock("./service.js", () => ({
 }));
 
 // Mock logger to avoid file system operations
-vi.mock("../../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -46,7 +45,7 @@ vi.mock("../../utils/logger.js", () => ({
 }));
 
 // Mock env.js to avoid file operations
-vi.mock("../../config/env.js", () => ({
+vi.mock("core/util/env.js", () => ({
   env: {
     continueHome: "/home/test/.continue",
   },
@@ -81,7 +80,7 @@ vi.mock("core/util/history.js", () => ({
 }));
 
 // Session transfer goes through the v2 store adapter.
-vi.mock("../../session/historyAdapter.js", () => ({
+vi.mock("core/session/historyAdapter.js", () => ({
   historyAdapter: {
     load: vi.fn(() => {
       throw new Error("not found");
@@ -94,7 +93,7 @@ vi.mock("../../session/historyAdapter.js", () => ({
 }));
 
 // Mock session functions
-vi.mock("../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionFilePath: vi.fn(
     () => "/home/test/.tnt/cli-sessions/continue-cli-pid-12345.json",
   ),
@@ -106,8 +105,26 @@ vi.mock("../../session/index.js", () => ({
   updateSessionTitle: vi.fn(),
 }));
 
+// Mock the skill scan so the namespace and bare-name paths stay hermetic.
+vi.mock("core/utils/loadMarkdownSkills.js", () => ({
+  loadMarkdownSkills: vi.fn(async () => ({
+    skills: [
+      {
+        name: "demo",
+        description: "Demo skill",
+        path: "./.tnt/skills/demo/SKILL.md",
+        content: "",
+        files: [],
+      },
+    ],
+    errors: [],
+    diagnostics: [],
+  })),
+  getSkillSlashCommandName: (skill: { name: string }) => `skill-${skill.name}`,
+}));
+
 // Mock the plugin registry so plugin commands can be exercised without disk
-vi.mock("../../plugins/loader.js", () => ({
+vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: vi.fn(() => ({
     plugins: [],
     hooks: { hooks: {} },
@@ -254,7 +271,7 @@ describe("slashCommands", () => {
     it("should use test session directory when in test mode", async () => {
       const { services } = await import("../../services/index.js");
       const { getSessionFilePath, getCurrentSession } =
-        await import("../../session/index.js");
+        await import("core/session/index.js");
 
       // Mock the session functions for this specific test
       (getSessionFilePath as any).mockReturnValue(
@@ -283,7 +300,7 @@ describe("slashCommands", () => {
     });
 
     it("should handle /title command with valid title", async () => {
-      const { updateSessionTitle } = await import("../../session/index.js");
+      const { updateSessionTitle } = await import("core/session/index.js");
 
       const result = await handleSlashCommands(
         "/title My New Session Title",
@@ -319,7 +336,7 @@ describe("slashCommands", () => {
     });
 
     it("should handle /title command when session update fails", async () => {
-      const { updateSessionTitle } = await import("../../session/index.js");
+      const { updateSessionTitle } = await import("core/session/index.js");
 
       (updateSessionTitle as any).mockImplementation(() => {
         throw new Error("Failed to save session");
@@ -338,7 +355,7 @@ describe("slashCommands", () => {
     });
 
     it("should handle /rename as an alias for /title", async () => {
-      const { updateSessionTitle } = await import("../../session/index.js");
+      const { updateSessionTitle } = await import("core/session/index.js");
       (updateSessionTitle as any).mockReset();
 
       const result = await handleSlashCommands(
@@ -465,7 +482,7 @@ describe("slashCommands", () => {
       }[],
     ) {
       const { getCurrentSession, listSubagentSessions } =
-        await import("../../session/index.js");
+        await import("core/session/index.js");
       (getCurrentSession as any).mockReturnValue({ sessionId: parentId });
       (listSubagentSessions as any).mockReturnValue(children);
     }
@@ -504,7 +521,7 @@ describe("slashCommands", () => {
 
       await handleSlashCommands("/subagents", mockAssistant);
 
-      const { listSubagentSessions } = await import("../../session/index.js");
+      const { listSubagentSessions } = await import("core/session/index.js");
       expect(listSubagentSessions).toHaveBeenCalledWith("parent");
     });
 
@@ -529,7 +546,7 @@ describe("slashCommands", () => {
 
   describe("/back", () => {
     async function mockCurrentSession(session: Record<string, unknown>) {
-      const { getCurrentSession } = await import("../../session/index.js");
+      const { getCurrentSession } = await import("core/session/index.js");
       (getCurrentSession as any).mockReturnValue(session);
     }
 
@@ -562,6 +579,34 @@ describe("slashCommands", () => {
       const result = await handleSlashCommands("/parent", mockAssistant);
 
       expect(result?.loadSessionId).toBe("parent");
+    });
+  });
+
+  describe("skill invocation forms", () => {
+    it("runs a skill with the colon namespace form", async () => {
+      const result = await handleSlashCommands("/skills:demo", mockAssistant);
+
+      expect(result?.newInput).toContain('"demo"');
+    });
+
+    it("accepts the full-width colon an IME produces", async () => {
+      const result = await handleSlashCommands("/skills：demo", mockAssistant);
+
+      expect(result?.newInput).toContain('"demo"');
+    });
+
+    it("still runs the space form and the prefixed slash name", async () => {
+      const space = await handleSlashCommands("/skills demo", mockAssistant);
+      expect(space?.newInput).toContain('"demo"');
+
+      const prefixed = await handleSlashCommands("/skill-demo", mockAssistant);
+      expect(prefixed?.newInput).toContain('"demo"');
+    });
+
+    it("runs a skill from its bare slash name", async () => {
+      const result = await handleSlashCommands("/demo", mockAssistant);
+
+      expect(result?.newInput).toContain('"demo"');
     });
   });
 

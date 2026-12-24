@@ -2,17 +2,16 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { resetShellSessionsForTests } from "core/tools/shellSession.js";
+import type { ToolRunOutcome } from "core/tools/types.js";
+import { backgroundSignalManager } from "core/utils/backgroundSignalManager.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
 import { currentEngineSessionId } from "../engine/context.js";
-import { backgroundJobService } from "../services/BackgroundJobService.js";
-import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
-
-import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
-import { resetShellSessionsForTests } from "./shellSession.js";
-import type { ToolRunOutcome } from "./types.js";
 
 const runText = textRun(runTerminalCommandTool);
 const checkText = textRun(checkBackgroundJobTool);

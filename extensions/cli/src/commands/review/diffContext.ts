@@ -1,9 +1,9 @@
 import { execFileSync } from "child_process";
 import { readFileSync } from "fs";
 
-import { logger } from "../../utils/logger.js";
+import { logger } from "core/util/log.js";
 
-const MAX_DIFF_SIZE = 50 * 1024; // 50KB
+export const MAX_DIFF_SIZE = 50 * 1024; // 50KB
 
 /** One new file has no diff to keep it small, so it is capped on its own. */
 const MAX_UNTRACKED_FILE_SIZE = 20 * 1024; // 20KB

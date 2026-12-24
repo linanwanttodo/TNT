@@ -3,11 +3,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 
+import { readFileTool } from "core/tools/readFile.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
-
-import { readFileTool } from "./readFile.js";
 
 const run = textRun(readFileTool);
 

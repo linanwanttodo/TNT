@@ -1,31 +1,32 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import chalk from "chalk";
-import type { ChatHistoryItem, Session, ToolStatus } from "core/index.js";
-import type { Express, NextFunction, Request, Response } from "express";
-
-import { describeChangedFiles } from "../agent/changedFiles.js";
-import { takeExplorationNote } from "../agent/explorationNote.js";
 import {
   fireSessionEnd,
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../hooks/fireHook.js";
-import { t } from "../i18n/index.js";
-import type { TurnBudgetLimits } from "../loop/turnBudget.js";
-import { subscribeAgentEvents } from "../protocol/eventBus.js";
+} from "core/hooks/fireHook.js";
+import { t } from "core/i18n/index.js";
+import type { ChatHistoryItem, Session, ToolStatus } from "core/index.js";
+import type { TurnBudgetLimits } from "core/loop/turnBudget.js";
+import { subscribeAgentEvents } from "core/protocol/eventBus.js";
+import { runAgentTurn } from "core/session/controller.js";
+import { requestHistory } from "core/session/prepareTurn.js";
+import { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
+import { logger } from "core/util/log.js";
+import { formatError } from "core/utils/formatError.js";
+import { getGitDiffSnapshot } from "core/utils/git.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
+import type { Express, NextFunction, Request, Response } from "express";
+
+import { describeChangedFiles } from "../agent/changedFiles.js";
+import { takeExplorationNote } from "../agent/explorationNote.js";
+import { consolidateMemoryAfterTurn } from "../memory/sessionConsolidation.js";
 import { services } from "../services/index.js";
-import { runAgentTurn } from "../session/controller.js";
-import { requestHistory } from "../session/prepareTurn.js";
 import { titleSessionIfUntitled } from "../session/title.js";
-import { StreamCallbacks } from "../stream/streamChatResponse.types.js";
-import { stopAllBackgroundSubagents } from "../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
-import { formatError } from "../utils/formatError.js";
-import { getGitDiffSnapshot } from "../utils/git.js";
-import { logger } from "../utils/logger.js";
-import { composeServedPrompt } from "../utils/promptNotes.js";
 import { requestToken, tokenEquals } from "../utils/requestToken.js";
 
 /**
@@ -135,6 +136,7 @@ export async function finishServedTurn(
   lastAssistantMessage: string,
 ): Promise<void> {
   await fireStop(lastAssistantMessage).catch(() => {});
+  await consolidateMemoryAfterTurn().catch(() => {});
 }
 
 /**
@@ -144,11 +146,10 @@ export async function finishServedTurn(
  * `() => false`, so it could only ever add a timer to every response.
  */
 /**
- * The stream callbacks shared by every surface that serves a session over
- * HTTP (serve and webui standalone): permission requests land in the state's
- * pendingPermission for the HTTP face to expose, and system notices go to
- * the history. Tool events are no-ops here because ChatHistoryService
- * already records them.
+ * The stream callbacks for a session served over HTTP (`tnt serve`):
+ * permission requests land in the state's pendingPermission for the HTTP
+ * face to expose, and system notices go to the history. Tool events are
+ * no-ops here because ChatHistoryService already records them.
  */
 export function buildServedStreamCallbacks(
   state: ServerState,
@@ -411,9 +412,9 @@ export function serveTokenRefusal(
 
 /**
  * The request-level token check behind the gate. The token travels as a
- * Bearer header, the webui cookie (shared shape, so a client that talks to
- * both surfaces keeps one helper), or a `?token=` query parameter - the last
- * one exists because EventSource cannot set request headers.
+ * Bearer header, the `tnt_serve_token` cookie, or a `?token=` query
+ * parameter - the last one exists because EventSource cannot set request
+ * headers.
  */
 export function serveTokenGateHandler(
   token: string,

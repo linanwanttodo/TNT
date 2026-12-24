@@ -1,5 +1,6 @@
 import path from "path";
 
+import { globFilesTool } from "core/tools/globFiles.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // `vi.mock` is hoisted above the module body, so the spy has to be built inside
@@ -29,11 +30,9 @@ const proc = vi.hoisted(() => {
 });
 
 vi.mock("child_process", () => ({ execFile: proc.execFile }));
-vi.mock("./searchCode.js", () => ({
+vi.mock("core/tools/searchCode.js", () => ({
   checkIfRipgrepIsInstalled: async () => true,
 }));
-
-import { globFilesTool } from "./globFiles.js";
 
 /**
  * `globFiles.test.ts` runs the real search program. These cases read the spawn

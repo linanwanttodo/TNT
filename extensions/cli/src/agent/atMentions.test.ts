@@ -3,6 +3,7 @@ import * as os from "os";
 import * as path from "path";
 
 import type { ContextItemWithId } from "core/index.js";
+import { changedSinceSeen } from "core/tools/fileState.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("core/attachments/attachmentStore.js", () => ({
@@ -26,8 +27,6 @@ vi.mock("core/attachments/attachmentStore.js", () => ({
   }),
   AttachmentTooLargeError: class extends Error {},
 }));
-
-import { changedSinceSeen } from "../tools/fileState.js";
 
 import { expandMentions } from "./atMentions.js";
 

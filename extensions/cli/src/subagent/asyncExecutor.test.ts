@@ -1,10 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
-} from "../protocol/eventBus.js";
-import type { AgentEvent } from "../protocol/events.js";
+} from "core/protocol/eventBus.js";
+import {
+  backgroundSubagentRunCount,
+  clearAsyncSubagentRuns,
+  dispatchSubAgent,
+  getSubagentRun,
+  resumeSubagentRun,
+  stopAllBackgroundSubagents,
+  stopSubagentRun,
+} from "core/subagent/asyncExecutor.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const executeSubAgent = vi.hoisted(() => vi.fn());
 const saveSubagentSession = vi.hoisted(() =>
@@ -38,33 +46,33 @@ const updateSubagentSession = vi.hoisted(() =>
   ),
 );
 const loadSessionById = vi.hoisted(() => vi.fn(() => childSession));
+const enqueueMessage = vi.hoisted(() =>
+  vi.fn(async (_message: string) => true),
+);
+const startDraining = vi.hoisted(() => vi.fn());
 
-vi.mock("./executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: (...args: unknown[]) => executeSubAgent(...args),
 }));
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   saveSubagentSession,
   updateSubagentSession,
   loadSessionById,
   getCurrentSession: () => ({ sessionId: "parent-1", delegationDepth: 0 }),
 }));
-vi.mock("../realm/realmTree.js", () => ({
+vi.mock("core/realm/realmTree.js", () => ({
   ROOT_REALM: 0,
   realmTree: { fork: vi.fn(() => 7) },
 }));
-vi.mock("../utils/logger.js", () => ({
+vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-
-import {
-  backgroundSubagentRunCount,
-  clearAsyncSubagentRuns,
-  dispatchSubAgent,
-  getSubagentRun,
-  resumeSubagentRun,
-  stopAllBackgroundSubagents,
-  stopSubagentRun,
-} from "./asyncExecutor.js";
+vi.mock("../stream/messageQueue.js", () => ({
+  messageQueue: { enqueueMessage },
+}));
+vi.mock("../services/TurnRunnerService.js", () => ({
+  turnRunnerService: { startDraining },
+}));
 
 const agent = { model: { name: "explore" }, llmApi: {}, assistant: {} } as any;
 const parentContext = {
@@ -91,6 +99,8 @@ beforeEach(() => {
   saveSubagentSession.mockClear();
   updateSubagentSession.mockClear();
   loadSessionById.mockClear();
+  enqueueMessage.mockClear();
+  startDraining.mockClear();
 });
 
 describe("asynchronous subagent runtime", () => {
@@ -127,6 +137,15 @@ describe("asynchronous subagent runtime", () => {
         message: expect.stringContaining("child-1"),
       }),
     );
+    // The same completion also reaches the parent model as a user message,
+    // once, with the run ids and the TaskOutput pointer.
+    await vi.waitFor(() => {
+      expect(enqueueMessage).toHaveBeenCalledTimes(1);
+    });
+    expect(enqueueMessage.mock.calls[0][0]).toContain("[subagent-completion]");
+    expect(enqueueMessage.mock.calls[0][0]).toContain("child-1");
+    expect(enqueueMessage.mock.calls[0][0]).toContain("TaskOutput");
+    expect(startDraining).toHaveBeenCalledTimes(1);
   });
 
   it("stores worktree isolation in the runtime config", async () => {
@@ -267,6 +286,7 @@ describe("asynchronous subagent runtime", () => {
         message: expect.stringContaining("cancelled"),
       }),
     );
+    expect(enqueueMessage).not.toHaveBeenCalled();
   });
 
   it("rejects a root session as a resume target", async () => {

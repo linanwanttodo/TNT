@@ -1,8 +1,7 @@
 import { get as httpGet } from "node:http";
 
+import { t } from "core/i18n/index.js";
 import { describe, expect, it, vi } from "vitest";
-
-import { t } from "../i18n/index.js";
 
 import {
   buildAuthUrl,

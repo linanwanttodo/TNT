@@ -75,10 +75,40 @@ marketplace 条目可以指向 git 仓库、GitHub 仓库、URL、本地目录�
 
 ## 查看已安装内容
 
-```
-/plugins
-```
+`/plugins` 打开插件面板，包含 Discover、Installed、Marketplaces、Errors、Services
+和 Stats 标签页。用左右键或 Tab 切换标签、上下键移动、直接输入搜索、Enter 查看
+插件详情、Esc 返回对话。在详情页里可以安装、更新、启用、停用或卸载插件，
+Marketplaces 标签页用于管理已注册的插件市场。
 
-列出每个已安装插件及其贡献的部件，这是查找某个斜杠命令或钩子来源的最快方式。
-上游目录保留的 marketplace 名称会被拒绝，因此第三方 marketplace 不能遮蔽官方
-marketplace。
+文本子命令继续保留给脚本和无界面环境：`/plugins list`、
+`/plugins install <name> --yes`、`/plugins uninstall <name>`、
+`/plugins search <关键词>`、`/plugins enable <name>`、`/plugins disable <name>`
+以及 `/plugins marketplace …`。上游目录保留的 marketplace 名称会被拒绝，因此
+第三方 marketplace 不能遮蔽官方 marketplace。
+
+## 内置 LSP 预设与安装
+
+TNT 本身不内置、也不会自动启动任何语言服务器；语言服务器始终由已安装插件在
+`lspServers` 中声明。内置的 `tnt` 目录下带有一个 `lsp` 插件，预设了约 55 个常用
+服务器（TypeScript/JavaScript、Python、Go、Rust、C/C++、Java、Kotlin、C#、
+Ruby、PHP、Lua、Haskell、OCaml、Elixir、Erlang、Zig、Dart、Swift、YAML、HTML、
+CSS、JSON、Tailwind、Svelte、Vue、Astro、Dockerfile 等）：
+
+- 打开 `/plugins` 在 Discover 中安装 **LSP Language Servers**，或运行
+  `/plugins install lsp@tnt --yes`。该内置目录是本地内容，不需要联网。
+- 每个预设包含服务器命令、默认参数、扩展名到语言 id 的映射，以及根标记
+  （如 `Cargo.toml`、`go.mod`、`tsconfig.json`、`pyproject.toml`、
+  `compile_commands.json`、`pom.xml` 等）。
+- 服务器**不会一次性全部启动**。当某个文件第一次请求定义、引用、悬停、补全、
+  符号或诊断时，只启动覆盖该文件语言且项目根标记匹配的服务器。找不到可执行文件
+  的服务器会被跳过，`/lsp` 会给出安装命令提示。
+- 命令优先从项目本地的 bin 目录查找（`node_modules/.bin`、`.venv/bin` 等），
+  然后再查 `PATH`。
+- 空闲五分钟的服务器会被停止（可用 `TNT_LSP_IDLE_TIMEOUT_MS` 调整），下次
+  有匹配请求时重新拉起。
+- `/lsp` 会列出每个已声明服务器的状态：运行中、已发现未启动、空闲已回收、未安装、
+  或当前项目没有匹配的根标记。
+
+如果想声明自己的服务器，在任何插件的 `lspServers` 字段里使用同样格式即可；
+支持 `extensionToLanguage`、`rootMarkers`、`initializationOptions`、`settings`
+和 `installHint`。内置插件就是普通插件：停用或卸载它就会移除它声明的全部服务器。

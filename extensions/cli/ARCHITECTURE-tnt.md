@@ -28,7 +28,7 @@ moves - which is why its `src/test-utils` exclude is gone now that the directory
 | `commands/`, `ui/commands/`                                                                             | argv subcommands (`chat`, `serve`, `ls`, `review`, `checks`) and the slash-command pipeline - two separate dispatchers |
 | `services/`                                                                                             | long-lived services resolved through `ServiceContainer`                                                                |
 | `config/`, `session/`, `startup/`, `platform/`                                                          | config loading, session store, bootstrap, platform client                                                              |
-| `i18n/`                                                                                                 | translations and locale switching                                                                                      |
+| `i18n/`                                                                                                 | the translation-table guards; the table is `core/i18n/index.ts`                                                        |
 | `utils/`                                                                                                | leaf helpers; it may not reach upward except through the exemptions the ratchet lists                                  |
 
 ## One loop, four surfaces
@@ -39,7 +39,7 @@ ACP session worker. Every surface reaches
 it through `session/controller.ts`, which is the only production importer of the loop (the
 summarizer is the documented exception). The controller stamps each turn with a session id, a turn
 id, and a monotonic sequence, then maps `StreamCallbacks` to the typed events in
-`protocol/events.ts` through `stream/eventAdapter.ts`. `tnt serve` exposes that contract at
+`core/protocol/agentEvents.ts` through `stream/eventAdapter.ts`. `tnt serve` exposes that contract at
 `GET /events` as server-sent events while keeping the polling endpoints for the current remote
 client. `tnt --acp` runs a supervisor that spawns one single-session worker process per editor
 session; the supervisor forwards the same event contract as ACP session/update and forwards
@@ -102,8 +102,8 @@ the terminal cannot be measured.
 
 The prefix is assembled in build order, each part announced so it can be attributed later:
 
-1. `base` (the CLI's own text) - `agent/systemMessage.ts`
-2. `planMode` - only in plan mode, text shared with the `plan` profile (`agent/promptProfiles.ts`)
+1. `base` (the CLI's own text) - `agent/systemMessage.ts` (adapter over `core/prompt/systemMessage.ts`)
+2. `planMode` - only in plan mode, text shared with the `plan` profile (`core/prompt/promptProfiles.ts`)
 3. `promptProfile` - the task-shaped axis, skipped when the mode already supplied the plan text
 4. `headless`, `jsonOutput` - output shape
 5. `outputStyle` - a plugin-forced or session-chosen style (`ui/commands/handlers/outputStyle.ts`)
@@ -142,12 +142,35 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `e4d621069b73705d` for the
-  TUI (15826 characters), `095ac6e14d0ab4be` with JSON output (16242), `fda5493a397142c5` headless
-  (16333), `0138e04966fc6ff2` headless + JSON (16749). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `002ff00a5a5a500e` for the
+  TUI (17530 characters), `1a89dca5f003905c` with JSON output (17946), `058e86e1671267c7` headless
+  (18037), `23dca08ab20c6267` headless + JSON (18453). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
-  style, the user's rules and the environment block stay outside it.
+  style, the user's rules, the memory index and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
+- The bytes are not the meaning, so the prompt is also audited semantically in
+  `agent/promptAudit/`: `clauses.ts` and `gates.ts` are the table, `assert.ts` and `structure.ts`
+  are the checks, and `agent/promptAudit/audit.test.ts` runs one case per row. A clause is an
+  anchor heading plus keywords that must keep their order, so a rewrite that drops one layer of
+  the precedence chain fails by name instead of passing because the old sentence was not quoted
+  anywhere. A gate pairs a session switch - memory, headless, plan mode, profile, JSON output -
+  with the sections it is allowed to add. `agent/promptAudit/audit.mutation.test.ts` carries one
+  deliberate break per row, so a row cannot go stale without its counterexample failing. An
+  intended prompt change moves the clause row and the fingerprint digests together.
+- **Prefix changelog, 2026-12-24 (delegation discipline):** the base prompt gained a short
+  `# Delegating work` section: which primitive fits which job, reading and synthesizing a child's
+  report before briefing a self-contained follow-up spec, resuming versus starting a fresh child,
+  keeping verification independent of implementation, and receiving a background completion as a
+  user message instead of polling. The static spine grows by 1127 characters to
+  `002ff00a5a5a500e`/17530 (TUI), `1a89dca5f003905c`/17946 (TUI JSON), `058e86e1671267c7`/18037
+  (headless), `23dca08ab20c6267`/18453 (headless JSON) - one cold start per session.
+- **Prefix changelog, 2026-12-24 (memory store):** the Memory clause now describes one file per
+  memory under `.tnt/memory/`, `~/.tnt/memory/` and `~/.tnt/teams/<team>/memory/` beside the two
+  legacy `TNT.md` files, which are still loaded whole. The static spine grows by 577 characters to
+  `e5806432860b297f`/16403 (TUI), `054a32f48dac472a`/16819 (TUI JSON), `9deea29a9faea68c`/16910
+  (headless), `0f29142b5b22fb0e`/17326 (headless JSON) - one cold start per session. The memory
+  index and recall sections the change adds are volatile: `agent/memorySections.test.ts` asserts
+  the static spine is byte-identical with and without memories on disk.
 - **Prefix changelog, 2026-12-23 (prompt precedence and memory):** the conflict
   hierarchy now puts the harness system prompt and the user's latest direct
   instruction above rule files, and the memory clause states dedupe, global
@@ -451,23 +474,38 @@ data` section (mask values rather than quoting them), a temp-directory exception
   the same 54 tools. It sits in every session's prefix, so the cold start is
   paid once on the next request.
 
+- **Prefix changelog, 2026-12-24:** `Debug` joined the registry: the agent can
+  drive a DAP adapter for breakpoints, stepping, stack frames, variables and
+  expression evaluation. One new definition adds 3431 characters (1307 of
+  description, 2116 of schema, the name and separators), moving the digest from
+  `d34351025cd2a165`/51378 to `81457892ea7cc7dd`/54809 over 55 tools. It sits
+  in every session's prefix, so the cold start is paid once on the next request.
+
+- **Prefix changelog, 2026-12-24:** `Bash` gained an `input` parameter and
+  guidance for interactive commands: answers to y/n prompts can be pre-supplied,
+  and password prompts are answered by the user in the composer instead of
+  being typed by the model. The schema and description together add 1388
+  characters, moving the digest to `0674aed768016e98`/56197 over the same 55
+  tools. It sits in every session's prefix, so the cold start is paid once on
+  the next request.
+
 - **Prefix changelog, 2026-12-25:** `Read` gained a `pages` argument for PDF
   text (at most 20 pages per call), and `Archive` (zip/tar list and
   single-entry extract), `Sqlite` (read-only query) and opt-in `GenerateImage`
-  joined the registry. Three new definitions plus the Read schema add 2511
-  characters, moving the digest to `57fdaa1ab7e121c9`/53889 over 57 tools. The
-  definitions sit in every session's prefix; `GenerateImage` is only offered
-  when its opt-in switch is set, so a default session does not bill it.
+  joined the registry. Three new definitions and the Read schema add 2511
+  characters on top of the Debug and interactive-Bash surface, moving the
+  digest to `63234ea9c9926acb`/58708 over 58 tools. `GenerateImage` is only
+  offered when its opt-in switch is set, so a default session does not bill it.
 
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `57fdaa1ab7e121c9` over 57 tools and 53889 characters (name + description + parameter schema, in
+  `63234ea9c9926acb` over 58 tools and 58708 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the
   project into another directory cold-started the cache for every session. The working
   directory is still stated, once, in the environment block.
-  All 53 are in `ALL_BUILT_IN_TOOLS`: the four the request
-  assembles from `src/tools/index.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
+  All 55 are in `ALL_BUILT_IN_TOOLS`: the four the request
+  assembles from `core/tools/executeToolCall.tsx`'s own arrays (`CheckBackgroundJob`, `EnterPlanMode`,
   `ExitPlanMode`, `Glob`) joined the registry on 2026-10-20, so the digest and the
   default-deny name list now read the same set. `ToolSearch` joined on 2026-10-22 and is
   advertised only while something is deferred; since 2026-10-25 a fixed set of situational
@@ -491,8 +529,8 @@ data` section (mask values rather than quoting them), a temp-directory exception
 ## Tools and permissions
 
 - Registration: `tools/registry.ts` composes what exists (capability gates and the stable order the
-  request is billed in), `tools/mcp.ts` owns MCP naming and translation, and `tools/index.tsx` is the
-  public facade that parses, converts and executes a call. Names: `tools/builtInToolNames.ts`;
+  request is billed in), `tools/mcp.ts` owns MCP naming and translation, and `core/tools/executeToolCall.tsx` is the
+  public facade that parses, converts and executes a call. Names: `core/tools/builtInToolNames.ts`;
   instances for display and policy lookups: `tools/allBuiltIns.ts`.
 - Selection: `tools/selection/` owns what one request advertises. `deferral.ts` decides whether MCP
   schemas are replaced by `ToolSearch` (a tenth of the model's window, or an explicit
@@ -504,9 +542,9 @@ data` section (mask values rather than quoting them), a temp-directory exception
   fails on a tool with no policy in either mode list and on a policy naming a tool nobody is
   offered (unless declared conditional), and `tools/toolGuidance.test.ts` pins the working rules
   that ship inside tool descriptions.
-- Writes are bounded twice: `permissions/workspacePath.ts` is consulted by the policy layer
+- Writes are bounded twice: `core/permissions/workspacePath.ts` is consulted by the policy layer
   (`workspaceOnly`, judging every path a patch names) and by the tools themselves;
-  `tools/fileState.ts` still guards whole-file writes, while exact edits and hunks are
+  `core/tools/fileState.ts` still guards whole-file writes, while exact edits and hunks are
   replayed against current contents so unrelated external changes are preserved.
 - Approval keys are per tool and per resolved path (`permissions/sessionApprovals.ts`), so an
   approved edit never becomes an approved overwrite. `ApplyPatch` is the multi-file case: one call,
@@ -528,7 +566,7 @@ data` section (mask values rather than quoting them), a temp-directory exception
 
 ## i18n
 
-`i18n/index.ts` types the table as `Record<TranslationKey, string>`, so a missing translation is a
+`core/i18n/index.ts` types the table as `Record<TranslationKey, string>`, so a missing translation is a
 compile error rather than an English leak. `ui/commands/handlers/localeCoverage.test.ts` switches
 locale and asserts rendered Chinese; `commands/outputCopy.test.ts` scans `src/commands/**` and fails
 on a `console.*` literal with words that never went through `t()`, or on a `throw new …Error("…")`
@@ -601,7 +639,7 @@ lives beside:
 - `src/tools/toolPrefixFingerprint.test.ts` - the billed tool prefix is the digest
   named in this file, over the number of tools it names, and no built-in tool this
   package exports sits outside that digest.
-- `src/i18n/index.test.ts` - every dictionary key has a Chinese value that differs
+- `core/i18n/index.vitest.ts` - every dictionary key has a Chinese value that differs
   from its English one.
 - `src/i18n/unusedKeys.test.ts` - and no key is carried that no caller asks for,
   with the one dynamic key prefix it must skip named and re-checked.
@@ -616,7 +654,7 @@ than 250 files so an empty scan cannot pass.
 - The three prompt-canon choices are closed: citations are a bare `path:line` (readable, greppable,
   no fence), `Read` keeps its line-number prefix because a citation has to be checkable, and mode
   selection is the immediate, unannounced behaviour described above. The prefix cost of the
-  numbering is measured and recorded at `tools/readFile.ts` (`+9.57%` on a 2,000-line file). The
+  numbering is measured and recorded at `core/tools/readFile.ts` (`+9.57%` on a 2,000-line file). The
   ruling is that the caps are judged on what is actually sent: the refusal stays a judgement on the
   raw bytes on disk, so no readable file becomes refused, while the numbered body is trimmed to the
   same character cap from the tail and the bounds sentence says how much came back. A saturated read

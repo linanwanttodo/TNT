@@ -157,7 +157,6 @@ export default [
       "src/commands/chat.ts", // max-lines
       "src/config/providerSetup.ts", // max-lines (protocol presets and setup writer)
       "src/hooks/hookRunner.ts", // max-lines
-      "src/i18n/index.ts", // max-lines (translation tables)
       "src/session/index.ts", // max-lines
       "src/stream/streamChatResponse.ts", // max-lines
       "src/agent/atMentions.ts", // max-statements (55)
@@ -165,7 +164,6 @@ export default [
       "src/compaction/index.ts", // max-params (6)
       "src/loop/loopDetector.ts", // max-depth (5)
       "src/permissions/permissionChecker.ts", // complexity (31)
-      "src/plugins/marketplaceManager.ts", // complexity (31)
       "src/lsp/client.ts", // two small classes in one file
     ],
     rules: {

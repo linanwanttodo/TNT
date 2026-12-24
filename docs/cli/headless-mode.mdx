@@ -43,6 +43,25 @@ editor tool integrations. Set `FORCE_NO_TTY` to require that behaviour explicitl
 docker run --rm my-image tnt -p "Review the changes" --format json
 ```
 
+## Autonomous goals
+
+`tnt goals` manages persistent goals that a local heartbeat iterates on, with
+budget caps (runs, tokens, cost, wall time), verified progress, and stall or
+failure backoff. State lives under `~/.tnt/autonomous`.
+
+Goals run only while a host is alive: `tnt serve` or `tnt schedule daemon`.
+Only one host at a time runs the queue, and a critical battery policy pauses
+autonomous runs until power returns.
+
+| Command | Purpose |
+| --- | --- |
+| `tnt goals add --title ... --detail ... --workspace ...` | create a goal |
+| `tnt goals list [--json]` | list goals with budget and last verification |
+| `tnt goals show <id>` | show progress, budget and recent reports |
+| `tnt goals pause <id>` / `resume <id>` | pause or resume a goal |
+| `tnt goals approve <id>` | approve a queued agent proposal |
+| `tnt goals drop <id>` / `stop-all` | remove one goal / pause all runnable goals |
+
 ## Other entry points
 
 | Command | Purpose |
@@ -50,7 +69,7 @@ docker run --rm my-image tnt -p "Review the changes" --format json
 | `tnt ls [--json]` | list saved sessions |
 | `tnt review` | review changes against a base ref, with `--fix` and `--patch` |
 | `tnt checks` | show CI check statuses for a PR (`list`, `accept`, `reject`) |
-| `tnt serve` | start the HTTP server mode |
+| `tnt serve` | start the HTTP server mode (also runs autonomous goals) |
 | `tnt --acp` | run as an Agent Client Protocol agent for an editor; see [ACP](/cli/acp) |
 
 Exit codes follow the run: a completed turn exits `0`, a failed run exits non-zero,

@@ -1,10 +1,26 @@
+import {
+  fireConfigChange,
+  fireNotification,
+  firePermissionRequest,
+  firePostToolUse,
+  firePostToolUseFailure,
+  firePreCompact,
+  firePreToolUse,
+  fireSessionEnd,
+  fireSessionStart,
+  fireStop,
+  fireSubagentStart,
+  fireSubagentStop,
+  fireUserPromptSubmit,
+} from "core/hooks/fireHook.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { services } from "../services/index.js";
 /**
  * Verifies that each fire* helper builds the right Claude Code input and
  * routes it through the hook service, and that hook failures never break the
  * caller.
  */
-
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../services/index.js", () => {
   const fireEvent = vi.fn(async () => ({ blocked: false, results: [] }));
@@ -24,28 +40,10 @@ vi.mock("../services/index.js", () => {
   };
 });
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: () => ({ sessionId: "sess-1", history: [] }),
   getSessionFilePath: () => "/sessions/sess-1.json",
 }));
-
-import { services } from "../services/index.js";
-
-import {
-  fireConfigChange,
-  fireNotification,
-  firePermissionRequest,
-  firePostToolUse,
-  firePostToolUseFailure,
-  firePreCompact,
-  firePreToolUse,
-  fireSessionEnd,
-  fireSessionStart,
-  fireStop,
-  fireSubagentStart,
-  fireSubagentStop,
-  fireUserPromptSubmit,
-} from "./fireHook.js";
 
 const NOOP = { blocked: false, results: [] };
 const fireEvent = (services.hooks as any).fireEvent as ReturnType<typeof vi.fn>;

@@ -430,6 +430,12 @@ export interface Session {
    * of silently falling back to the native engine. Absent = native.
    */
   acpKernelId?: string;
+  /**
+   * Optional: ACP agent session id for the bound kernel (VS Code ACP shell).
+   * Persisted so a reload/restart can reopen the agent's own transcript with
+   * `session/load` instead of starting an amnesiac new session.
+   */
+  acpSessionId?: string;
 }
 
 /** One plan item as the Todo-tool projection reports it. */
@@ -547,11 +553,11 @@ export interface BaseSessionMetadata {
   dateCreated: string;
   workspaceDirectory: string;
   messageCount?: number;
-  /** Pinned to the top of the Agent window session rail. */
+  /** Pinned to the top of the session list. */
   pinned?: boolean;
-  /** Soft-deleted: hidden unless "Include Archived" is on. */
+  /** Soft-deleted: hidden from the active session list. */
   archived?: boolean;
-  /** Marked unread from the Agent window rail; cleared on open. */
+  /** Marked unread in the session list; cleared on open. */
   unread?: boolean;
   /**
    * Delegation/model fields mirrored from the session on save, so list
@@ -781,7 +787,7 @@ export interface PromptLog {
   completion: string;
 }
 
-export type MessageModes = "agent" | "plan" | "chat";
+export type MessageModes = "agent" | "plan" | "debug" | "chat";
 
 export type ToolStatus =
   | "generating" // Tool call arguments are being streamed from the LLM
@@ -2256,6 +2262,10 @@ export interface BrowserSerializedTntConfig {
   tabAutocompleteOptions?: Partial<TabAutocompleteOptions>;
   modelsByRole: Record<ModelRole, ModelDescription[]>;
   selectedModelByRole: Record<ModelRole, ModelDescription | null>;
+  /** Every configured model once, whatever roles it declared. */
+  modelCatalog?: ModelDescription[];
+  /** Files the runtime model table is read from, for empty-state hints. */
+  modelSources?: { configFile: string; settingsFile: string };
 }
 
 // DOCS SUGGESTIONS AND PACKAGE INFO

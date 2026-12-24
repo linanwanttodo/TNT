@@ -47,6 +47,58 @@ try an alternative approach without losing the original thread:
 tnt --fork <sessionId>      # fork on startup instead
 ```
 
+## Session tree
+
+A session is a tree, not a single line. Every turn keeps the turn it answered,
+and editing a message or rewinding keeps the turns that were left behind, so a
+session can hold several attempts side by side:
+
+```text
+/tree                       # browse the entries of this session
+```
+
+The picker lists every entry with its branch drawn beside it. `Enter` continues
+from the selected entry and `d` starts a new branch there; `Esc` closes it
+without moving. The entries of a branch the conversation leaves stay on disk, so
+the picker can return to them later.
+
+Resuming at an entry summarizes the branch being left into the new position,
+using the same brief a compaction writes, so nothing learned in that branch is
+lost when its turns stop being sent. Deriving does not summarize: it is a fresh
+attempt from that point.
+
+The summary is an ordinary entry of the session, written to the transcript with
+the switch, so it survives a restart and is part of every later request. If no
+model is available, or summarization fails, the move still happens and TNT says
+the branch was not summarized.
+
+## Workspace checkpoints
+
+Before every turn, TNT records a checkpoint of the working tree. You can list
+the checkpoints of the current session and put the workspace back to any one of
+them:
+
+```text
+/checkpoint                  # list the checkpoints taken before each turn
+/checkpoint list             # same
+/checkpoint restore 2        # restore the state before turn 2
+/checkpoint restore cp-2     # ... by checkpoint id
+```
+
+Restoring is transactional: TNT snapshots the current workspace first, and if
+any step fails the workspace is put back exactly where it was. The conversation
+is not rewound, so you can restore a checkpoint and keep reading the transcript.
+
+How it works: each checkpoint is a git tree of the non-ignored working tree,
+including files git does not track yet. Snapshot state lives under
+`~/.tnt/sessions/<session-id>/checkpoints/`, and the tree objects are kept
+reachable by private refs under `refs/tnt/checkpoints/` in the repository. The
+user's branches, `HEAD`, staging area and stash list are never modified; restoring
+only writes working-tree files. Files ignored by `.gitignore` are left alone.
+Outside a git repository checkpoints are skipped; set
+`TNT_DISABLE_WORKSPACE_CHECKPOINTS=1` to turn automatic checkpoints off
+everywhere.
+
 ## Move sessions between machines
 
 ```bash
@@ -56,6 +108,35 @@ tnt --fork <sessionId>      # fork on startup instead
 
 The exported file contains the transcript and tool results, so a session can be
 attached to an issue or moved between workstations.
+
+## Export a session as a page
+
+```text
+/export html                  # the open session, as one HTML file
+/export html ~/archive.html   # ... at a path you choose
+```
+
+The page is one self-contained file: the stylesheet and the script that expands
+or collapses entries are inline, and nothing is fetched, so it opens offline and
+survives being mailed or attached to an issue. The file is named
+`tnt-session-<title>-<session id>.html` in the current directory unless a path
+is given.
+
+What it keeps from the transcript:
+
+- Every turn, with tool calls folded to their name and subject; the input and
+  the output of a call open on demand.
+- Output past 120 lines is folded with the number of lines it hid, and the rest
+  stays in the file, so nothing is dropped. A failed or cancelled call is marked
+  on its row.
+- The reasoning that led to a tool call, folded under "Thinking".
+- The summary of a branch the conversation left, and a boundary where a
+  compaction rewrote the history, so neither passes for ordinary speech.
+- Terminal colours from shell output, as styled text; markup that a transcript
+  happens to contain is escaped and stays text.
+
+A path that cannot be written - a directory that does not exist, a file you may
+not replace, a full disk - is reported with the reason instead of a syscall code.
 
 ## Delegated sessions
 

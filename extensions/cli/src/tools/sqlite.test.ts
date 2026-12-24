@@ -3,9 +3,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { sqliteTool } from "core/tools/sqlite.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { sqliteTool } from "./sqlite.js";
 
 let dir: string;
 let dbPath: string;

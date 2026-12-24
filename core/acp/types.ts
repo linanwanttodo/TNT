@@ -49,7 +49,8 @@ export type AcpConfigOption =
 export interface AcpKernelInfo {
   id: string;
   name: string;
-  kind: "native" | "external";
+  /** "bundled" is the TNT agent shipped inside the extension and launched over ACP. */
+  kind: "native" | "bundled" | "external";
   command?: string;
   args?: string[];
   // NOTE: kernel env is deliberately NOT part of this GUI-facing type.
@@ -65,6 +66,8 @@ export interface AcpKernelInfo {
   installHint?: string;
   /** True for the native kernel and the shipped external presets. */
   builtin: boolean;
+  /** Display label of the external tool this backend was discovered from. */
+  source?: string;
 }
 
 export interface AcpSessionState {
@@ -134,6 +137,7 @@ export interface AcpWireRequestPermissionParams {
     status?: AcpWireToolCallStatus | null;
     rawInput?: unknown;
     content?: AcpWireToolCallContent[] | null;
+    locations?: unknown[] | null;
   };
   options: AcpWirePermissionOption[];
 }

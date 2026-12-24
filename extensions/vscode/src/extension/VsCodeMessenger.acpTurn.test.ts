@@ -1,3 +1,4 @@
+import { execFileSync } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -7,6 +8,7 @@ const testState = vi.hoisted(() => ({
   sessionsDir: "",
   stored: new Map<string, any>(),
   config: { selectedModelByRole: {} } as Record<string, any>,
+  bundled: { extensionPath: "", storageDir: "" },
   vscode: {
     workspaceFolders: undefined as
       Array<{ uri: { fsPath: string } }> | undefined,
@@ -74,6 +76,9 @@ vi.mock("core/util/history", () => ({
       );
     }),
   },
+}));
+vi.mock("core/util/globalDir", () => ({
+  globalDir: () => testState.bundled.storageDir,
 }));
 vi.mock("core/util/paths", () => ({
   getSessionFilePath: (sessionId: string) =>
@@ -155,7 +160,9 @@ vi.mock("../util/errorHandling", () => ({
   handleLLMError: async () => {},
 }));
 vi.mock("../util/tutorial", () => ({ showTutorial: async () => {} }));
-vi.mock("../util/vscode", () => ({ getExtensionUri: vi.fn() }));
+vi.mock("../util/vscode", () => ({
+  getExtensionUri: () => ({ fsPath: testState.bundled.extensionPath }),
+}));
 vi.mock("../VsCodeIde", () => ({ VsCodeIde: class {} }));
 vi.mock("../webviewProtocol", () => ({
   VsCodeWebviewProtocol: class {},
@@ -166,17 +173,13 @@ import historyManager from "core/util/history";
 import type { Session } from "core";
 import type { AgentEvent } from "core/protocol/agentEvents";
 
-import { sessionOwnership } from "../agentWindow/agentWindowState";
-import {
-  createVsCodePermissionEngine,
-  startVsCodeEngineTurn,
-} from "../engine/VsCodeEngineHost";
+import { sessionOwnership } from "./sessionOwnership";
 import { VsCodeMessenger } from "./VsCodeMessenger";
 
 type Handler = (msg: {
   messageId: string;
   data: Record<string, any>;
-  senderSurface?: "sidebar" | "agentWindow";
+  senderSurface?: "sidebar";
 }) => unknown;
 
 function makeMessenger() {
@@ -208,7 +211,15 @@ function makeMessenger() {
       }),
     }) as never,
     {} as never,
-    { subscriptions: [] } as never,
+    {
+      subscriptions: [],
+      globalStorageUri: {
+        get fsPath() {
+          return testState.bundled.storageDir;
+        },
+      },
+      extension: { packageJSON: { version: "0.0.7" } },
+    } as never,
     {} as never,
   );
   return { messenger, handlers, sent };
@@ -216,8 +227,11 @@ function makeMessenger() {
 
 let workspace: string;
 let messenger: ReturnType<typeof makeMessenger>;
+let originalPath: string | undefined;
 
 beforeEach(() => {
+  originalPath = process.env.PATH;
+  process.env.PATH = "/usr/bin:/bin";
   testState.sessionsDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "tnt-messenger-sessions-"),
   );
@@ -225,14 +239,36 @@ beforeEach(() => {
   testState.config = { selectedModelByRole: {} };
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-messenger-ws-"));
   testState.vscode.workspaceFolders = [{ uri: { fsPath: workspace } }];
+  const bundledRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-bundled-"));
+  testState.bundled.extensionPath = path.join(bundledRoot, "extension");
+  testState.bundled.storageDir = path.join(bundledRoot, "storage");
+  const source = path.join(bundledRoot, "source");
+  fs.mkdirSync(path.join(source, "package", "dist"), { recursive: true });
+  fs.writeFileSync(
+    path.join(source, "package", "dist", "tnt.js"),
+    fs.readFileSync(path.join(__dirname, "../acp/mockAgent.mjs")),
+  );
+  const archiveDir = path.join(testState.bundled.extensionPath, "agent");
+  fs.mkdirSync(archiveDir, { recursive: true });
+  execFileSync("tar", [
+    "-czf",
+    path.join(archiveDir, "tnt-cli.tar.gz"),
+    "-C",
+    source,
+    "package",
+  ]);
   (historyManager.save as ReturnType<typeof vi.fn>).mockClear();
   messenger = makeMessenger();
 });
 
 afterEach(() => {
+  if (originalPath === undefined) {
+    delete process.env.PATH;
+  } else {
+    process.env.PATH = originalPath;
+  }
   messenger.messenger["acpHost"].disposeAll();
-  sessionOwnership.releaseAll("sidebar");
-  sessionOwnership.releaseAll("agentWindow");
+  sessionOwnership.releaseAll();
   testState.vscode.workspaceFolders = undefined;
   fs.rmSync(testState.sessionsDir, { recursive: true, force: true });
   fs.rmSync(workspace, { recursive: true, force: true });
@@ -312,7 +348,7 @@ describe("external ACP runTurn saves", () => {
 
     // The same stale GUI copy landing after the turn only contributes
     // metadata, not its older history.
-    sessionOwnership.noteDisplayed("other-session", "sidebar");
+    sessionOwnership.noteDisplayed("other-session");
     await messenger.handlers.get("history/save")!({
       messageId: "save-late",
       data: {
@@ -330,59 +366,48 @@ describe("external ACP runTurn saves", () => {
   });
 });
 
-describe("native runTurn model state", () => {
-  it("hands the host engine every configured model with its declared roles", async () => {
-    const worker = {
-      title: "worker",
-      providerName: "openai",
-      underlyingProviderName: "openai",
-      model: "gpt-4o",
-      roles: ["chat"],
-    };
-    const reviewer = {
-      title: "reviewer",
-      providerName: "openai",
-      underlyingProviderName: "openai",
-      model: "o3",
-      roles: ["advisor"],
-    };
-    testState.config = {
-      selectedModelByRole: { chat: worker },
-      modelsByRole: { chat: [worker, reviewer], advisor: [reviewer] },
-    };
-    vi.mocked(createVsCodePermissionEngine).mockReturnValue({} as never);
+describe("bundled TNT runTurn", () => {
+  it("binds a new session to the bundled TNT ACP kernel and runs over ACP", async () => {
+    const sessionId = "bundled-acp-1";
     const history = [
       { message: { role: "user", content: "hi" }, contextItems: [] },
     ];
-    vi.mocked(startVsCodeEngineTurn).mockResolvedValue({
-      controller: {
-        done: Promise.resolve("ok"),
-        interrupt: vi.fn(),
-        turnId: "turn-1",
-      },
-      chatHistory: { getHistory: () => history },
-      currentMode: () => "auto",
-    } as never);
-
-    const result = await messenger.handlers.get("agent/runTurn")!({
+    const turnPromise = messenger.handlers.get("agent/runTurn")!({
       messageId: "turn",
       data: {
-        sessionId: "native-models-1",
+        sessionId,
         history,
         mode: "default",
         agentMode: "agent",
+        modelTitle: "Mock Small",
       },
       senderSurface: "sidebar",
     });
-
-    expect(result).toMatchObject({ turnId: "turn-1", mode: "auto" });
-    const options = vi.mocked(startVsCodeEngineTurn).mock.calls.at(-1)?.[0];
-    expect(options?.model.roles).toEqual(["chat"]);
+    await vi.waitFor(() => {
+      expect(
+        messenger.sent.some((event) => event.type === "permission.requested"),
+      ).toBe(true);
+    });
+    const permission = messenger.sent.find(
+      (event) => event.type === "permission.requested",
+    );
+    if (permission?.type === "permission.requested") {
+      await messenger.handlers.get("agent/permissionResponse")!({
+        messageId: "perm",
+        data: { sessionId, requestId: permission.requestId, approved: true },
+        senderSurface: "sidebar",
+      });
+    }
+    const result = (await turnPromise) as { turnId: string; history: any[] };
+    expect(result.history.at(-1).message.content).toContain("Hello");
+    const saved = testState.stored.get(sessionId) as Session;
+    expect(saved.acpKernelId).toBe("tnt");
     expect(
-      options?.configuredModels?.map((entry) => [entry.title, entry.roles]),
-    ).toEqual([
-      ["worker", ["chat"]],
-      ["reviewer", ["advisor"]],
-    ]);
+      (
+        messenger.messenger as unknown as {
+          acpHost: { bindingKernelId(id: string): string | undefined };
+        }
+      ).acpHost.bindingKernelId(sessionId),
+    ).toBe("tnt");
   });
 });

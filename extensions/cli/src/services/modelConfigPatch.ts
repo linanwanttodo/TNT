@@ -1,6 +1,5 @@
+import { t } from "core/i18n/index.js";
 import YAML from "yaml";
-
-import { t } from "../i18n/index.js";
 
 import {
   EDITABLE_ROLES,

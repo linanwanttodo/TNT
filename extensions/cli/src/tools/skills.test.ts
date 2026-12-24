@@ -1,12 +1,18 @@
+import {
+  SKILLS_INTRO,
+  SKILLS_TOOL_META,
+  skillsTool,
+} from "core/tools/skills.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { Skill } from "core/utils/loadMarkdownSkills.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Skill } from "../utils/loadMarkdownSkills.js";
-
-import { SKILLS_INTRO, SKILLS_TOOL_META, skillsTool } from "./skills.js";
-
-vi.mock("../utils/loadMarkdownSkills.js");
-vi.mock("../utils/logger.js");
+vi.mock("core/utils/loadMarkdownSkills.js");
+vi.mock("core/util/log.js", () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  closeLogs: vi.fn(async () => {}),
+  flushLogs: vi.fn(async () => {}),
+}));
 
 const mockSkills: Skill[] = [
   {
@@ -29,10 +35,11 @@ describe("skillsTool", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     const { loadMarkdownSkills } =
-      await import("../utils/loadMarkdownSkills.js");
+      await import("core/utils/loadMarkdownSkills.js");
     vi.mocked(loadMarkdownSkills).mockResolvedValue({
       skills: mockSkills,
       errors: [],
+      diagnostics: [],
     });
   });
 
@@ -73,8 +80,12 @@ describe("skillsTool", () => {
 
   it("says so when the workspace has no skills", async () => {
     const { loadMarkdownSkills } =
-      await import("../utils/loadMarkdownSkills.js");
-    vi.mocked(loadMarkdownSkills).mockResolvedValue({ skills: [], errors: [] });
+      await import("core/utils/loadMarkdownSkills.js");
+    vi.mocked(loadMarkdownSkills).mockResolvedValue({
+      skills: [],
+      errors: [],
+      diagnostics: [],
+    });
 
     const tool = await skillsTool();
     expect(tool.description).toContain("No skills are installed");
@@ -135,10 +146,11 @@ describe("skillsTool", () => {
 
     beforeEach(async () => {
       const { loadMarkdownSkills } =
-        await import("../utils/loadMarkdownSkills.js");
+        await import("core/utils/loadMarkdownSkills.js");
       vi.mocked(loadMarkdownSkills).mockResolvedValue({
         skills: manySkills,
         errors: [],
+        diagnostics: [],
       });
     });
 
@@ -180,6 +192,74 @@ describe("skillsTool", () => {
       } finally {
         vi.unstubAllEnvs();
       }
+    });
+  });
+
+  describe("explicit-only skills", () => {
+    const explicitOnly: Skill = {
+      name: "release-checklist",
+      description: "Follow the release checklist",
+      path: "/path/to/release-checklist",
+      content: "Checklist content",
+      files: [],
+      group: "docs",
+      groupDescription: "Document skills",
+      disableModelInvocation: true,
+    };
+
+    const load = async (skills: Skill[]) => {
+      const { loadMarkdownSkills } =
+        await import("core/utils/loadMarkdownSkills.js");
+      vi.mocked(loadMarkdownSkills).mockResolvedValue({
+        skills,
+        errors: [],
+        diagnostics: [],
+      });
+      return skillsTool();
+    };
+
+    it("keeps the skill out of the catalog the model picks from", async () => {
+      const tool = await load([
+        ...mockSkills,
+        ...Array.from({ length: 10 }, (_, i) => ({
+          name: `filler-${i}`,
+          description: `Filler description ${i}`,
+          path: `/path/to/filler-${i}`,
+          content: `Filler ${i}`,
+          files: [],
+          group: "docs",
+        })),
+        explicitOnly,
+      ]);
+
+      expect(tool.description).not.toContain("release-checklist");
+      expect(tool.description).toContain('- group "docs" (10 skills)');
+    });
+
+    it("still reads the skill when a call names it", async () => {
+      const tool = await load([explicitOnly]);
+
+      const content = await tool.run({ skill_name: "release-checklist" });
+      expect(content).toContain(
+        "<skill_content>Checklist content</skill_content>",
+      );
+    });
+
+    it("says why the catalog is empty instead of claiming there are no skills", async () => {
+      const tool = await load([explicitOnly]);
+
+      expect(tool.description).toContain("No skill is offered for automatic");
+      expect(tool.description).toContain("disable-model-invocation");
+      expect(tool.description).not.toContain("No skills are installed");
+    });
+
+    it("marks a skill that is switched off as unavailable to both paths", async () => {
+      const tool = await load([{ ...explicitOnly, enabled: false }]);
+
+      await expect(
+        tool.run({ skill_name: "release-checklist" }),
+      ).rejects.toThrow(/not found/);
+      expect(tool.description).toContain("No skills are installed");
     });
   });
 });

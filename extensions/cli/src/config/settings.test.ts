@@ -2,8 +2,6 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
-
 import {
   addSettingsPolicyRule,
   applyContextSettingsToEnv,
@@ -12,8 +10,9 @@ import {
   resolveContextSettings,
   settingsPermissionsToPolicies,
   settingsPath,
-} from "./settings.js";
-import { trustProject } from "./trust.js";
+} from "core/config/settings.js";
+import { trustProject } from "core/config/trust.js";
+import { describe, expect, it, beforeEach, afterAll, vi } from "vitest";
 
 describe("settings.json", () => {
   const previousHome = process.env.TNT_GLOBAL_DIR;
@@ -287,6 +286,20 @@ describe("context settings", () => {
     expect(effective.reserveTokens).toBe(32_000);
     expect(effective.defaultContextLength).toBe(500_000);
     expect(effective.ollamaContextLength).toBe(32_768);
+  });
+
+  it("reads the global context window override and drops invalid values", () => {
+    expect(
+      resolveContextSettings({ context: { contextWindow: 1_000_000 } }, {})
+        .contextWindow,
+    ).toBe(1_000_000);
+    expect(resolveContextSettings({}, {}).contextWindow).toBeUndefined();
+    for (const value of [0, -1, 1.5, 99_999_999]) {
+      expect(
+        resolveContextSettings({ context: { contextWindow: value } }, {})
+          .contextWindow,
+      ).toBeUndefined();
+    }
   });
 
   it("lets the environment override settings", () => {

@@ -1,13 +1,15 @@
 import chalk from "chalk";
-
-import { t } from "../../../i18n/index.js";
-import { buildImportSkillPrompt } from "../../../tools/skills.js";
+import { t } from "core/i18n/index.js";
+import { buildImportSkillPrompt } from "core/tools/skills.js";
 import {
   getSkillSlashCommandName,
   loadMarkdownSkills,
   type Skill,
-} from "../../../utils/loadMarkdownSkills.js";
-import { setSkillEnabled } from "../../../utils/skillsState.js";
+  type SkillDiagnostic,
+} from "core/utils/loadMarkdownSkills.js";
+import { setSkillEnabled } from "core/utils/skillsState.js";
+
+import { buildSkillInvocationInput } from "../../../utils/skillInvocation.js";
 import type { SlashCommandResult } from "../types.js";
 
 function findSkill(skills: Skill[], requested: string): Skill | undefined {
@@ -18,11 +20,48 @@ function findSkill(skills: Skill[], requested: string): Skill | undefined {
   );
 }
 
+/** Skill name, plus the marker for one that never enters the model catalog. */
+function skillLabel(skill: Skill): string {
+  const name = chalk.cyan(skill.name);
+  return skill.disableModelInvocation
+    ? `${name} ${chalk.magenta(`[${t("skills.explicitOnly")}]`)}`
+    : name;
+}
+
+/**
+ * Problems with the skill scan, printed under the list: a skill shadowed by
+ * the same name on an earlier search path, or a folder linked in from outside
+ * the skills directory. Both still resolve, so they are warnings, and they
+ * belong on the page where a user goes to see which skills exist.
+ */
+function diagnosticLines(diagnostics: SkillDiagnostic[]): string[] {
+  if (diagnostics.length === 0) return [];
+
+  const lines = diagnostics.map((diagnostic) =>
+    chalk.yellow(
+      diagnostic.kind === "duplicate"
+        ? t("skills.duplicateDiagnostic", {
+            name: diagnostic.name,
+            winner: diagnostic.winnerPath,
+            loser: diagnostic.loserPath,
+          })
+        : t("skills.symlinkDiagnostic", {
+            name: diagnostic.name,
+            path: diagnostic.path,
+            target: diagnostic.target,
+          }),
+    ),
+  );
+
+  return ["", chalk.bold(t("skills.diagnosticsHeader")), ...lines];
+}
+
 export async function handleSkills(
   args: string[] = [],
 ): Promise<SlashCommandResult> {
-  const { skills: allSkills } = await loadMarkdownSkills();
+  const { skills: allSkills, diagnostics } = await loadMarkdownSkills();
   const skills = allSkills.filter((skill) => skill.enabled !== false);
+  const warnings = diagnosticLines(diagnostics);
 
   // Management verbs first: `list` shows disabled skills too (the bare list
   // below is the runnable set), enable/disable write the same state file
@@ -56,15 +95,20 @@ export async function handleSkills(
   }
   if (verb === "list") {
     if (!allSkills.length) {
-      return { exit: false, output: chalk.yellow(t("skills.none")) };
+      return {
+        exit: false,
+        output: chalk.yellow(t("skills.none")),
+      };
     }
     const lines = allSkills.map(
       (skill) =>
-        `${chalk.cyan(skill.name)} [${skill.enabled === false ? t("plugin.stateDisabled") : t("plugin.stateEnabled")}] - ${skill.description} ${chalk.gray(`(${skill.path})`)}`,
+        `${skillLabel(skill)} [${skill.enabled === false ? t("plugin.stateDisabled") : t("plugin.stateEnabled")}] - ${skill.description} ${chalk.gray(`(${skill.path})`)}`,
     );
     return {
       exit: false,
-      output: [chalk.bold(t("skills.header")), "", ...lines].join("\n"),
+      output: [chalk.bold(t("skills.header")), "", ...lines, ...warnings].join(
+        "\n",
+      ),
     };
   }
 
@@ -72,14 +116,10 @@ export async function handleSkills(
   // bare "/<name>".
   const requested = args.join(" ").trim().toLowerCase();
   if (requested) {
-    const match = skills.find(
-      (skill) =>
-        getSkillSlashCommandName(skill) === requested ||
-        skill.name.trim().toLowerCase() === requested,
-    );
+    const match = findSkill(skills, requested);
     if (match) {
       return {
-        newInput: `Load the skill using the **Skills** tool and then set the **skill_name** parameter to "${match.name}".`,
+        newInput: buildSkillInvocationInput(match.name),
       };
     }
     return {
@@ -91,21 +131,23 @@ export async function handleSkills(
   if (!skills.length) {
     return {
       exit: false,
-      output: chalk.yellow(t("skills.none")),
+      openSkillsBrowser: true,
+      output: [chalk.yellow(t("skills.none")), ...warnings].join("\n"),
     };
   }
 
   const header = chalk.bold(t("skills.header"));
   const lines = skills.map(
     (skill) =>
-      `${chalk.cyan(skill.name)} - ${skill.description} ${chalk.gray(
+      `${skillLabel(skill)} - ${skill.description} ${chalk.gray(
         `(${skill.path})`,
       )}`,
   );
 
   return {
     exit: false,
-    output: [header, "", ...lines].join("\n"),
+    openSkillsBrowser: true,
+    output: [header, "", ...lines, ...warnings].join("\n"),
   };
 }
 

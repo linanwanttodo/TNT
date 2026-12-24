@@ -1,16 +1,15 @@
 import { execFileSync } from "child_process";
 
 import chalk from "chalk";
-
-import { services } from "../services/index.js";
 import {
   getCurrentSession,
   getSessionFilePath,
   getSessionUsage,
-} from "../session/index.js";
-import { logger } from "../utils/logger.js";
+} from "core/session/index.js";
+import { getVersion } from "core/startup/version.js";
+import { logger } from "core/util/log.js";
 
-import { getVersion } from "./version.js";
+import { services } from "../services/index.js";
 
 function getVersionInfo(): string[] {
   const version = getVersion();

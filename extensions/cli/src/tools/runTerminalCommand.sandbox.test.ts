@@ -3,17 +3,16 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { bubblewrapBinary } from "core/sandbox/policy.js";
+import { jobManager } from "core/services/JobManager.js";
+import { setTerminalRunner } from "core/terminal/runner.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
+import { resetShellSessionsForTests } from "core/tools/shellSession.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { textRun } from "../../test-utils/toolText.js";
-import { bubblewrapBinary } from "../sandbox/policy.js";
-import { jobManager } from "../services/JobManager.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
-
-import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
-import { resetShellSessionsForTests } from "./shellSession.js";
-import { setTerminalRunner } from "./terminalRunner.js";
 
 const runText = textRun(runTerminalCommandTool);
 const ENV_KEYS = [

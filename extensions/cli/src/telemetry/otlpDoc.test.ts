@@ -18,13 +18,27 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 
 const DOC = path.join(packageRoot, "spec", "otlp-metrics.md");
-const SERVICE = path.join(here, "telemetryService.ts");
+const SERVICE = path.join(
+  packageRoot,
+  "..",
+  "..",
+  "core",
+  "telemetry",
+  "telemetryService.ts",
+);
 /**
  * The exporter, endpoint and resource-attribute construction moved to their own
  * module so the SDK stays out of the eager startup graph; the page describes
  * the service as a whole, so the guard reads both halves.
  */
-const OTEL_SETUP = path.join(here, "otelSetup.ts");
+const OTEL_SETUP = path.join(
+  packageRoot,
+  "..",
+  "..",
+  "core",
+  "telemetry",
+  "otelSetup.ts",
+);
 
 function read(file: string): string {
   return fs.readFileSync(file, "utf-8");
@@ -79,10 +93,22 @@ describe("spec/otlp-metrics.md agrees with the telemetry service", () => {
     expect(doc).toMatch(/default is `console`/);
   });
 
-  it("claims logs are not exported only while the service says so", () => {
-    expect(/TODO: Implement OTLP logs export/.test(service)).toBe(
-      /not implemented/.test(doc),
-    );
+  it("documents the OTLP log export the service implements", () => {
+    expect(/TODO: Implement OTLP logs export/.test(service)).toBe(false);
+    expect(doc).not.toContain("not implemented");
+    for (const name of [
+      "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+      "OTEL_LOGS_EXPORTER",
+      "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+      "OTEL_LOGS_SAMPLE_RATIO",
+      "OTEL_BLRP_MAX_QUEUE_SIZE",
+    ]) {
+      expect(service).toContain(name);
+      expect(doc).toContain(name);
+    }
+    expect(service).toContain('`${base.trim().replace(/\\/$/, "")}/v1/logs`');
+    expect(doc).toContain("`/v1/logs` appended");
+    expect(doc).toContain("no localhost fallback");
   });
 
   it("says that the enablement switch alone starts nothing", () => {

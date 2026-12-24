@@ -3,12 +3,11 @@
  * Provides consistent validation across all commands and proper error reporting
  */
 
+import { isOutputFormat, OUTPUT_FORMATS } from "core/config/outputFormat.js";
+import { t } from "core/i18n/index.js";
 import { PERMISSION_MODES } from "core/permissions/types.js";
 
-import { t } from "../i18n/index.js";
 import { safeStderr } from "../startup/init.js";
-
-import { isOutputFormat, OUTPUT_FORMATS } from "./outputFormat.js";
 
 export interface ValidationOptions {
   // Root command specific flags
@@ -448,12 +447,17 @@ export function validateServeFlags(options: {
   errors.push(...validateMaxStepsFlag(options));
   errors.push(...validateTimeoutFlag(options));
 
-  const check = (name: string, raw: string | undefined, max: number) => {
+  const check = (
+    name: string,
+    raw: string | undefined,
+    max: number,
+    min = 1,
+  ) => {
     if (raw === undefined) {
       return;
     }
     const value = Number(raw);
-    if (!Number.isInteger(value) || value < 1 || value > max) {
+    if (!Number.isInteger(value) || value < min || value > max) {
       errors.push({
         code: `INVALID_SERVE_${name.toUpperCase()}`,
         message: t("cli.invalidNumericFlag", { name, max, value: raw }),
@@ -462,7 +466,7 @@ export function validateServeFlags(options: {
   };
 
   check("port", options.port, 65535);
-  check("timeout", options.timeout, 31536000);
+  check("timeout", options.timeout, 31536000, 0);
 
   return { isValid: errors.length === 0, errors };
 }
@@ -479,6 +483,6 @@ export function handleValidationErrors(errors: ValidationError[]): never {
   }
 
   // Use async graceful exit without awaiting (we must satisfy never)
-  void import("../utils/exit.js").then(({ gracefulExit }) => gracefulExit(1));
+  void import("core/utils/exit.js").then(({ gracefulExit }) => gracefulExit(1));
   throw new Error("Exiting due to validation errors");
 }

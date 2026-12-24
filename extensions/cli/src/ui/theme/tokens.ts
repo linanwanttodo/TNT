@@ -1,10 +1,19 @@
 import fs from "fs";
 import path from "path";
 
-import React, { createContext, useContext, type ReactNode } from "react";
+import { globalDir } from "core/util/globalDir.js";
+import { logger } from "core/util/log.js";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  type ReactNode,
+} from "react";
 
-import { globalDir } from "../../config/globalDir.js";
-import { logger } from "../../utils/logger.js";
+import {
+  paletteFromTheme,
+  setSelectionPalette,
+} from "../selection/highlight.js";
 import type { SyntaxHighlighterTheme } from "../SyntaxHighlighter.js";
 
 import { mergeTheme, readThemeFile } from "./externalTheme.js";
@@ -200,6 +209,9 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 }) => {
   const resolved =
     typeof customTheme === "string" ? getTheme(customTheme) : customTheme;
+  useEffect(() => {
+    setSelectionPalette(paletteFromTheme(resolved));
+  }, [resolved]);
   return React.createElement(
     ThemeContext.Provider,
     { value: resolved },

@@ -28,18 +28,13 @@ type LocalStorageTypes = {
   /** Set once legacy prefs were reported to unified settings (S2). */
   settingsLocalStorageReportedV1: boolean;
   agentModelConfigs: Record<string, AgentModelPrefs>;
+  /** Favorite model keys (`<kernelId>::<modelValue>`), in insertion order. */
+  favoriteModels: string[];
 };
 
 export interface AgentModelPrefs {
   context?: string;
   effort?: string;
-  /**
-   * Stored preferences only: no engine code consumes agentModelConfigs yet,
-   * so Fast/MAX Mode (like Context/Effort) do not change native requests.
-   * The selector labels them as preference-only.
-   */
-  fast?: boolean;
-  maxMode?: boolean;
 }
 
 export interface AgentSettingsPrefs {

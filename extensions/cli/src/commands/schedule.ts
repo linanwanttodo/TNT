@@ -1,5 +1,6 @@
 import { spawn } from "child_process";
 
+import { t } from "core/i18n/index.js";
 import {
   RunRecord,
   ScheduledStore,
@@ -7,7 +8,7 @@ import {
   Scheduler,
 } from "core/scheduled/index.js";
 
-import { t } from "../i18n/index.js";
+import { startAutonomousGoalHost } from "../autonomous/host.js";
 
 /**
  * Local scheduled tasks. Execution spawns this same CLI headless
@@ -215,9 +216,14 @@ async function runDaemon(store: ScheduledStore): Promise<void> {
     return;
   }
   console.log(t("schedule.daemonStarted"));
+  const goalHost = startAutonomousGoalHost("cli-schedule-daemon");
+  if (goalHost) {
+    console.log(t("goals.hostStarted"));
+  }
   await new Promise<void>((resolve) => {
     const shutdown = () => {
       scheduler.stop();
+      goalHost?.stop();
       resolve();
     };
     process.on("SIGINT", shutdown);

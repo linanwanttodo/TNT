@@ -429,6 +429,21 @@ export function ComposerActions(props: ComposerActionsProps) {
         </ToolTip>
       )}
 
+      {buttonMode === "send" && phase === "idle" && (
+        <ToolTip place="top" content={t("composer.voice")}>
+          <button
+            type="button"
+            className="agent-composer-icon-btn"
+            data-testid="voice-inline-button"
+            aria-label={t("composer.voice")}
+            disabled={props.disabled}
+            onClick={() => void startRecording()}
+          >
+            <MicrophoneIcon className="h-3.5 w-3.5" />
+          </button>
+        </ToolTip>
+      )}
+
       {buttonMode === "voice" ? (
         <ToolTip place="top" content={t("composer.voice")}>
           <button

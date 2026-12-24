@@ -1,7 +1,6 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, useInput } from "ink";
 import React, { ReactNode, useEffect, useMemo, useState } from "react";
-
-import { t } from "../i18n/index.js";
 
 import { themedBoxStyles } from "./styles.js";
 import { useTheme } from "./theme/tokens.js";
@@ -182,11 +181,11 @@ export function Selector<T extends SelectorOption>({
     return (
       <Box {...themedBoxStyles(theme)}>
         <Text color={theme.status.error} bold>
-          Error
+          {t("selector.errorLabel")}
         </Text>
         <Text color={theme.status.error}>{error}</Text>
         <Text color={theme.text.secondary} dimColor>
-          Press Esc to cancel
+          {t("selector.pressEscCancel")}
         </Text>
       </Box>
     );

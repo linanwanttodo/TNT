@@ -1,14 +1,12 @@
+import { applyPatchTool } from "core/tools/applyPatch.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
+import { getToolDisplayName } from "core/tools/executeToolCall.js";
+import { globFilesTool } from "core/tools/globFiles.js";
+import { enterPlanModeTool, exitPlanModeTool } from "core/tools/planMode.js";
+import { readFileTool } from "core/tools/readFile.js";
+import { searchCodeTool } from "core/tools/searchCode.js";
+import { viewDiffTool } from "core/tools/viewDiff.js";
 import { describe, expect, it } from "vitest";
-
-import { applyPatchTool } from "./applyPatch.js";
-import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
-import { globFilesTool } from "./globFiles.js";
-import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
-import { readFileTool } from "./readFile.js";
-import { searchCodeTool } from "./searchCode.js";
-import { viewDiffTool } from "./viewDiff.js";
-
-import { getToolDisplayName } from "./index.js";
 
 /**
  * The label a tool declares for itself is what the permission prompt, the result

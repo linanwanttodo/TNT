@@ -1,10 +1,9 @@
-import { useSyncExternalStore } from "react";
-
 import {
   getReasoningOverride,
   subscribeReasoningOverride,
   type ReasoningDepth,
-} from "../../session/reasoningOverride.js";
+} from "core/session/reasoningOverride.js";
+import { useSyncExternalStore } from "react";
 
 export function useReasoningOverride(): ReasoningDepth | null {
   return useSyncExternalStore(

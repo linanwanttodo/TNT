@@ -1,6 +1,6 @@
 import * as fs from "fs";
 
-import { changedFilesSinceSeen } from "../tools/fileState.js";
+import { changedFilesSinceSeen } from "core/tools/fileState.js";
 
 /**
  * How many paths one note names. The point is the warning, not the inventory,

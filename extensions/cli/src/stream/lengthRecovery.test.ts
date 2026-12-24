@@ -1,22 +1,23 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("../engine/context.js", () => ({
-  engineServices: () => ({
-    chatHistory: { isReady: () => false },
-  }),
-}));
-
 import {
   appendLengthContinuation,
   classifyLengthFinish,
   createLengthRecoveryState,
+  isLengthFinishReason,
   LENGTH_CONTINUATION_INSTRUCTION,
   LENGTH_TOOL_VOID_RESULT,
   MAX_LENGTH_TEXT_CONTINUATIONS,
   MAX_LENGTH_TOOL_RETRIES,
   voidTruncatedToolCalls,
-} from "./lengthRecovery.js";
+} from "core/stream/lengthRecovery.js";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("core/engine/context.js", () => ({
+  registerDefaultEngineServices: () => {},
+  engineServices: () => ({
+    chatHistory: { isReady: () => false },
+  }),
+}));
 
 describe("classifyLengthFinish", () => {
   it("ignores a clean finish", () => {
@@ -61,6 +62,27 @@ describe("classifyLengthFinish", () => {
     expect(
       classifyLengthFinish({ finishReason: "length", toolCallCount: 1, state }),
     ).toEqual({ kind: "exhausted", withToolCalls: true });
+  });
+});
+
+describe("isLengthFinishReason", () => {
+  it("recognizes the finish reasons providers use for a truncated reply", () => {
+    expect(isLengthFinishReason("length")).toBe(true);
+    expect(isLengthFinishReason("max_tokens")).toBe(true);
+    expect(isLengthFinishReason("max_output_tokens")).toBe(true);
+    expect(isLengthFinishReason("stop")).toBe(false);
+    expect(isLengthFinishReason(undefined)).toBe(false);
+  });
+
+  it("continues a reply truncated with a non-OpenAI finish reason", () => {
+    const state = createLengthRecoveryState();
+    expect(
+      classifyLengthFinish({
+        finishReason: "max_tokens",
+        toolCallCount: 0,
+        state,
+      }),
+    ).toEqual({ kind: "continue_text", attempt: 1 });
   });
 });
 

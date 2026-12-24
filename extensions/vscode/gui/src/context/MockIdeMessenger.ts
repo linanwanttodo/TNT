@@ -146,6 +146,9 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
   ],
 };
 
+let previewBranch = "main";
+const previewBranches = ["main", "feat/agent-panel"];
+
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   "settings/get": async () => {
     const mirror = getSettingsMirror();
@@ -213,7 +216,40 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
       modelName,
     };
   },
+  "agentPanel/context": async () => ({
+    branch: previewBranch,
+    isGit: true,
+    machine: "local" as const,
+    machines: [
+      { id: "local", kind: "local" as const, current: true },
+      {
+        id: "remote",
+        kind: "remote" as const,
+        remoteName: "devbox",
+        current: false,
+      },
+    ],
+  }),
+  "agentPanel/selectMachine": async () => ({ ok: true }),
+  "agentPanel/branches": async () => ({
+    current: previewBranch,
+    branches: [...previewBranches],
+  }),
+  "agentPanel/checkoutBranch": async ({ name }: { name: string }) => {
+    if (previewBranches.includes(name)) {
+      previewBranch = name;
+    }
+    return { current: previewBranch, branches: [...previewBranches] };
+  },
+  "agentPanel/createBranch": async ({ name }: { name: string }) => {
+    if (!previewBranches.includes(name)) {
+      previewBranches.push(name);
+    }
+    previewBranch = name;
+    return { current: previewBranch, branches: [...previewBranches] };
+  },
   "settings/openEditor": async () => undefined,
+  "scheduled/openEditor": async () => undefined,
   "fim/updateSettings": async (patch) => ({
     enabled: true,
     modelTitle: "",

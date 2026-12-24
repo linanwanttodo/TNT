@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
 
 /**
- * Hand-drawn SVG marks for agents and kernels. No third-party logos: kernel
- * marks are letters/geometric shapes, subagent avatars are original little
+ * Hand-drawn SVG marks for agents and kernels. The TNT kernel uses the
+ * repository's own signet; the bundled ACP backends use their recognizable
+ * glyphs and custom adapters a plug. Subagent avatars are original little
  * robots distinguished by a role prop.
  *
  * The workflow panel (separate branch) should reuse WorkflowIcon and
@@ -290,107 +291,3 @@ export function WorkflowIcon({
   );
 }
 
-export type KernelMark = "tnt" | "claude" | "codex" | "gemini" | "acp";
-
-export function kernelMarkFor(kernelId: string, name?: string): KernelMark {
-  const haystack = `${kernelId} ${name ?? ""}`.toLowerCase();
-  if (kernelId === "tnt") return "tnt";
-  if (haystack.includes("claude")) return "claude";
-  if (haystack.includes("codex")) return "codex";
-  if (haystack.includes("gemini")) return "gemini";
-  return "acp";
-}
-
-/**
- * Kernel mark shown before the model name for external kernels (native TNT
- * shows none in the composer). Original letter/geometric marks, not the
- * vendors' logos.
- */
-export function KernelIcon({
-  kernelId,
-  name,
-  size = 16,
-  style,
-}: {
-  kernelId: string;
-  name?: string;
-  size?: number;
-  style?: CSSProperties;
-}) {
-  const mark = kernelMarkFor(kernelId, name);
-  const palette: Record<KernelMark, { bg: string; fg: string }> = {
-    tnt: { bg: "#d9f2e2", fg: "#2e8b62" },
-    claude: { bg: "#ffe0d1", fg: "#b85c2e" },
-    codex: { bg: "#dce9ff", fg: "#3d63b8" },
-    gemini: { bg: "#e3dcff", fg: "#6a54c9" },
-    acp: { bg: "#e8e8e8", fg: "#555555" },
-  };
-  const { bg, fg } = palette[mark];
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      role="img"
-      aria-label={`${name ?? kernelId} kernel`}
-      data-kernel-mark={mark}
-      style={{ flex: "none", ...style }}
-    >
-      <rect x="1" y="1" width="22" height="22" rx="6" fill={bg} />
-      {mark === "claude" && (
-        <text
-          x="12"
-          y="16.5"
-          textAnchor="middle"
-          fontSize="12"
-          fontWeight="700"
-          fill={fg}
-          fontFamily="inherit"
-        >
-          C
-        </text>
-      )}
-      {mark === "tnt" && (
-        <text
-          x="12"
-          y="16.5"
-          textAnchor="middle"
-          fontSize="12"
-          fontWeight="700"
-          fill={fg}
-          fontFamily="inherit"
-        >
-          T
-        </text>
-      )}
-      {mark === "codex" && (
-        <path
-          d="M8 7 L4.5 12 L8 17 M16 7 L19.5 12 L16 17"
-          fill="none"
-          stroke={fg}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-      {mark === "gemini" && (
-        <path
-          d="M12 4 L14.2 9.8 L20 12 L14.2 14.2 L12 20 L9.8 14.2 L4 12 L9.8 9.8 Z"
-          fill={fg}
-        />
-      )}
-      {mark === "acp" && (
-        <g fill={fg}>
-          <circle cx="7" cy="12" r="2.4" />
-          <circle cx="17" cy="7" r="2.4" />
-          <circle cx="17" cy="17" r="2.4" />
-          <path
-            d="M9 10.8 L15 8.2 M9 13.2 L15 15.8"
-            stroke={fg}
-            strokeWidth="1.8"
-          />
-        </g>
-      )}
-    </svg>
-  );
-}

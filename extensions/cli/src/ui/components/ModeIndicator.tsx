@@ -1,9 +1,10 @@
+import { t, type TranslationKey } from "core/i18n/index.js";
+import type { PermissionMode } from "core/permissions/types.js";
+import { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import { SERVICE_NAMES } from "core/services/types.js";
 import { Text } from "ink";
 import React from "react";
 
-import type { PermissionMode } from "../../permissions/types.js";
-import { ToolPermissionServiceState } from "../../services/ToolPermissionService.js";
-import { SERVICE_NAMES } from "../../services/types.js";
 import { useServices } from "../hooks/useService.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import { darkTheme, useTheme, type Theme } from "../theme/tokens.js";
@@ -21,19 +22,22 @@ interface Badge {
 
 const MODE_BADGE: Record<
   PermissionMode,
-  { label: string; color: (theme: Theme) => string }
+  { label: TranslationKey; color: (theme: Theme) => string }
 > = {
-  default: { label: "Manual", color: (theme) => theme.text.primary },
-  acceptEdits: { label: "Accept edits", color: (theme) => theme.border.focus },
-  plan: { label: "Plan", color: (theme) => theme.accent },
-  auto: { label: "Auto", color: (theme) => theme.status.success },
+  default: { label: "mode.manual", color: (theme) => theme.text.primary },
+  acceptEdits: {
+    label: "mode.acceptEdits",
+    color: (theme) => theme.border.focus,
+  },
+  plan: { label: "mode.plan", color: (theme) => theme.accent },
+  auto: { label: "mode.auto", color: (theme) => theme.status.success },
   bypassPermissions: {
-    label: "Bypass permissions",
+    label: "mode.bypassPermissions",
     color: (theme) => theme.status.error,
   },
   // dontAsk is headless/serve semantics and never reaches the TUI; the label
   // stays honest if a caller renders it anyway.
-  dontAsk: { label: "Don't ask", color: (theme) => theme.text.secondary },
+  dontAsk: { label: "mode.dontAsk", color: (theme) => theme.text.secondary },
 };
 
 export function modeBadge(
@@ -41,7 +45,7 @@ export function modeBadge(
   theme: Theme = darkTheme,
 ): Badge {
   const badge = MODE_BADGE[mode] ?? MODE_BADGE.default;
-  return { label: badge.label, color: badge.color(theme) };
+  return { label: t(badge.label), color: badge.color(theme) };
 }
 
 /** The composer border follows the mode, under bash and remote priority. */

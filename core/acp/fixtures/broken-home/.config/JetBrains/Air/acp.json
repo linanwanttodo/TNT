@@ -1,0 +1,6 @@
+{
+  "agent_servers": {
+    "Bad Entry": { "command": "bad", "args": "not-an-array" },
+    "Good Air": { "command": "good-air", "args": ["acp"] }
+  }
+}

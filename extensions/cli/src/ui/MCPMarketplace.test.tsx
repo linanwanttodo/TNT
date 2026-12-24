@@ -2,11 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { marketplaceConfigPath } from "core/mcp/marketplace.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { marketplaceConfigPath } from "../mcp/marketplace.js";
 
 import { MCPMarketplace } from "./MCPMarketplace.js";
 

@@ -1,3 +1,5 @@
+import { preprocessStreamedToolCalls } from "core/stream/toolExecution.js";
+import { getRequestTools } from "core/tools/selection/requestTools.js";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { writeMinimalConfig } from "../../../test-utils/minimalConfig.js";
@@ -6,9 +8,6 @@ import {
   initializeServices,
   serviceContainer,
 } from "../../services/index.js";
-import { preprocessStreamedToolCalls } from "../../stream/toolExecution.js";
-
-import { getRequestTools } from "./requestTools.js";
 
 describe("the request's deferred catalog", () => {
   beforeEach(async () => {
@@ -28,18 +27,20 @@ describe("the request's deferred catalog", () => {
 
   test("hides a situational built-in behind a catalog that names it", async () => {
     const tools = await getRequestTools(false);
-    const names = tools.map((tool) => tool.function.name);
+    const names = tools.map((tool) => (tool as any).function.name);
 
     expect(names).not.toContain("Computer");
     expect(names).not.toContain("WebSearch");
     expect(names).toContain("Read");
     expect(names).toContain("Edit");
 
-    const catalog = tools.find((tool) => tool.function.name === "ToolSearch");
+    const catalog = tools.find(
+      (tool) => (tool as any).function.name === "ToolSearch",
+    );
     expect(catalog).toBeDefined();
-    expect(catalog?.function.description).toContain("Deferred tools");
-    expect(catalog?.function.description).toContain("Computer");
-    expect(catalog?.function.description).toContain("WebSearch");
+    expect((catalog as any)?.function.description).toContain("Deferred tools");
+    expect((catalog as any)?.function.description).toContain("Computer");
+    expect((catalog as any)?.function.description).toContain("WebSearch");
   });
 
   test("keeps a withheld tool executable once its name is known", async () => {

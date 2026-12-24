@@ -9,6 +9,48 @@ import {
 } from "./updateMapping";
 
 describe("mapSessionUpdate", () => {
+  it("carries mid-edit segments on tool progress updates", () => {
+    const { events } = mapSessionUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "edit-1",
+      name: "Write",
+      status: "in_progress",
+      content: [
+        {
+          type: "diff",
+          path: "/w/a.ts",
+          oldText: "a",
+          newText: "ab",
+        },
+      ],
+      _meta: {
+        tnt: {
+          edit: {
+            editId: "edit-1",
+            path: "/w/a.ts",
+            phase: "segment",
+            tool: "Write",
+          },
+        },
+      },
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "tool.updated",
+      toolCallId: "edit-1",
+      toolName: "Write",
+      status: "calling",
+      edit: {
+        editId: "edit-1",
+        path: "/w/a.ts",
+        phase: "segment",
+        oldText: "a",
+        newText: "ab",
+        toolName: "Write",
+      },
+    });
+  });
+
   it("maps agent message text to content.delta", () => {
     const { events } = mapSessionUpdate({
       sessionUpdate: "agent_message_chunk",
@@ -343,6 +385,51 @@ describe("normalizeModes", () => {
     });
     expect(normalizeModes(null)).toBeNull();
     expect(normalizeModes({ availableModes: [] })).toBeNull();
+  });
+});
+
+describe("edit lifecycle mapping", () => {
+  it("carries ACP diff content and _meta.tnt.edit onto tool events", () => {
+    const started = mapSessionUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "edit-1",
+      name: "Edit",
+      rawInput: { file_path: "a.ts" },
+      _meta: {
+        tnt: { edit: { editId: "edit-1", path: "a.ts", phase: "begin" } },
+      },
+    });
+    expect(started.events[0]).toMatchObject({
+      type: "tool.started",
+      edit: {
+        editId: "edit-1",
+        path: "a.ts",
+        phase: "begin",
+        toolName: "Edit",
+      },
+    });
+    const finished = mapSessionUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "edit-1",
+      status: "completed",
+      content: [
+        { type: "content", content: { type: "text", text: "edited" } },
+        { type: "diff", path: "a.ts", oldText: "old", newText: "new" },
+      ],
+      _meta: {
+        tnt: { edit: { editId: "edit-1", path: "a.ts", phase: "end" } },
+      },
+    });
+    expect(finished.events[0]).toMatchObject({
+      type: "tool.finished",
+      edit: {
+        editId: "edit-1",
+        path: "a.ts",
+        phase: "end",
+        oldText: "old",
+        newText: "new",
+      },
+    });
   });
 });
 

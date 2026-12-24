@@ -39,7 +39,7 @@ The CLI has two distinct execution modes with complete separation:
 
 ### Safeguards Implemented
 
-#### 1. **TTY Detection Utilities** (`src/utils/cli.ts`)
+#### 1. **TTY Detection Utilities** (`core/utils/cli.ts`)
 
 ```typescript
 // Check if running in TTY-less environment
@@ -96,7 +96,7 @@ if (!prompt) {
 }
 ```
 
-#### 5. **Logger Configuration** (`src/utils/logger.ts`)
+#### 5. **Logger Configuration** (`core/util/log.ts`)
 
 When headless mode runs without any TTY, it sets UTF-8 as the default encoding
 on stdout and stderr. It does not touch stream buffering.
@@ -267,10 +267,10 @@ this page against the implementation.
 
 ## Related Files
 
-- `src/utils/cli.ts` - TTY detection utilities
+- `core/utils/cli.ts` - TTY detection utilities
 - `src/utils/stdin.ts` - Stdin reading protection
 - `src/ui/index.ts` - TUI initialization guards
 - `src/commands/chat.ts` - Mode routing and validation
-- `src/utils/logger.ts` - Output configuration
+- `core/util/log.ts` - Output configuration
 - `test-utils/cli-helpers.ts` - Test support
 - `e2e/headless-minimal.test.ts` - TTY-less tests

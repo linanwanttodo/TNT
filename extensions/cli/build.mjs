@@ -38,6 +38,9 @@ const external = [
   "onnxruntime-web",
   "@huggingface/jinja",
   "vectordb",
+  // Local voice transcription addon, imported lazily the first time a
+  // voice model is used so sessions that never dictate stay light.
+  "sherpa-onnx-node",
 ];
 
 console.log("Building CLI with esbuild...");

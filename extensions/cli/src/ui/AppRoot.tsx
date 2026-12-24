@@ -2,10 +2,14 @@ import React from "react";
 
 import { NavigationProvider } from "./context/NavigationContext.js";
 import { KeypressProvider } from "./contexts/KeypressContext.js";
+import { KeyMatchersProvider } from "./hooks/useKeyMatchers.js";
+import type { KeyBindingConfig } from "./key/keyBindings.js";
+import type { KeyMatchers } from "./key/keyMatchers.js";
 import { TUIChat } from "./TUIChat.js";
 
 interface AppRootProps {
   remoteUrl?: string;
+  remoteToken?: string;
   configPath?: string;
   initialPrompt?: string;
   resume?: boolean;
@@ -16,6 +20,8 @@ interface AppRootProps {
   maxSteps?: number;
   additionalRules?: string[];
   additionalPrompts?: string[];
+  keyMatchers?: KeyMatchers;
+  keyBindingConfig?: KeyBindingConfig;
 }
 
 /**
@@ -23,10 +29,17 @@ interface AppRootProps {
  * This is the main entry point for the UI application
  */
 export const AppRoot: React.FC<AppRootProps> = (props) => {
+  const { keyMatchers, keyBindingConfig, ...chatProps } = props;
   return (
     <KeypressProvider>
       <NavigationProvider>
-        <TUIChat {...props} />
+        {keyMatchers ? (
+          <KeyMatchersProvider value={keyMatchers} config={keyBindingConfig}>
+            <TUIChat {...chatProps} />
+          </KeyMatchersProvider>
+        ) : (
+          <TUIChat {...chatProps} />
+        )}
       </NavigationProvider>
     </KeypressProvider>
   );

@@ -85,7 +85,7 @@ ${fixtureApiKeyLine("    ", fixtureKey("default"))}
 
         // Now let's test that our git utils work in this context
         // We can't easily test the full TUI display, but we can verify the git functions work
-        const { getGitBranch } = await import("../src/utils/git.js");
+        const { getGitBranch } = await import("core/utils/git.js");
         const branch = getGitBranch();
         expect(branch).toBe(testBranchName);
       } catch (error) {
@@ -102,7 +102,7 @@ ${fixtureApiKeyLine("    ", fixtureKey("default"))}
       await createTestConfig(context, testConfig);
 
       // Test that git functions return null in non-git directory
-      const { getGitBranch, isGitRepo } = await import("../src/utils/git.js");
+      const { getGitBranch, isGitRepo } = await import("core/utils/git.js");
 
       expect(isGitRepo()).toBe(false);
       expect(getGitBranch()).toBeNull();
@@ -156,7 +156,7 @@ ${fixtureApiKeyLine("    ", fixtureKey("default"))}
         execFileSync("git", ["checkout", firstCommit], { stdio: "ignore" });
 
         // Test git functions in detached HEAD state
-        const { getGitBranch, isGitRepo } = await import("../src/utils/git.js");
+        const { getGitBranch, isGitRepo } = await import("core/utils/git.js");
 
         expect(isGitRepo()).toBe(true);
         // In detached HEAD state, git branch --show-current returns empty string
@@ -198,7 +198,7 @@ ${fixtureApiKeyLine("    ", fixtureKey("default"))}
         });
 
         // Test git functions
-        const { getGitBranch } = await import("../src/utils/git.js");
+        const { getGitBranch } = await import("core/utils/git.js");
         const branch = getGitBranch();
         expect(branch).toBe(specialBranchName);
       } catch (error) {

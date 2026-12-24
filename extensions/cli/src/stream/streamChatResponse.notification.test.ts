@@ -1,12 +1,11 @@
+import type { HookEventResult } from "core/hooks/types.js";
+import { toolPermissionManager } from "core/permissions/permissionManager.js";
+import { checkToolPermissionApproval } from "core/stream/streamChatResponse.helpers.js";
+import { readFileTool } from "core/tools/readFile.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { HookEventResult } from "../hooks/types.js";
-import { toolPermissionManager } from "../permissions/permissionManager.js";
 import { services } from "../services/index.js";
-import { readFileTool } from "../tools/readFile.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
-
-import { checkToolPermissionApproval } from "./streamChatResponse.helpers.js";
 
 const fireHooks = vi.hoisted(() => ({
   fireNotification: vi.fn(async (..._args: unknown[]) => ({
@@ -20,7 +19,7 @@ const fireHooks = vi.hoisted(() => ({
     }),
   ),
 }));
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireNotification: (...args: unknown[]) => fireHooks.fireNotification(...args),
   firePermissionRequest: (...args: unknown[]) =>
     fireHooks.firePermissionRequest(...args),

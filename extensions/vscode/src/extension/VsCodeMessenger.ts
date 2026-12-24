@@ -11,6 +11,7 @@ import {
   FromWebviewProtocol,
   ToCoreProtocol,
 } from "core/protocol";
+import { getContextUsage } from "core/context/contextUsageStore.js";
 import historyManager from "core/util/history";
 import { getSessionFilePath } from "core/util/paths";
 import {
@@ -35,17 +36,17 @@ import {
 } from "core/attachments/attachmentStore";
 import * as vscode from "vscode";
 
+import { prepareBundledAgent } from "../acp/bundled";
+import { selectKernelLaunch } from "../acp/kernelSelection";
 import { AcpHost } from "../acp/host";
-import { KernelRegistry, type UserKernelConfig } from "../acp/kernels";
+import { discoverExternalAcpBackends } from "core/acp/externalDiscovery";
 import {
-  getActiveSurface,
-  sessionOwnership,
-  type TntSurface,
-} from "../agentWindow/agentWindowState";
-import {
-  isStaleHistoryPrefix,
-  isStaleTurnHistory,
-} from "../agentWindow/sessionSaveGuard";
+  KernelRegistry,
+  NATIVE_KERNEL_ID,
+  type UserKernelConfig,
+} from "../acp/kernels";
+import { isStaleHistoryPrefix, isStaleTurnHistory } from "./sessionSaveGuard";
+import { sessionOwnership } from "./sessionOwnership";
 import { ApplyManager } from "../apply";
 import {
   readAttachmentDataUrl,
@@ -61,8 +62,8 @@ import {
   type PermissionEngine,
 } from "core/permissions/engine";
 import { isPermissionMode, type PermissionMode } from "core/permissions/types";
-import { forgetSessionTeamState } from "../../../cli/src/session/index";
-import { stopAllBackgroundSubagents } from "../../../cli/src/subagent/backgroundRuns";
+import { forgetSessionTeamState } from "core/session/index.js";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns";
 import {
   compactVsCodeEngineHistory,
   configuredModelDescriptions,
@@ -72,7 +73,7 @@ import {
   type VsCodeEngineTurn,
   type VsCodeManualCompactionResult,
 } from "../engine/VsCodeEngineHost";
-import { globalDir } from "../../../cli/src/config/globalDir";
+import { globalDir } from "core/util/globalDir";
 import {
   optimizePromptText,
   polishVoiceText,
@@ -95,6 +96,12 @@ import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { SettingsService } from "core/settings/service";
 import type { AdvisorSettings } from "core/advisor/advisorSelection";
 import { registerSettingsHost } from "../settings/registerSettings";
+import {
+  checkoutAgentPanelBranch,
+  createAgentPanelBranch,
+  readAgentPanelBranches,
+  readAgentPanelContext,
+} from "../agentPanel/agentPanelGit";
 import { createVsCodeWorkflowDispatch } from "../workflow/dispatch";
 import { createEngineSubagentTurn } from "../workflow/engineDispatch";
 import { VsCodeWorkflowHost } from "../workflow/host";
@@ -104,8 +111,9 @@ import { handleLLMError } from "../util/errorHandling";
 import { showTutorial } from "../util/tutorial";
 import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
-import { VsCodeWebviewProtocol, type SurfaceMessage } from "../webviewProtocol";
+import { VsCodeWebviewProtocol } from "../webviewProtocol";
 
+import { LiveEditController } from "../liveEdit/LiveEditController";
 import { EngineTurnRegistry } from "./engineTurnRegistry";
 import { MeetingHostService } from "../meeting/host";
 import { createNativeMeetingRunner } from "../meeting/nativeRunner";
@@ -139,6 +147,43 @@ export class VsCodeMessenger {
   private settingsModelsReloadPending = false;
   private settingsModelsReloadQueued = false;
   private readonly workflowHost: VsCodeWorkflowHost;
+
+  /**
+   * One live edit surface per ACP session. It renders streamed edit segments
+   * in a shared editor state and is disposed when its turn settles.
+   */
+  private readonly liveEdits = new Map<string, LiveEditController>();
+
+  private liveEditFor(sessionId: string): LiveEditController {
+    let controller = this.liveEdits.get(sessionId);
+    if (!controller) {
+      controller = new LiveEditController({
+        sessionId,
+        workspaceRoot:
+          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+        emitNotice: (message) => {
+          this.webviewProtocol.send("agent/event", {
+            type: "notice",
+            message,
+            sessionId,
+            turnId: "live-edit",
+            seq: 0,
+            timestamp: Date.now(),
+          } as never);
+        },
+      });
+      this.liveEdits.set(sessionId, controller);
+    }
+    return controller;
+  }
+
+  private async finishLiveEditSession(sessionId: string): Promise<void> {
+    const controller = this.liveEdits.get(sessionId);
+    if (!controller) return;
+    this.liveEdits.delete(sessionId);
+    await controller.end();
+    controller.dispose();
+  }
 
   private async selectedChatModel(): Promise<ModelDescription> {
     const configHandler = await this.configHandlerPromise;
@@ -210,14 +255,6 @@ export class VsCodeMessenger {
     return this.leaseStore;
   }
 
-  /** The sending surface, stamped host-side; global only as fallback. */
-  private surfaceOf(msg: SurfaceMessage): TntSurface {
-    return msg.senderSurface === "agentWindow" ||
-      msg.senderSurface === "sidebar"
-      ? msg.senderSurface
-      : getActiveSurface();
-  }
-
   private leaseConflictError(sessionId: string, pid: number): Error {
     return new Error(
       `Session ${sessionId} is open in another window (process ${pid}); ` +
@@ -227,8 +264,8 @@ export class VsCodeMessenger {
   }
 
   /** Acquires (or refreshes) this host's lease, refusing if foreign. */
-  private ensureLease(sessionId: string, surface: TntSurface): void {
-    const result = this.leases().acquire(sessionId, this.leaseOwnerId, surface);
+  private ensureLease(sessionId: string): void {
+    const result = this.leases().acquire(sessionId, this.leaseOwnerId);
     if (!result.ok) {
       throw this.leaseConflictError(sessionId, result.heldBy.pid);
     }
@@ -262,19 +299,16 @@ export class VsCodeMessenger {
   }
 
   /**
-   * Releases leases for sessions no surface displays and no turn is
-   * running on (surface switched, panel closed, load rolled back),
-   * and picks up leases for newly displayed sessions. Runs after
-   * gated operations and on every heartbeat, so a panel dispose that
-   * bypasses the messenger still frees its lease within one tick.
+   * Releases leases for sessions the sidebar no longer displays and no
+   * turn is running on (session switched, load rolled back), and picks
+   * up leases for newly displayed sessions. Runs after gated operations
+   * and on every heartbeat.
    */
   private reconcileLeases(): void {
     const desired = new Set<string>();
-    for (const surface of ["sidebar", "agentWindow"] as TntSurface[]) {
-      const current = sessionOwnership.currentSessionOf(surface);
-      if (current) {
-        desired.add(current);
-      }
+    const current = sessionOwnership.currentSessionOf();
+    if (current) {
+      desired.add(current);
     }
     for (const sessionId of this.engineTurns.keys()) {
       desired.add(sessionId);
@@ -287,13 +321,7 @@ export class VsCodeMessenger {
     }
     for (const sessionId of desired) {
       if (!this.heldLeases.has(sessionId)) {
-        const result = this.leases().acquire(
-          sessionId,
-          this.leaseOwnerId,
-          sessionOwnership.currentSessionOf("agentWindow") === sessionId
-            ? "agentWindow"
-            : "sidebar",
-        );
+        const result = this.leases().acquire(sessionId, this.leaseOwnerId);
         if (result.ok) {
           this.heldLeases.add(sessionId);
           this.startLeaseHeartbeat();
@@ -377,6 +405,14 @@ export class VsCodeMessenger {
    * operation prefers the model the session ran on when it is still
    * configured; otherwise the currently selected chat model answers.
    */
+  private persistedAcpSessionId(sessionId: string): string | undefined {
+    try {
+      return historyManager.load(sessionId).acpSessionId;
+    } catch {
+      return undefined;
+    }
+  }
+
   private async loadChatModel(
     preferredTitle?: string | null,
     missingMessage = "No chat model is selected.",
@@ -494,6 +530,8 @@ export class VsCodeMessenger {
         acpConfig().inspect<UserKernelConfig[]>("kernels")?.globalValue ?? [],
       getDisabledKernelIds: () =>
         acpConfig().inspect<string[]>("disabledKernels")?.globalValue ?? [],
+      getDiscoverExternal: () =>
+        acpConfig().inspect<boolean>("discoverExternal")?.globalValue ?? true,
       saveUserKernels: async (kernels) => {
         await acpConfig().update(
           "kernels",
@@ -514,6 +552,39 @@ export class VsCodeMessenger {
       workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
       sendKernelStateChanged: (payload) => {
         this.webviewProtocol.send("acp/kernelStateChanged", payload);
+      },
+      onEditEvent: (sessionId, edit) => {
+        this.liveEditFor(sessionId).onEditEvent(edit);
+      },
+      prepareBundledAgent: () => {
+        const bundled = prepareBundledAgent({
+          extensionPath: getExtensionUri().fsPath,
+          storageDir: context.globalStorageUri.fsPath,
+          extensionVersion:
+            String(context.extension.packageJSON.version ?? "") || "0.0.0",
+        });
+        const pinnedVersion =
+          vscode.workspace
+            .getConfiguration("tnt.acp")
+            .inspect<string>("kernelVersion")?.globalValue || undefined;
+        return (
+          selectKernelLaunch({
+            globalDir: globalDir(),
+            bundled,
+            pinnedVersion,
+          })?.launch ?? bundled
+        );
+      },
+      onSessionOpened: (sessionId, _kernelId, acpSessionId) => {
+        try {
+          const session = historyManager.load(sessionId);
+          if (session.acpSessionId !== acpSessionId) {
+            session.acpSessionId = acpSessionId;
+            historyManager.save(session);
+          }
+        } catch {
+          // A session not saved yet gets the id stamped when the turn saves.
+        }
       },
       onKernelLocked: (sessionId, kernelId) => {
         // Persist the lock on the session record so a reload/restart
@@ -623,6 +694,7 @@ export class VsCodeMessenger {
     this.onWebview("acp/openSession", (msg) =>
       this.acpHost.openSession(msg.data.sessionId, msg.data.kernelId, {
         locked: msg.data.locked,
+        acpSessionId: this.persistedAcpSessionId(msg.data.sessionId),
       }),
     );
 
@@ -702,6 +774,61 @@ export class VsCodeMessenger {
 
     this.onWebview("settings/openEditor", async (msg) => {
       await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
+    });
+
+    const agentPanelWorkspacePaths = () =>
+      vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ??
+      [];
+    const agentPanelMachine = (): {
+      kind: "local" | "remote";
+      remoteName?: string;
+    } => ({
+      kind: vscode.env.remoteName ? "remote" : "local",
+      remoteName: vscode.env.remoteName ?? undefined,
+    });
+    this.onWebview("agentPanel/context", async () =>
+      readAgentPanelContext(
+        agentPanelWorkspacePaths(),
+        undefined,
+        agentPanelMachine(),
+      ),
+    );
+    this.onWebview("agentPanel/branches", async () =>
+      readAgentPanelBranches(agentPanelWorkspacePaths()[0] ?? ""),
+    );
+    this.onWebview("agentPanel/checkoutBranch", async (msg) =>
+      checkoutAgentPanelBranch(
+        agentPanelWorkspacePaths()[0] ?? "",
+        msg.data.name,
+      ),
+    );
+    this.onWebview("agentPanel/createBranch", async (msg) =>
+      createAgentPanelBranch(
+        agentPanelWorkspacePaths()[0] ?? "",
+        msg.data.name,
+      ),
+    );
+    this.onWebview("agentPanel/selectMachine", async (msg) => {
+      const id = msg.data.id;
+      try {
+        if (id === "connect") {
+          await vscode.commands.executeCommand(
+            "workbench.action.remote.showMenu",
+          );
+        } else if (id === "local" && vscode.env.remoteName) {
+          await vscode.commands.executeCommand("workbench.action.remote.close");
+        }
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    });
+
+    this.onWebview("scheduled/openEditor", async () => {
+      await vscode.commands.executeCommand("tnt.openScheduledTasks");
     });
 
     const composerDeps = async (): Promise<ComposerSideCallDeps> => {
@@ -974,13 +1101,9 @@ export class VsCodeMessenger {
 
     this.onWebview("agent/runTurn", async (msg) => {
       const sessionId = msg.data.sessionId;
-      // Single-writer gate: refuse a turn for a session the other
-      // surface is currently displaying, or one this surface only
-      // holds a stale copy of. A turn runs on the displayed session,
-      // so record it as current (this is what protects a fresh
-      // session that was never history/load-ed).
-      const surface = this.surfaceOf(msg as SurfaceMessage);
-      sessionOwnership.assertCanWrite(sessionId, surface);
+      // A turn runs on the displayed session, so record it as current
+      // (this is what protects a fresh session that was never
+      // history/load-ed).
       // Register before the first await: a stop pressed while config loads
       // must find this pending turn, /compact must see this turn while the
       // engine is still loading, and a second turn must not overwrite the
@@ -1000,25 +1123,29 @@ export class VsCodeMessenger {
         );
       }
       try {
-        this.ensureLease(sessionId, surface);
-        sessionOwnership.noteDisplayed(sessionId, surface);
+        this.ensureLease(sessionId);
+        sessionOwnership.noteDisplayed(sessionId);
+        // Every chat turn runs on an ACP agent: the session's persisted
+        // external kernel, or the bundled TNT kernel for a new session. A
+        // failed bind is an explicit error, never a silent in-process fallback.
+        let persistedKernelId: string | undefined;
+        let persistedAcpSessionId: string | undefined;
+        try {
+          const persisted = historyManager.load(sessionId);
+          persistedKernelId = persisted.acpKernelId;
+          persistedAcpSessionId = persisted.acpSessionId;
+        } catch {
+          persistedKernelId = undefined;
+        }
         if (!this.acpHost.hasExternalBinding(sessionId)) {
-          // Rebind a persisted external-kernel session (reload/restart):
-          // without this the turn would silently run on the native engine
-          // even though the session is locked to an external kernel. A
-          // failed rebind is an explicit error, never a native fallback.
-          const persistedKernelId = (() => {
-            try {
-              return historyManager.load(sessionId).acpKernelId;
-            } catch {
-              return undefined;
-            }
-          })();
-          if (persistedKernelId && persistedKernelId !== "tnt") {
-            await this.acpHost.openSession(sessionId, persistedKernelId, {
-              locked: true,
-            });
-          }
+          await this.acpHost.openSession(
+            sessionId,
+            persistedKernelId ?? NATIVE_KERNEL_ID,
+            {
+              locked: Boolean(persistedKernelId),
+              acpSessionId: persistedAcpSessionId,
+            },
+          );
         }
         if (this.acpHost.hasExternalBinding(sessionId)) {
           let externalSession: Session;
@@ -1050,17 +1177,33 @@ export class VsCodeMessenger {
             });
             return { turnId, history: externalSession.history };
           }
-          const result = await this.acpHost.runExternalTurn(
-            sessionId,
-            msg.data.history,
-            (event) => {
-              this.webviewProtocol.send("agent/event", event);
-            },
-          );
+          let result: { turnId: string; history: Session["history"] };
+          try {
+            result = await this.acpHost.runExternalTurn(
+              sessionId,
+              msg.data.history,
+              (event) => {
+                this.liveEditFor(sessionId).onEngineEvent(event);
+                this.webviewProtocol.send("agent/event", event);
+              },
+              {
+                ...(msg.data.mode ? { mode: msg.data.mode } : {}),
+                ...(msg.data.agentMode === "plan" ? { mode: "plan" } : {}),
+                ...(msg.data.modelTitle
+                  ? { modelTitle: msg.data.modelTitle }
+                  : {}),
+              },
+            );
+          } finally {
+            await this.finishLiveEditSession(sessionId);
+          }
           externalSession.history = result.history;
           externalSession.acpKernelId =
             this.acpHost.bindingKernelId(sessionId) ??
             externalSession.acpKernelId;
+          externalSession.acpSessionId =
+            this.acpHost.bindingAcpSessionId(sessionId) ??
+            externalSession.acpSessionId;
           externalSession.chatModelTitle =
             this.acpHost.bindingDisplayName(sessionId) ??
             externalSession.chatModelTitle;
@@ -1068,106 +1211,9 @@ export class VsCodeMessenger {
           this.finalizeTurnSave(externalSession);
           return { turnId: result.turnId, history: result.history };
         }
-        const model = await this.loadChatModel();
-        const configuredModels = await this.loadConfiguredModels();
-
-        let session: Session;
-        try {
-          session = historyManager.load(msg.data.sessionId);
-        } catch {
-          session = {
-            sessionId: msg.data.sessionId,
-            title: "TNT",
-            workspaceDirectory: "",
-            history: [],
-          };
-        }
-        // A turn started from a stale copy (another writer advanced the
-        // session after this GUI copy was taken) would overwrite their
-        // messages at turn end. Refuse and make the user reload instead
-        // of silently discarding the newer history.
-        if (isStaleTurnHistory(msg.data.history, session.history)) {
-          throw new Error(
-            `Session ${msg.data.sessionId} changed on disk after this ` +
-              `copy was loaded; reopen it to load the latest version ` +
-              `before sending another message.`,
-          );
-        }
-        session.history = msg.data.history;
-        session.chatModelTitle = model.title;
-        session.mode = msg.data.agentMode as Session["mode"];
-
-        if (claim.interruptRequested) {
-          // Stopped before the engine started: no model call, no tools.
-          // Persist what the user sent and report the interruption on the
-          // event stream so the webview settles its stopping state.
-          historyManager.save(session);
-          const turnId = `turn-interrupted-${Date.now()}`;
-          this.webviewProtocol.send("agent/event", {
-            type: "turn.interrupted",
-            reason: "user_abort",
-            sessionId: session.sessionId,
-            turnId,
-            seq: 1,
-            timestamp: Date.now(),
-          });
-          return { turnId, history: session.history };
-        }
-
-        const mode: PermissionMode = isPermissionMode(msg.data.mode)
-          ? msg.data.mode
-          : "auto";
-        const workspaceRoot =
-          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        let permissionEngine = this.permissionEngines.get(session.sessionId);
-        if (!permissionEngine) {
-          permissionEngine = createVsCodePermissionEngine({
-            sessionId: session.sessionId,
-            mode,
-            workspaceRoot,
-            toolPolicies: msg.data.toolPolicies,
-            toolGroups: msg.data.toolGroups,
-          });
-          this.permissionEngines.set(session.sessionId, permissionEngine);
-          evictStalePermissionEngines(this.permissionEngines, 32, (id) =>
-            this.engineTurns.has(id),
-          );
-        }
-
-        const turn = await startVsCodeEngineTurn({
-          session,
-          model,
-          configuredModels,
-          advisorSettings: () => this.loadAdvisorSettings(),
-          mode,
-          permissionEngine,
-          agentMode: msg.data.agentMode,
-          toolPolicies: msg.data.toolPolicies,
-          toolGroups: msg.data.toolGroups,
-          codeMode: msg.data.codeMode,
-          workspaceRoot,
-          emit: (event) => {
-            this.webviewProtocol.send("agent/event", event);
-          },
-        });
-        // Attaching fires the interrupt at once if a stop landed between
-        // the check above and the engine starting.
-        claim.attach(turn, () => turn.controller.interrupt());
-
-        try {
-          await turn.controller.done;
-        } catch {
-          // The failure is already an event on the stream.
-        } finally {
-          session.history = turn.chatHistory.getHistory();
-          this.finalizeTurnSave(session);
-        }
-
-        return {
-          turnId: turn.controller.turnId,
-          history: session.history,
-          mode: turn.currentMode(),
-        };
+        throw new Error(
+          `No ACP agent is bound to session ${sessionId}; reopen the session and try again.`,
+        );
       } finally {
         this.engineTurns.finish(claim);
         releaseTurn();
@@ -1220,6 +1266,11 @@ export class VsCodeMessenger {
     this.onWebview("permissions/setMode", (msg) => {
       if (!isPermissionMode(msg.data.mode)) return;
       const sessionId = msg.data.sessionId;
+      if (sessionId && this.acpHost.hasExternalBinding(sessionId)) {
+        void this.acpHost.setMode(sessionId, msg.data.mode).catch(() => {
+          // External agents without mode support keep their own default.
+        });
+      }
       const target = sessionId
         ? this.permissionEngines.get(sessionId)
         : this.permissionEngines.size === 1
@@ -1256,6 +1307,11 @@ export class VsCodeMessenger {
       workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
       kernelSetting: () =>
         vscode.workspace.getConfiguration("tnt").get("acp.kernels"),
+      getDiscoverExternal: () =>
+        vscode.workspace
+          .getConfiguration("tnt.acp")
+          .inspect<boolean>("discoverExternal")?.globalValue ?? true,
+      discoverExternal: () => discoverExternalAcpBackends(),
       nativeRunner: createNativeMeetingRunner({
         workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         configuredModels: () => this.loadConfiguredModels(),
@@ -1313,12 +1369,10 @@ export class VsCodeMessenger {
     // It claims the session like a turn, so it cannot rewrite history a
     // running turn is reading, and a stop aborts the summary call.
     this.onWebview("conversation/compact", async (msg) => {
-      // Compact rewrites the session file on disk; it must pass the same
-      // single-writer gate as save/runTurn instead of bypassing it.
-      const surface = this.surfaceOf(msg as SurfaceMessage);
-      sessionOwnership.assertCanWrite(msg.data.sessionId, surface);
-      this.ensureLease(msg.data.sessionId, surface);
-      sessionOwnership.noteDisplayed(msg.data.sessionId, surface);
+      // Compact rewrites the session file on disk, so it runs on the
+      // displayed session like save/runTurn.
+      this.ensureLease(msg.data.sessionId);
+      sessionOwnership.noteDisplayed(msg.data.sessionId);
       const releaseCompaction = this.sessionWork.tryAcquireCompaction(
         msg.data.sessionId,
       );
@@ -1377,44 +1431,6 @@ export class VsCodeMessenger {
     });
     this.onWebview("toggleFullScreen", (msg) => {
       vscode.commands.executeCommand("tnt.openInNewWindow");
-    });
-
-    this.onWebview("vscode/openEditorWindow", async () => {
-      await vscode.commands.executeCommand("tnt.openEditorWindow");
-    });
-
-    this.onWebview("vscode/openTerminal", () => {
-      const terminal =
-        vscode.window.activeTerminal ??
-        vscode.window.createTerminal({ name: "TNT" });
-      terminal.show();
-    });
-
-    this.onWebview("vscode/openGitDiff", async (msg) => {
-      const { root, path: relPath, staged, untracked } = msg.data;
-      const fileUri = vscode.Uri.file(`${root}/${relPath}`);
-      if (untracked) {
-        await vscode.window.showTextDocument(fileUri, { preview: true });
-        return;
-      }
-      // The built-in git extension serves the `git:` scheme; ref "" is the
-      // index, "HEAD" is the last commit. Staged view: HEAD vs index;
-      // unstaged view: index vs working tree.
-      const gitUri = (ref: string) =>
-        vscode.Uri.from({
-          scheme: "git",
-          path: fileUri.path,
-          query: JSON.stringify({ path: fileUri.fsPath, ref }),
-        });
-      const left = staged ? gitUri("HEAD") : gitUri("");
-      const right = staged ? gitUri("") : fileUri;
-      await vscode.commands.executeCommand(
-        "vscode.diff",
-        left,
-        right,
-        `${relPath} (${staged ? "staged" : "working tree"})`,
-        { preview: true },
-      );
     });
 
     this.onWebview("acceptDiff", async ({ data: { filepath, streamId } }) => {
@@ -1602,43 +1618,23 @@ export class VsCodeMessenger {
       (messageType) => messageType !== "conversation/compact",
     ).forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
-        // Session ownership gate (sidebar vs Agent window share one
-        // session store): display loads claim/transfer unless the
-        // other surface is displaying the session; saves, compacts,
-        // deletes and clears are refused for a session the other
-        // surface currently has open (or this surface only holds a
-        // stale copy of). The surface is the message's actual sender,
-        // stamped host-side by the webview protocol, not a global
-        // "active surface" that a hidden surface's async message
-        // could be misattributed to. On top of the in-host registry,
-        // the on-disk lease refuses sessions another window's host is
-        // displaying or writing.
-        const surface = this.surfaceOf(msg as SurfaceMessage);
+        // The on-disk lease refuses sessions another window's host is
+        // displaying or writing; the in-host registry tracks which
+        // session the sidebar displays for lease reconciliation and the
+        // stale-save guard.
         let rollbackLoad: (() => void) | undefined;
         if (messageType === "history/load") {
           const data = msg.data as { id?: string; purpose?: string };
           // Fetch-purpose loads (rename/export read a session without
-          // opening it) must not claim "current" — renaming another
-          // session from the history list used to hijack it. Reads
-          // are always safe; the following save is gated instead.
+          // opening it) must not claim "current".
           if (data?.id && data.purpose !== "fetch") {
-            this.ensureLease(data.id, surface);
-            const claim = sessionOwnership.beginLoad(data.id, surface);
-            if (!claim.ok) {
-              this.reconcileLeases();
-              throw new Error(
-                `Session ${data.id} is already open in ` +
-                  `${claim.owner === "sidebar" ? "the IDE sidebar" : "the Agent window"}; ` +
-                  `close it there before opening it here.`,
-              );
-            }
-            rollbackLoad = claim.rollback;
+            this.ensureLease(data.id);
+            rollbackLoad = sessionOwnership.beginLoad(data.id).rollback;
           }
         } else if (messageType === "history/save") {
           const incoming = msg.data as Session;
           const sessionId = incoming?.sessionId;
           if (sessionId) {
-            sessionOwnership.assertCanWrite(sessionId, surface);
             this.assertNoForeignLease(sessionId);
             if (this.engineTurns.has(sessionId)) {
               // A turn is running and the host will save the
@@ -1653,7 +1649,7 @@ export class VsCodeMessenger {
             const finalized = this.finalizedTurns.get(sessionId);
             if (
               finalized &&
-              sessionOwnership.currentSessionOf(surface) !== sessionId &&
+              sessionOwnership.currentSessionOf() !== sessionId &&
               isStaleHistoryPrefix(incoming.history, finalized.history)
             ) {
               // The same stale background save, landing after the
@@ -1663,18 +1659,16 @@ export class VsCodeMessenger {
               return undefined;
             }
             // Hold the lease across the save itself (released by
-            // reconcile when no surface displays the session, e.g. a
-            // rename-save of another session).
-            this.ensureLease(sessionId, surface);
+            // reconcile when the sidebar no longer displays the
+            // session, e.g. a rename-save of another session).
+            this.ensureLease(sessionId);
           }
         } else if (messageType === "history/delete") {
           const sessionId = (msg.data as { id?: string })?.id;
           if (sessionId) {
-            sessionOwnership.assertCanDelete(sessionId, surface);
             this.assertNoForeignLease(sessionId);
           }
         } else if (messageType === "history/clear") {
-          sessionOwnership.assertCanClear(surface);
           const foreign = this.leases().listLive(this.leaseOwnerId);
           if (foreign.length > 0) {
             throw this.leaseConflictError(foreign[0].sessionId, foreign[0].pid);

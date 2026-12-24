@@ -2,7 +2,7 @@
   "name": "tnt-agent",
   "icon": "media/icon.png",
   "author": "linanwanttodo",
-  "version": "0.0.5",
+  "version": "0.0.7",
   "extensionKind": [
     "ui",
     "workspace"
@@ -43,7 +43,8 @@
     "onUri",
     "onStartupFinished",
     "onView:tntAgentView",
-    "onCommand:tnt.generateCommitMessage"
+    "onCommand:tnt.generateCommitMessage",
+    "onCommand:tnt.openAgent"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -195,6 +196,18 @@
             }
           }
         },
+        "tnt.acp.discoverExternal": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Scan other local tools' ACP configs (Zed, JetBrains Air, ~/.jetbrains/acp.json, Android Studio) for external ACP kernels. The files are only read, never modified."
+        },
+        "tnt.acp.kernelVersion": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Pin the TNT kernel to a specific installed version (empty picks the highest version found; the bundled kernel is the baseline)."
+        },
         "tnt.acp.disabledKernels": {
           "type": "array",
           "scope": "machine",
@@ -203,19 +216,6 @@
             "type": "string"
           },
           "description": "Ids of ACP kernels (built-in presets or user kernels) that are disabled in the kernel picker."
-        },
-        "tnt.defaultWindow": {
-          "type": "string",
-          "enum": [
-            "ide",
-            "agent"
-          ],
-          "enumDescriptions": [
-            "Start in the IDE window; open the Agent window on demand",
-            "Open the Agent window automatically on startup"
-          ],
-          "default": "ide",
-          "markdownDescription": "Which window TNT opens by default. Mirrors the unified-settings key `ui.defaultWindow`."
         },
         "tnt.models.commitMessage": {
           "type": "string",
@@ -231,6 +231,19 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Language for generated commit messages, for example `zh-cn` or `English`. Leave empty to follow the editor display language."
+        },
+        "tnt.terminal.execution": {
+          "type": "string",
+          "enum": [
+            "integrated",
+            "background"
+          ],
+          "enumDescriptions": [
+            "Run commands in VS Code integrated terminals: visible, interactive, one terminal per session, output returned to the model.",
+            "Run commands as background processes with no integrated terminal."
+          ],
+          "default": "integrated",
+          "markdownDescription": "Where the agent runs terminal commands. `integrated` uses VS Code integrated terminals (visible in the terminal panel, one per session, output read back to the model and input written to the running command); `background` runs them as background processes. 命令执行方式：`integrated` 走 VS Code 集成终端（终端面板可见、每会话一个终端、输出可读回模型、可向运行中的命令写入）；`background` 走后台进程。"
         },
         "tnt.commitMessage.maxDiffChars": {
           "type": "number",
@@ -275,7 +288,7 @@
       {
         "command": "tnt.focusEdit",
         "category": "TNT",
-        "title": "Add to Edit",
+        "title": "Edit",
         "group": "TNT"
       },
       {
@@ -286,6 +299,12 @@
       },
       {
         "command": "tnt.focusContinueInputWithoutClear",
+        "category": "TNT",
+        "title": "Add to Chat",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.addSelectionToChat",
         "category": "TNT",
         "title": "Add to Chat",
         "group": "TNT"
@@ -396,6 +415,18 @@
         "group": "TNT"
       },
       {
+        "command": "tnt.fixWithTnt",
+        "category": "TNT",
+        "title": "Fix with TNT",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.addToTnt",
+        "category": "TNT",
+        "title": "Add to TNT",
+        "group": "TNT"
+      },
+      {
         "command": "tnt.codebaseForceReIndex",
         "category": "TNT",
         "title": "Codebase Force Re-Index",
@@ -467,41 +498,28 @@
         "group": "TNT"
       },
       {
-        "command": "tnt.openAgentWindow",
-        "category": "TNT",
-        "title": "Open Agent Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
-        "command": "tnt.openEditorWindow",
-        "category": "TNT",
-        "title": "Open Editor Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
-        "command": "tnt.toggleAgentWindow",
-        "category": "TNT",
-        "title": "Toggle Agent Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
         "command": "tnt.generateCommitMessage",
         "category": "TNT",
         "title": "Generate Commit Message",
         "icon": "$(sparkle)",
         "group": "TNT"
+      },
+      {
+        "command": "tnt.openAgent",
+        "category": "TNT",
+        "title": "Open Agent",
+        "icon": "$(window)",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.openScheduledTasks",
+        "category": "TNT",
+        "title": "Open Scheduled Tasks",
+        "icon": "$(clock)",
+        "group": "TNT"
       }
     ],
     "keybindings": [
-      {
-        "command": "tnt.toggleAgentWindow",
-        "mac": "cmd+alt+a",
-        "key": "ctrl+alt+a",
-        "when": "!terminalFocus"
-      },
       {
         "command": "tnt.focusContinueInput",
         "mac": "cmd+l",
@@ -646,19 +664,33 @@
           "command": "tnt.openInNewWindow"
         },
         {
-          "command": "tnt.openAgentWindow"
-        },
-        {
-          "command": "tnt.toggleAgentWindow"
-        },
-        {
           "command": "tnt.generateCommitMessage"
+        },
+        {
+          "command": "tnt.openAgent"
         }
       ],
       "editor/context": [
         {
-          "submenu": "tnt.tntSubMenu",
-          "group": "0_tnt"
+          "command": "tnt.addSelectionToChat",
+          "group": "0_tnt@1"
+        },
+        {
+          "command": "tnt.focusEdit",
+          "group": "0_tnt@2",
+          "when": "!editorReadonly"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "tnt.fixWithTnt",
+          "group": "1_modification",
+          "when": "view == workbench.panel.markers.view"
+        },
+        {
+          "command": "tnt.addToTnt",
+          "group": "1_modification",
+          "when": "view == workbench.panel.markers.view"
         }
       ],
       "editor/title/run": [
@@ -697,13 +729,18 @@
           "when": "view == tnt.tntAgentView"
         },
         {
-          "command": "tnt.openAgentWindow",
+          "command": "tnt.openAgent",
           "group": "navigation@3",
           "when": "view == tnt.tntAgentView"
         },
         {
-          "command": "tnt.openConfigPage",
+          "command": "tnt.openScheduledTasks",
           "group": "navigation@4",
+          "when": "view == tnt.tntAgentView"
+        },
+        {
+          "command": "tnt.openConfigPage",
+          "group": "navigation@5",
           "when": "view == tnt.tntAgentView"
         },
         {
@@ -714,9 +751,9 @@
       ],
       "editor/title": [
         {
-          "command": "tnt.openAgentWindow",
+          "command": "tnt.openAgent",
           "group": "navigation@0",
-          "when": "activeWebviewPanelId != tnt.tntAgentView"
+          "when": "activeWebviewPanelId != tnt.agentPanel"
         },
         {
           "command": "tnt.newSession",
@@ -735,11 +772,11 @@
           "group": "navigation@top"
         }
       ],
-      "scm/inputBox": [
+      "scm/title": [
         {
           "command": "tnt.generateCommitMessage",
           "group": "navigation",
-          "when": "scmProvider == git"
+          "when": "config.git.enabled && scmProvider == git"
         }
       ]
     },
@@ -804,8 +841,8 @@
     "tsc:check": "npm run tsc:check:host",
     "tsc:check:host": "node scripts/write-build-timestamp.js && tsc -p tsconfig.host.json --noEmit",
     "tsc-watch": "tsc -watch -p ./",
-    "lint": "eslint src --ext ts",
-    "lint:fix": "eslint . --ext ts --fix",
+    "lint": "eslint src",
+    "lint:fix": "eslint src --fix",
     "test": "vitest run",
     "vitest": "vitest run",
     "prepackage": "node scripts/prepackage.js",
@@ -853,13 +890,15 @@
     "@types/uuid": "^10.0.0",
     "@types/vscode": "1.70",
     "@types/ws": "^8.5.4",
-    "@typescript-eslint/eslint-plugin": "^5.45.0",
+    "@typescript-eslint/eslint-plugin": "^8.40.0",
+    "@typescript-eslint/parser": "^8.40.0",
     "@vscode/vsce": "^2.22.0",
     "cargo-cp-artifact": "^0.1",
     "chai": "^4.5.0",
     "esbuild": "^0.25.0",
     "esbuild-visualizer": "^0.6.0",
-    "eslint": "^8.28.0",
+    "eslint": "^9",
+    "eslint-plugin-import": "^2.32.0",
     "json-schema-to-typescript": "^12.0.0",
     "ovsx": "^0.8.3",
     "rimraf": "^5.0.5",

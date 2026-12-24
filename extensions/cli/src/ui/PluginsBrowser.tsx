@@ -1,16 +1,15 @@
-import { Box, Text, useInput, type Key } from "ink";
-import React, { useEffect, useMemo, useState } from "react";
-
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
 import {
   ensureDefaultMarketplace,
   type CatalogEntry,
-} from "../plugins/discover.js";
+} from "core/plugins/discover.js";
 import {
   formatInstallCount,
   getInstallCounts,
-} from "../plugins/installCounts.js";
-import { loadKnownMarketplaces } from "../plugins/marketplaceRegistry.js";
+} from "core/plugins/installCounts.js";
+import { loadKnownMarketplaces } from "core/plugins/marketplaceRegistry.js";
+import { Box, Text, useInput, type Key } from "ink";
+import React, { useEffect, useMemo, useState } from "react";
 
 import { PluginDetailsView } from "./PluginDetailsView.js";
 import { usePluginActions } from "./pluginsBrowserActions.js";

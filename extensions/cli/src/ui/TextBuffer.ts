@@ -1,6 +1,5 @@
+import { t } from "core/i18n/index.js";
 import { Key } from "ink";
-
-import { t } from "../i18n/index.js";
 
 import * as bufferLimits from "./utils/bufferLimits.js";
 import { ComposerTerminalFilter } from "./utils/composerTerminalFilter.js";

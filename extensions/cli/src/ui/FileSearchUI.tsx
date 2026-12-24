@@ -1,11 +1,11 @@
-import { Box, Text, useInput } from "ink";
-import React, { useEffect, useState } from "react";
-
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
 import {
   FileIndexServiceState,
   FileItem,
-} from "../services/FileIndexService.js";
+} from "core/services/FileIndexService.js";
+import { Box, Text, useInput } from "ink";
+import React, { useEffect, useState } from "react";
+
 import { services } from "../services/index.js";
 
 import { useServices } from "./hooks/useService.js";
@@ -54,8 +54,7 @@ const FileSearchContainer: React.FC<{ children: React.ReactNode }> = ({
 );
 
 // Keyboard navigation shortcuts help text
-const KEYBOARD_SHORTCUTS =
-  "↑/↓ to navigate, Enter to select, Tab to complete, Ctrl+r to refresh list";
+const KEYBOARD_SHORTCUTS = () => t("files.keyboardShortcuts");
 
 const FileSearchUI: React.FC<FileSearchUIProps> = ({
   filter,
@@ -114,7 +113,7 @@ const FileSearchUI: React.FC<FileSearchUIProps> = ({
       return (
         <FileSearchContainer>
           <Text color="gray" dimColor>
-            Ctrl+r to refresh list (this may take several seconds)
+            {t("files.refreshHint")}
           </Text>
         </FileSearchContainer>
       );
@@ -124,7 +123,7 @@ const FileSearchUI: React.FC<FileSearchUIProps> = ({
     return (
       <FileSearchContainer>
         <Text color="red">
-          Error indexing files: {fileIndexServiceState.error}
+          {t("files.errorIndexing", { error: fileIndexServiceState.error })}
         </Text>
       </FileSearchContainer>
     );
@@ -152,7 +151,7 @@ const FileSearchUI: React.FC<FileSearchUIProps> = ({
     return (
       <FileSearchContainer>
         <Text color="gray" dimColor>
-          {KEYBOARD_SHORTCUTS}
+          {KEYBOARD_SHORTCUTS()}
         </Text>
       </FileSearchContainer>
     );
@@ -181,7 +180,7 @@ const FileSearchUI: React.FC<FileSearchUIProps> = ({
 
       <Box marginTop={1}>
         <Text color="gray" dimColor>
-          {KEYBOARD_SHORTCUTS}
+          {KEYBOARD_SHORTCUTS()}
         </Text>
       </Box>
     </Box>

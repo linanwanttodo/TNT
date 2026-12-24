@@ -81,6 +81,24 @@
 - [ ] Config switching updates UI correctly
 - [ ] Session resume displays previous messages
 
+## Selection and clipboard checklist (Wayland / X11 / macOS)
+
+- [ ] Drag-select transcript text: highlight is a solid light block with dark text while the terminal window is focused, and a dimmer block while another window is focused.
+- [ ] Click once after a selection (transcript or composer): the highlight disappears and the click still lands on its target.
+- [ ] Press and release without moving selects nothing; moving one cell starts a drag.
+- [ ] Drag-select inside the composer and release: text is copied and the highlight clears (or stays when TNT_COPY_ON_SELECT=0).
+- [ ] Double-click a word in the composer: the word is highlighted; type to replace it and confirm the highlight clears.
+- [ ] Vim normal mode: dragging in the composer does not create a composer selection; insert mode does.
+- [ ] IME (pinyin/Japanese) input still composes and commits text normally after selecting with the mouse.
+- [ ] Right-click over the transcript and over the composer: menu shows Copy / Paste / Select all; Copy is disabled with no selection.
+- [ ] Menu Copy clears the highlight; Menu Paste inserts the clipboard text at the composer caret; Select all covers the clicked surface.
+- [ ] Keyboard: Up/Down move the menu highlight, Enter runs the entry, Esc closes the menu.
+- [ ] TNT_RIGHT_CLICK_MENU=0: right-click copies a selection, or pastes into the composer when nothing is selected.
+- [ ] macOS: Ctrl+click opens the context menu.
+- [ ] Ctrl+T: app stops receiving mouse events, terminal native drag-select and right-click copy/paste work again; Ctrl+T restores the app menu.
+- [ ] Wayland: copy works in a Wayland terminal (wl-copy); paste reads the clipboard (wl-paste).
+- [ ] X11: copy works in an X11 terminal (xclip/xsel); paste reads the clipboard (xclip -o / xsel -o).
+
 ## 🎯 Test Implementation Strategy
 
 1. **Start with the simplest tests** - Message display and input handling

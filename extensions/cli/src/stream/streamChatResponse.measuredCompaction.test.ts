@@ -1,19 +1,17 @@
-import type { ChatHistoryItem } from "core/index.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
 import {
   clearMeasuredRequests,
   recordMeasuredRequest,
-} from "../compaction/measuredContext.js";
+} from "core/compaction/measuredContext.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { handleAutoCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { handleAutoCompaction } from "./streamChatResponse.autoCompaction.js";
-
-vi.mock("../cache/promptCacheKey.js", () => ({
+vi.mock("core/cache/promptCacheKey.js", () => ({
   currentPromptCacheKey: vi.fn(() => "prefix-a"),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ sessionId: "s-1", history: [] })),
   getCurrentSessionId: vi.fn(() => "s-1"),
   getSessionHistoryGeneration: vi.fn(() => 0),
@@ -22,7 +20,7 @@ vi.mock("../session/index.js", () => ({
 
 const decide = vi.hoisted(() => vi.fn(() => false));
 
-vi.mock("../compaction/index.js", () => ({
+vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
   compactionUsage: vi.fn(() => ({
     inputTokens: 0,
@@ -34,7 +32,7 @@ vi.mock("../compaction/index.js", () => ({
   shouldAutoCompact: decide,
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePreCompact: vi.fn(async () => ({ blocked: false, results: [] })),
 }));
 

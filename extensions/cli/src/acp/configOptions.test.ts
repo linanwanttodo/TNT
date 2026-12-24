@@ -1,12 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   getReasoningOverride,
   setReasoningOverride,
-} from "../session/reasoningOverride.js";
+} from "core/session/reasoningOverride.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const writeSettingsValue = vi.fn();
-vi.mock("../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   getProjectSettingsPath: () => "/tmp/project/.tnt/settings.json",
   writeSettingsValue: (...args: unknown[]) => writeSettingsValue(...args),
   // No persisted `/think` choice: the restore in effectiveThoughtLevel must

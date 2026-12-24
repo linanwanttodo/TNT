@@ -16,6 +16,11 @@
 import fs from "fs";
 import path from "path";
 
+import {
+  discoverExternalAcpBackends,
+  mergeDiscoveredKernels,
+  type ExternalDiscoveryResult,
+} from "core/acp/externalDiscovery";
 import type { AcpKernelInfo } from "core/acp/types";
 
 /** Must match the GUI's NATIVE_KERNEL_ID (gui acpTypes.ts). */
@@ -125,6 +130,10 @@ export interface KernelRegistryDeps {
   saveDisabledKernelIds: (ids: string[]) => Promise<void>;
   /** Injectable for tests; defaults to a real PATH probe. */
   probeCommand?: (command: string) => boolean;
+  /** Whether to scan other tools' ACP configs. Defaults to true. */
+  getDiscoverExternal?: () => boolean;
+  /** Injectable for tests; defaults to the real local config scan. */
+  discoverExternal?: () => ExternalDiscoveryResult;
 }
 
 const KERNEL_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
@@ -197,7 +206,7 @@ export class KernelRegistry {
       {
         id: NATIVE_KERNEL_ID,
         name: "TNT",
-        kind: "native",
+        kind: "bundled",
         enabled: true,
         installed: true,
         builtin: true,
@@ -219,10 +228,12 @@ export class KernelRegistry {
       });
     }
 
+    const configuredKernels: UserKernelConfig[] = [];
     for (const raw of this.deps.getUserKernels()) {
       let kernel: UserKernelConfig;
       try {
         kernel = validateUserKernel(raw);
+        configuredKernels.push(kernel);
       } catch {
         // A malformed settings entry must not break the whole list; it is
         // surfaced as a disabled, not-installed kernel with the reason.
@@ -254,6 +265,39 @@ export class KernelRegistry {
           : `The command "${kernel.command}" was not found on PATH.`,
         builtin: false,
       });
+    }
+
+    const discoverExternal = this.deps.getDiscoverExternal?.() ?? true;
+    if (discoverExternal) {
+      const discovery = (
+        this.deps.discoverExternal ?? (() => discoverExternalAcpBackends())
+      )();
+      const merged = mergeDiscoveredKernels({
+        configured: configuredKernels,
+        discovered: discovery.backends,
+        reservedIds: [
+          NATIVE_KERNEL_ID,
+          ...PRESET_KERNELS.map((preset) => preset.id),
+        ],
+      });
+      for (const kernel of merged.kernels.slice(configuredKernels.length)) {
+        const installed = this.probe(kernel.command);
+        kernels.push({
+          id: kernel.id,
+          name: kernel.name,
+          kind: "external",
+          command: kernel.command,
+          args: kernel.args ? [...kernel.args] : undefined,
+          ...(includeEnv && kernel.env ? { env: { ...kernel.env } } : {}),
+          enabled: !disabled.has(kernel.id),
+          installed,
+          installHint: installed
+            ? undefined
+            : `The command "${kernel.command}" was not found on PATH.`,
+          builtin: false,
+          source: kernel.source,
+        });
+      }
     }
 
     return kernels;
@@ -305,6 +349,15 @@ export class KernelRegistry {
         }
         const existing = this.deps.getUserKernels();
         if (!existing.some((candidate) => candidate.id === kernelId)) {
+          const discovered = this.list().find(
+            (candidate) => candidate.id === kernelId && candidate.source,
+          );
+          if (discovered) {
+            throw new Error(
+              `Kernel "${kernelId}" was discovered from ${discovered.source}; ` +
+                "edit that tool's config or disable discovery instead.",
+            );
+          }
           throw new Error(`No user kernel with id "${kernelId}".`);
         }
         await this.deps.saveUserKernels(

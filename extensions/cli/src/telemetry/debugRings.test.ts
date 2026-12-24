@@ -1,12 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   readDebugRounds,
   readNetworkDebug,
   recordDebugRound,
   recordNetworkDebug,
   resetDebugRings,
-} from "./debugRings.js";
+} from "core/telemetry/debugRings.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The rings are the developer panel's only source, so the tests pin the two

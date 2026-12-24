@@ -1,15 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("./console.js", () => ({ error: vi.fn(), warn: vi.fn() }));
-vi.mock("./logger.js", () => ({
-  logger: { error: vi.fn(), debug: vi.fn(), warn: vi.fn() },
-}));
-
 import {
   MAX_RETRY_AFTER_MS,
   chatCompletionStreamWithBackoff,
   retryAfterMs,
-} from "./exponentialBackoff.js";
+} from "core/utils/exponentialBackoff.js";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("core/utils/console.js", () => ({ error: vi.fn(), warn: vi.fn() }));
+vi.mock("core/util/log.js", () => ({
+  logger: { error: vi.fn(), debug: vi.fn(), warn: vi.fn() },
+}));
 
 /**
  * A 429 usually means the window is still full, and the provider says for how

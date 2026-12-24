@@ -18,19 +18,19 @@ function read(...segments: string[]): string {
 }
 
 const doc = read("spec", "mcp.md");
-const config = read("src", "config", "mcpConfig.ts");
-const service = read("src", "services", "MCPService.ts");
+const config = read("..", "..", "core", "mcp", "mcpConfig.ts");
+const service = read("..", "..", "core", "services", "MCPService.ts");
 // The legacy-config warning and the secret handling moved into their own
 // modules; the spec's claims are checked against wherever they now live.
 const serviceSources = [
   service,
-  read("src", "services", "mcpPluginServers.ts"),
-  read("src", "services", "mcpUtils.ts"),
+  read("..", "..", "core", "services", "mcpPluginServers.ts"),
+  read("..", "..", "core", "services", "mcpUtils.ts"),
 ].join("\n");
-const transports = read("src", "services", "mcpTransports.ts");
-const reclaim = read("src", "services", "mcpIdleReclaim.ts");
+const transports = read("..", "..", "core", "services", "mcpTransports.ts");
+const reclaim = read("..", "..", "core", "services", "mcpIdleReclaim.ts");
 const selector = read("src", "ui", "MCPSelector.tsx");
-const i18n = read("src", "i18n", "index.ts");
+const i18n = read("..", "..", "core", "i18n", "index.ts");
 
 describe("spec/mcp.md agrees with the implementation", () => {
   it("reads the page and every layer it names", () => {
@@ -42,7 +42,7 @@ describe("spec/mcp.md agrees with the implementation", () => {
 
   it("matches the file order and the trust gate", () => {
     expect(config).toContain('path.join(env.continueHome, "mcp.json")');
-    expect(config).toMatch(/if \(isProjectTrusted\(cwd\)\)/);
+    expect(config).toMatch(/if \(isProjectTrusted\(cwd, globalDir\(\)\)\)/);
     expect(config).toContain('path.join(cwd, ".tnt", "mcp.json")');
     expect(config).toContain('path.join(cwd, ".mcp.json")');
     expect(doc).toMatch(/only after\s+the project is trusted/);
@@ -59,7 +59,7 @@ describe("spec/mcp.md agrees with the implementation", () => {
   it("keeps the legacy config.yaml path and its warning", () => {
     expect(serviceSources).toContain("warnLegacyMcpConfigOnce");
     expect(serviceSources).toContain('t("mcp.legacyConfigServers")');
-    expect(i18n).toContain('"mcp.legacyConfigServers"');
+    expect(i18n).toContain("#mcp.legacyConfigServers#");
     expect(doc).toMatch(/deprecation\s+warning/);
   });
 
@@ -135,12 +135,12 @@ describe("spec/mcp.md agrees with the implementation", () => {
     expect(selector).toContain('t("mcp.statusWithWarnings")');
 
     for (const key of [
-      '"mcp.restartAll"',
-      '"mcp.stopAll"',
-      '"mcp.explore"',
-      '"mcp.backLabel"',
+      "mcp.restartAll",
+      "mcp.stopAll",
+      "mcp.explore",
+      "mcp.backLabel",
     ]) {
-      expect(i18n).toContain(key);
+      expect(i18n).toContain(`#${key}#`);
     }
 
     expect(doc).toContain("Explore MCP Servers");
@@ -165,7 +165,7 @@ describe("spec/mcp.md agrees with the implementation", () => {
   });
 
   it("documents the market where it is implemented", () => {
-    const market = read("src", "mcp", "marketplace.ts");
+    const market = read("..", "..", "core", "mcp", "marketplace.ts");
     expect(/MCP_MARKETPLACE/.test(doc)).toBe(
       /export const MCP_MARKETPLACE/.test(market),
     );

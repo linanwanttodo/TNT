@@ -1,6 +1,6 @@
 # OTLP metrics
 
-`src/telemetry/telemetryService.ts` is the source of truth for what this CLI exports.
+`core/telemetry/telemetryService.ts` is the source of truth for what this CLI exports.
 This page describes the instruments the service creates and the environment variables
 that control export. The instruments and defaults below are the ones the service registers today.
 
@@ -11,8 +11,8 @@ it is unset, `TNT_ENABLE_TELEMETRY=1` enables telemetry. When neither is set,
 telemetry is off.
 
 The switch alone does not start anything. Telemetry is only on when it is enabled **and**
-at least one of `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or
-`OTEL_METRICS_EXPORTER` is set.
+at least one of `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`,
+`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, `OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` is set.
 
 These switches are read from the real environment. A project `.env` cannot enable
 telemetry: the `OTEL_*`, `OTLP_*`, `TNT_METRICS_*` and `TNT_ENABLE_TELEMETRY` keys it
@@ -22,7 +22,9 @@ introduces are dropped at startup, so export them in your shell.
 
 - `OTEL_METRICS_EXPORTER` selects the exporters, comma-separated; `otlp` builds an
   `OTLPMetricExporter` and `console` a `ConsoleMetricExporter`; the default is `console`,
-  and an unrecognized name is ignored.
+  and an unrecognized name is ignored. The default only applies when
+  `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or
+  `OTEL_METRICS_EXPORTER` is set: a logs-only setup creates no metric exporter.
 - The OTLP URL is `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`; when it is absent,
   `OTEL_EXPORTER_OTLP_ENDPOINT` is used with `/v1/metrics` appended. With neither,
   the exporter posts to `http://localhost:4318/v1/metrics`.
@@ -66,9 +68,32 @@ Observable gauge:
 
 ## Logs and events
 
-`logUserPrompt` redacts prompt content unless `OTEL_LOG_USER_PROMPTS=1`. OTLP log export
-is not implemented - the service still carries `TODO: Implement OTLP logs export` - so
-events are not shipped to a collector.
+The service records three event kinds as OTel log records: `user_prompt`, `tool_result`
+and `api_request`. Each carries `event.name`, `event.timestamp` and its own attributes,
+plus the standard attributes above. They are shipped only when telemetry is enabled and
+a logs endpoint is configured; local debug logging still records every event either way.
+
+- `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` sets the logs URL; when it is absent,
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is used with `/v1/logs` appended. There is no localhost fallback: with neither variable set no log exporter is created, so the
+  CLI makes no network request for logs.
+- `OTEL_LOGS_EXPORTER` selects the exporters, comma-separated; `otlp` builds an
+  `OTLPLogExporter`, `console` a `ConsoleLogRecordExporter`; the default is `otlp`, and
+  an unrecognized name (including `none`) is ignored. An OTLP log exporter is only
+  built when a logs endpoint is configured.
+- `OTEL_EXPORTER_OTLP_LOGS_HEADERS` supplies headers for log export; it is merged over
+  `OTEL_EXPORTER_OTLP_HEADERS`.
+- `OTEL_LOGS_SAMPLE_RATIO` sets the share of events exported, from `0` to `1`; the
+  default is `1`, so every event is kept. `0` drops all events, and a malformed or
+  out-of-range value falls back to the default.
+- `OTEL_BLRP_MAX_QUEUE_SIZE` (default 2048), `OTEL_BLRP_MAX_EXPORT_BATCH_SIZE`
+  (default 512), `OTEL_BLRP_SCHEDULE_DELAY` (default 5000 ms) and
+  `OTEL_BLRP_EXPORT_TIMEOUT` (default 30000 ms) configure the batch processor. Records
+  past the queue size are dropped, and a batch larger than the queue is clamped to the
+  queue size. Invalid or non-positive values fall back to the defaults.
+- An export failure logs a warning naming the target URL; it never throws into the
+  command that recorded the event.
+
+`logUserPrompt` redacts prompt content unless `OTEL_LOG_USER_PROMPTS=1`.
 
 ## Privacy
 

@@ -81,11 +81,44 @@ so a manifest written for a newer host still loads.
 
 ## Inspecting what is installed
 
-```
-/plugins
-```
+`/plugins` opens the plugins panel with Discover, Installed, Marketplaces,
+Errors, Services and Stats tabs. Use Left/Right or Tab to switch tabs, Up/Down to
+move, type to search, Enter to open a plugin's details, and Esc to return to the
+chat. From the details view you can install, update, enable, disable or uninstall
+the plugin, and the Marketplaces tab manages the registered catalogs.
 
-lists every installed plugin and the pieces it contributes, which is the quickest
-way to find out where a given slash command or hook came from. Marketplace names
-reserved by the upstream catalog are refused, so a third-party marketplace cannot
-shadow an official one.
+The text subcommands remain available for scripts and headless surfaces:
+`/plugins list`, `/plugins install <name> --yes`, `/plugins uninstall <name>`,
+`/plugins search <keyword>`, `/plugins enable <name>`, `/plugins disable <name>`
+and `/plugins marketplace …`. Marketplace names reserved by the upstream catalog
+are refused, so a third-party marketplace cannot shadow an official one.
+
+## Built-in LSP presets and installation
+
+TNT does not ship a language server or start one by itself. Language servers are
+declared by installed plugins under `lspServers`, exactly as before. A bundled
+catalogue named `tnt` carries an `lsp` plugin with presets for around 55 common
+servers (TypeScript/JavaScript, Python, Go, Rust, C/C++, Java, Kotlin, C#,
+Ruby, PHP, Lua, Haskell, OCaml, Elixir, Erlang, Zig, Dart, Swift, YAML, HTML,
+CSS, JSON, Tailwind, Svelte, Vue, Astro, Dockerfile and more):
+
+- Open `/plugins`, go to Discover and install **LSP Language Servers**, or run
+  `/plugins install lsp@tnt --yes`. The catalogue is local and needs no network.
+- Each preset declares the server command, default arguments, the
+  extension-to-language map, and root markers such as `Cargo.toml`, `go.mod`,
+  `tsconfig.json`, `pyproject.toml`, `compile_commands.json` or `pom.xml`.
+- Servers are **not started eagerly**. The first definition, reference, hover,
+  completion, symbol or diagnostics request for a file starts only the servers
+  that cover that file's language and match the project's root markers. A
+  server whose binary is missing is skipped, and `/lsp` shows the install hint.
+- Commands are resolved from project-local bins first (`node_modules/.bin`,
+  `.venv/bin`, ...) and then from `PATH`.
+- A server that stays idle is stopped after five minutes (override with
+  `TNT_LSP_IDLE_TIMEOUT_MS`) and starts again on the next matching request.
+- `/lsp` lists every declared server as running, discovered but not started,
+  reclaimed after idling, not installed, or not applicable to this project.
+
+To declare your own server, use the same `lspServers` field in any plugin;
+`extensionToLanguage`, `rootMarkers`, `initializationOptions`, `settings` and
+`installHint` are read. The bundled plugin is an ordinary plugin: disabling or
+uninstalling it removes all of its declarations.

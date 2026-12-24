@@ -1,9 +1,9 @@
 import type { Server } from "http";
 
+import { setLocale } from "core/i18n/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMinimalTestContext } from "../../test-utils/ui-test-context.js";
-import { setLocale } from "../i18n/index.js";
 
 describe("serve command", () => {
   let context: any;
@@ -39,16 +39,16 @@ describe("serve command", () => {
       ),
     }));
 
-    vi.mock("../session/index.js", () => ({
+    vi.mock("core/session/index.js", () => ({
       saveSession: vi.fn(),
       getCurrentSessionId: vi.fn(() => "test-session"),
     }));
 
-    vi.mock("../agent/systemMessage.js", () => ({
+    vi.mock("core/agent/systemMessage.js", () => ({
       constructSystemMessage: vi.fn(() => Promise.resolve("System message")),
     }));
 
-    vi.mock("../telemetry/telemetryService.js", () => ({
+    vi.mock("core/telemetry/telemetryService.js", () => ({
       default: {
         recordSessionStart: vi.fn(),
         startActiveTime: vi.fn(),

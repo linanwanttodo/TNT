@@ -2,18 +2,16 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES } from "../services/types.js";
-
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { SERVICE_NAMES } from "core/services/types.js";
 import {
   generateImageDeps,
   generateImageTool,
   isImageGenerationEnabled,
   resolveImageEndpoint,
-} from "./generateImage.js";
-import { getAllAvailableTools } from "./registry.js";
+} from "core/tools/generateImage.js";
+import { getAllAvailableTools } from "core/tools/registry.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const originalEnv = { ...process.env };
 const originalFetch = generateImageDeps.fetchFn;

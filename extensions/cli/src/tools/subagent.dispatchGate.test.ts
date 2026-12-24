@@ -1,3 +1,9 @@
+import type { ModelServiceState } from "core/services/types.js";
+import { executeSubAgent } from "core/subagent/executor.js";
+import { DEFAULT_TEAMS } from "core/team/defaultTeams.js";
+import type { TeamDefinition } from "core/team/loader.js";
+import { resolveAgentState, subagentTool } from "core/tools/subagent.js";
+import { logger } from "core/util/log.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const activeTeam = vi.hoisted(() => ({
@@ -9,7 +15,7 @@ const sessionOverrides = vi.hoisted(() => ({
 const teamRunId = vi.hoisted(() => ({
   value: undefined as string | undefined,
 }));
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionActiveTeam: vi.fn(() => activeTeam.value),
   getSessionTeamModelOverride: vi.fn(
     (name: string) => sessionOverrides.value[name],
@@ -23,38 +29,29 @@ vi.mock("../session/index.js", () => ({
   getCurrentTeamRunId: vi.fn(() => teamRunId.value),
   getTeamBriefs: vi.fn(() => []),
 }));
-vi.mock("../subagent/executor.js", () => ({
+vi.mock("core/subagent/executor.js", () => ({
   executeSubAgent: vi.fn(async () => ({
     success: true,
     response: "done",
   })),
 }));
-vi.mock("../subagent/asyncExecutor.js", () => ({
+vi.mock("core/subagent/asyncExecutor.js", () => ({
   dispatchSubAgent: vi.fn(),
   resumeSubagentRun: vi.fn(),
 }));
-vi.mock("../services/ServiceContainer.js", () => ({
-  serviceContainer: {
-    get: vi.fn(async () => undefined),
-  },
-}));
+const modelState = vi.hoisted(() => ({ value: undefined as unknown }));
+
 vi.mock("../services/index.js", () => ({
   services: {
     chatHistory: {
       getSessionId: vi.fn(() => "parent-session-id"),
       addToolResult: vi.fn(),
     },
+    model: {
+      getState: () => modelState.value,
+    },
   },
 }));
-
-import { serviceContainer } from "../services/ServiceContainer.js";
-import type { ModelServiceState } from "../services/types.js";
-import { executeSubAgent } from "../subagent/executor.js";
-import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
-import type { TeamDefinition } from "../team/loader.js";
-import { logger } from "../utils/logger.js";
-
-import { resolveAgentState, subagentTool } from "./subagent.js";
 
 const sessionModel = {
   name: "work-model",
@@ -110,7 +107,7 @@ beforeEach(() => {
 
 describe("dispatching a listed team member", () => {
   it("preprocess accepts a team member name the model service does not know", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
 
     const tool = await subagentTool();
 
@@ -127,7 +124,7 @@ describe("dispatching a listed team member", () => {
   });
 
   it("runs a team member on a synthesized state carrying the roster prompt", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
 
     const tool = await subagentTool();
 
@@ -148,7 +145,7 @@ describe("dispatching a listed team member", () => {
   });
 
   it("waits for team members by default so the lead cannot finish early", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
     vi.mocked(executeSubAgent).mockClear();
     teamRunId.value = "team-1";
     const tool = await subagentTool();
@@ -163,7 +160,7 @@ describe("dispatching a listed team member", () => {
   });
 
   it("still throws for a name nothing resolves", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
 
     const tool = await subagentTool();
 

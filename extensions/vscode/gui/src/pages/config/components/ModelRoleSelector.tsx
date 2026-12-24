@@ -78,8 +78,9 @@ const ModelRoleSelector = ({
         <div className="relative">
           {models.length === 0 ? (
             <ListboxButton
+              variant="agent"
               onClick={() => ideMessenger.post("openUrl", setupURL)}
-              className="bg-input border-command-border hover:bg-list-active hover:text-list-active-foreground text-description w-full justify-between rounded border px-2 py-1.5 underline hover:underline"
+              className="agent-select-button text-description w-full justify-between underline hover:underline"
             >
               <span className="line-clamp-1" style={{ fontSize: fontSize(-1) }}>
                 {translate("models.setup", { name: displayName })}
@@ -88,8 +89,9 @@ const ModelRoleSelector = ({
           ) : (
             <>
               <ListboxButton
+                variant="agent"
                 disabled={models.length === 0}
-                className="bg-input border-command-border hover:bg-list-active hover:text-list-active-foreground w-full justify-between rounded border px-2 py-1.5"
+                className="agent-select-button w-full justify-between"
               >
                 {models.length === 0 || noConfiguredModels ? (
                   <span className="text-lightgray line-clamp-1 italic">

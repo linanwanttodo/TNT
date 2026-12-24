@@ -1,6 +1,5 @@
 import type { AssistantConfig } from "@tnt/sdk";
-
-import { logger } from "../../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 import { AssistantPromptLoader } from "./loaders/assistantPromptLoader.js";
 import { BuiltinCommandLoader } from "./loaders/builtinCommands.js";

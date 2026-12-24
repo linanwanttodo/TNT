@@ -29,7 +29,8 @@
               "cli/configuration",
               "cli/models",
               "cli/permissions",
-              "cli/i18n"
+              "cli/i18n",
+              "cli/telemetry"
             ]
           },
           {
@@ -37,16 +38,31 @@
             "icon": "terminal",
             "pages": [
               "cli/tui",
+              "cli/vscode-terminal",
+              "cli/vscode-problems",
+              "cli/remote",
+              "cli/review",
+              "cli/ssh",
               "cli/modes",
               "cli/slash-commands",
+              "cli/usage",
               "cli/context",
+              "cli/fault-tolerance",
+              "cli/memory",
+              "cli/debugging",
+              "cli/images",
               "cli/files-and-media"
             ]
           },
           {
             "group": "Architecture",
             "icon": "layer-group",
-            "pages": ["cli/architecture", "cli/acp", "cli/sessions"]
+            "pages": [
+              "cli/architecture",
+              "cli/acp",
+              "cli/sessions",
+              "cli/storage"
+            ]
           },
           {
             "group": "Extend",

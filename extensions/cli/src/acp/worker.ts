@@ -9,33 +9,30 @@ import {
   putAttachment,
   readAttachment,
 } from "core/attachments/attachmentStore.js";
-import type {
-  ChatHistoryItem,
-  MessageContent,
-  MessagePart,
-} from "core/index.js";
-
-import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
-import { loadSettings } from "../config/settings.js";
+import { loadSettings } from "core/config/settings.js";
+import {
+  extractToolTargets,
+  isLiveEditTool,
+} from "core/edit/liveEdit/partialArguments.js";
 import {
   fireSessionEnd,
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../hooks/fireHook.js";
-import type { PermissionMode } from "../permissions/types.js";
-import { setAdditionalWorkspaceDirectories } from "../permissions/workspacePath.js";
-import {
-  initializeServices,
-  serviceContainer,
-  services,
-} from "../services/index.js";
-import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
+} from "core/hooks/fireHook.js";
+import type {
+  ChatHistoryItem,
+  MessageContent,
+  MessagePart,
+} from "core/index.js";
+import type { PermissionMode } from "core/permissions/types.js";
+import { setAdditionalWorkspaceDirectories } from "core/permissions/workspacePath.js";
+import { SERVICE_NAMES, type ModelServiceState } from "core/services/types.js";
 import {
   startAgentTurn,
   type AgentTurnController,
-} from "../session/controller.js";
+} from "core/session/controller.js";
 import {
   getCurrentSession,
   saveSession,
@@ -43,26 +40,31 @@ import {
   loadOrCreateSessionById,
   loadSessionById,
   getSessionUsage,
-} from "../session/index.js";
-import { assertSessionId } from "../session/paths.js";
-import { prepareTurn, requestHistory } from "../session/prepareTurn.js";
-import { sessionStore } from "../session/store.js";
-import { titleSessionIfUntitled } from "../session/title.js";
-import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
-import { getVersion } from "../startup/version.js";
-import {
-  getTerminalRunner,
-  setTerminalRunner,
-} from "../tools/terminalRunner.js";
-import { readTodoState } from "../tools/todo.js";
-import { setWorkspaceFileService } from "../tools/workspaceFiles.js";
-import { sameDirectory } from "../utils/canonicalPath.js";
-import { logger } from "../utils/logger.js";
-import { composeServedPrompt } from "../utils/promptNotes.js";
+} from "core/session/index.js";
+import { assertSessionId } from "core/session/paths.js";
+import { prepareTurn, requestHistory } from "core/session/prepareTurn.js";
+import { sessionStore } from "core/session/store.js";
+import { getVersion } from "core/startup/version.js";
+import { getTerminalRunner, setTerminalRunner } from "core/terminal/runner.js";
+import { readTodoState } from "core/tools/todo.js";
+import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
+import { sameDirectory } from "core/util/canonicalPath.js";
+import { logger } from "core/util/log.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
 import {
   countChatHistoryTokens,
   getModelContextLimit,
-} from "../utils/tokenizer.js";
+} from "core/utils/tokenizer.js";
+
+import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
+import { consolidateMemoryAfterTurn } from "../memory/sessionConsolidation.js";
+import {
+  initializeServices,
+  serviceContainer,
+  services,
+} from "../services/index.js";
+import { titleSessionIfUntitled } from "../session/title.js";
+import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
 
 import {
   ACP_MODE_IDS,
@@ -79,6 +81,8 @@ import { requestToolPermission } from "./permissions.js";
 import { createAcpTerminalRunner } from "./terminal.js";
 import { createStdioStream } from "./transport.js";
 import {
+  acpUsagePayload,
+  editSegmentUpdate,
   eventToUpdate,
   planUpdateFromTodoResult,
   planUpdateFromTodos,
@@ -623,10 +627,12 @@ export async function runAcpWorker(
 
     try {
       const { model } = modelState();
+      const sessionUsage = getSessionUsage();
       const usage = usageUpdate(
         countChatHistoryTokens(history, model),
         getModelContextLimit(model),
-        getSessionUsage().totalCost,
+        sessionUsage.totalCost,
+        sessionUsage,
       );
       if (usage) await sendUpdate(context.client, sessionId, usage);
     } catch (error) {
@@ -691,12 +697,81 @@ export async function runAcpWorker(
       mentions?.contextItems ?? [],
     );
 
+    const editSnapshots = new Map<
+      string,
+      { path: string; oldText: string | null; toolName: string }
+    >();
+
     const queueUpdate = (update: acp.SessionUpdate): void => {
       state.updateChain = state.updateChain
         .then(() => sendUpdate(context.client, sessionId, update))
         .catch((error) => {
           logger.warn("Could not send an ACP session update", { error });
         });
+    };
+
+    // Live edit previews: as the model streams an edit tool's arguments, the
+    // file text built so far travels to the client as a segment update. The
+    // client debounces rendering, so segments are batched here to keep the
+    // ACP pipe calm on long files.
+    const segmentSnapshots = new Map<string, string | null>();
+    const pendingSegments = new Map<
+      string,
+      {
+        editId: string;
+        path: string;
+        oldText: string | null;
+        newText: string;
+        toolName: string;
+      }
+    >();
+    let segmentTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushSegments = (): void => {
+      if (segmentTimer) {
+        clearTimeout(segmentTimer);
+        segmentTimer = undefined;
+      }
+      for (const segment of pendingSegments.values()) {
+        queueUpdate(editSegmentUpdate(segment));
+      }
+      pendingSegments.clear();
+    };
+    const queueSegment = (delta: {
+      toolCallId: string;
+      toolName: string;
+      argumentsStr: string;
+    }): void => {
+      if (!isLiveEditTool(delta.toolName)) return;
+      const targets = extractToolTargets(delta.toolName, delta.argumentsStr);
+      for (const target of targets) {
+        const filePath = path.isAbsolute(target.path)
+          ? target.path
+          : path.resolve(process.cwd(), target.path);
+        const key = `${delta.toolCallId}\0${filePath}`;
+        if (!segmentSnapshots.has(key)) {
+          try {
+            segmentSnapshots.set(key, fs.readFileSync(filePath, "utf8"));
+          } catch {
+            segmentSnapshots.set(key, null);
+          }
+        }
+        const original = segmentSnapshots.get(key) ?? null;
+        const desired = target.content(original ?? "");
+        if (desired === undefined) continue;
+        pendingSegments.set(key, {
+          editId: delta.toolCallId,
+          path: filePath,
+          oldText: original,
+          newText: desired,
+          toolName: delta.toolName,
+        });
+      }
+      if (pendingSegments.size > 0 && !segmentTimer) {
+        segmentTimer = setTimeout(() => {
+          segmentTimer = undefined;
+          flushSegments();
+        }, 40);
+      }
     };
 
     const controller = startAgentTurn({
@@ -706,6 +781,7 @@ export async function runAcpWorker(
       llmApi,
       abortController,
       callbacks: {
+        onToolCallDelta: (delta) => queueSegment(delta),
         onToolPermissionRequest: (
           toolName,
           toolArgs,
@@ -729,9 +805,12 @@ export async function runAcpWorker(
         mode: state.mode,
       },
       onEvent: (event) => {
+        // A finished tool's final diff supersedes any queued segment.
+        if (event.type === "tool.finished") flushSegments();
         const update = eventToUpdate(event, {
           notices: Boolean(state.clientCapabilities?.session?.notices),
           compaction: Boolean(state.clientCapabilities?.session?.compaction),
+          editSnapshots,
         });
         if (update) queueUpdate(update);
 
@@ -761,14 +840,17 @@ export async function runAcpWorker(
     } finally {
       state.active = undefined;
       interrupted = abortController.signal.aborted;
+      flushSegments();
     }
 
     await state.updateChain;
 
+    const sessionUsage = getSessionUsage();
     const usage = usageUpdate(
       countChatHistoryTokens(services.chatHistory.getHistoryForLLM(), model),
       getModelContextLimit(model),
-      getSessionUsage().totalCost,
+      sessionUsage.totalCost,
+      sessionUsage,
     );
     if (usage) {
       try {
@@ -786,11 +868,26 @@ export async function runAcpWorker(
         model,
       }).catch(() => undefined);
       await fireStop(response).catch(() => {});
+      await consolidateMemoryAfterTurn().catch(() => {});
     }
 
     saveSession();
     if (interrupted && stopReason === "end_turn") stopReason = "cancelled";
-    return { stopReason } satisfies acp.PromptResponse;
+    const responseUsage = acpUsagePayload(sessionUsage);
+    return {
+      stopReason,
+      usage: responseUsage,
+      _meta: {
+        tnt: {
+          usage: responseUsage,
+          cost: {
+            amount: sessionUsage.totalCost,
+            currency: "USD",
+            unpricedRequests: sessionUsage.unpricedRequests ?? 0,
+          },
+        },
+      },
+    } as acp.PromptResponse;
   });
 
   // `session/set_mode` and the `mode` config option are the same switch, so

@@ -1,13 +1,13 @@
 import chalk from "chalk";
-
-import { t } from "../../../i18n/index.js";
+import { t } from "core/i18n/index.js";
 import {
   getCurrentSession,
   getSessionGoal,
   listSubagentSessions,
   setSessionGoal,
   updateSessionTitle,
-} from "../../../session/index.js";
+} from "core/session/index.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 export async function handleFork(): Promise<SlashCommandResult> {
@@ -20,7 +20,7 @@ export async function handleFork(): Promise<SlashCommandResult> {
       await clipboardy.default.write(forkCommand);
       return {
         exit: false,
-        output: chalk.gray(`${forkCommand} (copied to clipboard)`),
+        output: chalk.gray(t("session.forkCopied", { command: forkCommand })),
       };
     } catch {
       return {
@@ -88,6 +88,11 @@ export function handleGoal(args: string[]): SlashCommandResult {
 
 export function handleSessions(): SlashCommandResult {
   return { openSessionSelector: true };
+}
+
+/** `/tree` opens the picker; headless runs get the listing instead. */
+export function handleTree(): SlashCommandResult {
+  return { openTreeSelector: true };
 }
 
 export function handleSubagents(): SlashCommandResult {

@@ -1,4 +1,4 @@
-import { logger } from "../utils/logger.js";
+import { logger } from "core/util/log.js";
 
 import { setPromptSuggestion } from "./promptSuggestion.js";
 
@@ -26,7 +26,7 @@ export async function generatePromptSuggestion(
     if (!llmApi || !model) return;
 
     const { withExponentialBackoff, chatCompletionStreamWithBackoff } =
-      await import("../utils/exponentialBackoff.js");
+      await import("core/utils/exponentialBackoff.js");
 
     const stream = withExponentialBackoff(
       async (retrySignal: AbortSignal) =>

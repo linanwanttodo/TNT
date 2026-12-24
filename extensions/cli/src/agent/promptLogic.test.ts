@@ -5,7 +5,7 @@ import path from "path";
 import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock would freeze the stub on a static import; load the real module.
-vi.unmock("./systemMessage.js");
+vi.unmock("core/agent/systemMessage.js");
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-prompt-logic-"));
 const home = path.join(tmp, "home");
@@ -18,22 +18,27 @@ const originalUserProfile = process.env.USERPROFILE;
 process.env.HOME = home;
 process.env.USERPROFILE = home;
 
-vi.mock("../utils/workspaceScope.js", () => ({
+vi.mock("core/util/workspaceScope.js", () => ({
   workspaceRoot: () => tmp,
 }));
-vi.mock("../utils/memoryState.js", () => ({ isMemoryEnabled: () => false }));
-vi.mock("../utils/rtk.js", () => ({
+vi.mock("core/utils/memoryState.js", () => ({
+  isMemoryEnabled: () => false,
+  isMemoryRecallEnabled: () => false,
+  memoryMaxRecall: () => 5,
+}));
+vi.mock("core/utils/rtk.js", () => ({
   findRtkBinary: () => null,
   RTK_GUIDANCE: "",
 }));
-vi.mock("./projectDocs.js", () => ({
+vi.mock("core/prompt/projectDocs.js", () => ({
   loadProjectDocs: () => [{ label: "AGENTS.md", text: "PROJECT-DOC-BODY" }],
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: async (spec: string) => `CLI-RULE-BODY:${spec}`,
 }));
-vi.mock("./markdownRules.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./markdownRules.js")>();
+vi.mock("core/agent/markdownRules.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("core/agent/markdownRules.js")>();
   return {
     ...actual,
     getConfigYamlRules: async () => ["CONFIG-YAML-BODY"],
@@ -44,7 +49,7 @@ vi.mock("./markdownRules.js", async (importOriginal) => {
 });
 
 const { RULES_PREAMBLE, buildSystemMessageSections } =
-  await import("./systemMessage.js");
+  await import("core/agent/systemMessage.js");
 const { TNT_AGENT_SYSTEM_PROMPT, TNT_MEMORY_CLAUSE } =
   await import("core/llm/defaultSystemMessages.js");
 

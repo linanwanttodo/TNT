@@ -1,3 +1,6 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+
 import { Text } from "ink";
 import { render } from "ink-testing-library";
 import React from "react";
@@ -625,6 +628,138 @@ describe("ToolGroupDisplay", () => {
     expect(frame).toContain("return a + b;");
   });
 
+  it("shows every line of a short output once expanded", () => {
+    const output = Array.from(
+      { length: 10 },
+      (_, index) => `short-row-${index + 1}`,
+    ).join("\n");
+    const frame = frameOf(
+      <ToolItemDisplay
+        defaultExpanded={true}
+        toolState={mockToolState({
+          status: "done",
+          output: [
+            {
+              id: "out-short",
+              name: "Bash",
+              description: "",
+              content: output,
+            } as never,
+          ],
+        })}
+      />,
+    );
+
+    expect(frame).toContain("short-row-1");
+    expect(frame).toContain("short-row-10");
+    expect(frame).not.toContain("omitted");
+  });
+
+  it("caps an expanded output and points at the saved full text", async () => {
+    const command = `echo ${"x".repeat(120)}\necho tail`;
+    const output = Array.from(
+      { length: 80 },
+      (_, index) => `expanded-row-${index + 1}`,
+    ).join("\n");
+    const tree = render(
+      <ToolItemDisplay
+        defaultExpanded={true}
+        toolState={mockToolState({
+          status: "done",
+          parsedArgs: { command },
+          output: [
+            {
+              id: "out-long",
+              name: "Bash",
+              description: "",
+              content: output,
+            } as never,
+          ],
+        })}
+      />,
+    );
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const frame = tree.lastFrame() ?? "";
+      expect(frame).toContain("echo tail");
+      expect(frame).toContain("expanded-row-1");
+      expect(frame).toContain("expanded-row-30");
+      expect(frame).not.toContain("expanded-row-31");
+      expect(frame).not.toContain("expanded-row-80");
+      expect(frame).toContain("50 more lines omitted");
+      expect(frame.replace(/\s+/g, " ")).toContain("open it with Read");
+
+      const dir = path.join(
+        process.env.TNT_GLOBAL_DIR!,
+        "cache",
+        "tool-output",
+      );
+      const saved = fs
+        .readdirSync(dir)
+        .map((name) => fs.readFileSync(path.join(dir, name), "utf-8"));
+      expect(saved.some((text) => text.includes("expanded-row-80"))).toBe(true);
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("bounds a streaming output without dumping every row", async () => {
+    const output = Array.from(
+      { length: 500 },
+      (_, index) => `stream-row-${index + 1}`,
+    ).join("\n");
+    const tree = render(
+      <ToolItemDisplay
+        toolState={mockToolState({
+          status: "calling",
+          output: [
+            {
+              id: "out-stream",
+              name: "Bash",
+              description: "",
+              content: output,
+            } as never,
+          ],
+        })}
+      />,
+    );
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const frame = tree.lastFrame() ?? "";
+      expect(frame).toContain("stream-row-1");
+      expect(frame).toContain("stream-row-30");
+      expect(frame).not.toContain("stream-row-31");
+      expect(frame).toContain("470 more lines omitted while the call runs");
+      expect(frame).not.toContain("full output saved to");
+    } finally {
+      tree.unmount();
+    }
+  });
+
+  it("shows the full arguments when a call carries more than its subject", () => {
+    const frame = frameOf(
+      <ToolItemDisplay
+        defaultExpanded={true}
+        toolState={mockToolState({
+          status: "done",
+          toolCall: {
+            id: "call-read",
+            type: "function",
+            function: {
+              name: "Read",
+              arguments: '{"file_path":"src/a.ts","limit":5}',
+            },
+          },
+          parsedArgs: { file_path: "src/a.ts", limit: 5 },
+        })}
+      />,
+    );
+
+    expect(frame).toContain('{"file_path":"src/a.ts","limit":5}');
+  });
+
   it("renders diff correctly within Tencent theme provider", () => {
     const diffText = `@@ -1,2 +1,2 @@
 -hello
@@ -769,6 +904,20 @@ describe("ToolGroupDisplay aggregate line", () => {
     } finally {
       tree.unmount();
     }
+  });
+
+  it("counts interrupted and denied calls apart from failures", () => {
+    const frame = frameOf(
+      <ToolGroupDisplay
+        toolStates={[
+          named("c1", "Read", "done", { file_path: "a.ts" }),
+          named("c2", "Bash", "errored", { command: "false" }),
+          named("c3", "Bash", "canceled", { command: "sleep 10" }),
+        ]}
+      />,
+    );
+    expect(frame).toContain("1 failed");
+    expect(frame).toContain("1 canceled");
   });
 });
 

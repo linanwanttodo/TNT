@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { Usage } from "..";
 
-import { calculateRequestCost, CostBreakdown } from "./calculateRequestCost";
+import {
+  calculateRequestCost,
+  CostBreakdown,
+  modelTokenPrices,
+} from "./calculateRequestCost";
 
 interface TestCase {
   provider: string;
@@ -253,4 +257,26 @@ describe("calculateRequestCost", () => {
       });
     },
   );
+});
+
+describe("modelTokenPrices", () => {
+  it("returns the cache spread for a model the Anthropic table covers", () => {
+    expect(modelTokenPrices("anthropic", "claude-opus-4-6")).toEqual({
+      input: 5,
+      output: 25,
+      cacheWrite: 6.25,
+      cacheRead: 0.5,
+    });
+    expect(modelTokenPrices("Anthropic", "claude-3-5-haiku-20241022")).toEqual({
+      input: 0.8,
+      output: 4,
+      cacheWrite: 1,
+      cacheRead: 0.08,
+    });
+  });
+
+  it("has no spread for a provider or model it cannot price", () => {
+    expect(modelTokenPrices("openai", "gpt-4o")).toBeUndefined();
+    expect(modelTokenPrices("anthropic", "some-local-model")).toBeUndefined();
+  });
 });

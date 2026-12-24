@@ -1,9 +1,10 @@
+import { UpdateServiceState } from "core/services/types.js";
 import React from "react";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { UpdateServiceState } from "../../services/types.js";
 import type { NavigationScreen } from "../context/NavigationContext.js";
 import type {
+  ActiveCommandInput,
   ActivePermissionRequest,
   ActiveQuizQuestion,
 } from "../hooks/useChat.types.js";
@@ -23,6 +24,7 @@ export interface ScreenContentProps {
   closeCurrentScreen: () => void;
   activePermissionRequest: ActivePermissionRequest | null;
   activeQuizQuestion: ActiveQuizQuestion | null;
+  activeCommandInput: ActiveCommandInput | null;
   handleToolPermissionResponse: (
     requestId: string,
     approved: boolean,
@@ -31,9 +33,13 @@ export interface ScreenContentProps {
     forSession?: boolean,
   ) => void;
   handleQuizAnswer: (requestId: string, answer: string) => void;
+  handleCommandInputAnswer: (requestId: string, value: string) => void;
+  handleCommandInputCancel: (requestId: string) => void;
   handleUserMessage: (message: string, imageMap?: Map<string, Buffer>) => void;
   /** Appends a system line to the transcript, for a screen's own outcome. */
   showSystemMessage?: (message: string) => void;
+  /** One line of feedback above the composer (copy/paste confirmations). */
+  onShowStatusMessage?: (message: string) => void;
   isWaitingForResponse: boolean;
   isCompacting: boolean;
   inputMode: boolean;
@@ -45,6 +51,8 @@ export interface ScreenContentProps {
   diffContent?: string;
   chatHistory?: ChatHistoryItem[];
   handleEditMessage?: (messageIndex: number, newContent: string) => void;
+  /** Move to an entry of the session tree. */
+  handleTreeEntry?: (entryId: string, mode: "switch" | "derive") => void;
   onShowEditSelector?: () => void;
   /** Opens the provider setup form for adding models to config.yaml. */
   onShowAddModelSelector?: () => void;

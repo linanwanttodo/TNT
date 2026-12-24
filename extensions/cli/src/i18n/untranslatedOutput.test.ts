@@ -27,17 +27,12 @@ const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
  * English (watcher, history and component logs). The list is the record of that split.
  */
 const KNOWN_UNTRANSLATED_OUTPUT = [
-  "platform/CLIPlatformClient.ts :: Error reading .env file at :",
-  "platform/CLIPlatformClient.ts :: Error resolving FQSNs through API:",
-  "startup/version.ts :: Warning: Could not read version from package.json",
   "ui/FileSearchUI.tsx :: FileSearchUI: Filtered to files",
   'ui/FileSearchUI.tsx :: FileSearchUI: Filtering files with "", total files in state:',
   // The @-attachment guard names the escape hatch in the message, because the
   // user has to know the name to turn it on.
   "ui/UserInput.tsx :: @ is outside the workspace; reading it requires TNT_ALLOW_ANY_ATTACHMENT_PATH=1",
   "ui/utils/historySplitting.ts :: Message splitting exceeded maximum iterations, stopping",
-  "utils/inputHistory.ts :: Failed to load input history:",
-  "utils/inputHistory.ts :: Failed to save input history:",
   // The whole user-facing validation surface, in English; translating it is the
   // owner's call like the rest of this list, and freezing it is what stops a
   // seventeenth string from arriving unnoticed.
@@ -71,7 +66,6 @@ const KNOWN_UNTRANSLATED_OUTPUT = [
   "index.ts :: tnt --acp does not accept a prompt argument",
   // Model-facing tool result, not composer copy: the `error` field tells the
   // model a job id is unknown in this session and points at available jobs.
-  "tools/checkBackgroundJob.ts :: Error: job not found",
 ];
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "test-utils", "__mocks__"]);
@@ -258,56 +252,14 @@ describe("the copy the rest of the CLI prints", () => {
  */
 const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   acp: 2,
-  agent: 3,
-  // 3, not 2: fetchModelIds now reports "every attempt failed" instead of
-  // returning an empty list, so a refused key and a silent vendor differ.
-  config: 3,
-  mcp: 1,
-  // 1: meeting's remaining refusal for a member without a kernel; the
-  // runner's refusals go through t().
+  // The engine modules that carried the services/session/subagent/tools/
+  // workflow buckets moved to core/ in the kernel migration; what is left
+  // here is the CLI host code.
+  config: 2,
   meeting: 1,
-  // 10: the plugin enablement actions moved out of the web-UI services into
-  // plugins/ with their raw throws; the marketplace paths still go through t().
-  plugins: 10,
-  // 6: the web-UI native adapters are deleted with the frontend; what is
-  // left are the config-adjacent refusals that were always here.
-  services: 6,
-  // 10: the session store's lease rewrite added two CONFLICT diagnostics
-  // when another writer changed the transcript under a save, and the retention
-  // option validation in `pruneSubagentSessions` added two more (developer
-  // diagnostics); the other 6 are the existing session-store refusals.
-  // 11: the store refuses a session whose visible history outgrew the size cap
-  // instead of writing it without bound; the message is read by the operator.
-  session: 11,
-  // 1: a queued team member dispatch refuses to park on the FIFO after its
-  // lead was cancelled; the rejection is read by the failure recorder.
-  // 2: one queued team member dispatch refuses to park on the FIFO after its
-  // lead was cancelled, plus `createBudgetTracker` rejects non-positive budget
-  // options.
-  subagent: 2,
-  // 89, not 15: the IDE tool-expansion batch added raw validation and
-  // worktree/semantic throws across tools; these are read by the model, not
-  // by the composer. Retains `AskQuestion`'s new `questions` array field
-  // validation (up from 6 to 15 before this batch).
-  // 90: the IDE tool-expansion batch plus Code Mode's empty-script refusal.
-  // 91: the workspace writer refuses a symlink that resolves outside it.
-  tools: 91,
-  // 11, not 8: the gemini keypress port added three internal invariant
-  // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
-  // not composer copy. 12: formatMessageWithFiles refuses an image whose
-  // attachment reference vanished between selection and send; the catch
-  // turns it into the inline "Image not attached" note. 13: compaction
-  // cancellation throws its own internal abort error.
+  plugins: 9,
   ui: 13,
-  // 12: the public URL guard's six refusal throws moved to
-  // core/util/publicHttpUrl.ts with the guard itself; the two retry-wait
-  // abort gates in exponentialBackoff.ts raise internal "Request aborted"
-  // errors like the rest of that module, which tests assert by text; utils
-  // still may not import the table.
-  utils: 12,
-  // 3: generated team-script guards in `workflow/teamScript.ts` (missing
-  // lead, empty plan and every-member-failed messages).
-  workflow: 3,
+  utils: 1,
 };
 
 /**

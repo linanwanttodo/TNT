@@ -10,6 +10,7 @@ const {
   autodetectPlatformAndArch,
 } = require("../../../scripts/util/index");
 
+const { stageBundledAgent } = require("./bundled-agent");
 const { copySqlite } = require("./download-copy-sqlite");
 const { generateAndCopyConfigYamlSchema } = require("./generate-copy-config");
 const { installAndCopyNodeModules } = require("./install-copy-nodemodule");
@@ -375,6 +376,10 @@ void (async () => {
     }
   }
 
+  // Bundle the TNT CLI release tarball so the extension can launch the built-in
+  // TNT kernel as a child process over stdio ACP.
+  stageBundledAgent({ extensionDir: path.join(__dirname, ".."), target });
+
   // Copy over any worker files
   fs.cpSync(
     "node_modules/jsdom/lib/jsdom/living/xhr/xhr-sync-worker.js",
@@ -426,6 +431,9 @@ void (async () => {
     "out/xhr-sync-worker.js",
     // SQLite3 Node native module
     "out/build/Release/node_sqlite3.node",
+
+    // Bundled TNT agent launched over stdio ACP
+    "agent/tnt-cli.tar.gz",
 
     // out/node_modules (to be accessed by extension.js)
     `out/node_modules/@vscode/ripgrep-${target}/bin/rg${exe}`,

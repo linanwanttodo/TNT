@@ -73,7 +73,7 @@ to whatever session the process happened to start with. The id travels to the
 TUI through typed options (`StartTUIChatOptions`), so a hop that drops it is a
 compile error rather than a silent fallback to the newest session.
 
-Atomicity covers the write, not the world around it. `src/tools/fileState.ts`
+Atomicity covers the write, not the world around it. `core/tools/fileState.ts`
 records what each file looked like the last time the model was shown it - by
 `Read`, and by every write the agent itself makes, so its own edit never looks
 like somebody else's change. `Edit` and `MultiEdit` refuse a file whose size,
@@ -95,10 +95,10 @@ twice per edit.
 ## 2. Mode axis
 
 Three modes, fixed constants, no settings entry: `agent`, `plan`, `auto`
-(`src/permissions/types.ts`). Shift+Tab cycles them
+(`core/permissions/types.ts`). Shift+Tab cycles them
 (`src/ui/hooks/useUserInput.ts`); `agent` renders no badge.
 
-Policies are per-mode lists in `src/permissions/defaultPolicies.ts`, and a
+Policies are per-mode lists in `core/permissions/defaultPolicies.ts`, and a
 policy can carry two argument-scoped constraints:
 
 - `readOnlyOnly` - a terminal tool may run only commands that cannot write.
@@ -109,9 +109,9 @@ policy can carry two argument-scoped constraints:
   `.txt` in any directory and refuses everything else, including a call whose
   argument shape names no recognizable path.
 
-Runtime enforcement is in `src/permissions/permissionChecker.ts`. When it
+Runtime enforcement is in `core/permissions/permissionChecker.ts`. When it
 refuses, the reason string is carried to the model as the tool result message
-(`src/stream/permissionFlow.ts`), so the model can correct itself
+(`core/stream/permissionFlow.ts`), so the model can correct itself
 instead of retrying blind. This is why `plan` can produce a written plan but not
 touch code. A headless run cannot prompt, so its default policies allow what
 the TUI asks about - Edit, MultiEdit, Write and Bash - and the request carries
@@ -155,7 +155,7 @@ be honest there: `Bash` can write anywhere, and `auto` mode is the user's answer
 of "allow everything".
 
 MCP tools are offered as `mcp__<server>__<tool>` by
-`src/tools/mcp.ts`, because two servers can export the same name:
+`core/tools/mcp.ts`, because two servers can export the same name:
 the flat tool list lost the owning server, dispatch took the first name match, and
 the second server's tool could not be reached under any name while the request
 carried the name twice. The name is sanitized to the characters a provider accepts
@@ -188,7 +188,7 @@ have is an expiry: a written rule lives in `permissions.yaml` until it is remove
 which is a stated gap rather than a behaviour to rely on.
 
 The prompt offers three answers, not two (`src/ui/components/ToolPermissionSelector.tsx`,
-`(s)` for the middle one). `src/permissions/sessionApprovals.ts` holds the session
+`(s)` for the middle one). `core/permissions/sessionApprovals.ts` holds the session
 tier in memory and is read in `checkToolPermissionApproval` after hooks have had
 their veto and before a human is asked, so the scope of a grant is the scope of the
 key: one exact command line for `Bash` (whitespace folded, a chain never reduced to
@@ -200,7 +200,7 @@ another session cannot inherit a grant it was never shown, and `clearSessionAppr
 is the revoke path. The permanent tier still writes `permissions.yaml`; this one
 writes nothing, which is why it needs no reload.
 
-Before a call reaches a tool, `src/tools/validateArgs.ts` checks its arguments
+Before a call reaches a tool, `core/tools/validateArgs.ts` checks its arguments
 against the schema the tool itself declares, to the depth the schema goes - an
 array's `items` and a nested `properties` included, which the earlier top-level
 "is the required key present" check could not see. The rejection is written for the
@@ -216,7 +216,7 @@ Unknown keys are left alone: JSON Schema allows them, and a tool that ignores an
 extra key is not a failure the model needs to hear about.
 
 How the agent should behave is said in two places, chosen by how often it applies.
-`src/agent/systemMessage.ts` carries the standing clauses - look before claiming,
+`core/agent/systemMessage.ts` carries the standing clauses - look before claiming,
 read before editing, no unrequested refactoring, no comments by default, verify
 before reporting and never claim a suite passed unseen, one approval is not a
 standing approval, and write the ending for someone who just stepped away. They are
@@ -232,7 +232,7 @@ silently, and now offers the range in the refusal instead of pointing the model 
 
 ## 3. Todo layer
 
-`src/tools/todo.ts` gives the model an explicit, ordered work list that
+`core/tools/todo.ts` gives the model an explicit, ordered work list that
 survives compaction. The list is not stored in a file: it is replayed from
 the Todo tool results in the history, and compaction carries the current list
 forward on its summary message (same payload format, readable to the model),
@@ -269,10 +269,10 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
   response is asserted below or in `spec/`. The same module also removes reasoning blocks whose
   signature cannot be verified, which would otherwise be rejected wholesale and take
   the cached span with them.
-- `src/cache/prefixState.ts` classifies each request as `full`, `passthrough` or
+- `core/cache/prefixState.ts` classifies each request as `full`, `passthrough` or
   `invalidated` with reasons, and attributes a loss to either `prefix` (our
   shaping) or `provider` (vendor behaviour).
-- `src/cache/cacheBreakReport.ts` turns that verdict into something readable when
+- `core/cache/cacheBreakReport.ts` turns that verdict into something readable when
   the bill actually shows a break: it compares the hit ratio of two consecutive
   rounds and reports only a drop over `HIT_RATE_DROP_POINTS` (5) on a request of at
   least `MIN_REPORTED_INPUT_TOKENS` (2,000), because a one-point wobble or a short
@@ -283,8 +283,8 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
   versus the ones that only swapped order, the fields that were frozen, and whether the
   history was rewritten. Newest 20 per session are kept. A file it cannot write is not
   a reason to lose the numbers, so the path is simply absent from the line.
-- `src/cache/promptCacheKey.ts` produces the key used to compare rounds.
-- `src/stream/processStreamingResponse.ts` logs per-request cache usage, so a hit-rate
+- `core/cache/promptCacheKey.ts` produces the key used to compare rounds.
+- `core/stream/processStreamingResponse.ts` logs per-request cache usage, so a hit-rate
   regression is attributable to a change rather than to the vendor.
 - `src/agent/atMentions.ts` is what `@path` in a prompt means. All three surfaces
   expand it into context items on the user message before the first request, so
@@ -296,7 +296,7 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
   the file in `fileState`, so an edit after a mention is allowed while an outside
   change to it is still caught. Files the interface already attached are not paid
   for twice.
-- `src/agent/instructionIncludes.ts` reads the instruction files that sit in the
+- `core/prompt/instructionIncludes.ts` reads the instruction files that sit in the
   prefix: `AGENTS.md` (or `AGENT.md`, `CLAUDE.md`, `CODEX.md`, first one wins) with
   `AGENTS.local.md` layered on top as the uncommitted personal file, and the
   always-applied files under the managed rules directory (`/etc/tnt/rules`,
@@ -325,7 +325,7 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
   `input_tokens` counts only the fresh prefix, with the cached and newly written
   parts reported separately, so a 100k-token cached request would otherwise have been
   metered as twelve tokens. The CLI reads the two spellings through
-  `cacheTokensFrom()` in `src/stream/usageTelemetry.ts`, which is also
+  `cacheTokensFrom()` in `core/stream/usageTelemetry.ts`, which is also
   where reasoning tokens reach `Usage.completionTokensDetails`. DeepSeek's own
   spelling (`prompt_cache_hit_tokens`, against `prompt_cache_miss_tokens`) is folded
   in too, which matters because DeepSeek takes no cache parameter at all - it caches
@@ -344,7 +344,7 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
   count named in the answer. Dropping a line used to be invisible, and when every
   line was dropped the tool answered "No matches found" - a pattern that had hit
   was reported as a miss, and the model went and searched for it again.
-- `src/stream/toolResultStorage.ts` bounds what one tool answer costs for the rest
+- `core/stream/toolResultStorage.ts` bounds what one tool answer costs for the rest
   of the session. A result over `TNT_MAX_TOOL_RESULT_CHARS` (25,000 by
   default) is written whole under `tool-results/<session>/` beside the session
   store, and the model is handed a 2,000-character head plus that path, so the
@@ -358,7 +358,7 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
 - MCP servers are the only tool surface this package does not author, and a few of
   them can contribute more schema text than every built-in tool combined. When the
   definitions it could hide would take a tenth of the model's context window,
-  `src/tools/selection/deferral.ts` drops those definitions from the request and
+  `core/tools/selection/deferral.ts` drops those definitions from the request and
   advertises
   `ToolSearch` instead; the catalog returns matching names with their full parameter
   schema, and a returned name is callable even though it was not in the advertised
@@ -371,7 +371,7 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
 
 Compaction trades against this: summarising history rewrites the prefix. That
 cost is tracked separately - `SessionUsage.compaction` in `core/index.d.ts`,
-accumulated in `src/session/index.ts`, and rendered next to the hit ratio in
+accumulated in `core/session/index.ts`, and rendered next to the hit ratio in
 `src/ui/components/BottomStatusBar.tsx`. Seeing both numbers on one line is the
 point: compaction spending that erases cache reuse is not a saving.
 
@@ -384,7 +384,7 @@ such a model at an invented $1/$2 per MTok, which is a number that looks measure
 A request whose usage never arrived at all is a different case and still gets that
 estimate from the tokens counted locally - the two are not the same kind of guess.
 
-Not every reduction has to be that expensive. `src/compaction/microCompact.ts` runs
+Not every reduction has to be that expensive. `core/compaction/microCompact.ts` runs
 on the request path before the token estimate is even consulted: when the gap since
 this session's last request is at least `TNT_CACHE_GAP_MS` (five minutes by
 default, which is Anthropic's cache lifetime), the provider has certainly let the
@@ -398,7 +398,7 @@ session that has sent nothing yet, from the session transcript's own mtime: a se
 picked up the next day is the case this exists for.
 
 The threshold that triggers a compaction is a local estimate, so the provider can
-still refuse. `src/utils/contextLength.ts` owns the vendor phrasings for that
+still refuse. `core/utils/contextLength.ts` owns the vendor phrasings for that
 refusal and both layers read it: the backoff stops retrying a request that will
 never fit, and `classifyStreamError` names the round `context_overflow`, so the loop
 compacts under force - skipping the estimate that just proved wrong - and resends,
@@ -410,14 +410,14 @@ on a request that never ran.
 
 The plugin layer reads the existing ecosystem layout instead of inventing one.
 
-- `src/plugins/directories.ts` mirrors `~/.tnt/plugins/{known_marketplaces.json,
+- `core/plugins/directories.ts` mirrors `~/.tnt/plugins/{known_marketplaces.json,
 installed_plugins.json, marketplaces/<name>/, cache/<marketplace>/<plugin>/<version>/,
 data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   root, so an existing install tree is discovered without migration.
-- `src/plugins/manifest.ts` loads `.claude-plugin/plugin.json`, ids take the
+- `core/plugins/manifest.ts` loads `.claude-plugin/plugin.json`, ids take the
   form `name@marketplace`, and `${CLAUDE_PLUGIN_ROOT}` plus a lazily created data
   directory are substituted into plugin content.
-- `src/plugins/loader.ts` resolves hooks, commands, agents, skills, MCP servers,
+- `core/plugins/loader.ts` resolves hooks, commands, agents, skills, MCP servers,
   output styles and LSP server declarations, and blocks reserved marketplace
   names. A contributed agent is named `<plugin>:<file>` the way a contributed
   command already was, because the model asks for an agent by that name and two
@@ -425,11 +425,11 @@ data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   depended on directory order; a second file that would reuse a name is skipped
   with a warning naming both paths. Markdown files are read in sorted order, so
   the listing a model sees does not change between runs.
-- `src/plugins/marketplaceRegistry.ts` and `marketplaceSources.ts` register a
+- `core/plugins/marketplaceRegistry.ts` and `marketplaceSources.ts` register a
   marketplace and fetch it from `directory`, `file`, `url`, `github`, `git` or
   `npm`. Git runs with credential prompts disabled and strict host key
   checking; an unchanged source reuses its checkout; a checkout that cannot be
-  pulled is replaced. `src/plugins/marketplaceManager.ts` validates the fetched
+  pulled is replaced. `core/plugins/marketplaceManager.ts` validates the fetched
   manifest before recording it, refusing a name that impersonates an official
   catalogue and a reserved name served from a non-official source.
   `src/lsp/` starts a plugin's declared language server over stdio, keeps
@@ -439,7 +439,7 @@ data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   lists what can be written next. Servers are killed when the process exits,
   which is why a session cannot leave one running behind it.
   `/plugin marketplace add|list|remove` is the user-facing entry point, and
-  `src/plugins/pluginInstall.ts` installs one plugin from a resolved
+  `core/plugins/pluginInstall.ts` installs one plugin from a resolved
   marketplace into `cache/<marketplace>/<plugin>/<version>/`, which is exactly
   where `discoverInstalledPlugins` looks, then records it in
   `installed_plugins.json` as scope `user`.
@@ -507,7 +507,7 @@ turn or leave background work behind.
 
 ## 6. Subagents
 
-`src/subagent/depth.ts` fixes `DEFAULT_MAX_SUBAGENT_DEPTH = 1`: a subagent may
+`core/subagent/depth.ts` fixes `DEFAULT_MAX_SUBAGENT_DEPTH = 1`: a subagent may
 not dispatch another subagent. Deeper nesting multiplies system prompts and tool
 definitions per request, which is the fastest way to lose the cache reuse
 described in section 4.
@@ -543,7 +543,7 @@ other built-in by name, and a tool missing from the registry would escape that
 allowlist through the catch-all rule.
 
 A delegation never inherits the parent's permissions unchanged.
-`src/subagent/runContext.ts` narrows them into a new context under one of two
+`core/subagent/runContext.ts` narrows them into a new context under one of two
 restrictions: `no-writes` excludes the file mutators and keeps `Bash`, `readonly`
 excludes both. The distinction is what a verifier lives on - without the shell it
 can only read code and guess - and the child is told which restriction applies,
@@ -553,7 +553,7 @@ object is left untouched, so returning to the parent restores exactly what it
 had. The narrowing appends its exclusions ahead of any star rule, because the
 checker takes the first matching policy.
 
-`src/subagent/builtInAgents.ts` is what declares a restriction. A configured agent
+`core/subagent/builtInAgents.ts` is what declares a restriction. A configured agent
 is a model entry with the `subagent` role, which fits models a user chooses and not
 a role defined by what it does, so built-ins are appended to the registry on top of
 the model the session already runs, and a configured agent that takes the same name
@@ -563,7 +563,7 @@ was judged, and end with the verdict line the executor parses, with `PARTIAL`
 reserved for a check the environment made impossible.
 
 A delegated check should end in a finding the caller can branch on rather than a
-paragraph it has to re-read. `src/subagent/verdict.ts` reads a stand-alone
+paragraph it has to re-read. `core/subagent/verdict.ts` reads a stand-alone
 `VERDICT: PASS|FAIL|PARTIAL` line out of the child's report - the last one wins,
 so a report that quotes the format does not report a result - the executor
 carries it on `SubAgentResult.verdict`, and the delegation tool writes it into
@@ -702,11 +702,11 @@ Stated as gaps, not as intentions:
 6. Retrieval over a large codebase is the largest missing piece, and its
    foundation now exists. `core` carries the whole stack - `CodebaseIndexer`,
    a vector index (LanceDB), a full-text index and tree-sitter chunking - and
-   `src/retrieval/service.ts` hosts it for the CLI: it loads the same
+   `core/retrieval/service.ts` hosts it for the CLI: it loads the same
    config.yaml through core's `ConfigHandler`, indexes the workspace through
    `FileSystemIde` (reporting the `cli` IDE type, so no editor defaults leak
    into the config) and answers `search()` from the full-text index.
-   `src/retrieval/service.test.ts` proves the loop end to end - index a temp
+   `core/retrieval/service.vitest.ts` proves the loop end to end - index a temp
    workspace, then find a symbol in it - and two core defects came out of
    that: the indexer refused to build anything without an embeddings model
    (full-text search needs none) and built the readers before the chunk index
@@ -726,7 +726,7 @@ Stated as gaps, not as intentions:
    and reuses it afterwards, serializing concurrent first calls. The tool is
    in both permission lists, and the coverage guard in the test suite names it
    if a future policy edit drops it. Every write through the edit tools
-   schedules a per-file refresh (`src/retrieval/writeRefresh.ts`), so a search
+   schedules a per-file refresh (`core/retrieval/writeRefresh.ts`), so a search
    never reads stale chunks for a file the agent just changed; the refresh
    runs only when the workspace already has an index, so a project that never
    searches never pays for indexing, and the import is lazy so a write does

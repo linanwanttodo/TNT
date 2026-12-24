@@ -16,9 +16,11 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/sessions` | 显示所有已保存的会话     |
 | `/resume`   | 恢复之前的会话           |
 | `/fork`     | 从当前历史开始一个新会话 |
+| `/tree`     | 浏览会话树，从某个条目继续或在其上分支 |
+| `/checkpoint` | 列出工作区检查点，并恢复到任一轮开始之前（`list`、`restore <编号\|轮次>`） |
 | `/title`    | 设置会话标题             |
 | `/rename`   | 重命名会话               |
-| `/export`   | 把会话导出为 JSON 文件   |
+| `/export`   | 把会话导出为 JSON，或一个 HTML 页面 |
 | `/import`   | 从 JSON 文件导入会话     |
 | `/goal`     | 设置会话正在推进的目标   |
 | `/todos`    | 列出当前会话的待办项     |
@@ -34,9 +36,10 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/language`     | 切换界面语言                                                                              |
 | `/update`       | 更新 TNT 安装                                                                             |
 | `/theme`        | 选择界面主题（实时预览）                                                                  |
+| `/vim`          | 开关输入框的 vim 按键并记住选择（`on`、`off`）                                            |
+| `/debug`        | 查看调试会话：状态、暂停位置与断点                                                        |
 | `/profile`      | 切换工作模式                                                                              |
 | `/output-style` | 切换输出风格                                                                              |
-| `/team`         | 列出或激活专家团；`/team tasks` 打开当前运行的交互式任务列表                              |
 | `/peer`         | 用会话模型的多个副本并行探索一个问题：`/peer [--replicas N] [--rounds N] [--budget N] <问题>` |
 
 ## 能力
@@ -45,9 +48,9 @@ description: "输入框中以斜杠开头的所有功能。"
 | --------------- | ----------------------------------------------------------------------------------------------------- |
 | `/mcp`          | 管理 MCP 服务器（`list`、`market`、`search`、`install <name> --yes`、`remove`、`enable`、`disable`）        |
 | `/ide`          | 通过 MCP 桥接 IDE：`/ide`、`/ide connect jetbrains`、`/ide tools <server>`、`/ide diagnostics <文件>` |
-| `/plugins`      | 插件面板与操作（`list`、`install <name> --yes`、`uninstall`、`search`、`enable`、`disable`、`marketplace`）  |
+| `/plugins`      | 打开插件面板（标签页、搜索、键盘操作）；子命令保留为文本兜底（`list`、`install <name> --yes`、`uninstall`、`search`、`enable`、`disable`、`marketplace`） |
 | `/worktree`     | 列出、创建和移除受管 worktree（`create [分支名]`、`remove <路径> [--force]`）                        |
-| `/skills`       | 列出技能（`list`、`enable <name>`、`disable <name>`，或技能名直接运行）                                      |
+| `/skills`       | 打开技能面板（运行、启停、筛选）；`/skills:<name>` 和 `/<name>` 直接运行技能（`list`、`enable <name>`、`disable <name>` 保留为文本兜底） |
 | `/agents`       | 列出内置、markdown 与插件 agents                                                                       |
 | `/import-skill` | 把技能导入 `~/.tnt/skills`                                                                            |
 | `/subagents`    | 显示从当前会话委派的会话                                                                              |
@@ -60,9 +63,11 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/loop`         | 定时重复执行提示词（`every 20 minutes <提示词>`、cron 表达式，或 `off`）                              |
 | `/meeting`      | 召开子代理成员会议（`status`、`say`、`review`、`summary`、`stop`）                                    |
 | `/cost`         | 显示本会话的上下文、缓存、输出与费用                                                                  |
-| `/context`      | 显示本会话上下文占用明细                                                                              |
+| `/usage`        | 查看本地 token 用量、花费、每日热力图、会话与模型花费（见[用量与花费](/zh/cli/usage)）              |
+| `/ssh`          | 查看或关闭共享 SSH 连接（`status`、`disconnect`，见 [SSH 会话](/zh/cli/ssh)）                        |
+| `/context`      | 显示上下文占用明细；`/context <tokens>` 设置上下文窗口                                                |
 | `/permissions`  | 查看与编辑权限规则和模式（`list`、`add`、`remove`、`mode`）                                          |
-| `/memory`       | 列出并查看 memory 文件（`list`、`show`、`enable`、`disable`）                                        |
+| `/memory`       | 查看与管理 memory（`list`、`show`、`add`、`prune`、`recall`、`max`、`enable`、`disable`）             |
 | `/hooks`        | 列出 hooks 并开关（`list`、`enable <n>`、`disable <n>`）                                             |
 
 ## 上下文和工作区
@@ -73,6 +78,7 @@ description: "输入框中以斜杠开头的所有功能。"
 | `/diff`        | 显示来自远程环境的当前 diff                                 |
 | `/apply`       | 把该 diff 应用到本地工作树                                  |
 | `/index`       | 查看或管理代码库索引                                        |
+| `/lsp`          | 查看已声明的语言服务器及其状态（运行中 / 已发现 / 空闲回收 / 未安装） |
 | `/diagnostics` | 显示语言服务器诊断                                          |
 | `/brief`       | 在行动前为每条用户消息生成目标简报（`on`、`off`、`status`） |
 

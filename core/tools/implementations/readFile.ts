@@ -4,6 +4,7 @@ import { getUriPathBasename } from "../../util/uri";
 import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
 import { getStringArg } from "../parseArgs";
+import { formatToolError } from "../toolOutput";
 import { throwIfFileExceedsHalfOfContext } from "./readFileLimit";
 import { TntError, TntErrorReason } from "../../util/errors";
 
@@ -15,7 +16,12 @@ export const readFileImpl: ToolImpl = async (args, extras) => {
   if (!resolvedPath) {
     throw new TntError(
       TntErrorReason.FileNotFound,
-      `File "${filepath}" does not exist or is not accessible. You might want to check the path and try again.`,
+      formatToolError({
+        what: `File "${filepath}" does not exist or is not accessible.`,
+        why: "there is nothing to read at that path",
+        nextStep:
+          "find the file with Glob or List and pass the path it returns",
+      }),
     );
   }
 

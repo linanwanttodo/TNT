@@ -1,14 +1,13 @@
 import * as path from "path";
 
 import chalk from "chalk";
-
 import {
   isProjectTrusted,
   projectConfigFiles,
   trustProject,
-} from "../config/trust.js";
-import { t } from "../i18n/index.js";
-import { question } from "../utils/prompt.js";
+} from "core/config/trust.js";
+import { t } from "core/i18n/index.js";
+import { question } from "core/utils/prompt.js";
 
 interface TrustPromptOptions {
   cwd?: string;

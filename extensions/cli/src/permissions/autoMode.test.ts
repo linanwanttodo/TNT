@@ -1,6 +1,4 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { describe, expect, it, vi } from "vitest";
-
 import {
   AUTO_DENIAL_LIMITS,
   AUTO_SAFE_TOOLS,
@@ -10,7 +8,8 @@ import {
   recordAutoDenial,
   recordAutoSuccess,
   shouldFallbackToPrompting,
-} from "./autoMode.js";
+} from "core/permissions/autoModeBindings.js";
+import { describe, expect, it, vi } from "vitest";
 
 /**
  * Auto mode replaces the permission prompt with a classifier. The pieces that

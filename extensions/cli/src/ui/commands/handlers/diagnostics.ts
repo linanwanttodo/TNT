@@ -1,8 +1,9 @@
 import fs from "fs";
 import path from "path";
 
-import { t } from "../../../i18n/index.js";
-import { getLspManager } from "../../../lsp/manager.js";
+import { t } from "core/i18n/index.js";
+import { getLspManager } from "core/lsp/manager.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 const SEVERITY_KEYS = [
@@ -40,7 +41,7 @@ export async function handleDiagnostics(
   }
 
   const manager = getLspManager();
-  const running = await manager.ensureStarted(process.cwd());
+  const running = await manager.ensureStarted(process.cwd(), absolute);
   if (running === 0) {
     return { output: t("diagnostics.noServers") };
   }

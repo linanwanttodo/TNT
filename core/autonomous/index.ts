@@ -42,3 +42,11 @@ export {
   type RecordReportInput,
   type RedirectAutonomousGoalInput,
 } from "./types.js";
+export {
+  AutonomousGoalHost,
+  DEFAULT_AUTONOMOUS_HOST_TICK_MS,
+  type AutonomousGoalHostOptions,
+  type AutonomousGoalHostTickResult,
+  type AutonomousGoalLock,
+  type AutonomousHostPowerPolicy,
+} from "./host.js";

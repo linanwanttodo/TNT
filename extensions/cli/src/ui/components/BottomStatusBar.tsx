@@ -1,27 +1,27 @@
 import os from "node:os";
 
 import type { ModelConfig } from "@tnt/config-yaml";
-import { Box, Text } from "ink";
-import React, { useEffect, useState } from "react";
-
 import {
   cacheStateText,
   getLastRequestCacheState,
-} from "../../cache/lastRequestCacheState.js";
-import { t } from "../../i18n/index.js";
+} from "core/cache/lastRequestCacheState.js";
+import { t } from "core/i18n/index.js";
+import { getReasoningOverride } from "core/session/reasoningOverride.js";
+import { getGitBranch } from "core/utils/git.js";
+import { Box, Text } from "ink";
+import React, { useEffect, useState } from "react";
+
 import { setExitMessageCallback, shouldShowExitMessage } from "../../index.js";
-import { getReasoningOverride } from "../../session/reasoningOverride.js";
-import { getGitBranch } from "../../utils/git.js";
 import type { NavigationScreen } from "../context/NavigationContext.js";
 import { useBlink } from "../hooks/useBlink.js";
 import { useReasoningOverride } from "../hooks/useReasoningOverride.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import { claudeFilledDot, symbols } from "../symbols.js";
 import { useTheme } from "../theme/tokens.js";
-import { UpdateNotification } from "../UpdateNotification.js";
 import { formatCostAmount } from "../utils/contextUsageLine.js";
 
 import { JobsFooterSegment } from "./BackgroundTasksIndicator.js";
+import { RemoteModeBadge } from "./RemoteModeBadge.js";
 import { SessionSaveWarning } from "./SessionSaveWarning.js";
 
 export interface BottomStatusBarProps {
@@ -156,7 +156,7 @@ export function estimateStatusRowWidth(input: {
   const thinking = input.thinkingText ? 2 + input.thinkingText.length : 0;
 
   // Two cells of margin either side, the gap before the usage group, and a
-  // fixed reserve for the update badge on the right.
+  // fixed reserve for the remote-mode badge on the right.
   return (
     2 + workspace + branch + prefix + 2 + usage + model + thinking + 10 + 2
   );
@@ -375,7 +375,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       >
         {joinParts(rightParts)}
         <Box marginLeft={2}>
-          <UpdateNotification isRemoteMode={isRemoteMode} />
+          <RemoteModeBadge isRemoteMode={isRemoteMode} />
         </Box>
       </Box>
     </Box>

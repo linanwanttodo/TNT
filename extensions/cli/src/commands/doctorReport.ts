@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { globalDir } from "core/util/globalDir.js";
 import {
   attachmentsPruneHook,
   measureTree,
@@ -14,8 +15,6 @@ import {
   type PruneHookReport,
   type RetentionPolicy,
 } from "core/util/retention.js";
-
-import { globalDir } from "../config/globalDir.js";
 
 /**
  * The data half of `tnt doctor`: measure the state directory and build the

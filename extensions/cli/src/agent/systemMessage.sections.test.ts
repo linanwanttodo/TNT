@@ -1,36 +1,36 @@
-import { describe, expect, it, vi } from "vitest";
-
 import {
   createSectionBaselines,
   planSectionReinjection,
-} from "../stream/systemMessageReinjection.js";
+} from "core/stream/systemMessageReinjection.js";
+import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock of this module answers with one fixed string; the section
 // helpers are what is under test here, so the real module is used.
-vi.unmock("./systemMessage.js");
+vi.unmock("core/agent/systemMessage.js");
 const {
   buildSystemMessageSections,
   describeSystemMessageChange,
   describeSystemMessageTextChange,
   joinSystemMessageSections,
   splitSystemMessageBySections,
-} = await import("./systemMessage.js");
-type SystemMessageSection = import("./systemMessage.js").SystemMessageSection;
+} = await import("core/agent/systemMessage.js");
+type SystemMessageSection =
+  import("core/agent/systemMessage.js").SystemMessageSection;
 
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi
     .fn()
     .mockImplementation((spec: string) => Promise.resolve(spec)),
 }));
 // Discovery reads the checkout this suite runs in; the section shape is what is
 // under test, so pin it to one project document.
-vi.mock("./projectDocs.js", () => ({
+vi.mock("core/prompt/projectDocs.js", () => ({
   loadProjectDocs: vi.fn(() => [
     {
       label: "AGENTS.md",

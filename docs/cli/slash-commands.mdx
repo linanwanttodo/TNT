@@ -17,9 +17,11 @@ language, see [Language](/cli/i18n).
 | `/sessions` | show all saved sessions                          |
 | `/resume`   | resume a previous session                        |
 | `/fork`     | start a new session from the current history     |
+| `/tree`     | browse the session tree, continue from an entry or branch off it |
+| `/checkpoint` | list workspace checkpoints and restore one taken before any turn (`list`, `restore <id\|turn>`) |
 | `/title`    | set the session title                            |
 | `/rename`   | rename the session                               |
-| `/export`   | export the session to a JSON file                |
+| `/export`   | export the session as JSON, or as one HTML page  |
 | `/import`   | import a session from a JSON file                |
 | `/goal`     | set the goal that the session is working towards |
 | `/todos`    | list this session's todo items                   |
@@ -35,9 +37,10 @@ language, see [Language](/cli/i18n).
 | `/language`     | change the interface language                                                                                |
 | `/update`       | update the TNT installation                                                                                  |
 | `/theme`        | pick the UI theme with a live preview                                                                        |
+| `/vim`          | turn vim keys in the composer on or off, and remember the choice (`on`, `off`)                               |
+| `/debug`        | show the debug session: status, paused location and breakpoints                                              |
 | `/profile`      | switch the mode of work                                                                                      |
 | `/output-style` | switch the output style                                                                                      |
-| `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list                    |
 | `/peer`         | explore a question with parallel replicas of the session model: `/peer [--replicas N] [--rounds N] [--budget N] <question>` |
 
 ## Capabilities
@@ -46,9 +49,9 @@ language, see [Language](/cli/i18n).
 | --------------- | ---------------------------------------------------------------------------------------------------------- |
 | `/mcp`          | manage MCP servers (`list`, `market`, `search`, `install <name> --yes`, `remove`, `enable`, `disable`)      |
 | `/ide`          | bridge an IDE over MCP: `/ide`, `/ide connect jetbrains`, `/ide tools <server>`, `/ide diagnostics <file>` |
-| `/plugins`      | plugins panel and actions (`list`, `install <name> --yes`, `uninstall`, `search`, `enable`, `disable`, `marketplace`) |
+| `/plugins`      | open the plugins panel (tabs, search, keyboard actions); subcommands remain as text fallbacks (`list`, `install <name> --yes`, `uninstall`, `search`, `enable`, `disable`, `marketplace`) |
 | `/worktree`     | list, create and remove managed worktrees (`create [ref]`, `remove <path> [--force]`)                     |
-| `/skills`       | list skills (`list`, `enable <name>`, `disable <name>`, or a skill name to run it)                          |
+| `/skills`       | open the skills panel (run, toggle, filter); `/skills:<name>` and `/<name>` run a skill directly (`list`, `enable <name>`, `disable <name>` remain as text fallbacks) |
 | `/agents`       | list built-in, markdown and plugin agents                                                                   |
 | `/import-skill` | import a skill into `~/.tnt/skills`                                                                        |
 | `/subagents`    | show the sessions delegated from this one                                                                  |
@@ -61,9 +64,11 @@ language, see [Language](/cli/i18n).
 | `/loop`         | schedule a recurring agent run: `every 20 minutes <prompt>`, a cron expression, or `off`                   |
 | `/meeting`      | open a meeting room of subagent members (`status`, `say`, `review`, `summary`, `stop`)                     |
 | `/cost`         | show context, cache, output and cost for this session                                                      |
-| `/context`      | show this session's context usage breakdown                                                                |
+| `/usage`        | show local token usage, cost, daily heatmap, session and model spend (see [Usage and Cost](/cli/usage))     |
+| `/ssh`          | show or close the shared SSH connection (`status`, `disconnect`; see [SSH sessions](/cli/ssh))              |
+| `/context`      | show the context usage breakdown; `/context <tokens>` sets the context window                               |
 | `/permissions`  | list and edit permission rules and mode (`list`, `add`, `remove`, `mode`)                                  |
-| `/memory`       | list and inspect memory files (`list`, `show`, `enable`, `disable`)                                        |
+| `/memory`       | inspect and manage memory (`list`, `show`, `add`, `prune`, `recall`, `max`, `enable`, `disable`)           |
 | `/hooks`        | list hooks and toggle them (`list`, `enable <n>`, `disable <n>`)                                           |
 
 ## Context and workspace
@@ -74,6 +79,7 @@ language, see [Language](/cli/i18n).
 | `/diff`        | show the current diff from the remote environment                           |
 | `/apply`       | apply that diff to the local working tree                                   |
 | `/index`       | show or manage the codebase index                                           |
+| `/lsp`          | show declared language servers and their state (running / discovered / idle / not installed) |
 | `/diagnostics` | show language server diagnostics                                            |
 | `/brief`       | brief each user message with its goal before acting (`on`, `off`, `status`) |
 

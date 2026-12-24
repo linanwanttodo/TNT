@@ -23,11 +23,13 @@ const entry = [
   read("src", "commands", "auditCli.ts"),
   read("src", "commands", "doctorCli.ts"),
   read("src", "commands", "pluginCli.ts"),
+  read("src", "commands", "goalsCli.ts"),
+  read("src", "commands", "reviewCommand.ts"),
 ].join("\n");
 const shared = read("src", "config", "sharedOptions.ts");
-const sessions = read("src", "session", "index.ts");
+const sessions = read("..", "..", "core", "session", "index.ts");
 const policy = read("..", "..", "core", "permissions", "defaultPolicies.ts");
-const loader = read("src", "config", "loader.ts");
+const loader = read("..", "..", "core", "config", "loader.ts");
 const pkg = JSON.parse(read("package.json")) as { name: string };
 
 const registered = [...entry.matchAll(/\.command\("([a-z][a-z-]*)/g)].map(
@@ -57,9 +59,11 @@ describe("README quick start agrees with the command surface", () => {
         "checks",
         "review",
         "schedule",
+        "goals",
         "doctor",
         "plugin",
         "audit",
+        "ssh",
       ]),
     );
   });

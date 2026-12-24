@@ -1,6 +1,5 @@
+import { hookShellCommand } from "core/hooks/hookRunner.js";
 import { describe, expect, it } from "vitest";
-
-import { hookShellCommand } from "./hookRunner.js";
 
 /**
  * `cmd.exe /s /c` strips the first and last quote of the string after `/c`. A hook whose

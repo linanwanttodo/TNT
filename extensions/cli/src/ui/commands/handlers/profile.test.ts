@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
-
 import {
   getSessionPromptProfile,
   setSessionPromptProfile,
-} from "../../../session/index.js";
+} from "core/session/index.js";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { handleProfile } from "./profile.js";
 

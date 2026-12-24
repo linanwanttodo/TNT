@@ -2,10 +2,15 @@
  * Terminal mouse reporting. Terminals only send these sequences after the app
  * asks for them; the SGR form (`\x1b[<b;x;yM`) is used because it reports
  * coordinates past column 223 and distinguishes press from release.
+ *
+ * Button-event tracking (1002) is requested alongside click tracking (1000):
+ * without it no motion report ever arrives while the button is held, so a drag
+ * could not be told apart from a click and text could only be selected a screen
+ * at a time.
  */
 
-export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1006h";
-export const MOUSE_DISABLE = "\x1b[?1000l\x1b[?1006l";
+export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?1004h";
+export const MOUSE_DISABLE = "\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?1004l";
 
 const SGR_PREFIX = "\x1b[<";
 const MAX_BUFFER = 4096;
@@ -17,7 +22,15 @@ export type MouseEventName =
   | "middle-press"
   | "scroll-up"
   | "scroll-down"
-  | "move";
+  /** Motion with the left button held: a drag. */
+  | "left-drag"
+  | "middle-drag"
+  | "right-drag"
+  /** Motion with no button held, reported by hover-tracking terminals. */
+  | "move"
+  /** Terminal window focus reporting (DECSET 1004). */
+  | "focus-in"
+  | "focus-out";
 
 export interface MouseEvent {
   name: MouseEventName;
@@ -30,12 +43,32 @@ export interface MouseEvent {
   shift: boolean;
 }
 
+const FOCUS_IN = "\x1b[I";
+const FOCUS_OUT = "\x1b[O";
+
+function focusEvent(name: "focus-in" | "focus-out"): MouseEvent {
+  return {
+    name,
+    col: 0,
+    row: 0,
+    ctrl: false,
+    meta: false,
+    shift: false,
+  };
+}
+
 function eventName(code: number, isRelease: boolean): MouseEventName | null {
   if ((code & 64) === 64) {
     if ((code & 32) !== 0) return null; // horizontal wheel: ignore
     return (code & 1) === 0 ? "scroll-up" : "scroll-down";
   }
-  if ((code & 32) !== 0) return "move";
+  if ((code & 32) !== 0) {
+    const held = code & 3;
+    if (held === 0) return "left-drag";
+    if (held === 1) return "middle-drag";
+    if (held === 2) return "right-drag";
+    return "move";
+  }
   const button = code & 3;
   const phase = isRelease ? "release" : "press";
   if (button === 0) return `left-${phase}` as MouseEventName;
@@ -91,6 +124,16 @@ export function drainMouseEvents(buffer: string): {
   let rest = buffer.slice(0, MAX_BUFFER);
 
   while (rest.length > 0) {
+    if (rest.startsWith(FOCUS_IN)) {
+      events.push(focusEvent("focus-in"));
+      rest = rest.slice(FOCUS_IN.length);
+      continue;
+    }
+    if (rest.startsWith(FOCUS_OUT)) {
+      events.push(focusEvent("focus-out"));
+      rest = rest.slice(FOCUS_OUT.length);
+      continue;
+    }
     const parsed = parseSgrMouseEvent(rest);
     if (parsed) {
       if (parsed.event) events.push(parsed.event);
