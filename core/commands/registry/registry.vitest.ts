@@ -168,9 +168,7 @@ describe("builtin descriptors", () => {
           "debug",
           "usage",
           "lsp",
-        ].includes(
-          command.name,
-        )
+        ].includes(command.name)
       ) {
         expect(command.surfaces).toBeUndefined();
       }
