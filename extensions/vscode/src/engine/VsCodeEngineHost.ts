@@ -971,7 +971,10 @@ export async function systemMessageSectionsFor(
       mode: options.mode,
       profile: options.agentMode === "plan" ? "plan" : undefined,
       baseText: basePromptText(false),
-      environmentText: defaultEnvironmentSection(root),
+      environmentText: defaultEnvironmentSection(root, {
+        model: options.model.model,
+        provider: options.model.provider,
+      }),
       ruleSources: await collectSharedRuleSources({ cwd: root }),
     }),
   );

@@ -4,7 +4,9 @@ import {
   TNT_AGENT_SYSTEM_PROMPT,
   TNT_MEMORY_CLAUSE,
 } from "../llm/defaultSystemMessages.js";
+import type { BatteryStatus } from "../util/battery.js";
 
+import { type MachineInfo, readMachineInfo } from "./environmentInfo.js";
 import { PLAN_MODE_TEXT, profileSection } from "./promptProfiles.js";
 import {
   createSectionRegistry,
@@ -45,17 +47,55 @@ export interface EnvironmentInput {
   readonly gitStatus: string;
   readonly platform: string;
   readonly date: string;
+  readonly os?: string;
+  readonly hostname?: string;
+  readonly model?: string;
+  readonly provider?: string;
+  readonly localTime?: string;
+  readonly battery?: BatteryStatus;
+}
+
+function formatLocalTime(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const offsetMinutes = -date.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const absolute = Math.abs(offsetMinutes);
+  const offset = `UTC${sign}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`;
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())} (${offset})`;
+}
+
+function formatBatteryLine(battery: BatteryStatus): string {
+  return `Battery: ${battery.percent}% (${battery.state})`;
 }
 
 export function buildEnvironmentSection(input: EnvironmentInput): string {
+  const modelLine =
+    input.model === undefined
+      ? ""
+      : input.provider === undefined
+        ? `Model: ${input.model}`
+        : `Model: ${input.model} (provider: ${input.provider})`;
+  const detailLines = [
+    input.os === undefined ? undefined : `OS: ${input.os}`,
+    input.hostname === undefined ? undefined : `Hostname: ${input.hostname}`,
+    modelLine === "" ? undefined : modelLine,
+  ].filter((line): line is string => line !== undefined);
+  const tailLines = [
+    input.localTime === undefined
+      ? undefined
+      : `Local time: ${input.localTime}`,
+    input.battery === undefined ? undefined : formatBatteryLine(input.battery),
+  ].filter((line): line is string => line !== undefined);
+
   return `
 Here is useful information about the environment you are running in:
 <env>
 Working directory: ${input.cwd}
 Is directory a git repo: ${input.isGitRepo}
 Platform: ${input.platform}
-Today's date: ${input.date}
-</env>
+${detailLines.map((line) => `${line}\n`).join("")}Today's date: ${input.date}
+${tailLines.map((line) => `${line}\n`).join("")}</env>
 
 As you answer the user's questions, you can use the following context:
 
@@ -66,7 +106,22 @@ ${input.gitStatus}
 }
 
 const gitStatusByRoot = new Map<string, string>();
-let sessionStartDate: string | undefined;
+let sessionStart: Date | undefined;
+
+/**
+ * What the session knows about the model answering in it. The CLI resolves the
+ * active model from its service container; hosts without that state simply
+ * omit the line.
+ */
+export interface ModelIdentity {
+  readonly model?: string;
+  readonly provider?: string;
+}
+
+export interface EnvironmentSectionOptions extends ModelIdentity {
+  /** Machine facts; defaults to this host, tests inject a pinned snapshot. */
+  readonly machine?: MachineInfo;
+}
 
 function isGitRepo(cwd: string): boolean {
   try {
@@ -85,7 +140,10 @@ function isGitRepo(cwd: string): boolean {
  * caching it per workspace root keeps the cached prefix stable and gives each
  * hosted session its own snapshot.
  */
-export function defaultEnvironmentSection(cwd: string): string {
+export function defaultEnvironmentSection(
+  cwd: string,
+  options: EnvironmentSectionOptions = {},
+): string {
   let gitStatus = gitStatusByRoot.get(cwd);
   const repo = isGitRepo(cwd);
   if (gitStatus === undefined) {
@@ -104,15 +162,22 @@ export function defaultEnvironmentSection(cwd: string): string {
     }
     gitStatusByRoot.set(cwd, gitStatus);
   }
-  if (sessionStartDate === undefined) {
-    sessionStartDate = new Date().toISOString().split("T")[0];
+  if (sessionStart === undefined) {
+    sessionStart = new Date();
   }
+  const machine = options.machine ?? readMachineInfo();
   return buildEnvironmentSection({
     cwd,
     isGitRepo: repo,
     gitStatus,
     platform: process.platform,
-    date: sessionStartDate,
+    date: sessionStart.toISOString().split("T")[0],
+    localTime: formatLocalTime(sessionStart),
+    os: machine.os,
+    hostname: machine.hostname,
+    model: options.model,
+    provider: options.provider,
+    battery: machine.battery,
   });
 }
 
