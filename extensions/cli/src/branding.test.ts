@@ -87,6 +87,9 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_AST_SEARCH_MAX_FILES",
   // TNT_ATTACHMENTS_DIR is read by core's attachment store and permission
   // workspace path, not by this package's sources.
+  "TNT_AUTO_INDEX",
+  "TNT_AUTO_INDEX_DELAY_MS",
+  "TNT_AUTO_INDEX_MAX_FILES",
   "TNT_AUTO_UPDATED",
   "TNT_BASH_MAX_OUTPUT_CHARS",
   "TNT_BASH_MAX_OUTPUT_LINES",
@@ -131,7 +134,9 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_REMOTE",
   "TNT_SANDBOX",
   "TNT_SANDBOX_NETWORK",
+  "TNT_INDEX_MAX_BYTES",
   "TNT_INDEX_RECONCILE_INTERVAL_MS",
+  "TNT_INDEX_TTL_DAYS",
   "TNT_INPUT_HISTORY_DIR",
   "TNT_SEARCH_CODE_MAX_RESULTS",
   "TNT_SESSION_MAX_BYTES",
@@ -199,6 +204,7 @@ const SHARED_ENV_SOURCES = [
   "core/tools/viewDiff.ts",
   "core/tools/webSearch.ts",
   "core/retrieval/service.ts",
+  "core/indexing/indexMaintenance.ts",
 ].map((relative) => path.resolve(process.cwd(), "..", "..", relative));
 
 describe("environment interface", () => {

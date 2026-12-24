@@ -18,6 +18,8 @@ export { DEFAULT_CONTEXT_LENGTH, DEFAULT_OLLAMA_CONTEXT_LENGTH };
 
 /** Settings-level unknown-window defaults (see config/settings). */
 export interface ModelCapabilityDefaults {
+  /** Global context window override; undefined keeps metadata. */
+  contextWindow?: number;
   defaultContextLength?: number;
   ollamaContextLength?: number;
 }
@@ -48,11 +50,20 @@ function capabilitiesFor(
   // the catalogue, then the shared unknown-model defaults. An unknown
   // model is never an error and never silently crippled: both numbers
   // are configurable per model and in settings.
+  const declaredContext =
+    model.contextLength ?? model.defaultCompletionOptions?.contextLength;
+  const declaredContextLength =
+    typeof declaredContext === "number" &&
+    Number.isFinite(declaredContext) &&
+    declaredContext > 0
+      ? declaredContext
+      : undefined;
+  const globalContextWindow =
+    defaults.contextWindow ?? registeredDefaults.contextWindow;
   return resolveModelCapabilities({
     provider: model.provider,
     model: model.model,
-    contextLength:
-      model.contextLength ?? model.defaultCompletionOptions?.contextLength,
+    contextLength: declaredContextLength ?? globalContextWindow,
     maxTokens: model.maxTokens ?? model.defaultCompletionOptions?.maxTokens,
     defaultContextLength:
       defaults.defaultContextLength ?? registeredDefaults.defaultContextLength,

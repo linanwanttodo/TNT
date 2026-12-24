@@ -5,7 +5,23 @@ import { canonicalPath } from "../util/canonicalPath.js";
 import FileSystemIde from "../util/filesystem.js";
 import { logger } from "../util/log.js";
 import { localPathToUri } from "../util/pathToUri.js";
+import { parseEnvNumber } from "../util/truncateOutput.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
+
+/** Wait before the automatic build so opening a project stays instant. */
+export const DEFAULT_AUTO_INDEX_DELAY_MS = 1_500;
+/** Workspaces larger than this are left for a manual `/index`. */
+export const DEFAULT_AUTO_INDEX_MAX_FILES = 5_000;
+
+function parseDelayMs(value: string | undefined): number {
+  if (!value) {
+    return DEFAULT_AUTO_INDEX_DELAY_MS;
+  }
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= 0
+    ? parsed
+    : DEFAULT_AUTO_INDEX_DELAY_MS;
+}
 
 /**
  * Whether the config this workspace loads selects the codebase provider.
@@ -35,17 +51,26 @@ export async function selectsCodebaseProvider(
  *
  * `startIndexing` is the same background build `/index` runs: it returns before
  * the walk lands, a search that arrives during it joins the run, and a second
- * call joins rather than doubling. `TNT_WARM_RETRIEVAL=0` turns it off; the
- * config check above is what keeps a repository someone opened to ask one
- * question from growing an index.
+ * call joins rather than doubling. `TNT_WARM_RETRIEVAL=0` (or
+ * `TNT_AUTO_INDEX=off`) turns it off; the config check above is what keeps a
+ * repository someone opened to ask one question from growing an index.
  *
- * Returns whether a build was started, so the caller (and a test) can tell a
+ * The build is delayed (`TNT_AUTO_INDEX_DELAY_MS`, default 1.5s) and capped at
+ * `TNT_AUTO_INDEX_MAX_FILES` files (default 5000) so a large repository neither
+ * slows startup nor fills the disk on opening; `/index` still builds it on
+ * request.
+ *
+ * Returns whether a build was scheduled, so the caller (and a test) can tell a
  * skipped warm-up from a running one.
  */
 export async function warmRetrieval(
   workspaceDir: string = currentWorkspaceRoot(),
 ): Promise<boolean> {
-  if (process.env.TNT_WARM_RETRIEVAL === "0") {
+  if (
+    process.env.TNT_WARM_RETRIEVAL === "0" ||
+    process.env.TNT_AUTO_INDEX === "0" ||
+    process.env.TNT_AUTO_INDEX === "off"
+  ) {
     return false;
   }
   try {
@@ -60,7 +85,26 @@ export async function warmRetrieval(
     return false;
   }
 
-  const { getRetrievalService } = await import("./service.js");
-  getRetrievalService(workspaceDir).startIndexing();
+  const maxFiles = parseEnvNumber(
+    process.env.TNT_AUTO_INDEX_MAX_FILES,
+    DEFAULT_AUTO_INDEX_MAX_FILES,
+  );
+  const delayMs = parseDelayMs(process.env.TNT_AUTO_INDEX_DELAY_MS);
+  const start = async () => {
+    try {
+      const { getRetrievalService } = await import("./service.js");
+      getRetrievalService(workspaceDir).startIndexing({ maxFiles });
+    } catch (error) {
+      logger.debug("Retrieval warm-up failed", error as Error);
+    }
+  };
+  if (delayMs > 0) {
+    const timer = setTimeout(() => void start(), delayMs);
+    if (typeof timer.unref === "function") {
+      timer.unref();
+    }
+  } else {
+    await start();
+  }
   return true;
 }

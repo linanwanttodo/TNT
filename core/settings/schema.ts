@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { contextWindowValueError } from "./contextWindow.js";
+
 /**
  * Unified settings schema (design: tnt-unified-settings-design.md §2.2).
  *
@@ -74,6 +76,12 @@ export interface SettingsContext {
   reserveTokens?: number;
   reserveOutputTokens?: number;
   outputHeadroomTokens?: number;
+  /**
+   * Global override for the model context window, in tokens. It wins over
+   * model metadata; a per-model `contextLength` wins over it. Unset keeps
+   * the metadata value (or the 200k default for an unknown model).
+   */
+  contextWindow?: number;
   defaultContextLength?: number;
   ollamaContextLength?: number;
   /**
@@ -160,6 +168,10 @@ const secretRefSchema = z.union([
 ]);
 const apiKeySchema = z.union([z.string(), secretRefSchema]);
 const recordSchema = z.record(z.string(), z.unknown());
+const contextWindowSchema = z.any().superRefine((value, ctx) => {
+  const error = contextWindowValueError(value);
+  if (error) ctx.addIssue({ code: z.ZodIssueCode.custom, message: error });
+});
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -316,6 +328,7 @@ export function validateSettingsLayer(
           model: z.string(),
           apiBase: z.string(),
           apiKey: apiKeySchema,
+          contextLength: contextWindowSchema,
           capabilities: recordSchema,
           completionOptions: recordSchema,
           requestOptions: recordSchema,
@@ -540,6 +553,7 @@ export function validateSettingsLayer(
         reserveTokens: z.number().finite(),
         reserveOutputTokens: z.number().finite(),
         outputHeadroomTokens: z.number().finite(),
+        contextWindow: contextWindowSchema,
         defaultContextLength: z.number().finite(),
         ollamaContextLength: z.number().finite(),
         prepareRatio: z.number().finite(),

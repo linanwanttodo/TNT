@@ -145,7 +145,7 @@ export class RetrievalService {
   }
 
   /** Walks the workspace and brings the index up to date with it. */
-  async update(): Promise<void> {
+  async update(options: { maxFiles?: number } = {}): Promise<void> {
     // Constructing the indexer kicks off a build of its own from the config it
     // loads, and `refreshCodebaseIndex` cancels whatever build is in flight
     // before starting. Whichever of the two lands second decides who survives -
@@ -153,7 +153,7 @@ export class RetrievalService {
     // search an index its own cancelled build had written nothing to. Waiting
     // for the indexer's start makes this the build that lands second.
     await this.indexer.initPromise;
-    await this.indexer.refreshCodebaseIndex([this.workspaceDir]);
+    await this.indexer.refreshCodebaseIndex([this.workspaceDir], options);
     this.lastSuccessfulUpdateAt = Date.now();
   }
 
@@ -305,8 +305,8 @@ export class RetrievalService {
    * rather than doubled. The caller polls `indexingProgress()` - and, when it
    * wants certainty, `hasIndex()` - instead of waiting on a frozen command.
    */
-  startIndexing(): void {
-    this.buildPromise ??= this.update().finally(() => {
+  startIndexing(options: { maxFiles?: number } = {}): void {
+    this.buildPromise ??= this.update(options).finally(() => {
       this.buildPromise = null;
     });
   }

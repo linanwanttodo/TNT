@@ -79,6 +79,10 @@ the current contents as trusted; editing a trusted file revokes trust.
 section, with a deprecation warning. It is never written again; new rules go to
 `settings.json`.
 
+`context.contextWindow` in `settings.json` globally overrides the model context
+window (a model's own `contextLength` still wins); see
+[Context and compaction](/cli/context#setting-the-context-window).
+
 ## Directory layout
 
 | Path                           | Purpose                                    |
@@ -138,6 +142,11 @@ removing the matching line from `.gitignore`.
 | `TNT_COPY_ON_SELECT`         | set to `0` to stop a finished drag copying itself; `Ctrl+Shift+C` still copies the selection                                                                                                        |
 | `TNT_STREAM_REVEAL`          | set to `1` to draw the streaming answer a few characters at a time; off by default because it redraws the frame at about 30 frames a second                                                         |
 | `TNT_WARM_RETRIEVAL`         | set to `0` to stop the codebase index being built when a session opens; it is built then only when the config selects the `codebase` provider                                                       |
+| `TNT_AUTO_INDEX`             | `off` or `0` disables the automatic index build on session open, same as `TNT_WARM_RETRIEVAL=0`                                                                                                     |
+| `TNT_AUTO_INDEX_DELAY_MS`    | how long after session open the automatic build starts, default `1500`; the build never blocks startup                                                                                             |
+| `TNT_AUTO_INDEX_MAX_FILES`   | workspaces with more files than this are skipped by the automatic build (default `5000`); run `/index` to build them on request                                                                     |
+| `TNT_INDEX_MAX_BYTES`        | hard cap on the index directory (`~/.tnt/index`, default `2147483648` = 2 GiB); stale tables are cleaned up and, while still over the cap, indexing is skipped instead of writing further           |
+| `TNT_INDEX_TTL_DAYS`         | project indexes unused for this many days are removed by the maintenance pass, default `30`; session history under `~/.tnt/sessions` is never removed by index cleanup                                       |
 | `TNT_AST_SEARCH_MAX_FILES`   | cap on how many files one AstSearch call enumerates, default `4000`                                                                                                                                 |
 | `TNT_SYMBOL_INDEX`           | set to `0` to turn off the local tree-sitter declaration index, the layer FindSymbol answers from when no language server is configured                                                             |
 | `TNT_SKILL_GROUPS`           | set to `0` to list every skill description in the skills tool instead of folding them into groups when more than eight are installed; grouping keeps the catalog small and expands a group on demand |

@@ -24,7 +24,6 @@ function frameOf(content: string): string {
 describe("MarkdownRenderer math", () => {
   beforeEach(() => {
     resetLatexMathForTests();
-    setLatexMathEnabled(true);
   });
 
   afterEach(() => {
@@ -46,6 +45,18 @@ describe("MarkdownRenderer math", () => {
   it("keeps a dollar expression inside an inline code span literal", () => {
     const frame = frameOf("Write `$x^2$` to mean a square.");
     expect(frame).toContain("$x^2$");
+  });
+
+  it("renders a plain inline formula with no LaTeX command", () => {
+    const frame = frameOf("So $a + b = c$ holds.");
+    expect(frame).toContain("a + b = c");
+    expect(frame).not.toContain("$a");
+  });
+
+  it("renders a display formula on its own", () => {
+    const frame = frameOf("$$a = b$$");
+    expect(frame).toContain("a = b");
+    expect(frame).not.toContain("$$");
   });
 
   it("leaves currency alone", () => {

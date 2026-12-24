@@ -928,6 +928,24 @@ describe("getModelMaxTokens", () => {
     );
   });
 
+  it("resolves metadata < global setting < per-model override", () => {
+    const deepseek = model({ provider: "deepseek", model: "deepseek-chat" });
+    expect(getModelContextLimit(deepseek)).toBe(1_000_000);
+    expect(getModelContextLimit(deepseek, { contextWindow: 256_000 })).toBe(
+      256_000,
+    );
+    expect(
+      getModelContextLimit(
+        model({
+          provider: "deepseek",
+          model: "deepseek-chat",
+          contextLength: 64_000,
+        }),
+        { contextWindow: 256_000 },
+      ),
+    ).toBe(64_000);
+  });
+
   it("honors settings-level unknown-window defaults", () => {
     expect(
       getModelContextLimit(model({}), { defaultContextLength: 500_000 }),

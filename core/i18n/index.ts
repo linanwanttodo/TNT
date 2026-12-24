@@ -397,14 +397,8 @@ const en = {
     "Vim keys on. Esc leaves insert mode; i, a and o start typing again.",
   "vim.disabled": "Vim keys off. Typing is unchanged.",
   "vim.invalid": "Unknown vim setting: {value}. Use /vim on or /vim off.",
-  "cmd.latex": "Render math in answers as Unicode (/latex on|off)",
   "cmd.debug": "Show debug sessions and where the program is paused (/debug)",
   "debug.none": "No debug session.",
-  "latex.enabled":
-    "Math rendering on. $...$ and $$...$$ in answers show as Unicode.",
-  "latex.disabled": "Math rendering off. Math keeps its LaTeX source.",
-  "latex.invalid":
-    "Unknown math setting: {value}. Use /latex on or /latex off.",
   "ui.vimInsertMode": "-- INSERT --",
   "ui.vimNormalMode": "-- NORMAL --",
   "cmd.brief":
@@ -1852,13 +1846,8 @@ const zhCN: Record<TranslationKey, string> = {
   "vim.enabled": "已开启 vim 按键。Esc 退出插入模式，i、a、o 继续输入。",
   "vim.disabled": "已关闭 vim 按键，输入方式保持不变。",
   "vim.invalid": "未知的 vim 设置：{value}。请使用 /vim on 或 /vim off。",
-  "cmd.latex": "把回答里的数学渲染为 Unicode（/latex on|off）",
   "cmd.debug": "查看调试会话与程序暂停位置（/debug）",
   "debug.none": "当前没有调试会话。",
-  "latex.enabled":
-    "已开启数学渲染。回答中的 $...$ 与 $$...$$ 会显示为 Unicode。",
-  "latex.disabled": "已关闭数学渲染，公式保持 LaTeX 原文。",
-  "latex.invalid": "未知的数学设置：{value}。请使用 /latex on 或 /latex off。",
   "ui.vimInsertMode": "-- 插入 --",
   "ui.vimNormalMode": "-- 普通 --",
   "cmd.brief":

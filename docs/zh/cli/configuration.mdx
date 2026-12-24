@@ -74,6 +74,9 @@ rules:
 当 `settings.json` 没有 `permissions` 段时，仍会读取 `permissions.yaml`，
 并打印弃用警告。它不会再被写入；新规则写入 `settings.json`。
 
+`settings.json` 里的 `context.contextWindow` 会全局覆盖模型上下文窗口（模型自己的
+`contextLength` 仍然优先）；见[上下文和压缩](/zh/cli/context#设置上下文窗口)。
+
 ## 目录结构
 
 | 路径                           | 用途                            |
@@ -129,6 +132,11 @@ rules:
 | `TNT_COPY_ON_SELECT`         | 设为 `0` 时拖拽结束不自动复制；`Ctrl+Shift+C` 仍可复制当前选区                                                                                            |
 | `TNT_STREAM_REVEAL`          | 设为 `1` 时流式回答逐字出现；默认关闭，因为它大约以 30 帧/秒重绘整帧                                                                                      |
 | `TNT_WARM_RETRIEVAL`         | 设为 `0` 时不在会话开始时构建代码库索引；只有配置里选了 `codebase` provider 才会构建                                                                      |
+| `TNT_AUTO_INDEX`             | 设为 `off` 或 `0` 时关闭会话打开时的自动索引，等同 `TNT_WARM_RETRIEVAL=0`                                                                                 |
+| `TNT_AUTO_INDEX_DELAY_MS`    | 打开会话后延迟多久开始自动构建，默认 `1500` 毫秒；约定不阻塞启动                                                                                          |
+| `TNT_AUTO_INDEX_MAX_FILES`   | 文件数超过此值的仓库跳过自动构建（默认 `5000`）；需要时用 `/index` 手动构建                                                                               |
+| `TNT_INDEX_MAX_BYTES`        | 索引目录（`~/.tnt/index`，默认 `2147483648` = 2 GiB）的硬上限；超限时先清理过期表，仍超限则跳过索引写入                                                  |
+| `TNT_INDEX_TTL_DAYS`         | 超过这些天未使用的项目索引由维护流程删除，默认 `30`；索引清理不会删除 `~/.tnt/sessions` 下的会话历史                                                        |
 | `TNT_AST_SEARCH_MAX_FILES`   | 单次 AstSearch 枚举的文件数上限，默认 `4000`                                                                                                             |
 | `TNT_SYMBOL_INDEX`           | 设为 `0` 关闭本地 tree-sitter 声明索引——无语言服务器时 FindSymbol 由它作答                                                                              |
 | `TNT_SKILL_GROUPS`           | 设为 `0` 时在技能工具中列出每个技能的完整描述，而不是在安装超过八个技能时折叠成组；分组可减小目录体积并按需展开 |

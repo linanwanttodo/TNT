@@ -97,6 +97,7 @@ chat model.
 
 ## Context and compaction
 
-TNT derives the context window from the model metadata, falling back to
-`contextLength`. When usage approaches the limit the session is compacted
-automatically; see [Context and compaction](/cli/context).
+TNT resolves the context window as `contextLength`, then the global
+`context.contextWindow` setting, then the model metadata, then the 200k default.
+When usage approaches the limit the session is compacted automatically; see
+[Context and compaction](/cli/context).
