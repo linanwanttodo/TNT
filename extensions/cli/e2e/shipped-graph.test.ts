@@ -118,7 +118,7 @@ describe("E2E: what the shipped CLI has to evaluate", () => {
   // layer: the path the registries used to be dragged along by.
   const configPath = eagerClosure(
     outputs,
-    chunkHolding(outputs, "src/retrieval/service.ts"),
+    chunkHolding(outputs, "core/retrieval/service.ts"),
   );
 
   const startupSources = sourcePathsOf(outputs, startup);
