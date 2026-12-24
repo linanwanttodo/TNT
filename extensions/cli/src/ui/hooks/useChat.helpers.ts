@@ -46,6 +46,7 @@ interface ProcessSlashCommandResultOptions {
   onShowMCPSelector?: () => void;
   onShowMcpMarketplace?: () => void;
   onShowPluginsBrowser?: () => void;
+  onShowSkillsBrowser?: () => void;
   onShowSessionSelector?: () => void;
   onShowSubagentsSelector?: () => void;
   onShowTreeSelector?: () => void;
@@ -71,6 +72,7 @@ export function processSlashCommandResult({
   onShowMCPSelector,
   onShowMcpMarketplace,
   onShowPluginsBrowser,
+  onShowSkillsBrowser,
   onShowSessionSelector,
   onShowSubagentsSelector,
   onShowTreeSelector,
@@ -115,6 +117,7 @@ export function processSlashCommandResult({
     [result.openMcpSelector, onShowMCPSelector],
     [result.openMcpMarketplace, onShowMcpMarketplace],
     [result.openPluginsBrowser, onShowPluginsBrowser],
+    [result.openSkillsBrowser, onShowSkillsBrowser],
     [result.openUpdateSelector, onShowUpdateSelector],
     [result.openThemeSelector, onShowThemeSelector],
     [result.openConfigSelector, onShowConfigSelector],

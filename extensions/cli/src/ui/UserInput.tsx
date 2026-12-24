@@ -786,11 +786,16 @@ const UserInput: React.FC<UserInputProps> = ({
         // A parent with children is completed (opening them), never submitted
         // alone; a leaf runs only once a prefix was deliberately typed.
         const hasChildren = (selected.subcommands?.length ?? 0) > 0;
+        // An exact panel command runs on Enter even with subcommands present;
+        // typing a prefix still completes it and a trailing space lists them.
+        const runsDirectly =
+          selected.runsDirectly === true &&
+          selected.name.toLowerCase() === slashCommandFilter.toLowerCase();
         const canRun =
           key.name === "enter" &&
           slashCommandFilter !== "" &&
           commandName !== "title" &&
-          !hasChildren;
+          (!hasChildren || runsDirectly);
 
         if (hasParent && canRun) {
           // A child of the open level: run "/parent child".

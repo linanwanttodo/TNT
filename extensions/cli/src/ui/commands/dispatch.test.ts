@@ -106,6 +106,24 @@ vi.mock("core/session/index.js", () => ({
   updateSessionTitle: vi.fn(),
 }));
 
+// Mock the skill scan so the namespace and bare-name paths stay hermetic.
+vi.mock("core/utils/loadMarkdownSkills.js", () => ({
+  loadMarkdownSkills: vi.fn(async () => ({
+    skills: [
+      {
+        name: "demo",
+        description: "Demo skill",
+        path: "./.tnt/skills/demo/SKILL.md",
+        content: "",
+        files: [],
+      },
+    ],
+    errors: [],
+    diagnostics: [],
+  })),
+  getSkillSlashCommandName: (skill: { name: string }) => `skill-${skill.name}`,
+}));
+
 // Mock the plugin registry so plugin commands can be exercised without disk
 vi.mock("core/plugins/loader.js", () => ({
   loadAllPlugins: vi.fn(() => ({
@@ -562,6 +580,34 @@ describe("slashCommands", () => {
       const result = await handleSlashCommands("/parent", mockAssistant);
 
       expect(result?.loadSessionId).toBe("parent");
+    });
+  });
+
+  describe("skill invocation forms", () => {
+    it("runs a skill with the colon namespace form", async () => {
+      const result = await handleSlashCommands("/skills:demo", mockAssistant);
+
+      expect(result?.newInput).toContain('"demo"');
+    });
+
+    it("accepts the full-width colon an IME produces", async () => {
+      const result = await handleSlashCommands("/skills：demo", mockAssistant);
+
+      expect(result?.newInput).toContain('"demo"');
+    });
+
+    it("still runs the space form and the prefixed slash name", async () => {
+      const space = await handleSlashCommands("/skills demo", mockAssistant);
+      expect(space?.newInput).toContain('"demo"');
+
+      const prefixed = await handleSlashCommands("/skill-demo", mockAssistant);
+      expect(prefixed?.newInput).toContain('"demo"');
+    });
+
+    it("runs a skill from its bare slash name", async () => {
+      const result = await handleSlashCommands("/demo", mockAssistant);
+
+      expect(result?.newInput).toContain('"demo"');
     });
   });
 

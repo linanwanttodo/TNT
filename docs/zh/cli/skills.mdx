@@ -69,9 +69,18 @@ disable-model-invocation: true
 
 ## 管理技能
 
+`/skills` 打开技能面板：列出每个技能及其作用域（workspace、global 或来源插件）、
+一句话描述和 `[仅显式调用]` 标记。用上下键移动、直接输入筛选、Enter 运行选中的
+技能、Space 启用或停用、Esc 返回对话。
+
 | 命令 | 作用 |
 | --- | --- |
-| `/skills` | 列出可用技能及其来源 |
+| `/skills` | 打开技能面板 |
+| `/skills:<name>` | 直接运行指定技能 |
+| `/<name>` | 用技能的裸名称直接运行 |
+| `/skills list` | 文本列出包括已停用技能在内的全部技能 |
+| `/skills enable <name>` / `/skills disable <name>` | 在文本命令行中启停技能 |
 | `/import-skill` | 从 URL 或名称导入技能到 `~/.tnt/skills` |
 
+已停用的技能仍会显示在列表中并带有 `[disabled]` 标记，运行时会被跳过。
 插件也可以提供技能；它们会与本地技能一起列出。

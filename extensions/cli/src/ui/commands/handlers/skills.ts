@@ -8,6 +8,7 @@ import {
   type Skill,
   type SkillDiagnostic,
 } from "core/utils/loadMarkdownSkills.js";
+import { buildSkillInvocationInput } from "../../../utils/skillInvocation.js";
 import { setSkillEnabled } from "core/utils/skillsState.js";
 import type { SlashCommandResult } from "../types.js";
 
@@ -118,7 +119,7 @@ export async function handleSkills(
     const match = findSkill(skills, requested);
     if (match) {
       return {
-        newInput: `Load the skill using the **Skills** tool and then set the **skill_name** parameter to "${match.name}".`,
+        newInput: buildSkillInvocationInput(match.name),
       };
     }
     return {
@@ -130,6 +131,7 @@ export async function handleSkills(
   if (!skills.length) {
     return {
       exit: false,
+      openSkillsBrowser: true,
       output: [chalk.yellow(t("skills.none")), ...warnings].join("\n"),
     };
   }
@@ -144,6 +146,7 @@ export async function handleSkills(
 
   return {
     exit: false,
+    openSkillsBrowser: true,
     output: [header, "", ...lines, ...warnings].join("\n"),
   };
 }

@@ -32,6 +32,12 @@ afterEach(() => {
 });
 
 describe("handleSkills management verbs", () => {
+  it("opens the skills browser when called with no arguments", async () => {
+    const listed = await handleSkills([]);
+    expect(listed.openSkillsBrowser).toBe(true);
+    expect(listed.output).toContain("demo");
+  });
+
   it("lists, disables and re-enables a skill through the loader state", async () => {
     const listed = await handleSkills(["list"]);
     expect(listed.output).toContain("demo [enabled]");
