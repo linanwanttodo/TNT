@@ -5,6 +5,12 @@
  * settings load/write ports.
  */
 
+import {
+  contextWindowValueError,
+  MAX_CONTEXT_WINDOW_TOKENS,
+  MIN_CONTEXT_WINDOW_TOKENS,
+} from "./contextWindow.js";
+
 export interface CommonSettingField {
   key: string;
   label: string;
@@ -12,6 +18,8 @@ export interface CommonSettingField {
   type: "enum" | "boolean" | "number" | "string";
   options?: string[];
   defaultValue?: unknown;
+  min?: number;
+  max?: number;
 }
 
 export const COMMON_SETTING_FIELDS: CommonSettingField[] = [
@@ -49,6 +57,14 @@ export const COMMON_SETTING_FIELDS: CommonSettingField[] = [
     label: "Default model",
     labelZh: "默认模型",
     type: "string",
+  },
+  {
+    key: "context.contextWindow",
+    label: "Context window (tokens)",
+    labelZh: "上下文窗口（tokens）",
+    type: "number",
+    min: MIN_CONTEXT_WINDOW_TOKENS,
+    max: MAX_CONTEXT_WINDOW_TOKENS,
   },
   {
     key: "ui.fontSize",
@@ -211,6 +227,20 @@ function parseValue(field: CommonSettingField, raw: string): unknown {
     const value = Number(raw);
     if (!Number.isFinite(value)) {
       throw new Error(`${field.key} expects a number, got "${raw}"`);
+    }
+    if (field.key === "context.contextWindow") {
+      const windowError = contextWindowValueError(value);
+      if (windowError) throw new Error(`${field.key} ${windowError}`);
+    }
+    if (field.min !== undefined && value < field.min) {
+      throw new Error(
+        `${field.key} must be at least ${field.min}, got ${value}`,
+      );
+    }
+    if (field.max !== undefined && value > field.max) {
+      throw new Error(
+        `${field.key} must be at most ${field.max}, got ${value}`,
+      );
     }
     return value;
   }

@@ -12,7 +12,6 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
-import { registerUsageCommand } from "./commands/usageCli.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -418,6 +417,18 @@ program
     },
   );
 
+// Local usage report subcommand
+program
+  .command("usage")
+  .description("Show local token usage, cost, daily heatmap and session spend")
+  .option("--json", "Output the machine-readable usage schema")
+  .option("--days <n>", "Window in days for --json (default 30, max 371)", "30")
+  .option("--width <n>", "Terminal width for the heatmap")
+  .action(async (options) => {
+    const { usageCommand } = await import("./commands/usage.js");
+    await usageCommand(options);
+  });
+
 // Local scheduled tasks subcommand
 program
   .command("schedule <action> [args...]")
@@ -447,9 +458,7 @@ program
     await scheduleCommand(action, args ?? [], options);
   });
 
-(registerGoalsCommand(program),
-  registerRemoteCommand(program),
-  registerUsageCommand(program));
+(registerGoalsCommand(program), registerRemoteCommand(program));
 
 // Serve subcommand
 program

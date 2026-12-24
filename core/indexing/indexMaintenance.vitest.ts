@@ -7,7 +7,11 @@ import sqlite3 from "sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  MAX_INDEX_BYTES,
   maybeRunIndexMaintenance,
+  measureIndexDirBytes,
+  resolveIndexMaxBytes,
+  resolveIndexTtlMs,
   runIndexMaintenance,
   STALE_INDEX_TTL_MS,
 } from "./indexMaintenance";
@@ -239,5 +243,87 @@ describe("indexMaintenance", () => {
     );
     expect(third).not.toBeNull();
     expect(prepareCalls).toBe(2);
+  });
+
+  it("force bypasses the weekly gate to reclaim space for an over-cap index", async () => {
+    makeTable("stale", 10, NOW - STALE_INDEX_TTL_MS - DAY);
+    let prepareCalls = 0;
+    const prepare = async () => {
+      prepareCalls++;
+      return {};
+    };
+
+    await maybeRunIndexMaintenance(indexDir, prepare, NOW);
+    expect(prepareCalls).toBe(1);
+
+    const forced = await maybeRunIndexMaintenance(
+      indexDir,
+      prepare,
+      NOW + DAY,
+      undefined,
+      true,
+    );
+    expect(forced).not.toBeNull();
+    expect(prepareCalls).toBe(2);
+  });
+
+  it("reads the hard cap from TNT_INDEX_MAX_BYTES and measures the directory", async () => {
+    expect(resolveIndexMaxBytes({} as NodeJS.ProcessEnv)).toBe(MAX_INDEX_BYTES);
+    expect(
+      resolveIndexMaxBytes({
+        TNT_INDEX_MAX_BYTES: "12345",
+      } as NodeJS.ProcessEnv),
+    ).toBe(12345);
+    expect(
+      resolveIndexMaxBytes({
+        TNT_INDEX_MAX_BYTES: "nope",
+      } as NodeJS.ProcessEnv),
+    ).toBe(MAX_INDEX_BYTES);
+
+    expect(await measureIndexDirBytes(path.join(indexDir, "missing"))).toBe(0);
+    fs.writeFileSync(path.join(indexDir, "blob"), Buffer.alloc(100));
+    expect(await measureIndexDirBytes(indexDir)).toBe(100);
+  });
+
+  it("reads the unused-project TTL from TNT_INDEX_TTL_DAYS", async () => {
+    expect(resolveIndexTtlMs({} as NodeJS.ProcessEnv)).toBe(STALE_INDEX_TTL_MS);
+    expect(
+      resolveIndexTtlMs({ TNT_INDEX_TTL_DAYS: "7" } as NodeJS.ProcessEnv),
+    ).toBe(7 * DAY);
+
+    const previous = process.env.TNT_INDEX_TTL_DAYS;
+    process.env.TNT_INDEX_TTL_DAYS = "1";
+    try {
+      const stale = makeTable("abandoned-project", 100, NOW - 2 * DAY);
+      const recent = makeTable("recent-project", 100, NOW - 1 * DAY);
+      const report = await runIndexMaintenance({ indexDir, now: NOW });
+      expect(report.removedTables).toEqual(["abandoned-project"]);
+      expect(fs.existsSync(stale)).toBe(false);
+      expect(fs.existsSync(recent)).toBe(true);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.TNT_INDEX_TTL_DAYS;
+      } else {
+        process.env.TNT_INDEX_TTL_DAYS = previous;
+      }
+    }
+  });
+
+  it("never deletes session history when cleaning up index data", async () => {
+    const sessionsDir = `${indexDir}-sessions`;
+    fs.mkdirSync(sessionsDir, { recursive: true });
+    const sessionFile = path.join(sessionsDir, "session-1.json");
+    fs.writeFileSync(sessionFile, "{}");
+    makeTable("abandoned-project", 100, NOW - 90 * DAY);
+
+    await runIndexMaintenance({
+      indexDir,
+      now: NOW,
+      ttlMs: 0,
+      maxBytes: 1,
+    });
+
+    expect(fs.readFileSync(sessionFile, "utf8")).toBe("{}");
+    fs.rmSync(sessionsDir, { recursive: true, force: true });
   });
 });

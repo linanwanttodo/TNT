@@ -201,6 +201,50 @@ describe("transcript selection", () => {
     }
   });
 
+  it("clears an existing highlight when the next press is a plain click", async () => {
+    const harness = await mount();
+    try {
+      harness.state.selection.handleMouse(mouse("left-press", 1, 2));
+      harness.state.selection.handleMouse(mouse("left-drag", 2, 4));
+      harness.state.selection.handleMouse(mouse("left-release", 2, 4));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(harness.state.selection.rows).not.toBeNull();
+
+      harness.state.selection.handleMouse(mouse("left-press", 3, 3));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(harness.state.selection.rows).toBeNull();
+      expect(harness.state.inkSelection.toString()).toBe("");
+
+      harness.state.selection.handleMouse(mouse("left-release", 3, 3));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(harness.clicks).toEqual([[3, 3]]);
+    } finally {
+      harness.instance.unmount();
+    }
+  });
+
+  it("clears the highlight after an explicit copy", async () => {
+    const harness = await mount();
+    try {
+      harness.state.selection.handleMouse(mouse("left-press", 1, 2));
+      harness.state.selection.handleMouse(mouse("left-drag", 2, 4));
+      harness.state.selection.handleMouse(mouse("left-release", 2, 4));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      copyText.mockClear();
+
+      expect(
+        harness.state.selection.handleKeypress(
+          key("c", { ctrl: true, shift: true }),
+        ),
+      ).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(copyText).toHaveBeenCalledTimes(1);
+      expect(harness.state.selection.rows).toBeNull();
+    } finally {
+      harness.instance.unmount();
+    }
+  });
+
   it("leaves the clipboard alone when copy-on-select is off", async () => {
     process.env.TNT_COPY_ON_SELECT = "0";
     const harness = await mount();

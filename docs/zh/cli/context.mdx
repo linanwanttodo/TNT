@@ -103,6 +103,22 @@ Cache warming: no warm, expected savings below the floor
 取最近几轮里由缓存提供的 prompt 占比，命中率未知时按「前缀一直在被读取」处理。无法估算
 结束时间的会话按单次预热窗口计价。
 
+## 设置上下文窗口
+
+TNT 默认从模型元数据取上下文窗口；配置了覆盖值时按以下优先级生效（从高到低）：
+
+1. 模型级 `contextLength`（`config.yaml` 里的模型条目，或 `settings.json` 里的
+   `models[].contextLength`）
+2. `settings.json` 里的 `context.contextWindow`，即全局覆盖
+3. 模型目录元数据
+4. 未知模型的 200k 默认值（未知 Ollama 模型为 8k）
+
+全局覆盖可在 CLI 里用 `/config set context.contextWindow 1000000` 设置，用
+`/config unset context.contextWindow` 清除，用 `/config list` 查看。VS Code 的
+设置页「高级」→「上下文窗口（tokens）」写的是同一个 `settings.json` 键。该值
+必须是 1024 到 10000000 之间的整数 token 数；非法值会给出可读报错，并保持原先
+的窗口不变。解析后的窗口会用于压缩触发阈值、token 预算和上下文显示。
+
 ## 控制回合长度
 
 `--max-steps <n>` 限制单个回合中的模型往返次数。它是无人值守运行的护栏，不是

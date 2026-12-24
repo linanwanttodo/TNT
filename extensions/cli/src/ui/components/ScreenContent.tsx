@@ -34,6 +34,8 @@ export interface ScreenContentProps {
   handleUserMessage: (message: string, imageMap?: Map<string, Buffer>) => void;
   /** Appends a system line to the transcript, for a screen's own outcome. */
   showSystemMessage?: (message: string) => void;
+  /** One line of feedback above the composer (copy/paste confirmations). */
+  onShowStatusMessage?: (message: string) => void;
   isWaitingForResponse: boolean;
   isCompacting: boolean;
   inputMode: boolean;

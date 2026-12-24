@@ -8,6 +8,7 @@ import { describeSystemMessageTextChange } from "../agent/systemMessage.js";
 import { getCacheBreaksDir, getCurrentSession } from "../session/index.js";
 import { pruneOldest } from "../utils/pruneOldest.js";
 
+import { cacheHitRateFromTotal } from "./cacheUsage.js";
 import type { CachePrefixVerdict } from "./prefixState.js";
 import type { RequestHeader } from "./requestHeader.js";
 
@@ -52,8 +53,11 @@ export interface CacheRound {
 }
 
 export function cacheHitRate(round: CacheRound): number {
-  if (round.inputTokens <= 0) return 0;
-  return Math.min(1, round.cacheReadTokens / round.inputTokens);
+  return cacheHitRateFromTotal(
+    round.inputTokens,
+    round.cacheReadTokens,
+    round.cacheWriteTokens ?? 0,
+  );
 }
 
 export interface CacheBreakAssessment {
