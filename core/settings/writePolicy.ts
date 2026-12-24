@@ -220,6 +220,21 @@ const GUI_ADVISOR_MODES: Record<string, true> = {
   agent: true,
 };
 
+function assertContextWindowWriteValue(key: string, value: unknown): void {
+  if (value === undefined) return;
+  const raw =
+    key === "context.contextWindow"
+      ? value
+      : key === "context" && isRecord(value)
+        ? value.contextWindow
+        : undefined;
+  if (raw === undefined) return;
+  const windowError = contextWindowValueError(raw);
+  if (windowError) {
+    throw new Error(`settings key context.contextWindow ${windowError}`);
+  }
+}
+
 /**
  * Enforce the write policy for one key/value/layer/channel. Throws with a
  * user-visible message on rejection; callers must not write on throw.
@@ -260,23 +275,7 @@ export function assertSettingsWriteAllowed(opts: {
         `expected one of: ${SETTINGS_PERMISSION_MODES.join(", ")}`,
     );
   }
-  if (value !== undefined && key === "context.contextWindow") {
-    const windowError = contextWindowValueError(value);
-    if (windowError) {
-      throw new Error(`settings key ${key} ${windowError}`);
-    }
-  }
-  if (
-    value !== undefined &&
-    key === "context" &&
-    isRecord(value) &&
-    value.contextWindow !== undefined
-  ) {
-    const windowError = contextWindowValueError(value.contextWindow);
-    if (windowError) {
-      throw new Error(`settings key context.contextWindow ${windowError}`);
-    }
-  }
+  assertContextWindowWriteValue(key, value);
   if (channel === "gui") {
     if (!isGuiWritableSettingsKey(key, layer)) {
       throw new Error(
