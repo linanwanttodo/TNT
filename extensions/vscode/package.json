@@ -415,6 +415,18 @@
         "group": "TNT"
       },
       {
+        "command": "tnt.fixWithTnt",
+        "category": "TNT",
+        "title": "Fix with TNT",
+        "group": "TNT"
+      },
+      {
+        "command": "tnt.addToTnt",
+        "category": "TNT",
+        "title": "Add to TNT",
+        "group": "TNT"
+      },
+      {
         "command": "tnt.codebaseForceReIndex",
         "category": "TNT",
         "title": "Codebase Force Re-Index",
@@ -678,6 +690,18 @@
         {
           "submenu": "tnt.tntSubMenu",
           "group": "0_tnt"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "tnt.fixWithTnt",
+          "group": "1_modification",
+          "when": "view == workbench.panel.markers.view"
+        },
+        {
+          "command": "tnt.addToTnt",
+          "group": "1_modification",
+          "when": "view == workbench.panel.markers.view"
         }
       ],
       "editor/title/run": [
