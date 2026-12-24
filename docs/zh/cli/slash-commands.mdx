@@ -87,9 +87,9 @@ description: "输入框中以斜杠开头的所有功能。"
 | --------------- | ----------------------------------------------------------------------------------------------------- |
 | `/mcp`          | 管理 MCP 服务器（`list`、`market`、`search`、`install <name> --yes`、`remove`、`enable`、`disable`）        |
 | `/ide`          | 通过 MCP 桥接 IDE：`/ide`、`/ide connect jetbrains`、`/ide tools <server>`、`/ide diagnostics <文件>` |
-| `/plugins`      | 插件面板与操作（`list`、`install <name> --yes`、`uninstall`、`search`、`enable`、`disable`、`marketplace`）  |
+| `/plugins`      | 打开插件面板（标签页、搜索、键盘操作）；子命令保留为文本兜底（`list`、`install <name> --yes`、`uninstall`、`search`、`enable`、`disable`、`marketplace`） |
 | `/worktree`     | 列出、创建和移除受管 worktree（`create [分支名]`、`remove <路径> [--force]`）                        |
-| `/skills`       | 列出技能（`list`、`enable <name>`、`disable <name>`，或技能名直接运行）                                      |
+| `/skills`       | 打开技能面板（运行、启停、筛选）；`/skills:<name>` 和 `/<name>` 直接运行技能（`list`、`enable <name>`、`disable <name>` 保留为文本兜底） |
 | `/agents`       | 列出内置、markdown 与插件 agents                                                                       |
 | `/import-skill` | 把技能导入 `~/.tnt/skills`                                                                            |
 | `/subagents`    | 显示从当前会话委派的会话                                                                              |

@@ -75,10 +75,13 @@ marketplace 条目可以指向 git 仓库、GitHub 仓库、URL、本地目录�
 
 ## 查看已安装内容
 
-```
-/plugins
-```
+`/plugins` 打开插件面板，包含 Discover、Installed、Marketplaces、Errors、Services
+和 Stats 标签页。用左右键或 Tab 切换标签、上下键移动、直接输入搜索、Enter 查看
+插件详情、Esc 返回对话。在详情页里可以安装、更新、启用、停用或卸载插件，
+Marketplaces 标签页用于管理已注册的插件市场。
 
-列出每个已安装插件及其贡献的部件，这是查找某个斜杠命令或钩子来源的最快方式。
-上游目录保留的 marketplace 名称会被拒绝，因此第三方 marketplace 不能遮蔽官方
-marketplace。
+文本子命令继续保留给脚本和无界面环境：`/plugins list`、
+`/plugins install <name> --yes`、`/plugins uninstall <name>`、
+`/plugins search <关键词>`、`/plugins enable <name>`、`/plugins disable <name>`
+以及 `/plugins marketplace …`。上游目录保留的 marketplace 名称会被拒绝，因此
+第三方 marketplace 不能遮蔽官方 marketplace。
