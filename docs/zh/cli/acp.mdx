@@ -136,6 +136,32 @@ TNT 从本地配置读取凭据。当客户端声明 `auth.terminal` 时，`init
 把它作为独立进程运行。没有该客户端能力时，`authMethods` 为空，如果没有可用
 模型，`session/new` 会报告配置错误。
 
+## VS Code 扩展
+
+TNT 扩展把 TNT 智能体随 vsix 一起打包（`agent/tnt-cli.tar.gz`），并在 ACP
+内核选择器里把它排在第一位，作为内置 TNT 内核。第一次聊天回合时，扩展会把压缩包
+解压到扩展的全局存储目录，并用 VS Code 自带的 Electron 运行时
+（`ELECTRON_RUN_AS_NODE=1`）通过 stdio 启动它。不需要另装 CLI 或 Node，
+每个 VS Code 窗口拥有自己的智能体进程。
+
+内置内核保留 TNT 自己的编辑体验：扩展不会向它声明 `fs` 能力，所以 TNT 自己读写
+工作区文件，使用自己的 diff 与权限确认，不会让编辑器再确认一次。它也不声明终端
+能力，命令由 TNT 在本地执行。模型与设置来自与 CLI 相同的 `~/.tnt` 文件。外部 ACP
+内核保持上文所述的编辑器文件服务与终端行为。
+
+ACP 只是智能体引擎与宿主之间的协议边界。扩展本身仍是原生 VS Code 扩展：流式应用
+修改、装饰与高亮动画、诊断、问题面板、终端集成、选区操作都由宿主用 VS Code API
+实现。把引擎换成 ACP 进程不会削弱这些编辑器集成。
+
+编辑器内就地编辑上，内置内核保留单次确认的 TNT 编辑流程：扩展不声明 `fs`，智能体
+在 `tool_call` / `tool_call_update` 上发布编辑 diff。每次编辑同时携带标准 ACP
+`diff` 内容（`path`、`oldText`、`newText`）以及 `_meta.tnt.edit`
+（`{ editId, path, phase: "begin" | "segment" | "end", tool }`）。宿主的编辑器桥接
+用 VS Code API 在打开的编辑器里应用并高亮这些编辑；`begin` / `segment` / `end`
+分别表示一次编辑的开始、逐段内容与结束。如果宿主希望写操作经过编辑器缓冲区，可以
+声明 `fs.readTextFile` / `fs.writeTextFile`，TNT worker 会把文件工具路由到客户端的
+文件服务。
+
 ## 当前限制
 
 当前版本覆盖会话生命周期、prompt、流式更新、权限、模式、模型选择、编辑器

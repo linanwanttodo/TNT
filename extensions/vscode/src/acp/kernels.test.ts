@@ -43,14 +43,14 @@ describe("probeCommandOnPath", () => {
 });
 
 describe("KernelRegistry.list", () => {
-  it("lists native first, then presets with honest install hints", () => {
+  it("lists the bundled TNT kernel first, then presets with honest install hints", () => {
     const { registry } = registryWith({
       probe: (command) => command === "npx",
     });
     const kernels = registry.list();
     expect(kernels[0]).toMatchObject({
       id: NATIVE_KERNEL_ID,
-      kind: "native",
+      kind: "bundled",
       enabled: true,
       installed: true,
       builtin: true,

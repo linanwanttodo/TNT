@@ -43,6 +43,7 @@ import type {
 import type { ChatHistoryItem, ToolCallState } from "core";
 import {
   createEventSequence,
+  type AgentEditEvent,
   type AgentEvent,
   type AgentEventInput,
 } from "core/protocol/agentEvents";
@@ -55,6 +56,7 @@ import {
   JSON_RPC_METHOD_NOT_FOUND,
   JSON_RPC_PERMISSION_DENIED,
 } from "./client";
+import type { BundledAgentLaunch } from "./bundled";
 import { NATIVE_KERNEL_ID, type KernelRegistry } from "./kernels";
 
 export interface KernelStateChangedPayload {
@@ -75,6 +77,18 @@ export interface AcpHostDeps {
    * the same kernel instead of silently using the native engine.
    */
   onKernelLocked?: (sessionId: string, kernelId: string) => void;
+  /**
+   * Resolves and extracts the TNT agent bundled inside the extension for the
+   * built-in kernel. Injected by the extension host (it needs the extension
+   * path and global storage); tests can provide a launch plan directly.
+   */
+  prepareBundledAgent?: () => BundledAgentLaunch;
+  /**
+   * Edit lifecycle received from the agent's tool calls (`_meta.tnt.edit`
+   * plus any ACP `diff` content). The extension's editor bridge uses these
+   * events to apply/highlight edits in the open VS Code editor.
+   */
+  onEditEvent?: (sessionId: string, edit: AgentEditEvent) => void;
 }
 
 /** Env prefixes each preset kernel may inherit from the host environment
@@ -205,16 +219,6 @@ export class AcpHost {
       this.closeBinding(sessionId, existing);
     }
 
-    if (kernelId === NATIVE_KERNEL_ID) {
-      if (options?.locked) {
-        throw new Error(
-          "This session is locked to an external ACP kernel; it cannot " +
-            "be rebound to the native kernel.",
-        );
-      }
-      return { kernelId, configOptions: [], modes: null };
-    }
-
     const kernel = this.deps.kernels.getLaunchInfo(kernelId);
     if (!kernel) {
       throw new Error(`Unknown ACP kernel "${kernelId}".`);
@@ -222,7 +226,7 @@ export class AcpHost {
     if (!kernel.enabled) {
       throw new Error(`ACP kernel "${kernel.name}" is disabled.`);
     }
-    if (!kernel.installed || !kernel.command) {
+    if (kernel.kind !== "bundled" && (!kernel.installed || !kernel.command)) {
       throw new Error(
         `ACP kernel "${kernel.name}" is not available. ` +
           (kernel.installHint ?? ""),
@@ -232,7 +236,16 @@ export class AcpHost {
     const workspaceRoot = this.deps.workspaceRoot();
     if (!workspaceRoot) {
       throw new Error(
-        "Open a workspace folder before starting an external ACP kernel.",
+        "Open a workspace folder before starting the TNT or an external ACP kernel.",
+      );
+    }
+
+    const bundled =
+      kernel.kind === "bundled" ? this.deps.prepareBundledAgent?.() : undefined;
+    if (kernel.kind === "bundled" && !bundled) {
+      throw new Error(
+        `The bundled TNT agent for kernel "${kernel.name}" is not available ` +
+          `in this extension build.`,
       );
     }
 
@@ -243,10 +256,12 @@ export class AcpHost {
     let client: AcpClient;
     try {
       client = new AcpClient({
-        command: kernel.command,
-        args: kernel.args,
-        env: kernel.env,
+        command: bundled ? bundled.command : (kernel.command ?? ""),
+        args: bundled ? bundled.args : kernel.args,
+        env: bundled ? bundled.env : kernel.env,
         envAllowlistPrefixes: PRESET_ENV_PREFIXES[kernelId] ?? [],
+        inheritHostEnv: Boolean(bundled),
+        serveFs: !bundled,
         cwd: workspaceRoot,
         onNotification: (method, params) => {
           if (binding) {
@@ -374,6 +389,68 @@ export class AcpHost {
     return binding;
   }
 
+  /** Applies a GUI permission/agent mode to the agent when it supports it. */
+  private async applyMode(binding: Binding, modeId: string): Promise<void> {
+    const option = binding.configOptions.find((option) => option.id === "mode");
+    const available =
+      option?.type === "select"
+        ? option.options.flatMap((entry) =>
+            "value" in entry
+              ? [entry.value]
+              : entry.options.map((o) => o.value),
+          )
+        : undefined;
+    if (available && !available.includes(modeId)) {
+      return;
+    }
+    if (option?.type === "select" && option.currentValue === modeId) {
+      return;
+    }
+    try {
+      await binding.client.setMode(binding.acpSessionId, modeId);
+      if (binding.modes) {
+        binding.modes = { ...binding.modes, currentModeId: modeId };
+      }
+    } catch {
+      // Agents without mode support keep their own default.
+    }
+  }
+
+  /** Picks the agent's model option matching the GUI's selected model title. */
+  private async applyModelTitle(
+    binding: Binding,
+    modelTitle: string,
+  ): Promise<void> {
+    const option = binding.configOptions.find(
+      (option) => option.id === "model" && option.type === "select",
+    );
+    if (!option || option.type !== "select") {
+      return;
+    }
+    const matches = option.options.flatMap((entry) =>
+      "value" in entry ? [entry] : entry.options,
+    );
+    const value = matches.find(
+      (candidate) =>
+        candidate.name === modelTitle ||
+        candidate.name.startsWith(`${modelTitle} (`),
+    )?.value;
+    if (!value || value === option.currentValue) {
+      return;
+    }
+    try {
+      const result = await binding.client.setConfigOption(
+        binding.acpSessionId,
+        "model",
+        value,
+      );
+      binding.configOptions = normalizeConfigOptions(result.configOptions);
+    } catch {
+      // The model picker also writes shared config; a model the agent cannot
+      // switch to yet must not block the turn.
+    }
+  }
+
   private closeBinding(sessionId: string, binding: Binding): void {
     if (this.bindings.get(sessionId) === binding) {
       this.bindings.delete(sessionId);
@@ -397,10 +474,17 @@ export class AcpHost {
     sessionId: string,
     history: ChatHistoryItem[],
     emit: (event: AgentEvent) => void,
+    options?: { mode?: string; modelTitle?: string },
   ): Promise<{ turnId: string; history: ChatHistoryItem[] }> {
     const binding = this.requireBinding(sessionId);
     if (binding.activeTurn) {
       throw new Error("A turn is already running on this ACP session.");
+    }
+    if (options?.mode) {
+      await this.applyMode(binding, options.mode);
+    }
+    if (options?.modelTitle) {
+      await this.applyModelTitle(binding, options.modelTitle);
     }
 
     const promptBlocks = promptBlocksFromHistory(history);
@@ -613,8 +697,17 @@ export class AcpHost {
     }
 
     for (const event of mapped.events) {
+      this.notifyEdit(sessionId, event);
       this.applyToTurn(turn, event);
       turn.emit(turn.next(event));
+    }
+  }
+
+  private notifyEdit(sessionId: string, event: AgentEventInput): void {
+    const edit =
+      "edit" in event && event.edit ? (event.edit as AgentEditEvent) : null;
+    if (edit) {
+      this.deps.onEditEvent?.(sessionId, edit);
     }
   }
 
