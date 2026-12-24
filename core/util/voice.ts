@@ -40,15 +40,8 @@ const VOICE_MODELS: VoiceModelDef[] = [
     repo: "Xenova/whisper-tiny",
   },
   {
-    id: "Xenova/whisper-large-v3-turbo",
-    label: "Whisper Large v3 Turbo",
-    quality: "fair",
-    sizeMb: 886,
-    repo: "Xenova/whisper-large-v3-turbo",
-  },
-  {
     id: "Xenova/whisper-base",
-    label: "SenseVoice",
+    label: "Whisper Base",
     quality: "fair",
     sizeMb: 253,
     recommended: true,
@@ -56,10 +49,17 @@ const VOICE_MODELS: VoiceModelDef[] = [
   },
   {
     id: "Xenova/whisper-small",
-    label: "Nemotron 3.5",
-    quality: "fair",
+    label: "Whisper Small",
+    quality: "good",
     sizeMb: 751,
     repo: "Xenova/whisper-small",
+  },
+  {
+    id: "Xenova/whisper-large-v3-turbo",
+    label: "Whisper Large v3 Turbo",
+    quality: "excellent",
+    sizeMb: 886,
+    repo: "Xenova/whisper-large-v3-turbo",
   },
 ];
 
@@ -124,17 +124,25 @@ export async function transcribeAudio(options: {
   model: string;
   locale?: string;
 }): Promise<{ text: string }> {
+  const decoded = decodeWav(options.wavBase64);
+  const pcm = decoded?.samples ?? decodeLegacyWav(options.wavBase64);
+  if (isLikelySilent(speechStats(pcm))) {
+    // Whisper hallucinates sentences on silence; never run the model on it.
+    return { text: "" };
+  }
   const def =
     VOICE_MODELS.find((m) => m.id === options.model) ?? VOICE_MODELS[0];
   const transcriber = await getTranscriber(def.repo);
 
-  // transformers.js accepts a float array or a URL; decode the WAV to PCM.
-  const pcm = decodeWavToFloat(options.wavBase64);
   const result = await transcriber(pcm, {
-    sampling_rate: options.sampleRate,
+    sampling_rate: decoded?.sampleRate ?? options.sampleRate,
     language: localeToWhisperCode(options.locale),
     task: "transcribe",
     return_timestamps: false,
+    // Recordings can run past Whisper's 30s window; without these the
+    // tail is silently dropped from the transcript.
+    chunk_length_s: 30,
+    stride_length_s: 5,
   });
   const text =
     typeof result === "string"
@@ -143,37 +151,121 @@ export async function transcribeAudio(options: {
   return { text: text.replace(/\s+/g, " ").trim() };
 }
 
+const SUPPORTED_LANGUAGES = new Set(["zh", "en", "ja", "ko", "es", "fr", "de"]);
+
 function localeToWhisperCode(locale?: string): string | undefined {
-  switch (locale) {
-    case "zh":
-      return "zh";
-    case "en":
-      return "en";
-    case "ja":
-      return "ja";
-    case "ko":
-      return "ko";
-    case "es":
-      return "es";
-    case "fr":
-      return "fr";
-    case "de":
-      return "de";
-    default:
-      // "auto" and unknown: let Whisper detect the language.
-      return undefined;
-  }
+  // Locales arrive as "zh-CN", "en-US", "auto", ...; Whisper wants the
+  // primary subtag.
+  const primary = locale?.split(/[-_]/)[0]?.toLowerCase();
+  return primary && SUPPORTED_LANGUAGES.has(primary) ? primary : undefined;
 }
 
-/** Decode base64 WAV (16-bit PCM mono) to a float array in [-1, 1]. */
-function decodeWavToFloat(wavBase64: string): Float32Array {
+export interface WavDecoded {
+  samples: Float32Array;
+  sampleRate: number;
+}
+
+/**
+ * Decode a 16-bit PCM WAV from base64 by walking its RIFF chunks, so
+ * encoders that add LIST/fact chunks before or after `data` still work.
+ */
+export function decodeWav(wavBase64: string): WavDecoded | null {
+  const bytes = Buffer.from(wavBase64, "base64");
+  if (
+    bytes.length < 44 ||
+    bytes.toString("ascii", 0, 4) !== "RIFF" ||
+    bytes.toString("ascii", 8, 12) !== "WAVE"
+  ) {
+    return null;
+  }
+  let sampleRate = 0;
+  let channels = 1;
+  let bits = 16;
+  let dataOffset = -1;
+  let dataLength = 0;
+  let offset = 12;
+  while (offset + 8 <= bytes.length) {
+    const id = bytes.toString("ascii", offset, offset + 4);
+    const size = bytes.readUInt32LE(offset + 4);
+    const body = offset + 8;
+    if (id === "fmt " && body + 16 <= bytes.length) {
+      channels = bytes.readUInt16LE(body + 2);
+      sampleRate = bytes.readUInt32LE(body + 4);
+      bits = bytes.readUInt16LE(body + 14);
+    } else if (id === "data") {
+      dataOffset = body;
+      dataLength = Math.min(size, bytes.length - body);
+      break;
+    }
+    offset = body + size + (size % 2);
+  }
+  if (dataOffset < 0 || bits !== 16 || channels < 1) {
+    return null;
+  }
+  const frameCount = Math.floor(dataLength / (2 * channels));
+  const samples = new Float32Array(frameCount);
+  for (let i = 0; i < frameCount; i += 1) {
+    // Mix down to mono when an encoder ignored the channel request.
+    let sum = 0;
+    for (let c = 0; c < channels; c += 1) {
+      sum += bytes.readInt16LE(dataOffset + (i * channels + c) * 2);
+    }
+    samples[i] = sum / (channels * 32768);
+  }
+  return { samples, sampleRate: sampleRate || 16000 };
+}
+
+/** Last-resort decode for headerless-ish WAVs the chunk parser rejects. */
+function decodeLegacyWav(wavBase64: string): Float32Array {
   const binary = Buffer.from(wavBase64, "base64");
-  // 44-byte WAV header, then 16-bit PCM samples.
-  const sampleCount = Math.floor((binary.length - 44) / 2);
+  const sampleCount = Math.max(0, Math.floor((binary.length - 44) / 2));
   const out = new Float32Array(sampleCount);
   for (let i = 0; i < sampleCount; i += 1) {
-    const s = binary.readInt16LE(44 + i * 2);
-    out[i] = s / 32768;
+    out[i] = binary.readInt16LE(44 + i * 2) / 32768;
   }
   return out;
+}
+
+export interface SpeechStats {
+  durationSeconds: number;
+  rms: number;
+}
+
+export function speechStats(
+  samples: Float32Array,
+  sampleRate = 16000,
+): SpeechStats {
+  if (samples.length === 0) {
+    return { durationSeconds: 0, rms: 0 };
+  }
+  let sum = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    sum += samples[i] * samples[i];
+  }
+  return {
+    durationSeconds: samples.length / sampleRate,
+    rms: Math.sqrt(sum / samples.length),
+  };
+}
+
+export const SILENCE_RMS_THRESHOLD = 0.001;
+export const SILENCE_MIN_DURATION_SECONDS = 0.2;
+
+/**
+ * A recording below the noise floor: sending it to Whisper or a cloud
+ * endpoint wastes a request and tends to produce invented text.
+ */
+export function isLikelySilent(stats: SpeechStats): boolean {
+  return (
+    stats.durationSeconds < SILENCE_MIN_DURATION_SECONDS ||
+    stats.rms < SILENCE_RMS_THRESHOLD
+  );
+}
+
+export function wavSpeechStats(wavBase64: string): SpeechStats | null {
+  const decoded = decodeWav(wavBase64);
+  if (!decoded) {
+    return null;
+  }
+  return speechStats(decoded.samples, decoded.sampleRate);
 }

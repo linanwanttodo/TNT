@@ -1,5 +1,7 @@
 import type { Command } from "commander";
 
+export { registerVoiceCommand } from "./voiceCli.js";
+
 /**
  * Doctor subcommand: read-only state-directory health report, with `--clean`
  * to apply the retention policy. The implementation is dynamically imported

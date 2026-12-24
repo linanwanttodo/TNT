@@ -209,6 +209,27 @@ export interface NativeModelOption {
   contextLength?: number;
 }
 
+/** Favorites are scoped to the backend whose model list reported the model. */
+export function favoriteKey(kernelId: string, modelValue: string): string {
+  return `${kernelId}::${modelValue}`;
+}
+
+/** Stable order: favorites first, everything else keeps its previous order. */
+export function favoritesFirst<T>(
+  items: T[],
+  favorites: string[],
+  keyOf: (item: T) => string,
+): T[] {
+  if (favorites.length === 0) {
+    return items;
+  }
+  const set = new Set(favorites);
+  return [
+    ...items.filter((item) => set.has(keyOf(item))),
+    ...items.filter((item) => !set.has(keyOf(item))),
+  ];
+}
+
 export function formatContextLength(value?: number): string {
   if (!value || value <= 0) {
     return "";
@@ -265,7 +286,7 @@ export function nativeConfigOptions(input: {
     {
       type: "select",
       id: "effort",
-      name: "Effort",
+      name: "Reasoning",
       category: "thought_level",
       currentValue: prefs.effort ?? "High",
       options: NATIVE_EFFORTS.map((value) => ({ value, name: value })),
@@ -273,7 +294,7 @@ export function nativeConfigOptions(input: {
     {
       type: "boolean",
       id: "fast",
-      name: "Fast",
+      name: "Fast mode",
       category: "speed",
       currentValue: prefs.fast ?? false,
     },

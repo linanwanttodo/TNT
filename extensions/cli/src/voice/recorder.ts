@@ -96,6 +96,20 @@ function commandExists(command: string): boolean {
   );
 }
 
+/** Normalized RMS level (0..1) of 16-bit little-endian PCM bytes. */
+export function pcmLevel(bytes: Buffer): number {
+  const sampleCount = Math.floor(bytes.length / 2);
+  if (sampleCount === 0) {
+    return 0;
+  }
+  let sum = 0;
+  for (let i = 0; i < sampleCount; i += 1) {
+    const sample = bytes.readInt16LE(i * 2) / 32768;
+    sum += sample * sample;
+  }
+  return Math.min(1, Math.sqrt(sum / sampleCount) * 3);
+}
+
 export interface RecorderEvents {
   /** The max-duration cap was hit; the recording is complete on disk. */
   onAutoStop?: () => void;
@@ -118,6 +132,34 @@ export class VoiceRecorderProcess {
 
   get recording(): boolean {
     return Boolean(this.child);
+  }
+
+  /**
+   * Input level 0..1 from the most recent PCM frames the recorder has
+   * flushed, so the composer meter reflects the microphone and not just
+   * a timer. Recorders buffer writes, so this can lag by a moment.
+   */
+  readLevel(): number {
+    if (!this.outputPath) {
+      return 0;
+    }
+    try {
+      const fd = fs.openSync(this.outputPath, "r");
+      try {
+        const size = fs.fstatSync(fd).size;
+        if (size <= 44) {
+          return 0;
+        }
+        const tailBytes = Math.min(4096, size - 44);
+        const buffer = Buffer.alloc(tailBytes);
+        fs.readSync(fd, buffer, 0, tailBytes, size - tailBytes);
+        return pcmLevel(buffer);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch {
+      return 0;
+    }
   }
 
   start(maxSeconds = 120, events: RecorderEvents = {}): { error?: string } {

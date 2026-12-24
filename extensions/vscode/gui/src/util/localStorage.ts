@@ -28,6 +28,8 @@ type LocalStorageTypes = {
   /** Set once legacy prefs were reported to unified settings (S2). */
   settingsLocalStorageReportedV1: boolean;
   agentModelConfigs: Record<string, AgentModelPrefs>;
+  /** Favorite model keys (`<kernelId>::<modelValue>`), in insertion order. */
+  favoriteModels: string[];
 };
 
 export interface AgentModelPrefs {

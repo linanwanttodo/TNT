@@ -9,7 +9,7 @@ import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 
 import { registerAuditCommand } from "./commands/auditCli.js";
-import { registerDoctorCommand } from "./commands/doctorCli.js";
+import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
@@ -74,17 +74,13 @@ export function enableSigintHandler() {
     if (timeSinceLastCtrlC <= 1000 && lastCtrlCTime !== 0) {
       // Second Ctrl+C within 1 second - exit
       showExitMessage = false;
-      if (tuiUnmount) {
-        tuiUnmount();
-      }
+      tuiUnmount?.();
       await gracefulExit(0);
     } else {
       // First Ctrl+C or too much time elapsed - show exit message
       lastCtrlCTime = now;
       showExitMessage = true;
-      if (exitMessageCallback) {
-        exitMessageCallback();
-      }
+      exitMessageCallback?.();
 
       // Hide message after 1 second
       setTimeout(() => {
@@ -584,8 +580,9 @@ program
   });
 
 registerAuditCommand(program);
-registerDoctorCommand(program);
+doctorCommands.registerDoctorCommand(program);
 registerPluginCommand(program);
+doctorCommands.registerVoiceCommand(program);
 
 // Handle unknown commands
 program.on("command:*", () => {
