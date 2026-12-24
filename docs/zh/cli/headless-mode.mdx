@@ -40,6 +40,25 @@ Docker、CI runner 和编辑器工具集成中运行。设置 `FORCE_NO_TTY` 可
 docker run --rm my-image tnt -p "审查这些改动" --format json
 ```
 
+## 自主目标
+
+`tnt goals` 管理持久自主目标，由本地心跳反复推进，支持预算上限（运行次数、
+tokens、花费、墙钟时间）、进展验证与停滞/失败退避。状态存放在
+`~/.tnt/autonomous`。
+
+目标只在宿主存活时执行：需要运行 `tnt serve` 或 `tnt schedule daemon`。同一
+时间只有一个宿主导航队列；电量进入 critical 时，电源策略会暂停自主目标，
+直到恢复供电。
+
+| 命令 | 用途 |
+| --- | --- |
+| `tnt goals add --title ... --detail ... --workspace ...` | 创建目标 |
+| `tnt goals list [--json]` | 列出目标、预算与最近一次验证结果 |
+| `tnt goals show <id>` | 查看进度、预算与最近报告 |
+| `tnt goals pause <id>` / `resume <id>` | 暂停或恢复目标 |
+| `tnt goals approve <id>` | 批准排队中的智能体提议 |
+| `tnt goals drop <id>` / `stop-all` | 删除单个目标 / 暂停全部可运行目标 |
+
 ## 其他入口
 
 | 命令 | 用途 |
@@ -47,7 +66,7 @@ docker run --rm my-image tnt -p "审查这些改动" --format json
 | `tnt ls [--json]` | 列出已保存的会话 |
 | `tnt review` | 针对某个 base ref 审查改动，支持 `--fix` 和 `--patch` |
 | `tnt checks` | 运行仓库检查流水线 |
-| `tnt serve` | 启动 HTTP 服务器模式 |
+| `tnt serve` | 启动 HTTP 服务器模式（同时运行自主目标） |
 | `tnt --acp` | 作为编辑器的 Agent Client Protocol 智能体运行；见 [ACP](/zh/cli/acp) |
 
 退出码跟随运行结果：完成的回合退出 `0`，失败的运行退出非零，因此这些命令

@@ -1,5 +1,15 @@
 import { validateMultiEdit } from "core/edit/searchAndReplace/multiEditValidation.js";
 import { executeMultiFindAndReplace } from "core/edit/searchAndReplace/performReplace.js";
+import { changedSinceSeen } from "core/tools/fileState.js";
+import { markFileAsSeen } from "core/tools/fileState.js";
+import { readFileTool } from "core/tools/readFile.js";
+import { MARKER_FILE_EDITED } from "core/tools/resultMarkers.js";
+import { formatToolError } from "core/tools/toolOutput.js";
+import { Tool } from "core/tools/types.js";
+import {
+  readWorkspaceTextFile,
+  writeWorkspaceTextFile,
+} from "core/tools/workspaceFiles.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 
 import { t } from "../i18n/index.js";
@@ -18,16 +28,6 @@ import {
   validateAndResolveFilePath,
 } from "./edit.js";
 import { rebaseMultiEdit, type RebaseEditOperation } from "./editRebase.js";
-import { changedSinceSeen } from "./fileState.js";
-import { markFileAsSeen } from "./fileState.js";
-import { readFileTool } from "./readFile.js";
-import { MARKER_FILE_EDITED } from "./resultMarkers.js";
-import { formatToolError } from "./toolOutput.js";
-import { Tool } from "./types.js";
-import {
-  readWorkspaceTextFile,
-  writeWorkspaceTextFile,
-} from "./workspaceFiles.js";
 import { generateDiff } from "./writeFile.js";
 
 export interface EditOperation {

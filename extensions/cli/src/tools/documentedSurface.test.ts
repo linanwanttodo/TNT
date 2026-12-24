@@ -1,3 +1,4 @@
+import { setBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { serviceContainer } from "../services/ServiceContainer.js";
@@ -7,7 +8,6 @@ import { setSessionActiveTeam } from "../session/index.js";
 import { ALL_BUILT_IN_TOOLS } from "./allBuiltIns.js";
 import { getAllAvailableTools } from "./registry.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
-import { setBetaUploadArtifactToolEnabled } from "./toolsConfig.js";
 
 /**
  * The architecture note says the model reaches a language server through four

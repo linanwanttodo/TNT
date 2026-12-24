@@ -28,6 +28,12 @@ interface HandleToolCallsOptions {
   content: string;
   callbacks: StreamCallbacks | undefined;
   isHeadless: boolean;
+  /**
+   * True for a compaction or branch-summary round. Its answer is a summary the
+   * caller installs itself, so committing it here would leave a second copy in
+   * the session as a message the replaced history no longer shows.
+   */
+  isCompacting?: boolean;
   usage?: any;
   /**
    * The provider's reasoning channel for this round. It is stored beside the
@@ -79,6 +85,7 @@ export async function handleToolCalls(
     content,
     callbacks,
     isHeadless,
+    isCompacting = false,
     usage,
     reasoning,
   } = options;
@@ -87,7 +94,7 @@ export async function handleToolCalls(
     typeof chatHistorySvc?.isReady === "function" && chatHistorySvc.isReady();
   if (toolCalls.length === 0) {
     if (content || reasoning) {
-      if (useService) {
+      if (useService && !isCompacting) {
         // Service-driven: write assistant message via service
         chatHistorySvc.addAssistantMessage(
           content,

@@ -1,10 +1,10 @@
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   resetAgentEventBus,
   subscribeAgentEvents,
 } from "../protocol/eventBus.js";
-import type { AgentEvent } from "../protocol/events.js";
 import { sessionStore } from "../session/store.js";
 
 import { executeSubAgent } from "./executor.js";

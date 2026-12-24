@@ -12,11 +12,10 @@ import {
   deliveredNotes,
   rememberDeliveredNotes,
 } from "core/advisor/advisorStore.js";
+import type { Tool, ToolRunContext } from "core/tools/types.js";
 
 import { createLlmApi } from "../config/index.js";
 import { engineServices } from "../engine/context.js";
-
-import type { Tool, ToolRunContext } from "./types.js";
 
 /**
  * The reviewer the advisor asks.

@@ -5,12 +5,17 @@
  * method that integration points call to trigger hooks.
  */
 
+import type {
+  HookEventResult,
+  HookInput,
+  HooksConfig,
+} from "core/hooks/types.js";
+
 import { BaseService } from "../services/BaseService.js";
 import { logger } from "../utils/logger.js";
 
 import { loadHooksConfig } from "./hookConfig.js";
 import { runHooks } from "./hookRunner.js";
-import type { HookEventResult, HookInput, HooksConfig } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // Service state

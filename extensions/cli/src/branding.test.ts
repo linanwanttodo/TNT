@@ -97,6 +97,7 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_COMPACT_PREPARE_RATIO",
   "TNT_COMPACT_PREPARE_TIMEOUT_MS",
   "TNT_COMPACT_RETAIN",
+  "TNT_COPY_ON_SELECT",
   "TNT_DEFER_MCP_TOOLS",
   "TNT_DIFF_MAX_OUTPUT_LENGTH",
   "TNT_DISABLE_RTK",
@@ -116,6 +117,7 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_MCP_IDLE_TIMEOUT_MS",
   "TNT_MCP_RETRY_DELAY_MS",
   "TNT_NOTIFY",
+  "TNT_OSC_CLIPBOARD",
   "TNT_METRICS_ENABLED",
   "TNT_PERMISSION_MODE",
   "TNT_PERSISTENT_SHELL",
@@ -163,11 +165,36 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_WEB_SEARCH_HOSTS",
 ];
 
+/**
+ * Env names are read where the code lives, and the shared modules that moved to
+ * `core/` are still part of this host's environment interface: the base URL and
+ * the global directory, the plugin storage roots (including the Claude Code
+ * tree read as a migration source) and the search endpoint with its allowlist.
+ * The file and retrieval tools carried their own tuning knobs with them - the
+ * browser endpoint, the fetch, diff, read and tool-result caps - so they are
+ * scanned here too. Scanning them keeps the list a record of what this package
+ * reads rather than of what happens to sit under `src/` today.
+ */
+const SHARED_ENV_SOURCES = [
+  "core/util/env.ts",
+  "core/util/globalDir.ts",
+  "core/util/urlGuard.ts",
+  "core/plugins/directories.ts",
+  "core/tools/browserClient.ts",
+  "core/tools/fetch.ts",
+  "core/tools/readFile.ts",
+  "core/tools/toolOutput.ts",
+  "core/tools/viewDiff.ts",
+].map((relative) => path.resolve(process.cwd(), "..", "..", relative));
+
 describe("environment interface", () => {
   it("reads exactly the documented set of TNT_ and CONTINUE_ names", () => {
     const packageRoot = process.cwd();
     const names = new Set<string>();
-    for (const file of sourceFiles(path.join(packageRoot, "src"))) {
+    for (const file of [
+      ...sourceFiles(path.join(packageRoot, "src")),
+      ...SHARED_ENV_SOURCES,
+    ]) {
       const content = fs.readFileSync(file, "utf-8");
       for (const match of content.matchAll(
         /(?:process\.env(?:\.|\[")|env\.)((?:TNT_|CONTINUE_|CLAUDE_CODE_)[A-Z_]+)/g,

@@ -27,7 +27,7 @@ import {
   setMcpServerDisabled,
   type McpServerEditResult,
 } from "../../../cli/src/config/mcpConfig";
-import { env } from "../../../cli/src/config/env";
+import { env } from "core/util/env";
 import {
   MCP_MARKETPLACE,
   installResolvedServer,
@@ -44,7 +44,7 @@ import {
   searchCatalogPlugins,
   type CatalogEntry,
 } from "../../../cli/src/plugins/discover";
-import { getInstallCounts } from "../../../cli/src/plugins/installCounts";
+import { getInstallCounts } from "core/plugins/installCounts";
 import { invalidatePluginCache } from "../../../cli/src/plugins/loader";
 import {
   describeMarketplaceSource,
@@ -70,7 +70,7 @@ import {
   installPluginWithDependencies,
   uninstallPlugin,
 } from "../../../cli/src/plugins/pluginInstall";
-import { assertPublicHttpUrl } from "../../../cli/src/utils/urlGuard";
+import { assertPublicHttpUrl } from "core/util/urlGuard";
 
 /**
  * Host-side plugin + MCP management for the VS Code pane.

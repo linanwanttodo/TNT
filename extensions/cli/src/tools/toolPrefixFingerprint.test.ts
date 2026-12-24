@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { sortToolsByName } from "core/tools/stableOrder.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,7 +13,6 @@ import {
 
 import { ALL_BUILT_IN_TOOLS } from "./allBuiltIns.js";
 import { SKILLS_TOOL_META } from "./skills.js";
-import { sortToolsByName } from "./stableOrder.js";
 
 /**
  * Tool definitions are billed as part of the cached prompt prefix, so a wording
@@ -184,12 +184,19 @@ import { sortToolsByName } from "./stableOrder.js";
  * falls back and the result lists the configured models, so the main agent
  * knows where to learn the names. The schema grows by 2 characters (462 to
  * 464), moving the digest to d34351025cd2a165/51378 over the same 54 tools.
+ *
+ * 2026-12-24: `Debug` joined the registry, so the agent can drive a DAP
+ * adapter (breakpoints, stepping, stack, variables, evaluate). One new
+ * definition adds 3431 characters (1307 description, 2116 schema), moving the
+ * digest from d34351025cd2a165/51378 to 81457892ea7cc7dd/54809 over 55 tools.
+ * It sits in every session's prefix, so the cold start is paid once on the
+ * next request.
  * It sits in every session's prefix, so the cold start is paid once on the
  * next request.
  */
-const PREFIX_FINGERPRINT = "d34351025cd2a165";
-const PREFIX_CHARACTERS = 51_378;
-const PREFIX_TOOLS = 54;
+const PREFIX_FINGERPRINT = "81457892ea7cc7dd";
+const PREFIX_CHARACTERS = 54_809;
+const PREFIX_TOOLS = 55;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

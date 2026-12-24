@@ -6,11 +6,11 @@ import {
   type PowerPolicyOptions,
 } from "core/util/powerPolicy.js";
 import { getPowerState, type PowerState } from "core/util/powerState.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 
 import { t } from "../i18n/index.js";
 import { ROOT_REALM } from "../realm/realmTree.js";
 import { runInRealmScope } from "../realm/scope.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
 
 import {
   acquireSubagentSlot,

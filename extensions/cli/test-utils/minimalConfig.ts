@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import { env } from "../src/config/env.js";
+import { env } from "core/util/env.js";
 
 /**
  * A complete config.yaml for tests that initialize services without exercising

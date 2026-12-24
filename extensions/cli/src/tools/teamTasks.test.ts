@@ -1,3 +1,4 @@
+import type { Tool } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const taskHook = vi.hoisted(() => ({ blocked: false, blockReason: "" }));
@@ -18,7 +19,6 @@ import {
   taskListTool,
   taskUpdateTool,
 } from "./teamTasks.js";
-import type { Tool } from "./types.js";
 
 async function runText(
   tool: Tool,

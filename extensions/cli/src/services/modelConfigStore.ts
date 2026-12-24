@@ -1,5 +1,5 @@
 /**
- * The model configuration store behind the web UI's Models settings page.
+ * The model configuration store behind the provider setup flow.
  *
  * `modelCatalog.ts` answers "which chat model is this process running" and
  * moves between existing entries; this file owns the entries themselves. They
@@ -223,8 +223,8 @@ function writeModelDoc(file: string, doc: YAML.Document): void {
 
 /**
  * Add a model entry to config.yaml. The written entry defaults to a chat
- * role when the caller sends none, so a model added from the web UI shows up
- * in the chat model list immediately.
+ * role when the caller sends none, so a model added here shows up in the chat
+ * model list immediately.
  */
 export async function addDeclaredModel(
   input: ModelConfigInput,

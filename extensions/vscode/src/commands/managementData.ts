@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import { env } from "../../../cli/src/config/env";
+import { env } from "core/util/env";
 import { loadSettings } from "../../../cli/src/config/settings";
 import {
   deleteSettingsValue,
@@ -16,7 +16,7 @@ import {
   loadDisabledHookIdentities,
   loadHooksConfig,
 } from "../../../cli/src/hooks/hookConfig";
-import type { HookHandler } from "../../../cli/src/hooks/types";
+import type { HookHandler } from "core/hooks/types";
 import {
   isSkillEnabled,
   setSkillEnabled,
@@ -28,7 +28,7 @@ import {
   setSubagentEnabled,
   subagentStateKey,
 } from "../../../cli/src/subagent/agentState";
-import { BUILT_IN_AGENTS } from "../../../cli/src/subagent/builtInAgents";
+import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents";
 import {
   loadMarkdownAgents,
   markdownAgentIsEnabled,

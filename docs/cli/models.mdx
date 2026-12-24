@@ -52,6 +52,28 @@ local server is usually all that is needed.
 `/model` opens a picker over the configured models. The choice is stored with the
 session, so resuming it later restores the same model.
 
+## Role models
+
+`roles` narrows what a model may run. Compaction summaries, session titles, the
+auto mode classifier and subagent runs each use the first model that declares
+their role, so a cheap model can handle them while chat keeps the strong one:
+
+```yaml
+models:
+  - name: deepseek
+    provider: openai
+    model: deepseek-chat
+    roles: [chat, edit, apply]
+  - name: fast
+    provider: openai
+    model: gpt-4.1-mini
+    roles: [summarize]
+```
+
+An entry without `roles` declares `chat`, `edit`, `apply` and `summarize`, so
+tag every model when they differ. A role no model declares runs on the selected
+chat model.
+
 ## Context and compaction
 
 TNT derives the context window from the model metadata, falling back to

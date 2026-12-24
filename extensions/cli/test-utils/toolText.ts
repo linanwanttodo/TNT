@@ -1,4 +1,4 @@
-import type { Tool, ToolRunResult } from "../src/tools/types.js";
+import type { Tool, ToolRunResult } from "core/tools/types.js";
 
 /**
  * Runs a text-only tool and fails if it ever answers with media, so a test

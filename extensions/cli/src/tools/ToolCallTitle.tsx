@@ -1,7 +1,6 @@
+import { formatToolArgument } from "core/tools/formatters.js";
 import { Text } from "ink";
 import React from "react";
-
-import { formatToolArgument } from "./formatters.js";
 
 import { getToolDisplayName } from "./index.js";
 

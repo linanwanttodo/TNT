@@ -1,9 +1,8 @@
 import path from "path";
 import { pathToFileURL } from "url";
 
+import { toDisplayPath } from "core/util/displayPath.js";
 import { describe, expect, it } from "vitest";
-
-import { toDisplayPath } from "../utils/displayPath.js";
 
 import { describeLspUri } from "./lspLocations.js";
 

@@ -3,12 +3,12 @@ import type {
   MemberRunResult,
   MemberRunner,
 } from "core/meeting/index.js";
+import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
 
 import { t } from "../i18n/index.js";
 import { services } from "../services/index.js";
 import type { ModelServiceState } from "../services/types.js";
 import { getSessionUsage } from "../session/index.js";
-import { BUILT_IN_AGENTS } from "../subagent/builtInAgents.js";
 import { executeSubAgent, type SubAgentResult } from "../subagent/executor.js";
 import { resolveAgentState } from "../tools/subagent.js";
 

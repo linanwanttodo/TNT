@@ -2,19 +2,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { sessionApprovalKey } from "../permissions/sessionApprovals.js";
 import {
   isWithinWorkspace,
   workspaceRoot as permissionRoot,
-} from "../permissions/workspacePath.js";
-import { runInWorkspaceScope } from "../utils/workspaceScope.js";
+} from "core/permissions/workspacePath.js";
+import { importGraphTool } from "core/tools/importGraph.js";
+import { listFilesTool } from "core/tools/listFiles.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { sessionApprovalKey } from "../permissions/sessionApprovals.js";
 
 import { astSearchTool } from "./astSearch.js";
 import { globFilesTool } from "./globFiles.js";
-import { importGraphTool } from "./importGraph.js";
-import { listFilesTool } from "./listFiles.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { searchCodeTool } from "./searchCode.js";
 import { writeFileTool } from "./writeFile.js";

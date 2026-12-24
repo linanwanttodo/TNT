@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { env } from "core/util/env.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { env } from "../config/env.js";
 
 import { getRetrievalService } from "./service.js";
 import { selectsCodebaseProvider, warmRetrieval } from "./warmup.js";

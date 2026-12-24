@@ -1,6 +1,7 @@
 import path from "path";
 
 import chalk from "chalk";
+import { toDisplayPath } from "core/util/displayPath.js";
 
 import {
   getUserSettingsPath,
@@ -13,7 +14,6 @@ import {
   getSessionOutputStyle,
   setSessionOutputStyle,
 } from "../../../session/index.js";
-import { toDisplayPath } from "../../../utils/displayPath.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**

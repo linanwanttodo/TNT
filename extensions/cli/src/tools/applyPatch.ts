@@ -1,22 +1,21 @@
 import fs from "fs";
 
 import { describeSearchFailure } from "core/edit/searchAndReplace/findSearchMatch.js";
-
-import { t } from "../i18n/index.js";
 import {
   isWithinWorkspace,
   resolveWithinWorkspace,
-} from "../permissions/workspacePath.js";
-import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
-import { snapshotBeforeWrite } from "../session/checkpoints.js";
-
-import { markFileAsSeen } from "./fileState.js";
-import { formatToolError } from "./toolOutput.js";
-import { Tool } from "./types.js";
+} from "core/permissions/workspacePath.js";
+import { markFileAsSeen } from "core/tools/fileState.js";
+import { formatToolError } from "core/tools/toolOutput.js";
+import { Tool } from "core/tools/types.js";
 import {
   readWorkspaceTextFileIfExists,
   writeWorkspaceTextFile,
-} from "./workspaceFiles.js";
+} from "core/tools/workspaceFiles.js";
+
+import { t } from "../i18n/index.js";
+import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
+import { snapshotBeforeWrite } from "../session/checkpoints.js";
 
 /**
  * A patch that names several files at once.

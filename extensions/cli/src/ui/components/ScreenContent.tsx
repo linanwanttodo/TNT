@@ -45,6 +45,8 @@ export interface ScreenContentProps {
   diffContent?: string;
   chatHistory?: ChatHistoryItem[];
   handleEditMessage?: (messageIndex: number, newContent: string) => void;
+  /** Move to an entry of the session tree. */
+  handleTreeEntry?: (entryId: string, mode: "switch" | "derive") => void;
   onShowEditSelector?: () => void;
   /** Opens the provider setup form for adding models to config.yaml. */
   onShowAddModelSelector?: () => void;

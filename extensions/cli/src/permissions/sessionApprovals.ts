@@ -4,10 +4,9 @@
  * explicit session id, so approvals cannot leak across GUI sessions.
  */
 import { SessionApprovalStore } from "core/permissions/sessionApprovals.js";
+import { defaultWorkspaceBoundary } from "core/permissions/workspacePath.js";
 
 import * as sessionModule from "../session/index.js";
-
-import { cliWorkspaceBoundary } from "./workspacePath.js";
 
 export { SessionApprovalStore } from "core/permissions/sessionApprovals.js";
 
@@ -26,7 +25,7 @@ function resolveSessionId(): string {
 
 export const cliSessionApprovalStore = new SessionApprovalStore({
   sessionIdProvider: resolveSessionId,
-  boundary: cliWorkspaceBoundary,
+  boundary: defaultWorkspaceBoundary,
 });
 
 export function sessionApprovalKey(

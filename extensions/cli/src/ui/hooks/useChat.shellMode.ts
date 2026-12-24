@@ -1,11 +1,12 @@
+import { MARKER_PERMISSION_DENIED } from "core/tools/resultMarkers.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
+
 import { engineServices } from "../../engine/context.js";
 import { firePreToolUse } from "../../hooks/fireHook.js";
 import { services } from "../../services/index.js";
 import { checkToolPermissionApproval } from "../../stream/permissionFlow.js";
 import type { StreamCallbacks } from "../../stream/streamChatResponse.types.js";
-import { MARKER_PERMISSION_DENIED } from "../../tools/resultMarkers.js";
 import { runTerminalCommandTool } from "../../tools/runTerminalCommand.js";
-import type { PreprocessedToolCall } from "../../tools/types.js";
 import { getErrorString } from "../../utils/error.js";
 
 export interface ShellModeCallbacks {

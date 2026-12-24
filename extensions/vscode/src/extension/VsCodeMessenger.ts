@@ -62,7 +62,7 @@ import {
 } from "core/permissions/engine";
 import { isPermissionMode, type PermissionMode } from "core/permissions/types";
 import { forgetSessionTeamState } from "../../../cli/src/session/index";
-import { stopAllBackgroundSubagents } from "../../../cli/src/subagent/backgroundRuns";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns";
 import {
   compactVsCodeEngineHistory,
   configuredModelDescriptions,
@@ -72,7 +72,7 @@ import {
   type VsCodeEngineTurn,
   type VsCodeManualCompactionResult,
 } from "../engine/VsCodeEngineHost";
-import { globalDir } from "../../../cli/src/config/globalDir";
+import { globalDir } from "core/util/globalDir";
 import {
   optimizePromptText,
   polishVoiceText,

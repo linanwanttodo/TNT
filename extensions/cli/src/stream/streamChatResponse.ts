@@ -12,7 +12,7 @@ import { noteMeasuredRequest } from "../compaction/measuredContext.js";
 import { noteRequestSent } from "../compaction/microCompact.js";
 import { engineServices } from "../engine/context.js";
 // Side effect: loads the project .env with telemetry keys filtered out.
-import "../config/env.js";
+import "core/util/env.js";
 import { t } from "../i18n/index.js";
 import { OVERFLOW_RECOVERIES } from "../loop/terminalStop.js";
 import {
@@ -550,6 +550,7 @@ async function runStreamChatResponse(
         content,
         callbacks,
         isHeadless,
+        isCompacting,
         usage,
         reasoning,
       });
@@ -649,6 +650,7 @@ async function runStreamChatResponse(
             content: content ? `${content}\n\n[${notice}]` : `[${notice}]`,
             callbacks,
             isHeadless,
+            isCompacting,
             usage,
             reasoning,
           });
@@ -750,6 +752,7 @@ async function runStreamChatResponse(
         },
       },
       isHeadless,
+      isCompacting,
       usage,
       reasoning,
       permissions: runOverrides?.permissions,

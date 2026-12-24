@@ -9,7 +9,7 @@ import {
   put,
 } from "./apiClient.js";
 
-vi.mock("../config/env.js", () => ({
+vi.mock("core/util/env.js", () => ({
   env: {
     apiBase: "http://localhost:3001",
   },

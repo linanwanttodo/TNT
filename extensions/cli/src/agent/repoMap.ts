@@ -2,7 +2,7 @@ import crypto from "crypto";
 import * as fs from "fs";
 import path from "path";
 
-import { env } from "../config/env.js";
+import { env } from "core/util/env.js";
 
 /**
  * A prebuilt, local-only map of the workspace. Building it walks the tree

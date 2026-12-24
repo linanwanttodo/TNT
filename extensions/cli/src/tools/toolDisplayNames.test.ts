@@ -1,12 +1,12 @@
+import { readFileTool } from "core/tools/readFile.js";
+import { viewDiffTool } from "core/tools/viewDiff.js";
 import { describe, expect, it } from "vitest";
 
 import { applyPatchTool } from "./applyPatch.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { globFilesTool } from "./globFiles.js";
 import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
-import { readFileTool } from "./readFile.js";
 import { searchCodeTool } from "./searchCode.js";
-import { viewDiffTool } from "./viewDiff.js";
 
 import { getToolDisplayName } from "./index.js";
 

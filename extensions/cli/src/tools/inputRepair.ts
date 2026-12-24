@@ -1,4 +1,7 @@
-import type { ParameterSchema, ToolParametersSchema } from "./types.js";
+import type {
+  ParameterSchema,
+  ToolParametersSchema,
+} from "core/tools/types.js";
 
 export interface RepairNote {
   key: string;

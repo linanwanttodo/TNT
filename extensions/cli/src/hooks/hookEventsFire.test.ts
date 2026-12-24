@@ -2,9 +2,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { HOOK_EVENT_NAMES } from "core/hooks/types.js";
 import { describe, expect, it } from "vitest";
-
-import { HOOK_EVENT_NAMES } from "./types.js";
 
 const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

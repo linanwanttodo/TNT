@@ -3,8 +3,9 @@ import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
+
 import { t } from "../i18n/index.js";
-import { assertConfiguredHttpUrl } from "../utils/urlGuard.js";
 
 import {
   isBlockedMarketplaceName,

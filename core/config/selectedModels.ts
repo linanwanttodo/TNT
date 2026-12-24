@@ -21,7 +21,6 @@ export function rectifySelectedModelsFromGlobalContext(
 
   let fellBack = false;
 
-  // summarize not implemented yet
   const roles: ModelRole[] = [
     "autocomplete",
     "apply",
@@ -29,6 +28,7 @@ export function rectifySelectedModelsFromGlobalContext(
     "embed",
     "rerank",
     "chat",
+    "summarize",
     "commitMessage",
   ];
 

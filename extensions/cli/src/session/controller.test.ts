@@ -1,6 +1,5 @@
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import type { AgentEvent } from "../protocol/events.js";
 
 const { streamChatResponse } = vi.hoisted(() => ({
   streamChatResponse: vi.fn(),

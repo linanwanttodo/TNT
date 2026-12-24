@@ -20,8 +20,8 @@ export interface Catalog {
 /**
  * A locally cached external plugin source. TNT reads Claude Code's own
  * marketplace caches and pi extension packages without fetching a URL:
- * everything is already on disk, so WebUI and TUI list the same catalogue
- * offline.
+ * everything is already on disk, so the VS Code webview and the TUI list the
+ * same catalogue offline.
  */
 export interface ExternalPluginSource {
   name: string;

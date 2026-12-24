@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MOUSE_DISABLE,
+  MOUSE_ENABLE,
   drainMouseEvents,
   isIncompleteMouseSequence,
   isJumpHintClick,
@@ -31,6 +33,39 @@ describe("terminal mouse parsing", () => {
     expect(parseSgrMouseEvent("\x1b[<65;3;4M")?.event?.name).toBe(
       "scroll-down",
     );
+  });
+
+  it("reports the held button while the pointer moves", () => {
+    // Button 0 held (code 32) is a left drag, 33 a middle drag, 34 a right
+    // drag, 35 no button at all.
+    expect(parseSgrMouseEvent("\x1b[<32;10;4M")?.event?.name).toBe("left-drag");
+    expect(parseSgrMouseEvent("\x1b[<33;10;4M")?.event?.name).toBe(
+      "middle-drag",
+    );
+    expect(parseSgrMouseEvent("\x1b[<34;10;4M")?.event?.name).toBe(
+      "right-drag",
+    );
+    expect(parseSgrMouseEvent("\x1b[<35;10;4M")?.event?.name).toBe("move");
+  });
+
+  it("asks for motion reports while a button is held", () => {
+    expect(MOUSE_ENABLE).toContain("\x1b[?1002h");
+    expect(MOUSE_DISABLE).toContain("\x1b[?1002l");
+    // Click tracking stays on, and so does the SGR coordinate form.
+    expect(MOUSE_ENABLE).toContain("\x1b[?1000h");
+    expect(MOUSE_ENABLE).toContain("\x1b[?1006h");
+  });
+
+  it("keeps a drag burst in order", () => {
+    const { events } = drainMouseEvents(
+      "\x1b[<0;5;2M\x1b[<32;5;3M\x1b[<32;6;4M\x1b[<0;6;4m",
+    );
+    expect(events.map((event) => event.name)).toEqual([
+      "left-press",
+      "left-drag",
+      "left-drag",
+      "left-release",
+    ]);
   });
 
   it("waits for the rest of a split sequence", () => {

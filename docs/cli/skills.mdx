@@ -39,6 +39,39 @@ description: Write release notes for a version. Use when the user asks for a cha
 The frontmatter `name` and `description` are required; the body is free text,
 and any other files in the folder are available as references.
 
+## Invoking a skill only on request
+
+Add `disable-model-invocation: true` to keep a skill out of the catalog the
+agent chooses from. The skill still exists and still runs when someone names
+it, with `/skills <name>` or a bare `/<name>`, but the agent will not pick it
+up on its own. Use it for procedures with side effects, or for a runbook that
+should only start when a person asks for it.
+
+```markdown title="~/.tnt/skills/production-deploy/SKILL.md"
+---
+name: production-deploy
+description: Deploy to production. Use only when the user explicitly asks for a production deploy.
+disable-model-invocation: true
+---
+```
+
+A skill with the flag set is marked `[explicit only]` in `/skills`.
+
+## Conflicts and links
+
+Search paths are read in the order listed above, and the first skill with a
+given name keeps it. A skill with the same name further down the list is not
+loaded: the workspace `.tnt/skills` entry wins over `.claude/skills`, and both
+win over `~/.tnt/skills`. Plugin skills come last.
+
+A skill folder may be a symlink, so one checkout can be shared between
+projects. A link that resolves outside the skills directory still loads, and
+`/skills` reports it along with the target it points at.
+
+`/skills` prints both cases under a warnings section, naming the file that was
+loaded and the file that was skipped, so a shadowed skill is visible instead of
+silently missing.
+
 ## Managing skills
 
 | Command | Effect |

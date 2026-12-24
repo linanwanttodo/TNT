@@ -1,4 +1,4 @@
-import type { SubagentRestriction } from "../team/restrictions.js";
+import type { SubagentRestriction } from "core/team/restrictions.js";
 
 /**
  * A deterministic expansion of a terse dispatch into the shape a delegated

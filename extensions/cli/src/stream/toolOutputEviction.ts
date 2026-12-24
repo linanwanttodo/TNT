@@ -1,6 +1,5 @@
 import type { ChatHistoryItem } from "core/index.js";
-
-import { parseEnvNumber } from "../utils/truncateOutput.js";
+import { parseEnvNumber } from "core/util/truncateOutput.js";
 
 /**
  * Old tool results are the one part of the history that only ever grows: a

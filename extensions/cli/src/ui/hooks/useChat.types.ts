@@ -1,9 +1,8 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { Session } from "core/index.js";
-
-import { QuestionRequestedEvent } from "../../services/QuizService.js";
-import { ToolCallPreview } from "../../tools/types.js";
+import { QuestionRequestedEvent } from "core/services/QuizService.js";
+import { ToolCallPreview } from "core/tools/types.js";
 
 export interface UseChatProps {
   assistant?: AssistantUnrolled;
@@ -27,6 +26,7 @@ export interface UseChatProps {
   onShowModelSelector?: () => void;
   onShowSessionSelector?: () => void;
   onShowSubagentsSelector?: () => void;
+  onShowTreeSelector?: () => void;
   onShowTeamTasksSelector?: () => void;
   onLoadSession?: (sessionId: string) => void | Promise<void>;
   onShowJobsSelector?: () => void;

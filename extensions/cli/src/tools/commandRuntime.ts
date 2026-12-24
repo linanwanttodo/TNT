@@ -1,17 +1,18 @@
+import type { ToolRunContext } from "core/tools/types.js";
+import { workspaceRoot } from "core/util/workspaceScope.js";
+
 import { currentEngineSessionId } from "../engine/context.js";
 import { withSandboxNotice, wrapWithSandbox } from "../sandbox/policy.js";
 import { jobManager } from "../services/JobManager.js";
 import { backgroundSignalManager } from "../utils/backgroundSignalManager.js";
 import { emitBashToolEnded, emitBashToolStarted } from "../utils/cli.js";
 import { rewriteCommandWithRtk } from "../utils/rtk.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 import { presentBashOutput } from "./bashOutput.js";
 import { LiveToolOutput } from "./liveOutput.js";
 import { reportOutcome, reportShellOutcome } from "./runOutcome.js";
 import { getShellCommand, resolveBashTimeoutMs } from "./shellCommand.js";
 import { getShellSession, type ShellRunResult } from "./shellSession.js";
-import type { ToolRunContext } from "./types.js";
 
 export async function runInPersistentShell(
   command: string,

@@ -7,6 +7,7 @@ import { Command, Option } from "commander";
 
 import { registerAuditCommand } from "./commands/auditCli.js";
 import { registerDoctorCommand } from "./commands/doctorCli.js";
+import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import {
   handleValidationErrors,
@@ -447,6 +448,8 @@ program
     const { scheduleCommand } = await import("./commands/schedule.js");
     await scheduleCommand(action, args ?? [], options);
   });
+
+registerGoalsCommand(program);
 
 // Serve subcommand
 program

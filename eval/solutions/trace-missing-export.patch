@@ -1,0 +1,9 @@
+diff --git a/src/index.mjs b/src/index.mjs
+index 76efc16..cf9bdbf 100644
+--- a/src/index.mjs
++++ b/src/index.mjs
+@@ -4,3 +4,4 @@ export { readCacheControl } from "./http/headers/parseCache.mjs";
+ export { readNextLink } from "./http/headers/parseLink.mjs";
+ export { retryPlan } from "./retry/policy.mjs";
+ export { truncate } from "./util/strings.mjs";
++export { readRetryAfter as parseRetryAfter } from "./http/headers/parseRetry.mjs";

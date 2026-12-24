@@ -258,7 +258,8 @@ describe("the copy the rest of the CLI prints", () => {
  */
 const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   acp: 2,
-  agent: 3,
+  // agent is absent: the prompt helper modules moved to core/prompt and the
+  // remaining agent/ code reports through t() or the shared collector.
   // 3, not 2: fetchModelIds now reports "every attempt failed" instead of
   // returning an empty list, so a refused key and a silent vendor differ.
   config: 3,
@@ -269,16 +270,20 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // 10: the plugin enablement actions moved out of the web-UI services into
   // plugins/ with their raw throws; the marketplace paths still go through t().
   plugins: 10,
-  // 6: the web-UI native adapters are deleted with the frontend; what is
-  // left are the config-adjacent refusals that were always here.
-  services: 6,
+  // 5, not 6: `QuizService` moved to core/services/ with its "askQuestions needs
+  // at least one question" refusal; what is left are the config-adjacent
+  // refusals that were always here.
+  services: 5,
   // 10: the session store's lease rewrite added two CONFLICT diagnostics
   // when another writer changed the transcript under a save, and the retention
   // option validation in `pruneSubagentSessions` added two more (developer
   // diagnostics); the other 6 are the existing session-store refusals.
   // 11: the store refuses a session whose visible history outgrew the size cap
   // instead of writing it without bound; the message is read by the operator.
-  session: 11,
+  // 17: branching the session tree added the checkout refusals (no such entry,
+  // transcript gone, changed on disk under the switch, flat file to convert).
+  // The composer shows the localized refusal the caller derives from the code.
+  session: 17,
   // 1: a queued team member dispatch refuses to park on the FIFO after its
   // lead was cancelled; the rejection is read by the failure recorder.
   // 2: one queued team member dispatch refuses to park on the FIFO after its
@@ -290,8 +295,13 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // by the composer. Retains `AskQuestion`'s new `questions` array field
   // validation (up from 6 to 15 before this batch).
   // 90: the IDE tool-expansion batch plus Code Mode's empty-script refusal.
-  // 91: the workspace writer refuses a symlink that resolves outside it.
-  tools: 91,
+  // 90, not 91: `listFiles` moved to core/tools/ with its refusal of a path
+  // outside the workspace, leaving the workspace writer's symlink refusal and
+  // the rest of the tool throws counted here.
+  // 54, not 90: the file and retrieval tools (`Read`, `Fetch`, `ViewDiff`,
+  // `Browser`, `Computer`, `ImportGraph` and their helpers) moved to core with
+  // the 36 messages they throw; the counted directories only see what is left.
+  tools: 54,
   // 11, not 8: the gemini keypress port added three internal invariant
   // throws (TextBuffer, KeypressContext, keyBindings) read by developers,
   // not composer copy. 12: formatMessageWithFiles refuses an image whose
@@ -304,7 +314,10 @@ const RAW_THROWN_COPY_OUTSIDE_COMMANDS: Record<string, number> = {
   // abort gates in exponentialBackoff.ts raise internal "Request aborted"
   // errors like the rest of that module, which tests assert by text; utils
   // still may not import the table.
-  utils: 12,
+  // 8: the four remaining refusals in utils/urlGuard.ts (an unset or invalid
+  // TNT_WEB_SEARCH_URL, a non-HTTP(S) scheme, a host off the allowlist) moved
+  // to core/util/urlGuard.ts with the module, so this scan no longer sees them.
+  utils: 8,
   // 3: generated team-script guards in `workflow/teamScript.ts` (missing
   // lead, empty plan and every-member-failed messages).
   workflow: 3,

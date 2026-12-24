@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { globalDir } from "../config/globalDir.js";
+import { globalDir } from "core/util/globalDir.js";
+
 import { sessionStore } from "../session/store.js";
 import { logger } from "../utils/logger.js";
 
@@ -215,9 +216,9 @@ export async function createManagedWorktree(options: {
   /** Branch, tag or sha; absent means the current HEAD (detached). */
   ref?: string;
 }): Promise<ManagedWorktreeInfo> {
-  // The ref arrives from the WebUI, so it must never be arguable: a ref
-  // starting with "-" would be parsed by git as an option (argv injection)
-  // once it is pushed onto the `worktree add` command line.
+  // The ref arrives from a `/worktree create` argument, so it must never be
+  // arguable: a ref starting with "-" would be parsed by git as an option
+  // (argv injection) once it is pushed onto the `worktree add` command line.
   if (options.ref && options.ref.startsWith("-")) {
     throw new ManagedWorktreeError(
       "a worktree ref must not start with '-'",

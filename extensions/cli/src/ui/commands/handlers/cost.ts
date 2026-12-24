@@ -1,3 +1,13 @@
+import { modelTokenPrices } from "core/util/calculateRequestCost.js";
+
+import { recallCacheRound } from "../../../cache/cacheBreakReport.js";
+import {
+  evaluateCacheWarming,
+  promptCacheTtlMs,
+} from "../../../cache/cacheWarmingDecision.js";
+import { cacheWarmingReportLines } from "../../../cache/cacheWarmingReport.js";
+import { getLastRequestCacheState } from "../../../cache/lastRequestCacheState.js";
+import { currentPromptCacheKey } from "../../../cache/promptCacheKey.js";
 import { services } from "../../../services/index.js";
 import { getSessionUsage } from "../../../session/index.js";
 import { getModelContextLimit } from "../../../utils/tokenizer.js";
@@ -9,6 +19,49 @@ import type { SlashCommandResult } from "../types.js";
 
 function percent(ratio: number): string {
   return `${(Math.min(100, Math.max(0, ratio)) * 100).toFixed(1)}%`;
+}
+
+/**
+ * What the last round did with the prompt cache and what keeping it warm would
+ * be expected to save. Nothing here sends a request: the decision is priced and
+ * shown, so it can be read against a real session before any warming exists.
+ */
+function cacheReportLines(): string[] {
+  const key = currentPromptCacheKey();
+  const promptTokens = recallCacheRound(key)?.inputTokens ?? 0;
+  if (promptTokens <= 0) {
+    return [];
+  }
+  const model = services.model?.getState()?.model;
+  const provider = model?.provider;
+  const ttlMs = promptCacheTtlMs(provider);
+  const lastRequest = getLastRequestCacheState();
+  const hitRate = lastRequest?.hitRate;
+  const decision = evaluateCacheWarming({
+    promptTokens,
+    prices: provider
+      ? modelTokenPrices(provider, model?.model ?? "")
+      : undefined,
+    ttlMs,
+    historicalHitRate: hitRate,
+  });
+  return [
+    "",
+    ...cacheWarmingReportLines({
+      decision,
+      promptTokens,
+      ttlMs,
+      hitRate,
+      ...(lastRequest
+        ? {
+            prefixState: {
+              state: lastRequest.state,
+              reasons: lastRequest.reasons,
+            },
+          }
+        : {}),
+    }),
+  ];
 }
 
 /**
@@ -62,5 +115,6 @@ export function handleCost(): SlashCommandResult {
   if (lines.length === 0) {
     return { output: "No usage yet this session." };
   }
+  lines.push(...cacheReportLines());
   return { output: lines.join("\n") };
 }

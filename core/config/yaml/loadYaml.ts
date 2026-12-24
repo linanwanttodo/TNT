@@ -203,7 +203,7 @@ export async function configYamlToTntConfig(options: {
     },
     selectedModelByRole: {
       chat: null,
-      edit: null, // not currently used
+      edit: null,
       apply: null,
       embed: null,
       autocomplete: null,

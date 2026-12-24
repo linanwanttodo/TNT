@@ -1,6 +1,5 @@
+import type { ToolCall } from "core/tools/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import type { ToolCall } from "../tools/types.js";
 
 import { processToolCallDelta } from "./chunkProcessing.js";
 

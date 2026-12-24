@@ -1,0 +1,14 @@
+{
+  "id": "move-module-and-update-imports",
+  "title": "Move a module to a new directory and update every import",
+  "category": "refactor",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "solution": "patch",
+  "protected": [
+    "package.json",
+    "tests/retry.test.mjs",
+    "tests/runner.test.mjs"
+  ],
+  "prompt": "Move `src/legacy/retry.mjs` to `src/lib/retry.mjs` and update every import, re-export and internal caller. Delete the old file. Keep behavior identical and the existing tests green; do not change the tests."
+}

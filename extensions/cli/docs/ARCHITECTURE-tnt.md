@@ -73,7 +73,7 @@ to whatever session the process happened to start with. The id travels to the
 TUI through typed options (`StartTUIChatOptions`), so a hop that drops it is a
 compile error rather than a silent fallback to the newest session.
 
-Atomicity covers the write, not the world around it. `src/tools/fileState.ts`
+Atomicity covers the write, not the world around it. `core/tools/fileState.ts`
 records what each file looked like the last time the model was shown it - by
 `Read`, and by every write the agent itself makes, so its own edit never looks
 like somebody else's change. `Edit` and `MultiEdit` refuse a file whose size,
@@ -296,7 +296,7 @@ Prompt cache reuse is the reason most of the request-shaping code exists.
   the file in `fileState`, so an edit after a mention is allowed while an outside
   change to it is still caught. Files the interface already attached are not paid
   for twice.
-- `src/agent/instructionIncludes.ts` reads the instruction files that sit in the
+- `core/prompt/instructionIncludes.ts` reads the instruction files that sit in the
   prefix: `AGENTS.md` (or `AGENT.md`, `CLAUDE.md`, `CODEX.md`, first one wins) with
   `AGENTS.local.md` layered on top as the uncommitted personal file, and the
   always-applied files under the managed rules directory (`/etc/tnt/rules`,
@@ -410,7 +410,7 @@ on a request that never ran.
 
 The plugin layer reads the existing ecosystem layout instead of inventing one.
 
-- `src/plugins/directories.ts` mirrors `~/.tnt/plugins/{known_marketplaces.json,
+- `core/plugins/directories.ts` mirrors `~/.tnt/plugins/{known_marketplaces.json,
 installed_plugins.json, marketplaces/<name>/, cache/<marketplace>/<plugin>/<version>/,
 data/<plugin-id>/}` and reads `~/.claude/plugins/cache` as a second search
   root, so an existing install tree is discovered without migration.
@@ -553,7 +553,7 @@ object is left untouched, so returning to the parent restores exactly what it
 had. The narrowing appends its exclusions ahead of any star rule, because the
 checker takes the first matching policy.
 
-`src/subagent/builtInAgents.ts` is what declares a restriction. A configured agent
+`core/subagent/builtInAgents.ts` is what declares a restriction. A configured agent
 is a model entry with the `subagent` role, which fits models a user chooses and not
 a role defined by what it does, so built-ins are appended to the registry on top of
 the model the session already runs, and a configured agent that takes the same name

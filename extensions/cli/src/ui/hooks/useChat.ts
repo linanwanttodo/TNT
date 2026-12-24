@@ -1,12 +1,16 @@
 /* eslint-disable max-lines */
 /* eslint-disable max-statements   */
 import type { ChatHistoryItem, Session } from "core/index.js";
+import type { QuizItemAnswer } from "core/services/QuizService.js";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
+import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { useApp } from "ink";
 import { useEffect, useRef, useState } from "react";
 
 import { describeChangedFiles } from "../../agent/changedFiles.js";
 import { takeExplorationNote } from "../../agent/explorationNote.js";
 import { currentPromptCacheKey } from "../../cache/promptCacheKey.js";
+import { carryBranchSummary } from "../../compaction/branchSummary.js";
 import { describeContextBudget } from "../../compaction/contextBudget.js";
 import { findCompactionIndex } from "../../compaction/index.js";
 import {
@@ -20,8 +24,9 @@ import { t } from "../../i18n/index.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
 import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
-import type { QuizItemAnswer } from "../../services/QuizService.js";
 import { turnRunnerService } from "../../services/TurnRunnerService.js";
+import type { BranchMove } from "../../session/branchSwitch.js";
+import { moveToTreeEntry } from "../../session/branchSwitch.js";
 import { restoreFilesAfterMessage } from "../../session/checkpoints.js";
 import {
   createSession,
@@ -32,16 +37,15 @@ import {
 } from "../../session/index.js";
 import { generatePromptSuggestion } from "../../session/promptSuggestionGenerator.js";
 import { messageQueue, QueuedMessage } from "../../stream/messageQueue.js";
+import { summarizeWithEngine } from "../../stream/summarizeWithEngine.js";
 import { clearSeriesSectionBaselines } from "../../stream/systemPromptSeries.js";
 import { beginTurnUsage, endTurnUsage } from "../../stream/usageTelemetry.js";
-import { stopAllBackgroundSubagents } from "../../subagent/backgroundRuns.js";
 import { runtimeContextNote } from "../../subagent/runtimeContextNote.js";
 import { telemetryService } from "../../telemetry/telemetryService.js";
 import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
 import { formatError } from "../../utils/formatError.js";
 import { logger } from "../../utils/logger.js";
 import { composeServedPrompt } from "../../utils/promptNotes.js";
-import { assertConfiguredHttpUrl } from "../../utils/urlGuard.js";
 import { handleSlashCommands } from "../commands/index.js";
 import { requestComposerDraft } from "../composerDraft.js";
 import { notifyTurnComplete } from "../notify.js";
@@ -132,6 +136,7 @@ export function useChat({
   onShowPluginsBrowser,
   onShowSessionSelector,
   onShowSubagentsSelector,
+  onShowTreeSelector,
   onShowTeamTasksSelector,
   onLoadSession,
   onShowJobsSelector,
@@ -774,6 +779,7 @@ export function useChat({
       onShowPluginsBrowser,
       onShowSessionSelector,
       onShowSubagentsSelector,
+      onShowTreeSelector,
       onShowTeamTasksSelector,
       onLoadSession,
       onShowJobsSelector,
@@ -1328,6 +1334,65 @@ export function useChat({
     await processMessage(newContent, undefined, false, rewindedHistory);
   };
 
+  /** A screen-only note in the transcript, outside the session history. */
+  const appendSystemLine = (content: string) => {
+    setChatHistory((prev) => [
+      ...prev,
+      { message: { role: "system", content }, contextItems: [] },
+    ]);
+  };
+
+  /**
+   * Move the conversation to another entry of the session tree.
+   *
+   * A move rewrites the history a running turn is reading, so mid-turn it
+   * refuses instead of racing the stream. The summary of the branch being left
+   * is written before the history changes, which is why the generation is
+   * checked afterwards: a turn that landed in between would otherwise be
+   * dropped by the checkout.
+   */
+  const handleTreeEntry = async (targetId: string, mode: BranchMove) => {
+    if (turnRunningRef.current) {
+      appendSystemLine(t("tree.busy"));
+      return;
+    }
+    try {
+      const result = await moveToTreeEntry({
+        targetId,
+        mode,
+        carryBranch:
+          model && llmApi
+            ? (items: ChatHistoryItem[]) =>
+                carryBranchSummary({
+                  items,
+                  model,
+                  llmApi,
+                  summarize: summarizeWithEngine,
+                })
+            : undefined,
+      });
+      messageQueue.clearMessages();
+      clearSeriesSectionBaselines(currentPromptCacheKey());
+      setChatHistory(result.history);
+      setCompactionIndex(findCompactionIndex(result.history));
+      if (mode === "derive") {
+        appendSystemLine(t("tree.derived"));
+      } else if (result.summaryError) {
+        appendSystemLine(
+          t("tree.summaryMissing", { error: result.summaryError }),
+        );
+      } else if (result.summarized > 0) {
+        appendSystemLine(t("tree.switched", { count: result.summarized }));
+      } else {
+        appendSystemLine(t("tree.switchedBare"));
+      }
+      onRefreshStatic?.();
+    } catch (error) {
+      logger.warn("Moving in the session tree failed", { error, mode });
+      appendSystemLine(t("tree.moveFailed", { error: formatError(error) }));
+    }
+  };
+
   const handleToolPermissionResponse = async (
     requestId: string,
     approved: boolean,
@@ -1387,7 +1452,7 @@ export function useChat({
     );
   };
 
-  // A stop request from another surface (the web UI) truncates the in-flight
+  // A stop request from another surface truncates the in-flight
   // turn the same way Esc does. The ref keeps the handler reading current
   // state rather than the mount-time closure.
   const interruptRef = useRef(handleInterrupt);
@@ -1417,6 +1482,7 @@ export function useChat({
     handleFileAttached,
     resetChatHistory,
     handleEditMessage,
+    handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
   };

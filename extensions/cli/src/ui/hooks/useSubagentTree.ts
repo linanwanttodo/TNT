@@ -1,7 +1,7 @@
+import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { useEffect, useRef, useState } from "react";
 
 import { subscribeAgentEvents } from "../../protocol/eventBus.js";
-import type { AgentEvent } from "../../protocol/events.js";
 import {
   getCurrentSessionId,
   listSubagentSessions,
@@ -26,8 +26,8 @@ function firstLine(text: string): string {
 export interface UseSubagentTreeOptions {
   /**
    * Session whose delegated runs the tree follows. Subagent lifecycle events
-   * carry this id, so a web UI turn in the same process cannot bleed into the
-   * TUI's tree.
+   * carry this id, so another session's turn in the same process cannot bleed
+   * into the TUI's tree.
    */
   parentSessionId?: string;
 }

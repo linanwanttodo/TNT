@@ -1,4 +1,5 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { workspaceRoot } from "core/util/workspaceScope.js";
 import type {
   WorkflowAgentOutcome,
   WorkflowAgentRequest,
@@ -24,7 +25,6 @@ import {
 } from "../subagent/get-agents.js";
 import { WRITE_TOOL_NAMES } from "../subagent/runContext.js";
 import { loadTeams, type TeamDefinition } from "../team/loader.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 /**
  * The CLI host port for the core workflow runtime: one `agent()` call in a

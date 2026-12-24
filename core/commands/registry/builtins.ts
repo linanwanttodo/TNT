@@ -6,9 +6,10 @@ import type { CommandDescriptor } from "./types.js";
  * `descriptionKey`s verbatim). Descriptors carry i18n keys, not translated
  * text, so a locale switch is picked up whenever a host rebuilds its list.
  *
- * Surface restrictions are the exception, not the rule: `ide`, `exit` and
- * `theme` only exist in the terminal, everything else is offered everywhere
- * and each host decides how to render its action.
+ * Surface restrictions are the exception, not the rule: `ide`, `exit`,
+ * `theme`, `config`, `vim`, `latex` and `debug` only exist in the terminal,
+ * everything else is offered everywhere and each host decides how to render
+ * its action.
  */
 function builtin(
   name: string,
@@ -41,6 +42,9 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("info", "cmd.info"),
   builtin("model", "cmd.model"),
   builtin("brief", "cmd.brief"),
+  builtin("vim", "cmd.vim", { surfaces: ["cli"] }),
+  builtin("latex", "cmd.latex", { surfaces: ["cli"] }),
+  builtin("debug", "cmd.debug", { surfaces: ["cli"] }),
   builtin("think", "cmd.think", {
     // The depth is a fixed vocabulary, so completion can offer it: typing
     // `/think ` is how a reader switches without guessing the words.
@@ -69,6 +73,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("compact", "cmd.compact"),
   builtin("resume", "cmd.resume"),
   builtin("fork", "cmd.fork"),
+  builtin("tree", "cmd.tree"),
   builtin("title", "cmd.title"),
   builtin("goal", "cmd.goal"),
   builtin("plugins", "cmd.plugins", {

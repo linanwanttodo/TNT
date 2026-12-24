@@ -1,3 +1,4 @@
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toolPermissionManager } from "../permissions/permissionManager.js";
@@ -7,7 +8,6 @@ import {
 } from "../permissions/sessionApprovals.js";
 import { services } from "../services/index.js";
 import { runTerminalCommandTool } from "../tools/runTerminalCommand.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
 import { writeFileTool } from "../tools/writeFile.js";
 
 import { checkToolPermissionApproval } from "./streamChatResponse.helpers.js";

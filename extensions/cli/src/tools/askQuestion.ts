@@ -1,8 +1,11 @@
-import { engineServices } from "../engine/context.js";
-import { quizService } from "../services/QuizService.js";
-import type { QuizItemAnswer, QuizQuestion } from "../services/QuizService.js";
+import { quizService } from "core/services/QuizService.js";
+import type {
+  QuizItemAnswer,
+  QuizQuestion,
+} from "core/services/QuizService.js";
+import { Tool, ToolRunContext } from "core/tools/types.js";
 
-import { Tool, ToolRunContext } from "./types.js";
+import { engineServices } from "../engine/context.js";
 
 const MAX_QUESTIONS = 8;
 

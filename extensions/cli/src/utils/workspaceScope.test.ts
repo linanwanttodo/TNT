@@ -1,6 +1,8 @@
+import {
+  runInWorkspaceScope,
+  workspaceRoot,
+} from "core/util/workspaceScope.js";
 import { describe, expect, it } from "vitest";
-
-import { runInWorkspaceScope, workspaceRoot } from "./workspaceScope.js";
 
 describe("workspace scope", () => {
   it("isolates concurrent workspace roots", async () => {

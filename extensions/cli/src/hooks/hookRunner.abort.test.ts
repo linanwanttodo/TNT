@@ -2,6 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import type {
+  HookHandler,
+  HooksConfig,
+  PreToolUseInput,
+} from "core/hooks/types.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { HookFixtures } from "../../test-utils/hookFixtures.js";
@@ -71,7 +76,6 @@ vi.mock("../utils/logger.js", () => ({
 }));
 
 import { DEFAULT_AGENT_TIMEOUT_SECONDS, runHooks } from "./hookRunner.js";
-import type { HookHandler, HooksConfig, PreToolUseInput } from "./types.js";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-hooks-abort-"));
 const fixtures = new HookFixtures(workDir);

@@ -14,11 +14,16 @@ import { DEFAULT_CHAT_SYSTEM_MESSAGE } from "core/llm/defaultSystemMessages";
 import fs from "fs";
 import { createHistoryItem } from "core/util/messageConversion";
 
-import { buildSystemMessageSections } from "../../../cli/src/agent/systemMessage";
-import type { SystemMessageSection } from "../../../cli/src/agent/systemMessage";
-import { joinSystemMessageSections } from "../../../cli/src/agent/systemMessageSections";
-import type { EngineServices, QuizPort } from "../../../cli/src/engine/context";
-import { runWithEngineServices } from "../../../cli/src/engine/context";
+import { collectSharedRuleSources } from "core/prompt/ruleSources";
+import {
+  basePromptText,
+  buildSystemMessageSections,
+  defaultEnvironmentSection,
+  joinSystemMessageSections,
+  type SystemMessageSection,
+} from "core/prompt/systemMessage";
+import type { EngineServices, QuizPort } from "core/engine/context";
+import { runWithEngineServices } from "core/engine/context";
 import {
   fireSessionStart,
   fireStop,
@@ -26,7 +31,7 @@ import {
   takeSessionStartContext,
 } from "../../../cli/src/hooks/fireHook";
 import { HookService } from "../../../cli/src/hooks/HookService";
-import type { AgentEvent } from "../../../cli/src/protocol/events";
+import type { AgentEvent } from "core/protocol/agentEvents";
 import { classifyAutoAction } from "core/permissions/autoMode";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
@@ -53,7 +58,7 @@ import {
   type QuizAnswer,
   type QuizItemAnswer,
   type QuizQuestion,
-} from "../../../cli/src/services/QuizService";
+} from "core/services/QuizService";
 import {
   requestHistory,
   startAgentTurn,
@@ -68,24 +73,25 @@ import {
 } from "../../../cli/src/tools/applyPatch";
 import { askQuestionTool } from "../../../cli/src/tools/askQuestion";
 import { astSearchTool } from "../../../cli/src/tools/astSearch";
-import { browserTool } from "../../../cli/src/tools/browser";
+import { browserTool } from "core/tools/browser";
 import { callHierarchyTool } from "../../../cli/src/tools/callHierarchy";
 import { checkBackgroundJobTool } from "../../../cli/src/tools/checkBackgroundJob";
 import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
 import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
 import { completionTool } from "../../../cli/src/tools/completion";
-import { computerTool } from "../../../cli/src/tools/computer";
+import { computerTool } from "core/tools/computer";
+import { debugTool } from "core/tools/debug";
 import { definitionTool } from "../../../cli/src/tools/definition";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
 import { diagnosticsTool } from "../../../cli/src/tools/diagnostics";
 import { documentSymbolTool } from "../../../cli/src/tools/documentSymbol";
 import { editTool } from "../../../cli/src/tools/edit";
-import { fetchTool } from "../../../cli/src/tools/fetch";
+import { fetchTool } from "core/tools/fetch";
 import { findSymbolTool } from "../../../cli/src/tools/findSymbol";
 import { globFilesTool } from "../../../cli/src/tools/globFiles";
 import { hoverTool } from "../../../cli/src/tools/hover";
-import { importGraphTool } from "../../../cli/src/tools/importGraph";
-import { listFilesTool } from "../../../cli/src/tools/listFiles";
+import { importGraphTool } from "core/tools/importGraph";
+import { listFilesTool } from "core/tools/listFiles";
 import { mcpToolsFromConnections } from "../../../cli/src/tools/mcp";
 import { multiEditTool } from "../../../cli/src/tools/multiEdit";
 import { notebookEditTool } from "../../../cli/src/tools/notebookEdit";
@@ -93,14 +99,14 @@ import {
   enterPlanModeTool,
   exitPlanModeTool,
 } from "../../../cli/src/tools/planMode";
-import { readFileTool } from "../../../cli/src/tools/readFile";
+import { readFileTool } from "core/tools/readFile";
 import { referencesTool } from "../../../cli/src/tools/references";
 import { runTerminalCommandTool } from "../../../cli/src/tools/runTerminalCommand";
 import { searchCodeTool } from "../../../cli/src/tools/searchCode";
 import { toolSearchTool } from "../../../cli/src/tools/selection/search";
 import { todoTool } from "../../../cli/src/tools/todo";
 import { skillsTool } from "../../../cli/src/tools/skills";
-import { sortToolsByName } from "../../../cli/src/tools/stableOrder";
+import { sortToolsByName } from "core/tools/stableOrder";
 import {
   listSubagentsTool,
   subagentTool,
@@ -110,13 +116,13 @@ import {
   taskOutputTool,
   taskStopTool,
 } from "../../../cli/src/tools/subagentControls";
-import { isBetaUploadArtifactToolEnabled } from "../../../cli/src/tools/toolsConfig";
-import type { Tool as CliTool } from "../../../cli/src/tools/types";
+import { isBetaUploadArtifactToolEnabled } from "core/tools/toolsConfig";
+import type { Tool as CliTool } from "core/tools/types";
 import { uploadArtifactTool } from "../../../cli/src/tools/uploadArtifact";
-import { runInWorkspaceScope } from "../../../cli/src/utils/workspaceScope";
-import { viewDiffTool } from "../../../cli/src/tools/viewDiff";
+import { runInWorkspaceScope } from "core/util/workspaceScope";
+import { viewDiffTool } from "core/tools/viewDiff";
 import { webSearchTool } from "../../../cli/src/tools/webSearch";
-import { writeChecklistTool } from "../../../cli/src/tools/writeChecklist";
+import { writeChecklistTool } from "core/tools/writeChecklist";
 import { writeFileTool } from "../../../cli/src/tools/writeFile";
 
 /**
@@ -148,6 +154,7 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   viewDiffTool,
   browserTool,
   computerTool,
+  debugTool,
   enterPlanModeTool,
   exitPlanModeTool,
   codebaseSearchTool,
@@ -959,14 +966,14 @@ export async function systemMessageSectionsFor(
   }
 
   const root = options.workspaceRoot ?? process.cwd();
-  const sections = await runInWorkspaceScope(root, () =>
-    buildSystemMessageSections(
-      options.mode,
-      undefined,
-      undefined,
-      false,
-      options.agentMode === "plan" ? "plan" : undefined,
-    ),
+  const sections = await runInWorkspaceScope(root, async () =>
+    buildSystemMessageSections({
+      mode: options.mode,
+      profile: options.agentMode === "plan" ? "plan" : undefined,
+      baseText: basePromptText(false),
+      environmentText: defaultEnvironmentSection(root),
+      ruleSources: await collectSharedRuleSources({ cwd: root }),
+    }),
   );
 
   if (options.agentMode !== "chat") {

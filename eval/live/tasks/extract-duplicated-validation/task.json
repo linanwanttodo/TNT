@@ -1,0 +1,14 @@
+{
+  "id": "extract-duplicated-validation",
+  "title": "Extract duplicated line validation into a shared module",
+  "category": "refactor",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "solution": "patch",
+  "protected": [
+    "package.json",
+    "tests/orders.test.mjs",
+    "tests/invoices.test.mjs"
+  ],
+  "prompt": "The invoice line validation in `src/orders.mjs` and `src/invoices.mjs` is duplicated. Extract it into a new module `src/validate.mjs` exporting `validateLine(line)`. `validateLine` returns `null` for a valid line and the error message string otherwise. Both `createOrder` and `createInvoice` must import and call it, throw an Error with that message on failure, and keep their current behavior. Do not change the tests."
+}

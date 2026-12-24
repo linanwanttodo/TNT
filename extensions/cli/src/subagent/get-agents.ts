@@ -1,3 +1,5 @@
+import { builtInAgentByName } from "core/subagent/builtInAgents.js";
+
 import { PERMISSION_MODES, type PermissionMode } from "../permissions/types.js";
 import type { PluginAgents } from "../plugins/loader.js";
 import { loadAllPlugins } from "../plugins/loader.js";
@@ -7,7 +9,6 @@ import type { TeamDefinition } from "../team/loader.js";
 import { logger } from "../utils/logger.js";
 
 import { isSubagentEnabled, subagentStateKey } from "./agentState.js";
-import { builtInAgentByName } from "./builtInAgents.js";
 import {
   findMarkdownAgent,
   loadMarkdownAgents,

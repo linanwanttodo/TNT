@@ -5,9 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { workspaceRoot } from "core/util/workspaceScope.js";
+
 import { fireWorktreeCreate, fireWorktreeRemove } from "../hooks/fireHook.js";
 import { disposeLspManager } from "../lsp/manager.js";
-import { workspaceRoot } from "../utils/workspaceScope.js";
 
 const execFileAsync = promisify(execFile);
 const WORKTREE_PREFIX = "tnt-subagent-";

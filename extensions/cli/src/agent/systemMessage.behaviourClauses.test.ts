@@ -12,6 +12,8 @@ vi.mock("../config/hubLoader.js", () => ({
 }));
 vi.mock("../utils/memoryState.js", () => ({
   isMemoryEnabled: vi.fn(() => true),
+  isMemoryRecallEnabled: vi.fn(() => true),
+  memoryMaxRecall: vi.fn(() => 5),
 }));
 
 const { isMemoryEnabled } = await import("../utils/memoryState.js");

@@ -2,11 +2,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import type { HookEventResult } from "core/hooks/types.js";
+import { readFileTool } from "core/tools/readFile.js";
+import type { PreprocessedToolCall } from "core/tools/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import type { HookEventResult } from "../hooks/types.js";
-import { readFileTool } from "../tools/readFile.js";
-import type { PreprocessedToolCall } from "../tools/types.js";
 
 import { executeStreamedToolCalls } from "./streamChatResponse.helpers.js";
 

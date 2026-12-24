@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Tool, ToolRunContext } from "core/tools/types.js";
+
 import { fireTaskCompleted, fireTaskCreated } from "../hooks/fireHook.js";
 import {
   claimTeamTask,
@@ -17,7 +19,6 @@ import {
   TASK_LIST_TOOL_META,
   TASK_UPDATE_TOOL_META,
 } from "./teamTaskMeta.js";
-import type { Tool, ToolRunContext } from "./types.js";
 
 function activeTeam(): string | undefined {
   return getCurrentTeamRunId();

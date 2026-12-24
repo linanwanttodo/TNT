@@ -1,11 +1,10 @@
-import { TntError, TntErrorReason } from "core/util/errors.js";
-
 import {
   ParameterSchema,
   Tool,
   ToolCall,
   ToolParametersSchema,
-} from "./types.js";
+} from "core/tools/types.js";
+import { TntError, TntErrorReason } from "core/util/errors.js";
 
 // A rejected call is only useful if the model can fix it in the next round, so
 // every problem is named with the path it was found at, the value that arrived,

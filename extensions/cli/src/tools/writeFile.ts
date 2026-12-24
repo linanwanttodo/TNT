@@ -1,5 +1,14 @@
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
+import { changedSinceSeen, markFileAsSeen } from "core/tools/fileState.js";
+import { MARKER_FILE_CREATED } from "core/tools/resultMarkers.js";
+import { Tool, ToolCallPreview } from "core/tools/types.js";
+import {
+  isWorkspaceFileServiceActive,
+  readWorkspaceTextFileIfExists,
+  writeWorkspaceTextFile,
+} from "core/tools/workspaceFiles.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
+import { truncateOutputFromEnd } from "core/util/truncateOutput.js";
 import { createTwoFilesPatch } from "diff";
 
 import { t } from "../i18n/index.js";
@@ -10,16 +19,6 @@ import {
   calculateLinesOfCodeDiff,
   getLanguageFromFilePath,
 } from "../telemetry/utils.js";
-import { truncateOutputFromEnd } from "../utils/truncateOutput.js";
-
-import { changedSinceSeen, markFileAsSeen } from "./fileState.js";
-import { MARKER_FILE_CREATED } from "./resultMarkers.js";
-import { Tool, ToolCallPreview } from "./types.js";
-import {
-  isWorkspaceFileServiceActive,
-  readWorkspaceTextFileIfExists,
-  writeWorkspaceTextFile,
-} from "./workspaceFiles.js";
 
 export function generateDiff(
   oldContent: string,
