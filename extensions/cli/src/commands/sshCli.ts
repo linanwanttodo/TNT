@@ -7,9 +7,12 @@ import {
   validateDestination,
 } from "core/ssh/master.js";
 import {
+  createSshShellTransport,
+  getActiveSshSession,
   setActiveSshSession,
   type ActiveSshSession,
 } from "core/ssh/session.js";
+import { setShellSessionProvider } from "core/tools/shellSession.js";
 
 import { mergeParentOptions } from "../config/sharedOptions.js";
 
@@ -67,6 +70,14 @@ export async function createSshSession(
       : t("ssh.degraded", { host: destination }),
   };
   setActiveSshSession(session);
+  setShellSessionProvider(() => {
+    const active = getActiveSshSession();
+    if (!active) return undefined;
+    return {
+      initialCwd: active.remoteCwd ?? "~",
+      transport: createSshShellTransport(active.master, active.localCwd),
+    };
+  });
   return session;
 }
 
