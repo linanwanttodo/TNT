@@ -5,6 +5,7 @@ import {
   deleteStorageCategories,
   formatStorageBytes,
   maybeEnforceStorageCaps,
+  migrateLegacyStorage,
   STORAGE_CATEGORIES,
   STORAGE_CATEGORY_IDS,
   type DeleteStorageCategoriesResult,
@@ -51,10 +52,10 @@ export function formatStorageReport(report: StorageUsageReport): string {
     const size = formatStorageBytes(category.sizeBytes).padStart(10);
     const files = `(${category.fileCount} files)`;
     const cap =
-      category.maxBytes !== undefined
-        ? `  cap ${formatStorageBytes(category.maxBytes)}` +
-          (category.sizeBytes > category.maxBytes ? "  OVER CAP" : "")
-        : "";
+      category.maxBytes === undefined
+        ? ""
+        : `  cap ${formatStorageBytes(category.maxBytes)}` +
+          (category.sizeBytes > category.maxBytes ? "  OVER CAP" : "");
     lines.push(`  ${category.label.padEnd(width)}  ${size}  ${files}${cap}`);
     lines.push(
       `  ${" ".repeat(width)}  ${category.description}` +
@@ -257,4 +258,13 @@ export function scheduleAutoStorageCaps(): void {
       );
     });
   });
+}
+
+/** Move legacy scattered state paths into the canonical layout (once). */
+export function migrateStorageLayout(): void {
+  try {
+    migrateLegacyStorage(globalDir());
+  } catch {
+    // Best effort: readers keep legacy fallbacks if the move failed.
+  }
 }

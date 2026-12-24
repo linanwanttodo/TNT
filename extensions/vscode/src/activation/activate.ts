@@ -1,13 +1,14 @@
-import { getTntRcPath, getTsConfigPath } from "core/util/paths";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+
+import { GlobalContext } from "core/util/GlobalContext";
+import { getTntRcPath, getTsConfigPath } from "core/util/paths";
 import * as vscode from "vscode";
 
 import { VsCodeExtension } from "../extension/VsCodeExtension";
 import { isUnsupportedPlatform } from "../util/util";
 
-import { GlobalContext } from "core/util/GlobalContext";
 import { VsCodeContinueApi } from "./api";
 import { setupSelectionHints } from "./SelectionHints";
 

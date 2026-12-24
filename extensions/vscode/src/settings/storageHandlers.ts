@@ -1,10 +1,3 @@
-import type {
-  StorageDeleteSessionView,
-  StorageDeleteView,
-  StorageSessionsView,
-  StorageUninstallView,
-  StorageUsageView,
-} from "core/protocol/coreWebview";
 import {
   collectStorageUsage,
   deleteAllDeletableCategories,
@@ -18,6 +11,14 @@ import {
   type StorageCategoryId,
   type StorageUsageReport,
 } from "core/storage/index.js";
+
+import type {
+  StorageDeleteSessionView,
+  StorageDeleteView,
+  StorageSessionsView,
+  StorageUninstallView,
+  StorageUsageView,
+} from "core/protocol/coreWebview";
 
 /**
  * Host-side handlers for the storage settings channel. Kept free of `vscode`

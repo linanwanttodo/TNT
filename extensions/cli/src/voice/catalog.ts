@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { getTntGlobalPath } from "core/util/paths.js";
 import { storageVoiceModelsDir } from "core/storage/layout.js";
+import { getTntGlobalPath } from "core/util/paths.js";
 
 export type LocalVoiceEngine = "sensevoice" | "whisper";
 

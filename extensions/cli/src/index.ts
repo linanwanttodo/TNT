@@ -12,10 +12,7 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
-import {
-  registerStorageCommand,
-  registerUninstallCommand,
-} from "./commands/storageCli.js";
+import { registerStorageCommands } from "./commands/storageCli.js";
 import {
   handleValidationErrors,
   validateServeFlags,
@@ -395,8 +392,6 @@ addCommonOptions(program)
     // never delayed. ACP workers returned above and never reach this.
     const { scheduleAutoRetention } = await import("./commands/doctor.js");
     scheduleAutoRetention();
-    const { scheduleAutoStorageCaps } = await import("./commands/storage.js");
-    scheduleAutoStorageCaps();
 
     const { chat } = await import("./commands/chat.js");
     await chat(prompt, options);
@@ -586,8 +581,7 @@ program
 
 registerAuditCommand(program);
 doctorCommands.registerDoctorCommand(program);
-registerStorageCommand(program);
-registerUninstallCommand(program);
+registerStorageCommands(program);
 registerPluginCommand(program);
 doctorCommands.registerVoiceCommand(program);
 
@@ -601,15 +595,7 @@ program.on("command:*", () => {
 });
 
 export async function runCli(): Promise<void> {
-  // One-time consolidation of legacy scattered data (~/.tnt/.utils,
-  // ~/.tnt/tool-output, ~/.tnt/repo-map) into the canonical subdirectories.
-  try {
-    const { migrateLegacyStorage } = await import("core/storage/layout.js");
-    const { globalDir } = await import("core/util/globalDir.js");
-    migrateLegacyStorage(globalDir());
-  } catch {
-    // Best effort: readers keep legacy fallbacks if the move failed.
-  }
+  (await import("./commands/storage.js")).migrateStorageLayout();
 
   // Handle internal worker subprocess for tnt review
   if (process.argv.includes("--internal-review-worker")) {

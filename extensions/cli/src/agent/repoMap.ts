@@ -2,8 +2,8 @@ import crypto from "crypto";
 import * as fs from "fs";
 import path from "path";
 
-import { env } from "core/util/env.js";
 import { storageRepoMapDir } from "core/storage/layout.js";
+import { env } from "core/util/env.js";
 
 /**
  * A prebuilt, local-only map of the workspace. Building it walks the tree
@@ -188,7 +188,7 @@ export function localRepoMap(root: string): RepoMapResult {
   );
   const cached =
     readCache(file) ??
-    (legacyFile !== file ? readCache(legacyFile) : undefined);
+    (legacyFile === file ? undefined : readCache(legacyFile));
   if (cached?.fingerprint === fingerprint) {
     return { map: cached.map, fingerprint, rebuilt: false };
   }

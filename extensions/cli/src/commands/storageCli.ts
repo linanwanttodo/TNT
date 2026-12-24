@@ -5,7 +5,7 @@ import type { Command } from "commander";
  * are dynamically imported so their code stays out of the eager startup
  * graph, matching `doctor`.
  */
-export function registerStorageCommand(program: Command): void {
+function registerStorageCommand(program: Command): void {
   program
     .command("storage")
     .alias("usage")
@@ -34,7 +34,7 @@ export function registerStorageCommand(program: Command): void {
     );
 }
 
-export function registerUninstallCommand(program: Command): void {
+function registerUninstallCommand(program: Command): void {
   program
     .command("uninstall")
     .description(
@@ -67,4 +67,10 @@ export function registerUninstallCommand(program: Command): void {
         });
       },
     );
+}
+
+/** Register `tnt storage`/`tnt usage` and `tnt uninstall` together. */
+export function registerStorageCommands(program: Command): void {
+  registerStorageCommand(program);
+  registerUninstallCommand(program);
 }
