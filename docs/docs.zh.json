@@ -39,6 +39,7 @@
             "pages": [
               "cli/tui",
               "cli/vscode-terminal",
+              "cli/vscode-problems",
               "cli/remote",
               "cli/modes",
               "cli/slash-commands",

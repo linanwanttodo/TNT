@@ -206,7 +206,7 @@ export class KernelRegistry {
       {
         id: NATIVE_KERNEL_ID,
         name: "TNT",
-        kind: "native",
+        kind: "bundled",
         enabled: true,
         installed: true,
         builtin: true,

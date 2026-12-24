@@ -24,6 +24,7 @@ import {
   StatusBarStatus,
 } from "../autocomplete/statusBar";
 import { registerAllCommands } from "../commands";
+import { registerDiagnosticCodeActions } from "../diagnostics/diagnosticTnt";
 import { TntConsoleWebviewViewProvider } from "../TntConsoleWebviewViewProvider";
 import { TntAgentWebviewViewProvider } from "../TntAgentWebviewViewProvider";
 import { VerticalDiffManager } from "../diff/vertical/manager";
@@ -416,6 +417,8 @@ export class VsCodeExtension {
       this.core,
       this.editDecorationManager,
     );
+
+    registerDiagnosticCodeActions(context);
 
     // Disabled due to performance issues
     // registerDebugTracker(this.sidebar.webviewProtocol, this.ide);
