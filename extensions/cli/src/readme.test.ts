@@ -24,6 +24,7 @@ const entry = [
   read("src", "commands", "doctorCli.ts"),
   read("src", "commands", "pluginCli.ts"),
   read("src", "commands", "goalsCli.ts"),
+  read("src", "commands", "reviewCommand.ts"),
 ].join("\n");
 const shared = read("src", "config", "sharedOptions.ts");
 const sessions = read("..", "..", "core", "session", "index.ts");
