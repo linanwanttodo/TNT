@@ -142,9 +142,9 @@ The prefix is assembled in build order, each part announced so it can be attribu
   its own and `plan` adds only the volatile `planMode` one - which is what
   `agent/systemMessage.sections.test.ts` holds. A turn that switches between `auto` and `agent`
   therefore rebills nothing, and immediate effect is what a switch is for.
-- The static spine of the system message is the other half of that prefix: `e5806432860b297f` for the
-  TUI (16403 characters), `054a32f48dac472a` with JSON output (16819), `9deea29a9faea68c` headless
-  (16910), `0f29142b5b22fb0e` headless + JSON (17326). Only what the builder marks non-volatile is
+- The static spine of the system message is the other half of that prefix: `002ff00a5a5a500e` for the
+  TUI (17530 characters), `1a89dca5f003905c` with JSON output (17946), `058e86e1671267c7` headless
+  (18037), `23dca08ab20c6267` headless + JSON (18453). Only what the builder marks non-volatile is
   digested - `base`, `headless`, `jsonOutput` - so plan text, a chosen profile, a plugin output
   style, the user's rules, the memory index and the environment block stay outside it.
   `agent/systemPrefixFingerprint.test.ts` freezes these and reads this file for the same strings.
@@ -157,6 +157,13 @@ The prefix is assembled in build order, each part announced so it can be attribu
   with the sections it is allowed to add. `agent/promptAudit/audit.mutation.test.ts` carries one
   deliberate break per row, so a row cannot go stale without its counterexample failing. An
   intended prompt change moves the clause row and the fingerprint digests together.
+- **Prefix changelog, 2026-12-24 (delegation discipline):** the base prompt gained a short
+  `# Delegating work` section: which primitive fits which job, reading and synthesizing a child's
+  report before briefing a self-contained follow-up spec, resuming versus starting a fresh child,
+  keeping verification independent of implementation, and receiving a background completion as a
+  user message instead of polling. The static spine grows by 1127 characters to
+  `002ff00a5a5a500e`/17530 (TUI), `1a89dca5f003905c`/17946 (TUI JSON), `058e86e1671267c7`/18037
+  (headless), `23dca08ab20c6267`/18453 (headless JSON) - one cold start per session.
 - **Prefix changelog, 2026-12-24 (memory store):** the Memory clause now describes one file per
   memory under `.tnt/memory/`, `~/.tnt/memory/` and `~/.tnt/teams/<team>/memory/` beside the two
   legacy `TNT.md` files, which are still loaded whole. The static spine grows by 577 characters to
