@@ -33,6 +33,7 @@ import {
 } from "core/hooks/fireHook.js";
 import { HookService } from "core/hooks/HookService.js";
 import type { AgentEvent } from "core/protocol/agentEvents";
+import type { StreamCallbacks } from "core/stream/streamChatResponse.types";
 import { classifyAutoAction } from "core/permissions/autoMode";
 import {
   ACCEPT_EDITS_MODE_POLICIES,
@@ -191,6 +192,12 @@ export interface VsCodeEngineHostOptions {
   agentMode: EngineAgentMode;
   permissionEngine?: PermissionEngine;
   emit: (event: AgentEvent) => void;
+  /**
+   * Extra engine callbacks for this turn. The VS Code host passes an
+   * `onToolCallDelta` listener so edits stream into the editor while the
+   * model is still writing them; the event stream stays on `emit`.
+   */
+  callbacks?: StreamCallbacks;
   /** Unanswered AskQuestion timeout; defaults to DEFAULT_QUIZ_TIMEOUT_MS. */
   quizTimeoutMs?: number;
   persist?: (session: Session) => void;
@@ -1534,6 +1541,7 @@ export async function startVsCodeEngineTurn(
         chatHistory: requestHistory(servedHistory(chatHistory, hookNotes)),
         model: modelConfig,
         llmApi,
+        callbacks: options.callbacks,
         runOverrides: {
           isHeadless: false,
           mode: permissionEngine.currentMode,

@@ -523,6 +523,19 @@ export function currentSessionId(): string {
   return hosted.conversationId ?? hosted.sessionId;
 }
 
+/**
+ * The session id of the work currently running, without creating a session.
+ * Hosts that name a conversation win; the CLI singleton answers only when it
+ * already holds one, so a command outside a conversation gets undefined
+ * instead of a fresh id attached to nothing.
+ */
+export function activeSessionId(): string | undefined {
+  const hosted = currentHostedSession();
+  if (hosted) return hosted.conversationId ?? hosted.sessionId;
+  const manager = SessionManager.getInstance();
+  return manager.hasSession() ? manager.getSessionId() : undefined;
+}
+
 function modifySessionBeforeSave(session: Session): Session {
   const filteredHistory = session.history.filter((item) => {
     return item.message.role !== "system";

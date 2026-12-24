@@ -112,6 +112,7 @@ import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
 import { VsCodeWebviewProtocol } from "../webviewProtocol";
 
+import { LiveEditController } from "../liveEdit/LiveEditController";
 import { EngineTurnRegistry } from "./engineTurnRegistry";
 import { MeetingHostService } from "../meeting/host";
 import { createNativeMeetingRunner } from "../meeting/nativeRunner";
@@ -145,6 +146,43 @@ export class VsCodeMessenger {
   private settingsModelsReloadPending = false;
   private settingsModelsReloadQueued = false;
   private readonly workflowHost: VsCodeWorkflowHost;
+
+  /**
+   * One live edit surface per ACP session. It renders streamed edit segments
+   * in a shared editor state and is disposed when its turn settles.
+   */
+  private readonly liveEdits = new Map<string, LiveEditController>();
+
+  private liveEditFor(sessionId: string): LiveEditController {
+    let controller = this.liveEdits.get(sessionId);
+    if (!controller) {
+      controller = new LiveEditController({
+        sessionId,
+        workspaceRoot:
+          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+        emitNotice: (message) => {
+          this.webviewProtocol.send("agent/event", {
+            type: "notice",
+            message,
+            sessionId,
+            turnId: "live-edit",
+            seq: 0,
+            timestamp: Date.now(),
+          } as never);
+        },
+      });
+      this.liveEdits.set(sessionId, controller);
+    }
+    return controller;
+  }
+
+  private async finishLiveEditSession(sessionId: string): Promise<void> {
+    const controller = this.liveEdits.get(sessionId);
+    if (!controller) return;
+    this.liveEdits.delete(sessionId);
+    await controller.end();
+    controller.dispose();
+  }
 
   private async selectedChatModel(): Promise<ModelDescription> {
     const configHandler = await this.configHandlerPromise;
@@ -505,6 +543,9 @@ export class VsCodeMessenger {
       workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
       sendKernelStateChanged: (payload) => {
         this.webviewProtocol.send("acp/kernelStateChanged", payload);
+      },
+      onEditEvent: (sessionId, edit) => {
+        this.liveEditFor(sessionId).onEditEvent(edit);
       },
       prepareBundledAgent: () =>
         prepareBundledAgent({
@@ -1093,20 +1134,26 @@ export class VsCodeMessenger {
             });
             return { turnId, history: externalSession.history };
           }
-          const result = await this.acpHost.runExternalTurn(
-            sessionId,
-            msg.data.history,
-            (event) => {
-              this.webviewProtocol.send("agent/event", event);
-            },
-            {
-              ...(msg.data.mode ? { mode: msg.data.mode } : {}),
-              ...(msg.data.agentMode === "plan" ? { mode: "plan" } : {}),
-              ...(msg.data.modelTitle
-                ? { modelTitle: msg.data.modelTitle }
-                : {}),
-            },
-          );
+          let result: { turnId: string; history: Session["history"] };
+          try {
+            result = await this.acpHost.runExternalTurn(
+              sessionId,
+              msg.data.history,
+              (event) => {
+                this.liveEditFor(sessionId).onEngineEvent(event);
+                this.webviewProtocol.send("agent/event", event);
+              },
+              {
+                ...(msg.data.mode ? { mode: msg.data.mode } : {}),
+                ...(msg.data.agentMode === "plan" ? { mode: "plan" } : {}),
+                ...(msg.data.modelTitle
+                  ? { modelTitle: msg.data.modelTitle }
+                  : {}),
+              },
+            );
+          } finally {
+            await this.finishLiveEditSession(sessionId);
+          }
           externalSession.history = result.history;
           externalSession.acpKernelId =
             this.acpHost.bindingKernelId(sessionId) ??

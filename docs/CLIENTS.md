@@ -96,6 +96,17 @@ TNT and built against this repository's `core/`.
 - Configuration is the same local state as the CLI: `~/.tnt/config.yaml`,
   `~/.tnt/settings.json` and a repository `.tnt/` directory. Activation
   registers the generated config YAML schema for `.tnt/**/*.yaml`.
+- Composer context is body content. A highlighted selection is inserted as an
+  editable code fence (`CodeFence`), file references as editable `@path` text,
+  and pasted or picked images as inline image blocks. None of these are
+  rendered as attachment chips above the input.
+- A non-empty editor selection shows an inline hint with **Add to Chat**
+  (`Ctrl/Cmd+L`) and **Edit** (`Ctrl/Cmd+I`). The editor context menu exposes
+  the same two actions directly at the top (`0_tnt` group), and **Edit** runs
+  the inline edit flow in place through the vertical diff instead of focusing
+  the agent panel.
+- Composer footer tooltips and icon buttons (including **Attach File**) use the
+  Cursor-style elevated pill and ghost circular button treatment.
 
 Build and package it from its own directories:
 

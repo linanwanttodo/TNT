@@ -1436,6 +1436,41 @@
   caret-color: var(--tnt-text-primary);
 }
 
+/* Editable code fence inserted from an editor selection: body content, not
+   a chip. Styled like Cursor's inline code block with a quiet file header. */
+.agent-composer .tiptap pre.agent-code-fence {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 8px;
+  background: var(--tnt-bg-quinary);
+  color: var(--tnt-text-primary);
+  font-family: var(--tnt-font-family-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+}
+
+.agent-composer .tiptap pre.agent-code-fence::before {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--tnt-text-tertiary);
+  content: attr(data-header);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  user-select: none;
+}
+
+.agent-composer .tiptap pre.agent-code-fence code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  white-space: pre-wrap;
+}
+
 .agent-context-chip {
   display: inline-flex;
   max-width: 100%;
@@ -3391,13 +3426,50 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--tnt-bg-quaternary);
-  color: var(--tnt-text-secondary);
+  background: transparent;
+  color: var(--tnt-text-tertiary);
   cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background-color 0.12s ease;
 }
 
 .agent-composer-add:hover {
+  background: var(--tnt-bg-quaternary);
   color: var(--tnt-text-primary);
+}
+
+/* Cursor-style composer icon buttons (attach, add context): ghost circles. */
+.agent-composer-attach {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tnt-text-tertiary);
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background-color 0.12s ease;
+}
+
+.agent-composer-attach:hover {
+  background: var(--tnt-bg-quaternary);
+  color: var(--tnt-text-primary);
+}
+
+/* Cursor-style tooltip: compact elevated pill, no host grey outline. */
+.agent-cursor-tooltip {
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 6px;
+  background: var(--tnt-bg-elevated);
+  box-shadow: var(--tnt-shadow-popup);
+  color: var(--tnt-text-primary);
+  font-size: 11px;
+  line-height: 16px;
 }
 
 /* Context usage swatches: square markers like the reference panel. */

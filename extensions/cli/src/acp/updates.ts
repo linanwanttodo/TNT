@@ -237,10 +237,41 @@ function readFileText(path: string): string | null {
 function editMeta(
   editId: string,
   path: string,
-  phase: "begin" | "end",
+  phase: "begin" | "segment" | "end",
   toolName: string,
 ): Record<string, unknown> {
   return { tnt: { edit: { editId, path, phase, tool: toolName } } };
+}
+
+/**
+ * A mid-generation snapshot of one file being edited. The ACP client renders
+ * it in the open editor; the last snapshot of a tool call is superseded by the
+ * final diff on tool_call_update, so this only needs the text built so far.
+ */
+export function editSegmentUpdate(options: {
+  editId: string;
+  path: string;
+  oldText?: string | null;
+  newText: string;
+  toolName: string;
+}): acp.SessionUpdate {
+  return {
+    sessionUpdate: "tool_call_update",
+    toolCallId: options.editId,
+    name: options.toolName,
+    status: "in_progress",
+    content: [
+      {
+        type: "diff",
+        path: options.path,
+        ...(options.oldText === null || options.oldText === undefined
+          ? {}
+          : { oldText: options.oldText }),
+        newText: options.newText,
+      } as acp.ToolCallContent,
+    ],
+    _meta: editMeta(options.editId, options.path, "segment", options.toolName),
+  } as acp.SessionUpdate;
 }
 
 /**

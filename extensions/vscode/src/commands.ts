@@ -154,7 +154,41 @@ const getCommandsMap: (
     });
   }
 
+  const addSelectionToChat = async () => {
+    const isContinueInputFocused = await sidebar.webviewProtocol.request(
+      "isContinueInputFocused",
+      undefined,
+      false,
+    );
+
+    // This is a temporary fix—sidebar.webviewProtocol.request is blocking
+    // when the GUI hasn't yet been setup and we should instead be
+    // immediately throwing an error, or returning a Result object
+    focusGUI();
+    if (!sidebar.isReady) {
+      const isReady = await waitForSidebarReady(sidebar, 5000, 100);
+      if (!isReady) {
+        return;
+      }
+    }
+
+    if (isContinueInputFocused) {
+      hideGUI();
+    } else {
+      focusGUI();
+
+      sidebar.webviewProtocol?.request(
+        "focusContinueInputWithoutClear",
+        undefined,
+      );
+
+      void addHighlightedCodeToContext(sidebar.webviewProtocol);
+    }
+  };
+
   return {
+    "tnt.focusContinueInputWithoutClear": addSelectionToChat,
+    "tnt.addSelectionToChat": addSelectionToChat,
     "tnt.acceptDiff": async (newFileUri?: string, streamId?: string) => {
       void processDiff(
         "accept",
@@ -292,42 +326,11 @@ const getCommandsMap: (
         void addHighlightedCodeToContext(sidebar.webviewProtocol);
       }
     },
-    "tnt.focusContinueInputWithoutClear": async () => {
-      const isContinueInputFocused = await sidebar.webviewProtocol.request(
-        "isContinueInputFocused",
-        undefined,
-        false,
-      );
-
-      // This is a temporary fix—sidebar.webviewProtocol.request is blocking
-      // when the GUI hasn't yet been setup and we should instead be
-      // immediately throwing an error, or returning a Result object
-      focusGUI();
-      if (!sidebar.isReady) {
-        const isReady = await waitForSidebarReady(sidebar, 5000, 100);
-        if (!isReady) {
-          return;
-        }
-      }
-
-      if (isContinueInputFocused) {
-        hideGUI();
-      } else {
-        focusGUI();
-
-        sidebar.webviewProtocol?.request(
-          "focusContinueInputWithoutClear",
-          undefined,
-        );
-
-        void addHighlightedCodeToContext(sidebar.webviewProtocol);
-      }
-    },
-    // QuickEditShowParams are passed from CodeLens, temp fix
-    // until we update to new params specific to Edit
+    // Inline edit directly in the editor (same flow as Cursor's Cmd+I):
+    // the selected range is edited in place via the vertical diff, never by
+    // jumping focus to the agent panel.
     "tnt.focusEdit": async (args?: QuickEditShowParams) => {
-      focusGUI();
-      sidebar.webviewProtocol?.request("focusEdit", undefined);
+      await quickEdit.show(args);
     },
     "tnt.addCurrentSelectionToEdit": async () => {
       focusGUI();
