@@ -1,6 +1,5 @@
-import { turnRunnerService } from "../services/TurnRunnerService.js";
+import { engineServices } from "../engine/context.js";
 import { loadSessionById } from "../session/index.js";
-import { messageQueue } from "../stream/messageQueue.js";
 
 import type { SubAgentResult } from "./executor.js";
 import type { SubagentRun } from "./runtime/spawner.js";
@@ -106,7 +105,6 @@ export function injectSubagentCompletion(
   }
   const message = formatSubagentCompletion(run, result);
   injectedRuns.add(run.runId);
-  void messageQueue.enqueueMessage(message);
-  turnRunnerService.startDraining();
+  void engineServices().queueMessage?.(message);
   return true;
 }

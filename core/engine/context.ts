@@ -63,9 +63,9 @@ export interface HooksPort {
 }
 
 /**
- * Where MCP tool calls go. The CLI fallback is the process-wide MCPService;
- * another host supplies its own instance so the tools it advertised are the
- * ones that answer.
+ * Where MCP tool calls go. The default provider is the CLI's process-wide
+ * MCPService; another host supplies its own instance so the tools it
+ * advertised are the ones that answer.
  */
 export interface McpPort {
   runTool(
@@ -74,6 +74,20 @@ export interface McpPort {
     serverName?: string,
     signal?: AbortSignal,
   ): Promise<unknown>;
+  /** The connected servers, when the host assembles a tool catalog from them. */
+  getState?(): { connections: any[] };
+}
+
+/**
+ * The optional git-aware prompt integration. It only observes file-edit
+ * tools to keep the host's AI integration settings in step; a host that
+ * has no such integration leaves this unset.
+ */
+export interface GitAiIntegrationPort {
+  trackToolUse(
+    toolCall: { name: string; arguments?: any },
+    hookEventName: "PreToolUse" | "PostToolUse",
+  ): Promise<void>;
 }
 
 /**
@@ -171,6 +185,14 @@ export interface EngineServices {
   hooks?: HooksPort;
   /** Where MCP tool calls run. Unset keeps the CLI's MCPService singleton. */
   mcp?: McpPort;
+  /** The host's git AI integration, when it has one. */
+  gitAiIntegration?: GitAiIntegrationPort;
+  /**
+   * Delivers a message to the running surface's queue and wakes it. The CLI
+   * provider backs this with its message queue and turn runner; a host with
+   * no queue leaves it unset.
+   */
+  queueMessage?: (message: string) => Promise<boolean> | boolean;
   /**
    * Stamps and publishes an event on the running turn's stream. The
    * controller installs it for the duration of a turn so a composite tool
@@ -292,6 +314,21 @@ export function engineServices(): EngineServices {
 /** Whether this run was given an explicit host service set. */
 export function hasEngineServices(): boolean {
   return storage.getStore() !== undefined;
+}
+
+/**
+ * The conversation a delegated run acts for: its own id, unless the host
+ * names the conversation that spawned it. Approvals and audit entries are
+ * keyed by this id so they reach the whole delegated subtree, and stay apart
+ * from another conversation in the same process.
+ */
+export function currentEngineConversationId(): string {
+  const hosted = currentHostedSession();
+  if (hosted) {
+    return hosted.conversationId ?? hosted.sessionId;
+  }
+  const services = engineServices();
+  return services.session?.conversationId ?? currentEngineSessionId();
 }
 
 /**
