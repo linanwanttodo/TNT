@@ -7,6 +7,7 @@ import { handleBrief } from "./brief.js";
 import { handleIndex } from "./codebaseIndex.js";
 import { handleConfig } from "./config.js";
 import { handleCost } from "./cost.js";
+import { handleDebug } from "./debug.js";
 import { handleDiagnostics } from "./diagnostics.js";
 import { handleHelp } from "./help.js";
 import { handleIdeCommand } from "./ide.js";
@@ -64,6 +65,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     think: (args) => handleThink(args),
     vim: (args) => handleVim(args),
     latex: (args) => handleLatex(args),
+    debug: () => handleDebug(),
     theme: () => ({ openThemeSelector: true }),
     config: (args) => handleConfig(args),
     compact: () => {

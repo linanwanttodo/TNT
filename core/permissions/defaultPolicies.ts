@@ -24,6 +24,9 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     { tool: "CheckBackgroundJob", permission: "allow" },
     { tool: "Browser", permission: "ask" },
     { tool: "Computer", permission: "ask" },
+    // Inspection (stack, variables, breakpoints) is allowed; the Debug tool
+    // escalates launch, attach and evaluate to "ask" in its own policy hook.
+    { tool: "Debug", permission: "allow" },
     { tool: "AskQuestion", permission: "allow" },
     { tool: "Advisor", permission: "allow" },
     { tool: "EnterPlanMode", permission: "allow" },

@@ -1,5 +1,6 @@
 import { browserTool } from "core/tools/browser.js";
 import { computerTool } from "core/tools/computer.js";
+import { debugTool } from "core/tools/debug.js";
 import { fetchTool } from "core/tools/fetch.js";
 import { importGraphTool } from "core/tools/importGraph.js";
 import { listFilesTool } from "core/tools/listFiles.js";
@@ -103,6 +104,7 @@ const BASE_BUILTIN_TOOLS: Tool[] = [
   advisorTool,
   browserTool,
   computerTool,
+  debugTool,
   enterPlanModeTool,
   exitPlanModeTool,
   webSearchTool,

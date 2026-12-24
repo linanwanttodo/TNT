@@ -397,6 +397,8 @@ const en = {
   "vim.disabled": "Vim keys off. Typing is unchanged.",
   "vim.invalid": "Unknown vim setting: {value}. Use /vim on or /vim off.",
   "cmd.latex": "Render math in answers as Unicode (/latex on|off)",
+  "cmd.debug": "Show debug sessions and where the program is paused (/debug)",
+  "debug.none": "No debug session.",
   "latex.enabled":
     "Math rendering on. $...$ and $$...$$ in answers show as Unicode.",
   "latex.disabled": "Math rendering off. Math keeps its LaTeX source.",
@@ -1742,6 +1744,8 @@ const zhCN: Record<TranslationKey, string> = {
   "vim.disabled": "已关闭 vim 按键，输入方式保持不变。",
   "vim.invalid": "未知的 vim 设置：{value}。请使用 /vim on 或 /vim off。",
   "cmd.latex": "把回答里的数学渲染为 Unicode（/latex on|off）",
+  "cmd.debug": "查看调试会话与程序暂停位置（/debug）",
+  "debug.none": "当前没有调试会话。",
   "latex.enabled":
     "已开启数学渲染。回答中的 $...$ 与 $$...$$ 会显示为 Unicode。",
   "latex.disabled": "已关闭数学渲染，公式保持 LaTeX 原文。",
