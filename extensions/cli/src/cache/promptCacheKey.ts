@@ -1,7 +1,7 @@
 import type { Session } from "core/index.js";
+import { currentHostedSession } from "core/session/sessionScope.js";
 
 import { getCurrentSession } from "../session/index.js";
-import { currentHostedSession } from "../session/sessionScope.js";
 import { logger } from "../utils/logger.js";
 
 /**
