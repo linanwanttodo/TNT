@@ -14,6 +14,7 @@ import {
   normalizeCompletion,
   normalizeLocations,
   renderHover,
+  type LspCompletionItem,
 } from "./normalize.js";
 import {
   configuredIdleTimeoutMs,
