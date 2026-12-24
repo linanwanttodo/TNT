@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock of this module answers with one fixed string; the real
 // composition is what is under test here.
-vi.unmock("./systemMessage.js");
+vi.unmock("core/agent/systemMessage.js");
 
 const modelState = {
   ready: true,
   model: { name: "deepseek", model: "deepseek-chat", provider: "openai" },
 };
 
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     has: vi.fn(() => modelState.ready),
     getSync: vi.fn(() => ({ value: { model: modelState.model } })),
@@ -17,10 +17,10 @@ vi.mock("../services/ServiceContainer.js", () => ({
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi.fn((spec: string) => Promise.resolve(spec)),
 }));
-vi.mock("./markdownRules.js", () => ({
+vi.mock("core/agent/markdownRules.js", () => ({
   getConfigYamlRules: vi.fn(async () => []),
   loadMarkdownRulesWithMetadata: vi.fn(() => []),
   managedRulesDir: vi.fn(() => ".tnt/rules"),
@@ -41,7 +41,7 @@ vi.mock("core/prompt/environmentInfo.js", () => ({
   })),
 }));
 
-const { constructSystemMessage } = await import("./systemMessage.js");
+const { constructSystemMessage } = await import("core/agent/systemMessage.js");
 
 describe("environment context for model and machine questions", () => {
   it("names the active model and provider in the environment block", async () => {
@@ -72,7 +72,8 @@ describe("environment context for model and machine questions", () => {
   });
 
   it("keeps machine facts out of the static spine", async () => {
-    const { buildSystemMessageSections } = await import("./systemMessage.js");
+    const { buildSystemMessageSections } =
+      await import("core/agent/systemMessage.js");
     const sections = await buildSystemMessageSections("default");
     const statics = sections
       .filter((section) => !section.volatile)
