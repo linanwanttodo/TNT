@@ -173,6 +173,23 @@ second time. It also declares no terminal support, so TNT runs commands locally.
 Models and settings come from the same `~/.tnt` files the CLI uses. External ACP
 kernels keep the editor file service and terminal behaviour described above.
 
+ACP is only the boundary between the agent engine and the host. The extension is
+still a native VS Code extension: streaming edits, decorations and highlight
+animations, diagnostics, the problems panel, terminal integration and selection
+actions are all implemented by the host with VS Code APIs. Switching the engine
+to an ACP process does not reduce that editor integration.
+
+For in-editor edits the built-in kernel keeps the single-approval TNT pipeline:
+the extension does not advertise `fs`, and the agent publishes edit diffs on
+`tool_call` / `tool_call_update`. Each edit carries standard ACP `diff` content
+(`path`, `oldText`, `newText`) plus `_meta.tnt.edit` with
+`{ editId, path, phase: "begin" | "segment" | "end", tool }`. The host's editor
+bridge applies and highlights those edits in the open editor through VS Code
+APIs; `begin`/`segment`/`end` express the start, incremental segments and end of
+one edit. A host that prefers edits to go through the editor buffer can instead
+advertise `fs.readTextFile` / `fs.writeTextFile`; the TNT worker then routes the
+file tools through the client's file service.
+
 ## Current limits
 
 The current release covers the session lifecycle, prompts, streaming updates,

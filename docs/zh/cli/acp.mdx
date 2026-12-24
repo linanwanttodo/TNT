@@ -149,6 +149,19 @@ TNT 扩展把 TNT 智能体随 vsix 一起打包（`agent/tnt-cli.tar.gz`），�
 能力，命令由 TNT 在本地执行。模型与设置来自与 CLI 相同的 `~/.tnt` 文件。外部 ACP
 内核保持上文所述的编辑器文件服务与终端行为。
 
+ACP 只是智能体引擎与宿主之间的协议边界。扩展本身仍是原生 VS Code 扩展：流式应用
+修改、装饰与高亮动画、诊断、问题面板、终端集成、选区操作都由宿主用 VS Code API
+实现。把引擎换成 ACP 进程不会削弱这些编辑器集成。
+
+编辑器内就地编辑上，内置内核保留单次确认的 TNT 编辑流程：扩展不声明 `fs`，智能体
+在 `tool_call` / `tool_call_update` 上发布编辑 diff。每次编辑同时携带标准 ACP
+`diff` 内容（`path`、`oldText`、`newText`）以及 `_meta.tnt.edit`
+（`{ editId, path, phase: "begin" | "segment" | "end", tool }`）。宿主的编辑器桥接
+用 VS Code API 在打开的编辑器里应用并高亮这些编辑；`begin` / `segment` / `end`
+分别表示一次编辑的开始、逐段内容与结束。如果宿主希望写操作经过编辑器缓冲区，可以
+声明 `fs.readTextFile` / `fs.writeTextFile`，TNT worker 会把文件工具路由到客户端的
+文件服务。
+
 ## 当前限制
 
 当前版本覆盖会话生命周期、prompt、流式更新、权限、模式、模型选择、编辑器
