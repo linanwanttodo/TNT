@@ -81,6 +81,13 @@ describe("icons render", () => {
     const tnt = container.querySelector('[data-kernel-mark="tnt"]');
     expect(tnt?.querySelector("path")).not.toBeNull();
     const custom = container.querySelector('[data-kernel-mark="acp"]');
-    expect(custom?.textContent).toBe("M");
+    // Custom ACP backends use a plug mark, never an initial letter.
+    expect(custom?.querySelector("text")).toBeNull();
+    expect(custom?.querySelectorAll("path").length).toBeGreaterThan(0);
+    for (const mark of ["claude", "codex", "gemini", "acp"]) {
+      const svg = container.querySelector(`[data-kernel-mark="${mark}"]`) ??
+        document.querySelector(`[data-kernel-mark="${mark}"]`);
+      expect(svg?.querySelector("text")).toBeNull();
+    }
   });
 });

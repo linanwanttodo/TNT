@@ -11,6 +11,7 @@ import { loadHooksConfig } from "core/hooks/hookConfig.js";
 import { invalidatePluginCache } from "core/plugins/loader.js";
 import { getCurrentSession } from "core/session/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
 import {
   handleAgents,
   handleConfig,

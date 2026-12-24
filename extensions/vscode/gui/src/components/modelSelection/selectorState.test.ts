@@ -154,38 +154,84 @@ describe("partitionConfigOptions", () => {
 });
 
 describe("nativeConfigOptions", () => {
-  it("adapts models + prefs into the unified shape", () => {
+  it("adapts models + capability-backed prefs into the unified shape", () => {
+    const model = {
+      value: "deepseek-flash",
+      title: "deepseek-flash",
+      tag: "API.DEEPSEEK.COM",
+      contextLength: 500_000,
+      supportsReasoning: true,
+    };
     const options = nativeConfigOptions({
-      models: [
-        {
-          value: "deepseek-flash",
-          title: "deepseek-flash",
-          tag: "API.DEEPSEEK.COM",
-          contextLength: 500_000,
-        },
-      ],
+      models: [model],
       selectedTitle: "deepseek-flash",
-      panelModel: {
-        value: "deepseek-flash",
-        title: "deepseek-flash",
-        contextLength: 500_000,
-      },
-      prefs: { context: "128K", effort: "Max", fast: true, maxMode: true },
+      panelModel: model,
+      prefs: { context: "128K", effort: "Max" },
     });
     const parts = partitionConfigOptions(options);
     expect(parts.model?.currentValue).toBe("deepseek-flash");
     expect(parts.context[0]).toMatchObject({ currentValue: "128K" });
     expect(parts.effort[0]).toMatchObject({ currentValue: "Max" });
-    expect(parts.options).toEqual([
-      expect.objectContaining({ id: "fast", currentValue: true }),
-      expect.objectContaining({ id: "maxMode", currentValue: true }),
-    ]);
-    // 128K preset survives for a 500K model.
+    expect(parts.options).toEqual([]);
+    // Only context sizes the model can actually run are offered, and 128K
+    // survives for a 500K model.
     const context = parts.context[0];
+    expect(context.type).toBe("select");
     if (context.type === "select") {
-      expect(flattenSelectOptions(context).map((o) => o.value)).toContain(
-        "128K",
-      );
+      const values = flattenSelectOptions(context).map((o) => o.value);
+      expect(values).toContain("128K");
+      expect(values).not.toContain("1M");
+    }
+  });
+
+  it("exposes no dead switches and no controls the model lacks", () => {
+    const plain = {
+      value: "gpt-4",
+      title: "gpt-4",
+      contextLength: 128_000,
+      supportsReasoning: false,
+    };
+    const options = nativeConfigOptions({
+      models: [plain],
+      selectedTitle: "gpt-4",
+      panelModel: plain,
+      prefs: { context: "128K", effort: "Max" },
+    });
+    const ids = options.map((option) => option.id);
+    expect(ids).toEqual(["model", "context"]);
+    expect(ids).not.toContain("fast");
+    expect(ids).not.toContain("maxMode");
+    const parts = partitionConfigOptions(options);
+    expect(parts.effort).toEqual([]);
+    expect(parts.options).toEqual([]);
+    // No context control when the model does not declare a window.
+    expect(
+      nativeConfigOptions({ models: [], prefs: {} }).map((option) => option.id),
+    ).toEqual(["model"]);
+  });
+
+  it("names the native reasoning control and drops unsupported prefs", () => {
+    const reasoning = {
+      value: "claude-sonnet-4",
+      title: "claude-sonnet-4",
+      contextLength: 200_000,
+      supportsReasoning: true,
+    };
+    const parts = partitionConfigOptions(
+      nativeConfigOptions({
+        models: [reasoning],
+        panelModel: reasoning,
+        prefs: { effort: "Unknown", context: "9M" },
+      }),
+    );
+    expect(parts.effort[0]).toMatchObject({
+      name: "Reasoning",
+      currentValue: "High",
+    });
+    const context = parts.context[0];
+    expect(context.type).toBe("select");
+    if (context.type === "select") {
+      expect(context.currentValue).toBe("200K");
     }
   });
 });
@@ -200,16 +246,5 @@ describe("favorite and details helpers", () => {
       ),
     ).toEqual(["gamma", "alpha", "beta"]);
     expect(favoritesFirst(items, [], (item) => item)).toEqual(items);
-  });
-
-  it("labels the native details controls as Reasoning and Fast mode", () => {
-    const parts = partitionConfigOptions(
-      nativeConfigOptions({
-        models: [],
-        prefs: {},
-      }),
-    );
-    expect(parts.effort[0]).toMatchObject({ name: "Reasoning" });
-    expect(parts.options[0]).toMatchObject({ id: "fast", name: "Fast mode" });
   });
 });

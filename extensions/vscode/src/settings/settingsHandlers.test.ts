@@ -1,3 +1,7 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -42,6 +46,31 @@ describe("createSettingsHandlers", () => {
       sources: undefined,
       layers: undefined,
     });
+  });
+
+  it("getSettings lists models defined only in the CLI config.yaml", async () => {
+    const globalDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "tnt-vscode-legacy-models-"),
+    );
+    fs.writeFileSync(
+      path.join(globalDir, "config.yaml"),
+      `name: TNT
+models:
+  - name: DeepSeek Coder
+    provider: deepseek
+    model: deepseek-flash
+`,
+    );
+    const handlers = createSettingsHandlers({
+      service: mockService(),
+      globalDir,
+      mergeGuiLocalStoragePrefs: vi.fn(),
+    });
+
+    const result = await handlers.getSettings();
+    expect(
+      (result.settings.models as Array<{ name: string }>).map((m) => m.name),
+    ).toContain("DeepSeek Coder");
   });
 
   it("getSettings formats structured load errors as strings", async () => {

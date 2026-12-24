@@ -192,13 +192,19 @@ export function currentSelectOptionName(
 // Native kernel adapter: existing model config + agentModelConfigs prefs
 // shaped as AcpConfigOption[] so both kernels render through one path.
 //
-// Honesty note: nothing outside the selector consumes agentModelConfigs
-// today (verified by grep), so Context/Effort/Fast/MAX for the native
-// kernel are stored preferences only. The UI labels them as such; wiring
-// them into the engine is a separate task.
+// Only controls backed by a real model capability are exposed: reasoning
+// depth when the model supports reasoning, and context-window sizes the
+// model actually declares. Everything the native engine has no operation
+// for stays out of the panel.
 // ---------------------------------------------------------------------------
 
-export const NATIVE_EFFORTS = ["Low", "Medium", "High", "Extra High", "Max"];
+export const NATIVE_EFFORTS = [
+  "Low",
+  "Medium",
+  "High",
+  "Extra High",
+  "Max",
+] as const;
 
 export interface NativeModelOption {
   value: string;
@@ -207,6 +213,8 @@ export interface NativeModelOption {
   tag?: string;
   disabled?: boolean;
   contextLength?: number;
+  /** The model supports a reasoning-depth setting. */
+  supportsReasoning?: boolean;
 }
 
 /** Favorites are scoped to the backend whose model list reported the model. */
@@ -240,15 +248,26 @@ export function formatContextLength(value?: number): string {
   return `${Math.round(value / 1000)}K`;
 }
 
+/**
+ * Context sizes the model can actually run: the declared window and the
+ * smaller standard presets. Never offers a window larger than the model
+ * declares.
+ */
 export function nativeContextPresets(model?: NativeModelOption): string[] {
-  const values = new Set<string>();
-  if (model?.contextLength) {
-    values.add(formatContextLength(model.contextLength));
+  const declared = model?.contextLength;
+  if (!declared || declared <= 0) {
+    return [];
   }
+  const values = new Map<string, number>();
+  values.set(formatContextLength(declared), declared);
   for (const preset of [100_000, 128_000, 200_000, 500_000, 1_000_000]) {
-    values.add(formatContextLength(preset));
+    if (preset < declared) {
+      values.set(formatContextLength(preset), preset);
+    }
   }
-  return [...values];
+  return [...values.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .map(([label]) => label);
 }
 
 export function nativeConfigOptions(input: {
@@ -259,7 +278,7 @@ export function nativeConfigOptions(input: {
   prefs: AgentModelPrefs;
 }): AcpConfigOption[] {
   const { models, selectedTitle, panelModel, prefs } = input;
-  return [
+  const options: AcpConfigOption[] = [
     {
       type: "select",
       id: "model",
@@ -272,38 +291,37 @@ export function nativeConfigOptions(input: {
         description: model.tag,
       })),
     },
-    {
+  ];
+
+  const contextValues = nativeContextPresets(panelModel ?? undefined);
+  if (contextValues.length > 0) {
+    options.push({
       type: "select",
       id: "context",
       name: "Context",
       category: "model_config",
-      currentValue: prefs.context ?? "",
-      options: nativeContextPresets(panelModel ?? undefined).map((value) => ({
-        value,
-        name: value,
-      })),
-    },
-    {
+      currentValue:
+        prefs.context && contextValues.includes(prefs.context)
+          ? prefs.context
+          : contextValues[contextValues.length - 1],
+      options: contextValues.map((value) => ({ value, name: value })),
+    });
+  }
+
+  if (panelModel?.supportsReasoning) {
+    const effortValues: readonly string[] = NATIVE_EFFORTS;
+    options.push({
       type: "select",
       id: "effort",
       name: "Reasoning",
       category: "thought_level",
-      currentValue: prefs.effort ?? "High",
-      options: NATIVE_EFFORTS.map((value) => ({ value, name: value })),
-    },
-    {
-      type: "boolean",
-      id: "fast",
-      name: "Fast mode",
-      category: "speed",
-      currentValue: prefs.fast ?? false,
-    },
-    {
-      type: "boolean",
-      id: "maxMode",
-      name: "MAX Mode",
-      category: "speed",
-      currentValue: prefs.maxMode ?? false,
-    },
-  ];
+      currentValue:
+        prefs.effort && effortValues.includes(prefs.effort)
+          ? prefs.effort
+          : "High",
+      options: effortValues.map((value) => ({ value, name: value })),
+    });
+  }
+
+  return options;
 }
