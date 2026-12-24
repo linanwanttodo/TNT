@@ -30,6 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "appearance", labelKey: "settings.nav.appearance", tab: "appearance" },
   { id: "tools", labelKey: "settings.nav.tools", tab: "tools" },
   { id: "rules", labelKey: "settings.nav.rules", tab: "rules" },
+  { id: "storage", labelKey: "settings.nav.storage", tab: "storage" },
   {
     id: "advanced",
     labelKey: "settings.nav.advanced",

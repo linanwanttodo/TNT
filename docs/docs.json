@@ -50,7 +50,12 @@
           {
             "group": "Architecture",
             "icon": "layer-group",
-            "pages": ["cli/architecture", "cli/acp", "cli/sessions"]
+            "pages": [
+              "cli/architecture",
+              "cli/acp",
+              "cli/sessions",
+              "cli/storage"
+            ]
           },
           {
             "group": "Extend",

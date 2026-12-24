@@ -19,6 +19,61 @@ import type { AgentEvent, AgentQuizItemAnswer } from "./agentEvents.js";
 import { ToCoreFromIdeOrWebviewProtocol } from "./core.js";
 import { ToWebviewFromIdeOrCoreProtocol } from "./webview.js";
 
+export interface StorageCategoryView {
+  id: string;
+  label: string;
+  description: string;
+  deletable: boolean;
+  paths: string[];
+  sizeBytes: number;
+  fileCount: number;
+  maxBytes?: number;
+}
+
+export interface StorageUsageView {
+  root: string;
+  generatedAt: string;
+  totalBytes: number;
+  categories: StorageCategoryView[];
+  configFiles: string[];
+  limits: { indexMaxBytes: number; cacheMaxBytes: number };
+  limitSources: { index: string; cache: string };
+  warnings: string[];
+}
+
+export interface StorageDeleteView {
+  freedBytes: number;
+  deleted: string[];
+  errors: string[];
+  usage: StorageUsageView;
+}
+
+export interface StorageUninstallView {
+  ok: boolean;
+  message?: string;
+}
+
+export interface StorageSessionView {
+  id: string;
+  kind: string;
+  title?: string;
+  sizeBytes: number;
+  updatedAtMs: number;
+  leased: boolean;
+  symlinked: boolean;
+}
+
+export interface StorageSessionsView {
+  sessions: StorageSessionView[];
+}
+
+export interface StorageDeleteSessionView {
+  ok: boolean;
+  trashedTo?: string;
+  error?: string;
+  sessions: StorageSessionView[];
+}
+
 export interface InstalledPluginView {
   id: string;
   name: string;
@@ -378,6 +433,26 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
    * its slash dropdown ahead of config prompt commands.
    */
   "commands/list": [undefined, { commands: CommandDescriptor[] }];
+  /**
+   * State directory storage usage by category, plus selective deletion and
+   * the uninstall/clean-data entry (core/storage). Host-handled like settings.
+   */
+  "storage/usage": [undefined, StorageUsageView];
+  "storage/delete": [
+    { categories: string[]; confirmed: boolean },
+    StorageDeleteView,
+  ];
+  "storage/uninstall": [
+    { target: "data" | "extension"; confirmed: boolean },
+    StorageUninstallView,
+  ];
+  /** Session files under sessions/: list with sizes, delete one to the trash. */
+  "storage/sessions": [undefined, StorageSessionsView];
+  "storage/deleteSession": [
+    { id: string; kind?: string; confirmed: boolean },
+    StorageDeleteSessionView,
+  ];
+
   /**
    * Execute one system slash command in the host. The result is the
    * registry's discriminated union: `message` renders locally (never enters

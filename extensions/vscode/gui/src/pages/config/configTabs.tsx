@@ -5,6 +5,7 @@ import { McpSection } from "./sections/McpSection";
 import { ModelsSection } from "./sections/ModelsSection";
 import { PluginsSection } from "./sections/PluginsSection";
 import { RulesSection } from "./sections/RulesSection";
+import { StorageSection } from "./sections/StorageSection";
 import { ToolsSection } from "./sections/ToolsSection";
 import { UnifiedSettingsSection } from "./sections/UnifiedSettingsSection";
 
@@ -79,6 +80,15 @@ export const CONFIG_TABS: ConfigTabDef[] = [
     component: (
       <ConfigSection>
         <RulesSection />
+      </ConfigSection>
+    ),
+  },
+  {
+    id: "storage",
+    labelKey: "settings.nav.storage",
+    component: (
+      <ConfigSection>
+        <StorageSection />
       </ConfigSection>
     ),
   },

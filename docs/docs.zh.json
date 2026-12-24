@@ -50,7 +50,12 @@
           {
             "group": "架构",
             "icon": "layer-group",
-            "pages": ["cli/architecture", "cli/acp", "cli/sessions"]
+            "pages": [
+              "cli/architecture",
+              "cli/acp",
+              "cli/sessions",
+              "cli/storage"
+            ]
           },
           {
             "group": "扩展",
@@ -89,8 +94,14 @@
     }
   },
   "redirects": [
-    { "source": "/customize", "destination": "/" },
-    { "source": "/guides", "destination": "/" }
+    {
+      "source": "/customize",
+      "destination": "/"
+    },
+    {
+      "source": "/guides",
+      "destination": "/"
+    }
   ],
   "navbar": {
     "primary": {
