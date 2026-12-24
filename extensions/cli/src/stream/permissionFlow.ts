@@ -98,12 +98,10 @@ export interface RequestUserPermissionOptions {
 export type UserPermissionOptions = RequestUserPermissionOptions;
 
 function defaultPermissionManager(): ToolPermissionManager {
-  const manager =
-    engineServices().permissionManager ?? permissionEngine()?.manager;
-  if (!manager) {
-    throw new Error("No permission manager is available for this session");
-  }
-  return manager;
+  return (
+    engineServices().permissionManager ??
+    (permissionEngine()?.manager as ToolPermissionManager)
+  );
 }
 
 // Helper function to request user permission

@@ -10,14 +10,12 @@ import {
 
 import { services } from "../services/index.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
-import { turnRunnerService } from "../services/TurnRunnerService.js";
 import {
   SERVICE_NAMES,
   type MCPServiceState,
   type ModelServiceState,
 } from "../services/types.js";
 import * as sessionModule from "../session/index.js";
-import { messageQueue } from "../stream/messageQueue.js";
 
 export * from "core/engine/context.js";
 
@@ -63,8 +61,12 @@ function buildDefaultEngineServices(): EngineServices {
         return "";
       }
     },
-    queueMessage: (message: string) => {
-      const queued = messageQueue.enqueueMessage(message);
+    queueMessage: async (message: string) => {
+      const [{ messageQueue }, { turnRunnerService }] = await Promise.all([
+        import("../stream/messageQueue.js"),
+        import("../services/TurnRunnerService.js"),
+      ]);
+      const queued = await messageQueue.enqueueMessage(message);
       turnRunnerService.startDraining();
       return queued;
     },
