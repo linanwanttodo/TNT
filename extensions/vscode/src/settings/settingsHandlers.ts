@@ -1,3 +1,4 @@
+import { mergeLegacyConfigModels } from "core/settings/legacyConfigModels";
 import type { ToCoreFromWebviewProtocol } from "core/protocol/coreWebview";
 // Relative (not "core/...") so this module's unit tests run without the
 // extension's node_modules core alias installed.
@@ -376,7 +377,13 @@ export function createSettingsHandlers(
 
   async function payload(changedKeys: string[]) {
     const loaded = await service.load();
-    const redacted = redactSettingsForWebview(loaded.settings);
+    // Models defined only in the CLI's config.yaml join the settings view so
+    // every surface lists the same catalog the runtime table uses.
+    const mergedSettings = mergeLegacyConfigModels(
+      loaded.settings,
+      deps.globalDir,
+    );
+    const redacted = redactSettingsForWebview(mergedSettings);
     const formatted = formatLoadErrors(loaded.errors);
     // Load errors ride the broadcast too: a corrupt settings file must
     // be visible in the UI, not only in the return value of the call
@@ -402,7 +409,9 @@ export function createSettingsHandlers(
       const loaded = await service.load();
       const formatted = formatLoadErrors(loaded.errors);
       return {
-        settings: redactSettingsForWebview(loaded.settings),
+        settings: redactSettingsForWebview(
+          mergeLegacyConfigModels(loaded.settings, deps.globalDir),
+        ),
         sources: loaded.sources as never,
         layers: loaded.layerInfos as never,
         ...(formatted ? { errors: formatted } : {}),

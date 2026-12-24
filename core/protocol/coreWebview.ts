@@ -1,3 +1,4 @@
+import type { ContextUsage } from "../context/contextUsage.js";
 import type {
   AcpConfigOption,
   AcpKernelInfo,
@@ -467,7 +468,13 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   /** Runs one engine turn; events stream back as `agent/event`. */
   "agent/runTurn": [
     AgentTurnRequest,
-    { turnId: string; history: ChatHistoryItem[]; mode?: PermissionMode },
+    {
+      turnId: string;
+      history: ChatHistoryItem[];
+      mode?: PermissionMode;
+      /** The last request's context breakdown, recorded by the engine. */
+      contextUsage?: ContextUsage;
+    },
   ];
   "agent/interruptTurn": [{ sessionId: string }, void];
   "agent/permissionResponse": [

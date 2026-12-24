@@ -113,7 +113,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     export: handleExport,
     import: handleImport,
     language: handleLanguage,
-    context: () => handleContext(),
+    context: (args) => handleContext(args),
     permissions: (args) => handlePermissions(args),
     memory: (args) => handleMemory(args),
     hooks: (args) => handleHooks(args),
