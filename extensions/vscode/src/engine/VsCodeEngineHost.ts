@@ -80,6 +80,7 @@ import { codebaseSearchTool } from "../../../cli/src/tools/codebaseSearch";
 import { codeTool, isCodeModeEnabled } from "../../../cli/src/tools/codeMode";
 import { completionTool } from "../../../cli/src/tools/completion";
 import { computerTool } from "core/tools/computer";
+import { debugTool } from "core/tools/debug";
 import { definitionTool } from "../../../cli/src/tools/definition";
 import { deleteFileTool } from "../../../cli/src/tools/deleteFile";
 import { diagnosticsTool } from "../../../cli/src/tools/diagnostics";
@@ -153,6 +154,7 @@ export const VSCODE_ENGINE_TOOLS: readonly CliTool[] = [
   viewDiffTool,
   browserTool,
   computerTool,
+  debugTool,
   enterPlanModeTool,
   exitPlanModeTool,
   codebaseSearchTool,

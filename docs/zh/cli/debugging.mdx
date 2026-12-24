@@ -1,0 +1,114 @@
+---
+title: "调试"
+description: "通过 DAP 适配器设置断点、单步执行，并查看栈帧与变量。"
+---
+
+## 工作原理
+
+TNT 只提供一个 `Debug` 工具，它用调试适配器协议（DAP）和你机器上的适配器通信。
+agent 负责启动适配器、驱动你的程序，并在程序暂停时读回栈帧、作用域、变量和表达式
+结果。TNT 不自带适配器，也不会下载任何东西：用到的就是你已经装好的那个。
+
+适配器和被调试进程运行在独立的进程组里。`/debug` 可以查看当前会话；即使没有显式
+关闭会话，这些进程也会随 TNT 一起退出。
+
+## 前置条件
+
+| 语言 | 适配器 | 安装方式 |
+| --- | --- | --- |
+| Python | `debugpy` | `python3 -m pip install debugpy`（或用虚拟环境，让它的 `python3` 排在 `PATH` 前面） |
+| Go | `dlv` | `go install github.com/go-delve/delve/cmd/dlv@latest` |
+| C / C++ / Rust | `gdb` | `gdb --interpreter=dap`，需要 GDB 14 及以上 |
+| C / C++ / Rust / Swift | `lldb-dap` | 较新的 LLVM 自带 |
+
+经过端到端验证的是 Python 和 Go 两条路径。`gdb` 与 `lldb-dap` 按官方命令行配置，
+但没有在这里做过完整实跑，用之前请当作未验证。
+
+适配器根据程序后缀选择（`.py` 用 `debugpy`，`.go` 用 `dlv`，`.c`/`.cpp`/`.rs`
+优先 `gdb`）。需要指定时显式传 `adapter`。
+
+## 一次会话的步骤
+
+工具由 agent 代替你调用，下面是它遵循的顺序，每一步都是一次调用：
+
+1. `launch {program, args?, stop_on_entry?}` 或 `attach {pid | port}` 开启会话，
+   结果里给出会话 id、状态和适配器。
+2. `set_breakpoints {file, lines, condition?}` 替换该文件的断点列表。它可以在
+   `launch` 之前调用：断点会被记住，并在适配器配置阶段应用。
+3. `continue` 运行到下一个断点、单步结束点、暂停或程序退出，结果会说明是哪一种、
+   停在哪里。
+4. `stack_trace` 列出暂停线程的栈帧；`scopes {frame_id?}` 列出作用域；
+   `variables {variable_ref, depth?}` 展开其中一个；`evaluate {expression, frame_id?}`
+   在暂停的帧里求值。
+5. `step_over`、`step_in`、`step_out` 前进一步并报告新位置；`pause` 打断正在运行的程序。
+6. `disconnect` 结束会话并终止被调试进程；`output` 返回目前抓到的程序输出。
+
+程序一直不停下来时，`continue` 和单步并不会报错，而是在超时后报告「仍在运行」，
+因为程序可能只是比较忙。适配器崩溃时会结束会话并附上适配器的 stderr，而不是一直等到超时。
+
+## 工具参考
+
+| 动作 | 参数 | 说明 |
+| --- | --- | --- |
+| `launch` | `program`（必需）、`args`、`cwd`、`adapter`、`stop_on_entry` | 程序路径必须在工作区内 |
+| `attach` | `adapter`、`pid` 或 `port`、`host`、`cwd` | `pid` 与 `port` 至少给一个 |
+| `set_breakpoints` | `file`、`lines`（必需）、`condition` | 替换该文件的断点列表；`lines: []` 表示清空 |
+| `clear_breakpoints` | `file`（可选） | 清空一个文件，省略则清空全部 |
+| `continue` | `timeout` | 等待下一次停止或退出 |
+| `step_over`、`step_in`、`step_out` | `timeout` | 单步并报告新位置 |
+| `pause` | `timeout` | 打断正在运行的程序 |
+| `stack_trace` | `levels` | 默认 20 帧 |
+| `scopes` | `frame_id` | 默认取栈顶帧 |
+| `variables` | `variable_ref`（必需）、`depth` | `depth` 展开嵌套引用，默认 1 |
+| `evaluate` | `expression`（必需）、`frame_id`、`context` | 默认 `repl` |
+| `threads` | | 被调试进程的线程 |
+| `output` | | 已抓到的程序输出，保留最新的部分 |
+| `sessions` | | 当前进程知道的所有会话 |
+| `disconnect` | | 结束会话并终止被调试进程 |
+
+`timeout` 单位是秒，默认 30，上限 120。适配器没能落下的断点会以 `pending` 状态
+保留并带上适配器给的原因，所以打在空行上的断点会显示出来，而不是静默消失。
+
+## 权限
+
+`Debug` 工具和其他内置工具一样登记在权限表里，其中三个动作总是会询问：
+
+- `launch` 与 `attach`：启动一个进程或连接到已有进程。
+- `evaluate`：在那个进程里执行表达式。
+
+只读检查（`sessions`、`output`、`threads`、`stack_trace`、`scopes`、`variables`）
+和断点编辑沿用工具本身的策略，默认是 `allow`。单步与继续也沿用该策略：程序在启动
+时已经过审批，每一步都追问会让单步无法使用。如果希望每次调用都确认，可在
+`/permissions` 里把 `Debug` 设为 `ask`。
+
+计划模式和「不问」模式会直接拒绝这个工具，因为它可以执行代码。`bypassPermissions`
+和其他工具一样跳过询问。传给 `program`、`file`、`cwd` 的路径必须落在工作区内。
+
+## 添加适配器
+
+在项目里放一份 `.tnt/dap.json`（或 `~/.tnt/dap.json` 对所有项目生效）：
+
+```json
+{
+  "adapters": {
+    "my-adapter": {
+      "command": "node",
+      "args": ["tools/dap-server.js", "--port=${port}"],
+      "connectMode": "tcp",
+      "fileTypes": [".tntlang"],
+      "launchDefaults": { "stopOnEntry": false }
+    }
+  }
+}
+```
+
+`connectMode` 默认是 `stdio`，适配器通过标准输入输出讲 DAP；设为 `tcp` 时，TNT 会把
+`${port}` 换成一个空闲的回环端口启动适配器，再连上去。与内置适配器同名的条目只覆盖
+它写出的字段。
+
+## 目前的限制
+
+- 每个 TNT 进程只跑一个会话；会话进行中再 `launch` 或 `attach` 会被拒绝，先 `disconnect`。
+- 不支持内存读取、反汇编、指令/数据断点，也不支持适配器发起的子会话（`startDebugging`）。
+- 适配器发来的 `runInTerminal` 请求会被拒绝；需要集成终端的被调试程序暂不支持。
+- 空闲超过十分钟的会话会自动关闭。

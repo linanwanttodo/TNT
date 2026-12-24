@@ -18,6 +18,7 @@ export const BUILT_IN_TOOL_NAMES = [
   "CallHierarchy",
   "Completion",
   "Computer",
+  "Debug",
   "Definition",
   "Delete",
   "Diagnostics",

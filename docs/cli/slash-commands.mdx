@@ -37,7 +37,47 @@ language, see [Language](/cli/i18n).
 | `/update`       | update the TNT installation                                                                                  |
 | `/theme`        | pick the UI theme with a live preview                                                                        |
 | `/vim`          | turn vim keys in the composer on or off, and remember the choice (`on`, `off`)                               |
-| `/latex`        | render `$...$` math in answers as Unicode, and remember the choice (`on`, `off`)                             |
+| `/latex`        | render `$...---
+title: "Slash Commands"
+description: "Everything reachable from the composer with a leading slash."
+---
+
+Type `/` in the composer to filter this list. Descriptions follow the selected
+language, see [Language](/cli/i18n).
+
+## Session
+
+| Command     | Effect                                           |
+| ----------- | ------------------------------------------------ |
+| `/help`     | show the help message                            |
+| `/clear`    | clear the chat history                           |
+| `/info`     | show session information                         |
+| `/exit`     | leave the chat                                   |
+| `/sessions` | show all saved sessions                          |
+| `/resume`   | resume a previous session                        |
+| `/fork`     | start a new session from the current history     |
+| `/tree`     | browse the session tree, continue from an entry or branch off it |
+| `/title`    | set the session title                            |
+| `/rename`   | rename the session                               |
+| `/export`   | export the session to a JSON file                |
+| `/import`   | import a session from a JSON file                |
+| `/goal`     | set the goal that the session is working towards |
+| `/todos`    | list this session's todo items                   |
+
+## Model and configuration
+
+| Command         | Effect                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `/model`        | switch between the configured models                                                                         |
+| `/config`       | browse and edit settings, or `list`/`get`/`set`/`unset` from the text command                                      |
+| `/think`        | set or show the reasoning depth for this session (`off`, `low`, `medium`, `high`, `xhigh`, `max`, `default`) |
+| `/init`         | create an `AGENTS.md` file                                                                                   |
+| `/language`     | change the interface language                                                                                |
+| `/update`       | update the TNT installation                                                                                  |
+| `/theme`        | pick the UI theme with a live preview                                                                        |
+| `/vim`          | turn vim keys in the composer on or off, and remember the choice (`on`, `off`)                               |
+ math in answers as Unicode, and remember the choice (`on`, `off`)                             |
+| `/debug`        | show the debug session: status, paused location and breakpoints                                              |
 | `/profile`      | switch the mode of work                                                                                      |
 | `/output-style` | switch the output style                                                                                      |
 | `/team`         | list or activate team rosters; `/team tasks` opens the active run's interactive task list                    |
