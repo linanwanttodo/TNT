@@ -7,10 +7,8 @@ import {
 } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { services } from "../services/index.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
+import { engineServices } from "../engine/context.js";
 import type { ModelServiceState } from "../services/types.js";
-import { SERVICE_NAMES } from "../services/types.js";
 import {
   beginTeamRun,
   finishTeamRun,
@@ -382,7 +380,7 @@ async function runWorkflowSummon(
   resolved: ResolvedSummon,
   context?: ToolRunContext,
 ): Promise<string> {
-  const parentSessionId = services.chatHistory.getSessionId();
+  const parentSessionId = engineServices().chatHistory.getSessionId?.() ?? "";
   if (!parentSessionId) {
     return failure(t("tools.noActiveSession"));
   }
@@ -402,7 +400,7 @@ async function runWorkflowSummon(
   const ticker = context?.toolCallId
     ? setInterval(() => {
         try {
-          services.chatHistory.addToolResult(
+          engineServices().chatHistory.addToolResult(
             context.toolCallId,
             `Team ${resolved.team.name} (${resolved.mode}): ` +
               `${record?.phases.join(" → ") || "starting"}, ` +
@@ -493,7 +491,7 @@ async function runLegacySummon(
     );
   }
 
-  const parentSessionId = services.chatHistory.getSessionId();
+  const parentSessionId = engineServices().chatHistory.getSessionId?.() ?? "";
   if (!parentSessionId) {
     return failure(t("tools.noActiveSession"));
   }
@@ -516,7 +514,7 @@ async function runLegacySummon(
         onOutputUpdate: context?.toolCallId
           ? (output: string) => {
               try {
-                services.chatHistory.addToolResult(
+                engineServices().chatHistory.addToolResult(
                   context.toolCallId,
                   output,
                   "calling",
@@ -577,9 +575,8 @@ async function runLegacySummon(
  * excludes the tool, and a denial dispatches nothing.
  */
 export const summonTeamTool = async (): Promise<Tool> => {
-  const modelServiceState = await serviceContainer.get<ModelServiceState>(
-    SERVICE_NAMES.MODEL,
-  );
+  const modelServiceState =
+    engineServices().model.getState() as ModelServiceState;
 
   return {
     ...SUMMON_TEAM_TOOL_META,

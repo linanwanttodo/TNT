@@ -12,7 +12,7 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 import { logger } from "core/util/log.js";
 import { ChatCompletionTool } from "openai/resources.mjs";
 
-import { services } from "../services/index.js";
+import { engineServices } from "../engine/context.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 
 export type { Tool, ToolCall, ToolParametersSchema, ToolRunResult };
@@ -112,7 +112,10 @@ export async function executeToolCall(
     });
 
     // Track edits if Git AI is enabled (no-op if not enabled)
-    await services.gitAiIntegration.trackToolUse(toolCall, "PreToolUse");
+    await engineServices().gitAiIntegration?.trackToolUse(
+      toolCall,
+      "PreToolUse",
+    );
 
     const context: ToolRunContext = {
       toolCallId: toolCall.id,
@@ -131,7 +134,10 @@ export async function executeToolCall(
     const duration = Date.now() - startTime;
 
     // Track edits if Git AI is enabled (no-op if not enabled)
-    await services.gitAiIntegration.trackToolUse(toolCall, "PostToolUse");
+    await engineServices().gitAiIntegration?.trackToolUse(
+      toolCall,
+      "PostToolUse",
+    );
 
     telemetryService.logToolResult({
       toolName: toolCall.name,

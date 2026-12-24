@@ -3,15 +3,14 @@ import { t } from "core/i18n/index.js";
 import type { Tool, ToolRunContext } from "core/tools/types.js";
 
 import { createLlmApi } from "../config/index.js";
+import { engineServices } from "../engine/context.js";
 import {
   formatPeerResult,
   normalizePeerRequest,
   runPeerExploration,
   type PeerReplicaRunner,
 } from "../peer/engine.js";
-import { services } from "../services/index.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
+import type { ModelServiceState } from "../services/types.js";
 import { executeSubAgent } from "../subagent/executor.js";
 
 import { PEER_TOOL_META } from "./peerMeta.js";
@@ -93,9 +92,12 @@ function peerAgentState(
  * handed to the engine, which fans it out to every replica in flight.
  */
 export const peerTool = async (): Promise<Tool> => {
-  const modelServiceState = await serviceContainer.get<ModelServiceState>(
-    SERVICE_NAMES.MODEL,
-  );
+  let modelServiceState: ModelServiceState;
+  try {
+    modelServiceState = engineServices().model.getState() as ModelServiceState;
+  } catch {
+    modelServiceState = { llmApi: null, model: null, assistant: null };
+  }
 
   return {
     ...PEER_TOOL_META,
@@ -139,7 +141,8 @@ export const peerTool = async (): Promise<Tool> => {
       }
       const { request } = normalized;
 
-      const parentSessionId = services.chatHistory.getSessionId();
+      const parentSessionId =
+        engineServices().chatHistory.getSessionId?.() ?? "";
       if (!parentSessionId) {
         return `Peer exploration not run. ${t("tools.noActiveSession")}`;
       }
@@ -196,7 +199,7 @@ export const peerTool = async (): Promise<Tool> => {
           progress.push(line);
           if (context?.toolCallId) {
             try {
-              services.chatHistory.addToolResult(
+              engineServices().chatHistory.addToolResult(
                 context.toolCallId,
                 progress.join("\n"),
                 "calling",

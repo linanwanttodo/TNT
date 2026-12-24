@@ -33,6 +33,15 @@ import { telemetryService } from "../telemetry/telemetryService.js";
 import { addContentSections, type ContentSections } from "./contentSections.js";
 import { recordDebugRoundFact } from "./debugRoundFact.js";
 import { calculateFallbackCost, detectProvider } from "./providerCost.js";
+import {
+  addTurnRound,
+  agentRowKeyOf,
+  beginTurnUsage,
+  endTurnUsage,
+  getLastTurnUsage,
+  peekTurnUsage,
+  peekTurnUsageRows,
+} from "./turnUsageLedger.js";
 
 /**
  * The last rounds' hit rates per conversation, for the floor check. The break
@@ -315,43 +324,6 @@ export interface TurnUsageSnapshot {
   contentSections?: ContentSections;
 }
 
-let turnUsage: TurnUsageSnapshot | null = null;
-let lastTurnUsage: TurnUsageSnapshot | null = null;
-/**
- * One ledger per delegated agent, keyed by its row dimensions. Parallel
- * dispatches write their own rows here instead of merging into the main turn's
- * ledger, so each agent's spend stays readable apart from the others.
- */
-const agentTurnUsage = new Map<string, TurnUsageSnapshot>();
-
-/**
- * The key an agent's row is filed under, or undefined for a round that belongs
- * to the main surface, which keeps its own row as before.
- */
-function agentRowKeyOf(dims: RoundUsageDims): string | undefined {
-  if (dims.agentType === undefined && dims.sessionId === undefined) {
-    return undefined;
-  }
-  return `${dims.agentType ?? ""}|${dims.sessionId ?? ""}`;
-}
-
-function emptyRow(): TurnUsageSnapshot {
-  return {
-    inputTokens: 0,
-    outputTokens: 0,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    cost: 0,
-    rounds: 0,
-  };
-}
-
-/** A user turn begins; the per-round ledger restarts. */
-export function beginTurnUsage(): void {
-  turnUsage = emptyRow();
-  agentTurnUsage.clear();
-}
-
 function addSections(
   row: TurnUsageSnapshot,
   sections: ContentSections | undefined,
@@ -381,13 +353,7 @@ function addRoundUsage(options: {
 }): void {
   const { inputTokens, outputTokens, cacheRead, cacheWrite, cost, dims } =
     options;
-  const key = agentRowKeyOf(dims);
-  if (key) {
-    const row = agentTurnUsage.get(key) ?? {
-      ...emptyRow(),
-      ...(dims.agentType === undefined ? {} : { agentType: dims.agentType }),
-      ...(dims.sessionId === undefined ? {} : { sessionId: dims.sessionId }),
-    };
+  addTurnRound(agentRowKeyOf(dims), (row) => {
     row.inputTokens += inputTokens;
     row.outputTokens += outputTokens;
     row.cacheReadTokens += cacheRead;
@@ -398,62 +364,23 @@ function addRoundUsage(options: {
     if (dims.systemPromptRewritten) {
       row.systemPromptRewritten = true;
     }
-    agentTurnUsage.set(key, row);
-    return;
-  }
-
-  if (turnUsage === null) {
-    turnUsage = emptyRow();
-  }
-  turnUsage.inputTokens += inputTokens;
-  turnUsage.outputTokens += outputTokens;
-  turnUsage.cacheReadTokens += cacheRead;
-  turnUsage.cacheWriteTokens += cacheWrite;
-  turnUsage.cost += cost;
-  turnUsage.rounds += 1;
-  addSections(turnUsage, dims.contentSections);
-  if (dims.systemPromptRewritten) {
-    turnUsage.systemPromptRewritten = true;
-  }
+    if (dims.agentType !== undefined) {
+      row.agentType = dims.agentType;
+    }
+    if (dims.sessionId !== undefined) {
+      row.sessionId = dims.sessionId;
+    }
+    return row;
+  });
 }
 
-/** The turn ended; the ledger is read once and cleared. */
-export function endTurnUsage(): TurnUsageSnapshot | null {
-  const snapshot = turnUsage;
-  turnUsage = null;
-  if (snapshot) lastTurnUsage = snapshot;
-  return snapshot;
-}
-
-/**
- * The running turn's ledger, for a surface that renders it while the turn
- * streams. Reading it does not consume it: `endTurnUsage` remains the one
- * place the ledger is closed.
- */
-export function peekTurnUsage(): TurnUsageSnapshot | null {
-  return turnUsage;
-}
-
-/**
- * Every ledger row that has recorded at least one round: the main surface's,
- * plus one per delegated agent. Summing the rows gives the process-wide total;
- * reading one gives that agent's own account. A row opened by
- * `beginTurnUsage` but not yet written to is left out, and a closed main row
- * is not listed here either.
- */
-export function peekTurnUsageRows(): TurnUsageSnapshot[] {
-  const rows: TurnUsageSnapshot[] = [];
-  if (turnUsage && turnUsage.rounds > 0) {
-    rows.push(turnUsage);
-  }
-  rows.push(...agentTurnUsage.values());
-  return rows;
-}
-
-/** The last turn's closed ledger, for a footer that keeps showing its cost. */
-export function getLastTurnUsage(): TurnUsageSnapshot | null {
-  return lastTurnUsage;
-}
+export {
+  beginTurnUsage,
+  endTurnUsage,
+  getLastTurnUsage,
+  peekTurnUsage,
+  peekTurnUsageRows,
+};
 
 // The accounting below is one long branch of provider shapes; the rules
 // themselves are the point, and splitting them would hide the order.

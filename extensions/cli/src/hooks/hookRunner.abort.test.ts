@@ -24,7 +24,7 @@ const sessionState = vi.hoisted(() => ({
 }));
 
 vi.mock("../services/index.js", () => ({
-  services: { model: { isReady: () => true } },
+  services: { model: { isReady: () => true, getState: () => sessionState } },
   serviceContainer: { get: async () => sessionState },
   SERVICE_NAMES: { MODEL: "model" },
 }));

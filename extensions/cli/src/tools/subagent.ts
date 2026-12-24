@@ -16,10 +16,8 @@ import {
   engineServices,
   hasEngineServices,
 } from "../engine/context.js";
-import { services } from "../services/index.js";
 import { ModelService } from "../services/ModelService.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { ModelServiceState, SERVICE_NAMES } from "../services/types.js";
+import type { ModelServiceState } from "../services/types.js";
 import {
   getCurrentTeamRunId,
   getCurrentTeamRunMember,
@@ -209,7 +207,7 @@ export const subagentTool = async (
 ): Promise<Tool> => {
   const modelServiceState =
     hostedModelState ??
-    (await serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL));
+    (engineServices().model.getState() as ModelServiceState);
 
   return {
     ...SUBAGENT_TOOL_META,
@@ -264,7 +262,7 @@ export const subagentTool = async (
         throw new Error(t("tools.unknownAgentType", { name: subagent_name }));
       }
 
-      const chatHistoryService = services.chatHistory;
+      const chatHistoryService = engineServices().chatHistory;
       const parentSessionId = currentEngineSessionId();
       if (!parentSessionId) {
         throw new Error(t("tools.noActiveSession"));
@@ -397,7 +395,7 @@ export const listSubagentsTool = async (
 ): Promise<Tool> => {
   const modelServiceState =
     hostedModelState ??
-    (await serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL));
+    (engineServices().model.getState() as ModelServiceState);
 
   return {
     ...LIST_SUBAGENTS_TOOL_META,

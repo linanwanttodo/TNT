@@ -1,6 +1,6 @@
 import { currentPromptCacheKey } from "../cache/promptCacheKey.js";
+import { engineServices } from "../engine/context.js";
 import type { PermissionMode } from "../permissions/types.js";
-import { services } from "../services/index.js";
 
 /**
  * What a run must not re-read from mutable services halfway through.
@@ -17,11 +17,10 @@ export interface RunConfigSnapshot {
 }
 
 let revision = 0;
-let current: RunConfigSnapshot | null = null;
 
 function readMode(): PermissionMode {
   try {
-    return services.toolPermissions.getState().currentMode;
+    return engineServices().toolPermissions.getState().currentMode;
   } catch {
     return "default";
   }
@@ -29,7 +28,7 @@ function readMode(): PermissionMode {
 
 function readHeadless(): boolean {
   try {
-    return services.toolPermissions.isHeadless();
+    return engineServices().toolPermissions.isHeadless();
   } catch {
     return false;
   }
@@ -42,21 +41,15 @@ export function captureRunSnapshot(
   > = {},
 ): RunConfigSnapshot {
   revision += 1;
-  current = Object.freeze({
+  return Object.freeze({
     revision,
     sessionId: overrides.sessionId ?? currentPromptCacheKey() ?? "session",
     mode: overrides.mode ?? readMode(),
     isHeadless: overrides.isHeadless ?? readHeadless(),
   });
-  return current;
-}
-
-export function getRunSnapshot(): RunConfigSnapshot {
-  return current ?? captureRunSnapshot();
 }
 
 /** Test and session cleanup. */
 export function resetRunSnapshot(): void {
   revision = 0;
-  current = null;
 }

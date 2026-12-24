@@ -1,4 +1,6 @@
 import { metrics } from "@opentelemetry/api";
+import type { Logger } from "@opentelemetry/api-logs";
+import type { LoggerProvider } from "@opentelemetry/sdk-logs";
 import type { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { logger } from "core/util/log.js";
 import { v4 as uuidv4 } from "uuid";
@@ -9,7 +11,11 @@ import { isHeadlessMode } from "../utils/cli.js";
 import { isRemoteAgent, isGitHubActions } from "../utils/git.js";
 
 import { detectTerminalType } from "./headerUtils.js";
-import { createMeterProvider } from "./otelSetup.js";
+import {
+  createLoggerProvider,
+  createMeterProvider,
+  parseLogSampleRatio,
+} from "./otelSetup.js";
 
 export interface TelemetryConfig {
   enabled: boolean;
@@ -23,9 +29,15 @@ export interface TelemetryConfig {
 /** Name this CLI reports to the telemetry backend. */
 export const TELEMETRY_SERVICE_NAME = "tnt-cli";
 
+/** OTel SeverityNumber.INFO. Kept numeric so api-logs stays off the eager graph. */
+const INFO_SEVERITY_NUMBER = 9;
+
 class TelemetryService {
   private meterProvider: MeterProvider | null = null;
   private meter: any = null;
+  private loggerProvider: LoggerProvider | null = null;
+  private eventLogger: Logger | null = null;
+  private logSampleRatio = 1;
   private config: TelemetryConfig;
   private startTime = Date.now();
   private activeStartTime: number | null = null;
@@ -49,6 +61,7 @@ class TelemetryService {
 
   constructor() {
     this.config = this.loadConfig();
+    this.logSampleRatio = parseLogSampleRatio();
     if (this.config.enabled) {
       void this.initialize();
     }
@@ -58,7 +71,9 @@ class TelemetryService {
     const hasOtelConfig = !!(
       process.env.OTEL_EXPORTER_OTLP_ENDPOINT ||
       process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT ||
-      process.env.OTEL_METRICS_EXPORTER
+      process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ||
+      process.env.OTEL_METRICS_EXPORTER ||
+      process.env.OTEL_LOGS_EXPORTER
     );
 
     // One name per switch, the same rule as the log level in utils/logger.ts: a
@@ -105,6 +120,15 @@ class TelemetryService {
       metrics.setGlobalMeterProvider(meterProvider);
       this.meter = metrics.getMeter(TELEMETRY_SERVICE_NAME, getVersion());
 
+      const logSetup = await createLoggerProvider(TELEMETRY_SERVICE_NAME);
+      if (logSetup) {
+        this.loggerProvider = logSetup.loggerProvider;
+        this.eventLogger = logSetup.loggerProvider.getLogger(
+          TELEMETRY_SERVICE_NAME,
+          getVersion(),
+        );
+      }
+
       this.initializeMetrics();
 
       // Set up graceful shutdown handlers
@@ -113,6 +137,7 @@ class TelemetryService {
       logger.info("Telemetry service initialized", {
         sessionId: this.config.sessionId,
         exporters: metricsExporters,
+        logExporters: logSetup?.exporters ?? [],
         exportInterval: process.env.OTEL_METRIC_EXPORT_INTERVAL || "20000",
       });
     } catch (error) {
@@ -426,7 +451,40 @@ class TelemetryService {
     this.responseTimeHistogram.record(timeMs, attributes);
   }
 
-  // Event logging methods (these will be implemented when OTLP logs support is added)
+  /**
+   * Ship one telemetry event as an OTel log record. Local debug logging always
+   * happens; emission never throws into the caller, so a broken collector
+   * cannot break the command that recorded the event.
+   */
+  private emitEvent(
+    name: string,
+    debugLabel: string,
+    attributes: Record<string, string>,
+  ) {
+    logger.debug(debugLabel, attributes);
+    if (!this.eventLogger) return;
+    if (!this.shouldSampleEvent()) return;
+    try {
+      this.eventLogger.emit({
+        eventName: name,
+        timestamp: new Date(),
+        severityNumber: INFO_SEVERITY_NUMBER,
+        severityText: "INFO",
+        body: name,
+        attributes,
+      });
+    } catch (error) {
+      logger.warn(`Failed to emit ${name} telemetry event`, error);
+    }
+  }
+
+  private shouldSampleEvent(): boolean {
+    if (this.logSampleRatio >= 1) return true;
+    if (this.logSampleRatio <= 0) return false;
+    return Math.random() < this.logSampleRatio;
+  }
+
+  // Event logging methods
   public logUserPrompt(promptLength: number, prompt?: string) {
     if (!this.isEnabled()) return;
 
@@ -440,8 +498,7 @@ class TelemetryService {
       attributes.prompt = prompt;
     }
 
-    // TODO: Implement OTLP logs export
-    logger.debug("User prompt event", attributes);
+    this.emitEvent("user_prompt", "User prompt event", attributes);
   }
 
   public logToolResult(options: {
@@ -477,8 +534,7 @@ class TelemetryService {
       attributes.error = options.error;
     }
 
-    // TODO: Implement OTLP logs export
-    logger.debug("Tool result event", attributes);
+    this.emitEvent("tool_result", "Tool result event", attributes);
   }
 
   public logApiRequest(options: {
@@ -512,8 +568,7 @@ class TelemetryService {
     if (options.agentType) attributes.agent_type = options.agentType;
     if (options.sessionId) attributes.agent_session_id = options.sessionId;
 
-    // TODO: Implement OTLP logs export
-    logger.debug("API request event", attributes);
+    this.emitEvent("api_request", "API request event", attributes);
   }
 
   public updateOrganization(organizationId: string) {
@@ -542,6 +597,18 @@ class TelemetryService {
    */
   public async shutdown(): Promise<void> {
     this.stopActiveTime();
+
+    if (this.loggerProvider) {
+      try {
+        logger.debug("Flushing telemetry logs before shutdown...");
+        await this.loggerProvider.forceFlush();
+        await this.loggerProvider.shutdown();
+        this.eventLogger = null;
+        logger.debug("Telemetry logs flushed successfully");
+      } catch (error) {
+        logger.warn("Failed to flush telemetry logs", error);
+      }
+    }
 
     if (this.meterProvider) {
       try {

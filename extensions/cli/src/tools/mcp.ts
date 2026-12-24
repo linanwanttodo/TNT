@@ -8,8 +8,7 @@ import type {
 } from "core/tools/types.js";
 import { logger } from "core/util/log.js";
 
-import { engineServices, hasEngineServices } from "../engine/context.js";
-import { services } from "../services/index.js";
+import { engineServices } from "../engine/context.js";
 import type { MCPConnectionInfo, MCPTool } from "../services/types.js";
 
 /**
@@ -114,7 +113,7 @@ export function convertMcpToolToInternalTool(
       // The wire call uses the name the server gave, so the server never sees
       // the namespace the model was shown.
       context?.signal?.throwIfAborted();
-      const mcp = hasEngineServices() ? engineServices().mcp : services.mcp;
+      const mcp = engineServices().mcp;
       const result = context?.signal
         ? await mcp?.runTool(mcpTool.name, args, serverName, context.signal)
         : await mcp?.runTool(mcpTool.name, args, serverName);

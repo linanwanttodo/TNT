@@ -79,10 +79,22 @@ describe("spec/otlp-metrics.md agrees with the telemetry service", () => {
     expect(doc).toMatch(/default is `console`/);
   });
 
-  it("claims logs are not exported only while the service says so", () => {
-    expect(/TODO: Implement OTLP logs export/.test(service)).toBe(
-      /not implemented/.test(doc),
-    );
+  it("documents the OTLP log export the service implements", () => {
+    expect(/TODO: Implement OTLP logs export/.test(service)).toBe(false);
+    expect(doc).not.toContain("not implemented");
+    for (const name of [
+      "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+      "OTEL_LOGS_EXPORTER",
+      "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+      "OTEL_LOGS_SAMPLE_RATIO",
+      "OTEL_BLRP_MAX_QUEUE_SIZE",
+    ]) {
+      expect(service).toContain(name);
+      expect(doc).toContain(name);
+    }
+    expect(service).toContain('`${base.trim().replace(/\\/$/, "")}/v1/logs`');
+    expect(doc).toContain("`/v1/logs` appended");
+    expect(doc).toContain("no localhost fallback");
   });
 
   it("says that the enablement switch alone starts nothing", () => {

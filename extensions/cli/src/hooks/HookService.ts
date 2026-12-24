@@ -26,8 +26,8 @@ export interface HookServiceState {
   config: HooksConfig;
   /** Whether all hooks are disabled (disableAllHooks: true) */
   disabled: boolean;
-  /** Hooks that have already run their "once" execution */
-  onceKeys: Set<string>;
+  /** Hooks whose "once" execution already ran, keyed by session id. */
+  onceKeys: Map<string, Set<string>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -41,7 +41,7 @@ export class HookService extends BaseService<HookServiceState> {
     super("hooks", {
       config: {},
       disabled: false,
-      onceKeys: new Set(),
+      onceKeys: new Map(),
     });
     this.cwd = process.cwd();
   }
@@ -69,7 +69,7 @@ export class HookService extends BaseService<HookServiceState> {
     return {
       config: loaded.hooks,
       disabled: loaded.disabled,
-      onceKeys: new Set(),
+      onceKeys: new Map(),
     };
   }
 
@@ -92,11 +92,17 @@ export class HookService extends BaseService<HookServiceState> {
     }
 
     try {
+      const sessionId = input.session_id || "default";
+      let onceKeys = this.currentState.onceKeys.get(sessionId);
+      if (!onceKeys) {
+        onceKeys = new Set();
+        this.currentState.onceKeys.set(sessionId, onceKeys);
+      }
       const result = await runHooks(
         this.currentState.config,
         input,
         input.cwd || this.cwd,
-        this.currentState.onceKeys,
+        onceKeys,
         signal,
       );
       return result;

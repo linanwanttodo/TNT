@@ -34,21 +34,19 @@ vi.mock("../subagent/asyncExecutor.js", () => ({
   dispatchSubAgent: vi.fn(),
   resumeSubagentRun: vi.fn(),
 }));
-vi.mock("../services/ServiceContainer.js", () => ({
-  serviceContainer: {
-    get: vi.fn(async () => undefined),
-  },
-}));
+const modelState = vi.hoisted(() => ({ value: undefined as unknown }));
+
 vi.mock("../services/index.js", () => ({
   services: {
     chatHistory: {
       getSessionId: vi.fn(() => "parent-session-id"),
       addToolResult: vi.fn(),
     },
+    model: {
+      getState: () => modelState.value,
+    },
   },
 }));
-
-import { serviceContainer } from "../services/ServiceContainer.js";
 import type { ModelServiceState } from "../services/types.js";
 import { executeSubAgent } from "../subagent/executor.js";
 import { DEFAULT_TEAMS } from "../team/defaultTeams.js";
@@ -110,7 +108,7 @@ beforeEach(() => {
 
 describe("dispatching a listed team member", () => {
   it("preprocess accepts a team member name the model service does not know", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
 
     const tool = await subagentTool();
 
@@ -127,7 +125,7 @@ describe("dispatching a listed team member", () => {
   });
 
   it("runs a team member on a synthesized state carrying the roster prompt", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
 
     const tool = await subagentTool();
 
@@ -148,7 +146,7 @@ describe("dispatching a listed team member", () => {
   });
 
   it("waits for team members by default so the lead cannot finish early", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
     vi.mocked(executeSubAgent).mockClear();
     teamRunId.value = "team-1";
     const tool = await subagentTool();
@@ -163,7 +161,7 @@ describe("dispatching a listed team member", () => {
   });
 
   it("still throws for a name nothing resolves", async () => {
-    vi.mocked(serviceContainer.get).mockResolvedValue(stateOf());
+    modelState.value = stateOf();
 
     const tool = await subagentTool();
 

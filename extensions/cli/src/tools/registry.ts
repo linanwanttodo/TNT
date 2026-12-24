@@ -14,8 +14,8 @@ import { viewDiffTool } from "core/tools/viewDiff.js";
 import { webSearchTool } from "core/tools/webSearch.js";
 import { writeChecklistTool } from "core/tools/writeChecklist.js";
 
-import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
-import type { MCPServiceState, ModelServiceState } from "../services/types.js";
+import { engineServices } from "../engine/context.js";
+import type { MCPConnectionInfo } from "../services/types.js";
 import { getCurrentTeamRunId } from "../session/index.js";
 
 import { advisorTool } from "./advisor.js";
@@ -171,9 +171,7 @@ export async function getAllAvailableTools(
     tools.push(uploadArtifactTool);
   }
 
-  const modelState = await serviceContainer.get<ModelServiceState>(
-    SERVICE_NAMES.MODEL,
-  );
+  const modelState = engineServices().model.getState();
   if (!modelState.model) {
     throw new Error(t("tools.modelServiceUninitialized"));
   }
@@ -218,10 +216,12 @@ export async function getAllAvailableTools(
 
   tools.push(await skillsTool());
 
-  const mcpState = await serviceContainer.get<MCPServiceState>(
-    SERVICE_NAMES.MCP,
+  const mcpState = engineServices().mcp?.getState?.();
+  tools.push(
+    ...mcpToolsFromConnections(
+      (mcpState?.connections ?? []) as MCPConnectionInfo[],
+    ),
   );
-  tools.push(...mcpToolsFromConnections(mcpState.connections));
 
   // Offered so a hidden MCP tool stays discoverable; the request builder drops
   // it again when no MCP schemas are being deferred.

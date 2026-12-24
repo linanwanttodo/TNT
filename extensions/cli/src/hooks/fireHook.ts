@@ -38,8 +38,11 @@ import type {
 } from "core/hooks/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { engineServices, hasEngineServices } from "../engine/context.js";
-import { services } from "../services/index.js";
+import {
+  currentEngineSessionId,
+  engineServices,
+  hasEngineServices,
+} from "../engine/context.js";
 import { getCurrentSession, getSessionFilePath } from "../session/index.js";
 
 const NOOP_RESULT: HookEventResult = { blocked: false, results: [] };
@@ -114,6 +117,17 @@ function withCappedContext(
   return result;
 }
 
+function currentPermissionMode(): string | undefined {
+  try {
+    const permissions = engineServices().toolPermissions;
+    return (
+      permissions.getCurrentMode?.() ?? permissions.getState?.()?.currentMode
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 function getCommonFields(): {
   session_id: string;
   transcript_path: string;
@@ -128,9 +142,7 @@ function getCommonFields(): {
   }
   try {
     const session = getCurrentSession();
-    const permissionMode = services.toolPermissions?.isReady()
-      ? services.toolPermissions.getState().currentMode
-      : undefined;
+    const permissionMode = currentPermissionMode();
 
     return {
       session_id: session.sessionId,
@@ -150,7 +162,7 @@ function getCommonFields(): {
 }
 
 function hooksPort() {
-  return hasEngineServices() ? engineServices().hooks : services.hooks;
+  return engineServices().hooks;
 }
 
 function isHookServiceReady(): boolean {
@@ -368,14 +380,31 @@ export async function fireUserPromptSubmit(
 /**
  * A SessionStart hook writes context for the session, and the session has no
  * message to put it in yet: the chat protocol only carries user and assistant
- * turns. The note is held here and taken by the first prompt of the run, which is
- * where the reference delivers it too.
+ * turns. The note is held per session and taken by the first prompt of the
+ * run, which is where the reference delivers it too.
  */
-let pendingSessionContext: string | undefined;
+const pendingSessionContext = new Map<string, string>();
 
-export function takeSessionStartContext(): string | undefined {
-  const note = pendingSessionContext;
-  pendingSessionContext = undefined;
+function sessionContextKey(): string {
+  try {
+    const sessionId = currentEngineSessionId();
+    if (sessionId) return sessionId;
+  } catch {
+    // The service set may not name a session in a unit test.
+  }
+  try {
+    return getCurrentSession().sessionId;
+  } catch {
+    return "";
+  }
+}
+
+export function takeSessionStartContext(
+  sessionId?: string,
+): string | undefined {
+  const key = sessionId ?? sessionContextKey();
+  const note = pendingSessionContext.get(key);
+  pendingSessionContext.delete(key);
   return note;
 }
 
@@ -395,8 +424,9 @@ export async function fireSessionStart(
 
   const result = await hooksPort()!.fireEvent(input, signal);
   if (result.additionalContext) {
-    pendingSessionContext = capHookContext(
-      compactSkillReminder(result.additionalContext),
+    pendingSessionContext.set(
+      input.session_id || sessionContextKey(),
+      capHookContext(compactSkillReminder(result.additionalContext)),
     );
   }
   return result;

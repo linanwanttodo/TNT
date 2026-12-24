@@ -10,11 +10,10 @@ import type {
 } from "core/workflow/index.js";
 
 import { createLlmApi } from "../config/index.js";
+import { engineServices } from "../engine/context.js";
 import { getDefaultToolPolicies } from "../permissions/defaultPolicies.js";
-import { services } from "../services/index.js";
 import { ModelService } from "../services/ModelService.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
+import type { ModelServiceState } from "../services/types.js";
 import { getSessionActiveTeam } from "../session/index.js";
 import { composeSubagentBrief } from "../subagent/brief.js";
 import { executeSubAgent, type SubAgentResult } from "../subagent/executor.js";
@@ -485,8 +484,9 @@ export function hostWorkflowDispatch(
   return createWorkflowDispatch({
     resolveAgentState,
     boundTeam,
-    modelServiceState: () =>
-      serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL),
-    parentSessionId: () => services.chatHistory.getSessionId() || undefined,
+    modelServiceState: async () =>
+      engineServices().model.getState() as ModelServiceState,
+    parentSessionId: () =>
+      engineServices().chatHistory.getSessionId?.() || undefined,
   });
 }
