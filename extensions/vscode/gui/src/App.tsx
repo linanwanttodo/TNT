@@ -4,13 +4,13 @@ import { MainEditorProvider } from "./components/mainInput/TipTapEditor";
 import { SubmenuContextProvidersProvider } from "./context/SubmenuContextProviders";
 import { VscThemeProvider } from "./context/VscTheme";
 import ParallelListeners from "./hooks/ParallelListeners";
-import Automation from "./pages/automation";
 import ConfigPage from "./pages/config";
 import ErrorPage from "./pages/error";
 import Chat from "./pages/gui";
 import History from "./pages/history";
 import MeetingPage from "./pages/meeting";
 import Stats from "./pages/stats";
+import ScheduledPage from "./pages/scheduled";
 import ThemePage from "./styles/ThemePage";
 import { ROUTES } from "./util/navigation";
 
@@ -47,8 +47,8 @@ const router = createMemoryRouter(
           element: <Stats />,
         },
         {
-          path: ROUTES.AUTOMATION,
-          element: <Automation />,
+          path: ROUTES.SCHEDULED,
+          element: <ScheduledPage />,
         },
         {
           path: ROUTES.CONFIG,

@@ -113,3 +113,38 @@ A new surface should:
 3. answer permissions through `toolPermissionManager` or an ACP-style bridge;
 4. use the session store instead of writing transcripts itself;
 5. leave stdout clean when its transport owns stdout.
+
+## Tool arguments and recovery errors
+
+Every model tool call passes through two shared layers in `core/tools/` before
+the tool runs:
+
+1. `inputRepair.ts` normalizes the argument shapes a model commonly gets
+   structurally wrong but semantically right:
+   - known aliases (`file_path`/`filePath`/`path` to `filepath`, `oldString` to
+     `old_string`, `dir_path` to `dirpath`, `filePattern` to `file_pattern`,
+     and the offset/limit spelling for a line range);
+   - camelCase/snake_case key casing when it matches exactly one declared field;
+   - a string number or boolean, `0`/`1`, a one-item array sent for a scalar, a
+     bare value sent for an array, a JSON string sent for an array or object, a
+     number or boolean sent for text, and an object sent for text content;
+   - null/undefined optional fields, empty object placeholders, and markdown
+     link wrappers around path fields.
+   Unrecognized near-miss keys are deliberately left alone so a silent guess
+   cannot write the wrong field.
+2. `validateArgs.ts` checks the repaired call against the tool's parameter
+   schema. A rejected call names every problem at once with the path, the value
+   that arrived and the expected shape, then ends with the next step. The error
+   is returned to the model as the tool result so it can fix the call in the
+   following round instead of guessing.
+
+Tool failures returned to the model use `formatToolError` from
+`toolOutput.ts`, which shapes an error as `Error:` (what failed), `Why:` (the
+reason, when known) and `Next step:` (the recovery instruction). For example, a
+missing file points at `Glob` or `List`, a directory delete without `recursive:
+true` says to pass it, and a notebook cell error names the valid index range.
+High-frequency tools (Read, Edit, Write, Glob, Search, MultiEdit, Bash,
+ApplyPatch, Delete, List, NotebookEdit, Fetch and the language-server tools)
+carry these recovery steps; new tools should follow the same shape and add a
+case to `core/tools/toolRecovery.vitest.ts` when they introduce a new argument
+variant.

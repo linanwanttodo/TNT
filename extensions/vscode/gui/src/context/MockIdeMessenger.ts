@@ -214,6 +214,7 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
     };
   },
   "settings/openEditor": async () => undefined,
+  "scheduled/openEditor": async () => undefined,
   "fim/updateSettings": async (patch) => ({
     enabled: true,
     modelTitle: "",

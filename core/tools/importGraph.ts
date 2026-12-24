@@ -1,3 +1,4 @@
+import { formatToolError } from "./toolOutput.js";
 import { Tool } from "./types.js";
 
 import {
@@ -73,14 +74,26 @@ The graph is built from line-anchored import declarations and refreshed from cha
     depth?: number;
   }): Promise<string> => {
     if (action !== "dependencies" && action !== "dependents") {
-      return 'ImportGraph action must be "dependencies" or "dependents".';
+      return formatToolError({
+        what: 'ImportGraph action must be "dependencies" or "dependents".',
+        why: "action selects which direction of the import graph to follow",
+        nextStep: 'pass action as "dependencies" or "dependents"',
+      });
     }
     if (typeof file_path !== "string" || !file_path.trim()) {
-      return "ImportGraph needs a file_path argument.";
+      return formatToolError({
+        what: "ImportGraph needs a file_path argument.",
+        why: "the graph is walked from one file",
+        nextStep: "pass file_path as a string relative to the workspace root",
+      });
     }
     const requested = depth === undefined ? 1 : Number(depth);
     if (!Number.isInteger(requested) || requested < 1 || requested > 5) {
-      return "ImportGraph depth must be between 1 and 5.";
+      return formatToolError({
+        what: "ImportGraph depth must be between 1 and 5.",
+        why: "deeper walks grow the result quickly",
+        nextStep: "pass depth as a whole number from 1 to 5, or omit it for 1",
+      });
     }
 
     const service = importGraphDeps.service();

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { formatToolError } from "./toolOutput.js";
 import { NO_LANGUAGE_SERVER_GUIDANCE } from "../lsp/messages.js";
 import { Tool } from "./types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
@@ -59,10 +60,18 @@ Returns nothing when the project has no language server configured or the server
     direction: Direction;
   }): Promise<string> => {
     if (direction !== "incoming" && direction !== "outgoing") {
-      return 'CallHierarchy direction must be "incoming" or "outgoing".';
+      return formatToolError({
+        what: 'CallHierarchy direction must be "incoming" or "outgoing".',
+        why: "direction selects which side of the call graph to list",
+        nextStep: 'pass direction as "incoming" or "outgoing"',
+      });
     }
     if (typeof file_path !== "string" || !file_path.trim()) {
-      return "CallHierarchy needs a file_path argument.";
+      return formatToolError({
+        what: "CallHierarchy needs a file_path argument.",
+        why: "the call site's file and position identify the symbol",
+        nextStep: "pass file_path as a string relative to the workspace root",
+      });
     }
     if (
       !Number.isInteger(line) ||
@@ -70,11 +79,20 @@ Returns nothing when the project has no language server configured or the server
       line < 1 ||
       character < 1
     ) {
-      return "CallHierarchy needs a line and a character, both counting from 1.";
+      return formatToolError({
+        what: "CallHierarchy needs a line and a character, both counting from 1.",
+        why: "a call hierarchy is looked up at one position",
+        nextStep: "pass line and character as whole numbers starting at 1",
+      });
     }
     const absolute = path.resolve(currentWorkspaceRoot(), file_path);
     if (!fs.existsSync(absolute)) {
-      return `No such file: ${file_path}`;
+      return formatToolError({
+        what: `No such file: ${file_path}`,
+        why: "there is no file at that path to look up calls",
+        nextStep:
+          "check the path with Glob or List and pass the path it returns",
+      });
     }
 
     const manager = getLspManager();

@@ -496,6 +496,13 @@
         "title": "Generate Commit Message",
         "icon": "$(sparkle)",
         "group": "TNT"
+      },
+      {
+        "command": "tnt.openScheduledTasks",
+        "category": "TNT",
+        "title": "Open Scheduled Tasks",
+        "icon": "$(clock)",
+        "group": "TNT"
       }
     ],
     "keybindings": [
@@ -702,6 +709,11 @@
         {
           "command": "tnt.viewHistory",
           "group": "navigation@2",
+          "when": "view == tnt.tntAgentView"
+        },
+        {
+          "command": "tnt.openScheduledTasks",
+          "group": "navigation@3",
           "when": "view == tnt.tntAgentView"
         },
         {

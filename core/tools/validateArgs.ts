@@ -246,6 +246,6 @@ export function validateToolCallArgs(toolCall: ToolCall, tool: Tool): void {
     TntErrorReason.InvalidToolArgs,
     `Invalid arguments for tool "${toolCall.name}":\n- ${issues.join(
       "\n- ",
-    )}\nExpected: ${describeExpectedArgs(tool.parameters)}`,
+    )}\nExpected: ${describeExpectedArgs(tool.parameters)}\nNext step: fix the fields named above and send the call again with the shape shown.`,
   );
 }

@@ -4,6 +4,7 @@ import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
 import { getCleanUriPath, getUriPathBasename } from "../../util/uri";
 import { getStringArg } from "../parseArgs";
+import { formatToolError } from "../toolOutput";
 import { TntError, TntErrorReason } from "../../util/errors";
 
 export const createNewFileImpl: ToolImpl = async (args, extras) => {
@@ -20,7 +21,12 @@ export const createNewFileImpl: ToolImpl = async (args, extras) => {
     if (exists) {
       throw new TntError(
         TntErrorReason.FileAlreadyExists,
-        `File ${filepath} already exists. Use the edit tool to edit this file`,
+        formatToolError({
+          what: `File ${filepath} already exists. Use the edit tool to edit this file`,
+          why: "creating a file only writes a new path",
+          nextStep:
+            "read the file and use Edit for part of it, or Write to replace the whole file",
+        }),
       );
     }
     await extras.ide.writeFile(resolvedFileUri, contents);
@@ -43,7 +49,12 @@ export const createNewFileImpl: ToolImpl = async (args, extras) => {
   } else {
     throw new TntError(
       TntErrorReason.PathResolutionFailed,
-      "Failed to resolve path",
+      formatToolError({
+        what: "Failed to resolve path",
+        why: `the path ${filepath} could not be placed inside an open workspace`,
+        nextStep:
+          "pass a path relative to the workspace root, and check the parent directory with List or Glob",
+      }),
     );
   }
 };

@@ -415,6 +415,8 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   ];
   /** Ask the host to open settings in an editor tab (singleton panel). */
   "settings/openEditor": [{ tab?: string } | undefined, void];
+  /** Ask the host to open the scheduled-tasks panel in an editor tab. */
+  "scheduled/openEditor": [undefined, void];
   /**
    * One-time migration report of GUI localStorage preferences. The host
    * merges them into settings (existing settings values win); on ack the

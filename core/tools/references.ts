@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { formatToolError } from "./toolOutput.js";
 import { NO_LANGUAGE_SERVER_GUIDANCE } from "../lsp/messages.js";
 import { Tool } from "./types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
@@ -55,7 +56,11 @@ Returns nothing when the project has no language server configured.`,
     include_declaration?: boolean;
   }): Promise<string> => {
     if (typeof file_path !== "string" || !file_path.trim()) {
-      return "References needs a file_path argument.";
+      return formatToolError({
+        what: "References needs a file_path argument.",
+        why: "references are looked up from one position",
+        nextStep: "pass file_path as a string relative to the workspace root",
+      });
     }
     if (
       !Number.isInteger(line) ||
@@ -63,11 +68,20 @@ Returns nothing when the project has no language server configured.`,
       line < 1 ||
       character < 1
     ) {
-      return "References needs a line and a character, both counting from 1.";
+      return formatToolError({
+        what: "References needs a line and a character, both counting from 1.",
+        why: "references are looked up at one position",
+        nextStep: "pass line and character as whole numbers starting at 1",
+      });
     }
     const absolute = path.resolve(currentWorkspaceRoot(), file_path);
     if (!fs.existsSync(absolute)) {
-      return `No such file: ${file_path}`;
+      return formatToolError({
+        what: `No such file: ${file_path}`,
+        why: "there is no file at that path to search references",
+        nextStep:
+          "check the path with Glob or List and pass the path it returns",
+      });
     }
 
     const manager = getLspManager();

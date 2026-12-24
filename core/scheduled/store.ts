@@ -2,11 +2,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { isPermissionMode, type PermissionMode } from "../permissions/types.js";
 import { isValidTimeZone, nextCronRun, parseCron } from "./cron.js";
 
 export type MissedPolicy = "skip" | "run-once";
-export type PermissionMode =
-  "manual" | "auto" | "acceptEdits" | "plan" | "bypass";
 
 export interface ScheduledTask {
   id: string;
@@ -14,6 +13,7 @@ export interface ScheduledTask {
   prompt: string;
   workspace: string;
   model?: string;
+  kernelId?: string;
   permissionMode: PermissionMode;
   enabled: boolean;
   /** Exactly one of cron / intervalMinutes. */
@@ -58,10 +58,24 @@ function ensureDir(dir: string) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
 
-export function validateTaskInput(input: Partial<ScheduledTask>): void {
-  if (!input.name?.trim()) throw new Error("task name is required");
-  if (!input.prompt?.trim()) throw new Error("task prompt is required");
-  if (!input.workspace?.trim()) throw new Error("task workspace is required");
+const LEGACY_PERMISSION_MODES: Record<string, PermissionMode> = {
+  manual: "default",
+  bypass: "bypassPermissions",
+};
+
+/** Accept the two legacy spellings written by older hosts. */
+export function normalizePermissionMode(value: unknown): PermissionMode {
+  if (typeof value === "string" && value in LEGACY_PERMISSION_MODES) {
+    return LEGACY_PERMISSION_MODES[value];
+  }
+  return isPermissionMode(value) ? value : "auto";
+}
+
+function validateTrigger(input: {
+  cron?: string;
+  intervalMinutes?: number;
+  timeZone?: string;
+}): void {
   const hasCron = !!input.cron?.trim();
   const hasInterval = input.intervalMinutes !== undefined;
   if (hasCron === hasInterval) {
@@ -81,9 +95,66 @@ export function validateTaskInput(input: Partial<ScheduledTask>): void {
   }
 }
 
+export function validateTaskInput(input: Partial<ScheduledTask>): void {
+  if (!input.name?.trim()) throw new Error("task name is required");
+  if (!input.prompt?.trim()) throw new Error("task prompt is required");
+  if (!input.workspace?.trim()) throw new Error("task workspace is required");
+  validateTrigger(input);
+  if (
+    input.permissionMode !== undefined &&
+    !isPermissionMode(input.permissionMode) &&
+    !(input.permissionMode in LEGACY_PERMISSION_MODES)
+  ) {
+    throw new Error(`invalid permission mode: ${input.permissionMode}`);
+  }
+}
+
 export function computeNextRun(task: ScheduledTask, from: Date): Date {
   if (task.cron) return nextCronRun(parseCron(task.cron), from, task.timeZone);
   return new Date(from.getTime() + task.intervalMinutes! * 60_000);
+}
+
+export interface SchedulePreviewInput {
+  cron?: string;
+  intervalMinutes?: number;
+  timeZone?: string;
+  from?: Date | string;
+  count?: number;
+}
+
+/**
+ * Validate a trigger and project its next runs, using the same parser the
+ * scheduler fires with. Shared by the editor form so its preview cannot
+ * drift from what the host actually schedules.
+ */
+export function previewSchedule(input: SchedulePreviewInput): string[] {
+  validateTrigger(input);
+  const timeZone =
+    input.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!isValidTimeZone(timeZone)) {
+    throw new Error(`invalid time zone: ${timeZone}`);
+  }
+  const count = Math.min(Math.max(input.count ?? 3, 1), 10);
+  const from =
+    input.from instanceof Date
+      ? input.from
+      : new Date(input.from ?? Date.now());
+  const runs: Date[] = [];
+  if (input.cron?.trim()) {
+    const spec = parseCron(input.cron);
+    let cursor = from;
+    for (let i = 0; i < count; i++) {
+      cursor = nextCronRun(spec, cursor, timeZone);
+      runs.push(cursor);
+    }
+  } else {
+    let cursor = from;
+    for (let i = 0; i < count; i++) {
+      cursor = new Date(cursor.getTime() + input.intervalMinutes! * 60_000);
+      runs.push(cursor);
+    }
+  }
+  return runs.map((run) => run.toISOString());
 }
 
 export class ScheduledStore {
@@ -93,7 +164,12 @@ export class ScheduledStore {
     try {
       const raw = fs.readFileSync(tasksFile(this.dir), "utf8");
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed)
+        ? parsed.map((task) => ({
+            ...task,
+            permissionMode: normalizePermissionMode(task.permissionMode),
+          }))
+        : [];
     } catch (e: any) {
       if (e?.code === "ENOENT") return [];
       throw new Error(
@@ -131,7 +207,8 @@ export class ScheduledStore {
       prompt: input.prompt!,
       workspace: input.workspace!,
       model: input.model || undefined,
-      permissionMode: input.permissionMode ?? "auto",
+      kernelId: input.kernelId || undefined,
+      permissionMode: normalizePermissionMode(input.permissionMode),
       enabled: input.enabled ?? true,
       cron: input.cron?.trim() || undefined,
       intervalMinutes: input.intervalMinutes,

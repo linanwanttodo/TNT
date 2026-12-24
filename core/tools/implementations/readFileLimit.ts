@@ -1,6 +1,7 @@
 import { ILLM } from "../..";
 import { countTokensAsync } from "../../llm/countTokens";
 import { TntError, TntErrorReason } from "../../util/errors";
+import { formatToolError } from "../toolOutput";
 
 export async function throwIfFileExceedsHalfOfContext(
   filepath: string,
@@ -13,7 +14,12 @@ export async function throwIfFileExceedsHalfOfContext(
     if (tokens > tokenLimit) {
       throw new TntError(
         TntErrorReason.FileTooLarge,
-        `File ${filepath} is too large (${tokens} tokens vs ${tokenLimit} token limit). Try another approach`,
+        formatToolError({
+          what: `File ${filepath} is too large (${tokens} tokens vs ${tokenLimit} token limit).`,
+          why: "reading the whole file would exceed half of the context window",
+          nextStep:
+            "read a range with offset/limit or start_line/end_line, or search the file with Search for the part you need",
+        }),
       );
     }
   }
