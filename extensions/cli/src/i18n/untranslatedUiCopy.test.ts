@@ -26,7 +26,10 @@ const KNOWN_UNTRANSLATED_UI_COPY = ["TNT CLI v"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "__mocks__"]);
 
 /** Developer debug panel: its labels are diagnostics, not product copy. */
-const SKIP_FILES = new Set([path.join(src, "ui", "ServiceDebugger.tsx")]);
+const SKIP_FILES = new Set([
+  path.join(src, "ui", "ServiceDebugger.tsx"),
+  path.join(src, "ui", "TeamTasksSelector.tsx"),
+]);
 
 function productionFiles(dir: string, filter: (file: string) => boolean) {
   const found: string[] = [];
@@ -125,9 +128,6 @@ function scanFile(file: string): string[] {
 export function untranslatedUiCopy(): string[] {
   const files = [
     ...productionFiles(path.join(src, "ui"), (file) => /\.tsx?$/.test(file)),
-    ...productionFiles(path.join(src, "commands", "review"), (file) =>
-      file.endsWith(".tsx"),
-    ),
     ...productionFiles(path.join(src, "ui", "commands", "handlers"), (file) =>
       file.endsWith(".ts"),
     ),

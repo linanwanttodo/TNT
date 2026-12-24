@@ -2,11 +2,21 @@ import fs from "fs";
 import path from "path";
 
 import {
+  buildContextUsage,
+  contextUsageFromHistory,
+} from "core/context/contextUsage.js";
+import { getContextUsage } from "core/context/contextUsageStore.js";
+import {
   setLocale,
   t,
   type Locale,
   type TranslationKey,
 } from "core/i18n/index.js";
+import {
+  contextWindowValueError,
+  MAX_CONTEXT_WINDOW_TOKENS,
+  MIN_CONTEXT_WINDOW_TOKENS,
+} from "core/settings/contextWindow.js";
 import {
   deleteSettingsValue,
   getEffectiveSettingsFilePaths,
@@ -17,6 +27,7 @@ import {
 } from "core/settings/settingsFiles.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
+import { writeSettingValue } from "../../../config/settings.js";
 import { isProjectTrusted, projectConfigFiles } from "../../../config/trust.js";
 import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
 import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";
@@ -26,10 +37,7 @@ import {
 } from "../../../permissions/types.js";
 import { services } from "../../../services/index.js";
 import { getCurrentSession, getSessionUsage } from "../../../session/index.js";
-import {
-  countChatHistoryItemTokens,
-  getModelContextLimit,
-} from "../../../utils/tokenizer.js";
+import { getModelContextLimit } from "../../../utils/tokenizer.js";
 import { compactTokenCount } from "../../utils/contextUsageLine.js";
 import type { SlashCommandResult } from "../types.js";
 
@@ -58,67 +66,128 @@ export {
 // /context
 // ---------------------------------------------------------------------------
 
-export function handleContext(): SlashCommandResult {
-  const session = getCurrentSession();
-  const usage = getSessionUsage();
-  const model = services.model?.getState().model as
-    Parameters<typeof getModelContextLimit>[0] | null | undefined;
-  const limit = model ? getModelContextLimit(model) : undefined;
+function formatContextTokens(value: number): string {
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
 
-  // Breakdown by role from the local tokenizer: an estimate, labelled as
-  // one. The provider-measured prompt size (when a request has completed)
-  // is the number compaction decisions use, so it leads when present.
-  const byRole = new Map<string, { items: number; tokens: number }>();
-  let estimated = 0;
-  for (const item of session.history) {
-    const tokens = countChatHistoryItemTokens(
-      item,
-      (model ?? { model: "" }) as Parameters<
-        typeof countChatHistoryItemTokens
-      >[1],
-    );
-    estimated += tokens;
-    const role = item.message.role;
-    const bucket = byRole.get(role) ?? { items: 0, tokens: 0 };
-    bucket.items += 1;
-    bucket.tokens += tokens;
-    byRole.set(role, bucket);
+function parseContextWindowArgument(args: string[]): {
+  value?: number;
+  problem?: string;
+} {
+  const raw = args
+    .filter(
+      (arg) => arg.toLowerCase() !== "set" && arg.toLowerCase() !== "window",
+    )
+    .join(" ")
+    .trim();
+  if (!raw) {
+    return { problem: t("context.usage") };
   }
+  const numeric = Number(raw);
+  if (!Number.isFinite(numeric)) {
+    return {
+      problem: t("context.invalidWindow", {
+        min: MIN_CONTEXT_WINDOW_TOKENS,
+        max: MAX_CONTEXT_WINDOW_TOKENS,
+        raw: JSON.stringify(raw),
+      }),
+    };
+  }
+  const problem = contextWindowValueError(numeric);
+  if (problem) {
+    return { problem: t("context.windowProblem", { problem }) };
+  }
+  return { value: numeric };
+}
+
+function reportContextUsage(
+  session: ReturnType<typeof getCurrentSession>,
+  limit: number | undefined,
+  deps: ManagementDeps,
+): SlashCommandResult {
+  const usage = getSessionUsage();
+  const snapshot = getContextUsage(session.sessionId);
+  const report = snapshot
+    ? buildContextUsage({
+        ...snapshot,
+        contextWindow: limit ?? snapshot.contextWindow,
+        messageCount: session.history.length,
+      })
+    : contextUsageFromHistory({
+        history: session.history,
+        contextWindow: limit,
+      });
 
   const lines: string[] = [];
-  if (usage.promptTokens > 0) {
+  if (report.contextWindow > 0) {
     lines.push(
-      t("context.provider", {
-        tokens: compactTokenCount(usage.promptTokens),
-        limit: limit
-          ? t("context.limit", {
-              limit: compactTokenCount(limit),
-              percent: ((usage.promptTokens / limit) * 100).toFixed(1),
-            })
-          : "",
+      t("context.window", {
+        tokens: compactTokenCount(report.contextWindow),
+        exact: formatContextTokens(report.contextWindow),
+      }),
+    );
+  }
+  if (usage.promptTokens > 0 || report.measuredPromptTokens) {
+    const measured = report.measuredPromptTokens ?? usage.promptTokens;
+    lines.push(
+      t("context.measured", {
+        tokens: compactTokenCount(measured),
+        of:
+          report.contextWindow > 0
+            ? t("context.of", {
+                limit: compactTokenCount(report.contextWindow),
+                percent: ((measured / report.contextWindow) * 100).toFixed(1),
+              })
+            : "",
       }),
     );
   }
   lines.push(
     t("context.history", {
-      tokens: compactTokenCount(estimated),
+      tokens: compactTokenCount(report.used),
       items: session.history.length,
-      limit: limit
-        ? t("context.historyLimit", {
-            limit: compactTokenCount(limit),
-            percent: ((estimated / limit) * 100).toFixed(1),
-          })
-        : "",
+      of:
+        report.contextWindow > 0
+          ? t("context.of", {
+              limit: compactTokenCount(report.contextWindow),
+              percent: report.usedPercent.toFixed(1),
+            })
+          : "",
     }),
   );
-  for (const [role, bucket] of [...byRole.entries()].sort(
-    (a, b) => b[1].tokens - a[1].tokens,
-  )) {
+  lines.push(
+    t("context.systemPrompt", {
+      tokens: compactTokenCount(report.systemPrompt),
+    }),
+    t("context.toolDefs", { tokens: compactTokenCount(report.tools) }),
+    t("context.conversation", {
+      tokens: compactTokenCount(report.conversation),
+      items: session.history.length,
+    }),
+  );
+  if (report.contextWindow > 0) {
     lines.push(
-      t("context.role", {
-        role,
-        tokens: compactTokenCount(bucket.tokens),
-        items: bucket.items,
+      t("context.remaining", {
+        tokens: compactTokenCount(report.remaining),
+        percent: report.remainingPercent.toFixed(1),
+      }),
+    );
+  }
+  const cacheRead =
+    report.cacheReadTokens ?? usage.promptTokensDetails?.cachedTokens;
+  const cacheWrite =
+    report.cacheWriteTokens ?? usage.promptTokensDetails?.cacheWriteTokens;
+  if ((cacheRead ?? 0) > 0 || (cacheWrite ?? 0) > 0) {
+    lines.push(
+      t("context.cache", {
+        read: compactTokenCount(cacheRead ?? 0),
+        write: compactTokenCount(cacheWrite ?? 0),
+        hit:
+          report.cacheHitRate === undefined
+            ? ""
+            : t("context.cacheHit", {
+                percent: (report.cacheHitRate * 100).toFixed(1),
+              }),
       }),
     );
   }
@@ -129,8 +198,52 @@ export function handleContext(): SlashCommandResult {
       }),
     );
   }
-  lines.push(t("context.hint"));
+  const file = getUserSettingsPath(deps.homeDir);
+  lines.push(
+    t("context.hint"),
+    t("context.windowHint", {
+      min: MIN_CONTEXT_WINDOW_TOKENS,
+      max: MAX_CONTEXT_WINDOW_TOKENS,
+      file,
+    }),
+  );
   return { output: lines.join("\n"), localOnly: true };
+}
+
+export function handleContext(
+  args: string[] = [],
+  deps: ManagementDeps = {},
+): SlashCommandResult {
+  if (args.length > 0) {
+    const parsed = parseContextWindowArgument(args);
+    if (parsed.problem) return { output: parsed.problem, localOnly: true };
+    const value = parsed.value!;
+    const file = getUserSettingsPath(deps.homeDir);
+    try {
+      writeSettingValue("context.contextWindow", value, "user", cwdOf(deps));
+    } catch (error) {
+      return {
+        output: t("context.setFailed", {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+        localOnly: true,
+      };
+    }
+    return {
+      output: t("context.setDone", {
+        value,
+        exact: formatContextTokens(value),
+        file,
+      }),
+      localOnly: true,
+    };
+  }
+
+  const session = getCurrentSession();
+  const model = services.model?.getState().model as
+    Parameters<typeof getModelContextLimit>[0] | null | undefined;
+  const limit = model ? getModelContextLimit(model) : undefined;
+  return reportContextUsage(session, limit, deps);
 }
 
 // ---------------------------------------------------------------------------
