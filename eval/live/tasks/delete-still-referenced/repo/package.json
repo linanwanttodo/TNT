@@ -1,0 +1,7 @@
+{
+  "name": "plugins-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
