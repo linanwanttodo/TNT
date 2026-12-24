@@ -88,10 +88,7 @@ interface CallContext {
   timeout: number;
 }
 
-type ActionHandler = (
-  args: DebugArgs,
-  context: CallContext,
-) => Promise<string>;
+type ActionHandler = (args: DebugArgs, context: CallContext) => Promise<string>;
 
 function timeoutMs(raw: unknown): number {
   const seconds =
@@ -182,9 +179,7 @@ const setBreakpoints: ActionHandler = async (args) => {
 const clearBreakpoints: ActionHandler = async (args) => {
   const file = args.file ? workspacePath(args.file, "file") : undefined;
   await debugSessions().clearBreakpoints(file);
-  return file
-    ? `Cleared breakpoints for ${file}.`
-    : "Cleared all breakpoints.";
+  return file ? `Cleared breakpoints for ${file}.` : "Cleared all breakpoints.";
 };
 
 function stepHandler(action: string, verb: string): ActionHandler {
