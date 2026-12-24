@@ -96,6 +96,12 @@ import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { SettingsService } from "core/settings/service";
 import type { AdvisorSettings } from "core/advisor/advisorSelection";
 import { registerSettingsHost } from "../settings/registerSettings";
+import {
+  checkoutAgentPanelBranch,
+  createAgentPanelBranch,
+  readAgentPanelBranches,
+  readAgentPanelContext,
+} from "../agentPanel/agentPanelGit";
 import { createVsCodeWorkflowDispatch } from "../workflow/dispatch";
 import { createEngineSubagentTurn } from "../workflow/engineDispatch";
 import { VsCodeWorkflowHost } from "../workflow/host";
@@ -768,6 +774,57 @@ export class VsCodeMessenger {
 
     this.onWebview("settings/openEditor", async (msg) => {
       await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
+    });
+
+    const agentPanelWorkspacePaths = () =>
+      vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ??
+      [];
+    const agentPanelMachine = (): {
+      kind: "local" | "remote";
+      remoteName?: string;
+    } => ({
+      kind: vscode.env.remoteName ? "remote" : "local",
+      remoteName: vscode.env.remoteName ?? undefined,
+    });
+    this.onWebview("agentPanel/context", async () =>
+      readAgentPanelContext(
+        agentPanelWorkspacePaths(),
+        undefined,
+        agentPanelMachine(),
+      ),
+    );
+    this.onWebview("agentPanel/branches", async () =>
+      readAgentPanelBranches(agentPanelWorkspacePaths()[0] ?? ""),
+    );
+    this.onWebview("agentPanel/checkoutBranch", async (msg) =>
+      checkoutAgentPanelBranch(
+        agentPanelWorkspacePaths()[0] ?? "",
+        msg.data.name,
+      ),
+    );
+    this.onWebview("agentPanel/createBranch", async (msg) =>
+      createAgentPanelBranch(
+        agentPanelWorkspacePaths()[0] ?? "",
+        msg.data.name,
+      ),
+    );
+    this.onWebview("agentPanel/selectMachine", async (msg) => {
+      const id = msg.data.id;
+      try {
+        if (id === "connect") {
+          await vscode.commands.executeCommand(
+            "workbench.action.remote.showMenu",
+          );
+        } else if (id === "local" && vscode.env.remoteName) {
+          await vscode.commands.executeCommand("workbench.action.remote.close");
+        }
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
     });
 
     this.onWebview("scheduled/openEditor", async () => {

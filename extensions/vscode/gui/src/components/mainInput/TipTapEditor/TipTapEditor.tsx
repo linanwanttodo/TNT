@@ -306,6 +306,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
         />
         <InputToolbar
           isMainInput={props.isMainInput}
+          composerEmpty={props.composerEmpty}
           contextButton={props.contextButton}
           toolbarOptions={props.toolbarOptions}
           activeKey={activeKey}
@@ -373,6 +374,7 @@ const MemoInner = memo(
     prev.placeholder === next.placeholder &&
     prev.historyKey === next.historyKey &&
     prev.inputId === next.inputId &&
+    prev.composerEmpty === next.composerEmpty &&
     prev.contextButton === next.contextButton &&
     toolbarOptionsEqual(prev.toolbarOptions, next.toolbarOptions) &&
     (prev.availableContextProviders?.length || 0) ===

@@ -169,7 +169,9 @@ const FROZEN_LEDGER: Record<string, number> = {
   // 101: the selection hint now routes through tnt.addSelectionToChat, a new
   // command alias without the old brand prefix; the generated webview bundle
   // is not counted.
-  "extensions/vscode": 101,
+  // 99: the old Open in new window panel was replaced by the editor Agent
+  // panel, which dropped the two Continue command calls it used to make.
+  "extensions/vscode": 99,
   "packages/sdk": 58,
   scripts: 2,
 };
