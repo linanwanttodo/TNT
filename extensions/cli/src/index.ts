@@ -18,7 +18,6 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
-import { registerSshCommand } from "./commands/sshCli.js";
 import { registerStorageCommands } from "./commands/storageCli.js";
 import { registerUsageCommand } from "./commands/usageCommand.js";
 import {
@@ -450,8 +449,48 @@ program
 
 (registerGoalsCommand(program),
   registerRemoteCommand(program),
-  registerSshCommand(program),
   registerUsageCommand(program));
+
+program
+  .command("ssh <destination> [prompt]")
+  .description(
+    "Start a session on a remote host over a shared SSH connection (ControlMaster)",
+  )
+  .option(
+    "--cwd <path>",
+    "Remote directory the shell and file tools start in (default: remote home)",
+  )
+  .option(
+    "-L <spec>",
+    "Local port forward [bind:]port:host:hostport (repeatable)",
+    (value: string, previous: string[] | undefined) => [
+      ...(previous ?? []),
+      value,
+    ],
+  )
+  .option(
+    "-R <spec>",
+    "Remote port forward [bind:]port:host:hostport (repeatable)",
+    (value: string, previous: string[] | undefined) => [
+      ...(previous ?? []),
+      value,
+    ],
+  )
+  .option("--no-persist", "Close the shared connection when this session exits")
+  .option(
+    "--control-persist <seconds>",
+    "Seconds the idle connection stays alive (default: 600)",
+  )
+  .action(
+    async (
+      destination: string,
+      prompt: string | undefined,
+      options: Record<string, unknown>,
+    ) => {
+      const { runSshCommand } = await import("./commands/sshCli.js");
+      await runSshCommand(program, destination, prompt, options as never);
+    },
+  );
 
 program
   .command("serve [prompt]", { hidden: true })
