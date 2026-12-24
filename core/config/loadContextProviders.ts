@@ -25,25 +25,34 @@ export async function loadConfigContextProviders(
   providers: IContextProvider[];
   errors: ConfigValidationError[];
 }> {
+  const wantsRegistry = Boolean(configContext && configContext.length > 0);
+  const wantsDocsFromRegistry = Boolean(
+    configContext?.some((config) => config.provider === "docs"),
+  );
+  const needsDocs = hasDocs && !wantsDocsFromRegistry;
   const [
-    { contextProviderClassFromName },
+    registry,
     { default: CurrentFileContextProvider },
     { default: DiffContextProvider },
-    { default: DocsContextProvider },
+    docsModule,
     { default: FileContextProvider },
     { default: ProblemsContextProvider },
     { default: RulesContextProvider },
     { default: TerminalContextProvider },
   ] = await Promise.all([
-    import("../context/providers"),
+    wantsRegistry ? import("../context/providers") : Promise.resolve(undefined),
     import("../context/providers/CurrentFileContextProvider"),
     import("../context/providers/DiffContextProvider"),
-    import("../context/providers/DocsContextProvider"),
+    needsDocs
+      ? import("../context/providers/DocsContextProvider")
+      : Promise.resolve(undefined),
     import("../context/providers/FileContextProvider"),
     import("../context/providers/ProblemsContextProvider"),
     import("../context/providers/RulesContextProvider"),
     import("../context/providers/TerminalContextProvider"),
   ]);
+  const contextProviderClassFromName = registry?.contextProviderClassFromName;
+  const DocsContextProvider = docsModule?.default;
 
   const providers: IContextProvider[] = [];
   const errors: ConfigValidationError[] = [];
@@ -60,7 +69,7 @@ export async function loadConfigContextProviders(
   // Add from config
   if (configContext) {
     for (const config of configContext) {
-      const cls = contextProviderClassFromName(config.provider) as any;
+      const cls = contextProviderClassFromName?.(config.provider) as any;
       if (
         !cls &&
         !defaultProviders.find((p) => p.description.title === config.provider)
@@ -91,7 +100,11 @@ export async function loadConfigContextProviders(
     }
   }
 
-  if (hasDocs && !providers?.some((cp) => cp.description.title === "docs")) {
+  if (
+    DocsContextProvider &&
+    hasDocs &&
+    !providers?.some((cp) => cp.description.title === "docs")
+  ) {
     providers.push(new DocsContextProvider({}));
   }
 
