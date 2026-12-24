@@ -317,6 +317,21 @@ export function hasEngineServices(): boolean {
 }
 
 /**
+ * The conversation a delegated run acts for: its own id, unless the host
+ * names the conversation that spawned it. Approvals and audit entries are
+ * keyed by this id so they reach the whole delegated subtree, and stay apart
+ * from another conversation in the same process.
+ */
+export function currentEngineConversationId(): string {
+  const hosted = currentHostedSession();
+  if (hosted) {
+    return hosted.conversationId ?? hosted.sessionId;
+  }
+  const services = engineServices();
+  return services.session?.conversationId ?? currentEngineSessionId();
+}
+
+/**
  * The session the current turn belongs to: the host's session port when one
  * is supplied (the IDE runs many sessions in one extension host, so the
  * process-wide current session would name the wrong conversation),

@@ -25,7 +25,7 @@ import {
   type CachePrefixVerdict,
 } from "../cache/prefixState.js";
 import type { RequestHeader } from "../cache/requestHeader.js";
-import { engineServices } from "../engine/context.js";
+import { currentEngineSessionId, engineServices } from "../engine/context.js";
 import { trackSessionUsage, type SessionUsageMeta } from "../session/index.js";
 import { telemetryService } from "../telemetry/telemetryService.js";
 import { logger } from "../utils/logger.js";
@@ -315,8 +315,21 @@ export interface TurnUsageSnapshot {
   contentSections?: ContentSections;
 }
 
-let turnUsage: TurnUsageSnapshot | null = null;
-let lastTurnUsage: TurnUsageSnapshot | null = null;
+/**
+ * The main-ledger row of one session. A host that serves several sessions in
+ * one process names each turn's conversation through the service scope, so
+ * two turns streaming at once never add their rounds into one row.
+ */
+const turnUsageBySession = new Map<string, TurnUsageSnapshot>();
+const lastTurnUsageBySession = new Map<string, TurnUsageSnapshot>();
+
+function ledgerSessionKey(): string {
+  try {
+    return currentEngineSessionId();
+  } catch {
+    return "";
+  }
+}
 /**
  * One ledger per delegated agent, keyed by its row dimensions. Parallel
  * dispatches write their own rows here instead of merging into the main turn's
@@ -348,7 +361,7 @@ function emptyRow(): TurnUsageSnapshot {
 
 /** A user turn begins; the per-round ledger restarts. */
 export function beginTurnUsage(): void {
-  turnUsage = emptyRow();
+  turnUsageBySession.set(ledgerSessionKey(), emptyRow());
   agentTurnUsage.clear();
 }
 
@@ -402,8 +415,11 @@ function addRoundUsage(options: {
     return;
   }
 
-  if (turnUsage === null) {
+  const sessionKey = ledgerSessionKey();
+  let turnUsage = turnUsageBySession.get(sessionKey);
+  if (turnUsage === undefined) {
     turnUsage = emptyRow();
+    turnUsageBySession.set(sessionKey, turnUsage);
   }
   turnUsage.inputTokens += inputTokens;
   turnUsage.outputTokens += outputTokens;
@@ -419,9 +435,10 @@ function addRoundUsage(options: {
 
 /** The turn ended; the ledger is read once and cleared. */
 export function endTurnUsage(): TurnUsageSnapshot | null {
-  const snapshot = turnUsage;
-  turnUsage = null;
-  if (snapshot) lastTurnUsage = snapshot;
+  const sessionKey = ledgerSessionKey();
+  const snapshot = turnUsageBySession.get(sessionKey) ?? null;
+  turnUsageBySession.delete(sessionKey);
+  if (snapshot) lastTurnUsageBySession.set(sessionKey, snapshot);
   return snapshot;
 }
 
@@ -431,7 +448,7 @@ export function endTurnUsage(): TurnUsageSnapshot | null {
  * place the ledger is closed.
  */
 export function peekTurnUsage(): TurnUsageSnapshot | null {
-  return turnUsage;
+  return turnUsageBySession.get(ledgerSessionKey()) ?? null;
 }
 
 /**
@@ -443,6 +460,7 @@ export function peekTurnUsage(): TurnUsageSnapshot | null {
  */
 export function peekTurnUsageRows(): TurnUsageSnapshot[] {
   const rows: TurnUsageSnapshot[] = [];
+  const turnUsage = turnUsageBySession.get(ledgerSessionKey());
   if (turnUsage && turnUsage.rounds > 0) {
     rows.push(turnUsage);
   }
@@ -452,7 +470,7 @@ export function peekTurnUsageRows(): TurnUsageSnapshot[] {
 
 /** The last turn's closed ledger, for a footer that keeps showing its cost. */
 export function getLastTurnUsage(): TurnUsageSnapshot | null {
-  return lastTurnUsage;
+  return lastTurnUsageBySession.get(ledgerSessionKey()) ?? null;
 }
 
 // The accounting below is one long branch of provider shapes; the rules
