@@ -214,6 +214,7 @@ const getCommandsMap: (
   };
 
   return {
+    "tnt.focusContinueInputWithoutClear": addSelectionToChat,
     "tnt.addSelectionToChat": addSelectionToChat,
     "tnt.acceptDiff": async (newFileUri?: string, streamId?: string) => {
       void processDiff(
