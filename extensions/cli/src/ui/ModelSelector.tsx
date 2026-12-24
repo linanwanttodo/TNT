@@ -2,9 +2,9 @@ import { t } from "core/i18n/index.js";
 import React, { useEffect, useState } from "react";
 
 import { services } from "../services/index.js";
-import { formatTokens } from "./utils/contextReadout.js";
 
 import { Selector, SelectorOption } from "./Selector.js";
+import { formatTokens } from "./utils/contextReadout.js";
 
 interface ModelOption extends SelectorOption {
   index: number;

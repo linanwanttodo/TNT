@@ -19,6 +19,7 @@ import {
   settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
 } from "core/permissions/settingsRules.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import { validContextWindow } from "core/settings/contextWindow.js";
 import { migrateUnifiedSettings } from "core/settings/migration.js";
 import type {
   SettingsContext,
@@ -29,7 +30,6 @@ import type {
 import { validateSettingsLayer } from "core/settings/schema.js";
 import { applySettingsEnv } from "core/settings/secrets.js";
 import { SettingsService } from "core/settings/service.js";
-import { validContextWindow } from "core/settings/contextWindow.js";
 import {
   resolveContextPolicy,
   type ContextPolicy,
