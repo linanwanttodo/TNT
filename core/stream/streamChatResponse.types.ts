@@ -33,6 +33,13 @@ export type ToolOutcomeHandler = (
   details?: ToolOutcomeDetails,
 ) => string | undefined;
 
+export interface ToolCallDelta {
+  toolCallId: string;
+  toolName: string;
+  argumentsStr: string;
+  fragment: string;
+}
+
 export interface StreamCallbacks {
   onContent?: (content: string) => void;
   /**
@@ -48,6 +55,13 @@ export interface StreamCallbacks {
   onReasoningComplete?: () => void;
   onContentComplete?: (content: string) => void;
   onToolStart?: (toolName: string, toolArgs?: any, toolCallId?: string) => void;
+  /**
+   * A tool call's arguments grew while the provider was still streaming it.
+   * Surfaces that render an edit as the model writes it use this to apply
+   * partial changes before the call has finished. `argumentsStr` is the
+   * whole JSON text accumulated so far; `fragment` is what just arrived.
+   */
+  onToolCallDelta?: (delta: ToolCallDelta) => void;
   /**
    * A tool status change, for a surface that renders the lifecycle rather
    * than only the start and the result.

@@ -108,6 +108,7 @@ import { getExtensionUri } from "../util/vscode";
 import { VsCodeIde } from "../VsCodeIde";
 import { VsCodeWebviewProtocol, type SurfaceMessage } from "../webviewProtocol";
 
+import { LiveEditController } from "../liveEdit/LiveEditController";
 import { EngineTurnRegistry } from "./engineTurnRegistry";
 import { MeetingHostService } from "../meeting/host";
 import { createNativeMeetingRunner } from "../meeting/nativeRunner";
@@ -1138,22 +1139,50 @@ export class VsCodeMessenger {
           );
         }
 
-        const turn = await startVsCodeEngineTurn({
-          session,
-          model,
-          configuredModels,
-          advisorSettings: () => this.loadAdvisorSettings(),
-          mode,
-          permissionEngine,
-          agentMode: msg.data.agentMode,
-          toolPolicies: msg.data.toolPolicies,
-          toolGroups: msg.data.toolGroups,
-          codeMode: msg.data.codeMode,
-          workspaceRoot,
-          emit: (event) => {
-            this.webviewProtocol.send("agent/event", event);
+        // The live edit view streams edit-tool arguments into open editors
+        // while the model writes them. It is per turn so its undo group and
+        // diagnostic notices never leak into the next turn.
+        const liveEdit = new LiveEditController({
+          sessionId: session.sessionId,
+          workspaceRoot: workspaceRoot ?? process.cwd(),
+          emitNotice: (message) => {
+            this.webviewProtocol.send("agent/event", {
+              type: "notice",
+              message,
+              sessionId: session.sessionId,
+              turnId: "live-edit",
+              seq: 0,
+              timestamp: Date.now(),
+            } as never);
           },
         });
+        let turn: Awaited<ReturnType<typeof startVsCodeEngineTurn>>;
+        try {
+          turn = await startVsCodeEngineTurn({
+            session,
+            model,
+            configuredModels,
+            advisorSettings: () => this.loadAdvisorSettings(),
+            mode,
+            permissionEngine,
+            agentMode: msg.data.agentMode,
+            toolPolicies: msg.data.toolPolicies,
+            toolGroups: msg.data.toolGroups,
+            codeMode: msg.data.codeMode,
+            workspaceRoot,
+            callbacks: {
+              onToolCallDelta: (delta) => liveEdit.onToolCallDelta(delta),
+            },
+            emit: (event) => {
+              liveEdit.onEngineEvent(event);
+              this.webviewProtocol.send("agent/event", event);
+            },
+          });
+        } catch (error) {
+          await liveEdit.end();
+          liveEdit.dispose();
+          throw error;
+        }
         // Attaching fires the interrupt at once if a stop landed between
         // the check above and the engine starting.
         claim.attach(turn, () => turn.controller.interrupt());
@@ -1163,6 +1192,8 @@ export class VsCodeMessenger {
         } catch {
           // The failure is already an event on the stream.
         } finally {
+          await liveEdit.end();
+          liveEdit.dispose();
           session.history = turn.chatHistory.getHistory();
           this.finalizeTurnSave(session);
         }

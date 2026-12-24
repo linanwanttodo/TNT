@@ -600,6 +600,50 @@ describe("sessionSlice parallel engine events", () => {
   });
 });
 
+describe("engine notices", () => {
+  it("shows notices for the visible session in chat without entering history", () => {
+    let state = sessionSlice.reducer(
+      undefined,
+      sessionSlice.actions.newSession({
+        sessionId: "s-notice",
+        title: "T",
+        workspaceDirectory: "",
+        history: [],
+      } as any),
+    );
+    state = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.engineEventReceived({
+        type: "notice",
+        message: "Diagnostics in a.ts:\n  line 1, col 1: boom",
+        sessionId: "s-notice",
+        turnId: "t1",
+        seq: 1,
+        timestamp: 1000,
+      } as never),
+    );
+    expect(state.history).toEqual([]);
+    expect(state.localCommandMessages).toHaveLength(1);
+    expect(state.localCommandMessages[0].text).toContain(
+      "Diagnostics in a.ts",
+    );
+
+    // A notice from another session must not join this transcript.
+    state = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.engineEventReceived({
+        type: "notice",
+        message: "other session",
+        sessionId: "other",
+        turnId: "t2",
+        seq: 1,
+        timestamp: 2000,
+      } as never),
+    );
+    expect(state.localCommandMessages).toHaveLength(1);
+  });
+});
+
 describe("local command messages", () => {
   it("anchors at the visible history length and stays out of history", () => {
     const state = sessionSlice.reducer(
