@@ -1,3 +1,8 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+
+import { environmentSection } from "core/agent/systemMessage.js";
 import { SshDestinationError } from "core/ssh/master.js";
 import {
   clearActiveSshSession,
@@ -8,14 +13,20 @@ import {
   installFakeSsh,
   type FakeSshRuntime,
 } from "core/ssh/test-utils/fakeSsh.js";
+import {
+  readWorkspaceTextFile,
+  writeWorkspaceTextFile,
+} from "core/tools/workspaceFiles.js";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { handleIndex } from "../ui/commands/handlers/codebaseIndex.js";
 import { handleSsh } from "../ui/commands/handlers/ssh.js";
 
 import { createSshSession } from "./sshCli.js";
 
 let fake: FakeSshRuntime | undefined;
 let session: ActiveSshSession | undefined;
+const tempDirs: string[] = [];
 
 afterEach(async () => {
   await session?.master.exit();
@@ -23,6 +34,9 @@ afterEach(async () => {
   session = undefined;
   fake?.cleanup();
   fake = undefined;
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe.skipIf(process.platform === "win32")("createSshSession", () => {
@@ -40,6 +54,29 @@ describe.skipIf(process.platform === "win32")("createSshSession", () => {
     expect(session.degraded).toBeUndefined();
     expect(await session.master.check()).toBe(true);
     expect(session.master.socketPath).toContain("devbox-");
+    expect(session.remoteRoot).toBe("/srv/app");
+    expect(environmentSection()).toContain("SSH session: devbox");
+    expect(environmentSection()).toContain(
+      "language server tools are disabled",
+    );
+    const index = await handleIndex(["status"]);
+    expect(index.output).toContain("unavailable in an SSH session");
+  });
+
+  it("routes workspace text file services to the remote root", async () => {
+    fake = installFakeSsh();
+    const remote = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-ssh-ws-"));
+    tempDirs.push(remote);
+    session = await createSshSession("devbox", {
+      cwd: remote,
+      sshBinary: fake.bin,
+    });
+    await writeWorkspaceTextFile("nested/remote.txt", "remote content");
+    expect(
+      fs.readFileSync(path.join(remote, "nested", "remote.txt"), "utf8"),
+    ).toBe("remote content");
+    const read = await readWorkspaceTextFile("nested/remote.txt");
+    expect(read.content).toBe("remote content");
   });
 
   it("rejects option-like destinations before spawning ssh", async () => {

@@ -66,6 +66,7 @@ import { todoTool } from "./todo.js";
 import { uploadArtifactTool } from "./uploadArtifact.js";
 import { workflowTool } from "./workflow.js";
 import { writeFileTool } from "./writeFile.js";
+import { isSshSession } from "../ssh/session.js";
 
 /**
  * The tools this package ships, and how the optional ones are gated.
@@ -231,6 +232,27 @@ export async function getAllAvailableTools(
   // order a provider happens to return MCP tools in. Tool definitions are part
   // of the cached prompt prefix, so the order has to be a pure function of the
   // names rather than of how the list was assembled.
+  if (isSshSession()) {
+    const localOnly = new Set([
+      "CodebaseSearch",
+      "AstSearch",
+      "Definition",
+      "Diagnostics",
+      "DocumentSymbol",
+      "FindSymbol",
+      "Hover",
+      "Completion",
+      "References",
+      "CallHierarchy",
+      "ImportGraph",
+      "List",
+      "Delete",
+      "NotebookEdit",
+      "ApplyPatch",
+    ]);
+    return sortToolsByName(tools.filter((tool) => !localOnly.has(tool.name)));
+  }
+
   return sortToolsByName(tools);
 }
 
