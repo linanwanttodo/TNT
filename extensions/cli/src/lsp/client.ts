@@ -112,11 +112,15 @@ export class LspClient {
     // server configuration, the same act as launching it themselves. It runs
     // array-form without a shell, so config values are argv elements, never
     // shell syntax.
+    const command = config.command;
+    const needsShell =
+      process.platform === "win32" && /\.(cmd|bat)$/i.test(command);
     const client = new LspClient(
-      spawn(config.command, config.args ?? [], {
+      spawn(command, config.args ?? [], {
         cwd: options.rootPath,
         env: { ...process.env, ...(config.env ?? {}) },
         stdio: ["pipe", "pipe", "pipe"],
+        shell: needsShell,
       }),
       config,
       options,

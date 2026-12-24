@@ -118,6 +118,17 @@ export class LspManager {
   ): Promise<void> {
     const absolute = filePath ? path.resolve(filePath) : undefined;
     const declared = loadAllPlugins().lspServers;
+    // typescript-language-server and the native `tsc --lsp` speak the same
+    // language; prefer the former when both binaries exist rather than
+    // paying for two TypeScript servers.
+    const preferTypescriptLs = declared.some((server) => {
+      if (!server.name.endsWith("-typescript-language-server")) return false;
+      const parsed = toResolvedDeclaration(server.config);
+      return (
+        parsed !== null &&
+        resolveLspCommand(parsed.declaration.command, rootPath) !== null
+      );
+    });
     for (const server of declared) {
       if (this.servers.has(server.name)) continue;
       const resolved = toResolvedDeclaration(server.config);
@@ -125,6 +136,9 @@ export class LspManager {
         logger.warn(
           `Skipping language server ${server.name}: no usable command`,
         );
+        continue;
+      }
+      if (preferTypescriptLs && server.name.endsWith("-typescript-native")) {
         continue;
       }
       const { declaration, config } = resolved;

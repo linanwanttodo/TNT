@@ -17,9 +17,7 @@ const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 
 let pluginsDir: string;
 let workDir: string;
-let binDir: string;
 let previousPluginsDir: string | undefined;
-let previousPath: string | undefined;
 let previousLocale: string;
 
 function deps() {
@@ -35,24 +33,23 @@ function deps() {
   };
 }
 
-function writeBinary(name: string): void {
-  if (process.platform === "win32") {
-    fs.writeFileSync(
-      path.join(binDir, `${name}.cmd`),
-      `@"${process.execPath}" "${SERVER}" %*\r\n`,
-    );
-    return;
-  }
-  const file = path.join(binDir, name);
-  fs.writeFileSync(
-    file,
-    `#!/bin/sh\nexec "${process.execPath}" "${SERVER}" "$@"\n`,
-  );
-  fs.chmodSync(file, 0o755);
-}
-
 async function installBundledPlugin(): Promise<void> {
-  await installPluginWithDependencies("tnt", "lsp", deps());
+  const plan = await installPluginWithDependencies("tnt", "lsp", deps());
+  const installed = plan.installed[plan.installed.length - 1];
+  const lspJson = path.join(installed.installPath, "lsp.json");
+  const servers = JSON.parse(fs.readFileSync(lspJson, "utf-8")) as Record<
+    string,
+    { command: string; args: string[] }
+  >;
+  for (const server of Object.values(servers)) {
+    server.command = "tnt-missing-lsp-binary";
+    server.args = [];
+  }
+  for (const name of ["typescript-language-server", "pyright"]) {
+    servers[name].command = process.execPath;
+    servers[name].args = [SERVER];
+  }
+  fs.writeFileSync(lspJson, JSON.stringify(servers));
   invalidatePluginCache();
 }
 
@@ -74,13 +71,10 @@ function workspaceFile(name: string, content = ""): string {
 
 beforeEach(() => {
   previousPluginsDir = process.env.TNT_PLUGINS_DIR;
-  previousPath = process.env.PATH;
   previousLocale = getLocale();
   pluginsDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-lsp-plugin-"));
   workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-lsp-workspace-"));
-  binDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-lsp-bin-"));
   process.env.TNT_PLUGINS_DIR = pluginsDir;
-  process.env.PATH = `${binDir}${path.delimiter}${previousPath ?? ""}`;
   setLocale("en");
   invalidatePluginCache();
 });
@@ -91,11 +85,8 @@ afterEach(async () => {
   setLocale(previousLocale as never);
   if (previousPluginsDir === undefined) delete process.env.TNT_PLUGINS_DIR;
   else process.env.TNT_PLUGINS_DIR = previousPluginsDir;
-  if (previousPath === undefined) delete process.env.PATH;
-  else process.env.PATH = previousPath;
   fs.rmSync(pluginsDir, { recursive: true, force: true });
   fs.rmSync(workDir, { recursive: true, force: true });
-  fs.rmSync(binDir, { recursive: true, force: true });
 });
 
 describe("bundled language server plugin", () => {
@@ -115,8 +106,6 @@ describe("bundled language server plugin", () => {
     const tsFile = workspaceFile("a.ts", "const a = 1;\n");
     const pyFile = workspaceFile("a.py", "x = 1\n");
     await installBundledPlugin();
-    writeBinary("typescript-language-server");
-    writeBinary("pyright-langserver");
 
     const manager = getLspManager(workDir);
     const first = await manager.ensureStarted(workDir, tsFile);
@@ -137,7 +126,6 @@ describe("bundled language server plugin", () => {
     workspaceFile("tsconfig.json", "{}");
     const pyFile = workspaceFile("a.py", "x = 1\n");
     await installBundledPlugin();
-    writeBinary("pyright-langserver");
 
     const count = await getLspManager(workDir).ensureStarted(workDir, pyFile);
 
@@ -148,7 +136,6 @@ describe("bundled language server plugin", () => {
     workspaceFile("tsconfig.json", "{}");
     const tsFile = workspaceFile("a.ts", "const a = 1;\n");
     await installBundledPlugin();
-    writeBinary("typescript-language-server");
     const duplicate = {
       fake: { command: process.execPath, args: [SERVER] },
     };
@@ -167,7 +154,6 @@ describe("bundled language server plugin", () => {
     workspaceFile("tsconfig.json", "{}");
     const tsFile = workspaceFile("a.ts", "const BAD = 1;\n");
     await installBundledPlugin();
-    writeBinary("typescript-language-server");
 
     const manager = new LspManager(150);
     await manager.ensureStarted(workDir, tsFile);
@@ -198,7 +184,6 @@ describe("bundled language server plugin", () => {
     workspaceFile("marker.txt", "");
     const tsFile = workspaceFile("a.ts", "const a = 1;\n");
     await installBundledPlugin();
-    writeBinary("typescript-language-server");
     writeCustomPlugin({
       ghost: {
         command: "tnt-missing-lsp-binary",
