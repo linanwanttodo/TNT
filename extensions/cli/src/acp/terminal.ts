@@ -1,14 +1,14 @@
 import * as acp from "@agentclientprotocol/sdk";
+import type {
+  TerminalRunOptions,
+  TerminalRunResult,
+  TerminalRunner,
+} from "core/terminal/runner.js";
 
 import {
   backgroundJobService,
   type BackgroundJobService,
 } from "../services/BackgroundJobService.js";
-import type {
-  TerminalRunOptions,
-  TerminalRunResult,
-  TerminalRunner,
-} from "../tools/terminalRunner.js";
 
 const OUTPUT_BYTE_LIMIT = 200_000;
 

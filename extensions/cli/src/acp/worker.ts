@@ -15,6 +15,10 @@ import type {
   MessagePart,
 } from "core/index.js";
 import { setAdditionalWorkspaceDirectories } from "core/permissions/workspacePath.js";
+import {
+  getTerminalRunner,
+  setTerminalRunner,
+} from "core/terminal/runner.js";
 import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
 import { sameDirectory } from "core/util/canonicalPath.js";
 import { logger } from "core/util/log.js";
@@ -53,10 +57,6 @@ import { sessionStore } from "../session/store.js";
 import { titleSessionIfUntitled } from "../session/title.js";
 import { configureConsoleForHeadless, safeStderr } from "../startup/init.js";
 import { getVersion } from "../startup/version.js";
-import {
-  getTerminalRunner,
-  setTerminalRunner,
-} from "../tools/terminalRunner.js";
 import { readTodoState } from "../tools/todo.js";
 import { composeServedPrompt } from "../utils/promptNotes.js";
 import {
