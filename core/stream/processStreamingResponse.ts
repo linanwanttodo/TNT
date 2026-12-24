@@ -215,6 +215,7 @@ export async function processStreamingResponse(
       attempt: event.attempt,
       maxAttempts: event.maxAttempts,
       retryable: event.retryable,
+      errorClass: event.errorClass,
       statusCode: event.statusCode,
       delayMs: event.delayMs,
       idleMs: event.idleMs,

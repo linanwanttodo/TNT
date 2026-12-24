@@ -137,6 +137,7 @@ export interface AcpWireRequestPermissionParams {
     status?: AcpWireToolCallStatus | null;
     rawInput?: unknown;
     content?: AcpWireToolCallContent[] | null;
+    locations?: unknown[] | null;
   };
   options: AcpWirePermissionOption[];
 }

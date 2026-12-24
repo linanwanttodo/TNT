@@ -70,10 +70,13 @@ function activeModelIdentity(): { model?: string; provider?: string } {
 }
 
 export function environmentSection(): string {
-  return defaultEnvironmentSection(
+  const base = defaultEnvironmentSection(
     currentWorkspaceRoot(),
     activeModelIdentity(),
   );
+  const ssh = getActiveSshSession();
+  if (!ssh) return base;
+  return `${base}\n\nSSH session: ${ssh.destination} (remote root ${ssh.remoteRoot ?? ssh.remoteCwd ?? "~"}). Read, Write, Edit, MultiEdit, Glob and Search operate on the remote host through the shared SSH connection. Codebase indexing, embeddings, semantic search and language server tools are disabled in this session.`;
 }
 
 function selectOutputStyle(
@@ -113,6 +116,7 @@ export {
   loadMarkdownRulesWithMetadata,
   managedRulesDir,
 } from "./markdownRules.js";
+import { getActiveSshSession } from "../ssh/session.js";
 
 function memoryLayers(profile?: PromptProfile): RuleSource[] {
   if (!isMemoryEnabled()) return [];

@@ -18,6 +18,10 @@ import {
   getCurrentSessionId,
   updateSessionHistory,
 } from "core/session/index.js";
+import {
+  createWorkspaceCheckpoint,
+  shouldAutoCheckpoint,
+} from "core/session/workspaceCheckpoints.js";
 import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
 import { clearSeriesSectionBaselines } from "core/stream/systemPromptSeries.js";
 import { beginTurnUsage, endTurnUsage } from "core/stream/usageTelemetry.js";
@@ -34,6 +38,7 @@ import { describeChangedFiles } from "../../agent/changedFiles.js";
 import { takeExplorationNote } from "../../agent/explorationNote.js";
 import { carryBranchSummary } from "../../compaction/branchSummary.js";
 import { describeContextBudget } from "../../compaction/contextBudget.js";
+import { consolidateMemoryAfterTurn } from "../../memory/sessionConsolidation.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
 import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
@@ -83,6 +88,26 @@ import {
 } from "./useChat.types.js";
 /* eslint-disable max-lines */
 /* eslint-disable max-statements   */
+
+async function recordTurnCheckpoint(
+  sessionId: string,
+  history: ChatHistoryItem[],
+): Promise<void> {
+  if (!shouldAutoCheckpoint()) return;
+  try {
+    const turnIndex = history.filter(
+      (item) => item.message.role === "user",
+    ).length;
+    await createWorkspaceCheckpoint({
+      sessionId,
+      workspaceDir: process.cwd(),
+      turnIndex,
+      label: `before turn ${turnIndex}`,
+    });
+  } catch (error) {
+    logger.warn("Could not create a workspace checkpoint", { error });
+  }
+}
 
 /**
  * One queued message as delivered by the shared drain loop. The render
@@ -506,6 +531,7 @@ export function useChat({
     liveHub.publishTurnStarted(lastUserMessageRef.current ?? "");
     setResponseStartTime(Date.now());
     setInputMode(false);
+    await recordTurnCheckpoint(getCurrentSessionId(), newHistory);
     logger.debug("Starting chat response stream", {
       historyLength: newHistory.length,
     });
@@ -689,6 +715,7 @@ export function useChat({
       }
       telemetryService.stopActiveTime();
       fireStop(lastAssistantTextRef.current ?? undefined).catch(() => {});
+      void consolidateMemoryAfterTurn().catch(() => {});
 
       // The engine has actually returned, so the interrupt settles now:
       // a turn that produced nothing hands its message back to the

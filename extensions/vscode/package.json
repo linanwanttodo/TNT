@@ -43,7 +43,8 @@
     "onUri",
     "onStartupFinished",
     "onView:tntAgentView",
-    "onCommand:tnt.generateCommitMessage"
+    "onCommand:tnt.generateCommitMessage",
+    "onCommand:tnt.openAgent"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -200,6 +201,12 @@
           "scope": "machine",
           "default": true,
           "description": "Scan other local tools' ACP configs (Zed, JetBrains Air, ~/.jetbrains/acp.json, Android Studio) for external ACP kernels. The files are only read, never modified."
+        },
+        "tnt.acp.kernelVersion": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Pin the TNT kernel to a specific installed version (empty picks the highest version found; the bundled kernel is the baseline)."
         },
         "tnt.acp.disabledKernels": {
           "type": "array",
@@ -498,6 +505,13 @@
         "group": "TNT"
       },
       {
+        "command": "tnt.openAgent",
+        "category": "TNT",
+        "title": "Open Agent",
+        "icon": "$(window)",
+        "group": "TNT"
+      },
+      {
         "command": "tnt.openScheduledTasks",
         "category": "TNT",
         "title": "Open Scheduled Tasks",
@@ -651,6 +665,9 @@
         },
         {
           "command": "tnt.generateCommitMessage"
+        },
+        {
+          "command": "tnt.openAgent"
         }
       ],
       "editor/context": [
@@ -712,13 +729,18 @@
           "when": "view == tnt.tntAgentView"
         },
         {
-          "command": "tnt.openScheduledTasks",
+          "command": "tnt.openAgent",
           "group": "navigation@3",
           "when": "view == tnt.tntAgentView"
         },
         {
-          "command": "tnt.openConfigPage",
+          "command": "tnt.openScheduledTasks",
           "group": "navigation@4",
+          "when": "view == tnt.tntAgentView"
+        },
+        {
+          "command": "tnt.openConfigPage",
+          "group": "navigation@5",
           "when": "view == tnt.tntAgentView"
         },
         {
@@ -728,6 +750,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "tnt.openAgent",
+          "group": "navigation@0",
+          "when": "activeWebviewPanelId != tnt.agentPanel"
+        },
         {
           "command": "tnt.newSession",
           "group": "navigation@1",

@@ -72,6 +72,33 @@ the switch, so it survives a restart and is part of every later request. If no
 model is available, or summarization fails, the move still happens and TNT says
 the branch was not summarized.
 
+## Workspace checkpoints
+
+Before every turn, TNT records a checkpoint of the working tree. You can list
+the checkpoints of the current session and put the workspace back to any one of
+them:
+
+```text
+/checkpoint                  # list the checkpoints taken before each turn
+/checkpoint list             # same
+/checkpoint restore 2        # restore the state before turn 2
+/checkpoint restore cp-2     # ... by checkpoint id
+```
+
+Restoring is transactional: TNT snapshots the current workspace first, and if
+any step fails the workspace is put back exactly where it was. The conversation
+is not rewound, so you can restore a checkpoint and keep reading the transcript.
+
+How it works: each checkpoint is a git tree of the non-ignored working tree,
+including files git does not track yet. Snapshot state lives under
+`~/.tnt/sessions/<session-id>/checkpoints/`, and the tree objects are kept
+reachable by private refs under `refs/tnt/checkpoints/` in the repository. The
+user's branches, `HEAD`, staging area and stash list are never modified; restoring
+only writes working-tree files. Files ignored by `.gitignore` are left alone.
+Outside a git repository checkpoints are skipped; set
+`TNT_DISABLE_WORKSPACE_CHECKPOINTS=1` to turn automatic checkpoints off
+everywhere.
+
 ## Move sessions between machines
 
 ```bash

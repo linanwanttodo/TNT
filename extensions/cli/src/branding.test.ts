@@ -108,6 +108,7 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_DIFF_MAX_OUTPUT_LENGTH",
   "TNT_DISABLE_RTK",
   "TNT_DISABLE_SETTINGS_MIGRATION",
+  "TNT_DISABLE_WORKSPACE_CHECKPOINTS",
   "TNT_ENABLE_MOUSE",
   "TNT_ENABLE_TELEMETRY",
   "TNT_FETCH_MAX_OUTPUT_LENGTH",
@@ -279,10 +280,12 @@ describe("environment interface", () => {
       new Set([...text.matchAll(/"--([a-z][a-z0-9-]+)/g)].map((m) => m[1]));
 
     it("gives no subcommand a flag name the root command already owns", () => {
-      const source = fs.readFileSync(
-        path.join(process.cwd(), "src", "index.ts"),
-        "utf-8",
-      );
+      const source = [
+        "src/index.ts",
+        path.join("src", "commands", "reviewCommand.ts"),
+      ]
+        .map((file) => fs.readFileSync(path.join(process.cwd(), file), "utf-8"))
+        .join("\n");
       const parts = source.split(/\.command\(\s*"([a-z][a-z0-9-]*)/);
       const root = flagsOf(parts[0]);
 

@@ -1,12 +1,21 @@
-import { quotePosix, type SshMaster } from "./master.js";
+import path from "path";
+
+import { setWorkspaceFileService } from "../tools/workspaceFiles.js";
+
 import type { ShellTransport } from "./shellTransport.js";
+
+import { quotePosix, type SshMaster } from "./master.js";
+import { SshIde } from "./remoteIde.js";
+import { SshWorkspaceFileService } from "./workspaceFileService.js";
 
 export interface ActiveSshSession {
   destination: string;
   master: SshMaster;
   localCwd: string;
-  /** Directory the remote shell starts in; undefined means the remote home. */
+  /** Directory the remote shell and file tools start in. */
   remoteCwd?: string;
+  /** Absolute remote workspace root; resolved from --cwd or the remote home. */
+  remoteRoot?: string;
   noPersist: boolean;
   localForwards: string[];
   remoteForwards: string[];
@@ -15,9 +24,11 @@ export interface ActiveSshSession {
 }
 
 let active: ActiveSshSession | undefined;
+let cachedIde: { session: ActiveSshSession; ide: SshIde } | undefined;
 
 export function setActiveSshSession(session: ActiveSshSession): void {
   active = session;
+  cachedIde = undefined;
 }
 
 export function getActiveSshSession(): ActiveSshSession | undefined {
@@ -25,11 +36,61 @@ export function getActiveSshSession(): ActiveSshSession | undefined {
 }
 
 export function clearActiveSshSession(): void {
+  if (active) setWorkspaceFileService(null);
   active = undefined;
+  cachedIde = undefined;
 }
 
 export function isSshSession(): boolean {
   return active !== undefined;
+}
+
+/** Installs the remote workspace file service for the active SSH session. */
+export function installSshWorkspace(session: ActiveSshSession): SshIde {
+  const ide = getIdeFor(session);
+  setWorkspaceFileService(
+    new SshWorkspaceFileService(
+      ide,
+      session.localCwd,
+      session.remoteRoot ?? session.remoteCwd ?? "/",
+    ),
+  );
+  return ide;
+}
+
+function getIdeFor(session: ActiveSshSession): SshIde {
+  if (cachedIde?.session === session) return cachedIde.ide;
+  const ide = new SshIde({
+    master: session.master,
+    remoteRoot: session.remoteRoot ?? session.remoteCwd ?? "/",
+  });
+  cachedIde = { session, ide };
+  return ide;
+}
+
+export function getActiveSshIde(): SshIde | undefined {
+  if (!active) return undefined;
+  return getIdeFor(active);
+}
+
+/**
+ * Resolves a tool's path argument against the remote workspace root. Local
+ * workspace-relative paths and remote-absolute paths are both accepted.
+ */
+export function remoteToolPath(pathArg?: string): string {
+  const session = active;
+  if (!session) throw new Error("No SSH session is active.");
+  const root = session.remoteRoot ?? session.remoteCwd ?? "/";
+  if (!pathArg || pathArg === ".") return root;
+  if (pathArg.startsWith("/")) return pathArg;
+  const localAbsolute = path.resolve(session.localCwd, pathArg);
+  const relative = path.relative(path.resolve(session.localCwd), localAbsolute);
+  if (!relative.startsWith("..") && !path.isAbsolute(relative)) {
+    return relative
+      ? path.posix.join(root, relative.split(path.sep).join("/"))
+      : root;
+  }
+  return path.posix.join(root, pathArg.split(path.sep).join("/"));
 }
 
 /**

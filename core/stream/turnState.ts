@@ -6,6 +6,10 @@ import { ToolFailureTracker } from "../loop/toolFailureTracker.js";
 import { TurnBudget, type TurnBudgetLimits } from "../loop/turnBudget.js";
 
 import {
+  createEmptyResponseRecoveryState,
+  type EmptyResponseRecoveryState,
+} from "./emptyResponse.js";
+import {
   createLengthRecoveryState,
   type LengthRecoveryState,
 } from "./lengthRecovery.js";
@@ -55,6 +59,12 @@ export interface TurnState {
    * separate truncations is not charged for the earlier ones.
    */
   readonly lengthRecovery: LengthRecoveryState;
+  /**
+   * Empty-response retries spent in this turn. Reset by any round that
+   * produces a visible answer or a tool call, so separate incidents in one
+   * long turn each get their own budget.
+   */
+  readonly emptyResponse: EmptyResponseRecoveryState;
 }
 
 export function createTurnState(
@@ -86,6 +96,7 @@ export function createTurnState(
     overflowRecoveries: 0,
     forceNextCompaction: false,
     lengthRecovery: createLengthRecoveryState(),
+    emptyResponse: createEmptyResponseRecoveryState(),
   };
 }
 

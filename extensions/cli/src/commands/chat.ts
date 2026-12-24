@@ -35,6 +35,10 @@ import {
   updateSessionHistory,
 } from "core/session/index.js";
 import { requestHistory } from "core/session/prepareTurn.js";
+import {
+  createWorkspaceCheckpoint,
+  shouldAutoCheckpoint,
+} from "core/session/workspaceCheckpoints.js";
 import type { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
 import { telemetryService } from "core/telemetry/telemetryService.js";
 import { logger } from "core/util/log.js";
@@ -56,6 +60,7 @@ import { describeContextBudget } from "../compaction/contextBudget.js";
 import { compactHistoryOnce } from "../compaction/manual.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
 import { runCompletionNotify } from "../hooks/completionNotify.js";
+import { consolidateMemoryAfterTurn } from "../memory/sessionConsolidation.js";
 import { initializeServices, services } from "../services/index.js";
 import { titleSessionIfUntitled } from "../session/title.js";
 import { safeStderr, safeStdout } from "../startup/init.js";
@@ -558,6 +563,22 @@ async function processMessage(options: ProcessMessageOptions): Promise<{
     mentions.contextItems,
   );
 
+  if (shouldAutoCheckpoint()) {
+    try {
+      const turnIndex = services.chatHistory
+        .getHistory()
+        .filter((item) => item.message.role === "user").length;
+      await createWorkspaceCheckpoint({
+        sessionId: getCurrentSession().sessionId,
+        workspaceDir: process.cwd(),
+        turnIndex,
+        label: `before turn ${turnIndex}`,
+      });
+    } catch (error) {
+      logger.warn("Could not create a workspace checkpoint", { error });
+    }
+  }
+
   // Get AI response with potential tool usage
   if (!isHeadless) {
     console.info(`\n${chalk.bold.blue("Assistant:")}`);
@@ -858,6 +879,7 @@ async function runHeadlessMode(
     );
   }
   await fireStop(answeredText).catch(() => {});
+  await consolidateMemoryAfterTurn().catch(() => {});
   await fireSessionEnd("other").catch(() => {});
   // A `notify` command in the settings cascade learns the turn is done, with
   // the same payload Codex hands its notifier. It cannot fail the run.

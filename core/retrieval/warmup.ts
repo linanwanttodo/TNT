@@ -7,6 +7,7 @@ import { logger } from "../util/log.js";
 import { localPathToUri } from "../util/pathToUri.js";
 import { parseEnvNumber } from "../util/truncateOutput.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
+import { isSshSession } from "../ssh/session.js";
 
 /** Wait before the automatic build so opening a project stays instant. */
 export const DEFAULT_AUTO_INDEX_DELAY_MS = 1_500;
@@ -66,6 +67,9 @@ export async function selectsCodebaseProvider(
 export async function warmRetrieval(
   workspaceDir: string = currentWorkspaceRoot(),
 ): Promise<boolean> {
+  if (isSshSession()) {
+    return false;
+  }
   if (
     process.env.TNT_WARM_RETRIEVAL === "0" ||
     process.env.TNT_AUTO_INDEX === "0" ||

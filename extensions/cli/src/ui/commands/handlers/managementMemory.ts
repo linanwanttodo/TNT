@@ -9,7 +9,7 @@ import {
   formatMemoryAge,
   todayIso,
 } from "core/memory/retention.js";
-import { archiveMemoryFile, scanMemoryDirs } from "core/memory/scan.js";
+import { scanMemoryDirs } from "core/memory/scan.js";
 import {
   findLocation,
   formatMemoryFile,
@@ -22,7 +22,9 @@ import {
 import { projectDocFiles } from "core/prompt/projectDocs.js";
 import { env } from "core/util/env.js";
 import {
+  isMemoryAutoEnabled,
   isMemoryEnabled,
+  isMemoryModelEnabled,
   isMemoryRecallEnabled,
   MAX_RECALL_SETTING,
   memoryMaxRecall,
@@ -34,6 +36,15 @@ import {
 import type { SlashCommandResult } from "../types.js";
 
 import { cwdOf, type ManagementDeps } from "./managementHelpers.js";
+import {
+  consolidateMemoryCommand,
+  pruneMemoryEntries,
+  removeMemoryEntry,
+  toggleAutoConsolidation,
+  toggleMemoryEntry,
+  toggleModelDistillation,
+  undoMemoryConsolidation,
+} from "./managementMemoryEntries.js";
 
 // ---------------------------------------------------------------------------
 // /memory
@@ -72,7 +83,13 @@ function memoryFiles(deps: ManagementDeps): MemoryFile[] {
 function stores(deps: ManagementDeps): {
   locations: MemoryLocation[];
   summaries: string[];
-  active: { slug: string; type: string; age: string; description: string }[];
+  active: {
+    slug: string;
+    type: string;
+    age: string;
+    description: string;
+    source?: string;
+  }[];
   archived: number;
   duplicates: string[];
 } {
@@ -87,6 +104,7 @@ function stores(deps: ManagementDeps): {
     type: string;
     age: string;
     description: string;
+    source?: string;
   }[] = [];
   const headers: MemoryHeader[] = [];
   let archived = 0;
@@ -113,6 +131,7 @@ function stores(deps: ManagementDeps): {
         type: header.type,
         age: formatMemoryAge(header.updated, today),
         description: header.description,
+        ...(header.source ? { source: header.source } : {}),
       });
     }
   }
@@ -239,63 +258,6 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
   };
 }
 
-function pruneMemories(
-  args: string[],
-  deps: ManagementDeps,
-): SlashCommandResult {
-  const dryRun = args.includes("--dry-run");
-  const today = todayIso();
-  const locations = memoryLocations({
-    home: env.continueHome,
-    cwd: cwdOf(deps),
-  });
-
-  const lines: string[] = [];
-  for (const location of locations) {
-    if (!fs.existsSync(location.dir)) continue;
-    const scanned = scanMemoryDirs([location], { today });
-    for (const entry of scanned.archived) {
-      const target = dryRun ? undefined : archiveMemoryFile(entry.header);
-      if (dryRun) {
-        lines.push(
-          t("memory.wouldArchive", {
-            file: entry.header.filePath,
-            reason: entry.reason,
-          }),
-        );
-      } else if (target) {
-        lines.push(
-          t("memory.archived", {
-            file: entry.header.filePath,
-            reason: entry.reason,
-            target,
-          }),
-        );
-      } else {
-        lines.push(
-          t("memory.archiveFailed", {
-            file: entry.header.filePath,
-            reason: entry.reason,
-          }),
-        );
-      }
-    }
-  }
-
-  if (lines.length === 0) {
-    return {
-      output: t("memory.nothingToPrune"),
-      localOnly: true,
-    };
-  }
-  return {
-    output: [dryRun ? t("memory.dryRun") : t("memory.pruned"), ...lines].join(
-      "\n",
-    ),
-    localOnly: true,
-  };
-}
-
 function recallSwitch(mode: string | undefined): SlashCommandResult {
   const normalized = (mode ?? "").trim().toLowerCase();
   if (normalized !== "on" && normalized !== "off") {
@@ -335,12 +297,61 @@ function recallLimit(raw: string | undefined): SlashCommandResult {
   };
 }
 
-export function handleMemory(
+function showLegacyFile(
+  selectorRaw: string,
+  files: MemoryFile[],
+): SlashCommandResult {
+  const selector = selectorRaw;
+  const index = Number.parseInt(selector, 10);
+  const file =
+    Number.isInteger(index) && index >= 1
+      ? files[index - 1]
+      : files.find(
+          (entry) =>
+            entry.path === selector || path.basename(entry.path) === selector,
+        );
+  if (!file) {
+    return {
+      output: t("memory.showUnknown", { selector }),
+      localOnly: true,
+    };
+  }
+  if (!fs.existsSync(file.path)) {
+    return {
+      output: t("memory.showMissing", {
+        path: file.path,
+        label: file.label,
+      }),
+      localOnly: true,
+    };
+  }
+  const content = fs.readFileSync(file.path, "utf-8");
+  const shown =
+    content.length > 4000
+      ? `${content.slice(0, 4000)}\n${t("memory.truncated", {
+          chars: content.length,
+        })}`
+      : content;
+  return {
+    output: t("memory.showBody", {
+      path: file.path,
+      label: file.label,
+      body: shown,
+    }),
+    localOnly: true,
+  };
+}
+
+export async function handleMemory(
   args: string[] = [],
   deps: ManagementDeps = {},
-): SlashCommandResult {
+): Promise<SlashCommandResult> {
   const sub = (args[0] ?? "list").trim().toLowerCase();
   if (sub === "enable" || sub === "disable") {
+    // `enable <slug>` / `disable <slug>` toggle one memory; with no slug they
+    // toggle injection, which is what the bare command always meant.
+    if (args[1])
+      return toggleMemoryEntry(args.slice(1), deps, sub === "disable");
     setMemoryEnabled(sub === "enable");
     return {
       output: sub === "enable" ? t("memory.enableOn") : t("memory.enableOff"),
@@ -352,52 +363,15 @@ export function handleMemory(
   if (sub === "add") {
     return addMemory(args.slice(1), deps);
   }
-  if (sub === "prune") {
-    return pruneMemories(args.slice(1), deps);
-  }
+  if (sub === "prune") return pruneMemoryEntries(args.slice(1), deps);
+  if (sub === "auto") return toggleAutoConsolidation(args[1]);
+  if (sub === "model") return toggleModelDistillation(args[1]);
+  if (sub === "remove") return removeMemoryEntry(args.slice(1), deps);
+  if (sub === "undo") return undoMemoryConsolidation();
+  if (sub === "consolidate") return consolidateMemoryCommand(deps);
 
   const files = memoryFiles(deps);
-  if (sub === "show") {
-    const selector = (args[1] ?? "").trim();
-    const index = Number.parseInt(selector, 10);
-    const file =
-      Number.isInteger(index) && index >= 1
-        ? files[index - 1]
-        : files.find(
-            (entry) =>
-              entry.path === selector || path.basename(entry.path) === selector,
-          );
-    if (!file) {
-      return {
-        output: t("memory.showUnknown", { selector }),
-        localOnly: true,
-      };
-    }
-    if (!fs.existsSync(file.path)) {
-      return {
-        output: t("memory.showMissing", {
-          path: file.path,
-          label: file.label,
-        }),
-        localOnly: true,
-      };
-    }
-    const content = fs.readFileSync(file.path, "utf-8");
-    const shown =
-      content.length > 4000
-        ? `${content.slice(0, 4000)}\n${t("memory.truncated", {
-            chars: content.length,
-          })}`
-        : content;
-    return {
-      output: t("memory.showBody", {
-        path: file.path,
-        label: file.label,
-        body: shown,
-      }),
-      localOnly: true,
-    };
-  }
+  if (sub === "show") return showLegacyFile((args[1] ?? "").trim(), files);
   const lines = files.map((file, index) => {
     let detail = t("memory.notPresent");
     try {
@@ -423,12 +397,20 @@ export function handleMemory(
 
   const store = stores(deps);
   const listed = store.active.slice(0, 20).map((entry) =>
-    t("memory.activeRow", {
-      slug: entry.slug,
-      type: entry.type,
-      age: entry.age,
-      description: entry.description.slice(0, 80),
-    }),
+    entry.source
+      ? t("memory.activeRowSource", {
+          slug: entry.slug,
+          type: entry.type,
+          age: entry.age,
+          description: entry.description.slice(0, 80),
+          source: entry.source,
+        })
+      : t("memory.activeRow", {
+          slug: entry.slug,
+          type: entry.type,
+          age: entry.age,
+          description: entry.description.slice(0, 80),
+        }),
   );
   if (store.active.length > listed.length) {
     listed.push(
@@ -444,6 +426,16 @@ export function handleMemory(
           ? t("memory.stateOn")
           : t("memory.stateOff"),
         max: memoryMaxRecall(),
+      }),
+      t("memory.autoState", {
+        state: isMemoryAutoEnabled()
+          ? t("memory.stateOn")
+          : t("memory.stateOff"),
+      }),
+      t("memory.modelState", {
+        state: isMemoryModelEnabled()
+          ? t("memory.stateOn")
+          : t("memory.stateOff"),
       }),
       t("memory.legacyHeader"),
       ...lines,

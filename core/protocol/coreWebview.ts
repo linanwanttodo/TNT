@@ -325,7 +325,7 @@ export interface AgentTurnRequest {
   /** The tool-permission mode the host holds for this turn. */
   mode: PermissionMode;
   /** The composer mode, which selects the system prompt. */
-  agentMode: "agent" | "plan" | "chat";
+  agentMode: "agent" | "plan" | "debug" | "chat";
   modelTitle?: string;
   /** Tool policy chosen in the Tools settings page, keyed by tool name. */
   toolPolicies?: Record<string, string>;
@@ -360,8 +360,40 @@ export interface SettingsPayload {
   errors?: string[];
 }
 
+/** A machine the editor-area Agent panel can run against. */
+export interface AgentPanelMachine {
+  id: string;
+  kind: "local" | "remote";
+  /** Remote host name from the editor's remote connection, when any. */
+  remoteName?: string;
+  current: boolean;
+}
+
+/** Local state the editor-area Agent panel shows above its empty composer. */
+export interface AgentPanelContext {
+  branch?: string;
+  isGit: boolean;
+  machine: "local" | "remote";
+  machines: AgentPanelMachine[];
+}
+
+export interface AgentPanelBranches {
+  current?: string;
+  branches: string[];
+}
+
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   didChangeSelectedProfile: [{ id: string }, void];
+  /** Workspace, branch and machine labels for the editor Agent panel header. */
+  "agentPanel/context": [undefined, AgentPanelContext];
+  "agentPanel/branches": [undefined, AgentPanelBranches];
+  "agentPanel/checkoutBranch": [{ name: string }, AgentPanelBranches];
+  "agentPanel/createBranch": [{ name: string }, AgentPanelBranches];
+  /** Switch machines: "connect" opens the editor's remote picker. */
+  "agentPanel/selectMachine": [
+    { id: "local" | "remote" | "connect" },
+    { ok: boolean; error?: string },
+  ];
   "permissions/setMode": [{ mode: PermissionMode; sessionId?: string }, void];
   "plugins/list": [
     undefined,

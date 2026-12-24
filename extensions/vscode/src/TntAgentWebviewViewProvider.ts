@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 
+import { isAgentPanelOpen } from "./agentPanel/agentPanelHost";
 import { getTheme } from "./util/getTheme";
 import { getExtensionVersion, getvsCodeUriScheme } from "./util/util";
 import { getExtensionUri, getNonce, getUniqueId } from "./util/vscode";
@@ -12,7 +13,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
   public webviewProtocol: VsCodeWebviewProtocol;
 
   public get isReady(): boolean {
-    return !!this.webview;
+    return !!this.webview || isAgentPanelOpen();
   }
 
   resolveWebviewView(
@@ -23,6 +24,11 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     this._webviewView = webviewView;
     this._webview = webviewView.webview;
     this.webviewProtocol.attach(webviewView.webview, "primary");
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) {
+        this.webviewProtocol.setActiveAgentRole("primary");
+      }
+    });
     webviewView.webview.html = this.getSidebarContent(
       this.extensionContext,
       webviewView,
@@ -46,6 +52,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
       return;
     }
     this.webviewProtocol.attach(this._webview, "primary");
+    this.webviewProtocol.setActiveAgentRole("primary");
   }
 
   sendMainUserInput(input: string) {
@@ -89,6 +96,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     isFullScreen = false,
     assignProtocol = true,
     initialRoute: string | undefined = undefined,
+    surface: "sidebar" | "editor" = "sidebar",
   ): string {
     const extensionUri = getExtensionUri();
     let scriptUri: string;
@@ -185,6 +193,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
           ) || [],
         )}</script>
         <script>window.isFullScreen = ${isFullScreen}</script>
+        <script>window.tntAgentSurface = "${surface}"</script>
         ${
           initialRoute
             ? `<script>window.tntInitialRoute = ${JSON.stringify(initialRoute)}</script>`

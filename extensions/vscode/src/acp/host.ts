@@ -78,6 +78,15 @@ export interface AcpHostDeps {
    */
   onKernelLocked?: (sessionId: string, kernelId: string) => void;
   /**
+   * Called after an ACP session is bound (new or loaded) so the host can
+   * persist the agent's own session id on the editor session record.
+   */
+  onSessionOpened?: (
+    sessionId: string,
+    kernelId: string,
+    acpSessionId: string,
+  ) => void;
+  /**
    * Resolves and extracts the TNT agent bundled inside the extension for the
    * built-in kernel. Injected by the extension host (it needs the extension
    * path and global storage); tests can provide a launch plan directly.
@@ -168,6 +177,11 @@ export class AcpHost {
     return this.bindings.get(sessionId)?.kernelId;
   }
 
+  /** ACP agent session id of the bound kernel, if any. */
+  bindingAcpSessionId(sessionId: string): string | undefined {
+    return this.bindings.get(sessionId)?.acpSessionId;
+  }
+
   /** Display name of the bound external kernel/agent, if any. */
   bindingDisplayName(sessionId: string): string | undefined {
     const binding = this.bindings.get(sessionId);
@@ -186,7 +200,7 @@ export class AcpHost {
   async openSession(
     sessionId: string,
     kernelId: string,
-    options?: { locked?: boolean },
+    options?: { locked?: boolean; acpSessionId?: string },
   ): Promise<AcpSessionState> {
     // Serialize per session: two concurrent opens (double click, GUI
     // reload racing a pick) must not spawn two agents and leak one.
@@ -198,7 +212,7 @@ export class AcpHost {
   private async openSessionLocked(
     sessionId: string,
     kernelId: string,
-    options?: { locked?: boolean },
+    options?: { locked?: boolean; acpSessionId?: string },
   ): Promise<AcpSessionState> {
     const existing = this.bindings.get(sessionId);
     if (existing && existing.kernelId === kernelId) {
@@ -254,14 +268,14 @@ export class AcpHost {
     // removed again if startup fails.
     let binding: Binding | null = null;
     let client: AcpClient;
-    try {
-      client = new AcpClient({
-        command: bundled ? bundled.command : (kernel.command ?? ""),
-        args: bundled ? bundled.args : kernel.args,
-        env: bundled ? bundled.env : kernel.env,
+    let newClient = (launch: BundledAgentLaunch | undefined): AcpClient =>
+      new AcpClient({
+        command: launch ? launch.command : (kernel.command ?? ""),
+        args: launch ? launch.args : kernel.args,
+        env: launch ? launch.env : kernel.env,
         envAllowlistPrefixes: PRESET_ENV_PREFIXES[kernelId] ?? [],
-        inheritHostEnv: Boolean(bundled),
-        serveFs: !bundled,
+        inheritHostEnv: Boolean(launch ?? bundled),
+        serveFs: !(launch ?? bundled),
         cwd: workspaceRoot,
         onNotification: (method, params) => {
           if (binding) {
@@ -280,12 +294,15 @@ export class AcpHost {
           return this.onAgentRequest(sessionId, binding, method, params);
         },
       });
+    try {
+      client = newClient(bundled);
     } catch (error) {
       // e.g. Windows quoting rejection for kernel command/args.
       throw error instanceof Error
         ? error
         : new Error(`Failed to start ACP kernel "${kernel.name}".`);
     }
+    let activeLaunch = bundled;
     binding = {
       kernelId,
       kernelName: kernel.name,
@@ -300,10 +317,71 @@ export class AcpHost {
     this.bindings.set(sessionId, binding);
 
     try {
-      const initialize = await client.initialize();
+      let initialize: Awaited<ReturnType<AcpClient["initialize"]>> | undefined;
+      const fallbacks: BundledAgentLaunch[] = [];
+      for (let next = bundled?.fallback; next; next = next.fallback) {
+        fallbacks.push(next);
+      }
+      let lastReason = "";
+      let initialized = false;
+      const attempts: Array<BundledAgentLaunch | undefined> = [
+        bundled,
+        ...fallbacks,
+      ];
+      for (let attempt = 0; attempt < attempts.length; attempt++) {
+        if (attempt > 0) {
+          const nextLaunch = attempts[attempt];
+          client.dispose();
+          activeLaunch = nextLaunch;
+          client = newClient(nextLaunch);
+          binding.client = client;
+        }
+        try {
+          initialize = await client.initialize();
+          initialized = true;
+          break;
+        } catch (error) {
+          lastReason = error instanceof Error ? error.message : String(error);
+          if (attempt === attempts.length - 1) {
+            throw error;
+          }
+        }
+      }
+      if (!initialized || !initialize) {
+        throw new Error(`No compatible TNT kernel could start: ${lastReason}`);
+      }
+      if (activeLaunch && bundled && activeLaunch !== bundled) {
+        this.deps.sendKernelStateChanged({
+          sessionId,
+          notice:
+            `Kernel v${bundled.version ?? "?"} (${bundled.source ?? "external"}) ` +
+            `is incompatible with this extension: ${lastReason}. ` +
+            `Using TNT kernel v${activeLaunch.version ?? "?"} (${activeLaunch.source ?? "bundled"}).`,
+        });
+      }
       binding.agentName =
         initialize.agentInfo?.title ?? initialize.agentInfo?.name ?? undefined;
-      const session = await client.newSession(workspaceRoot);
+      let session:
+        | { sessionId: string; modes?: unknown; configOptions?: unknown }
+        | undefined;
+      if (
+        options?.acpSessionId &&
+        initialize.agentCapabilities?.loadSession === true
+      ) {
+        try {
+          session = await client.loadSession(
+            options.acpSessionId,
+            workspaceRoot,
+          );
+        } catch {
+          // The agent no longer has that transcript; start a fresh session
+          // instead of bricking the editor session.
+          session = undefined;
+        }
+      }
+      if (!session) {
+        session = await client.newSession(workspaceRoot);
+      }
       binding.acpSessionId = session.sessionId;
       binding.configOptions = normalizeConfigOptions(session.configOptions);
       binding.modes = normalizeModes(session.modes);
@@ -324,6 +402,7 @@ export class AcpHost {
         : new Error(`Failed to start ACP kernel "${kernel.name}".`);
     }
 
+    this.deps.onSessionOpened?.(sessionId, kernelId, binding.acpSessionId);
     if (binding.locked) {
       this.deps.onKernelLocked?.(sessionId, kernelId);
     }
@@ -822,6 +901,9 @@ export class AcpHost {
     }
     const requestId = crypto.randomUUID();
     const toolCall = params?.toolCall ?? { toolCallId: "" };
+    const locations = Array.isArray(toolCall.locations)
+      ? (toolCall.locations as unknown[])
+      : undefined;
     return new Promise((resolve) => {
       turn.pendingPermissions.set(requestId, {
         options: params?.options ?? [],
@@ -834,6 +916,18 @@ export class AcpHost {
           toolCallId: toolCall.toolCallId || undefined,
           toolName: toolCall.name ?? toolCall.title ?? "tool",
           toolArgs: toolCall.rawInput ?? {},
+          ...(toolCall.title ? { toolTitle: toolCall.title } : {}),
+          ...(toolCall.kind ? { toolKind: toolCall.kind } : {}),
+          ...(locations ? { locations } : {}),
+          ...(params?.options?.length
+            ? {
+                permissionOptions: params.options.map((option) => ({
+                  optionId: option.optionId,
+                  name: option.name,
+                  kind: option.kind,
+                })),
+              }
+            : {}),
         }),
       );
     });
