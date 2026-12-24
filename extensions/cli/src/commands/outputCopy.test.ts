@@ -57,6 +57,16 @@ describe("the serve startup banner", () => {
     expect(chinese).toContain("闲置 1 秒后");
     expect(chinese).not.toBe(english);
   });
+
+  it("prints the session id and says when the idle timeout is disabled", () => {
+    const lines = renderServerStartupHelp(8080, 0, false, "session-123");
+    const text = lines.join("\n");
+
+    expect(text).toContain("Session id: session-123");
+    expect(text).toContain("no idle timeout");
+    expect(text).not.toContain("seconds of inactivity");
+    expect(text).not.toContain("shut down after");
+  });
 });
 
 describe("the checks summary line", () => {

@@ -448,12 +448,17 @@ export function validateServeFlags(options: {
   errors.push(...validateMaxStepsFlag(options));
   errors.push(...validateTimeoutFlag(options));
 
-  const check = (name: string, raw: string | undefined, max: number) => {
+  const check = (
+    name: string,
+    raw: string | undefined,
+    max: number,
+    min = 1,
+  ) => {
     if (raw === undefined) {
       return;
     }
     const value = Number(raw);
-    if (!Number.isInteger(value) || value < 1 || value > max) {
+    if (!Number.isInteger(value) || value < min || value > max) {
       errors.push({
         code: `INVALID_SERVE_${name.toUpperCase()}`,
         message: t("cli.invalidNumericFlag", { name, max, value: raw }),
@@ -462,7 +467,7 @@ export function validateServeFlags(options: {
   };
 
   check("port", options.port, 65535);
-  check("timeout", options.timeout, 31536000);
+  check("timeout", options.timeout, 31536000, 0);
 
   return { isValid: errors.length === 0, errors };
 }
