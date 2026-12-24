@@ -116,7 +116,13 @@ export function AcpKernelsSection() {
             description={kernelDescription(kernel)}
           >
             <span className="flex items-center gap-2">
-              <KernelIcon kernelId={kernel.id} name={kernel.name} size={18} />
+              <KernelIcon
+                kernelId={kernel.id}
+                name={kernel.name}
+                command={kernel.command}
+                args={kernel.args}
+                size={18}
+              />
               {!kernel.builtin && (
                 <button
                   type="button"
