@@ -179,6 +179,8 @@ export interface MeetingKernelView {
   command: string;
   args: string[];
   installed: boolean;
+  /** External tool the kernel was discovered from, when it was. */
+  source?: string;
 }
 
 export interface MeetingMemberSpec {

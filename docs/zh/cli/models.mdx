@@ -72,6 +72,28 @@ VS Code 扩展的模型选择器是锚定在输入框模型按钮上的三栏浮
 逐层返回并在第一层关闭，方向键在条目间移动。收藏按后端保存在本地存储中，并
 在模型列表中排在前面。
 
+## 自动发现的 ACP 后端
+
+TNT 在启动和打开 ACP 后端选择器时会扫描其他本地工具的 ACP 配置，并把发现的
+后端加入可选列表（VS Code 的 ACP 后端图标栏、ACP 内核设置区块，以及会议中的
+`acp:<id>` 成员）：
+
+| 来源 | 文件 | 使用的字段 |
+| --- | --- | --- |
+| Zed | `~/.config/zed/settings.json` | `agent_servers.<name>.command/args/env`（JSONC） |
+| JetBrains Air | `~/.config/JetBrains/Air/acp.json` | `agent_servers.<name>` |
+| JetBrains（旧版） | `~/.jetbrains/acp.json` | `agent_servers.<name>` |
+| Android Studio | `~/.android/studio/agent/acp.json` | `agent_servers.<name>` |
+
+发现的后端会标注来源（例如「来自 Zed」），并按显示名称加命令去重；与你手动
+配置的内核重名且同命令时，以你的配置为准。这些文件只读不改。文件不存在会被
+忽略，格式损坏会记为内核错误并跳过，没有启动 `command` 的条目（如仅引用注册
+表）也会忽略。
+
+关闭方式：在 VS Code 设置中写入 `"tnt.acp.discoverExternal": false`，或在
+`~/.tnt/settings.json` 中写入 `"acp": { "discoverExternal": false }`（项目级
+`.tnt/settings.json` 可覆盖 CLI 的值）。手动配置的内核不受影响。
+
 ## 角色模型
 
 `roles` 限定一个模型可以承担哪些工作。压缩摘要、会话标题、Auto 模式分类器和

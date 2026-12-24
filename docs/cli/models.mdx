@@ -83,6 +83,32 @@ level and closes from the first level; the arrow keys move between rows.
 Favorites are saved per backend in local storage and sorted first in the model
 list.
 
+## Discovered ACP backends
+
+On startup and whenever the ACP backend picker opens, TNT scans the ACP
+configuration of other local tools and adds what it finds to the backend list
+(the VS Code ACP backend rail, the ACP kernels settings section, and meeting
+`acp:<id>` members):
+
+| Source | File | Fields used |
+| --- | --- | --- |
+| Zed | `~/.config/zed/settings.json` | `agent_servers.<name>.command/args/env` (JSONC) |
+| JetBrains Air | `~/.config/JetBrains/Air/acp.json` | `agent_servers.<name>` |
+| JetBrains (legacy) | `~/.jetbrains/acp.json` | `agent_servers.<name>` |
+| Android Studio | `~/.android/studio/agent/acp.json` | `agent_servers.<name>` |
+
+Discovered backends are labelled with their source (for example, "From Zed")
+and deduplicated by display name plus command; when a backend matches a
+kernel you configured yourself, your kernel wins. The files are only read,
+never modified. Missing files are ignored, malformed files are reported as
+kernel errors and skipped, and entries without a launch `command` (such as
+registry-only references) are ignored.
+
+Turn the scan off with `"tnt.acp.discoverExternal": false` in VS Code
+settings, or with `"acp": { "discoverExternal": false }` in
+`~/.tnt/settings.json` for the CLI; a project `.tnt/settings.json` can override
+the CLI value. Manually configured kernels keep working either way.
+
 ## Role models
 
 `roles` narrows what a model may run. Compaction summaries, session titles, the

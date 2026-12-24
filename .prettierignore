@@ -31,3 +31,6 @@ packages/zcode-ui/**
 
 # Webview build output committed for the extension; formatting is the bundler's job.
 extensions/vscode/gui/assets/
+
+# ACP discovery fixtures keep JSONC comments and intentional broken JSON.
+core/acp/fixtures/

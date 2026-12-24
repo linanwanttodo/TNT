@@ -21,6 +21,8 @@ export interface KernelConfig {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  /** Display label of the external tool this kernel was discovered from. */
+  source?: string;
 }
 
 export interface KernelInfo {
@@ -29,6 +31,7 @@ export interface KernelInfo {
   command: string;
   args: string[];
   installed: boolean;
+  source?: string;
 }
 
 const KERNEL_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
@@ -144,6 +147,7 @@ export function listKernels(
     command: kernel.command,
     args: kernel.args ?? [],
     installed: probe(kernel.command),
+    ...(kernel.source ? { source: kernel.source } : {}),
   }));
 }
 

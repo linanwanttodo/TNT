@@ -65,6 +65,8 @@ export interface AcpKernelInfo {
   installHint?: string;
   /** True for the native kernel and the shipped external presets. */
   builtin: boolean;
+  /** Display label of the external tool this backend was discovered from. */
+  source?: string;
 }
 
 export interface AcpSessionState {

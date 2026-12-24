@@ -195,6 +195,12 @@
             }
           }
         },
+        "tnt.acp.discoverExternal": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Scan other local tools' ACP configs (Zed, JetBrains Air, ~/.jetbrains/acp.json, Android Studio) for external ACP kernels. The files are only read, never modified."
+        },
         "tnt.acp.disabledKernels": {
           "type": "array",
           "scope": "machine",
