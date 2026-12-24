@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 
-
 import { writeFileTool } from "./writeFile.js";
 
 vi.mock("../telemetry/telemetryService.js");

@@ -8,7 +8,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { getMatchingHookGroups, loadHooksConfig } from "core/hooks/hookConfig.js";
+import {
+  getMatchingHookGroups,
+  loadHooksConfig,
+} from "core/hooks/hookConfig.js";
 import type {
   HookMatcherGroup,
   HooksConfig,

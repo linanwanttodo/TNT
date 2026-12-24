@@ -21,7 +21,6 @@ import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { SERVICE_NAMES, services } from "../services/index.js";
 import type { ModelServiceState } from "../services/types.js";
 
-
 const DEFAULT_COMMAND_TIMEOUT_SECONDS = 600;
 const DEFAULT_HTTP_TIMEOUT_SECONDS = 30;
 const DEFAULT_PROMPT_TIMEOUT_SECONDS = 30;

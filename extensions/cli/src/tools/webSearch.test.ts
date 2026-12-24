@@ -10,7 +10,6 @@ import {
 } from "core/tools/webSearch.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-
 // The suite drives a real loopback server, which the guard exists to keep
 // production traffic away from; the guard's own behavior is covered in
 // urlGuard.test.ts, so here it passes the configured endpoint through.

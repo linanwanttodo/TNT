@@ -7,7 +7,6 @@ import { logger } from "core/util/log.js";
 import { localPathToUri } from "core/util/pathToUri.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-
 /**
  * Whether the config this workspace loads selects the codebase provider.
  *

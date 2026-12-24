@@ -8,7 +8,6 @@ import { env } from "core/util/env.js";
 import { GlobalContext } from "core/util/GlobalContext.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-
 import { handleIndex } from "./codebaseIndex.js";
 
 /**

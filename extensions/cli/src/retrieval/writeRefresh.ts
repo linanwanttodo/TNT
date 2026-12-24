@@ -13,7 +13,9 @@ import { logger } from "core/util/log.js";
 export function scheduleFileRefresh(filePath: string): void {
   void (async () => {
     try {
-      const service = (await import("core/retrieval/service.js")).getRetrievalService();
+      const service = (
+        await import("core/retrieval/service.js")
+      ).getRetrievalService();
       if (!(await service.hasIndex())) {
         return;
       }

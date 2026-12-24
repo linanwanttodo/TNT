@@ -6,7 +6,6 @@ import path from "path";
 import { sameDirectory } from "core/util/canonicalPath.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-
 import {
   currentCheckout,
   listCheckouts,
