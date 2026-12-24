@@ -130,10 +130,17 @@ the extension's messenger.
 It is a CLI surface, not the VS Code transport.
 
 ```text
-tnt serve [prompt] [--port N] [--host ADDR] [--token VALUE] [--timeout SECONDS]
+tnt serve [prompt] [--port N] [--host ADDR] [--token VALUE] [--timeout SECONDS] [--id SESSION_ID]
+tnt remote <url> [--token VALUE]
 ```
 
-Defaults: `127.0.0.1:8000`, inactivity timeout 300 seconds. The endpoints are:
+Defaults: `127.0.0.1:8000`, inactivity timeout 300 seconds. `--timeout 0`
+disables the idle shutdown, and the startup banner prints the session id so a
+later `tnt serve --id <session-id>` can reopen it. `tnt remote` is the TUI
+client: it connects to a served session, follows `/events`, resynchronizes
+from `/state` after a reconnect, and answers tool permission requests through
+`/permission`. See `docs/cli/remote.mdx` for the `ssh -L` setup and the
+single-writer session lease. The endpoints are:
 
 | Method | Path          | Purpose                                                                   |
 | ------ | ------------- | ------------------------------------------------------------------------- |
@@ -149,6 +156,11 @@ The server rejects browser-originated cross-origin requests. Binding a
 non-loopback `--host` requires `--token` or `TNT_SERVE_TOKEN`; a request presents
 it as `Authorization: Bearer <token>` or `?token=<token>`. Keep the default
 loopback bind unless a remote caller is deliberate.
+
+Remote client notes: SSE events are live only and are not replayed, so a
+reconnect refetches `/state`. A pending permission request lives on `/state`
+and reappears after reconnect; any connected client may answer it. Sending an
+empty `POST /message` is rejected with 400; interrupt with `POST /pause`.
 
 ## ACP editors
 

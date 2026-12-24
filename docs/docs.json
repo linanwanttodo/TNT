@@ -37,6 +37,7 @@
             "icon": "terminal",
             "pages": [
               "cli/tui",
+              "cli/remote",
               "cli/modes",
               "cli/slash-commands",
               "cli/context",

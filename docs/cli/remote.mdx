@@ -1,0 +1,119 @@
+---
+title: "Remote sessions"
+description: "Run TNT on another machine with tnt serve and drive it from your local terminal with tnt remote."
+---
+
+`tnt serve` hosts one TNT session over HTTP on the machine where the work runs.
+`tnt remote` is the TUI client for that session. Use it when the repository,
+toolchain and model credentials live on a development machine or server and you
+want to work from a laptop.
+
+TNT does not implement an SSH tunnel, deploy a binary for you or proxy model
+credentials. You run `tnt` on the machine that owns the session and use your
+own OpenSSH for transport.
+
+## Quick start
+
+On the machine that runs the session (the remote host):
+
+```bash
+tnt serve --port 8000 --timeout 0
+```
+
+`--timeout 0` disables the idle shutdown, so the session survives a closed
+laptop or a dropped connection. The startup banner prints the session id; keep
+it for resuming later. Run `tnt serve` inside `tmux` or a user service if the
+session should outlive your login.
+
+On your laptop, forward the loopback port over SSH:
+
+```bash
+ssh -L 8000:127.0.0.1:8000 devbox
+```
+
+In a second local terminal, connect the TUI to the forwarded port:
+
+```bash
+tnt remote http://127.0.0.1:8000
+```
+
+The server stays on loopback. Only your own SSH session can reach it, so no
+serve token is needed.
+
+## Prerequisites for the SSH forward
+
+- `tnt serve` must bind `127.0.0.1` (the default). Forwarding a loopback port
+  is what keeps the session private without TLS.
+- Keep the `ssh -L` process alive while you use the remote TUI. When the
+  tunnel drops, requests to `127.0.0.1:8000` fail until it is re-established.
+- If port 8000 is already in use locally, pick another local port:
+  `ssh -L 18000:127.0.0.1:8000 devbox` and connect to
+  `http://127.0.0.1:18000`.
+- The remote host needs its own TNT install, configuration and model
+  credentials; they are never sent from the laptop.
+
+## Disconnects and reconnects
+
+The client subscribes to the server's event stream and also reads the state
+snapshot. If the connection drops (closed laptop, tunnel interruption, server
+restart behind the same port), the client reconnects with backoff and fetches
+`GET /state` again when it is back.
+
+- Events are not replayed. The state snapshot is authoritative after a
+  reconnect, so the transcript re-syncs to what the server has, not
+  token-by-token to what you missed.
+- The server keeps working while no client is connected unless its idle
+  timeout expires. Start it with `--timeout 0` for long-lived sessions.
+- A pending tool permission request stays in the snapshot. It is shown again
+  after reconnect and can be approved or denied from any connected client.
+
+## Resume a session
+
+`tnt serve` writes its session to the local session store. To reopen it after
+the server process exits, pass the session id from the startup banner or
+`tnt ls`:
+
+```bash
+tnt serve --id <session-id> --timeout 0
+```
+
+Connecting with `tnt remote` then shows the existing history instead of a new
+session. A session has a single writer lease: do not open the same session in
+a local TUI or a second `tnt serve` at the same time.
+
+## Token access without SSH
+
+Reaching the server beyond loopback is supported but not the recommended
+default. Bind a specific interface with `--host` and supply a token through
+`--token` or `TNT_SERVE_TOKEN`:
+
+```bash
+TNT_SERVE_TOKEN=<secret> tnt serve --host 0.0.0.0 --port 8000
+tnt remote https://tnt.example.internal --token <secret>
+```
+
+The server does not terminate TLS. If the link is not a trusted private
+network, put an HTTPS reverse proxy in front of it. Prefer the
+`Authorization: Bearer` header form (what `--token` sends); the `?token=` query
+form exists only for browser EventSource clients and leaks into access logs.
+
+Anyone with the token can post prompts, answer permission requests and pause
+the session. There is no read-only token.
+
+## What runs where
+
+| Action | Runs on |
+| ------ | ------- |
+| Model calls, tools, file edits | Remote host, inside the served workspace |
+| `/diff` | Remote host: `git diff` against the remote main branch |
+| `/apply` | Local machine: applies the remote diff with `git apply` |
+| `/exit` | Remote host: shuts the served session down |
+
+Multiple clients may connect to one server. Reads are side-effect free; a
+permission answer or pause from whichever client sends it first takes effect.
+
+## Limits
+
+- One session per `tnt serve` process.
+- SSE delivery is live only; reconnection relies on `GET /state`.
+- No automatic SSH tunnel, binary deployment, credential proxy or cloud relay.
