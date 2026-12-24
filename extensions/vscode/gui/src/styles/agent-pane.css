@@ -1922,16 +1922,6 @@
   color: var(--tnt-accent);
 }
 
-.agent-model-price {
-  flex: none;
-  margin-left: auto;
-  color: var(--tnt-text-tertiary);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.agent-price-row,
 .agent-reasoning-row {
   display: flex;
   align-items: baseline;
@@ -1942,7 +1932,6 @@
   font-size: 12px;
 }
 
-.agent-price-row span:last-child,
 .agent-reasoning-value {
   color: var(--tnt-text-primary);
   font-variant-numeric: tabular-nums;

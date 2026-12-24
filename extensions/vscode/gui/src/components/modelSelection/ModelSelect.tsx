@@ -10,7 +10,6 @@ import {
 } from "@heroicons/react/24/outline";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { modelPricePerMTok } from "core/util/calculateRequestCost";
 import { useAuth } from "../../context/Auth";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { translate } from "../../i18n";
@@ -47,8 +46,6 @@ import {
   favoriteKey,
   favoritesFirst,
   flattenSelectOptions,
-  formatModelPrice,
-  formatUsdPerMTok,
   initialSelectorState,
   kernelLevelAvailable,
   nativeConfigOptions,
@@ -352,10 +349,6 @@ function ModelSelect() {
         hasApiKey: model.hasApiKey,
       }),
       contextLength: model.contextLength,
-      price:
-        model.provider && model.model
-          ? modelPricePerMTok(model.provider, model.model)
-          : undefined,
     }));
     const ordered = favoritesFirst(
       [...mapped].sort((a, b) => a.title.localeCompare(b.title)),
@@ -781,14 +774,6 @@ function ModelSelect() {
                         </span>
                       )}
                     </span>
-                    {option.price && (
-                      <span
-                        className="agent-model-price"
-                        title={translate("model.priceHint")}
-                      >
-                        {formatModelPrice(option.price)}
-                      </span>
-                    )}
                     {isSelected && (
                       <CheckIcon className="h-3 w-3 flex-shrink-0" />
                     )}
@@ -924,7 +909,6 @@ function ModelSelect() {
   const editFavorite = editFavoriteKey
     ? favorites.includes(editFavoriteKey)
     : false;
-  const editPrice = isNative ? editTargetOption?.price : undefined;
   const editModelName = isNative
     ? (editTargetOption?.title ?? editTargetValue ?? "")
     : ((partitioned.model
@@ -974,25 +958,6 @@ function ModelSelect() {
               : translate("model.addFavorite")}
           </span>
         </button>
-      )}
-
-      {editPrice && (
-        <>
-          <div className="agent-menu-heading">{translate("model.price")}</div>
-          <div className="agent-price-row">
-            <span>{translate("model.priceInput")}</span>
-            <span className="tabular-nums">
-              {formatUsdPerMTok(editPrice.input)}
-            </span>
-          </div>
-          <div className="agent-price-row">
-            <span>{translate("model.priceOutput")}</span>
-            <span className="tabular-nums">
-              {formatUsdPerMTok(editPrice.output)}
-            </span>
-          </div>
-          <div className="agent-menu-sep" />
-        </>
       )}
 
       {partitioned.context.length > 0 && (

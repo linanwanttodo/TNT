@@ -88,7 +88,7 @@ describe("ModelSelect", () => {
     expect(button?.disabled).toBe(false);
   });
 
-  it("shows Auto, MAX Mode (preference-only), the endpoint and the price when priced", async () => {
+  it("shows Auto, MAX Mode (preference-only) and the endpoint without prices", async () => {
     const { user } = await renderWithModel({
       model: "claude-3-5-sonnet-20241022",
       provider: "anthropic",
@@ -108,7 +108,7 @@ describe("ModelSelect", () => {
     await user.click(maxMode);
     expect(maxMode.getAttribute("data-on")).toBe("true");
     expect(await screen.findByText("API.ANTHROPIC.COM")).toBeInTheDocument();
-    expect(screen.getByText("$3 / $15")).toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).toBeNull();
   });
 
   it("filters the model list with the search box", async () => {
@@ -124,7 +124,7 @@ describe("ModelSelect", () => {
     expect(within(dialog).getByText("deepseek-flash")).toBeInTheDocument();
   });
 
-  it("selecting a model opens the details panel: context, price, reasoning, Fast mode and favorite", async () => {
+  it("selecting a model opens the details panel: reasoning, context, Fast mode and favorite", async () => {
     const { user, store } = await renderWithModel({
       model: "claude-3-5-sonnet-20241022",
       provider: "anthropic",
@@ -139,9 +139,8 @@ describe("ModelSelect", () => {
       screen.getByRole("slider", { name: "Reasoning" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Fast mode")).toBeInTheDocument();
-    expect(screen.getByText("Price")).toBeInTheDocument();
-    expect(screen.getByText("Input per 1M")).toBeInTheDocument();
-    expect(screen.getByText("Output per 1M")).toBeInTheDocument();
+    expect(screen.queryByText("Price")).toBeNull();
+    expect(screen.queryByText(/\$/)).toBeNull();
     expect(screen.getByText(/Saved as a preference only/)).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: "200K" })).toBeInTheDocument();

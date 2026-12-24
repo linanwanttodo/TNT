@@ -60,13 +60,12 @@ The VS Code extension's model selector has three levels:
    then the ACP agents configured under `tnt.acp.kernels` and the shipped
    presets. Picking another backend really opens an ACP session on it; the
    backend is locked once the first message is sent.
-2. **Models** — the models reported by that backend, searchable by name. Native
-   models also show their input and output price per million tokens when the
-   pricing table used for billing covers them.
-3. **Details** — the selected model's context window, price, reasoning depth
-   slider, Fast mode switch and favorite toggle. A control the backend does not
-   report is not shown. For the native engine, context, reasoning depth and
-   Fast mode are stored preferences only until the engine consumes them.
+2. **Models** — the models reported by that backend, with their availability
+   and status, searchable by name.
+3. **Details** — the selected model's reasoning depth slider, context window,
+   Fast mode switch and favorite toggle. A control the backend does not report
+   is not shown. For the native engine, reasoning depth, context and Fast mode
+   are stored preferences only until the engine consumes them.
 
 Esc walks back one level (details, then models, then backends) and closes the
 selector from the first level; the arrow keys move between rows. Favorites are

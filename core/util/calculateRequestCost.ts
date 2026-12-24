@@ -67,33 +67,6 @@ const ANTHROPIC_PRICING: Record<
   },
 };
 
-/** OpenAI text-model prices per million tokens, keyed by model prefix. */
-const OPENAI_PRICING: Record<string, { input: number; output: number }> = {
-  "gpt-4o-mini": { input: 0.15, output: 0.6 },
-  "gpt-4o": { input: 2.5, output: 10 },
-  "gpt-4-turbo": { input: 10, output: 30 },
-  "gpt-3.5-turbo-0125": { input: 0.5, output: 1.5 },
-  "gpt-3.5-turbo-1106": { input: 1, output: 2 },
-  "gpt-3.5-turbo": { input: 1.5, output: 2 },
-  "gpt-4": { input: 30, output: 60 },
-};
-
-/** Longest-prefix match against the OpenAI pricing table; null when unknown. */
-function matchOpenAIPricing(
-  model: string,
-): { input: number; output: number } | null {
-  const normalizedModel = model.toLowerCase();
-  const sortedKeys = Object.keys(OPENAI_PRICING).sort(
-    (a, b) => b.length - a.length,
-  );
-  for (const prefix of sortedKeys) {
-    if (normalizedModel.startsWith(prefix)) {
-      return OPENAI_PRICING[prefix];
-    }
-  }
-  return null;
-}
-
 /** Longest-prefix match against the Anthropic pricing table; null when unknown. */
 function matchAnthropicPricing(model: string): {
   input: number;
@@ -135,33 +108,6 @@ export function modelTokenPrices(
     return undefined;
   }
   return matchAnthropicPricing(model) ?? undefined;
-}
-
-/** Input/output price per million tokens for a model with a price table entry. */
-export interface ModelPricePerMTok {
-  input: number;
-  output: number;
-}
-
-/**
- * The input and output price per million tokens, or undefined when no table
- * covers the provider/model pair. Pricing is shown from the tables used to
- * bill a request, so a lookup and a bill can never disagree.
- */
-export function modelPricePerMTok(
-  provider: string,
-  model: string,
-): ModelPricePerMTok | undefined {
-  switch (provider.toLowerCase()) {
-    case "anthropic": {
-      const price = matchAnthropicPricing(model);
-      return price ? { input: price.input, output: price.output } : undefined;
-    }
-    case "openai":
-      return matchOpenAIPricing(model) ?? undefined;
-    default:
-      return undefined;
-  }
 }
 
 /**
@@ -252,7 +198,37 @@ function calculateOpenAICost(
   model: string,
   usage: Usage,
 ): CostBreakdown | null {
-  const modelPricing = matchOpenAIPricing(model);
+  // Normalize model name
+  const normalizedModel = model.toLowerCase();
+
+  // Define pricing per million tokens (MTok) by model family prefix
+  const pricing: Record<string, { input: number; output: number }> = {
+    // GPT-4o models (most specific first)
+    "gpt-4o-mini": { input: 0.15, output: 0.6 },
+    "gpt-4o": { input: 2.5, output: 10 },
+
+    // GPT-4 Turbo models
+    "gpt-4-turbo": { input: 10, output: 30 },
+
+    // GPT-3.5 Turbo models (most specific first)
+    "gpt-3.5-turbo-0125": { input: 0.5, output: 1.5 },
+    "gpt-3.5-turbo-1106": { input: 1, output: 2 },
+    "gpt-3.5-turbo": { input: 1.5, output: 2 },
+
+    // Base GPT-4 (fallback for other gpt-4 variants)
+    "gpt-4": { input: 30, output: 60 },
+  };
+
+  // Sort keys by length (longest first) to match most specific patterns first
+  const sortedKeys = Object.keys(pricing).sort((a, b) => b.length - a.length);
+
+  let modelPricing = null;
+  for (const prefix of sortedKeys) {
+    if (normalizedModel.startsWith(prefix)) {
+      modelPricing = pricing[prefix];
+      break;
+    }
+  }
 
   if (!modelPricing) {
     return null; // Unknown model

@@ -6,8 +6,6 @@ import {
   favoriteKey,
   favoritesFirst,
   flattenSelectOptions,
-  formatModelPrice,
-  formatUsdPerMTok,
   initialSelectorState,
   kernelLevelAvailable,
   nativeConfigOptions,
@@ -192,14 +190,7 @@ describe("nativeConfigOptions", () => {
   });
 });
 
-describe("price and favorite helpers", () => {
-  it("formats per-million prices compactly", () => {
-    expect(formatUsdPerMTok(3)).toBe("$3");
-    expect(formatUsdPerMTok(0.15)).toBe("$0.15");
-    expect(formatUsdPerMTok(12.5)).toBe("$12.5");
-    expect(formatModelPrice({ input: 3, output: 15 })).toBe("$3 / $15");
-  });
-
+describe("favorite and details helpers", () => {
   it("scopes favorite keys to the backend and moves favorites first", () => {
     expect(favoriteKey("claude-code", "sonnet")).toBe("claude-code::sonnet");
     const items = ["alpha", "beta", "gamma"];

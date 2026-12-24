@@ -200,11 +200,6 @@ export function currentSelectOptionName(
 
 export const NATIVE_EFFORTS = ["Low", "Medium", "High", "Extra High", "Max"];
 
-export interface ModelPrice {
-  input: number;
-  output: number;
-}
-
 export interface NativeModelOption {
   value: string;
   title: string;
@@ -212,18 +207,6 @@ export interface NativeModelOption {
   tag?: string;
   disabled?: boolean;
   contextLength?: number;
-  /** Input/output price per million tokens when the price table covers it. */
-  price?: ModelPrice;
-}
-
-/** Format a per-million-token price like `$3` or `$0.15`. */
-export function formatUsdPerMTok(value: number): string {
-  return `$${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-}
-
-/** Compact list form: input / output per 1M tokens. */
-export function formatModelPrice(price: ModelPrice): string {
-  return `${formatUsdPerMTok(price.input)} / ${formatUsdPerMTok(price.output)}`;
 }
 
 /** Favorites are scoped to the backend whose model list reported the model. */
