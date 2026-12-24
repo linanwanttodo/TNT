@@ -24,6 +24,7 @@ import {
 import { type TurnBudgetLimits } from "../loop/turnBudget.js";
 import { trackCompactionReduction } from "../session/index.js";
 import { applyChatCompletionToolOverrides } from "../tools/applyToolOverrides.js";
+import { advanceCurrentSessionToolResultCache } from "../tools/toolResultCache.js";
 import { readTodoState } from "../tools/todo.js";
 import { getModelContextLimit } from "../utils/tokenizer.js";
 
@@ -292,6 +293,13 @@ async function runStreamChatResponse(
     // over budget stops instead of spending one more round to find that out.
     if (state.budget.stepsExhausted) {
       return finish("max_steps");
+    }
+
+    // One round is one cache iteration: a spilled tool result nobody has
+    // referenced for a few rounds is evicted here, while a result the model
+    // read again has had its idle clock restarted and survives.
+    if (!isCompacting) {
+      advanceCurrentSessionToolResultCache();
     }
 
     // If ChatHistoryService is available, refresh local chatHistory view
