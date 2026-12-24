@@ -289,6 +289,20 @@ describe("context settings", () => {
     expect(effective.ollamaContextLength).toBe(32_768);
   });
 
+  it("reads the global context window override and drops invalid values", () => {
+    expect(
+      resolveContextSettings({ context: { contextWindow: 1_000_000 } }, {})
+        .contextWindow,
+    ).toBe(1_000_000);
+    expect(resolveContextSettings({}, {}).contextWindow).toBeUndefined();
+    for (const value of [0, -1, 1.5, 99_999_999]) {
+      expect(
+        resolveContextSettings({ context: { contextWindow: value } }, {})
+          .contextWindow,
+      ).toBeUndefined();
+    }
+  });
+
   it("lets the environment override settings", () => {
     const effective = resolveContextSettings(
       { context: { cacheRetention: "short", cacheTtlMs: 300_000 } },

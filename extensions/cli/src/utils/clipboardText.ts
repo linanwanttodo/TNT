@@ -174,3 +174,93 @@ export async function copyText(
   );
   return { channels: ["file"], file };
 }
+
+/** The platform clipboard readers to try, most specific first. */
+export function nativeClipboardReadCommands(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Command[] {
+  if (platform === "darwin") return [{ command: "pbpaste", args: [] }];
+  if (platform === "win32") {
+    return [
+      {
+        command: "powershell",
+        args: ["-NoProfile", "-Command", "Get-Clipboard"],
+      },
+    ];
+  }
+  if (platform !== "linux") return [];
+
+  const commands: Command[] = [];
+  if (env.WAYLAND_DISPLAY) {
+    commands.push({ command: "wl-paste", args: ["--no-newline"] });
+  }
+  if (env.DISPLAY) {
+    commands.push({
+      command: "xclip",
+      args: ["-selection", "clipboard", "-o"],
+    });
+  }
+  commands.push({ command: "xsel", args: ["--clipboard", "--output"] });
+  return commands;
+}
+
+function readClipboardCommand(
+  { command, args }: Command,
+  timeoutMs = 2000,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(command, args, {
+        stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+
+    let output = "";
+    let settled = false;
+    const finish = (result: string | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish(null);
+    }, timeoutMs);
+
+    child.on("error", () => finish(null));
+    child.stdout?.on("data", (chunk: Buffer | string) => {
+      output += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    });
+    child.on("close", (code) => {
+      finish(code === 0 && !child.killed ? output : null);
+    });
+  });
+}
+
+export interface ReadClipboardOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  /** Reads one helper's stdout; replaced in tests. */
+  run?: (command: Command) => Promise<string | null>;
+}
+
+/** Read plain text from the platform clipboard, or null when none answers. */
+export async function readClipboardText(
+  options: ReadClipboardOptions = {},
+): Promise<string | null> {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const run = options.run ?? readClipboardCommand;
+  for (const command of nativeClipboardReadCommands(env, platform)) {
+    const text = await run(command);
+    if (text !== null && text !== "") return text;
+  }
+  return null;
+}

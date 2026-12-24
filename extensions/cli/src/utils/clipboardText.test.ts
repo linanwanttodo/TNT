@@ -8,7 +8,9 @@ import {
   OSC52_MAX_PAYLOAD,
   copyText,
   nativeClipboardCommands,
+  nativeClipboardReadCommands,
   osc52Sequence,
+  readClipboardText,
 } from "./clipboardText.js";
 
 const OCS52 = (text: string) =>
@@ -151,5 +153,49 @@ describe("copyText", () => {
 
     expect(written).toEqual([]);
     expect(outcome.channels).toEqual(["file"]);
+  });
+});
+
+describe("native clipboard reads", () => {
+  it("picks the reader for each platform", () => {
+    expect(nativeClipboardReadCommands({}, "darwin")[0]).toEqual({
+      command: "pbpaste",
+      args: [],
+    });
+    expect(nativeClipboardReadCommands({}, "win32")[0]?.command).toBe(
+      "powershell",
+    );
+    const linux = nativeClipboardReadCommands(
+      { WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" },
+      "linux",
+    );
+    expect(linux.map((entry) => entry.command)).toEqual([
+      "wl-paste",
+      "xclip",
+      "xsel",
+    ]);
+  });
+
+  it("returns the first non-empty clipboard answer", async () => {
+    const seen: string[] = [];
+    const text = await readClipboardText({
+      env: { WAYLAND_DISPLAY: "wayland-0" },
+      platform: "linux",
+      run: async (command) => {
+        seen.push(command.command);
+        return command.command === "wl-paste" ? null : "pasted text";
+      },
+    });
+    expect(text).toBe("pasted text");
+    expect(seen).toEqual(["wl-paste", "xsel"]);
+  });
+
+  it("reports null when no helper answers", async () => {
+    const text = await readClipboardText({
+      env: {},
+      platform: "linux",
+      run: async () => null,
+    });
+    expect(text).toBeNull();
   });
 });

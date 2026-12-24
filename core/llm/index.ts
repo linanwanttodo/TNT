@@ -38,6 +38,7 @@ import {
 // Side effect: registers the node attachment store as materialize's
 // backend (inert if this module is ever bundled for the browser).
 import "../attachments/attachmentStore.js";
+import { getGlobalContextWindow } from "./contextWindow.js";
 import { isAbortError } from "../util/isAbortError.js";
 import { isLemonadeInstalled } from "../util/lemonadeHelper.js";
 import { Logger } from "../util/Logger.js";
@@ -166,6 +167,7 @@ export abstract class BaseLLM implements ILLM {
   basePlanSystemMessage?: string;
   baseAgentSystemMessage?: string;
   _contextLength: number | undefined;
+  _declaredContextLength: number | undefined;
   maxStopWords?: number | undefined;
   completionOptions: CompletionOptions;
   requestOptions?: RequestOptions;
@@ -242,6 +244,7 @@ export abstract class BaseLLM implements ILLM {
     this.baseAgentSystemMessage = options.baseAgentSystemMessage;
     this.basePlanSystemMessage = options.basePlanSystemMessage;
     this.baseChatSystemMessage = options.baseChatSystemMessage;
+    this._declaredContextLength = options.contextLength;
     this._contextLength = options.contextLength ?? llmInfo?.contextLength;
     this.maxStopWords = options.maxStopWords ?? this.maxStopWords;
     this.completionOptions = {
@@ -320,18 +323,38 @@ export abstract class BaseLLM implements ILLM {
     this.toolOverrides = options.toolOverrides;
   }
 
+  private effectiveDeclaredContextLength(): number | undefined {
+    const declared = this._declaredContextLength;
+    if (declared !== undefined && Number.isFinite(declared) && declared > 0) {
+      return declared;
+    }
+    return getGlobalContextWindow();
+  }
+
   get contextLength() {
-    return this._contextLength ?? DEFAULT_CONTEXT_LENGTH;
+    const fallback = this._contextLength;
+    return (
+      this.effectiveDeclaredContextLength() ??
+      (fallback !== undefined && Number.isFinite(fallback) && fallback > 0
+        ? fallback
+        : DEFAULT_CONTEXT_LENGTH)
+    );
   }
 
   /**
-   * The window actually known from config or the model catalogue, without
-   * the local fallback. Hosts that hand the model to an engine with its
-   * own unknown-window default must pass this, not `contextLength`, or an
-   * unknown model silently runs with the small fallback window.
+   * The window actually known from config, the global setting or the model
+   * catalogue, without the local fallback. Hosts that hand the model to an
+   * engine with its own unknown-window default must pass this, not
+   * `contextLength`, or an unknown model silently runs with the small
+   * fallback window.
    */
   get knownContextLength(): number | undefined {
-    return this._contextLength;
+    const effective = this.effectiveDeclaredContextLength();
+    if (effective !== undefined) return effective;
+    const fallback = this._contextLength;
+    return fallback !== undefined && Number.isFinite(fallback) && fallback > 0
+      ? fallback
+      : undefined;
   }
 
   getConfigurationStatus() {
@@ -1020,7 +1043,7 @@ export abstract class BaseLLM implements ILLM {
     return compileChatMessages({
       modelName: completionOptions.model,
       msgs: message,
-      knownContextLength: this._contextLength,
+      knownContextLength: this.knownContextLength,
       maxTokens:
         completionOptions.maxTokens ??
         defaultMaxOutputTokens(this.contextLength),
@@ -1201,7 +1224,7 @@ export abstract class BaseLLM implements ILLM {
       const { compiledChatMessages } = compileChatMessages({
         modelName: completionOptions.model,
         msgs: _messages,
-        knownContextLength: this._contextLength,
+        knownContextLength: this.knownContextLength,
         maxTokens:
           completionOptions.maxTokens ??
           defaultMaxOutputTokens(this.contextLength),

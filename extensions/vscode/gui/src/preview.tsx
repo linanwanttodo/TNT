@@ -767,6 +767,14 @@ function previewSettingsPayload() {
 
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "chat";
+// Preview-only theme override so the settings surface can be inspected in
+// both editor themes without a VS Code host adding the body class.
+const previewTheme = params.get("theme");
+if (previewTheme === "light") {
+  document.body.classList.add("vscode-light");
+} else if (previewTheme === "dark") {
+  document.body.classList.add("vscode-dark");
+}
 
 // ACP selector demo: ?screen=selector is an empty session (clicking the
 // model pill opens the kernel level); &kernel=claude-code pre-selects the
