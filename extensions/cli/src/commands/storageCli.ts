@@ -1,7 +1,5 @@
 import type { Command } from "commander";
 
-import { migrateStorageLayout } from "./storage.js";
-
 /**
  * `tnt storage` and `tnt uninstall`. Both implementations
  * are dynamically imported so their code stays out of the eager startup
@@ -72,7 +70,9 @@ function registerUninstallCommand(program: Command): void {
 
 /** Register `tnt storage` and `tnt uninstall` together. */
 export function registerStorageCommands(program: Command): void {
-  migrateStorageLayout();
+  void import("./storage.js").then(({ migrateStorageLayout }) =>
+    migrateStorageLayout(),
+  );
   registerStorageCommand(program);
   registerUninstallCommand(program);
 }

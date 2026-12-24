@@ -1,7 +1,6 @@
 import type { Command } from "commander";
 
 export { registerVoiceCommand } from "./voiceCli.js";
-export { registerStorageCommands } from "./storageCli.js";
 
 /**
  * Doctor subcommand: read-only state-directory health report, with `--clean`
