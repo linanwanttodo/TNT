@@ -88,8 +88,12 @@ output, keeping an error tail visible, and clicking the panel shows a
 Consecutive finished calls in one assistant step fold together regardless of
 tool name; the summary reports the call count and any failures, while queued and
 running calls stay visible. Expanding the group opens every member's complete
-input and output, with no line ceiling (`src/ui/components/ToolGroupDisplay.tsx`).
-Shell calls read as `$ command`.
+input and at most 30 output lines (`TNT_TOOL_OUTPUT_MAX_LINES` raises or lowers
+the ceiling); rows past it collapse into an `N more lines omitted` notice that
+names the `~/.tnt/tool-output` file holding the full text for Read, and a call
+that is still streaming stays at the ceiling instead of relaying every row
+(`src/ui/components/ToolGroupDisplay.tsx`,
+`src/ui/components/toolOutputPreview.ts`). Shell calls read as `$ command`.
 
 ## Messages
 
