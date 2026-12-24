@@ -42,6 +42,7 @@
               "cli/vscode-problems",
               "cli/remote",
               "cli/review",
+              "cli/ssh",
               "cli/modes",
               "cli/slash-commands",
               "cli/usage",

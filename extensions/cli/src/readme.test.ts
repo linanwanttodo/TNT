@@ -63,6 +63,7 @@ describe("README quick start agrees with the command surface", () => {
         "doctor",
         "plugin",
         "audit",
+        "ssh",
       ]),
     );
   });

@@ -18,6 +18,7 @@ import { workspaceRoot } from "../util/workspaceScope.js";
 
 import { engineServices } from "../engine/context.js";
 import { sandboxPolicyFromEnv, wrapWithSandbox } from "../sandbox/policy.js";
+import type { ShellTransport } from "../ssh/shellTransport.js";
 
 import type { CommandInputOutcome } from "./commandInput.js";
 
@@ -52,6 +53,8 @@ export interface ShellRunResult {
   aborted: boolean;
   /** True when the caller's promise resolved early because the run detached. */
   detached?: boolean;
+  /** True when the transport died before the command reported its status. */
+  connectionLost?: boolean;
 }
 
 /**
@@ -59,6 +62,26 @@ export interface ShellRunResult {
  * to the background owns them from then on; the shell keeps its serial chain
  * held until the command actually finishes, so the next command still waits.
  */
+export interface ShellSessionConfiguration {
+  initialCwd: string;
+  transport: ShellTransport;
+}
+
+type ShellSessionProvider = () => ShellSessionConfiguration | undefined;
+
+let shellSessionProvider: ShellSessionProvider | undefined;
+
+/**
+ * A host that runs its shells elsewhere (tnt ssh) installs a provider so the
+ * shared session factory knows which transport to build. Unset means the local
+ * shell, as before.
+ */
+export function setShellSessionProvider(
+  provider: ShellSessionProvider | undefined,
+): void {
+  shellSessionProvider = provider;
+}
+
 export interface ShellDetachHandlers {
   /** Receives the command's output as it arrives after the detach. */
   onOutput?: (chunk: string) => void;
@@ -245,12 +268,16 @@ export class ShellSession {
   private tail: Promise<void> = Promise.resolve();
   private disposed = false;
   private notice: string | undefined;
+  private readonly transport?: ShellTransport;
+  private everSpawned = false;
+  private needsRestartNotice = false;
   readonly shell: string;
 
-  constructor(initialCwd: string) {
+  constructor(initialCwd: string, transport?: ShellTransport) {
     this.cwd = initialCwd;
+    this.transport = transport;
     this.shell = resolveShell();
-    this.ensureChild();
+    if (!transport) this.ensureChild();
   }
 
   get pid(): number | undefined {
@@ -259,6 +286,11 @@ export class ShellSession {
 
   get alive(): boolean {
     return this.child !== null && !this.child.killed;
+  }
+
+  /** The directory the shell last reported, remote or local. */
+  get currentCwd(): string {
+    return this.cwd;
   }
 
   /**
@@ -272,17 +304,39 @@ export class ShellSession {
 
   private ensureChild(): ChildProcessWithoutNullStreams {
     if (this.child && this.alive) return this.child;
-    const sandbox = wrapWithSandbox(
-      this.shell,
-      shellArguments(this.shell),
-      sandboxPolicyFromEnv(),
-      this.cwd,
-    );
-    this.notice = sandbox.notice;
-    const child = spawn(sandbox.command, sandbox.args, {
-      cwd: this.cwd,
-      env: process.env,
-      detached: process.platform !== "win32",
+    let command: string;
+    let args: string[];
+    let cwd: string;
+    let env: NodeJS.ProcessEnv = process.env;
+    let detached = process.platform !== "win32";
+    if (this.transport) {
+      const spec = this.transport.spawn(this.cwd);
+      command = spec.command;
+      args = spec.args;
+      cwd = spec.cwd;
+      env = spec.env ?? process.env;
+      detached = spec.detached ?? detached;
+      this.notice = undefined;
+    } else {
+      const sandbox = wrapWithSandbox(
+        this.shell,
+        shellArguments(this.shell),
+        sandboxPolicyFromEnv(),
+        this.cwd,
+      );
+      this.notice = sandbox.notice;
+      command = sandbox.command;
+      args = sandbox.args;
+      cwd = this.cwd;
+    }
+    if (this.everSpawned && this.transport?.kind === "ssh") {
+      this.needsRestartNotice = true;
+    }
+    this.everSpawned = true;
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      detached,
     });
     this.child = child;
     child.stdout.setEncoding("utf8");
@@ -336,9 +390,13 @@ export class ShellSession {
       .slice(0, newline)
       .replace(/^\u001f/, "")
       .trim();
-    const rawOutput = this.buffer.slice(0, markerIndex);
+    let rawOutput = this.buffer.slice(0, markerIndex);
     this.buffer = "";
     const [cwd, exitCode] = meta.split("\u001f");
+    if (this.needsRestartNotice && this.transport?.restartNotice) {
+      rawOutput = `${this.transport.restartNotice(this.cwd)}\n${rawOutput}`;
+      this.needsRestartNotice = false;
+    }
     if (cwd) this.cwd = cwd;
     this.settle({
       output: rawOutput,
@@ -553,12 +611,17 @@ export class ShellSession {
     const output = this.buffer;
     this.emitOutput(pending, output.length);
     this.buffer = "";
+    const lost = this.transport?.kind === "ssh";
+    if (lost) this.needsRestartNotice = true;
     this.settle({
-      output: `${output}\n[Shell session ended: ${message}]`,
+      output: lost
+        ? `${output}\n[${this.transport?.lostMessage() ?? message}]`
+        : `${output}\n[Shell session ended: ${message}]`,
       cwd: this.cwd,
       exitCode: null,
       timedOut: pending.timedOut,
       aborted: pending.aborted,
+      connectionLost: lost || undefined,
     });
   }
 
@@ -621,6 +684,22 @@ export class ShellSession {
       if (options.signal?.aborted) {
         releaseTail();
         return this.abortedResult();
+      }
+      if (this.transport?.prepare) {
+        try {
+          await this.transport.prepare();
+        } catch (error) {
+          this.kill();
+          releaseTail();
+          return {
+            output: `[${error instanceof Error ? error.message : String(error)}]`,
+            exitCode: null,
+            cwd: this.cwd,
+            timedOut: false,
+            aborted: false,
+            connectionLost: true,
+          };
+        }
       }
       return await this.runNow(command, options, releaseTail);
     } catch (error) {
@@ -829,16 +908,26 @@ export function getShellSession(): ShellSession {
   const key = sessionKey();
   let session = sessions.get(key);
   if (!session) {
-    session = new ShellSession(workspaceRoot());
+    const configured = shellSessionProvider?.();
+    if (configured) {
+      session = new ShellSession(configured.initialCwd, configured.transport);
+    } else {
+      session = new ShellSession(workspaceRoot());
+    }
     sessions.set(key, session);
   }
   return session;
 }
 
+/** The conversation's shell session if one has been created, without creating it. */
+export function peekShellSession(): ShellSession | undefined {
+  return sessions.get(sessionKey());
+}
+
 export function shouldUseShellSession(): boolean {
-  return (
-    process.platform !== "win32" && process.env.TNT_PERSISTENT_SHELL !== "0"
-  );
+  if (process.env.TNT_PERSISTENT_SHELL === "0") return false;
+  if (shellSessionProvider?.()) return true;
+  return process.platform !== "win32";
 }
 
 export function disposeShellSessions(): void {

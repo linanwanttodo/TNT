@@ -5,6 +5,7 @@ import { storageToolOutputDir } from "../storage/layout.js";
 import { globalDir } from "../util/globalDir.js";
 
 import { parseEnvNumber } from "../util/truncateOutput.js";
+import { currentSessionToolResultCache } from "./toolResultCache.js";
 
 /**
  * The shape every tool failure takes on its way back to the model.
@@ -125,6 +126,18 @@ export function spillToolOutput(
     const candidate = path.join(dir, `${safeTool}-${stamp}-${suffix}.txt`);
     fs.writeFileSync(candidate, content, { encoding: "utf-8", mode: 0o600 });
     pruneOldest(dir, candidate);
+    // Inside a session the spill also joins the session's tool-result cache
+    // index, so it carries an id, participates in idle/cap eviction, and a
+    // later read of an evicted path can explain how to recover the output.
+    try {
+      currentSessionToolResultCache()?.store({
+        toolName,
+        content,
+        filePath: candidate,
+      });
+    } catch {
+      // The spill file itself exists; indexing is best effort.
+    }
     return candidate;
   } catch {
     return undefined;
