@@ -479,7 +479,7 @@ function ModelSelect() {
     }
     setConnectingKernelId(kernel.id);
     try {
-      if (kernel.kind === "native") {
+      if (kernel.kind === "native" || kernel.kind === "bundled") {
         if (!isNative) {
           await closeAcpSession(ideMessenger, sessionId);
         }
@@ -782,7 +782,7 @@ function ModelSelect() {
           ? (kernel.installHint ?? translate("model.kernelNotInstalled"))
           : !kernel.enabled
             ? translate("model.kernelDisabled")
-            : kernel.kind === "native"
+            : kernel.kind === "native" || kernel.kind === "bundled"
               ? translate("model.kernelNativeDesc")
               : kernel.command;
         const hint = kernel.source
@@ -1161,7 +1161,8 @@ function ModelSelect() {
                       {currentKernel?.name ?? kernelId}
                     </span>
                   </span>
-                  {currentKernel?.kind === "native" && (
+                  {(currentKernel?.kind === "native" ||
+                    currentKernel?.kind === "bundled") && (
                     <span className="agent-selector-kernel-hint">
                       {translate("model.kernelNativeDesc")}
                     </span>

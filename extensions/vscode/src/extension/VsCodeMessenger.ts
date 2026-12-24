@@ -36,9 +36,14 @@ import {
 } from "core/attachments/attachmentStore";
 import * as vscode from "vscode";
 
+import { prepareBundledAgent } from "../acp/bundled";
 import { AcpHost } from "../acp/host";
 import { discoverExternalAcpBackends } from "core/acp/externalDiscovery";
-import { KernelRegistry, type UserKernelConfig } from "../acp/kernels";
+import {
+  KernelRegistry,
+  NATIVE_KERNEL_ID,
+  type UserKernelConfig,
+} from "../acp/kernels";
 import {
   getActiveSurface,
   sessionOwnership,
@@ -519,6 +524,13 @@ export class VsCodeMessenger {
       sendKernelStateChanged: (payload) => {
         this.webviewProtocol.send("acp/kernelStateChanged", payload);
       },
+      prepareBundledAgent: () =>
+        prepareBundledAgent({
+          extensionPath: getExtensionUri().fsPath,
+          storageDir: context.globalStorageUri.fsPath,
+          extensionVersion:
+            String(context.extension.packageJSON.version ?? "") || "0.0.0",
+        }),
       onKernelLocked: (sessionId, kernelId) => {
         // Persist the lock on the session record so a reload/restart
         // rebinds this kernel instead of silently using native.
@@ -1006,23 +1018,21 @@ export class VsCodeMessenger {
       try {
         this.ensureLease(sessionId, surface);
         sessionOwnership.noteDisplayed(sessionId, surface);
+        // Every chat turn runs on an ACP agent: the session's persisted
+        // external kernel, or the bundled TNT kernel for a new session. A
+        // failed bind is an explicit error, never a silent in-process fallback.
+        let persistedKernelId: string | undefined;
+        try {
+          persistedKernelId = historyManager.load(sessionId).acpKernelId;
+        } catch {
+          persistedKernelId = undefined;
+        }
         if (!this.acpHost.hasExternalBinding(sessionId)) {
-          // Rebind a persisted external-kernel session (reload/restart):
-          // without this the turn would silently run on the native engine
-          // even though the session is locked to an external kernel. A
-          // failed rebind is an explicit error, never a native fallback.
-          const persistedKernelId = (() => {
-            try {
-              return historyManager.load(sessionId).acpKernelId;
-            } catch {
-              return undefined;
-            }
-          })();
-          if (persistedKernelId && persistedKernelId !== "tnt") {
-            await this.acpHost.openSession(sessionId, persistedKernelId, {
-              locked: true,
-            });
-          }
+          await this.acpHost.openSession(
+            sessionId,
+            persistedKernelId ?? NATIVE_KERNEL_ID,
+            { locked: Boolean(persistedKernelId) },
+          );
         }
         if (this.acpHost.hasExternalBinding(sessionId)) {
           let externalSession: Session;
@@ -1060,6 +1070,13 @@ export class VsCodeMessenger {
             (event) => {
               this.webviewProtocol.send("agent/event", event);
             },
+            {
+              ...(msg.data.mode ? { mode: msg.data.mode } : {}),
+              ...(msg.data.agentMode === "plan" ? { mode: "plan" } : {}),
+              ...(msg.data.modelTitle
+                ? { modelTitle: msg.data.modelTitle }
+                : {}),
+            },
           );
           externalSession.history = result.history;
           externalSession.acpKernelId =
@@ -1072,107 +1089,9 @@ export class VsCodeMessenger {
           this.finalizeTurnSave(externalSession);
           return { turnId: result.turnId, history: result.history };
         }
-        const model = await this.loadChatModel();
-        const configuredModels = await this.loadConfiguredModels();
-
-        let session: Session;
-        try {
-          session = historyManager.load(msg.data.sessionId);
-        } catch {
-          session = {
-            sessionId: msg.data.sessionId,
-            title: "TNT",
-            workspaceDirectory: "",
-            history: [],
-          };
-        }
-        // A turn started from a stale copy (another writer advanced the
-        // session after this GUI copy was taken) would overwrite their
-        // messages at turn end. Refuse and make the user reload instead
-        // of silently discarding the newer history.
-        if (isStaleTurnHistory(msg.data.history, session.history)) {
-          throw new Error(
-            `Session ${msg.data.sessionId} changed on disk after this ` +
-              `copy was loaded; reopen it to load the latest version ` +
-              `before sending another message.`,
-          );
-        }
-        session.history = msg.data.history;
-        session.chatModelTitle = model.title;
-        session.mode = msg.data.agentMode as Session["mode"];
-
-        if (claim.interruptRequested) {
-          // Stopped before the engine started: no model call, no tools.
-          // Persist what the user sent and report the interruption on the
-          // event stream so the webview settles its stopping state.
-          historyManager.save(session);
-          const turnId = `turn-interrupted-${Date.now()}`;
-          this.webviewProtocol.send("agent/event", {
-            type: "turn.interrupted",
-            reason: "user_abort",
-            sessionId: session.sessionId,
-            turnId,
-            seq: 1,
-            timestamp: Date.now(),
-          });
-          return { turnId, history: session.history };
-        }
-
-        const mode: PermissionMode = isPermissionMode(msg.data.mode)
-          ? msg.data.mode
-          : "auto";
-        const workspaceRoot =
-          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        let permissionEngine = this.permissionEngines.get(session.sessionId);
-        if (!permissionEngine) {
-          permissionEngine = createVsCodePermissionEngine({
-            sessionId: session.sessionId,
-            mode,
-            workspaceRoot,
-            toolPolicies: msg.data.toolPolicies,
-            toolGroups: msg.data.toolGroups,
-          });
-          this.permissionEngines.set(session.sessionId, permissionEngine);
-          evictStalePermissionEngines(this.permissionEngines, 32, (id) =>
-            this.engineTurns.has(id),
-          );
-        }
-
-        const turn = await startVsCodeEngineTurn({
-          session,
-          model,
-          configuredModels,
-          advisorSettings: () => this.loadAdvisorSettings(),
-          mode,
-          permissionEngine,
-          agentMode: msg.data.agentMode,
-          toolPolicies: msg.data.toolPolicies,
-          toolGroups: msg.data.toolGroups,
-          codeMode: msg.data.codeMode,
-          workspaceRoot,
-          emit: (event) => {
-            this.webviewProtocol.send("agent/event", event);
-          },
-        });
-        // Attaching fires the interrupt at once if a stop landed between
-        // the check above and the engine starting.
-        claim.attach(turn, () => turn.controller.interrupt());
-
-        try {
-          await turn.controller.done;
-        } catch {
-          // The failure is already an event on the stream.
-        } finally {
-          session.history = turn.chatHistory.getHistory();
-          this.finalizeTurnSave(session);
-        }
-
-        return {
-          turnId: turn.controller.turnId,
-          history: session.history,
-          mode: turn.currentMode(),
-          contextUsage: getContextUsage(session.sessionId),
-        };
+        throw new Error(
+          `No ACP agent is bound to session ${sessionId}; reopen the session and try again.`,
+        );
       } finally {
         this.engineTurns.finish(claim);
         releaseTurn();
@@ -1225,6 +1144,11 @@ export class VsCodeMessenger {
     this.onWebview("permissions/setMode", (msg) => {
       if (!isPermissionMode(msg.data.mode)) return;
       const sessionId = msg.data.sessionId;
+      if (sessionId && this.acpHost.hasExternalBinding(sessionId)) {
+        void this.acpHost.setMode(sessionId, msg.data.mode).catch(() => {
+          // External agents without mode support keep their own default.
+        });
+      }
       const target = sessionId
         ? this.permissionEngines.get(sessionId)
         : this.permissionEngines.size === 1
