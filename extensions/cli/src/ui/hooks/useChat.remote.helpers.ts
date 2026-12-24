@@ -1,10 +1,11 @@
 import type { ChatHistoryItem } from "core/index.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
+import type { Dispatch, SetStateAction } from "react";
 
 import { services } from "../../services/index.js";
 import { logger } from "../../utils/logger.js";
 
-import { RemoteServerState } from "./useChat.types.js";
+import { ActivePermissionRequest, RemoteServerState } from "./useChat.types.js";
 
 /**
  * The remote poll runs every 500ms, so this check must stay cheap: the length
@@ -29,21 +30,22 @@ export function historiesEqual(
  * so the header is added only when the operator set the same environment
  * variable the server reads - one name, one value, both sides.
  */
-function remoteServeHeaders(): Record<string, string> {
-  const token = process.env.TNT_SERVE_TOKEN?.trim();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+export function remoteServeHeaders(token?: string): Record<string, string> {
+  const value = token?.trim() || process.env.TNT_SERVE_TOKEN?.trim();
+  return value ? { Authorization: `Bearer ${value}` } : {};
 }
 
 /**
- * Poll remote server for state updates
+ * Fetch the remote server's full snapshot.
  */
-async function pollRemoteServerState(
+export async function pollRemoteServerState(
   remoteUrl: string,
+  token?: string,
 ): Promise<RemoteServerState | null> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/state`);
     const response = await fetch(`${remoteUrl}/state`, {
-      headers: remoteServeHeaders(),
+      headers: remoteServeHeaders(token),
     });
     if (!response.ok) {
       throw new Error(`Failed to fetch state: ${response.statusText}`);
@@ -55,75 +57,48 @@ async function pollRemoteServerState(
   }
 }
 
-interface SetupRemotePollingOptions {
-  remoteUrl: string;
-  setIsWaitingForResponse: React.Dispatch<React.SetStateAction<boolean>>;
-  responseStartTime: number | null;
-  setResponseStartTime: React.Dispatch<React.SetStateAction<number | null>>;
-}
-
 /**
- * Setup remote mode polling
+ * Open the SSE stream. The caller consumes the body; a closed stream or a
+ * rejected fetch is the signal to reconnect.
  */
-export function setupRemotePolling({
-  remoteUrl,
-  setIsWaitingForResponse,
-  responseStartTime,
-  setResponseStartTime,
-}: SetupRemotePollingOptions): () => void {
-  let pollInterval: NodeJS.Timeout | null = null;
-  let isPolling = false;
-  let isMounted = true;
-
-  const pollServerState = async () => {
-    if (!isMounted || isPolling) return;
-    isPolling = true;
-
-    try {
-      const state = await pollRemoteServerState(remoteUrl);
-      if (state && isMounted) {
-        updateStateFromRemote({
-          state,
-          setIsWaitingForResponse,
-          responseStartTime,
-          setResponseStartTime,
-        });
-      }
-    } finally {
-      isPolling = false;
-    }
-  };
-
-  // Start polling immediately
-  void pollServerState();
-
-  // Set up interval for continuous polling
-  pollInterval = setInterval(() => void pollServerState(), 500);
-
-  return () => {
-    isMounted = false;
-    if (pollInterval !== null) {
-      clearInterval(pollInterval);
-    }
-  };
+export async function openRemoteEventStream(
+  remoteUrl: string,
+  token: string | undefined,
+  signal: AbortSignal,
+): Promise<Response> {
+  await assertConfiguredHttpUrl(`${remoteUrl}/events`);
+  return fetch(`${remoteUrl}/events`, {
+    headers: {
+      Accept: "text/event-stream",
+      ...remoteServeHeaders(token),
+    },
+    signal,
+  });
 }
 
-interface UpdateStateFromRemoteOptions {
-  state: RemoteServerState;
-  setIsWaitingForResponse: React.Dispatch<React.SetStateAction<boolean>>;
-  responseStartTime: number | null;
-  setResponseStartTime: React.Dispatch<React.SetStateAction<number | null>>;
+export interface RemoteStateHandlers {
+  setIsWaitingForResponse: Dispatch<SetStateAction<boolean>>;
+  setResponseStartTime: Dispatch<SetStateAction<number | null>>;
+  setActivePermissionRequest?: Dispatch<
+    SetStateAction<ActivePermissionRequest | null>
+  >;
+  permissionRef?: { current: string | null };
 }
 
 /**
  * Update local state from remote server state
  */
-function updateStateFromRemote({
-  state,
-  setIsWaitingForResponse,
-  responseStartTime,
-  setResponseStartTime,
-}: UpdateStateFromRemoteOptions): void {
+export function updateStateFromRemote(
+  state: RemoteServerState,
+  handlers: RemoteStateHandlers,
+): void {
+  const {
+    setIsWaitingForResponse,
+    setResponseStartTime,
+    setActivePermissionRequest,
+    permissionRef,
+  } = handlers;
+
   // Update chat history from server - now using session.history directly
   if (state.session && state.session.history) {
     const newHistory = state.session.history as ChatHistoryItem[];
@@ -144,10 +119,31 @@ function updateStateFromRemote({
 
   // Update processing state
   setIsWaitingForResponse(state.isProcessing || false);
-  if (state.isProcessing && !responseStartTime) {
-    setResponseStartTime(Date.now());
-  } else if (!state.isProcessing && responseStartTime) {
+  if (state.isProcessing) {
+    setResponseStartTime((previous) => previous ?? Date.now());
+  } else {
     setResponseStartTime(null);
+  }
+
+  // Surface a pending permission request; keep it stable across refreshes.
+  if (setActivePermissionRequest) {
+    const pending = state.pendingPermission;
+    const previousId = permissionRef?.current ?? null;
+    if (pending) {
+      if (pending.requestId !== previousId) {
+        if (permissionRef) permissionRef.current = pending.requestId;
+        setActivePermissionRequest({
+          toolName: pending.toolName,
+          toolArgs: pending.toolArgs,
+          requestId: pending.requestId,
+          toolCallPreview: pending.toolCallPreview,
+          hasDynamicEvaluation: false,
+        });
+      }
+    } else if (previousId !== null) {
+      if (permissionRef) permissionRef.current = null;
+      setActivePermissionRequest(null);
+    }
   }
 }
 
@@ -157,12 +153,13 @@ function updateStateFromRemote({
 export async function handleRemoteExit(
   remoteUrl: string,
   exit: () => void,
+  token?: string,
 ): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/exit`);
     const response = await fetch(`${remoteUrl}/exit`, {
       method: "POST",
-      headers: remoteServeHeaders(),
+      headers: remoteServeHeaders(token),
     });
 
     if (response.ok) {
@@ -196,6 +193,7 @@ export async function handleRemoteExit(
 interface HandleRemoteMessageOptions {
   remoteUrl: string;
   messageContent: string;
+  token?: string;
 }
 
 /**
@@ -204,6 +202,7 @@ interface HandleRemoteMessageOptions {
 export async function handleRemoteMessage({
   remoteUrl,
   messageContent,
+  token,
 }: HandleRemoteMessageOptions): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/message`);
@@ -211,7 +210,7 @@ export async function handleRemoteMessage({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...remoteServeHeaders(),
+        ...remoteServeHeaders(token),
       },
       body: JSON.stringify({ message: messageContent }),
     });
@@ -224,7 +223,7 @@ export async function handleRemoteMessage({
         );
       } catch {}
     }
-    // State will be updated by polling
+    // State will be updated by the event stream or polling
   } catch (error) {
     logger.error("Failed to send message to remote server:", error);
     try {
@@ -236,13 +235,90 @@ export async function handleRemoteMessage({
 }
 
 /**
+ * Interrupt the run in flight on the remote server. The server rejects an
+ * empty /message with 400; /pause is the interrupt route.
+ */
+export async function handleRemotePause(
+  remoteUrl: string,
+  token?: string,
+): Promise<boolean> {
+  try {
+    await assertConfiguredHttpUrl(`${remoteUrl}/pause`);
+    const response = await fetch(`${remoteUrl}/pause`, {
+      method: "POST",
+      headers: remoteServeHeaders(token),
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      logger.error("Failed to pause remote run:", text);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logger.error("Failed to pause remote run:", error);
+    return false;
+  }
+}
+
+interface HandleRemotePermissionOptions {
+  remoteUrl: string;
+  requestId: string;
+  approved: boolean;
+  token?: string;
+}
+
+/**
+ * Answer the pending tool permission request on the remote server.
+ */
+export async function handleRemotePermissionResponse({
+  remoteUrl,
+  requestId,
+  approved,
+  token,
+}: HandleRemotePermissionOptions): Promise<boolean> {
+  try {
+    await assertConfiguredHttpUrl(`${remoteUrl}/permission`);
+    const response = await fetch(`${remoteUrl}/permission`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...remoteServeHeaders(token),
+      },
+      body: JSON.stringify({ requestId, approved }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      try {
+        services.chatHistory.addSystemMessage(
+          `Error: ${(error as { error?: string }).error ?? "Failed to answer permission request"}`,
+        );
+      } catch {}
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logger.error("Failed to answer remote permission request:", error);
+    try {
+      services.chatHistory.addSystemMessage(
+        "Error: Failed to connect to remote server",
+      );
+    } catch {}
+    return false;
+  }
+}
+
+/**
  * Handle /diff command in remote mode
  */
-export async function handleRemoteDiff(remoteUrl: string): Promise<void> {
+export async function handleRemoteDiff(
+  remoteUrl: string,
+  token?: string,
+): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/diff`);
     const response = await fetch(`${remoteUrl}/diff`, {
-      headers: remoteServeHeaders(),
+      headers: remoteServeHeaders(token),
     });
     if (!response.ok) {
       throw new Error(`Failed to fetch diff: ${response.statusText}`);
@@ -274,11 +350,14 @@ export async function handleRemoteDiff(remoteUrl: string): Promise<void> {
 /**
  * Handle /apply command in remote mode
  */
-export async function handleRemoteApply(remoteUrl: string): Promise<void> {
+export async function handleRemoteApply(
+  remoteUrl: string,
+  token?: string,
+): Promise<void> {
   try {
     await assertConfiguredHttpUrl(`${remoteUrl}/diff`);
     const response = await fetch(`${remoteUrl}/diff`, {
-      headers: remoteServeHeaders(),
+      headers: remoteServeHeaders(token),
     });
     if (!response.ok) {
       throw new Error(`Failed to fetch diff: ${response.statusText}`);
