@@ -3,8 +3,9 @@ import type { CSSProperties } from "react";
 import { TNT_SIGNET_PATH } from "./tntMark";
 
 /**
- * Hand-drawn SVG marks for agents and kernels. No third-party logos: kernel
- * marks are letters/geometric shapes, subagent avatars are original little
+ * Hand-drawn SVG marks for agents and kernels. The TNT kernel uses the
+ * repository's own signet; the bundled ACP backends use their recognizable
+ * glyphs and custom adapters a plug. Subagent avatars are original little
  * robots distinguished by a role prop.
  *
  * The workflow panel (separate branch) should reuse WorkflowIcon and
@@ -305,8 +306,9 @@ export function kernelMarkFor(kernelId: string, name?: string): KernelMark {
 
 /**
  * Kernel mark shown before the model name for external kernels (native TNT
- * uses the repository's own signet). Other kernels use original letter or
- * geometric marks, not third-party logos.
+ * uses the repository's own signet). Other kernels use their recognizable
+ * marks - Claude's sunburst, the Codex terminal, Gemini's spark - and an
+ * adapter plug for custom ACP backends, never initials.
  */
 export function KernelIcon({
   kernelId,
@@ -322,10 +324,10 @@ export function KernelIcon({
   const mark = kernelMarkFor(kernelId, name);
   const palette: Record<KernelMark, { bg: string; fg: string }> = {
     tnt: { bg: "#d9f2e2", fg: "#2e8b62" },
-    claude: { bg: "#ffe0d1", fg: "#b85c2e" },
-    codex: { bg: "#dce9ff", fg: "#3d63b8" },
-    gemini: { bg: "#e3dcff", fg: "#6a54c9" },
-    acp: { bg: "#e8e8e8", fg: "#555555" },
+    claude: { bg: "#f7ece6", fg: "#d97757" },
+    codex: { bg: "#1f1f1f", fg: "#ffffff" },
+    gemini: { bg: "#e9edff", fg: "#5b7cfa" },
+    acp: { bg: "#e8e8e8", fg: "#4a4a4a" },
   };
   const { bg, fg } = palette[mark];
   return (
@@ -339,52 +341,62 @@ export function KernelIcon({
       style={{ flex: "none", ...style }}
     >
       <rect x="1" y="1" width="22" height="22" rx="6" fill={bg} />
-      {mark === "claude" && (
-        <text
-          x="12"
-          y="16.5"
-          textAnchor="middle"
-          fontSize="12"
-          fontWeight="700"
-          fill={fg}
-          fontFamily="inherit"
-        >
-          C
-        </text>
-      )}
       {mark === "tnt" && (
         <g transform="translate(4.2 4.4) scale(0.147)">
           <path d={TNT_SIGNET_PATH} fill={fg} />
         </g>
       )}
+      {mark === "claude" && (
+        <g
+          stroke={fg}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          fill="none"
+        >
+          <path d="M12 5.2 V18.8" />
+          <path d="M5.2 12 H18.8" />
+          <path d="M7.2 7.2 L16.8 16.8" />
+          <path d="M16.8 7.2 L7.2 16.8" />
+          <path d="M12 6.4 L10.9 8.2 M12 6.4 L13.1 8.2" />
+          <path d="M12 17.6 L10.9 15.8 M12 17.6 L13.1 15.8" />
+        </g>
+      )}
       {mark === "codex" && (
-        <path
-          d="M8 7 L4.5 12 L8 17 M16 7 L19.5 12 L16 17"
+        <g
           fill="none"
           stroke={fg}
-          strokeWidth="2.2"
+          strokeWidth="1.9"
           strokeLinecap="round"
           strokeLinejoin="round"
-        />
+        >
+          <path d="M6.4 8.2 L10.2 12 L6.4 15.8" />
+          <path d="M12.4 15.8 H17.6" />
+        </g>
       )}
       {mark === "gemini" && (
-        <path
-          d="M12 4 L14.2 9.8 L20 12 L14.2 14.2 L12 20 L9.8 14.2 L4 12 L9.8 9.8 Z"
-          fill={fg}
-        />
+        <>
+          <path
+            d="M12 4.2 C12.6 8.4 15.1 10.9 19.3 11.5 C15.1 12.1 12.6 14.6 12 18.8 C11.4 14.6 8.9 12.1 4.7 11.5 C8.9 10.9 11.4 8.4 12 4.2 Z"
+            fill={fg}
+          />
+          <path
+            d="M18 15.4 C18.2 17 19.1 17.9 20.7 18.1 C19.1 18.3 18.2 19.2 18 20.8 C17.8 19.2 16.9 18.3 15.3 18.1 C16.9 17.9 17.8 17 18 15.4 Z"
+            fill="#a06be0"
+          />
+        </>
       )}
       {mark === "acp" && (
-        <text
-          x="12"
-          y="16.5"
-          textAnchor="middle"
-          fontSize="12"
-          fontWeight="700"
-          fill={fg}
-          fontFamily="inherit"
+        <g
+          fill="none"
+          stroke={fg}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          {(name?.trim() || kernelId).slice(0, 1).toUpperCase()}
-        </text>
+          <path d="M9 5.5 V8 M15 5.5 V8" />
+          <path d="M7 8 H17 V12.2 A5 5 0 0 1 12 17.2 A5 5 0 0 1 7 12.2 Z" />
+          <path d="M12 17.2 V20" />
+        </g>
       )}
     </svg>
   );

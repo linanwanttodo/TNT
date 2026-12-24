@@ -29,4 +29,25 @@ describe("agent surface colour contract", () => {
   it("paints markdown body text as primary, not muted", () => {
     expect(markdown).toContain("color: var(--tnt-text-primary");
   });
+
+  it("styles the model selector popover from theme tokens in both themes", () => {
+    const selectorStart = pane.indexOf(".agent-selector-wrap");
+    const selector = pane.slice(
+      selectorStart,
+      pane.indexOf(".agent-model-effort", selectorStart),
+    );
+    expect(selector).toContain("var(--tnt-bg-elevated)");
+    expect(selector).toContain("var(--tnt-selector-shadow)");
+    expect(selector).toContain("color-mix(in srgb, var(--tnt-base)");
+    expect(selector).not.toContain("#00000090");
+    // The dark and light blocks both define the popover shadow.
+    expect(
+      tokens.match(/--tnt-selector-shadow/g)?.length ?? 0,
+    ).toBeGreaterThanOrEqual(2);
+    const light = tokens.slice(tokens.indexOf("body.vscode-light"));
+    expect(light).toContain("--tnt-selector-shadow");
+    // Narrow panes stack the columns instead of overflowing.
+    expect(selector).toContain("@media (max-width: 640px)");
+    expect(selector).toContain("flex-wrap: wrap");
+  });
 });
