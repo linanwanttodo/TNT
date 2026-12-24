@@ -102,6 +102,7 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
     ],
   }),
   builtin("ide", "cmd.ide", { surfaces: ["cli"] }),
+  builtin("lsp", "cmd.lsp", { surfaces: ["cli"] }),
   builtin("diagnostics", "cmd.diagnostics"),
   builtin("index", "cmd.index"),
   builtin("rename", "cmd.rename"),

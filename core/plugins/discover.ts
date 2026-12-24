@@ -1,5 +1,9 @@
 import fs from "fs";
 
+import {
+  BUILTIN_MARKETPLACE_NAME,
+  getBuiltinMarketplaceCatalog,
+} from "./bundledMarketplace.js";
 import { readExternalCatalogs } from "./externalPluginCatalogs.js";
 import {
   addMarketplace,
@@ -123,6 +127,14 @@ export function loadMarketplaceCatalogs(): CatalogEntry[] {
       marketplace: name,
       plugins: external.manifest.plugins,
     });
+  }
+
+  // TNT's own bundled catalogue is always listed, without touching the
+  // user's registered marketplaces.
+  if (
+    !catalogs.some((entry) => entry.marketplace === BUILTIN_MARKETPLACE_NAME)
+  ) {
+    catalogs.push(getBuiltinMarketplaceCatalog());
   }
   return catalogs;
 }

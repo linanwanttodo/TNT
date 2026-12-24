@@ -1,3 +1,4 @@
+import { NO_LANGUAGE_SERVER_GUIDANCE } from "../lsp/messages.js";
 import { Tool } from "./types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
@@ -72,10 +73,13 @@ When no language server is configured - or one has no match - the answer comes f
         return localLayerAnswer(
           query,
           layer,
-          "No language server is configured; a plugin can declare one under lspServers in its manifest.",
+          NO_LANGUAGE_SERVER_GUIDANCE.replace(
+            "No language server is configured.",
+            "No language server is configured;",
+          ),
         );
       }
-      return "No language server is configured, and the local declaration index has no match for this name. A plugin can declare one under lspServers in its manifest; Search or CodebaseSearch can still find uses of the name.";
+      return `${NO_LANGUAGE_SERVER_GUIDANCE} No local declaration matches this name; Search or CodebaseSearch can still find uses of the name.`;
     }
 
     const symbols = await manager.findSymbols(query);

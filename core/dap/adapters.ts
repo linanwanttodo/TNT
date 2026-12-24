@@ -1,6 +1,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { findExecutable } from "../util/executable.js";
+
+export { findExecutable };
+
 /**
  * Which debug adapters TNT knows how to start, and how a program picks one.
  *
@@ -149,30 +153,6 @@ export function getDapAdapterConfigs(
     }
   }
   return adapters;
-}
-
-export function findExecutable(
-  command: string,
-  pathEnv: string = process.env.PATH ?? "",
-): string | null {
-  if (command.includes("/") || command.includes("\\")) {
-    return isExecutable(command) ? path.resolve(command) : null;
-  }
-  for (const dir of pathEnv.split(path.delimiter)) {
-    if (!dir) continue;
-    const candidate = path.join(dir, command);
-    if (isExecutable(candidate)) return candidate;
-  }
-  return null;
-}
-
-function isExecutable(file: string): boolean {
-  try {
-    fs.accessSync(file, fs.constants.X_OK);
-    return fs.statSync(file).isFile();
-  } catch {
-    return false;
-  }
 }
 
 export function resolveDapAdapter(
