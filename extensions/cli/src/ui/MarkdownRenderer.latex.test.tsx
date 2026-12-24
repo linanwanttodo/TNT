@@ -2,7 +2,7 @@ import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   readSettingsString: () => undefined,
 }));
 

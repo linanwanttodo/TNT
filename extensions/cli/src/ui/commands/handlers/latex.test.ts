@@ -7,7 +7,7 @@ import {
 } from "../../latexMode.js";
 
 const writeSettingsValue = vi.fn();
-vi.mock("../../../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   getUserSettingsPath: () => "/tmp/settings.json",
   readSettingsString: () => undefined,
   writeSettingsValue: (...args: unknown[]) => writeSettingsValue(...args),

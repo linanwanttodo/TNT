@@ -1,7 +1,6 @@
+import { getLocale, setLocale } from "core/i18n/index.js";
 import type { ToolCallState } from "core/index.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { getLocale, setLocale } from "../i18n/index.js";
 
 import { looksLikeDiff } from "./diff.js";
 import {

@@ -7,9 +7,9 @@
  * it hid, keeping the rest one click away so nothing is lost.
  */
 
+import { t } from "core/i18n/index.js";
 import type { ToolCallState, ToolStatus } from "core/index.js";
 
-import { t } from "../i18n/index.js";
 import { getToolDisplayName } from "../tools/registry.js";
 
 import { ansiToHtml } from "./ansi.js";

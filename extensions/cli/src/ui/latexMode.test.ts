@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const readSettingsString = vi.fn();
-vi.mock("../config/settingsFiles.js", () => ({
+vi.mock("core/settings/settingsFiles.js", () => ({
   readSettingsString: (key: string) => readSettingsString(key),
 }));
 
