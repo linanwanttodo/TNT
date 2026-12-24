@@ -1,7 +1,15 @@
 import path from "path";
 
 import { globFilesTool } from "core/tools/globFiles.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 // `vi.mock` is hoisted above the module body, so the spy has to be built inside
 // the hoisted block or the factory reads a name that does not exist yet.
@@ -40,7 +48,15 @@ vi.mock("core/tools/searchCode.js", () => ({
  * supported platforms spell the same temporary directory differently enough that
  * only the argument list is something they all agree on.
  */
-describe("the Glob tool's spawn contract", () => {
+describe("the Glob tool's spawn contract (TNT_SEARCH_BACKEND=rg)", () => {
+  const previousBackend = process.env.TNT_SEARCH_BACKEND;
+  beforeAll(() => {
+    process.env.TNT_SEARCH_BACKEND = "rg";
+  });
+  afterAll(() => {
+    if (previousBackend === undefined) delete process.env.TNT_SEARCH_BACKEND;
+    else process.env.TNT_SEARCH_BACKEND = previousBackend;
+  });
   beforeEach(() => {
     proc.calls.length = 0;
   });

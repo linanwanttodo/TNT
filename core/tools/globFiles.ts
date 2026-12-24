@@ -18,6 +18,7 @@ import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js
 import { engineServices } from "../engine/context.js";
 import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
 
+import { globFiles as globFilesNative } from "./nativeSearch/glob.js";
 import { getActiveSshIde, remoteToolPath } from "../ssh/session.js";
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
 
@@ -137,7 +138,8 @@ export const globFilesTool: Tool = {
       return files.join("\n") || `No files match the pattern "${pattern}".`;
     }
 
-    if (!(await checkIfRipgrepIsInstalled())) {
+    const forceSpawned = process.env.TNT_SEARCH_BACKEND === "rg";
+    if (forceSpawned && !(await checkIfRipgrepIsInstalled())) {
       // Falling back to a hand-rolled walk would answer with a different set of
       // files than the repository's own ignore rules describe, so it says what
       // is missing instead. List works without ripgrep.
@@ -181,62 +183,73 @@ export const globFilesTool: Tool = {
       deniedGlobs = [];
     }
 
-    let listed: string;
-    try {
-      const { stdout } = await execFilePromise(
-        "rg",
-        [
-          "--files",
-          "--glob",
-          pattern,
-          ...defaultSearchExcludes(root, pattern).flatMap((excluded) => [
+    let files: string[] = [];
+    if (forceSpawned) {
+      let listed: string;
+      try {
+        const { stdout } = await execFilePromise(
+          "rg",
+          [
+            "--files",
             "--glob",
-            `!${excluded}`,
-          ]),
-          ...deniedGlobs.flatMap((denied) => ["--glob", `!${denied}`]),
-          ".",
-        ],
-        {
-          maxBuffer: 10 * 1024 * 1024,
-          // A glob with a slash in it is anchored to the working directory, not
-          // to the path argument, so searching from anywhere else silently found
-          // nothing: `path: "extensions/cli"` with `src/**/*.ts` answered "no
-          // files match" while the files were there. Anchor at the directory the
-          // caller named, and the pattern means what it says against it. Search
-          // "." rather than the absolute root so ripgrep matches globs against
-          // relative path segments on every platform; results are resolved back
-          // to absolute paths below.
-          cwd: root,
-        },
-      );
-      listed = stdout
-        .split("\n")
-        .map((line) => line.replace(/\r$/, ""))
-        .filter(Boolean)
-        .map((line) => path.resolve(root, line))
-        .join("\n");
-    } catch (error) {
-      const failure = error as {
-        code?: number;
-        stdout?: string;
-        stderr?: string;
-      };
-      if (failure.code !== 1 || (failure.stdout ?? "").trim()) {
-        throw new Error(
-          formatToolError({
-            what: `listing files matching "${pattern}" failed`,
-            why:
-              failure.stderr?.trim() ||
-              (error instanceof Error ? error.message : String(error)),
-            nextStep:
-              "check the pattern's glob syntax and the path, then retry",
-          }),
+            pattern,
+            ...defaultSearchExcludes(root, pattern).flatMap((excluded) => [
+              "--glob",
+              `!${excluded}`,
+            ]),
+            ...deniedGlobs.flatMap((denied) => ["--glob", `!${denied}`]),
+            ".",
+          ],
+          {
+            maxBuffer: 10 * 1024 * 1024,
+            // A glob with a slash in it is anchored to the working directory, not
+            // to the path argument, so searching from anywhere else silently found
+            // nothing: `path: "extensions/cli"` with `src/**/*.ts` answered "no
+            // files match" while the files were there. Anchor at the directory the
+            // caller named, and the pattern means what it says against it. Search
+            // "." rather than the absolute root so ripgrep matches globs against
+            // relative path segments on every platform; results are resolved back
+            // to absolute paths below.
+            cwd: root,
+          },
         );
+        listed = stdout
+          .split("\n")
+          .map((line) => line.replace(/\r$/, ""))
+          .filter(Boolean)
+          .map((line) => path.resolve(root, line))
+          .join("\n");
+      } catch (error) {
+        const failure = error as {
+          code?: number;
+          stdout?: string;
+          stderr?: string;
+        };
+        if (failure.code !== 1 || (failure.stdout ?? "").trim()) {
+          throw new Error(
+            formatToolError({
+              what: `listing files matching "${pattern}" failed`,
+              why:
+                failure.stderr?.trim() ||
+                (error instanceof Error ? error.message : String(error)),
+              nextStep:
+                "check the pattern's glob syntax and the path, then retry",
+            }),
+          );
+        }
+        listed = "";
       }
-      listed = "";
+      files = listed.split("\n").filter(Boolean);
+    } else {
+      files = globFilesNative({
+        root,
+        workspaceRoot: currentWorkspaceRoot(),
+        pattern,
+        excludeGlobs: defaultSearchExcludes(root, pattern),
+        deniedGlobs,
+        signal: context?.signal,
+      }).map((file) => file.path);
     }
-
-    const files = listed.split("\n").filter(Boolean);
     // Newest first, with the path as the tie-break: equal mtimes (a fresh
     // checkout stamps thousands of files alike) must still produce the same
     // order every run, not ripgrep's parallel walk order.
