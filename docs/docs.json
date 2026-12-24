@@ -41,7 +41,8 @@
               "cli/slash-commands",
               "cli/context",
               "cli/memory",
-              "cli/debugging"
+"cli/debugging",
+              "cli/images"
             ]
           },
           {

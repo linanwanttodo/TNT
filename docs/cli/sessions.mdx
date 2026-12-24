@@ -82,6 +82,35 @@ the branch was not summarized.
 The exported file contains the transcript and tool results, so a session can be
 attached to an issue or moved between workstations.
 
+## Export a session as a page
+
+```text
+/export html                  # the open session, as one HTML file
+/export html ~/archive.html   # ... at a path you choose
+```
+
+The page is one self-contained file: the stylesheet and the script that expands
+or collapses entries are inline, and nothing is fetched, so it opens offline and
+survives being mailed or attached to an issue. The file is named
+`tnt-session-<title>-<session id>.html` in the current directory unless a path
+is given.
+
+What it keeps from the transcript:
+
+- Every turn, with tool calls folded to their name and subject; the input and
+  the output of a call open on demand.
+- Output past 120 lines is folded with the number of lines it hid, and the rest
+  stays in the file, so nothing is dropped. A failed or cancelled call is marked
+  on its row.
+- The reasoning that led to a tool call, folded under "Thinking".
+- The summary of a branch the conversation left, and a boundary where a
+  compaction rewrote the history, so neither passes for ordinary speech.
+- Terminal colours from shell output, as styled text; markup that a transcript
+  happens to contain is escaped and stays text.
+
+A path that cannot be written - a directory that does not exist, a file you may
+not replace, a full disk - is reported with the reason instead of a syscall code.
+
 ## Delegated sessions
 
 A subagent runs as its own session that is linked to its parent. `/subagents`

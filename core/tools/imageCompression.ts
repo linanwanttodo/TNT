@@ -5,6 +5,11 @@ import {
   execRunner,
   type CommandRunner,
 } from "./computerDriver.js";
+import {
+  exifOrientationNote,
+  readExifOrientation,
+  type ExifOrientation,
+} from "./exifOrientation.js";
 
 /** The defaults the reference uses: provider-safe dimensions and encoded size. */
 export const DEFAULT_IMAGE_LIMITS: ImageLimits = {
@@ -28,6 +33,15 @@ export interface CompressedImage {
   width: number;
   height: number;
   resized: boolean;
+}
+
+export interface OrientedImage {
+  buffer: Buffer;
+  orientation: ExifOrientation;
+  /** True when the pixels were rewritten to match the orientation tag. */
+  corrected: boolean;
+  /** Model-facing instruction when the pixels could not be corrected. */
+  note?: string;
 }
 
 export const imageCompressionDeps: {
@@ -100,6 +114,46 @@ async function encode(
     ["png:-", ...resize, ...qualityArgs, `${format}:-`],
     input,
   );
+}
+
+/**
+ * Make an image upright before a vision model sees it. Orientation 1 and
+ * non-JPEG inputs pass through untouched. For rotated JPEGs the pixels are
+ * rewritten with ImageMagick's -auto-orient when the binary exists; without
+ * it the original bytes are kept and the returned note describes the
+ * transform the model must apply. No new image library is involved.
+ */
+export async function autoOrientImage(buffer: Buffer): Promise<OrientedImage> {
+  const orientation = readExifOrientation(buffer);
+  if (orientation === 1) {
+    return { buffer, orientation, corrected: false };
+  }
+  const tool = convertTool();
+  if (tool) {
+    try {
+      const rotated = await imageCompressionDeps.runner.run(
+        tool,
+        ["jpeg:-", "-auto-orient", "-quality", "92", "jpeg:-"],
+        buffer,
+      );
+      if (
+        rotated.length > 0 &&
+        readExifOrientation(rotated) === 1 &&
+        rotated[0] === 0xff &&
+        rotated[1] === 0xd8
+      ) {
+        return { buffer: rotated, orientation, corrected: true };
+      }
+    } catch {
+      // Fall through to the orientation note below.
+    }
+  }
+  return {
+    buffer,
+    orientation,
+    corrected: false,
+    note: exifOrientationNote(orientation),
+  };
 }
 
 /**
