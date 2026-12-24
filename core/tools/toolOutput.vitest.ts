@@ -51,12 +51,12 @@ describe("spillToolOutput", () => {
     const spillPath = spillToolOutput("Bash", "full output here");
 
     expect(spillPath).toBeDefined();
-    expect(spillPath).toContain(path.join(dir, "tool-output"));
+    expect(spillPath).toContain(path.join(dir, "cache", "tool-output"));
     expect(fs.readFileSync(spillPath!, "utf-8")).toBe("full output here");
   });
 
   it("prunes old spills past the cap but never a just-referenced one", () => {
-    const spillDir = path.join(dir, "tool-output");
+    const spillDir = path.join(dir, "cache", "tool-output");
     const paths: string[] = [];
     for (let i = 0; i < 55; i++) {
       paths.push(spillToolOutput("Bash", `output ${i}`)!);
@@ -80,7 +80,7 @@ describe("spillToolOutput", () => {
   });
 
   it("pruning never deletes files it did not write, however old", () => {
-    const spillDir = path.join(dir, "tool-output");
+    const spillDir = path.join(dir, "cache", "tool-output");
     fs.mkdirSync(spillDir, { recursive: true });
     // Foreign residents: a user file, a lookalike without the stamp
     // shape, and a subdirectory. None is a spill this module wrote.
@@ -135,7 +135,7 @@ describe("spillToolOutput", () => {
     });
     expect(note).toContain("[Output truncated: 90 of 100");
     expect(note).toContain("saved to");
-    expect(note).toContain(path.join(dir, "tool-output"));
+    expect(note).toContain(path.join(dir, "cache", "tool-output"));
   });
 });
 

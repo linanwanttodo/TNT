@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { storageVoiceModelsDir } from "core/storage/layout.js";
 import { getTntGlobalPath } from "core/util/paths.js";
 
 export type LocalVoiceEngine = "sensevoice" | "whisper";
@@ -98,7 +99,7 @@ export const LOCAL_VOICE_MODELS: LocalVoiceModel[] = [
 export const DEFAULT_VOICE_MODEL = "sensevoice-small-int8";
 
 export function voiceModelsDir(): string {
-  return path.join(getTntGlobalPath(), ".utils", "voice-models");
+  return storageVoiceModelsDir(getTntGlobalPath(), { forRead: true });
 }
 
 export function modelDir(id: string): string {

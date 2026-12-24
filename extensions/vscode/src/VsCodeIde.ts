@@ -2,8 +2,8 @@ import * as child_process from "node:child_process";
 import { exec } from "node:child_process";
 
 import { Range } from "core";
-import { EXTENSION_NAME } from "core/util/constants";
 import { DEFAULT_IGNORES, defaultIgnoresGlob } from "core/indexing/ignore";
+import { EXTENSION_NAME } from "core/util/constants";
 import * as URI from "uri-js";
 import * as vscode from "vscode";
 
@@ -14,6 +14,7 @@ import {
 } from "./autocomplete/lsp";
 import { Repository } from "./otherExtensions/git";
 import { SecretStorage } from "./stubs/SecretStorage";
+import { getActiveIntegratedTerminalRunner } from "./terminal/integratedTerminal";
 import { VsCodeIdeUtils } from "./util/ideUtils";
 import { getExtensionVersion, isExtensionPrerelease } from "./util/util";
 import { getExtensionUri, openEditorAndRevealRange } from "./util/vscode";
@@ -270,6 +271,10 @@ class VsCodeIde implements IDE {
   }
 
   async getTerminalContents(): Promise<string> {
+    const captured = getActiveIntegratedTerminalRunner()?.readOutput();
+    if (captured && captured.trim().length > 0) {
+      return captured.trim();
+    }
     return await this.ideUtils.getTerminalContents(1);
   }
 

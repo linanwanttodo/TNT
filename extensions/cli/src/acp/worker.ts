@@ -41,10 +41,7 @@ import { assertSessionId } from "core/session/paths.js";
 import { prepareTurn, requestHistory } from "core/session/prepareTurn.js";
 import { sessionStore } from "core/session/store.js";
 import { getVersion } from "core/startup/version.js";
-import {
-  getTerminalRunner,
-  setTerminalRunner,
-} from "core/tools/terminalRunner.js";
+import { getTerminalRunner, setTerminalRunner } from "core/terminal/runner.js";
 import { readTodoState } from "core/tools/todo.js";
 import { setWorkspaceFileService } from "core/tools/workspaceFiles.js";
 import { sameDirectory } from "core/util/canonicalPath.js";

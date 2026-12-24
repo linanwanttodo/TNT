@@ -7,7 +7,7 @@ import type {
   TerminalRunOptions,
   TerminalRunResult,
   TerminalRunner,
-} from "core/tools/terminalRunner.js";
+} from "core/terminal/runner.js";
 
 const OUTPUT_BYTE_LIMIT = 200_000;
 

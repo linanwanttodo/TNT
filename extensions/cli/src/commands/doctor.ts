@@ -292,6 +292,9 @@ export async function doctorCommand(
  * retries. Failures are logged, never surfaced to the session.
  */
 export function scheduleAutoRetention(): void {
+  void import("./storage.js").then(({ scheduleAutoStorageCaps }) =>
+    scheduleAutoStorageCaps(),
+  );
   setImmediate(() => {
     void (async () => {
       // Protect this process's current session explicitly. The lease and
