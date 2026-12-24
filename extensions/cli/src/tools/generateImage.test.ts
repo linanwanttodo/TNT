@@ -141,7 +141,9 @@ describe("GenerateImage", () => {
         filepath: "out/cat.png",
       });
       expect(call).toBe(2);
-      const content = typeof result === "string" ? result : result.content;
+      const content = (
+        typeof result === "string" ? result : result.content
+      ).replace(/\\/g, "/");
       expect(content).toContain("saved to out/cat.png");
       expect(fs.existsSync(path.join(dir, "out/cat.png"))).toBe(true);
       expect(fs.readFileSync(path.join(dir, "out/cat.png"))).toEqual(png);
