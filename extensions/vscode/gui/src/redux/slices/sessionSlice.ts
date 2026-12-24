@@ -1357,7 +1357,7 @@ export const sessionSlice = createSlice({
     engineEventReceived: (state, action: PayloadAction<AgentEvent>) => {
       const event = action.payload;
       // Record the real per-session status for every session, so the
-      // Agent window can show parallel turns truthfully.
+      // the session list can show parallel turns truthfully.
       if (event.type === "turn.started") {
         state.sessionRunStates[event.sessionId] = {
           status: "running",

@@ -135,8 +135,9 @@ describe("the bundle's eager startup graph", () => {
     //
     // The engine move introduces split chunks of its own (shared modules now
     // live in core); measured 33 chunks on Windows in CI, with the byte ceiling
-    // still holding.
-    expect(chunks.length).toBeLessThanOrEqual(33);
+    // still holding. The 34th chunk is the ssh command module split out of the
+    // shared core import set for its lazy import from the CLI entrypoint.
+    expect(chunks.length).toBeLessThanOrEqual(34);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 

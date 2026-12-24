@@ -1,6 +1,10 @@
 import * as vscode from "vscode";
 
 import { getMetaKeyLabel } from "../util/util";
+import {
+  buildSelectionHintParts,
+  isSelectionHintVisible,
+} from "./selectionHintActions";
 
 function actionPart(value: string, command: string): vscode.InlayHintLabelPart {
   const part = new vscode.InlayHintLabelPart(value);
@@ -27,21 +31,30 @@ export function setupSelectionHints(context: vscode.ExtensionContext) {
       }
 
       const selection = editor.selection;
-      if (selection.isEmpty || !range.contains(selection.end)) {
+      if (
+        selection.isEmpty ||
+        !isSelectionHintVisible(
+          selection.start.line * 100000 + selection.start.character,
+          selection.end.line * 100000 + selection.end.character,
+          range.start.line * 100000 + range.start.character,
+          range.end.line * 100000 + range.end.character,
+        )
+      ) {
         return [];
       }
 
+      const parts = buildSelectionHintParts(getMetaKeyLabel()).map((part) =>
+        part.command
+          ? actionPart(part.value, part.command)
+          : new vscode.InlayHintLabelPart(part.value),
+      );
       const hint = new vscode.InlayHint(
         selection.end,
-        [
-          actionPart("Add to Chat", "tnt.focusContinueInputWithoutClear"),
-          { value: ` ${getMetaKeyLabel()}+L   ` },
-          actionPart("Edit", "tnt.addCurrentSelectionToEdit"),
-          { value: ` ${getMetaKeyLabel()}+I` },
-        ],
+        parts,
         vscode.InlayHintKind.Parameter,
       );
       hint.paddingLeft = true;
+      hint.tooltip = "TNT selection actions";
       return [hint];
     },
   };
