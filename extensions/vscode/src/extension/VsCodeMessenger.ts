@@ -36,9 +36,14 @@ import {
 } from "core/attachments/attachmentStore";
 import * as vscode from "vscode";
 
+import { prepareBundledAgent } from "../acp/bundled";
 import { AcpHost } from "../acp/host";
 import { discoverExternalAcpBackends } from "core/acp/externalDiscovery";
-import { KernelRegistry, type UserKernelConfig } from "../acp/kernels";
+import {
+  KernelRegistry,
+  NATIVE_KERNEL_ID,
+  type UserKernelConfig,
+} from "../acp/kernels";
 import {
   getActiveSurface,
   sessionOwnership,
@@ -142,6 +147,43 @@ export class VsCodeMessenger {
   private settingsModelsReloadPending = false;
   private settingsModelsReloadQueued = false;
   private readonly workflowHost: VsCodeWorkflowHost;
+
+  /**
+   * One live edit surface per ACP session. It renders streamed edit segments
+   * in a shared editor state and is disposed when its turn settles.
+   */
+  private readonly liveEdits = new Map<string, LiveEditController>();
+
+  private liveEditFor(sessionId: string): LiveEditController {
+    let controller = this.liveEdits.get(sessionId);
+    if (!controller) {
+      controller = new LiveEditController({
+        sessionId,
+        workspaceRoot:
+          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+        emitNotice: (message) => {
+          this.webviewProtocol.send("agent/event", {
+            type: "notice",
+            message,
+            sessionId,
+            turnId: "live-edit",
+            seq: 0,
+            timestamp: Date.now(),
+          } as never);
+        },
+      });
+      this.liveEdits.set(sessionId, controller);
+    }
+    return controller;
+  }
+
+  private async finishLiveEditSession(sessionId: string): Promise<void> {
+    const controller = this.liveEdits.get(sessionId);
+    if (!controller) return;
+    this.liveEdits.delete(sessionId);
+    await controller.end();
+    controller.dispose();
+  }
 
   private async selectedChatModel(): Promise<ModelDescription> {
     const configHandler = await this.configHandlerPromise;
@@ -520,6 +562,16 @@ export class VsCodeMessenger {
       sendKernelStateChanged: (payload) => {
         this.webviewProtocol.send("acp/kernelStateChanged", payload);
       },
+      onEditEvent: (sessionId, edit) => {
+        this.liveEditFor(sessionId).onEditEvent(edit);
+      },
+      prepareBundledAgent: () =>
+        prepareBundledAgent({
+          extensionPath: getExtensionUri().fsPath,
+          storageDir: context.globalStorageUri.fsPath,
+          extensionVersion:
+            String(context.extension.packageJSON.version ?? "") || "0.0.0",
+        }),
       onKernelLocked: (sessionId, kernelId) => {
         // Persist the lock on the session record so a reload/restart
         // rebinds this kernel instead of silently using native.
@@ -1007,23 +1059,21 @@ export class VsCodeMessenger {
       try {
         this.ensureLease(sessionId, surface);
         sessionOwnership.noteDisplayed(sessionId, surface);
+        // Every chat turn runs on an ACP agent: the session's persisted
+        // external kernel, or the bundled TNT kernel for a new session. A
+        // failed bind is an explicit error, never a silent in-process fallback.
+        let persistedKernelId: string | undefined;
+        try {
+          persistedKernelId = historyManager.load(sessionId).acpKernelId;
+        } catch {
+          persistedKernelId = undefined;
+        }
         if (!this.acpHost.hasExternalBinding(sessionId)) {
-          // Rebind a persisted external-kernel session (reload/restart):
-          // without this the turn would silently run on the native engine
-          // even though the session is locked to an external kernel. A
-          // failed rebind is an explicit error, never a native fallback.
-          const persistedKernelId = (() => {
-            try {
-              return historyManager.load(sessionId).acpKernelId;
-            } catch {
-              return undefined;
-            }
-          })();
-          if (persistedKernelId && persistedKernelId !== "tnt") {
-            await this.acpHost.openSession(sessionId, persistedKernelId, {
-              locked: true,
-            });
-          }
+          await this.acpHost.openSession(
+            sessionId,
+            persistedKernelId ?? NATIVE_KERNEL_ID,
+            { locked: Boolean(persistedKernelId) },
+          );
         }
         if (this.acpHost.hasExternalBinding(sessionId)) {
           let externalSession: Session;
@@ -1055,13 +1105,26 @@ export class VsCodeMessenger {
             });
             return { turnId, history: externalSession.history };
           }
-          const result = await this.acpHost.runExternalTurn(
-            sessionId,
-            msg.data.history,
-            (event) => {
-              this.webviewProtocol.send("agent/event", event);
-            },
-          );
+          let result: { turnId: string; history: Session["history"] };
+          try {
+            result = await this.acpHost.runExternalTurn(
+              sessionId,
+              msg.data.history,
+              (event) => {
+                this.liveEditFor(sessionId).onEngineEvent(event);
+                this.webviewProtocol.send("agent/event", event);
+              },
+              {
+                ...(msg.data.mode ? { mode: msg.data.mode } : {}),
+                ...(msg.data.agentMode === "plan" ? { mode: "plan" } : {}),
+                ...(msg.data.modelTitle
+                  ? { modelTitle: msg.data.modelTitle }
+                  : {}),
+              },
+            );
+          } finally {
+            await this.finishLiveEditSession(sessionId);
+          }
           externalSession.history = result.history;
           externalSession.acpKernelId =
             this.acpHost.bindingKernelId(sessionId) ??
@@ -1073,137 +1136,9 @@ export class VsCodeMessenger {
           this.finalizeTurnSave(externalSession);
           return { turnId: result.turnId, history: result.history };
         }
-        const model = await this.loadChatModel();
-        const configuredModels = await this.loadConfiguredModels();
-
-        let session: Session;
-        try {
-          session = historyManager.load(msg.data.sessionId);
-        } catch {
-          session = {
-            sessionId: msg.data.sessionId,
-            title: "TNT",
-            workspaceDirectory: "",
-            history: [],
-          };
-        }
-        // A turn started from a stale copy (another writer advanced the
-        // session after this GUI copy was taken) would overwrite their
-        // messages at turn end. Refuse and make the user reload instead
-        // of silently discarding the newer history.
-        if (isStaleTurnHistory(msg.data.history, session.history)) {
-          throw new Error(
-            `Session ${msg.data.sessionId} changed on disk after this ` +
-              `copy was loaded; reopen it to load the latest version ` +
-              `before sending another message.`,
-          );
-        }
-        session.history = msg.data.history;
-        session.chatModelTitle = model.title;
-        session.mode = msg.data.agentMode as Session["mode"];
-
-        if (claim.interruptRequested) {
-          // Stopped before the engine started: no model call, no tools.
-          // Persist what the user sent and report the interruption on the
-          // event stream so the webview settles its stopping state.
-          historyManager.save(session);
-          const turnId = `turn-interrupted-${Date.now()}`;
-          this.webviewProtocol.send("agent/event", {
-            type: "turn.interrupted",
-            reason: "user_abort",
-            sessionId: session.sessionId,
-            turnId,
-            seq: 1,
-            timestamp: Date.now(),
-          });
-          return { turnId, history: session.history };
-        }
-
-        const mode: PermissionMode = isPermissionMode(msg.data.mode)
-          ? msg.data.mode
-          : "auto";
-        const workspaceRoot =
-          vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        let permissionEngine = this.permissionEngines.get(session.sessionId);
-        if (!permissionEngine) {
-          permissionEngine = createVsCodePermissionEngine({
-            sessionId: session.sessionId,
-            mode,
-            workspaceRoot,
-            toolPolicies: msg.data.toolPolicies,
-            toolGroups: msg.data.toolGroups,
-          });
-          this.permissionEngines.set(session.sessionId, permissionEngine);
-          evictStalePermissionEngines(this.permissionEngines, 32, (id) =>
-            this.engineTurns.has(id),
-          );
-        }
-
-        // The live edit view streams edit-tool arguments into open editors
-        // while the model writes them. It is per turn so its undo group and
-        // diagnostic notices never leak into the next turn.
-        const liveEdit = new LiveEditController({
-          sessionId: session.sessionId,
-          workspaceRoot: workspaceRoot ?? process.cwd(),
-          emitNotice: (message) => {
-            this.webviewProtocol.send("agent/event", {
-              type: "notice",
-              message,
-              sessionId: session.sessionId,
-              turnId: "live-edit",
-              seq: 0,
-              timestamp: Date.now(),
-            } as never);
-          },
-        });
-        let turn: Awaited<ReturnType<typeof startVsCodeEngineTurn>>;
-        try {
-          turn = await startVsCodeEngineTurn({
-            session,
-            model,
-            configuredModels,
-            advisorSettings: () => this.loadAdvisorSettings(),
-            mode,
-            permissionEngine,
-            agentMode: msg.data.agentMode,
-            toolPolicies: msg.data.toolPolicies,
-            toolGroups: msg.data.toolGroups,
-            codeMode: msg.data.codeMode,
-            workspaceRoot,
-            callbacks: {
-              onToolCallDelta: (delta) => liveEdit.onToolCallDelta(delta),
-            },
-            emit: (event) => {
-              liveEdit.onEngineEvent(event);
-              this.webviewProtocol.send("agent/event", event);
-            },
-          });
-        } catch (error) {
-          await liveEdit.end();
-          liveEdit.dispose();
-          throw error;
-        }
-        // Attaching fires the interrupt at once if a stop landed between
-        // the check above and the engine starting.
-        claim.attach(turn, () => turn.controller.interrupt());
-
-        try {
-          await turn.controller.done;
-        } catch {
-          // The failure is already an event on the stream.
-        } finally {
-          await liveEdit.end();
-          liveEdit.dispose();
-          session.history = turn.chatHistory.getHistory();
-          this.finalizeTurnSave(session);
-        }
-
-        return {
-          turnId: turn.controller.turnId,
-          history: session.history,
-          mode: turn.currentMode(),
-          contextUsage: getContextUsage(session.sessionId),
-        };
+        throw new Error(
+          `No ACP agent is bound to session ${sessionId}; reopen the session and try again.`,
+        );
       } finally {
         this.engineTurns.finish(claim);
         releaseTurn();
@@ -1256,6 +1191,11 @@ export class VsCodeMessenger {
     this.onWebview("permissions/setMode", (msg) => {
       if (!isPermissionMode(msg.data.mode)) return;
       const sessionId = msg.data.sessionId;
+      if (sessionId && this.acpHost.hasExternalBinding(sessionId)) {
+        void this.acpHost.setMode(sessionId, msg.data.mode).catch(() => {
+          // External agents without mode support keep their own default.
+        });
+      }
       const target = sessionId
         ? this.permissionEngines.get(sessionId)
         : this.permissionEngines.size === 1

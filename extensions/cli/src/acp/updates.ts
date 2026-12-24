@@ -1,3 +1,5 @@
+import fs from "fs";
+
 import * as acp from "@agentclientprotocol/sdk";
 import type { AgentEvent } from "core/protocol/agentEvents.js";
 
@@ -198,6 +200,78 @@ export interface UpdateOptions {
   notices: boolean;
   /** The client advertised ID-addressed compaction updates. */
   compaction: boolean;
+  /**
+   * Pre-edit snapshots per tool call, so a finished edit can publish the
+   * standard ACP diff content (`oldText`/`newText`) for in-editor apply.
+   */
+  editSnapshots?: Map<
+    string,
+    { path: string; oldText: string | null; toolName: string }
+  >;
+}
+
+const EDIT_PATH_KEYS = ["file_path", "filepath", "path"];
+
+function editPathOf(toolName: string, args: unknown): string | null {
+  if (toolKind(toolName) !== "edit" || !args || typeof args !== "object") {
+    return null;
+  }
+  const record = args as Record<string, unknown>;
+  for (const key of EDIT_PATH_KEYS) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim() && !/[\r\n]/.test(value)) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+function readFileText(path: string): string | null {
+  try {
+    return fs.readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function editMeta(
+  editId: string,
+  path: string,
+  phase: "begin" | "segment" | "end",
+  toolName: string,
+): Record<string, unknown> {
+  return { tnt: { edit: { editId, path, phase, tool: toolName } } };
+}
+
+/**
+ * A mid-generation snapshot of one file being edited. The ACP client renders
+ * it in the open editor; the last snapshot of a tool call is superseded by the
+ * final diff on tool_call_update, so this only needs the text built so far.
+ */
+export function editSegmentUpdate(options: {
+  editId: string;
+  path: string;
+  oldText?: string | null;
+  newText: string;
+  toolName: string;
+}): acp.SessionUpdate {
+  return {
+    sessionUpdate: "tool_call_update",
+    toolCallId: options.editId,
+    name: options.toolName,
+    status: "in_progress",
+    content: [
+      {
+        type: "diff",
+        path: options.path,
+        ...(options.oldText === null || options.oldText === undefined
+          ? {}
+          : { oldText: options.oldText }),
+        newText: options.newText,
+      } as acp.ToolCallContent,
+    ],
+    _meta: editMeta(options.editId, options.path, "segment", options.toolName),
+  } as acp.SessionUpdate;
 }
 
 /**
@@ -221,6 +295,15 @@ export function eventToUpdate(
       };
     case "tool.started": {
       const toolCallId = event.toolCallId ?? `tool-${event.seq}`;
+      const editPath = editPathOf(event.toolName, event.args);
+      const snapshots = options.editSnapshots;
+      if (editPath && snapshots) {
+        snapshots.set(toolCallId, {
+          path: editPath,
+          oldText: readFileText(editPath),
+          toolName: event.toolName,
+        });
+      }
       return {
         sessionUpdate: "tool_call",
         toolCallId,
@@ -229,6 +312,9 @@ export function eventToUpdate(
         kind: toolKind(event.toolName),
         status: "in_progress",
         rawInput: event.args,
+        ...(editPath && snapshots
+          ? { _meta: editMeta(toolCallId, editPath, "begin", event.toolName) }
+          : {}),
       };
     }
     case "tool.updated":
@@ -237,12 +323,40 @@ export function eventToUpdate(
       return null;
     case "tool.finished": {
       if (!event.toolCallId) return null;
+      const snapshots = options.editSnapshots;
+      const snapshot = snapshots?.get(event.toolCallId);
+      let content = event.result ? resultContent(event.result) : null;
+      let meta: Record<string, unknown> | undefined;
+      if (snapshot && snapshots) {
+        snapshots.delete(event.toolCallId);
+        const newText = readFileText(snapshot.path);
+        meta = editMeta(
+          event.toolCallId,
+          snapshot.path,
+          "end",
+          snapshot.toolName,
+        );
+        if (newText !== null) {
+          content = [
+            ...(content ?? []),
+            {
+              type: "diff",
+              path: snapshot.path,
+              ...(snapshot.oldText === null
+                ? {}
+                : { oldText: snapshot.oldText }),
+              newText,
+            } as acp.ToolCallContent,
+          ];
+        }
+      }
       return {
         sessionUpdate: "tool_call_update",
         toolCallId: event.toolCallId,
         name: event.toolName,
         status: toolStatus(event.status),
-        content: event.result ? resultContent(event.result) : null,
+        content,
+        ...(meta ? { _meta: meta } : {}),
       };
     }
     case "notice":

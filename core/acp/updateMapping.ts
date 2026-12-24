@@ -12,7 +12,11 @@
  * instead of trusting the wire types.
  */
 
-import type { AgentEventInput, ToolStatusName } from "../protocol/agentEvents";
+import type {
+  AgentEditEvent,
+  AgentEventInput,
+  ToolStatusName,
+} from "../protocol/agentEvents";
 import type { AcpConfigOption, AcpSessionState } from "./types";
 
 export interface MappedSessionUpdate {
@@ -143,23 +147,71 @@ function toolNameOf(
   );
 }
 
+function diffEditOf(
+  update: Record<string, unknown>,
+  toolCallId: string | undefined,
+  toolName: string,
+): AgentEditEvent | undefined {
+  const meta =
+    isRecord(update._meta) && isRecord(update._meta.tnt)
+      ? update._meta.tnt.edit
+      : undefined;
+  const content = Array.isArray(update.content) ? update.content : [];
+  const diff = content.find(
+    (item): item is Record<string, unknown> =>
+      isRecord(item) && item.type === "diff" && typeof item.path === "string",
+  );
+  if (!isRecord(meta) && !diff) {
+    return undefined;
+  }
+  const editId =
+    (isRecord(meta) ? asString(meta.editId) : undefined) ?? toolCallId;
+  const path =
+    (isRecord(meta) ? asString(meta.path) : undefined) ??
+    (diff ? asString(diff.path) : undefined);
+  if (!editId || !path) {
+    return undefined;
+  }
+  const phase = isRecord(meta) ? asString(meta.phase) : undefined;
+  return {
+    editId,
+    path,
+    phase:
+      phase === "begin" || phase === "segment" || phase === "end"
+        ? phase
+        : diff
+          ? "end"
+          : "begin",
+    ...(diff
+      ? {
+          oldText: asString(diff.oldText) ?? null,
+          newText: asString(diff.newText) ?? "",
+        }
+      : {}),
+    toolName: (isRecord(meta) ? asString(meta.tool) : undefined) ?? toolName,
+  };
+}
+
 function mapToolCall(
   update: Record<string, unknown>,
   knownToolNames?: ReadonlyMap<string, string>,
 ): AgentEventInput[] {
   const toolCallId = asString(update.toolCallId);
   const toolName = toolNameOf(update, knownToolNames);
+  const startedEdit = diffEditOf(update, toolCallId, toolName);
   const events: AgentEventInput[] = [
     {
       type: "tool.started",
       toolCallId,
       toolName,
       args: update.rawInput,
+      ...(startedEdit ? { edit: startedEdit } : {}),
     },
   ];
   // Some agents announce an already-finished call in one update.
   const status = asString(update.status);
   if (status === "completed" || status === "failed") {
+    const finishedEdit = diffEditOf(update, toolCallId, toolName);
     events.push({
       type: "tool.finished",
       toolCallId,
@@ -169,6 +221,7 @@ function mapToolCall(
       result:
         toolCallContentToText(update.content) ||
         rawOutputToText(update.rawOutput),
+      ...(finishedEdit ? { edit: finishedEdit } : {}),
     });
   }
   return events;
@@ -200,13 +253,20 @@ function mapToolCallUpdate(
   }
 
   const mapped = TOOL_STATUS_MAP[status];
+  const progressEdit = diffEditOf(update, toolCallId, toolName);
   if (!mapped) {
     return [
       notice(
         `ACP tool call ${toolCallId ?? ""} reported unknown status ` +
           `"${status}"; treating it as still running.`,
       ),
-      { type: "tool.updated", toolCallId, toolName, status: "calling" },
+      {
+        type: "tool.updated",
+        toolCallId,
+        toolName,
+        status: "calling",
+        ...(progressEdit ? { edit: progressEdit } : {}),
+      },
     ];
   }
 
@@ -221,10 +281,19 @@ function mapToolCallUpdate(
         result:
           toolCallContentToText(update.content) ||
           rawOutputToText(update.rawOutput),
+        ...(progressEdit ? { edit: progressEdit } : {}),
       },
     ];
   }
-  return [{ type: "tool.updated", toolCallId, toolName, status: mapped }];
+  return [
+    {
+      type: "tool.updated",
+      toolCallId,
+      toolName,
+      status: mapped,
+      ...(progressEdit ? { edit: progressEdit } : {}),
+    },
+  ];
 }
 
 function mapPlan(update: Record<string, unknown>): AgentEventInput[] {

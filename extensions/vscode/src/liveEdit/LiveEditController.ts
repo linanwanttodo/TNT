@@ -2,10 +2,13 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { myersDiff } from "core/diff/myers";
-import type { AgentEvent } from "core/protocol/agentEvents";
+import type { AgentEditEvent, AgentEvent } from "core/protocol/agentEvents";
 import * as vscode from "vscode";
 
-import { extractToolTargets, isLiveEditTool } from "./partialArguments";
+import {
+  extractToolTargets,
+  isLiveEditTool,
+} from "core/edit/liveEdit/partialArguments.js";
 
 export interface ToolCallDelta {
   toolCallId: string;
@@ -217,40 +220,106 @@ export class LiveEditController {
 
     let changed = false;
     for (const target of targets) {
-      const filePath = this.resolvePath(target.path);
-      if (!filePath) continue;
-      let file = tool.files.find(
-        (candidate) => candidate.filePath === filePath,
-      );
-      if (!file) {
-        const original = this.readBaseline(filePath);
-        const desired = target.content(original);
-        if (desired === undefined) continue;
-        file = {
-          toolCallId: delta.toolCallId,
-          filePath,
-          order: this.orderCounter++,
-          original,
-          applied: original,
-          desired,
-          finished: false,
-          reverted: false,
-          undoStarted: false,
-          decorationRanges: [],
-          lastDiagnosticSignature: "",
-        };
-        tool.files.push(file);
-      } else {
-        const desired = target.content(file.original);
-        if (desired === undefined) continue;
-        file.desired = desired;
+      if (this.applyDesiredPath(tool, target.path, target.content)) {
+        changed = true;
       }
-      changed = true;
     }
 
     if (changed) {
       this.scheduleFlush();
     }
+  }
+
+  /**
+   * Edit lifecycle coming through the ACP host. Segments carry the whole
+   * desired file text the agent built so far, so the ACP path streams without
+   * re-parsing tool arguments on this side.
+   */
+  onEditEvent(edit: AgentEditEvent): void {
+    if (this.disposed) return;
+    if (edit.phase === "begin") {
+      if (!this.tools.has(edit.editId)) {
+        this.tools.set(edit.editId, {
+          toolCallId: edit.editId,
+          toolName: edit.toolName ?? "Edit",
+          status: "streaming",
+          files: [],
+        });
+      }
+      return;
+    }
+    if (edit.phase === "segment") {
+      if (edit.newText === undefined) return;
+      this.streamDesiredText(
+        edit.editId,
+        edit.toolName ?? "Edit",
+        edit.path,
+        edit.newText,
+      );
+      return;
+    }
+    if (edit.phase === "end") {
+      void this.finishTool(edit.editId, "done");
+    }
+  }
+
+  /** Apply one desired file text under an existing or new tool stream. */
+  streamDesiredText(
+    toolCallId: string,
+    toolName: string,
+    targetPath: string,
+    desiredText: string,
+  ): void {
+    let tool = this.tools.get(toolCallId);
+    if (!tool) {
+      tool = {
+        toolCallId,
+        toolName,
+        status: "streaming",
+        files: [],
+      };
+      this.tools.set(toolCallId, tool);
+    }
+    if (tool.status !== "streaming") {
+      return;
+    }
+    if (this.applyDesiredPath(tool, targetPath, () => desiredText)) {
+      this.scheduleFlush();
+    }
+  }
+
+  private applyDesiredPath(
+    tool: ToolEditState,
+    targetPath: string,
+    content: (original: string) => string | undefined,
+  ): boolean {
+    const filePath = this.resolvePath(targetPath);
+    if (!filePath) return false;
+    let file = tool.files.find((candidate) => candidate.filePath === filePath);
+    if (!file) {
+      const original = this.readBaseline(filePath);
+      const desired = content(original);
+      if (desired === undefined) return false;
+      file = {
+        toolCallId: tool.toolCallId,
+        filePath,
+        order: this.orderCounter++,
+        original,
+        applied: original,
+        desired,
+        finished: false,
+        reverted: false,
+        undoStarted: false,
+        decorationRanges: [],
+        lastDiagnosticSignature: "",
+      };
+      tool.files.push(file);
+      return true;
+    }
+    const desired = content(file.original);
+    if (desired === undefined) return false;
+    file.desired = desired;
+    return true;
   }
 
   /** Engine events tell us when a speculative edit succeeded or must revert. */

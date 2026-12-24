@@ -1,4 +1,4 @@
-import type { PatchHunk } from "core/tools/applyPatch.js";
+import type { PatchHunk } from "../../tools/applyPatch.js";
 
 export interface PartialStringField {
   value: string;

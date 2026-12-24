@@ -1,8 +1,13 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+
 import type { AgentEvent } from "core/protocol/agentEvents.js";
 import { describe, expect, it } from "vitest";
 
 import {
   acpUsagePayload,
+  editSegmentUpdate,
   eventToUpdate,
   planUpdateFromTodoResult,
   planUpdateFromTodos,
@@ -37,6 +42,101 @@ describe("ACP updates", () => {
     ).toMatchObject({
       sessionUpdate: "agent_thought_chunk",
       content: { type: "text", text: "thought" },
+    });
+  });
+
+  it("publishes edit lifecycle metadata and a diff for file edits", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-acp-edit-"));
+    const file = path.join(dir, "a.ts");
+    fs.writeFileSync(file, "const a = 1;\n");
+    const editSnapshots = new Map<
+      string,
+      { path: string; oldText: string | null; toolName: string }
+    >();
+    const options = { ...enabled, editSnapshots };
+    try {
+      const started = eventToUpdate(
+        {
+          ...base,
+          type: "tool.started",
+          toolName: "Edit",
+          toolCallId: "edit-1",
+          args: { file_path: file, old_string: "1", new_string: "2" },
+        },
+        options,
+      );
+      expect(started).toMatchObject({
+        sessionUpdate: "tool_call",
+        _meta: {
+          tnt: { edit: { editId: "edit-1", path: file, phase: "begin" } },
+        },
+      });
+      fs.writeFileSync(file, "const a = 2;\n");
+      const finished = eventToUpdate(
+        {
+          ...base,
+          seq: 2,
+          type: "tool.finished",
+          toolName: "Edit",
+          toolCallId: "edit-1",
+          status: "done",
+          result: "edited",
+        },
+        options,
+      );
+      expect(finished).toMatchObject({
+        sessionUpdate: "tool_call_update",
+        _meta: {
+          tnt: { edit: { editId: "edit-1", path: file, phase: "end" } },
+        },
+        content: [
+          { type: "content" },
+          {
+            type: "diff",
+            path: file,
+            oldText: "const a = 1;\n",
+            newText: "const a = 2;\n",
+          },
+        ],
+      });
+      expect(editSnapshots.size).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("builds a segment update carrying the partial text and edit meta", () => {
+    expect(
+      editSegmentUpdate({
+        editId: "edit-1",
+        path: "/w/a.ts",
+        oldText: "const a = 1;\n",
+        newText: "const a = 1;\nconst b",
+        toolName: "Write",
+      }),
+    ).toMatchObject({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "edit-1",
+      name: "Write",
+      status: "in_progress",
+      _meta: {
+        tnt: {
+          edit: {
+            editId: "edit-1",
+            path: "/w/a.ts",
+            phase: "segment",
+            tool: "Write",
+          },
+        },
+      },
+      content: [
+        {
+          type: "diff",
+          path: "/w/a.ts",
+          oldText: "const a = 1;\n",
+          newText: "const a = 1;\nconst b",
+        },
+      ],
     });
   });
 

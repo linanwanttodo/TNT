@@ -17,6 +17,10 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "core/hooks/fireHook.js";
+import {
+  extractToolTargets,
+  isLiveEditTool,
+} from "core/edit/liveEdit/partialArguments.js";
 import type {
   ChatHistoryItem,
   MessageContent,
@@ -77,6 +81,7 @@ import { createAcpTerminalRunner } from "./terminal.js";
 import { createStdioStream } from "./transport.js";
 import {
   acpUsagePayload,
+  editSegmentUpdate,
   eventToUpdate,
   planUpdateFromTodoResult,
   planUpdateFromTodos,
@@ -691,12 +696,81 @@ export async function runAcpWorker(
       mentions?.contextItems ?? [],
     );
 
+    const editSnapshots = new Map<
+      string,
+      { path: string; oldText: string | null; toolName: string }
+    >();
+
     const queueUpdate = (update: acp.SessionUpdate): void => {
       state.updateChain = state.updateChain
         .then(() => sendUpdate(context.client, sessionId, update))
         .catch((error) => {
           logger.warn("Could not send an ACP session update", { error });
         });
+    };
+
+    // Live edit previews: as the model streams an edit tool's arguments, the
+    // file text built so far travels to the client as a segment update. The
+    // client debounces rendering, so segments are batched here to keep the
+    // ACP pipe calm on long files.
+    const segmentSnapshots = new Map<string, string | null>();
+    const pendingSegments = new Map<
+      string,
+      {
+        editId: string;
+        path: string;
+        oldText: string | null;
+        newText: string;
+        toolName: string;
+      }
+    >();
+    let segmentTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushSegments = (): void => {
+      if (segmentTimer) {
+        clearTimeout(segmentTimer);
+        segmentTimer = undefined;
+      }
+      for (const segment of pendingSegments.values()) {
+        queueUpdate(editSegmentUpdate(segment));
+      }
+      pendingSegments.clear();
+    };
+    const queueSegment = (delta: {
+      toolCallId: string;
+      toolName: string;
+      argumentsStr: string;
+    }): void => {
+      if (!isLiveEditTool(delta.toolName)) return;
+      const targets = extractToolTargets(delta.toolName, delta.argumentsStr);
+      for (const target of targets) {
+        const filePath = path.isAbsolute(target.path)
+          ? target.path
+          : path.resolve(process.cwd(), target.path);
+        const key = `${delta.toolCallId}\0${filePath}`;
+        if (!segmentSnapshots.has(key)) {
+          try {
+            segmentSnapshots.set(key, fs.readFileSync(filePath, "utf8"));
+          } catch {
+            segmentSnapshots.set(key, null);
+          }
+        }
+        const original = segmentSnapshots.get(key) ?? null;
+        const desired = target.content(original ?? "");
+        if (desired === undefined) continue;
+        pendingSegments.set(key, {
+          editId: delta.toolCallId,
+          path: filePath,
+          oldText: original,
+          newText: desired,
+          toolName: delta.toolName,
+        });
+      }
+      if (pendingSegments.size > 0 && !segmentTimer) {
+        segmentTimer = setTimeout(() => {
+          segmentTimer = undefined;
+          flushSegments();
+        }, 40);
+      }
     };
 
     const controller = startAgentTurn({
@@ -706,6 +780,7 @@ export async function runAcpWorker(
       llmApi,
       abortController,
       callbacks: {
+        onToolCallDelta: (delta) => queueSegment(delta),
         onToolPermissionRequest: (
           toolName,
           toolArgs,
@@ -729,9 +804,12 @@ export async function runAcpWorker(
         mode: state.mode,
       },
       onEvent: (event) => {
+        // A finished tool's final diff supersedes any queued segment.
+        if (event.type === "tool.finished") flushSegments();
         const update = eventToUpdate(event, {
           notices: Boolean(state.clientCapabilities?.session?.notices),
           compaction: Boolean(state.clientCapabilities?.session?.compaction),
+          editSnapshots,
         });
         if (update) queueUpdate(update);
 
@@ -761,6 +839,7 @@ export async function runAcpWorker(
     } finally {
       state.active = undefined;
       interrupted = abortController.signal.aborted;
+      flushSegments();
     }
 
     await state.updateChain;

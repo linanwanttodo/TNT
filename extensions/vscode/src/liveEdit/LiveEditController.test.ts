@@ -8,7 +8,7 @@ import {
   parsePartialApplyPatch,
   parsePartialMultiEdits,
   readJsonStringField,
-} from "./partialArguments";
+} from "core/edit/liveEdit/partialArguments.js";
 
 const mock = vi.hoisted(() => {
   class Position {
@@ -633,6 +633,76 @@ describe("LiveEditController", () => {
     await settle();
     expect(notices).toHaveLength(2);
     expect(notices[1]).toContain("Missing semicolon.");
+  });
+
+  it("renders ACP edit segments and reconciles on end", async () => {
+    const target = file("acp.ts", "const a = 1;\n");
+    const { editor } = mock.openEditor(target, "const a = 1;\n");
+    const live = makeController();
+
+    live.onEditEvent({
+      editId: "edit-1",
+      path: target,
+      phase: "begin",
+      toolName: "Write",
+    });
+    live.onEditEvent({
+      editId: "edit-1",
+      path: target,
+      phase: "segment",
+      toolName: "Write",
+      newText: "const a = 1;\nconst b",
+    });
+    await live.flushNow();
+    expect(editor.document.getText()).toBe("const a = 1;\nconst b");
+
+    live.onEditEvent({
+      editId: "edit-1",
+      path: target,
+      phase: "segment",
+      toolName: "Write",
+      newText: "const a = 1;\nconst b = 2;\n",
+    });
+    await live.flushNow();
+    expect(editor.document.getText()).toBe("const a = 1;\nconst b = 2;\n");
+
+    fs.writeFileSync(target, "const a = 1;\nconst b = 2;\n", "utf8");
+    live.onEditEvent({
+      editId: "edit-1",
+      path: target,
+      phase: "end",
+      toolName: "Write",
+      newText: "const a = 1;\nconst b = 2;\n",
+    });
+    await settle();
+    const [changedType] = mock.state.decorationTypes;
+    expect(editor.decorations.get(changedType)).toEqual([]);
+  });
+
+  it("restores the buffer when an ACP edit ends without touching disk", async () => {
+    const target = file("acp-fail.ts", "original\n");
+    const { editor } = mock.openEditor(target, "original\n");
+    const live = makeController();
+
+    live.onEditEvent({
+      editId: "edit-2",
+      path: target,
+      phase: "segment",
+      toolName: "Write",
+      newText: "speculative\n",
+    });
+    await live.flushNow();
+    expect(editor.document.getText()).toBe("speculative\n");
+
+    live.onEditEvent({
+      editId: "edit-2",
+      path: target,
+      phase: "end",
+      toolName: "Write",
+      newText: "original\n",
+    });
+    await settle();
+    expect(editor.document.getText()).toBe("original\n");
   });
 
   it("clears decorations on dispose", async () => {

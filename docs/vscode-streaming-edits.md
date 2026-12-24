@@ -32,24 +32,34 @@ after the file is written on disk.
 
 ## How it is wired
 
+Chat turns run through the bundled ACP kernel, so the edit preview crosses the
+same kernel/host boundary Cline uses:
+
 1. `core/stream/chunkProcessing.ts` emits `onToolCallDelta` for every streamed
    argument fragment, carrying the tool call id, tool name, and accumulated
    JSON text. Callbacks keep the existing event contract unchanged.
-2. `extensions/vscode/src/engine/VsCodeEngineHost.ts` forwards optional
-   `callbacks` to the shared engine turn.
-3. `extensions/vscode/src/extension/VsCodeMessenger.ts` creates one
-   `LiveEditController` per turn, feeds it `onToolCallDelta` and engine events,
-   and turns its diagnostic notices into `agent/event` notice events.
-4. `extensions/vscode/src/liveEdit/partialArguments.ts` extracts edit targets
-   from incomplete JSON: unfinished string fields are decoded up to the cut,
+2. `extensions/cli/src/acp/worker.ts` turns those fragments into per-file
+   segment updates (throttled to 40 ms) with `_meta.tnt.edit.phase: "segment"`
+   and a `diff` content block carrying the text built so far.
+3. `core/acp/updateMapping.ts` keeps the edit payload on `tool.updated`
+   progress events, and `extensions/vscode/src/acp/host.ts` forwards it through
+   `onEditEvent`.
+4. `extensions/vscode/src/extension/VsCodeMessenger.ts` owns one
+   `LiveEditController` per ACP session, registers `onEditEvent`, and turns
+   its diagnostic notices into `agent/event` notice events.
+5. `core/edit/liveEdit/partialArguments.ts` extracts edit targets from
+   incomplete JSON: unfinished string fields are decoded up to the cut,
    multi-edit arrays are split as objects close, and partial patches are
    applied hunk by hunk with the same matching rules as `ApplyPatch`.
-5. `extensions/vscode/src/liveEdit/LiveEditController.ts` throttles deltas
+6. `extensions/vscode/src/liveEdit/LiveEditController.ts` throttles deltas
    (default 40 ms), applies minimal text changes through `TextEditorEdit`,
    manages decorations, diagnostics, rollback, and the undo group.
-6. The webview projects `notice` events into the chat as host messages
+7. The webview projects `notice` events into the chat as host messages
    (`sessionSlice.ts`), so diagnostics are visible without entering session
    history or model context.
+8. Native in-process turns (workflow/subagent hosts) can use the same
+   controller through the `onToolCallDelta` callback forwarded by
+   `VsCodeEngineHost`.
 
 ## Limits
 
