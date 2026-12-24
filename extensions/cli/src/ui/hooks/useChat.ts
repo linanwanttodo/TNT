@@ -3,7 +3,6 @@
 import type { ChatHistoryItem, Session } from "core/index.js";
 import type { QuizItemAnswer } from "core/services/QuizService.js";
 import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
-import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 import { useApp } from "ink";
 import { useEffect, useRef, useState } from "react";
 
@@ -68,8 +67,10 @@ import {
 } from "./useChat.interrupt.js";
 import {
   handleRemoteMessage,
-  setupRemotePolling,
+  handleRemotePause,
+  handleRemotePermissionResponse,
 } from "./useChat.remote.helpers.js";
+import { setupRemoteSync } from "./useChat.remote.sync.js";
 import { handleBashModeProcessing } from "./useChat.shellMode.js";
 import {
   createStreamCallbacks,
@@ -146,6 +147,7 @@ export function useChat({
   onRefreshStatic,
   isRemoteMode = false,
   remoteUrl,
+  remoteToken,
   isReadOnlySession = false,
   onShowDiff,
   onShowStatusMessage,
@@ -383,17 +385,18 @@ export function useChat({
     };
   }, []);
 
-  // Remote mode polling
+  // Remote mode event stream and reconnectable state sync
   useEffect(() => {
     if (!isRemoteMode || !remoteUrl || process.env.NODE_ENV === "test") return;
 
-    return setupRemotePolling({
+    return setupRemoteSync({
       remoteUrl,
+      token: remoteToken,
       setIsWaitingForResponse,
-      responseStartTime,
       setResponseStartTime,
+      setActivePermissionRequest,
     });
-  }, [isRemoteMode, remoteUrl, responseStartTime]);
+  }, [isRemoteMode, remoteUrl, remoteToken]);
 
   useEffect(() => {
     // Skip initialization in remote mode or if already initialized
@@ -892,6 +895,7 @@ export function useChat({
       message,
       isRemoteMode,
       remoteUrl,
+      remoteToken,
       exit,
       onShowDiff,
       onShowStatusMessage,
@@ -988,6 +992,7 @@ export function useChat({
       await handleRemoteMessage({
         remoteUrl,
         messageContent: messageContentString,
+        token: remoteToken,
       });
       return;
     }
@@ -1210,24 +1215,9 @@ export function useChat({
   };
 
   const handleInterrupt = () => {
-    // In remote mode, send interrupt signal to server
+    // In remote mode, pause the run on the server
     if (isRemoteMode && remoteUrl) {
-      // Send a message to interrupt the remote server. Same pre-flight guard
-      // as every other remote call: the configured host is validated before
-      // any bytes leave, even for an interrupt.
-      void assertConfiguredHttpUrl(`${remoteUrl}/message`)
-        .then(() =>
-          fetch(`${remoteUrl}/message`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ message: "" }), // Empty message triggers interrupt
-          }),
-        )
-        .catch((error: unknown) => {
-          logger.error("Failed to send interrupt to remote server:", error);
-        });
+      void handleRemotePause(remoteUrl, remoteToken);
       return;
     }
 
@@ -1402,6 +1392,16 @@ export function useChat({
   ) => {
     // Clear the active permission request
     setActivePermissionRequest(null);
+
+    if (isRemoteMode && remoteUrl) {
+      void handleRemotePermissionResponse({
+        remoteUrl,
+        requestId,
+        approved,
+        token: remoteToken,
+      });
+      return;
+    }
 
     // Send response to permission manager
     // The streamChatResponse will handle showing the appropriate message

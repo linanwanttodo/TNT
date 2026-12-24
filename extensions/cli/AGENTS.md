@@ -63,7 +63,7 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
    - `service.ts`: `CommandService.create()` runs every loader in parallel and freezes the result
    - `handlers/`: in-process command implementations, grouped by domain
    - `dispatch.ts`: `handleSlashCommands()` entry point
-   - `src/commands/`: argv subcommands (`ls`, `serve` - hidden, `checks`, `review`, `schedule`, `goals`, `doctor`, `plugin`, `audit`),
+   - `src/commands/`: argv subcommands (`ls`, `serve` - hidden, `checks`, `review`, `schedule`, `goals`, `doctor`, `plugin`, `audit`, `remote`),
      with `tnt ls --json` as the machine-readable listing (the root `--format` is not
      consulted by `ls`, so passing it silently falls back to the interactive picker),
      separate from slash commands. With no subcommand the default action runs the chat
@@ -78,22 +78,22 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
 
 `src/` is grouped by layer; only the entry points sit at the top level.
 
-| Path                                                                                                             | Purpose                                                                                               |
-| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `index.ts`, `dev.ts`                                                                                             | CLI entry points (bundled build and the tsx dev runner)                                               |
-| `acp/`                                                                                                           | Agent Client Protocol supervisor, per-session worker, update/permission bridges                       |
-| `agent/`                                                                                                         | System prompt assembly                                                                                |
-| `commands/`                                                                                                      | argv subcommands: `ls`, `serve`, `checks`, `review`, `schedule`, `goals`, `doctor`, `plugin`, `audit` |
-| `compaction/`                                                                                                    | History compaction and prefix preservation                                                            |
-| `config/`                                                                                                        | Assistant and configuration loading, env, provider setup, rules, CLI flag parsing, shared constants   |
-| `platform/`                                                                                                      | TNT platform API client                                                                               |
-| `session/`                                                                                                       | Session state, names, goals, delegated sessions, append-only v2 store and leases                      |
-| `startup/`                                                                                                       | Process bootstrap: console interception, onboarding, info screen, banner, version                     |
-| `stream/`, `loop/`, `tools/`, `permissions/`, `cache/`, `plugins/`, `hooks/`, `subagent/`, `peer/`, `telemetry/` | Agent engine                                                                                          |
-| `services/`                                                                                                      | Long-lived services resolved through `ServiceContainer`                                               |
-| `ui/`                                                                                                            | Ink components, hooks, contexts, slash command pipeline                                               |
-| `i18n/`                                                                                                          | Translations and locale switching                                                                     |
-| `utils/`                                                                                                         | Shared helpers; `logger.ts` writes the file log, `console.ts` gates headless output                   |
+| Path                                                                                                             | Purpose                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `index.ts`, `dev.ts`                                                                                             | CLI entry points (bundled build and the tsx dev runner)                                                         |
+| `acp/`                                                                                                           | Agent Client Protocol supervisor, per-session worker, update/permission bridges                                 |
+| `agent/`                                                                                                         | System prompt assembly                                                                                          |
+| `commands/`                                                                                                      | argv subcommands: `ls`, `serve`, `checks`, `review`, `schedule`, `goals`, `doctor`, `plugin`, `audit`, `remote` |
+| `compaction/`                                                                                                    | History compaction and prefix preservation                                                                      |
+| `config/`                                                                                                        | Assistant and configuration loading, env, provider setup, rules, CLI flag parsing, shared constants             |
+| `platform/`                                                                                                      | TNT platform API client                                                                                         |
+| `session/`                                                                                                       | Session state, names, goals, delegated sessions, append-only v2 store and leases                                |
+| `startup/`                                                                                                       | Process bootstrap: console interception, onboarding, info screen, banner, version                               |
+| `stream/`, `loop/`, `tools/`, `permissions/`, `cache/`, `plugins/`, `hooks/`, `subagent/`, `peer/`, `telemetry/` | Agent engine                                                                                                    |
+| `services/`                                                                                                      | Long-lived services resolved through `ServiceContainer`                                                         |
+| `ui/`                                                                                                            | Ink components, hooks, contexts, slash command pipeline                                                         |
+| `i18n/`                                                                                                          | Translations and locale switching                                                                               |
+| `utils/`                                                                                                         | Shared helpers; `logger.ts` writes the file log, `console.ts` gates headless output                             |
 
 ### Key Features
 
