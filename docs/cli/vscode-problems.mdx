@@ -1,0 +1,53 @@
+---
+title: "Send Problems to TNT"
+description: "Hand a diagnostic from the VS Code Problems panel or editor lightbulb to TNT with its source context."
+---
+
+The TNT VS Code extension adds two actions to every language-server diagnostic:
+
+- **Fix with TNT** packages the diagnostic and its source snippet, inserts them
+  into the TNT chat composer, and immediately sends the request so the agent
+  starts working on the fix.
+- **Add to TNT** inserts the same diagnostic and snippet into the composer
+  without sending, so you can add your own instructions before running it.
+
+## Where the actions appear
+
+- **Problems panel** (`View > Problems`): select a diagnostic and use its
+  lightbulb / Quick Fix menu, or the context menu. The actions come from the
+  extension's code action provider, which VS Code also offers in the Problems
+  panel.
+- **Editor lightbulb**: place the cursor on a line with diagnostics (or select
+  the range) and open the Quick Fix menu. A diagnostic-free line offers no TNT
+  action.
+
+The commands are also listed as `TNT: Fix with TNT` and `TNT: Add to TNT` in
+the Command Palette (`tnt.fixWithTnt`, `tnt.addToTnt`).
+
+## What context is carried
+
+Each action sends:
+
+- the workspace-relative file path (absolute when the file is outside the
+  workspace);
+- the 1-based line and column of the diagnostic;
+- the diagnostic message, severity (`error`, `warning`, `info`, `hint`), and
+  source/code when present;
+- the source snippet around the diagnostic, attached as an inline code chip in
+  the composer with the matching file range.
+
+The code snippet comes from the open document or the file on disk, so a
+Problems entry works even when that file is not the active editor.
+
+## Manual verification
+
+1. Build and load the extension (`cd extensions/vscode && npm run esbuild`),
+   open a workspace with a file that has a language-server error, and open the
+   TNT sidebar.
+2. Open the Problems panel, right-click the diagnostic and choose **Fix with
+   TNT**. The sidebar focuses with a code chip plus the diagnostic summary, and
+   the message is sent to the agent.
+3. Choose **Add to TNT** for another diagnostic. The same content is inserted
+   into the composer but is not sent until you press Enter.
+4. Move the cursor to the line with the error, open the lightbulb Quick Fix
+   menu and confirm both actions are offered there. A clean line shows neither.
