@@ -2,6 +2,7 @@ import { t } from "../i18n/index.js";
 import { throwIfFileIsSecurityConcern } from "../indexing/ignore.js";
 import { changedSinceSeen, markFileAsSeen } from "./fileState.js";
 import { MARKER_FILE_CREATED } from "./resultMarkers.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolCallPreview } from "./types.js";
 import {
   isWorkspaceFileServiceActive,
@@ -62,10 +63,24 @@ To change part of an existing file, prefer Edit: it sends the difference, leaves
     const filepath = args?.filepath;
     const content = args?.content ?? "";
     if (typeof filepath !== "string") {
-      throw new Error(t("tools.filepathMustBeString"));
+      throw new Error(
+        formatToolError({
+          what: "Write needs a filepath",
+          why: "the path names the file to write",
+          nextStep:
+            'pass filepath as a string relative to the workspace root, such as "src/index.ts"',
+        }),
+      );
     }
     if (typeof content !== "string") {
-      throw new Error(t("tools.contentMustBeString"));
+      throw new Error(
+        formatToolError({
+          what: "Write needs content as a string",
+          why: "the whole new file contents are written as text",
+          nextStep:
+            "pass content as one string; for an edit of part of a file use Edit instead",
+        }),
+      );
     }
     throwIfFileIsSecurityConcern(filepath);
     try {
@@ -206,9 +221,12 @@ To change part of an existing file, prefer Edit: it sends the difference, leaves
       }
       throw new TntError(
         TntErrorReason.FileWriteError,
-        `Error writing to file: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        formatToolError({
+          what: `writing to file failed: ${args.filepath}`,
+          why: error instanceof Error ? error.message : String(error),
+          nextStep:
+            "check the path and its parent directory with List or Glob, then retry Write with a valid path",
+        }),
       );
     }
   },

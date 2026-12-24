@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 
 import { markFileAsSeen } from "./fileState.js";
+import { formatToolError } from "./toolOutput.js";
 import { Tool } from "./types.js";
 import {
   readWorkspaceTextFile,
@@ -58,7 +59,11 @@ function locateCell(
     if (index < 0) {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `No cell with id ${args.cell_id} in ${args.filepath}.`,
+        formatToolError({
+          what: `No cell with id ${args.cell_id} in ${args.filepath}.`,
+          why: "the cell id does not match any cell in the notebook",
+          nextStep: `read ${args.filepath} to see the current cell ids, or pass cell_index (0-based) instead`,
+        }),
       );
     }
     return { index, cell: cells[index] };
@@ -72,7 +77,11 @@ function locateCell(
     ) {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `Cell index ${args.cell_index} is out of range for ${args.filepath}.`,
+        formatToolError({
+          what: `Cell index ${args.cell_index} is out of range for ${args.filepath}.`,
+          why: `the notebook has ${cells.length} cell${cells.length === 1 ? "" : "s"}, indexed from 0`,
+          nextStep: `pass cell_index between 0 and ${Math.max(0, cells.length - 1)}`,
+        }),
       );
     }
     return { index: args.cell_index, cell: cells[args.cell_index] };
@@ -80,7 +89,11 @@ function locateCell(
 
   throw new TntError(
     TntErrorReason.Unspecified,
-    "NotebookEdit needs cell_id or cell_index for this edit.",
+    formatToolError({
+      what: "NotebookEdit needs cell_id or cell_index for this edit.",
+      why: "a replace or delete edit must name the cell to change",
+      nextStep: "pass cell_id from the notebook or cell_index (0-based)",
+    }),
   );
 }
 
@@ -88,7 +101,11 @@ function assertCellType(value: unknown): CellType {
   if (value !== "code" && value !== "markdown") {
     throw new TntError(
       TntErrorReason.Unspecified,
-      `Unsupported notebook cell type: ${String(value)}. Use code or markdown.`,
+      formatToolError({
+        what: `Unsupported notebook cell type: ${String(value)}. Use code or markdown.`,
+        why: "a notebook cell is either code or markdown",
+        nextStep: 'pass cell_type as "code" or "markdown"',
+      }),
     );
   }
   return value;
@@ -173,13 +190,21 @@ export const notebookEditTool: Tool = {
     if (!["replace", "insert", "delete"].includes(mode)) {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `Unknown notebook edit mode: ${String(args.edit_mode)}.`,
+        formatToolError({
+          what: `Unknown notebook edit mode: ${String(args.edit_mode)}.`,
+          why: "edit_mode selects one of three operations",
+          nextStep: 'pass edit_mode as "replace", "insert" or "delete"',
+        }),
       );
     }
     if (mode !== "delete" && typeof args.new_source !== "string") {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `${mode} needs new_source.`,
+        formatToolError({
+          what: `${mode} needs new_source.`,
+          why: "the new cell text is missing",
+          nextStep: "pass new_source as a string with the cell text",
+        }),
       );
     }
 
@@ -190,13 +215,23 @@ export const notebookEditTool: Tool = {
     } catch {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `${args.filepath} is not a JSON notebook.`,
+        formatToolError({
+          what: `${args.filepath} is not a JSON notebook.`,
+          why: "NotebookEdit reads and writes the JSON body of an .ipynb file",
+          nextStep:
+            "check the path with Glob; for a non-notebook file use Read or Edit",
+        }),
       );
     }
     if (!Array.isArray(notebook.cells)) {
       throw new TntError(
         TntErrorReason.Unspecified,
-        `${args.filepath} has no cells array.`,
+        formatToolError({
+          what: `${args.filepath} has no cells array.`,
+          why: "a notebook must hold a cells array to edit",
+          nextStep:
+            "check that the file is a valid .ipynb notebook, or edit it as text with Read and Edit",
+        }),
       );
     }
 
@@ -217,7 +252,11 @@ export const notebookEditTool: Tool = {
         ) {
           throw new TntError(
             TntErrorReason.Unspecified,
-            `Insert index ${args.cell_index} is out of range for ${args.filepath}.`,
+            formatToolError({
+              what: `Insert index ${args.cell_index} is out of range for ${args.filepath}.`,
+              why: `an insert may land from 0 through ${notebook.cells.length}, after the last cell`,
+              nextStep: `pass cell_index between 0 and ${notebook.cells.length}`,
+            }),
           );
         }
         at = args.cell_index;

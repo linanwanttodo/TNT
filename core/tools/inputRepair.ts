@@ -19,14 +19,29 @@ type FieldRepair =
 const KEEP: FieldRepair = { kind: "keep" };
 const PATH_LIKE_KEY = /path|file|dir/i;
 const MARKDOWN_LINK = /^\[[^\]]*\]\(([^)]+)\)$/;
+const SCALAR_TYPES = new Set([
+  "string",
+  "number",
+  "integer",
+  "boolean",
+  "object",
+]);
 const KNOWN_KEY_ALIASES: Record<string, readonly string[]> = {
-  filepath: ["file_path", "filePath", "path", "file"],
-  file_path: ["filepath", "filePath", "path", "file"],
-  start_line: ["startLine", "lineStart"],
-  end_line: ["endLine", "lineEnd"],
-  old_string: ["oldString", "oldText"],
-  new_string: ["newString", "newText"],
+  filepath: ["file_path", "filePath", "path", "file", "filename", "file_name"],
+  file_path: ["filepath", "filePath", "path", "file", "filename", "file_name"],
+  dirpath: ["dir_path", "dirPath", "directory", "directory_path", "dir"],
+  start_line: ["startLine", "lineStart", "start_line_number", "from_line"],
+  end_line: ["endLine", "lineEnd", "end_line_number", "to_line"],
+  old_string: ["oldString", "oldText", "old_str"],
+  new_string: ["newString", "newText", "new_str"],
   replace_all: ["replaceAll"],
+  file_pattern: ["filePattern", "glob", "include"],
+  head_limit: ["headLimit", "max_results", "maxResults"],
+  content: ["contents", "file_content", "fileContent"],
+  contents: ["content"],
+  path: ["file_path", "filePath", "filepath"],
+  line: ["line_number", "lineNumber"],
+  character: ["column", "col", "column_number"],
 };
 
 function set(value: unknown, rule: string, fix: string): FieldRepair {
@@ -52,13 +67,25 @@ function coerceNumber(value: unknown, expected: string): FieldRepair {
 }
 
 function coerceBoolean(value: unknown): FieldRepair {
+  if (typeof value === "number" && (value === 0 || value === 1)) {
+    return set(
+      value === 1,
+      "coerceNumberToBoolean",
+      "Converted 0 or 1 to a boolean.",
+    );
+  }
   if (typeof value !== "string") {
     return KEEP;
   }
   const normalized = value.trim().toLowerCase();
-  if (normalized === "true" || normalized === "false") {
+  if (
+    normalized === "true" ||
+    normalized === "false" ||
+    normalized === "1" ||
+    normalized === "0"
+  ) {
     return set(
-      normalized === "true",
+      normalized === "true" || normalized === "1",
       "coerceStringToBoolean",
       "Converted a string to a boolean.",
     );
@@ -168,6 +195,29 @@ function repairObjectValue(
 }
 
 function repairString(name: string, value: unknown): FieldRepair {
+  if (typeof value === "number" || typeof value === "boolean") {
+    return set(
+      String(value),
+      "coerceScalarToString",
+      "Converted a number or boolean to text.",
+    );
+  }
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !PATH_LIKE_KEY.test(name)
+  ) {
+    try {
+      return set(
+        JSON.stringify(value),
+        "stringifyObjectForString",
+        "Serialized an object sent for a text field.",
+      );
+    } catch {
+      return KEEP;
+    }
+  }
   if (typeof value !== "string" || !PATH_LIKE_KEY.test(name)) {
     return KEEP;
   }
@@ -188,6 +238,21 @@ function repairField(
   isRequired: boolean,
   notes: RepairNote[],
 ): FieldRepair {
+  if (
+    Array.isArray(value) &&
+    value.length === 1 &&
+    SCALAR_TYPES.has(schema.type)
+  ) {
+    const inner = repairField(name, schema, value[0], isRequired, []);
+    if (inner.kind === "drop") {
+      return inner;
+    }
+    return set(
+      inner.kind === "set" ? inner.value : value[0],
+      "unwrapSingleElementArray",
+      "Unwrapped a one-item array into a single value.",
+    );
+  }
   switch (schema.type) {
     case "number":
     case "integer":
@@ -203,6 +268,37 @@ function repairField(
     default:
       return KEEP;
   }
+}
+
+function normalizeKeyCasing(
+  input: Record<string, unknown>,
+  properties: Record<string, ParameterSchema>,
+  prefix: string,
+  notes: RepairNote[],
+): Record<string, unknown> {
+  const canonicalBySquashedName = new Map<string, string>();
+  for (const property of Object.keys(properties)) {
+    canonicalBySquashedName.set(
+      property.toLowerCase().replace(/[^a-z0-9]/g, ""),
+      property,
+    );
+  }
+  const working: Record<string, unknown> = { ...input };
+  for (const key of Object.keys(working)) {
+    if (key in properties) continue;
+    const canonical = canonicalBySquashedName.get(
+      key.toLowerCase().replace(/[^a-z0-9]/g, ""),
+    );
+    if (!canonical || canonical in working) continue;
+    working[canonical] = working[key];
+    delete working[key];
+    notes.push({
+      key: `${prefix}${key}`,
+      rule: "normalizeKeyCasing",
+      fix: `Renamed \`${key}\` to \`${canonical}\`.`,
+    });
+  }
+  return working;
 }
 
 function normalizeKeys(
@@ -322,8 +418,13 @@ function repairObject(
   notes: RepairNote[],
 ): Record<string, unknown> {
   const working = convertReadRangeAliases(
-    canonicalizeKnownAliases(
-      normalizeKeys(input, properties, prefix, notes),
+    normalizeKeyCasing(
+      canonicalizeKnownAliases(
+        normalizeKeys(input, properties, prefix, notes),
+        properties,
+        prefix,
+        notes,
+      ),
       properties,
       prefix,
       notes,

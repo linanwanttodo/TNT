@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { formatToolError } from "./toolOutput.js";
 import { Tool } from "./types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
@@ -60,10 +61,18 @@ Returns nothing when the project has no language server configured.`,
     kind: DefinitionKind;
   }): Promise<string> => {
     if (kind !== "definition" && kind !== "implementation") {
-      return 'Definition kind must be "definition" or "implementation".';
+      return formatToolError({
+        what: 'Definition kind must be "definition" or "implementation".',
+        why: "kind selects the declaration site or the implementations",
+        nextStep: 'pass kind as "definition" or "implementation"',
+      });
     }
     if (typeof file_path !== "string" || !file_path.trim()) {
-      return "Definition needs a file_path argument.";
+      return formatToolError({
+        what: "Definition needs a file_path argument.",
+        why: "the symbol is looked up from one file and position",
+        nextStep: "pass file_path as a string relative to the workspace root",
+      });
     }
     if (
       !Number.isInteger(line) ||
@@ -71,11 +80,20 @@ Returns nothing when the project has no language server configured.`,
       line < 1 ||
       character < 1
     ) {
-      return "Definition needs a line and a character, both counting from 1.";
+      return formatToolError({
+        what: "Definition needs a line and a character, both counting from 1.",
+        why: "the symbol is looked up at one position",
+        nextStep: "pass line and character as whole numbers starting at 1",
+      });
     }
     const absolute = path.resolve(currentWorkspaceRoot(), file_path);
     if (!fs.existsSync(absolute)) {
-      return `No such file: ${file_path}`;
+      return formatToolError({
+        what: `No such file: ${file_path}`,
+        why: "there is no file at that path to look up a definition",
+        nextStep:
+          "check the path with Glob or List and pass the path it returns",
+      });
     }
 
     const manager = getLspManager();

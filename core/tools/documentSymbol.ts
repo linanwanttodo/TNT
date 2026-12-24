@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { formatToolError } from "./toolOutput.js";
 import { Tool } from "./types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
@@ -34,11 +35,20 @@ Returns nothing when the project has no language server configured.`,
   interruptible: "never",
   run: async ({ file_path }: { file_path: string }): Promise<string> => {
     if (typeof file_path !== "string" || !file_path.trim()) {
-      return "DocumentSymbol needs a file_path argument.";
+      return formatToolError({
+        what: "DocumentSymbol needs a file_path argument.",
+        why: "the outline is read for one file",
+        nextStep: "pass file_path as a string relative to the workspace root",
+      });
     }
     const absolute = path.resolve(currentWorkspaceRoot(), file_path);
     if (!fs.existsSync(absolute)) {
-      return `No such file: ${file_path}`;
+      return formatToolError({
+        what: `No such file: ${file_path}`,
+        why: "there is no file at that path to outline",
+        nextStep:
+          "check the path with Glob or List and pass the path it returns",
+      });
     }
 
     const manager = getLspManager();
