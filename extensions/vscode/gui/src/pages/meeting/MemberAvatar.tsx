@@ -1,6 +1,6 @@
 import type { MeetingMember } from "core/meeting/types";
 
-import { KernelIcon } from "../../components/icons/AgentAvatar";
+import { KernelIcon } from "../../components/icons/kernelIcons";
 
 /** Avatar hues come from theme tokens so members keep distinct colours in
  * both light and dark editor themes without hard-coded hex values. */

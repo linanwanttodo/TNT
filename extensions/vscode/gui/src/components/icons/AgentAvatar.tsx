@@ -291,5 +291,3 @@ export function WorkflowIcon({
   );
 }
 
-export { KernelIcon, kernelMarkFor, kernelIdentityText } from "./kernelIcons";
-export type { KernelIdentity, KernelMark } from "./kernelIcons";

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { KernelIcon } from "../../../components/icons/AgentAvatar";
+import { KernelIcon } from "../../../components/icons/kernelIcons";
 import {
   listKernels,
   manageKernel,

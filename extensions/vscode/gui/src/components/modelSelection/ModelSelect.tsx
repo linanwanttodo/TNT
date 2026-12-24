@@ -35,7 +35,7 @@ import {
   setLocalStorage,
 } from "../../util/localStorage";
 import { useOpenSettings } from "../../util/navigation";
-import { KernelIcon } from "../icons/AgentAvatar";
+import { KernelIcon } from "../icons/kernelIcons";
 import {
   closeAcpSession,
   listKernels,
