@@ -5,6 +5,7 @@ import { handleInfoSlashCommand } from "../../../startup/infoScreen.js";
 import type { CommandHandler } from "../types.js";
 
 import { handleBrief } from "./brief.js";
+import { handleCheckpoint } from "./checkpoint.js";
 import { handleIndex } from "./codebaseIndex.js";
 import { handleConfig } from "./config.js";
 import { handleCost } from "./cost.js";
@@ -72,6 +73,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     compact: () => {
       return { compact: true };
     },
+    checkpoint: handleCheckpoint,
     mcp: (args) => handleMcp(args),
     resume: () => {
       return { openSessionSelector: true };
