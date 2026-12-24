@@ -1,7 +1,7 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
-
 import { getLspManager } from "core/lsp/manager.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 /**

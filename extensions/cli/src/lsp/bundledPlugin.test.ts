@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 
 import { getLocale, setLocale } from "core/i18n/index.js";
+import { LspManager, getLspManager } from "core/lsp/manager.js";
 import { getBuiltinMarketplaceRecord } from "core/plugins/bundledMarketplace.js";
 import { invalidatePluginCache, loadAllPlugins } from "core/plugins/loader.js";
 import { installPluginWithDependencies } from "core/plugins/pluginInstall.js";
@@ -11,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { handleLsp } from "../ui/commands/handlers/lsp.js";
 import { runPluginCommand } from "../ui/commands/handlers/plugins.js";
 
-import { LspManager, getLspManager } from "core/lsp/manager.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 
