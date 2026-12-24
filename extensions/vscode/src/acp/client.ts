@@ -539,7 +539,7 @@ export class AcpClient {
             configOptions: { boolean: {} },
           },
         },
-        clientInfo: { name: "tnt-vscode", title: "TNT", version: "0.0.5" },
+        clientInfo: { name: "tnt-vscode", title: "TNT", version: "0.0.7" },
       },
       this.options.initializeTimeoutMs ?? 120_000,
     );

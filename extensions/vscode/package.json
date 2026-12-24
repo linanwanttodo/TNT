@@ -2,7 +2,7 @@
   "name": "tnt-agent",
   "icon": "media/icon.png",
   "author": "linanwanttodo",
-  "version": "0.0.5",
+  "version": "0.0.7",
   "extensionKind": [
     "ui",
     "workspace"
