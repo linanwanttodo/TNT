@@ -705,11 +705,18 @@ export class VsCodeMessenger {
     const agentPanelWorkspacePaths = () =>
       vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ??
       [];
+    const agentPanelMachine = (): {
+      kind: "local" | "remote";
+      remoteName?: string;
+    } => ({
+      kind: vscode.env.remoteName ? "remote" : "local",
+      remoteName: vscode.env.remoteName ?? undefined,
+    });
     this.onWebview("agentPanel/context", async () =>
       readAgentPanelContext(
         agentPanelWorkspacePaths(),
         undefined,
-        vscode.env.remoteName ? "remote" : "local",
+        agentPanelMachine(),
       ),
     );
     this.onWebview("agentPanel/branches", async () =>
@@ -727,6 +734,24 @@ export class VsCodeMessenger {
         msg.data.name,
       ),
     );
+    this.onWebview("agentPanel/selectMachine", async (msg) => {
+      const id = msg.data.id;
+      try {
+        if (id === "connect") {
+          await vscode.commands.executeCommand(
+            "workbench.action.remote.showMenu",
+          );
+        } else if (id === "local" && vscode.env.remoteName) {
+          await vscode.commands.executeCommand("workbench.action.remote.close");
+        }
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    });
 
     const composerDeps = async (): Promise<ComposerSideCallDeps> => {
       const configHandler = await this.configHandlerPromise;

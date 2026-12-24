@@ -712,7 +712,7 @@ export function Chat() {
         ) : editorSurface ? (
           <div className="agent-editor-bottom">
             {composerNode}
-            <AgentContextBar compact />
+            <AgentContextBar />
           </div>
         ) : (
           composerNode

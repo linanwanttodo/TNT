@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  buildAgentPanelMachines,
   checkoutAgentPanelBranch,
   createAgentPanelBranch,
   isValidBranchName,
@@ -44,15 +45,13 @@ describe("agentPanelGit", () => {
     const context = await readAgentPanelContext(
       ["/home/lin/projects/tnt"],
       git,
-      "local",
+      { kind: "local" },
     );
     expect(context).toEqual({
-      workspaceName: "tnt",
-      workspacePath: "/home/lin/projects/tnt",
-      workspaces: ["/home/lin/projects/tnt"],
       branch: "feat/agent-panel",
       isGit: true,
       machine: "local",
+      machines: [{ id: "local", kind: "local", current: true }],
     });
   });
 
@@ -63,7 +62,23 @@ describe("agentPanelGit", () => {
     const context = await readAgentPanelContext(["/tmp/plain"], git);
     expect(context.branch).toBeUndefined();
     expect(context.isGit).toBe(false);
-    expect(context.workspaceName).toBe("plain");
+  });
+
+  it("lists the local machine and the remote host when connected", () => {
+    expect(buildAgentPanelMachines({ kind: "local" })).toEqual([
+      { id: "local", kind: "local", current: true },
+    ]);
+    expect(
+      buildAgentPanelMachines({ kind: "remote", remoteName: "ssh-remote" }),
+    ).toEqual([
+      {
+        id: "remote",
+        kind: "remote",
+        remoteName: "ssh-remote",
+        current: true,
+      },
+      { id: "local", kind: "local", current: false },
+    ]);
   });
 
   it("lists branches with the current one", async () => {

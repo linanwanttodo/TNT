@@ -2,13 +2,13 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ComputerDesktopIcon,
-  FolderIcon,
   MagnifyingGlassIcon,
   PlusIcon,
 } from "@heroicons/react/24/outline";
 import type {
   AgentPanelBranches,
   AgentPanelContext,
+  AgentPanelMachine,
 } from "core/protocol/coreWebview";
 import {
   useCallback,
@@ -21,7 +21,7 @@ import {
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useTranslation } from "../../i18n";
 
-type MenuKind = "workspace" | "branch" | "machine" | null;
+type MenuKind = "branch" | "machine" | null;
 
 function BranchIcon({ className }: { className: string }) {
   return (
@@ -42,13 +42,7 @@ function BranchIcon({ className }: { className: string }) {
   );
 }
 
-function baseName(path: string): string {
-  const trimmed = path.replace(/[\\/]+$/, "");
-  const segments = trimmed.split(/[\\/]/);
-  return segments[segments.length - 1] || trimmed;
-}
-
-export function AgentContextBar(props: { compact?: boolean }) {
+export function AgentContextBar() {
   const { t } = useTranslation();
   const ideMessenger = useContext(IdeMessengerContext);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -62,20 +56,16 @@ export function AgentContextBar(props: { compact?: boolean }) {
   const [newBranchName, setNewBranchName] = useState("");
   const [error, setError] = useState<string | undefined>();
 
-  useEffect(() => {
-    let cancelled = false;
-    ideMessenger
-      .request("agentPanel/context", undefined)
-      .then((result) => {
-        if (!cancelled && result.status === "success" && result.content) {
-          setContext(result.content);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+  const loadContext = useCallback(async () => {
+    const result = await ideMessenger.request("agentPanel/context", undefined);
+    if (result.status === "success" && result.content) {
+      setContext(result.content);
+    }
   }, [ideMessenger]);
+
+  useEffect(() => {
+    void loadContext().catch(() => undefined);
+  }, [loadContext]);
 
   useEffect(() => {
     if (!open) {
@@ -175,6 +165,44 @@ export function AgentContextBar(props: { compact?: boolean }) {
     }
   }, [applyBranches, ideMessenger, newBranchName, t]);
 
+  const machineLabel = useCallback(
+    (machine: Pick<AgentPanelMachine, "kind" | "remoteName">) =>
+      machine.kind === "remote"
+        ? (machine.remoteName ?? t("agentPanel.remoteMachine"))
+        : t("agentPanel.localMachine"),
+    [t],
+  );
+
+  const selectMachine = useCallback(
+    async (machine: AgentPanelMachine) => {
+      setError(undefined);
+      setOpen(null);
+      if (machine.current) {
+        return;
+      }
+      const id = machine.kind === "remote" ? "connect" : "local";
+      const result = await ideMessenger.request("agentPanel/selectMachine", {
+        id,
+      });
+      if (result.status === "success" && result.content?.ok) {
+        await loadContext();
+      } else {
+        setError(t("agentPanel.selectMachineFailed"));
+      }
+    },
+    [ideMessenger, loadContext, t],
+  );
+
+  const connectRemote = useCallback(async () => {
+    setOpen(null);
+    const result = await ideMessenger.request("agentPanel/selectMachine", {
+      id: "connect",
+    });
+    if (result.status === "success" && result.content?.ok) {
+      await loadContext();
+    }
+  }, [ideMessenger, loadContext]);
+
   const filteredBranches = useMemo(() => {
     const query = branchQuery.trim().toLowerCase();
     const list = branches.branches.filter(
@@ -186,54 +214,11 @@ export function AgentContextBar(props: { compact?: boolean }) {
     );
   }, [branchQuery, branches]);
 
-  const machineLabel =
-    context?.machine === "remote"
-      ? t("agentPanel.remoteMachine")
-      : t("agentPanel.localMachine");
-  const workspaceLabel = context?.workspaceName || t("agentPanel.noWorkspace");
+  const currentMachine = context?.machines.find((machine) => machine.current);
   const branchLabel = context?.branch || t("agentPanel.noBranch");
 
   return (
     <div className="agent-editor-meta" ref={rootRef}>
-      {!props.compact && (
-        <div className="agent-editor-meta-wrap">
-          <button
-            type="button"
-            className="agent-editor-meta-item"
-            data-open={open === "workspace"}
-            onClick={() => void openMenu("workspace")}
-          >
-            <FolderIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="agent-editor-meta-label">{workspaceLabel}</span>
-            <ChevronDownIcon className="h-2.5 w-2.5" aria-hidden="true" />
-          </button>
-          {open === "workspace" && (
-            <div className="agent-popover agent-editor-meta-popover">
-              <div className="agent-menu-heading">
-                {t("agentPanel.workspace")}
-              </div>
-              {(context?.workspaces ?? []).map((path) => (
-                <div
-                  key={path}
-                  className="agent-menu-item agent-editor-meta-row"
-                >
-                  <span className="agent-editor-meta-row-main">
-                    {path === context?.workspacePath && (
-                      <CheckIcon
-                        className="agent-editor-meta-check"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="agent-editor-meta-row-text" title={path}>
-                      {baseName(path)}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
       <div className="agent-editor-meta-wrap">
         <button
           type="button"
@@ -341,26 +326,53 @@ export function AgentContextBar(props: { compact?: boolean }) {
           onClick={() => void openMenu("machine")}
         >
           <ComputerDesktopIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="agent-editor-meta-label">{machineLabel}</span>
+          <span className="agent-editor-meta-label">
+            {currentMachine
+              ? machineLabel(currentMachine)
+              : t("agentPanel.localMachine")}
+          </span>
           <ChevronDownIcon className="h-2.5 w-2.5" aria-hidden="true" />
         </button>
         {open === "machine" && (
           <div className="agent-popover agent-editor-meta-popover">
             <div className="agent-menu-heading">{t("agentPanel.machine")}</div>
-            <div
-              className="agent-menu-item agent-editor-meta-row"
-              data-active="true"
+            {(context?.machines ?? []).map((machine) => (
+              <button
+                key={machine.id}
+                type="button"
+                className="agent-menu-item agent-editor-branch-row"
+                onClick={() => void selectMachine(machine)}
+              >
+                <span className="agent-editor-meta-row-main">
+                  {machine.current && (
+                    <CheckIcon
+                      className="agent-editor-meta-check"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="agent-editor-meta-row-text">
+                    {machineLabel(machine)}
+                  </span>
+                </span>
+              </button>
+            ))}
+            <div className="agent-menu-sep" />
+            <button
+              type="button"
+              className="agent-menu-item agent-editor-branch-create-row"
+              onClick={() => void connectRemote()}
             >
               <span className="agent-editor-meta-row-main">
-                <CheckIcon
-                  className="agent-editor-meta-check"
-                  aria-hidden="true"
-                />
                 <span className="agent-editor-meta-row-text">
-                  {machineLabel}
+                  {t("agentPanel.connectRemote")}
                 </span>
               </span>
-            </div>
+            </button>
+            {error && (
+              <div className="agent-editor-branch-error" role="alert">
+                {error}
+              </div>
+            )}
           </div>
         )}
       </div>

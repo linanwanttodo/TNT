@@ -217,13 +217,20 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
     };
   },
   "agentPanel/context": async () => ({
-    workspaceName: "tnt",
-    workspacePath: "/workspace/tnt",
-    workspaces: ["/workspace/tnt"],
     branch: previewBranch,
     isGit: true,
     machine: "local" as const,
+    machines: [
+      { id: "local", kind: "local" as const, current: true },
+      {
+        id: "remote",
+        kind: "remote" as const,
+        remoteName: "devbox",
+        current: false,
+      },
+    ],
   }),
+  "agentPanel/selectMachine": async () => ({ ok: true }),
   "agentPanel/branches": async () => ({
     current: previewBranch,
     branches: [...previewBranches],

@@ -360,14 +360,21 @@ export interface SettingsPayload {
   errors?: string[];
 }
 
+/** A machine the editor-area Agent panel can run against. */
+export interface AgentPanelMachine {
+  id: string;
+  kind: "local" | "remote";
+  /** Remote host name from the editor's remote connection, when any. */
+  remoteName?: string;
+  current: boolean;
+}
+
 /** Local state the editor-area Agent panel shows above its empty composer. */
 export interface AgentPanelContext {
-  workspaceName: string;
-  workspacePath: string;
-  workspaces: string[];
   branch?: string;
   isGit: boolean;
   machine: "local" | "remote";
+  machines: AgentPanelMachine[];
 }
 
 export interface AgentPanelBranches {
@@ -382,6 +389,11 @@ export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   "agentPanel/branches": [undefined, AgentPanelBranches];
   "agentPanel/checkoutBranch": [{ name: string }, AgentPanelBranches];
   "agentPanel/createBranch": [{ name: string }, AgentPanelBranches];
+  /** Switch machines: "connect" opens the editor's remote picker. */
+  "agentPanel/selectMachine": [
+    { id: "local" | "remote" | "connect" },
+    { ok: boolean; error?: string },
+  ];
   "permissions/setMode": [{ mode: PermissionMode; sessionId?: string }, void];
   "plugins/list": [
     undefined,

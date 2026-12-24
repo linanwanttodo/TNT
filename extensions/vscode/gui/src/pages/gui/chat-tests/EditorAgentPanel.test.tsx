@@ -20,8 +20,8 @@ describe("editor-area Agent panel surface", () => {
     expect(shell?.getAttribute("data-surface")).toBe("editor");
     expect(container.querySelector(".agent-editor-center")).not.toBeNull();
     expect(container.querySelector(".agent-editor-chips")).not.toBeNull();
-    expect(await screen.findByText("tnt")).toBeInTheDocument();
     expect(await screen.findByText("main")).toBeInTheDocument();
+    expect(await screen.findByText("This computer")).toBeInTheDocument();
   });
 
   it("opens the plus menu with modes, attach and MCP", async () => {
@@ -39,6 +39,16 @@ describe("editor-area Agent panel surface", () => {
     expect(screen.getByText("Ask")).toBeInTheDocument();
     expect(screen.getByText("Attach")).toBeInTheDocument();
     expect(screen.getByText("MCP")).toBeInTheDocument();
+  });
+
+  it("opens the machine popover with local, remote and connect options", async () => {
+    setSurface("editor");
+    const { user } = await renderWithProviders(<Chat />);
+
+    await user.click(await screen.findByText("This computer"));
+
+    expect(await screen.findByText("devbox")).toBeInTheDocument();
+    expect(screen.getByText("Connect to remote host…")).toBeInTheDocument();
   });
 
   it("opens the branch popover with search and create branch", async () => {

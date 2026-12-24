@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { basename } from "node:path";
 import { promisify } from "node:util";
 import type {
   AgentPanelBranches,
   AgentPanelContext,
+  AgentPanelMachine,
 } from "core/protocol/coreWebview";
 
 const execFileAsync = promisify(execFile);
@@ -47,22 +47,42 @@ async function currentBranch(
   }
 }
 
+export interface MachineInfo {
+  kind: "local" | "remote";
+  remoteName?: string;
+}
+
+export function buildAgentPanelMachines(
+  machine: MachineInfo,
+): AgentPanelMachine[] {
+  if (machine.kind === "remote") {
+    return [
+      {
+        id: "remote",
+        kind: "remote",
+        remoteName: machine.remoteName,
+        current: true,
+      },
+      { id: "local", kind: "local", current: false },
+    ];
+  }
+  return [{ id: "local", kind: "local", current: true }];
+}
+
 export async function readAgentPanelContext(
   workspacePaths: string[],
   git: GitRunner = runGit,
-  machine: "local" | "remote" = "local",
+  machine: MachineInfo = { kind: "local" },
 ): Promise<AgentPanelContext> {
   const workspacePath = workspacePaths[0] ?? "";
   const branch = workspacePath
     ? await currentBranch(workspacePath, git)
     : undefined;
   return {
-    workspaceName: workspacePath ? basename(workspacePath) : "",
-    workspacePath,
-    workspaces: workspacePaths,
     branch,
     isGit: branch !== undefined,
-    machine,
+    machine: machine.kind,
+    machines: buildAgentPanelMachines(machine),
   };
 }
 
