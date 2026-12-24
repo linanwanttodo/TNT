@@ -1,4 +1,4 @@
-import { getLocale } from "core/i18n/index.js";
+import { getLocale, t } from "core/i18n/index.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { VoiceRecorderProcess } from "../../voice/recorder.js";
@@ -71,10 +71,7 @@ export function useVoiceInput(options: {
       }
       if (wav.length === 0) {
         setPhase("idle");
-        setError(
-          notice ??
-            "Recording produced no audio (the recorder may have failed). Nothing was transcribed.",
-        );
+        setError(notice ?? t("voice.noAudio"));
         return;
       }
       const result = await transcribeWav({ locale: getLocale() }, wav);
@@ -90,7 +87,7 @@ export function useVoiceInput(options: {
         setError(notice);
         onTextRef.current(result.text);
       } else {
-        setError(notice ?? "No speech was recognized in the recording.");
+        setError(notice ?? t("voice.noSpeech"));
       }
     })();
   }, []);
@@ -111,10 +108,7 @@ export function useVoiceInput(options: {
     // Assign before start so an immediate early-exit event finds it.
     recorderRef.current = recorder;
     const { error: startError } = recorder.start(120, {
-      onAutoStop: () =>
-        finishRecording(
-          "Recording stopped at the 120s limit; transcribing what was captured.",
-        ),
+      onAutoStop: () => finishRecording(t("voice.limitReached")),
       onEarlyExit: ({ code, signal }) =>
         finishRecording(
           `Recorder exited early (${signal ?? `code ${code ?? "unknown"}`}); transcribing what was captured.`,

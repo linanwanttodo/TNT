@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { parseEnvNumber } from "core/util/truncateOutput.js";
 
 /** A single expanded output never prints more than this many rows. */
@@ -110,14 +111,15 @@ export function omittedOutputHint(
   savedPath: string | null | undefined,
   terminal: boolean,
 ): string {
-  const omitted = `${hiddenBelow} more ${
-    hiddenBelow === 1 ? "line" : "lines"
-  } omitted`;
+  const omitted = t("diff.moreLinesOmitted", {
+    count: hiddenBelow,
+    line: hiddenBelow === 1 ? t("diff.line") : t("diff.lines"),
+  });
   if (savedPath) {
-    return `... (${omitted}; full output saved to ${savedPath} - open it with Read)`;
+    return t("diff.moreLinesSaved", { omitted, path: savedPath });
   }
   if (!terminal) {
-    return `... (${omitted} while the call runs)`;
+    return t("diff.moreLinesRunning", { omitted });
   }
-  return `... (${omitted}; re-run with the output written to a file to see the rest)`;
+  return t("diff.moreLinesTerminal", { omitted });
 }

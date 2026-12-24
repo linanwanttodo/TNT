@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React from "react";
 
@@ -68,7 +69,7 @@ export const BrandBanner: React.FC<BrandBannerProps> = ({ version }) => {
           {thinking ? ` · ${thinking}` : ""}
         </Text>
         <Text color={theme.text.secondary} wrap="truncate">
-          Send /help for help information.
+          {t("intro.helpHint")}
         </Text>
       </Box>
     </Box>

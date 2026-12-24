@@ -57,13 +57,8 @@ describe("i18n runtime locale switching", () => {
       new URL("./index.ts", import.meta.url),
       "utf-8",
     );
-    const keys = [
-      ...new Set(
-        [...source.matchAll(/^  "([A-Za-z0-9.]+)":/gm)].map(
-          (match) => match[1],
-        ),
-      ),
-    ];
+    const keysLine = source.match(/const KEYS =\s*"([^"]*)"/);
+    const keys = keysLine ? keysLine[1].split("#") : [];
     // Keys whose Chinese and English text are legitimately the same, e.g. a
     // value that is only a symbol or a URL. Adding one here is a deliberate act.
     const intentionallyIdentical = new Set<string>([
