@@ -73,9 +73,11 @@ export const streamNormalInput = createAsyncThunk<void, void, ThunkApiType>(
         agentMode:
           state.session.mode === "plan"
             ? "plan"
-            : state.session.mode === "chat"
-              ? "chat"
-              : "agent",
+            : state.session.mode === "debug"
+              ? "debug"
+              : state.session.mode === "chat"
+                ? "chat"
+                : "agent",
         modelTitle: selectedChatModel?.title ?? "",
         toolPolicies: state.ui.toolSettings,
         toolGroups: state.ui.toolGroupSettings,

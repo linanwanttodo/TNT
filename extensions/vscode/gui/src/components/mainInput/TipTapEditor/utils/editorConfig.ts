@@ -46,7 +46,9 @@ export function getPlaceholderText(
     return placeholder;
   }
 
-  return translate("chat.placeholder");
+  return historyLength > 0
+    ? translate("chat.followUpPlaceholder")
+    : translate("chat.placeholder");
 }
 
 /**

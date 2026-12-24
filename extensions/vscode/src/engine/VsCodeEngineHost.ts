@@ -182,7 +182,7 @@ export function toolsForHost(
   return codeModeOptIn || isCodeModeEnabled() ? [...base, codeTool] : base;
 }
 
-export type EngineAgentMode = "agent" | "plan" | "chat";
+export type EngineAgentMode = "agent" | "plan" | "debug" | "chat";
 
 export interface VsCodeEngineHostOptions {
   session: Session;
@@ -961,7 +961,12 @@ export async function systemMessageSectionsFor(
   const sections = await runInWorkspaceScope(root, async () =>
     buildSystemMessageSections({
       mode: options.mode,
-      profile: options.agentMode === "plan" ? "plan" : undefined,
+      profile:
+        options.agentMode === "plan"
+          ? "plan"
+          : options.agentMode === "debug"
+            ? "debug"
+            : undefined,
       baseText: basePromptText(false),
       environmentText: defaultEnvironmentSection(root, {
         model: options.model.model,

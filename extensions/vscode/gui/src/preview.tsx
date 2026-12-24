@@ -603,6 +603,9 @@ function previewSettingsPayload() {
 
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "chat";
+if (params.get("editor") === "1") {
+  (window as { tntAgentSurface?: string }).tntAgentSurface = "editor";
+}
 // Preview-only theme override so the settings surface can be inspected in
 // both editor themes without a VS Code host adding the body class.
 const previewTheme = params.get("theme");
@@ -1258,6 +1261,24 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => (
     </IdeMessengerProvider>
   </MemoryRouter>
 );
+
+// Screenshot aids for the editor Agent panel overlays.
+if (params.get("plus") === "1") {
+  setTimeout(() => {
+    document.querySelector<HTMLButtonElement>(".agent-plus-button")?.click();
+  }, 700);
+}
+if (params.get("branch") === "1") {
+  setTimeout(() => {
+    [...document.querySelectorAll<HTMLButtonElement>(".agent-editor-meta-item")]
+      .find(
+        (el) =>
+          el.textContent?.includes("main") ||
+          el.textContent?.includes("master"),
+      )
+      ?.click();
+  }, 700);
+}
 
 // Screenshot aid: `&expand=1` opens the first tool aggregate line.
 if (params.get("expand")) {

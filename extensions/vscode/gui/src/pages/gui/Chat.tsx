@@ -80,6 +80,9 @@ import { WorkflowPanel } from "../../components/workflow/WorkflowPanel";
 import { WorkflowStream } from "../../components/workflow/WorkflowStream";
 import { useWorkflowEvents } from "../../hooks/useWorkflowEvents";
 import { translate, useTranslation } from "../../i18n";
+import { isEditorAgentSurface } from "../../util/agentSurface";
+import { AgentContextBar } from "../../components/agentPanel/AgentContextBar";
+import { AgentEditorChips } from "../../components/agentPanel/AgentEditorChips";
 
 function formatRelativeTime(timestamp?: number): string | undefined {
   if (!timestamp) {
@@ -587,9 +590,42 @@ export function Chat() {
   );
 
   const isEmpty = history.length === 0 && localCommandMessages.length === 0;
+  const editorSurface = isEditorAgentSurface();
+
+  const composerNode = (
+    <div className="agent-composer-wrap">
+      {contextUsageOpen && showContextUsage && (
+        <div className="agent-context-overlay">
+          <ContextUsagePanel onClose={() => setContextUsageOpen(false)} />
+        </div>
+      )}
+      <PendingQuestionCard />
+      <TntInputBox
+        isMainInput
+        isLastUserInput={false}
+        composerEmpty={isEmpty}
+        onEnter={(editorState, modifiers, editor) =>
+          sendInput(editorState, modifiers, undefined, editor)
+        }
+        inputId={MAIN_EDITOR_INPUT_ID}
+        contextButton={
+          !isEmpty && showContextUsage ? (
+            <ContextUsageButton
+              open={contextUsageOpen}
+              onToggle={() => setContextUsageOpen((value) => !value)}
+            />
+          ) : undefined
+        }
+      />
+    </div>
+  );
 
   return (
-    <div className="agent-shell" data-empty={isEmpty}>
+    <div
+      className="agent-shell"
+      data-empty={isEmpty}
+      data-surface={editorSurface ? "editor" : undefined}
+    >
       <div className="agent-navbar-row">
         {!isInEdit && <TabBar ref={tabsRef} />}
         {widget}
@@ -667,30 +703,20 @@ export function Chat() {
       </div>
 
       <footer className="agent-footer">
-        <div className="agent-composer-wrap">
-          {contextUsageOpen && showContextUsage && (
-            <div className="agent-context-overlay">
-              <ContextUsagePanel onClose={() => setContextUsageOpen(false)} />
-            </div>
-          )}
-          <PendingQuestionCard />
-          <TntInputBox
-            isMainInput
-            isLastUserInput={false}
-            onEnter={(editorState, modifiers, editor) =>
-              sendInput(editorState, modifiers, undefined, editor)
-            }
-            inputId={MAIN_EDITOR_INPUT_ID}
-            contextButton={
-              !isEmpty && showContextUsage ? (
-                <ContextUsageButton
-                  open={contextUsageOpen}
-                  onToggle={() => setContextUsageOpen((value) => !value)}
-                />
-              ) : undefined
-            }
-          />
-        </div>
+        {editorSurface && isEmpty ? (
+          <div className="agent-editor-center">
+            <AgentContextBar />
+            {composerNode}
+            <AgentEditorChips />
+          </div>
+        ) : editorSurface ? (
+          <div className="agent-editor-bottom">
+            {composerNode}
+            <AgentContextBar compact />
+          </div>
+        ) : (
+          composerNode
+        )}
         <div style={{ pointerEvents: isStreaming ? "none" : "auto" }}>
           <FatalErrorIndicator />
           {!hasDismissedExploreDialog && <ExploreDialogWatcher />}

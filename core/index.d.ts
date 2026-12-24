@@ -781,7 +781,7 @@ export interface PromptLog {
   completion: string;
 }
 
-export type MessageModes = "agent" | "plan" | "chat";
+export type MessageModes = "agent" | "plan" | "debug" | "chat";
 
 export type ToolStatus =
   | "generating" // Tool call arguments are being streamed from the LLM

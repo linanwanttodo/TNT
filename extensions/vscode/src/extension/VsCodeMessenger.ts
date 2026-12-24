@@ -95,6 +95,12 @@ import { listInstalledPlugins } from "../plugins/registerPluginContributions";
 import { SettingsService } from "core/settings/service";
 import type { AdvisorSettings } from "core/advisor/advisorSelection";
 import { registerSettingsHost } from "../settings/registerSettings";
+import {
+  checkoutAgentPanelBranch,
+  createAgentPanelBranch,
+  readAgentPanelBranches,
+  readAgentPanelContext,
+} from "../agentPanel/agentPanelGit";
 import { createVsCodeWorkflowDispatch } from "../workflow/dispatch";
 import { createEngineSubagentTurn } from "../workflow/engineDispatch";
 import { VsCodeWorkflowHost } from "../workflow/host";
@@ -695,6 +701,32 @@ export class VsCodeMessenger {
     this.onWebview("settings/openEditor", async (msg) => {
       await vscode.commands.executeCommand("tnt.openConfigPage", msg.data?.tab);
     });
+
+    const agentPanelWorkspacePaths = () =>
+      vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ??
+      [];
+    this.onWebview("agentPanel/context", async () =>
+      readAgentPanelContext(
+        agentPanelWorkspacePaths(),
+        undefined,
+        vscode.env.remoteName ? "remote" : "local",
+      ),
+    );
+    this.onWebview("agentPanel/branches", async () =>
+      readAgentPanelBranches(agentPanelWorkspacePaths()[0] ?? ""),
+    );
+    this.onWebview("agentPanel/checkoutBranch", async (msg) =>
+      checkoutAgentPanelBranch(
+        agentPanelWorkspacePaths()[0] ?? "",
+        msg.data.name,
+      ),
+    );
+    this.onWebview("agentPanel/createBranch", async (msg) =>
+      createAgentPanelBranch(
+        agentPanelWorkspacePaths()[0] ?? "",
+        msg.data.name,
+      ),
+    );
 
     const composerDeps = async (): Promise<ComposerSideCallDeps> => {
       const configHandler = await this.configHandlerPromise;

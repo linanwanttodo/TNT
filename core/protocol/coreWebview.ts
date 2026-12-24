@@ -325,7 +325,7 @@ export interface AgentTurnRequest {
   /** The tool-permission mode the host holds for this turn. */
   mode: PermissionMode;
   /** The composer mode, which selects the system prompt. */
-  agentMode: "agent" | "plan" | "chat";
+  agentMode: "agent" | "plan" | "debug" | "chat";
   modelTitle?: string;
   /** Tool policy chosen in the Tools settings page, keyed by tool name. */
   toolPolicies?: Record<string, string>;
@@ -360,8 +360,28 @@ export interface SettingsPayload {
   errors?: string[];
 }
 
+/** Local state the editor-area Agent panel shows above its empty composer. */
+export interface AgentPanelContext {
+  workspaceName: string;
+  workspacePath: string;
+  workspaces: string[];
+  branch?: string;
+  isGit: boolean;
+  machine: "local" | "remote";
+}
+
+export interface AgentPanelBranches {
+  current?: string;
+  branches: string[];
+}
+
 export type ToCoreFromWebviewProtocol = ToCoreFromIdeOrWebviewProtocol & {
   didChangeSelectedProfile: [{ id: string }, void];
+  /** Workspace, branch and machine labels for the editor Agent panel header. */
+  "agentPanel/context": [undefined, AgentPanelContext];
+  "agentPanel/branches": [undefined, AgentPanelBranches];
+  "agentPanel/checkoutBranch": [{ name: string }, AgentPanelBranches];
+  "agentPanel/createBranch": [{ name: string }, AgentPanelBranches];
   "permissions/setMode": [{ mode: PermissionMode; sessionId?: string }, void];
   "plugins/list": [
     undefined,

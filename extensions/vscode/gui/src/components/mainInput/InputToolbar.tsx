@@ -21,6 +21,8 @@ import { useFontSize } from "../ui/font";
 import { ComposerActions } from "./ComposerActions";
 import HoverItem from "./InputToolbar/HoverItem";
 import { useMainEditor } from "./TipTapEditor";
+import { ComposerPlusMenu } from "../agentPanel/ComposerPlusMenu";
+import { isEditorAgentSurface } from "../../util/agentSurface";
 
 export interface ToolbarOptions {
   hideUseCodebase?: boolean;
@@ -41,6 +43,7 @@ interface InputToolbarProps {
   disabled?: boolean;
   isMainInput?: boolean;
   contextButton?: React.ReactNode;
+  composerEmpty?: boolean;
 }
 
 function InputToolbar(props: InputToolbarProps) {
@@ -54,6 +57,31 @@ function InputToolbar(props: InputToolbarProps) {
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
   const { mainEditor } = useMainEditor();
   const [editorEmpty, setEditorEmpty] = useState(true);
+  const editorSurface = isEditorAgentSurface();
+  const [plusOpen, setPlusOpen] = useState(false);
+  const plusRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!plusOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!plusRef.current?.contains(event.target as Node)) {
+        setPlusOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPlusOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [plusOpen]);
 
   useEffect(() => {
     if (!mainEditor) {
@@ -89,7 +117,27 @@ function InputToolbar(props: InputToolbarProps) {
         }}
       >
         <div className="agent-footer-left">
-          {!isInEdit && props.isMainInput && <ModeSelect />}
+          {!isInEdit && props.isMainInput && editorSurface && (
+            <div className="agent-plus-wrap" ref={plusRef}>
+              <button
+                type="button"
+                className="agent-composer-add agent-plus-button"
+                aria-label={t("composer.addContext")}
+                aria-expanded={plusOpen}
+                data-open={plusOpen}
+                onClick={() => setPlusOpen((value) => !value)}
+              >
+                <PlusIcon className="h-3.5 w-3.5" />
+              </button>
+              {plusOpen && (
+                <ComposerPlusMenu
+                  onClose={() => setPlusOpen(false)}
+                  onAttachFile={() => fileInputRef.current?.click()}
+                />
+              )}
+            </div>
+          )}
+          {!isInEdit && props.isMainInput && !editorSurface && <ModeSelect />}
           {!props.isMainInput && (
             <button
               type="button"
@@ -100,7 +148,7 @@ function InputToolbar(props: InputToolbarProps) {
               <PlusIcon className="h-3.5 w-3.5" />
             </button>
           )}
-          <ModelSelect />
+          {!editorSurface && <ModelSelect />}
         </div>
 
         <div
@@ -110,6 +158,7 @@ function InputToolbar(props: InputToolbarProps) {
           }}
         >
           {props.contextButton}
+          {editorSurface && !isInEdit && <ModelSelect />}
           {props.toolbarOptions?.hideImageUpload || (
             <>
               <input
@@ -126,14 +175,16 @@ function InputToolbar(props: InputToolbarProps) {
                   }
                 }}
               />
-              <ToolTip place="top" content={t("composer.attachFile")}>
-                <HoverItem
-                  className="hidden items-center sm:flex"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <PaperClipIcon className="h-3.5 w-3.5" />
-                </HoverItem>
-              </ToolTip>
+              {!editorSurface && (
+                <ToolTip place="top" content={t("composer.attachFile")}>
+                  <HoverItem
+                    className="hidden items-center sm:flex"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <PaperClipIcon className="h-3.5 w-3.5" />
+                  </HoverItem>
+                </ToolTip>
+              )}
             </>
           )}
           {isInEdit && (

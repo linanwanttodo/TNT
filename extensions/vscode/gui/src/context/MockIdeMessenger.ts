@@ -146,6 +146,9 @@ const DEFAULT_MOCK_CORE_RESPONSES: MockResponses = {
   ],
 };
 
+let previewBranch = "main";
+const previewBranches = ["main", "feat/agent-panel"];
+
 const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
   "settings/get": async () => {
     const mirror = getSettingsMirror();
@@ -212,6 +215,31 @@ const DEFAULT_MOCK_CORE_RESPONSE_HANDLERS: MockResponseHandlers = {
       layers: mirror.layers,
       modelName,
     };
+  },
+  "agentPanel/context": async () => ({
+    workspaceName: "tnt",
+    workspacePath: "/workspace/tnt",
+    workspaces: ["/workspace/tnt"],
+    branch: previewBranch,
+    isGit: true,
+    machine: "local" as const,
+  }),
+  "agentPanel/branches": async () => ({
+    current: previewBranch,
+    branches: [...previewBranches],
+  }),
+  "agentPanel/checkoutBranch": async ({ name }: { name: string }) => {
+    if (previewBranches.includes(name)) {
+      previewBranch = name;
+    }
+    return { current: previewBranch, branches: [...previewBranches] };
+  },
+  "agentPanel/createBranch": async ({ name }: { name: string }) => {
+    if (!previewBranches.includes(name)) {
+      previewBranches.push(name);
+    }
+    previewBranch = name;
+    return { current: previewBranch, branches: [...previewBranches] };
   },
   "settings/openEditor": async () => undefined,
   "fim/updateSettings": async (patch) => ({

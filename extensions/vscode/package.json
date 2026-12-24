@@ -43,7 +43,8 @@
     "onUri",
     "onStartupFinished",
     "onView:tntAgentView",
-    "onCommand:tnt.generateCommitMessage"
+    "onCommand:tnt.generateCommitMessage",
+    "onCommand:tnt.openAgent"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -490,6 +491,13 @@
         "title": "Generate Commit Message",
         "icon": "$(sparkle)",
         "group": "TNT"
+      },
+      {
+        "command": "tnt.openAgent",
+        "category": "TNT",
+        "title": "Open Agent",
+        "icon": "$(window)",
+        "group": "TNT"
       }
     ],
     "keybindings": [
@@ -638,6 +646,9 @@
         },
         {
           "command": "tnt.generateCommitMessage"
+        },
+        {
+          "command": "tnt.openAgent"
         }
       ],
       "editor/context": [
@@ -694,6 +705,11 @@
           "when": "view == tnt.tntAgentView"
         },
         {
+          "command": "tnt.openAgent",
+          "group": "navigation@3",
+          "when": "view == tnt.tntAgentView"
+        },
+        {
           "command": "tnt.openConfigPage",
           "group": "navigation@4",
           "when": "view == tnt.tntAgentView"
@@ -705,6 +721,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "tnt.openAgent",
+          "group": "navigation@0",
+          "when": "activeWebviewPanelId != tnt.agentPanel"
+        },
         {
           "command": "tnt.newSession",
           "group": "navigation@1",
