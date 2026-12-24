@@ -1,7 +1,6 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, useInput } from "ink";
 import React, { ReactNode, useEffect, useMemo, useState } from "react";
-
-import { t } from "../i18n/index.js";
 
 import { themedBoxStyles } from "./styles.js";
 import { useTheme } from "./theme/tokens.js";

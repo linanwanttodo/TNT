@@ -1,4 +1,5 @@
 import { HOOK_EVENT_NAMES, type HookHandler } from "core/hooks/types.js";
+import { t } from "core/i18n/index.js";
 import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
 
 import {
@@ -12,7 +13,6 @@ import {
   hookIdentity,
   loadDisabledHookIdentities,
 } from "../../../hooks/hookConfig.js";
-import { t } from "../../../i18n/index.js";
 import { loadAllPlugins } from "../../../plugins/loader.js";
 import {
   isSubagentEnabled,

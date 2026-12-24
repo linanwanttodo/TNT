@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 /* eslint-disable max-statements   */
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem, Session } from "core/index.js";
 import type { QuizItemAnswer } from "core/services/QuizService.js";
 import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
@@ -21,7 +22,6 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "../../hooks/fireHook.js";
-import { t } from "../../i18n/index.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
 import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";

@@ -1,9 +1,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { type AssistantConfig } from "@tnt/sdk";
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 
 import { loadMcpJsonServers } from "../config/mcpConfig.js";
-import { t } from "../i18n/index.js";
 import { getErrorString } from "../utils/error.js";
 import { registerShutdownCallback } from "../utils/processShutdown.js";
 

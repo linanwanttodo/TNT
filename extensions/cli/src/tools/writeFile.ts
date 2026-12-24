@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { throwIfFileIsSecurityConcern } from "core/indexing/ignore.js";
 import { changedSinceSeen, markFileAsSeen } from "core/tools/fileState.js";
 import { MARKER_FILE_CREATED } from "core/tools/resultMarkers.js";
@@ -11,7 +12,6 @@ import { TntError, TntErrorReason } from "core/util/errors.js";
 import { truncateOutputFromEnd } from "core/util/truncateOutput.js";
 import { createTwoFilesPatch } from "diff";
 
-import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 import { snapshotBeforeWrite } from "../session/checkpoints.js";
 import { telemetryService } from "../telemetry/telemetryService.js";

@@ -18,7 +18,7 @@ vi.mock("../services/index.js", () => ({
   services: { systemMessage: undefined, toolPermissions: undefined },
 }));
 
-vi.mock("../i18n/index.js", () => ({
+vi.mock("core/i18n/index.js", () => ({
   t: (key: string) => key,
 }));
 

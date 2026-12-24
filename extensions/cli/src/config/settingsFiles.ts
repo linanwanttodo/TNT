@@ -1,6 +1,7 @@
 import os from "os";
 import path from "path";
 
+import { t } from "core/i18n/index.js";
 import {
   mergeSettingsLayers,
   normalizeSettingsLayer,
@@ -13,7 +14,6 @@ import {
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { globalDir } from "core/util/globalDir.js";
 
-import { t } from "../i18n/index.js";
 import { getPluginSettingsBase } from "../plugins/pluginSettings.js";
 
 import { isProjectTrusted, projectConfigFiles } from "./trust.js";

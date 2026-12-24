@@ -1,13 +1,12 @@
 import { spawn } from "child_process";
 
+import { t } from "core/i18n/index.js";
 import {
   RunRecord,
   ScheduledStore,
   ScheduledTask,
   Scheduler,
 } from "core/scheduled/index.js";
-
-import { t } from "../i18n/index.js";
 
 /**
  * Local scheduled tasks. Execution spawns this same CLI headless

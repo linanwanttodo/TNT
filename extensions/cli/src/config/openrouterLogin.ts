@@ -2,9 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { createServer } from "http";
 import type { AddressInfo } from "net";
 
+import { t } from "core/i18n/index.js";
 import open from "open";
-
-import { t } from "../i18n/index.js";
 
 const AUTH_URL = "https://openrouter.ai/auth";
 const KEYS_URL = "https://openrouter.ai/api/v1/auth/keys";

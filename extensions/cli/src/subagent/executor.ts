@@ -1,5 +1,6 @@
 /* eslint-disable max-lines, max-statements -- the dispatch lifecycle keeps start, failure and cancellation in one ordered flow */
 import type { ChatHistoryItem, Session, ToolStatus } from "core";
+import { t } from "core/i18n/index.js";
 import {
   type AgentEvent,
   type AgentEventInput,
@@ -23,7 +24,6 @@ import {
   fireSubagentStop,
   fireTeammateIdle,
 } from "../hooks/fireHook.js";
-import { t } from "../i18n/index.js";
 import { PLAN_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import type { PermissionMode } from "../permissions/types.js";
 import { publishAgentEvent } from "../protocol/eventBus.js";

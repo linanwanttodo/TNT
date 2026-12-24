@@ -1,3 +1,4 @@
+import { getLocale, t } from "core/i18n/index.js";
 import { formatToolArgument } from "core/tools/formatters.js";
 import {
   aggregateToolCalls,
@@ -13,7 +14,6 @@ import React, {
 } from "react";
 
 import type { ToolCallState } from "../../../../../core/index.js";
-import { getLocale, t } from "../../i18n/index.js";
 import { getToolDisplayName } from "../../tools/registry.js";
 import { markLayoutDirty } from "../hooks/layoutDirty.js";
 import { useBlink } from "../hooks/useBlink.js";

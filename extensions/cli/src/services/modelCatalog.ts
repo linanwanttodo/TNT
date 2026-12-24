@@ -7,6 +7,8 @@
  * switch that leaves the service container and the saved selection in the state
  * the next turn reads.
  */
+import { t } from "core/i18n/index.js";
+
 import {
   defaultConfigPath,
   writeSelectedModelName,
@@ -18,7 +20,6 @@ import {
   responsesApiFlagFor,
   type ProviderSetup,
 } from "../config/providerSetup.js";
-import { t } from "../i18n/index.js";
 
 import {
   addDeclaredModel,

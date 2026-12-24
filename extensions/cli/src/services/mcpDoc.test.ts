@@ -30,7 +30,7 @@ const serviceSources = [
 const transports = read("src", "services", "mcpTransports.ts");
 const reclaim = read("src", "services", "mcpIdleReclaim.ts");
 const selector = read("src", "ui", "MCPSelector.tsx");
-const i18n = read("src", "i18n", "index.ts");
+const i18n = read("..", "..", "core", "i18n", "index.ts");
 
 describe("spec/mcp.md agrees with the implementation", () => {
   it("reads the page and every layer it names", () => {

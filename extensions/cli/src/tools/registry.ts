@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { browserTool } from "core/tools/browser.js";
 import { computerTool } from "core/tools/computer.js";
 import { fetchTool } from "core/tools/fetch.js";
@@ -10,7 +11,6 @@ import type { Tool } from "core/tools/types.js";
 import { viewDiffTool } from "core/tools/viewDiff.js";
 import { writeChecklistTool } from "core/tools/writeChecklist.js";
 
-import { t } from "../i18n/index.js";
 import { SERVICE_NAMES, serviceContainer } from "../services/index.js";
 import type { MCPServiceState, ModelServiceState } from "../services/types.js";
 import { getCurrentTeamRunId } from "../session/index.js";

@@ -4,6 +4,7 @@
 import os from "node:os";
 
 import { type AssistantConfig } from "@tnt/sdk";
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import { Box, Text, useApp } from "ink";
 import React, {
@@ -14,7 +15,6 @@ import React, {
   useSyncExternalStore,
 } from "react";
 
-import { t } from "../i18n/index.js";
 import type { PermissionMode } from "../permissions/types.js";
 import type { FileIndexServiceState } from "../services/FileIndexService.js";
 import {

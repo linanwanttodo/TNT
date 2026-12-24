@@ -1,9 +1,9 @@
+import { setLocale } from "core/i18n/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ChatHistoryItem } from "../../../../../core/index.js";
-import { setLocale } from "../../i18n/index.js";
 import {
   resetReasoningFold,
   toggleReasoningExpanded,

@@ -92,7 +92,7 @@ This is a CLI tool for TNT that provides an interactive AI-assisted development 
 | `stream/`, `loop/`, `tools/`, `permissions/`, `cache/`, `plugins/`, `hooks/`, `subagent/`, `peer/`, `telemetry/` | Agent engine                                                                                        |
 | `services/`                                                                                                      | Long-lived services resolved through `ServiceContainer`                                             |
 | `ui/`                                                                                                            | Ink components, hooks, contexts, slash command pipeline                                             |
-| `i18n/`                                                                                                          | Translations and locale switching                                                                   |
+| `i18n/`                                                                                                          | Locale guards; the message table is the shared kernel's                                             |
 | `utils/`                                                                                                         | Shared helpers; `console.ts` gates headless output                                                  |
 
 ### Key Features

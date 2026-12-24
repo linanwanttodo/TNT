@@ -1,10 +1,10 @@
+import { setLocale } from "core/i18n/index.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pressUntilMet, until } from "../../../test-utils/renderPress.js";
 import { writeSettingsValue } from "../../config/settingsFiles.js";
-import { setLocale } from "../../i18n/index.js";
 import { symbols } from "../symbols.js";
 import { getTheme } from "../theme/tokens.js";
 

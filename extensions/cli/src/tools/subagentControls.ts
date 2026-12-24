@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { Tool } from "core/tools/types.js";
 
 import {
@@ -5,7 +6,6 @@ import {
   engineServices,
   hasEngineServices,
 } from "../engine/context.js";
-import { t } from "../i18n/index.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import { SERVICE_NAMES, type ModelServiceState } from "../services/types.js";
 import { loadSessionById } from "../session/index.js";

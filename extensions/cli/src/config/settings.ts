@@ -9,6 +9,7 @@ import {
   parseCacheTtlMs,
   type CacheRetention,
 } from "@tnt/openai-adapters";
+import { t } from "core/i18n/index.js";
 import {
   DEFAULT_CONTEXT_LENGTH,
   DEFAULT_OLLAMA_CONTEXT_LENGTH,
@@ -37,7 +38,6 @@ import { logger } from "core/util/log.js";
 import YAML from "yaml";
 
 import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
-import { t } from "../i18n/index.js";
 import { setModelCapabilityDefaults } from "../utils/tokenizer.js";
 
 import { isProjectTrusted } from "./trust.js";

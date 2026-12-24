@@ -1,8 +1,8 @@
 import fs from "fs";
 import path from "path";
 
-import { env } from "core/util/env.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { env } from "../util/env.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The locale is stored in settings.json, the same file the hook loader reads,
@@ -50,6 +50,12 @@ function leftoverTemporaryFiles(): string[] {
 function otherLocale(): "en" | "zh-CN" {
   return getLocale() === "en" ? "zh-CN" : "en";
 }
+
+// The CLI lane's setup creates the temporary home this test writes into; the
+// core lane only points `TNT_GLOBAL_DIR` at it, so the directory is made here.
+beforeEach(() => {
+  fs.mkdirSync(path.dirname(SETTINGS_PATH), { recursive: true });
+});
 
 afterEach(() => {
   control.failWriteFor = null;

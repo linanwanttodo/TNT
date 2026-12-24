@@ -1,6 +1,7 @@
 import fs from "fs";
 
 import { describeSearchFailure } from "core/edit/searchAndReplace/findSearchMatch.js";
+import { t } from "core/i18n/index.js";
 import {
   isWithinWorkspace,
   resolveWithinWorkspace,
@@ -13,7 +14,6 @@ import {
   writeWorkspaceTextFile,
 } from "core/tools/workspaceFiles.js";
 
-import { t } from "../i18n/index.js";
 import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
 import { snapshotBeforeWrite } from "../session/checkpoints.js";
 

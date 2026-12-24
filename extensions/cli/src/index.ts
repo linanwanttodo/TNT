@@ -4,6 +4,7 @@
 import "./startup/init.js";
 
 import { Command, Option } from "commander";
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 
 import { registerAuditCommand } from "./commands/auditCli.js";
@@ -18,7 +19,6 @@ import {
   addCommonOptions,
   mergeParentOptions,
 } from "./config/sharedOptions.js";
-import { t } from "./i18n/index.js";
 import { captureCliLaunchSpec } from "./services/UpdateService.js";
 import { configureConsoleForHeadless, safeStderr } from "./startup/init.js";
 import { getVersion } from "./startup/version.js";

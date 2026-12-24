@@ -1,4 +1,4 @@
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
 
 /**
  * Startup banner for `tnt serve`. The endpoint list is one translated block

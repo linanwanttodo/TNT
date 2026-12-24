@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import { Box, Text } from "ink";
 import React from "react";
 
-import { t } from "../../i18n/index.js";
 import {
   listSessions,
   listSubagentSessions,

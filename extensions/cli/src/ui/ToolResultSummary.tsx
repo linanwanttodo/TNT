@@ -1,5 +1,6 @@
 import path from "path";
 
+import { t } from "core/i18n/index.js";
 import {
   MARKER_FILE_CREATED,
   MARKER_PERMISSION_DENIED,
@@ -7,7 +8,6 @@ import {
 import { Box, Text } from "ink";
 import React from "react";
 
-import { t } from "../i18n/index.js";
 import { getCurrentSession } from "../session/index.js";
 import { getToolDisplayName } from "../tools/index.js";
 

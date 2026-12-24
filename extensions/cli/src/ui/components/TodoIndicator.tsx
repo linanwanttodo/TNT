@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import type { DOMElement } from "ink";
 import { Box, Text } from "ink";
 import React, { useRef } from "react";
 
-import { t } from "../../i18n/index.js";
 import { readTodoState } from "../../tools/todo.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 import { useTheme } from "../theme/tokens.js";

@@ -6,10 +6,10 @@ import {
   LLMConfig,
 } from "@tnt/openai-adapters";
 import { Configuration, DefaultApi } from "@tnt/sdk/dist/api/dist/index.js";
+import { t } from "core/i18n/index.js";
 import { env } from "core/util/env.js";
 import { logger } from "core/util/log.js";
 
-import { t } from "../i18n/index.js";
 import { getUniqueId } from "../utils/uniqueId.js";
 
 import { assertModelChoices } from "./providerLint.js";

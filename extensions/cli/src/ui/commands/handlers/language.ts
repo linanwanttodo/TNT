@@ -1,5 +1,4 @@
 import chalk from "chalk";
-
 import {
   LOCALES,
   LOCALE_LABELS,
@@ -7,7 +6,8 @@ import {
   setLocale,
   t,
   type Locale,
-} from "../../../i18n/index.js";
+} from "core/i18n/index.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 export async function handleLanguage(

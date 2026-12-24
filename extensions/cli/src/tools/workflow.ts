@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { t } from "core/i18n/index.js";
 import type { Tool, ToolRunContext } from "core/tools/types.js";
 import {
   parseWorkflowMeta,
@@ -7,7 +8,6 @@ import {
   type WorkflowRunResult,
 } from "core/workflow/index.js";
 
-import { t } from "../i18n/index.js";
 import { hostWorkflowDispatch } from "../workflow/host.js";
 import { formatWorkflowPlan } from "../workflow/plan.js";
 import { startWorkflowRun } from "../workflow/runs.js";

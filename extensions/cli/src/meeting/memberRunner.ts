@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type {
   MeetingMember,
   MemberRunResult,
@@ -5,7 +6,6 @@ import type {
 } from "core/meeting/index.js";
 import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
 
-import { t } from "../i18n/index.js";
 import { services } from "../services/index.js";
 import type { ModelServiceState } from "../services/types.js";
 import { getSessionUsage } from "../session/index.js";

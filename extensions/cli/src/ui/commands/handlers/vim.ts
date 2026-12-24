@@ -1,8 +1,9 @@
+import { t } from "core/i18n/index.js";
+
 import {
   getUserSettingsPath,
   writeSettingsValue,
 } from "../../../config/settingsFiles.js";
-import { t } from "../../../i18n/index.js";
 import {
   getEditorMode,
   parseEditorMode,

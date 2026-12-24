@@ -1,11 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { t } from "core/i18n/index.js";
 import { migrateUnifiedSettings } from "core/settings/migration.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { globalDir } from "core/util/globalDir.js";
-
-import { t } from "../i18n/index.js";
 
 /**
  * S4: the scattered *-state.json files are retired. Their toggles live in

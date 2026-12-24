@@ -1,3 +1,4 @@
+import { getLocale } from "core/i18n/index.js";
 import {
   COMMON_SETTING_FIELDS,
   cycleSettingValue,
@@ -9,8 +10,6 @@ import {
 } from "core/settings/configCommand.js";
 import { Box, Text } from "ink";
 import React, { useMemo, useState } from "react";
-
-import { getLocale } from "../i18n/index.js";
 
 import { configCommandPorts } from "./commands/handlers/config.js";
 import { Selector, type SelectorOption } from "./Selector.js";

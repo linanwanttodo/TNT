@@ -1,8 +1,8 @@
 import fs from "fs";
 
+import { t } from "core/i18n/index.js";
 import { getPluginSearchRoots } from "core/plugins/directories.js";
 
-import { t } from "../i18n/index.js";
 import {
   searchCatalogPlugins,
   type CatalogEntry,

@@ -1,4 +1,5 @@
 import { AssistantUnrolled, ModelConfig, ModelRole } from "@tnt/config-yaml";
+import { t } from "core/i18n/index.js";
 import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
 import { logger } from "core/util/log.js";
 
@@ -7,7 +8,6 @@ import {
   createLlmApi,
   getLlmApi,
 } from "../config/index.js";
-import { t } from "../i18n/index.js";
 import { getPersistedModelName } from "../utils/modelPersistence.js";
 
 import { BaseService, ServiceWithDependencies } from "./BaseService.js";

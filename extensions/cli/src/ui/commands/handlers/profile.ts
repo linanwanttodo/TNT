@@ -1,10 +1,10 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import {
   isPromptProfile,
   PROMPT_PROFILES,
 } from "core/prompt/promptProfiles.js";
 
-import { t } from "../../../i18n/index.js";
 import { enterPlanProfile } from "../../../permissions/planProfile.js";
 import {
   getSessionPromptProfile,

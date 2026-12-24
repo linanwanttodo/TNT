@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React, { useEffect, useRef, useState } from "react";
 
-import { t } from "../../i18n/index.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import type { TurnProgress } from "../hooks/useTurnProgress.js";
 import { LoadingAnimation } from "../LoadingAnimation.js";

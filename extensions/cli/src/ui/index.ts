@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import { RenderOptions } from "ink";
 import React from "react";
 
-import { t } from "../i18n/index.js";
 import { enableSigintHandler, setTUIUnmount } from "../index.js";
 import { PermissionMode } from "../permissions/types.js";
 import { initializeServices } from "../services/index.js";

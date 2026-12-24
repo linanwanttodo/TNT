@@ -8,7 +8,7 @@
 
 import { EventEmitter } from "events";
 
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
 
 import { RealmTree, type RealmId, realmTree } from "./realmTree.js";
 

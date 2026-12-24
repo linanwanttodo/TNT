@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useState } from "react";
 
-import { t } from "../i18n/index.js";
 import {
   FileIndexServiceState,
   FileItem,

@@ -1,8 +1,7 @@
 import type { AssistantConfig } from "@tnt/sdk";
+import { t } from "core/i18n/index.js";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
-
-import { t } from "../i18n/index.js";
 
 import { getAllSlashCommands, type SlashCommand } from "./commands/index.js";
 import { symbols } from "./symbols.js";

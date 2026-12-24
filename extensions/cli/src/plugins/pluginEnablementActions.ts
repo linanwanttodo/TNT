@@ -1,5 +1,6 @@
 import path from "path";
 
+import { t } from "core/i18n/index.js";
 import {
   getPluginSearchRoots,
   getPluginsDirectory,
@@ -10,7 +11,6 @@ import {
   readSettingsFile,
   writeSettingsValue,
 } from "../config/settingsFiles.js";
-import { t } from "../i18n/index.js";
 
 import { invalidatePluginCache, loadAllPlugins } from "./loader.js";
 import { discoverInstalledPlugins } from "./manifest.js";

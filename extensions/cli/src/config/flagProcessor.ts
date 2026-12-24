@@ -2,7 +2,8 @@
  * Shared flag processing utilities to eliminate duplication between TUI and headless modes
  */
 
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
+
 import { PERMISSION_MODES, PermissionMode } from "../permissions/types.js";
 
 export interface PermissionOverrides {

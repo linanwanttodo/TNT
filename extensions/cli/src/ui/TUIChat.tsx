@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
 import { logger } from "core/util/log.js";
 import { Box } from "ink";
@@ -9,7 +10,6 @@ import React, {
   useState,
 } from "react";
 
-import { t } from "../i18n/index.js";
 import { liveHub, type LiveRuntime } from "../protocol/liveHub.js";
 import { getCurrentSession, getTotalSessionCost } from "../session/index.js";
 

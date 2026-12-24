@@ -1,4 +1,5 @@
-import { t } from "../../i18n/index.js";
+import { t } from "core/i18n/index.js";
+
 import { publishAgentEvent } from "../../protocol/eventBus.js";
 
 import { updateSubagentRun, type SubagentRun } from "./spawner.js";

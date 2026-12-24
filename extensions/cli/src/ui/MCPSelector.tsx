@@ -1,9 +1,9 @@
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import { Box, Text, useInput } from "ink";
 import React, { useState } from "react";
 import { quote } from "shell-quote";
 
-import { t } from "../i18n/index.js";
 import {
   MCPConnectionInfo,
   MCPServiceState,

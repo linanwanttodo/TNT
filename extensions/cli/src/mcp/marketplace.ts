@@ -1,10 +1,9 @@
 import fs from "fs";
 import path from "path";
 
+import { t } from "core/i18n/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { env } from "core/util/env.js";
-
-import { t } from "../i18n/index.js";
 
 /**
  * A curated set of MCP servers offered by `/mcp market`. Entries are written

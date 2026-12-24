@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { Tool } from "core/tools/types.js";
 import { TntError, TntErrorReason } from "core/util/errors.js";
 import { logger } from "core/util/log.js";
 
-import { t } from "../i18n/index.js";
 import {
   ApiRequestError,
   AuthenticationRequiredError,

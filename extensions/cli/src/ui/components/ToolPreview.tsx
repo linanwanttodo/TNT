@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { ToolCallPreview } from "core/tools/types.js";
 import { Box, Text } from "ink";
 import React from "react";
 
-import { t } from "../../i18n/index.js";
 import { getToolDisplayName } from "../../tools/index.js";
 import { ColoredDiff } from "../ColoredDiff.js";
 import { useTheme } from "../theme/tokens.js";

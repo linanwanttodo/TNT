@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import {
   MeetingRoom,
   type MeetingMember,
@@ -11,8 +12,6 @@ import {
   resolveKernel,
   type KernelConfig,
 } from "core/meeting/node/index.js";
-
-import { t } from "../i18n/index.js";
 
 import { loadMeetingKernels } from "./kernels.js";
 import {

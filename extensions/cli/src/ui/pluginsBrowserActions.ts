@@ -1,6 +1,6 @@
+import { t } from "core/i18n/index.js";
 import { useState } from "react";
 
-import { t } from "../i18n/index.js";
 import {
   parseMarketplaceSource,
   suggestedMarketplaceName,

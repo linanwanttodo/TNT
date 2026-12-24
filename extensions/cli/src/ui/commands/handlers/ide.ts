@@ -1,6 +1,6 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 
-import { t } from "../../../i18n/index.js";
 import { getLspManager } from "../../../lsp/manager.js";
 import { serviceContainer } from "../../../services/ServiceContainer.js";
 import { MCPServiceState, SERVICE_NAMES } from "../../../services/types.js";

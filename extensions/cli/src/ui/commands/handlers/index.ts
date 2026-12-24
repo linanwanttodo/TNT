@@ -1,5 +1,6 @@
+import { t } from "core/i18n/index.js";
+
 import { handleInit } from "../../../commands/init.js";
-import { t } from "../../../i18n/index.js";
 import { handleInfoSlashCommand } from "../../../startup/infoScreen.js";
 import type { CommandHandler } from "../types.js";
 

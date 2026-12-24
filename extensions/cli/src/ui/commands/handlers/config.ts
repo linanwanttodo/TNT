@@ -1,3 +1,4 @@
+import { getLocale } from "core/i18n/index.js";
 import {
   executeConfigCommand,
   type ConfigCommandPorts,
@@ -7,7 +8,6 @@ import {
   loadSettingsWithSources,
   writeSettingValue,
 } from "../../../config/settings.js";
-import { getLocale } from "../../../i18n/index.js";
 import type { SlashCommandResult } from "../types.js";
 
 export function configCommandPorts(): ConfigCommandPorts {

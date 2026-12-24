@@ -1,11 +1,11 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import express, { Request, Response } from "express";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
 import { processCommandFlags } from "../config/flagProcessor.js";
 import { loadSettings } from "../config/settings.js";
-import { t } from "../i18n/index.js";
 import { setAgentId } from "../index.js";
 import { toolPermissionManager } from "../permissions/permissionManager.js";
 import {

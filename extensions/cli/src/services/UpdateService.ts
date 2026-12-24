@@ -1,9 +1,9 @@
 import { spawn } from "child_process";
 
+import { t } from "core/i18n/index.js";
 import { GlobalContext } from "core/util/GlobalContext.js";
 import { logger } from "core/util/log.js";
 
-import { t } from "../i18n/index.js";
 import {
   compareVersions,
   getLatestVersion,

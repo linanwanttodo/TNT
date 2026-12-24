@@ -1,4 +1,5 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { t } from "core/i18n/index.js";
 import { builtInAgentByName } from "core/subagent/builtInAgents.js";
 import {
   linkedAbortController,
@@ -14,7 +15,6 @@ import {
   engineServices,
   hasEngineServices,
 } from "../engine/context.js";
-import { t } from "../i18n/index.js";
 import { loadAllPlugins } from "../plugins/loader.js";
 import { services } from "../services/index.js";
 import { ModelService } from "../services/ModelService.js";

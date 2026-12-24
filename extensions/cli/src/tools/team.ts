@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { TeamRunMode } from "core/index.js";
 import {
   linkedAbortController,
@@ -6,7 +7,6 @@ import {
 } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { t } from "../i18n/index.js";
 import { services } from "../services/index.js";
 import { serviceContainer } from "../services/ServiceContainer.js";
 import type { ModelServiceState } from "../services/types.js";

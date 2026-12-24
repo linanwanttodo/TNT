@@ -2,6 +2,7 @@ import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import chalk from "chalk";
 import { ChatHistoryItem, Session } from "core";
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
@@ -21,7 +22,6 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "../hooks/fireHook.js";
-import { t } from "../i18n/index.js";
 import {
   describeTermination,
   exitCodeForTermination,

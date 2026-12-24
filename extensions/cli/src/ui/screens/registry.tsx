@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import React from "react";
 
-import { t } from "../../i18n/index.js";
 import { applyProviderSetup } from "../../services/modelCatalog.js";
 import { ProviderSetupScreen } from "../../startup/ProviderSetupScreen.js";
 import { CommandPalette } from "../CommandPalette.js";

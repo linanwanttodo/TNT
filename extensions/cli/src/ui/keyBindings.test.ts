@@ -2,9 +2,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { t } from "core/i18n/index.js";
 import { describe, expect, it } from "vitest";
-
-import { t } from "../i18n/index.js";
 
 import { KEY_BINDINGS, documentedKeys } from "./keyBindings.js";
 

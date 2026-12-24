@@ -1,8 +1,8 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, type DOMElement } from "ink";
 import React, { useRef } from "react";
 import { useSyncExternalStore } from "react";
 
-import { t } from "../../i18n/index.js";
 import type { BackgroundJobKind } from "../../services/BackgroundJobService.js";
 import { backgroundJobService } from "../../services/BackgroundJobService.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";

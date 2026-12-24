@@ -1,7 +1,7 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React from "react";
 
-import { t } from "../../i18n/index.js";
 import type { QueuedMessage } from "../../stream/messageQueue.js";
 import { useTheme } from "../theme/tokens.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { setLocale, type Locale } from "core/i18n/index.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
 import {
@@ -12,7 +13,6 @@ import {
   writeSettingsValue,
 } from "../../../config/settingsFiles.js";
 import { isProjectTrusted, projectConfigFiles } from "../../../config/trust.js";
-import { setLocale, type Locale } from "../../../i18n/index.js";
 import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
 import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";
 import {

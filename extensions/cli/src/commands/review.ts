@@ -1,10 +1,10 @@
 import { execFileSync, fork } from "child_process";
 
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import React from "react";
 
-import { t } from "../i18n/index.js";
 import { configureConsoleForHeadless } from "../startup/init.js";
 
 import { ExtendedCommandOptions } from "./BaseCommandOptions.js";

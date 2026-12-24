@@ -2,8 +2,8 @@ import * as fs from "fs";
 import * as path from "path";
 
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 
-import { t } from "../../../i18n/index.js";
 import {
   getSessionActiveTeam,
   getSessionGoal,

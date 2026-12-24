@@ -1,5 +1,6 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { resolveDynamicCompactionBudget } from "core/util/autoCompaction.js";
 import { logger } from "core/util/log.js";
@@ -14,7 +15,6 @@ import { noteRequestSent } from "../compaction/microCompact.js";
 import { engineServices } from "../engine/context.js";
 // Side effect: loads the project .env with telemetry keys filtered out.
 import "core/util/env.js";
-import { t } from "../i18n/index.js";
 import { OVERFLOW_RECOVERIES } from "../loop/terminalStop.js";
 import {
   REQUEST_TIMEOUT_ABORT,

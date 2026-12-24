@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { PromptProfile } from "core/prompt/promptProfiles.js";
 import { collectSharedRuleSources } from "core/prompt/ruleSources.js";
 import {
@@ -18,7 +19,6 @@ import {
   readSettingsBoolean,
   readSettingsString,
 } from "../config/settingsFiles.js";
-import { t } from "../i18n/index.js";
 import { PermissionMode } from "../permissions/types.js";
 import {
   loadAllPlugins,

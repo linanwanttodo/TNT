@@ -2,7 +2,8 @@ import { ChildProcessWithoutNullStreams, spawn } from "child_process";
 import path from "path";
 import { pathToFileURL } from "url";
 
-import { t } from "../i18n/index.js";
+import { t } from "core/i18n/index.js";
+
 import { getVersion } from "../startup/version.js";
 
 /**

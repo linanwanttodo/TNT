@@ -1,6 +1,7 @@
 import os from "node:os";
 
 import type { ModelConfig } from "@tnt/config-yaml";
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React, { useEffect, useState } from "react";
 
@@ -8,7 +9,6 @@ import {
   cacheStateText,
   getLastRequestCacheState,
 } from "../../cache/lastRequestCacheState.js";
-import { t } from "../../i18n/index.js";
 import { setExitMessageCallback, shouldShowExitMessage } from "../../index.js";
 import { getReasoningOverride } from "../../session/reasoningOverride.js";
 import { getGitBranch } from "../../utils/git.js";

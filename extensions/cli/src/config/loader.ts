@@ -11,9 +11,9 @@ import {
 } from "@tnt/config-yaml";
 import { DefaultApiInterface } from "@tnt/sdk/dist/api/dist/index.js";
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import { env } from "core/util/env.js";
 
-import { t } from "../i18n/index.js";
 import { CLIPlatformClient } from "../platform/CLIPlatformClient.js";
 
 import { readSelectedModelName } from "./modelSelection.js";

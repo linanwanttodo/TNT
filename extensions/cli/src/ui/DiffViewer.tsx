@@ -1,7 +1,6 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text, useInput } from "ink";
 import React, { useMemo, useState } from "react";
-
-import { t } from "../i18n/index.js";
 
 import { ColoredDiff, parseDiffWithLineNumbers } from "./ColoredDiff.js";
 import { diffWindow, hunkDisplayRows, nextHunk } from "./diffViewport.js";

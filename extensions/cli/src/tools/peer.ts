@@ -1,8 +1,8 @@
 import type { ModelConfig } from "@tnt/config-yaml";
+import { t } from "core/i18n/index.js";
 import type { Tool, ToolRunContext } from "core/tools/types.js";
 
 import { createLlmApi } from "../config/index.js";
-import { t } from "../i18n/index.js";
 import {
   formatPeerResult,
   normalizePeerRequest,

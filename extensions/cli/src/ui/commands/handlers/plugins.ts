@@ -1,6 +1,6 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 
-import { t } from "../../../i18n/index.js";
 import {
   ensureDefaultMarketplace,
   loadMarketplaceCatalogs,

@@ -1,6 +1,7 @@
 import path from "path";
 
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import { toDisplayPath } from "core/util/displayPath.js";
 
 import {
@@ -8,7 +9,6 @@ import {
   readSettingsString,
   writeSettingsValue,
 } from "../../../config/settingsFiles.js";
-import { t } from "../../../i18n/index.js";
 import { loadAllPlugins } from "../../../plugins/loader.js";
 import {
   getSessionOutputStyle,

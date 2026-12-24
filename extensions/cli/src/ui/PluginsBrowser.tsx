@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import {
   formatInstallCount,
   getInstallCounts,
@@ -5,7 +6,6 @@ import {
 import { Box, Text, useInput, type Key } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
-import { t } from "../i18n/index.js";
 import {
   ensureDefaultMarketplace,
   type CatalogEntry,

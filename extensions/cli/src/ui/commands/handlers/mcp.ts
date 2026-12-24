@@ -1,6 +1,6 @@
+import { t } from "core/i18n/index.js";
 import { assertPublicHttpUrl } from "core/util/urlGuard.js";
 
-import { t } from "../../../i18n/index.js";
 import {
   resolveRegistryServer,
   type RegistryServerEntry,

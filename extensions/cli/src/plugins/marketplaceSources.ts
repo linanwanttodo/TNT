@@ -2,10 +2,9 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { t } from "core/i18n/index.js";
 import { getMarketplacesDirectory } from "core/plugins/directories.js";
 import { safeExtractTarball } from "core/util/safeTarball.js";
-
-import { t } from "../i18n/index.js";
 
 import {
   KnownMarketplace,

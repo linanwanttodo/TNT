@@ -1,5 +1,6 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem, Session, ToolStatus } from "core/index.js";
 import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
 import { logger } from "core/util/log.js";
@@ -14,7 +15,6 @@ import {
   fireUserPromptSubmit,
   takeSessionStartContext,
 } from "../hooks/fireHook.js";
-import { t } from "../i18n/index.js";
 import type { TurnBudgetLimits } from "../loop/turnBudget.js";
 import { subscribeAgentEvents } from "../protocol/eventBus.js";
 import { services } from "../services/index.js";

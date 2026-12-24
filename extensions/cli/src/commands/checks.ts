@@ -1,7 +1,7 @@
 import chalk from "chalk";
+import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 
-import { t } from "../i18n/index.js";
 import { get, post } from "../utils/apiClient.js";
 import { gracefulExit } from "../utils/exit.js";
 import { getGitBranch, getGitRemoteUrl } from "../utils/git.js";
