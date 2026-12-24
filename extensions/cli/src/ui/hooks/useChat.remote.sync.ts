@@ -163,21 +163,18 @@ export function setupRemoteSync({
         token,
         controller.signal,
       );
-      if (!response.ok || !response.body) {
-        throw new Error(
-          `Failed to open event stream: ${response.status} ${response.statusText}`,
-        );
+      if (response.ok && response.body) {
+        opened = true;
+        retryDelay = retryInitialMs;
+        onConnectionChange?.(true);
+        // The snapshot is authoritative; resync on every fresh stream.
+        void refreshState();
+        await consumeSseBody(response.body, (eventType) => {
+          if (!DELTA_EVENTS.has(eventType)) {
+            scheduleRefresh();
+          }
+        });
       }
-      opened = true;
-      retryDelay = retryInitialMs;
-      onConnectionChange?.(true);
-      // The snapshot is authoritative; resync on every fresh stream.
-      void refreshState();
-      await consumeSseBody(response.body, (eventType) => {
-        if (!DELTA_EVENTS.has(eventType)) {
-          scheduleRefresh();
-        }
-      });
     } catch {
       // A dropped or refused stream is handled by the reconnect below.
     } finally {
