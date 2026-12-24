@@ -23,6 +23,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 
 import { describeChangedFiles } from "../agent/changedFiles.js";
 import { takeExplorationNote } from "../agent/explorationNote.js";
+import { consolidateMemoryAfterTurn } from "../memory/sessionConsolidation.js";
 import { services } from "../services/index.js";
 import { titleSessionIfUntitled } from "../session/title.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
@@ -135,6 +136,7 @@ export async function finishServedTurn(
   lastAssistantMessage: string,
 ): Promise<void> {
   await fireStop(lastAssistantMessage).catch(() => {});
+  await consolidateMemoryAfterTurn().catch(() => {});
 }
 
 /**

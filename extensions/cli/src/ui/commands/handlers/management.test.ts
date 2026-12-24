@@ -165,24 +165,24 @@ describe("/permissions", () => {
 });
 
 describe("/memory", () => {
-  it("lists memory and instruction files and shows their contents", () => {
+  it("lists memory and instruction files and shows their contents", async () => {
     fs.writeFileSync(path.join(globalDir, "TNT.md"), "# Global lessons\n");
     fs.writeFileSync(path.join(cwd, "AGENTS.md"), "# Project rules\n");
     fs.mkdirSync(path.join(cwd, ".git"));
 
-    const listed = handleMemory(["list"], deps());
+    const listed = await handleMemory(["list"], deps());
     expect(listed.output).toContain("Memory injection: enabled");
     expect(listed.output).toContain(path.join(globalDir, "TNT.md"));
     expect(listed.output).toContain("AGENTS.md");
     expect(listed.output).toContain("# Project rules");
 
-    const shown = handleMemory(["show", "1"], deps());
+    const shown = await handleMemory(["show", "1"], deps());
     expect(shown.output).toContain("# Global lessons");
     expect(shown.output).toContain("Edit it at that path");
   });
 
-  it("adds one memory file per note and lists it with its age", () => {
-    const added = handleMemory(
+  it("adds one memory file per note and lists it with its age", async () => {
+    const added = await handleMemory(
       [
         "add",
         "Integration",
@@ -206,7 +206,7 @@ describe("/memory", () => {
     expect(fs.readFileSync(file, "utf-8")).toContain("type: project");
     expect(fs.readFileSync(file, "utf-8")).toContain("tags: [ci]");
 
-    const listed = handleMemory(["list"], deps());
+    const listed = await handleMemory(["list"], deps());
     expect(listed.output).toContain("Stored memories: 1 active");
     expect(listed.output).toContain(
       "integration-tests-need-the-forks-pool | project | today | Integration tests need the forks pool",
@@ -214,15 +214,15 @@ describe("/memory", () => {
 
     // A second note about the same thing points at the file instead of
     // writing a near-duplicate beside it.
-    const again = handleMemory(
+    const again = await handleMemory(
       ["add", "Integration", "tests", "need", "the", "forks", "pool"],
       deps(),
     );
     expect(again.output).toContain("exists");
   });
 
-  it("keeps a team memory under the team directory and rejects a traversal", () => {
-    const added = handleMemory(
+  it("keeps a team memory under the team directory and rejects a traversal", async () => {
+    const added = await handleMemory(
       ["add", "Reviews land within a day", "--team", "platform"],
       deps(),
     );
@@ -236,14 +236,14 @@ describe("/memory", () => {
       ),
     );
 
-    const rejected = handleMemory(
+    const rejected = await handleMemory(
       ["add", "Sneaky note", "--team", "../escape"],
       deps(),
     );
     expect(rejected.output).toContain("not a usable team name");
   });
 
-  it("prunes an expired memory into the archive, dry run first", () => {
+  it("prunes an expired memory into the archive, dry run first", async () => {
     const dir = path.join(globalDir, "memory");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
@@ -251,41 +251,103 @@ describe("/memory", () => {
       "---\ndescription: stale note\ntype: project\nexpires: 2020-01-01\n---\nbody\n",
     );
 
-    const dry = handleMemory(["prune", "--dry-run"], deps());
+    const dry = await handleMemory(["prune", "--dry-run"], deps());
     expect(dry.output).toContain("would archive");
     expect(fs.existsSync(path.join(dir, "stale.md"))).toBe(true);
 
-    const pruned = handleMemory(["prune"], deps());
+    const pruned = await handleMemory(["prune"], deps());
     expect(pruned.output).toContain("archived");
     expect(fs.existsSync(path.join(dir, "stale.md"))).toBe(false);
     expect(fs.existsSync(path.join(dir, "archive", "stale.md"))).toBe(true);
   });
 
-  it("switches recall off without switching memory off", () => {
-    expect(handleMemory(["recall", "off"], deps()).output).toContain(
+  it("switches recall off without switching memory off", async () => {
+    expect((await handleMemory(["recall", "off"], deps())).output).toContain(
       "recall off",
     );
-    expect(handleMemory(["list"], deps()).output).toContain("Recall: off");
-    expect(handleMemory(["list"], deps()).output).toContain(
+    expect((await handleMemory(["list"], deps())).output).toContain(
+      "Recall: off",
+    );
+    expect((await handleMemory(["list"], deps())).output).toContain(
       "Memory injection: enabled",
     );
-    expect(handleMemory(["recall", "on"], deps()).output).toContain(
+    expect((await handleMemory(["recall", "on"], deps())).output).toContain(
       "recall on",
     );
-    expect(handleMemory(["max", "3"], deps()).output).toContain(
+    expect((await handleMemory(["max", "3"], deps())).output).toContain(
       "At most 3 memories",
     );
-    expect(handleMemory(["max", "99"], deps()).output).toContain(
+    expect((await handleMemory(["max", "99"], deps())).output).toContain(
       "Use a number from 0 to 10",
     );
   });
 
-  it("toggles memory injection through the real state file", () => {
-    expect(handleMemory(["disable"], deps()).output).toContain("disabled");
-    expect(handleMemory(["list"], deps()).output).toContain(
+  it("toggles memory injection through the real state file", async () => {
+    expect((await handleMemory(["disable"], deps())).output).toContain(
+      "disabled",
+    );
+    expect((await handleMemory(["list"], deps())).output).toContain(
       "Memory injection: disabled",
     );
-    expect(handleMemory(["enable"], deps()).output).toContain("enabled");
+    expect((await handleMemory(["enable"], deps())).output).toContain(
+      "enabled",
+    );
+  });
+
+  it("toggles background consolidation and the small-model pass", async () => {
+    expect((await handleMemory(["list"], deps())).output).toContain(
+      "Auto-consolidate: on",
+    );
+    expect((await handleMemory(["auto", "off"], deps())).output).toContain(
+      "Background consolidation disabled",
+    );
+    expect((await handleMemory(["list"], deps())).output).toContain(
+      "Auto-consolidate: off",
+    );
+    expect((await handleMemory(["auto", "on"], deps())).output).toContain(
+      "Background consolidation enabled",
+    );
+    expect((await handleMemory(["model", "on"], deps())).output).toContain(
+      "summarize-role",
+    );
+    expect((await handleMemory(["list"], deps())).output).toContain(
+      "Small-model distillation: on",
+    );
+    expect((await handleMemory(["model", "off"], deps())).output).toContain(
+      "Small-model distillation disabled",
+    );
+  });
+
+  it("disables, re-enables, removes and reports an unknown memory", async () => {
+    await handleMemory(["add", "Use", "pnpm", "in", "this", "repo"], deps());
+    const slug = "use-pnpm-in-this-repo";
+    expect((await handleMemory(["disable", slug], deps())).output).toContain(
+      `Disabled ${slug}`,
+    );
+    expect((await handleMemory(["list"], deps())).output).not.toContain(
+      `  ${slug} |`,
+    );
+    expect((await handleMemory(["enable", slug], deps())).output).toContain(
+      `Enabled ${slug}`,
+    );
+    expect((await handleMemory(["list"], deps())).output).toContain(
+      `${slug} | project | today`,
+    );
+    expect((await handleMemory(["remove", slug], deps())).output).toContain(
+      "Archived",
+    );
+    expect(
+      fs.existsSync(path.join(cwd, ".tnt", "memory", "archive", `${slug}.md`)),
+    ).toBe(true);
+    expect((await handleMemory(["remove", slug], deps())).output).toContain(
+      "No active memory named",
+    );
+  });
+
+  it("reports when there is no consolidation run to undo", async () => {
+    expect((await handleMemory(["undo"], deps())).output).toContain(
+      "No consolidation run to undo",
+    );
   });
 });
 
