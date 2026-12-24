@@ -8,9 +8,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntroMessage } from "./IntroMessage.js";
 
 const update = vi.hoisted(() => ({ current: null as any }));
+const terminal = vi.hoisted(() => ({ columns: 80 }));
 
 vi.mock("./hooks/useTerminalSize.js", () => ({
-  useTerminalSize: () => ({ columns: 80, rows: 24, isResizing: false }),
+  useTerminalSize: () => ({
+    columns: terminal.columns,
+    rows: 24,
+    isResizing: false,
+  }),
 }));
 
 vi.mock("./hooks/useService.js", () => ({
@@ -30,8 +35,14 @@ function frameOf(element: React.ReactElement): string {
 }
 
 afterEach(() => {
+  terminal.columns = 80;
   vi.unstubAllEnvs();
 });
+
+function centerOf(line: string): number {
+  const text = line.trim();
+  return line.indexOf(text) + text.length / 2;
+}
 
 function updateState(patch: Partial<UpdateServiceState>): UpdateServiceState {
   return {
@@ -62,6 +73,24 @@ describe("IntroMessage update line", () => {
 
     expect(bannerAt).toBeGreaterThanOrEqual(0);
     expect(updateAt).toBeGreaterThan(bannerAt);
+  });
+
+  it("centers the update line under the banner", () => {
+    update.current = updateState({
+      isUpdateAvailable: true,
+      latestVersion: "0.1.0",
+    });
+    vi.stubEnv("NO_COLOR", "");
+    terminal.columns = 60;
+
+    const frame = frameOf(<IntroMessage />);
+    const lines = frame.split("\n");
+    const updateLine =
+      lines.find((line) => line.includes("Update available")) ?? "";
+
+    expect(updateLine).not.toBe("");
+    expect(Math.abs(centerOf(updateLine) - 30)).toBeLessThanOrEqual(1);
+    expect(lines.every((line) => line.trimEnd().length <= 60)).toBe(true);
   });
 
   it("leaves the banner clean when no update is available", () => {

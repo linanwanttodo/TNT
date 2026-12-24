@@ -11,10 +11,12 @@ import React from "react";
 import { BrandBanner } from "./components/BrandBanner.js";
 import { UpdateBanner } from "./components/UpdateBanner.js";
 import { useService, useServices } from "./hooks/useService.js";
+import { useTerminalSize } from "./hooks/useTerminalSize.js";
 import { useTheme } from "./theme/tokens.js";
 
 const IntroMessage: React.FC = () => {
   const theme = useTheme();
+  const { columns } = useTerminalSize();
   const { services } = useServices<{ update: UpdateServiceState }>([
     SERVICE_NAMES.UPDATE,
   ]);
@@ -28,7 +30,13 @@ const IntroMessage: React.FC = () => {
     (modelService.state === "ready" && !modelService.value?.model);
 
   return (
-    <Box flexDirection="column" paddingX={1} paddingY={1}>
+    <Box
+      flexDirection="column"
+      alignItems="center"
+      width={columns}
+      paddingX={1}
+      paddingY={1}
+    >
       {/* The model and workspace are already in the status bar. */}
       <BrandBanner version={getVersion()} />
       <UpdateBanner state={services.update} />
@@ -37,7 +45,6 @@ const IntroMessage: React.FC = () => {
           <Text color={theme.accent}>{t("intro.noModel")}</Text>
         </Box>
       ) : null}
-      <Text> </Text>
     </Box>
   );
 };
