@@ -305,6 +305,58 @@ describe("AcpHost with the mock ACP agent", () => {
     }
   });
 
+  it("falls back to the bundled kernel when a newer one is incompatible", async () => {
+    const badAgent = path.join(workspace, "bad-agent.mjs");
+    fs.writeFileSync(
+      badAgent,
+      'process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:1,result:{protocolVersion:99}})+"\\n");\nsetTimeout(()=>process.exit(0), 50);\n',
+    );
+    const notices: KernelStateChangedPayload[] = [];
+    const kernels = new KernelRegistry({
+      getUserKernels: () => [],
+      getDisabledKernelIds: () => [],
+      saveUserKernels: async () => undefined,
+      saveDisabledKernelIds: async () => undefined,
+      probeCommand: () => true,
+    });
+    const fallbackHost = new AcpHost({
+      kernels,
+      workspaceRoot: () => workspace,
+      sendKernelStateChanged: (payload) => notices.push(payload),
+      prepareBundledAgent: () => ({
+        command: process.execPath,
+        args: [badAgent],
+        env: {},
+        entry: badAgent,
+        extractedTo: workspace,
+        version: "9.9.9",
+        source: "shared",
+        fallback: {
+          command: process.execPath,
+          args: [MOCK_AGENT],
+          env: {},
+          entry: MOCK_AGENT,
+          extractedTo: workspace,
+          version: "0.0.7",
+          source: "bundled",
+        },
+      }),
+    });
+    try {
+      const state = await fallbackHost.openSession("s1", NATIVE_KERNEL_ID);
+      expect(state.agentName).toBe("mock-acp-agent");
+      expect(
+        notices.some(
+          (notice) =>
+            notice.notice?.includes("incompatible") &&
+            notice.notice?.includes("0.0.7"),
+        ),
+      ).toBe(true);
+    } finally {
+      fallbackHost.disposeAll();
+    }
+  });
+
   it("interrupts a running turn via session/cancel", async () => {
     await host.openSession("s1", "mock");
     const events: AgentEvent[] = [];

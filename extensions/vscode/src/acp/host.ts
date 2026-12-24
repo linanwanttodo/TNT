@@ -268,14 +268,14 @@ export class AcpHost {
     // removed again if startup fails.
     let binding: Binding | null = null;
     let client: AcpClient;
-    try {
-      client = new AcpClient({
-        command: bundled ? bundled.command : (kernel.command ?? ""),
-        args: bundled ? bundled.args : kernel.args,
-        env: bundled ? bundled.env : kernel.env,
+    let newClient = (launch: BundledAgentLaunch | undefined): AcpClient =>
+      new AcpClient({
+        command: launch ? launch.command : (kernel.command ?? ""),
+        args: launch ? launch.args : kernel.args,
+        env: launch ? launch.env : kernel.env,
         envAllowlistPrefixes: PRESET_ENV_PREFIXES[kernelId] ?? [],
-        inheritHostEnv: Boolean(bundled),
-        serveFs: !bundled,
+        inheritHostEnv: Boolean(launch ?? bundled),
+        serveFs: !(launch ?? bundled),
         cwd: workspaceRoot,
         onNotification: (method, params) => {
           if (binding) {
@@ -294,12 +294,15 @@ export class AcpHost {
           return this.onAgentRequest(sessionId, binding, method, params);
         },
       });
+    try {
+      client = newClient(bundled);
     } catch (error) {
       // e.g. Windows quoting rejection for kernel command/args.
       throw error instanceof Error
         ? error
         : new Error(`Failed to start ACP kernel "${kernel.name}".`);
     }
+    let activeLaunch = bundled;
     binding = {
       kernelId,
       kernelName: kernel.name,
@@ -314,7 +317,29 @@ export class AcpHost {
     this.bindings.set(sessionId, binding);
 
     try {
-      const initialize = await client.initialize();
+      let initialize: Awaited<ReturnType<AcpClient["initialize"]>>;
+      try {
+        initialize = await client.initialize();
+      } catch (error) {
+        // A newer shared kernel may speak a different protocol than this
+        // extension; fall back to the bundled copy with an explanatory notice.
+        if (!bundled?.fallback) {
+          throw error;
+        }
+        const reason = error instanceof Error ? error.message : String(error);
+        client.dispose();
+        activeLaunch = bundled.fallback;
+        client = newClient(activeLaunch);
+        binding.client = client;
+        initialize = await client.initialize();
+        this.deps.sendKernelStateChanged({
+          sessionId,
+          notice:
+            `Kernel v${bundled.version ?? "?"} (${bundled.source ?? "external"}) ` +
+            `is incompatible with this extension: ${reason}. ` +
+            `Using the bundled TNT kernel v${activeLaunch.version ?? "?"}.`,
+        });
+      }
       binding.agentName =
         initialize.agentInfo?.title ?? initialize.agentInfo?.name ?? undefined;
       let session:

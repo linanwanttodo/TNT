@@ -175,6 +175,17 @@ window reopens the agent session with `session/load`, so the agent keeps its own
 context. External ACP kernels keep the editor file service and terminal behaviour
 described above.
 
+The extension ships the kernel only as a baseline. At launch it prefers a newer
+kernel on the machine - a cached copy in `~/.tnt/kernel/<version>`, the
+standalone CLI install in `~/.tnt/cli`, or a `tnt` command on PATH - and uses
+the highest version, with the bundled copy winning ties. The shared kernel
+directory is the same one the CLI's update channel installs into: pin a version
+with the `tnt.acp.kernelVersion` setting to roll back, or install a release
+tarball (`tnt-cli-v<version>-<platform>-<arch>.tar.gz`) into
+`~/.tnt/kernel/<version>/package`. If a newer kernel does not speak the
+extension's ACP protocol version, the extension falls back to the bundled
+kernel and shows a notice naming both versions.
+
 ACP is only the boundary between the agent engine and the host. The extension is
 still a native VS Code extension: streaming edits, decorations and highlight
 animations, diagnostics, the problems panel, terminal integration and selection

@@ -150,6 +150,14 @@ TNT 扩展把 TNT 智能体随 vsix 一起打包（`agent/tnt-cli.tar.gz`），�
 `session/load` 重新打开智能体会话，保留智能体自己的上下文。外部 ACP 内核保持上文
 所述的编辑器文件服务与终端行为。
 
+扩展只把内核作为基线随包发布。启动时优先选择机器上版本更高的内核——缓存在
+`~/.tnt/kernel/<version>` 的副本、`~/.tnt/cli` 下独立安装的 CLI，或 PATH 上的
+`tnt` 命令——取版本最高者，版本相同时使用扩展自带的副本。共享内核目录与 CLI
+更新通道使用同一个位置：用 `tnt.acp.kernelVersion` 设置固定版本即可回退，或把发布
+压缩包（`tnt-cli-v<version>-<platform>-<arch>.tar.gz`）解压安装到
+`~/.tnt/kernel/<version>/package`。如果更高版本的内核与扩展的 ACP 协议版本不兼容，
+扩展会回退到自带内核，并提示两个版本号。
+
 ACP 只是智能体引擎与宿主之间的协议边界。扩展本身仍是原生 VS Code 扩展：流式应用
 修改、装饰与高亮动画、诊断、问题面板、终端集成、选区操作都由宿主用 VS Code API
 实现。把引擎换成 ACP 进程不会削弱这些编辑器集成。

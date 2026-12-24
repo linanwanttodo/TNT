@@ -37,6 +37,7 @@ import {
 import * as vscode from "vscode";
 
 import { prepareBundledAgent } from "../acp/bundled";
+import { selectKernelLaunch } from "../acp/kernelSelection";
 import { AcpHost } from "../acp/host";
 import { discoverExternalAcpBackends } from "core/acp/externalDiscovery";
 import {
@@ -532,13 +533,25 @@ export class VsCodeMessenger {
       sendKernelStateChanged: (payload) => {
         this.webviewProtocol.send("acp/kernelStateChanged", payload);
       },
-      prepareBundledAgent: () =>
-        prepareBundledAgent({
+      prepareBundledAgent: () => {
+        const bundled = prepareBundledAgent({
           extensionPath: getExtensionUri().fsPath,
           storageDir: context.globalStorageUri.fsPath,
           extensionVersion:
             String(context.extension.packageJSON.version ?? "") || "0.0.0",
-        }),
+        });
+        const pinnedVersion =
+          vscode.workspace
+            .getConfiguration("tnt.acp")
+            .inspect<string>("kernelVersion")?.globalValue || undefined;
+        return (
+          selectKernelLaunch({
+            globalDir: globalDir(),
+            bundled,
+            pinnedVersion,
+          })?.launch ?? bundled
+        );
+      },
       onSessionOpened: (sessionId, _kernelId, acpSessionId) => {
         try {
           const session = historyManager.load(sessionId);
