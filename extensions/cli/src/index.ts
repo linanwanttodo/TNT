@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable max-lines -- argv entrypoint registers every subcommand in one table */
 
 // MUST be the first import - intercepts console/stdout/stderr before any dependencies load
 import "./startup/init.js";
@@ -17,6 +18,7 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
+import { registerSshCommand } from "./commands/sshCli.js";
 import { registerStorageCommands } from "./commands/storageCli.js";
 import { registerUsageCommand } from "./commands/usageCommand.js";
 import {
@@ -448,6 +450,7 @@ program
 
 (registerGoalsCommand(program),
   registerRemoteCommand(program),
+  registerSshCommand(program),
   registerUsageCommand(program));
 
 program

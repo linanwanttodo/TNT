@@ -1,0 +1,94 @@
+---
+title: "SSH 会话"
+description: "用 tnt ssh 操作远端主机：复用一条 SSH 连接、远端持久 shell 与远端文件工具。"
+---
+
+`tnt ssh <host>` 启动一个普通的 TNT 会话，但命令与文件工具都运行在远端主机上。
+服务器上不安装任何 agent；所有操作通过你本机的 OpenSSH 客户端完成，并借助
+ControlMaster socket 复用一条已认证连接，后续命令只打开新通道，不再重新建立 TCP 连接。
+
+## 快速开始
+
+```bash
+tnt ssh devbox
+# 指定远端初始目录并转发端口
+tnt ssh devbox --cwd /srv/app -L 5432:127.0.0.1:5432
+```
+
+目标地址按原样交给本机 `ssh`（`user@host`、`host` 或 `~/.ssh/config` 中的别名）。
+共享连接验证通过后才进入 TUI，因此认证或主机密钥错误会在会话启动前直接显示。
+
+## 前提
+
+- 本机需要可用的 OpenSSH 客户端（`PATH` 中有 `ssh`）。TNT 不内置 ssh。
+- 认证必须无需终端输入：`ssh-agent` 中已加载的密钥、ssh 配置里的密钥，或你已经在终端执行过一次 `ssh <host>`。
+  TNT 的所有连接都带 `BatchMode=yes`，不会索要密码。
+- 首次连接的主机密钥会被接受并写入 `known_hosts`（`StrictHostKeyChecking=accept-new`）。
+  主机密钥发生变化时会直接拒绝，不会覆盖。
+
+Windows 上的 Win32 OpenSSH 不支持 `ControlMaster`，因此会降级为每条命令建立一次连接，并在启动时提示一次。
+
+## 哪些在本机、哪些在远端
+
+- **命令**：远端持久 shell 在多次调用之间保留 `cd` 与导出的环境变量；断线重连后会恢复上次的工作目录。
+
+## 共享连接
+
+- 控制 socket 放在长度满足平台限制的第一个私有目录中：优先 `$XDG_RUNTIME_DIR/tnt/ssh`，
+  其次 `$TNT_HOME/run/ssh`，最后 `/tmp/tnt-ssh-<uid>`。目录以 `0700` 创建；
+  socket 等同凭据，绝不放进工作区。
+- 空闲 10 分钟后连接自动关闭（`ControlPersist=600`）。可用 `--control-persist <秒数>` 修改，
+  或用 `--no-persist` 在会话退出时主动关闭。
+- `/ssh status` 显示连接状态、socket 路径、远端 shell 当前目录与端口转发；`/ssh disconnect` 关闭连接与远端 shell，
+  下一条命令会自动重连。
+- 属于当前用户的陈旧 socket 会在重新连接前清理。
+
+## 端口转发
+
+启动时传入 `-L` 或 `-R`：
+
+```bash
+tnt ssh devbox -L 5432:127.0.0.1:5432 -R 9000:127.0.0.1:9000
+```
+
+不写绑定地址的规格（如 `5432:host:5432`）在本地只绑定 `127.0.0.1`，不会意外暴露给局域网；
+需要时显式写出绑定地址。端口绑定失败会在建立连接时立即报错，而不是拖到第一次使用。
+
+## 测量复用效果
+
+在本机对比「每次新建连接」与「通过控制 socket 复用」，把 `$HOST` 换成目标主机：
+
+```bash
+HOST=devbox; N=20; SOCK=/tmp/tnt-ssh-bench.sock
+median() { sort -n | awk '{a[NR]=$1} END{print "p50="a[int((NR+1)/2)]"s n="NR}'; }
+
+# 每条命令都新建连接
+for i in $(seq $N); do
+  /usr/bin/time -f '%e' ssh -o ControlMaster=no -o ControlPath=none -o BatchMode=yes "$HOST" true
+done 2>&1 | median
+
+# 复用连接：先起一个 master，再逐条开通道
+ssh -fN -o ControlMaster=yes -o ControlPath="$SOCK" -o ControlPersist=600 -o BatchMode=yes "$HOST"
+for i in $(seq $N); do
+  /usr/bin/time -f '%e' ssh -o ControlPath="$SOCK" -o BatchMode=yes "$HOST" true
+done 2>&1 | median
+ssh -O exit -o ControlPath="$SOCK" "$HOST"
+```
+
+验证连接数没有增长：在两轮测量前后分别统计远端认证次数：
+
+```bash
+journalctl -u ssh -u sshd --since "-2 min" 2>/dev/null | grep -c Accepted \
+  || grep -c Accepted /var/log/auth.log
+```
+
+## 限制
+
+- **没有 PTY**：`vim`、`top`、`less` 等交互程序以及密码提示（不带 `-n` 的 `sudo`、会话内再执行 `ssh`）不可用；
+  非交互命令正常。
+- **非 login shell**：远端 shell 不读取 `.bashrc`、`.profile`，其中定义的别名和 PATH 可能缺失；
+  请把所需环境写进 sshd 配置或命令里。
+- **远端进程随连接结束**：超时的命令会通过通道被终止。需要跨会话存活时请使用 `nohup` 或 `tmux`。
+- **远端权限**：命令与文件工具使用远端用户的权限执行，本地 CLI 沙箱不适用于远端命令。
+- **断线语义**：执行中连接中断的命令会返回「结果未知」，绝不自动重放；下一条命令重建 shell，
+  恢复上次目录并告知环境变量已重置。
