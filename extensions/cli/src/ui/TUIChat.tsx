@@ -146,6 +146,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     inputMode,
     activePermissionRequest,
     activeQuizQuestion,
+    activeCommandInput,
     wasInterrupted,
     queuedMessages,
     streamingText,
@@ -158,6 +159,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
     handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
+    handleCommandInputAnswer,
+    handleCommandInputCancel,
     turnStatus,
   } = useChat({
     assistant: services.config?.config || undefined,
@@ -356,7 +359,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
   const isInputDisabled =
     navState.currentScreen !== "chat" ||
     !!activePermissionRequest ||
-    !!activeQuizQuestion;
+    !!activeQuizQuestion ||
+    !!activeCommandInput;
 
   // Every streaming delta re-renders this component; the composer callbacks
   // are stable wrappers so the input row stays off that path. See
@@ -390,6 +394,8 @@ const TUIChat: React.FC<TUIChatProps> = ({
     handleTreeEntry,
     handleToolPermissionResponse,
     handleQuizAnswer,
+    handleCommandInputAnswer,
+    handleCommandInputCancel,
     handleReload,
     navigateTo,
     jumpToBottom,
@@ -423,7 +429,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
 
   const sessionStatus: SessionStatus = activePermissionRequest
     ? "waiting"
-    : activeQuizQuestion
+    : activeQuizQuestion || activeCommandInput
       ? "waiting"
       : isWaitingForResponse || isCompacting
         ? "working"
@@ -495,8 +501,11 @@ const TUIChat: React.FC<TUIChatProps> = ({
           closeCurrentScreen={closeCurrentScreen}
           activePermissionRequest={activePermissionRequest}
           activeQuizQuestion={activeQuizQuestion}
+          activeCommandInput={activeCommandInput}
           handleToolPermissionResponse={composer.toolPermission}
           handleQuizAnswer={composer.quizAnswer}
+          handleCommandInputAnswer={composer.commandInputAnswer}
+          handleCommandInputCancel={composer.commandInputCancel}
           handleUserMessage={composer.submit}
           showSystemMessage={(content) =>
             setChatHistory((prev) => [

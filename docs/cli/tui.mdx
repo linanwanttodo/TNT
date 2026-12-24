@@ -58,6 +58,28 @@ are listed, at most five; completed items appear in the `Todos done/total`
 header, and further unfinished ones collapse into `· +N` there. The todo panel
 disappears when nothing is left unfinished.
 
+## Interactive commands
+
+A command that stops at a prompt no longer waits for the inactivity timeout.
+TNT watches the end of its output and switches the composer to a prompt state:
+
+- A `[Y/n]` confirmation or a value prompt shows the command's own prompt. Type
+  the answer and press Enter; TNT writes it to the waiting command's stdin.
+  The same answer can be supplied in advance with the Bash tool's `input`
+  parameter when the agent already knows it.
+- A password or passphrase prompt is masked. The value goes only to the
+  command; it is not shown to the model, written to the transcript or logged.
+- Press Esc (or Ctrl+C) to cancel. TNT stops the command and reports the prompt
+  as cancelled.
+
+Prefer flags that never prompt: `-y` for apt-get, dnf, yum and docker,
+`--no-input` for pip, `GIT_TERMINAL_PROMPT=0` for git network prompts, and
+non-interactive flags for editors and `rm`. `sudo` cannot read a password from a
+pipe unless it is given `-S`; use `sudo -n` when credentials are already cached,
+and if it reports that a terminal is required, run that command yourself.
+Commands started in the background get no interactive answers, so give them
+non-interactive flags.
+
 ## Thinking
 
 Reasoning streams into the transcript as it arrives and folds behind

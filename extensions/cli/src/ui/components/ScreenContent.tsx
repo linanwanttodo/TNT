@@ -4,6 +4,7 @@ import React from "react";
 import type { ChatHistoryItem } from "../../../../../core/index.js";
 import type { NavigationScreen } from "../context/NavigationContext.js";
 import type {
+  ActiveCommandInput,
   ActivePermissionRequest,
   ActiveQuizQuestion,
 } from "../hooks/useChat.types.js";
@@ -23,6 +24,7 @@ export interface ScreenContentProps {
   closeCurrentScreen: () => void;
   activePermissionRequest: ActivePermissionRequest | null;
   activeQuizQuestion: ActiveQuizQuestion | null;
+  activeCommandInput: ActiveCommandInput | null;
   handleToolPermissionResponse: (
     requestId: string,
     approved: boolean,
@@ -31,6 +33,8 @@ export interface ScreenContentProps {
     forSession?: boolean,
   ) => void;
   handleQuizAnswer: (requestId: string, answer: string) => void;
+  handleCommandInputAnswer: (requestId: string, value: string) => void;
+  handleCommandInputCancel: (requestId: string) => void;
   handleUserMessage: (message: string, imageMap?: Map<string, Buffer>) => void;
   /** Appends a system line to the transcript, for a screen's own outcome. */
   showSystemMessage?: (message: string) => void;

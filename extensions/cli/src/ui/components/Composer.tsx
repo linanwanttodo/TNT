@@ -31,6 +31,7 @@ interface ComposerProps {
   closeCurrentScreen: () => void;
   activePermissionRequest: any;
   activeQuizQuestion: any;
+  activeCommandInput: any;
   handleToolPermissionResponse: (
     requestId: string,
     approved: boolean,
@@ -39,6 +40,8 @@ interface ComposerProps {
     forSession?: boolean,
   ) => void;
   handleQuizAnswer: (requestId: string, answer: string) => void;
+  handleCommandInputAnswer: (requestId: string, value: string) => void;
+  handleCommandInputCancel: (requestId: string) => void;
   handleUserMessage: (message: string, imageMap?: Map<string, Buffer>) => void;
   /** Appends a system line to the transcript, for a screen's own outcome. */
   showSystemMessage?: (message: string) => void;
@@ -120,8 +123,11 @@ export const Composer: React.FC<ComposerProps> = React.memo((props) => {
         closeCurrentScreen={props.closeCurrentScreen}
         activePermissionRequest={props.activePermissionRequest}
         activeQuizQuestion={props.activeQuizQuestion}
+        activeCommandInput={props.activeCommandInput}
         handleToolPermissionResponse={props.handleToolPermissionResponse}
         handleQuizAnswer={props.handleQuizAnswer}
+        handleCommandInputAnswer={props.handleCommandInputAnswer}
+        handleCommandInputCancel={props.handleCommandInputCancel}
         handleUserMessage={props.handleUserMessage}
         showSystemMessage={props.showSystemMessage}
         onShowStatusMessage={props.onShowStatusMessage}

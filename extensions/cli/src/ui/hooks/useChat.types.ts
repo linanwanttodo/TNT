@@ -1,6 +1,7 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { Session } from "core/index.js";
+import type { CommandInputRequest } from "core/services/CommandInputService.js";
 import { QuestionRequestedEvent } from "core/services/QuizService.js";
 import { ToolCallPreview } from "core/tools/types.js";
 
@@ -63,6 +64,8 @@ export interface ActivePermissionRequest {
 }
 
 export type ActiveQuizQuestion = QuestionRequestedEvent;
+
+export type ActiveCommandInput = CommandInputRequest;
 
 export interface RemoteServerState {
   session: Session;
