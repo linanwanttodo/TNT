@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React, { useEffect, useState } from "react";
 
@@ -20,20 +21,20 @@ interface ReviewProgressProps {
 function StatusIndicator({ status }: { status: ReviewState["status"] }) {
   switch (status) {
     case "pending":
-      return <Text dimColor>{"◌ Pending"}</Text>;
+      return <Text dimColor>{t("review.status.pending")}</Text>;
     case "running":
       return (
         <Box>
           <LoadingAnimation color="magenta" />
-          <Text color="magenta">{" Running"}</Text>
+          <Text color="magenta">{t("review.status.running")}</Text>
         </Box>
       );
     case "pass":
-      return <Text color="green">{"✓ Pass"}</Text>;
+      return <Text color="green">{t("review.status.pass")}</Text>;
     case "fail":
-      return <Text color="red">{"✗ Fail"}</Text>;
+      return <Text color="red">{t("review.status.fail")}</Text>;
     case "error":
-      return <Text color="red">{"✗ Error"}</Text>;
+      return <Text color="red">{t("review.status.error")}</Text>;
   }
 }
 
@@ -72,18 +73,23 @@ export const ReviewProgress: React.FC<ReviewProgressProps> = ({
   return (
     <Box flexDirection="column" paddingTop={1} paddingBottom={1}>
       <Box gap={1}>
-        <Text bold>tnt review</Text>
+        <Text bold>{t("review.title")}</Text>
         {baseBranch ? (
           <>
             <Text dimColor>─</Text>
             <Text>
-              {checks.length} review{checks.length === 1 ? "" : "s"} against{" "}
-              {baseBranch}
+              {t("review.count", {
+                count: checks.length,
+                plural: checks.length === 1 ? "" : "s",
+                branch: baseBranch,
+              })}
             </Text>
             <Text dimColor>─</Text>
             <Text>
-              {changedFileCount} changed file
-              {changedFileCount === 1 ? "" : "s"}
+              {t("review.changedFiles", {
+                count: changedFileCount,
+                plural: changedFileCount === 1 ? "" : "s",
+              })}
             </Text>
           </>
         ) : null}
@@ -93,16 +99,16 @@ export const ReviewProgress: React.FC<ReviewProgressProps> = ({
         <Box>
           <Box width={COL_NAME}>
             <Text bold dimColor>
-              Review
+              {t("review.column.name")}
             </Text>
           </Box>
           <Box width={COL_STATUS}>
             <Text bold dimColor>
-              Status
+              {t("review.column.status")}
             </Text>
           </Box>
           <Text bold dimColor>
-            Time
+            {t("review.column.time")}
           </Text>
         </Box>
 
@@ -111,7 +117,7 @@ export const ReviewProgress: React.FC<ReviewProgressProps> = ({
         {loading && checks.length === 0 ? (
           <Box>
             <LoadingAnimation color="cyan" />
-            <Text dimColor>{" Loading reviews…"}</Text>
+            <Text dimColor>{t("review.loading")}</Text>
           </Box>
         ) : (
           checks.map((check, i) => (

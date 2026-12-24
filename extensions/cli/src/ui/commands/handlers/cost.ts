@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { modelTokenPrices } from "core/util/calculateRequestCost.js";
 
 import { recallCacheRound } from "../../../cache/cacheBreakReport.js";
@@ -83,7 +84,11 @@ export function handleCost(): SlashCommandResult {
     const contextTokens = usage.promptTokens;
     if (contextTokens > 0) {
       lines.push(
-        `Context: ${compactTokenCount(contextTokens)} / ${compactTokenCount(limit)} (${percent(contextTokens / limit)})`,
+        t("cost.context", {
+          tokens: compactTokenCount(contextTokens),
+          limit: compactTokenCount(limit),
+          percent: percent(contextTokens / limit),
+        }),
       );
     }
   }
@@ -92,28 +97,38 @@ export function handleCost(): SlashCommandResult {
   const cached = usage.promptTokensDetails?.cachedTokens ?? 0;
   if (input > 0 && cached > 0) {
     lines.push(
-      `Cache hit: ${percent(cached / input)} (${compactTokenCount(cached)})`,
+      t("cost.cacheHit", {
+        percent: percent(cached / input),
+        cached: compactTokenCount(cached),
+      }),
     );
   }
 
-  lines.push(`Output: ${compactTokenCount(usage.completionTokens)} tokens`);
+  lines.push(
+    t("cost.output", { tokens: compactTokenCount(usage.completionTokens) }),
+  );
 
   if (usage.totalCost > 0) {
     lines.push(
-      `Cost: ${formatCostAmount(usage.totalCost)}${
-        usage.unpricedRequests ? ` (+${usage.unpricedRequests} unpriced)` : ""
+      `${t("cost.cost", { amount: formatCostAmount(usage.totalCost) })}${
+        usage.unpricedRequests
+          ? t("cost.unpriced", { count: usage.unpricedRequests })
+          : ""
       }`,
     );
   }
 
   if (usage.compaction) {
     lines.push(
-      `Compaction: ${usage.compaction.requests} request(s), ${formatCostAmount(usage.compaction.cost)}`,
+      t("cost.compaction", {
+        requests: usage.compaction.requests,
+        cost: formatCostAmount(usage.compaction.cost),
+      }),
     );
   }
 
   if (lines.length === 0) {
-    return { output: "No usage yet this session." };
+    return { output: t("cost.none") };
   }
   lines.push(...cacheReportLines());
   return { output: lines.join("\n") };

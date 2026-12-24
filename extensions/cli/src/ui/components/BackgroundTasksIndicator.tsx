@@ -8,10 +8,13 @@ import { backgroundJobService } from "../../services/BackgroundJobService.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 
 /** One word per job kind, the way the footer names a group of them. */
-const KIND_LABEL: Record<BackgroundJobKind, string> = {
-  shell: "shell",
-  monitor: "monitor",
-  polled: "editor terminal",
+const KIND_LABEL: Record<
+  BackgroundJobKind,
+  "jobs.kind.shell" | "jobs.kind.monitor" | "jobs.kind.polled"
+> = {
+  shell: "jobs.kind.shell",
+  monitor: "jobs.kind.monitor",
+  polled: "jobs.kind.polled",
 };
 
 /**
@@ -22,7 +25,7 @@ const KIND_LABEL: Record<BackgroundJobKind, string> = {
 export function jobsFooterText(counts: Map<BackgroundJobKind, number>): string {
   return Array.from(counts.entries())
     .map(([kind, count]) => {
-      const label = KIND_LABEL[kind];
+      const label = t(KIND_LABEL[kind]);
       return count === 1 ? `1 ${label}` : `${count} ${label}s`;
     })
     .join(" · ");
@@ -53,7 +56,10 @@ const BackgroundTasksNotice: React.FC = () => {
     <Box paddingLeft={2}>
       <Text dimColor>↳ </Text>
       <Text color="cyan">
-        {running.length} background task{running.length === 1 ? "" : "s"}
+        {t("jobs.backgroundTasks", {
+          count: running.length,
+          plural: running.length === 1 ? "" : "s",
+        })}
       </Text>
       <Text dimColor> · {t("jobs.viewOrStop")}</Text>
     </Box>

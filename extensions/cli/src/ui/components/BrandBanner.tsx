@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import { Box, Text } from "ink";
 import React from "react";
 
@@ -45,7 +46,7 @@ export const BrandBanner: React.FC<BrandBannerProps> = ({ version }) => {
       >
         <Text>{getDisplayableAsciiArt()}</Text>
         <Text>{`TNT CLI v${version} · ${modelName}`}</Text>
-        <Text color="gray">Send /help for help information.</Text>
+        <Text color="gray">{t("intro.helpHint")}</Text>
       </Box>
     );
   }
@@ -65,7 +66,7 @@ export const BrandBanner: React.FC<BrandBannerProps> = ({ version }) => {
           {modelName}
           {thinking ? ` · ${thinking}` : ""}
         </Text>
-        <Text color="gray">Send /help for help information.</Text>
+        <Text color="gray">{t("intro.helpHint")}</Text>
       </Box>
     </Box>
   );

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { t } from "core/i18n/index.js";
 import { memoryLocations, type MemoryLocation } from "core/memory/locations.js";
 import type { MemoryHeader, MemoryScope } from "core/memory/memoryTypes.js";
 import {
@@ -48,19 +49,19 @@ function memoryFiles(deps: ManagementDeps): MemoryFile[] {
   const cwd = cwdOf(deps);
   const files: MemoryFile[] = [
     {
-      label: "global memory",
+      label: t("memory.label.global"),
       path: path.join(env.continueHome, "TNT.md"),
       kind: "memory",
     },
     {
-      label: "project memory",
+      label: t("memory.label.project"),
       path: path.join(cwd, ".tnt", "TNT.md"),
       kind: "memory",
     },
   ];
   for (const file of projectDocFiles(cwd).files) {
     files.push({
-      label: "project instructions",
+      label: t("memory.label.instructions"),
       path: file,
       kind: "instructions",
     });
@@ -96,10 +97,15 @@ function stores(deps: ManagementDeps): {
     archived += scanned.archived.length;
     headers.push(...scanned.headers);
     summaries.push(
-      `  ${location.dir} [${location.scope}] ${scanned.headers.length} active` +
-        (scanned.archived.length > 0
-          ? `, ${scanned.archived.length} retired (/memory prune)`
-          : ""),
+      t("memory.summary", {
+        dir: location.dir,
+        scope: location.scope,
+        active: scanned.headers.length,
+        retired:
+          scanned.archived.length > 0
+            ? t("memory.retired", { count: scanned.archived.length })
+            : "",
+      }),
     );
     for (const header of scanned.headers) {
       active.push({
@@ -111,9 +117,8 @@ function stores(deps: ManagementDeps): {
     }
   }
 
-  const duplicates = duplicateGroups(headers).map(
-    (group) =>
-      `  ${group.slugs.join(", ")} share one description; keep one and supersede the others`,
+  const duplicates = duplicateGroups(headers).map((group) =>
+    t("memory.duplicates", { slugs: group.slugs.join(", ") }),
   );
   return { locations, summaries, active, archived, duplicates };
 }
@@ -144,8 +149,7 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
   const description = words.join(" ").trim();
   if (!description) {
     return {
-      output:
-        'Usage: /memory add "<what you learned>" [--global|--team <name>] [--type feedback] [--tags a,b]',
+      output: t("memory.addUsage"),
       localOnly: true,
     };
   }
@@ -153,7 +157,7 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
   const typeRaw = flags.get("type") ?? "project";
   if (!isMemoryType(typeRaw)) {
     return {
-      output: `Unknown memory type "${typeRaw}". Use one of: user, feedback, project, reference.`,
+      output: t("memory.unknownType", { type: typeRaw }),
       localOnly: true,
     };
   }
@@ -161,7 +165,7 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
   const team = flags.get("team");
   if (team !== undefined && !isSafeTeamName(team)) {
     return {
-      output: `"${team}" is not a usable team name.`,
+      output: t("memory.badTeamName", { team }),
       localOnly: true,
     };
   }
@@ -179,7 +183,7 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
   const location = findLocation(locations, scope, team);
   if (!location) {
     return {
-      output: `No memory directory for scope ${scope}.`,
+      output: t("memory.noDirectory", { scope }),
       localOnly: true,
     };
   }
@@ -188,13 +192,16 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
   const filePath = memoryFilePath(location, slug);
   if (!isWithinMemoryDir(location.dir, filePath)) {
     return {
-      output: `Refusing to write ${filePath}: it is outside ${location.dir}.`,
+      output: t("memory.outsideDir", {
+        file: filePath,
+        dir: location.dir,
+      }),
       localOnly: true,
     };
   }
   if (fs.existsSync(filePath)) {
     return {
-      output: `${filePath} exists. Edit it instead of adding a second note about the same thing.`,
+      output: t("memory.exists", { file: filePath }),
       localOnly: true,
     };
   }
@@ -208,7 +215,9 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
   });
   if (formatted.content === undefined) {
     return {
-      output: `Not written: ${formatted.problems.join("; ")}.`,
+      output: t("memory.notWritten", {
+        problems: formatted.problems.join("; "),
+      }),
       localOnly: true,
     };
   }
@@ -217,12 +226,15 @@ function addMemory(args: string[], deps: ManagementDeps): SlashCommandResult {
     fs.writeFileSync(filePath, formatted.content);
   } catch (error) {
     return {
-      output: `Could not write ${filePath}: ${String(error)}`,
+      output: t("memory.writeFailed", {
+        file: filePath,
+        error: String(error),
+      }),
       localOnly: true,
     };
   }
   return {
-    output: `Wrote ${filePath}. It reaches the next session's index; edit the file to add Why and How to apply.`,
+    output: t("memory.written", { file: filePath }),
     localOnly: true,
   };
 }
@@ -246,15 +258,25 @@ function pruneMemories(
       const target = dryRun ? undefined : archiveMemoryFile(entry.header);
       if (dryRun) {
         lines.push(
-          `  would archive ${entry.header.filePath} (${entry.reason})`,
+          t("memory.wouldArchive", {
+            file: entry.header.filePath,
+            reason: entry.reason,
+          }),
         );
       } else if (target) {
         lines.push(
-          `  archived ${entry.header.filePath} (${entry.reason}) -> ${target}`,
+          t("memory.archived", {
+            file: entry.header.filePath,
+            reason: entry.reason,
+            target,
+          }),
         );
       } else {
         lines.push(
-          `  could not archive ${entry.header.filePath} (${entry.reason})`,
+          t("memory.archiveFailed", {
+            file: entry.header.filePath,
+            reason: entry.reason,
+          }),
         );
       }
     }
@@ -262,13 +284,14 @@ function pruneMemories(
 
   if (lines.length === 0) {
     return {
-      output:
-        "Nothing to prune: no memory is expired, superseded or over the size ceiling.",
+      output: t("memory.nothingToPrune"),
       localOnly: true,
     };
   }
   return {
-    output: [dryRun ? "Dry run:" : "Pruned:", ...lines].join("\n"),
+    output: [dryRun ? t("memory.dryRun") : t("memory.pruned"), ...lines].join(
+      "\n",
+    ),
     localOnly: true,
   };
 }
@@ -277,16 +300,17 @@ function recallSwitch(mode: string | undefined): SlashCommandResult {
   const normalized = (mode ?? "").trim().toLowerCase();
   if (normalized !== "on" && normalized !== "off") {
     return {
-      output: `Memory recall is ${isMemoryRecallEnabled() ? "on" : "off"} (/memory recall on|off).`,
+      output: t("memory.recallState", {
+        state: isMemoryRecallEnabled()
+          ? t("memory.stateOn")
+          : t("memory.stateOff"),
+      }),
       localOnly: true,
     };
   }
   setMemoryRecallEnabled(normalized === "on");
   return {
-    output:
-      normalized === "on"
-        ? "Memory recall on: the memories that match this session are injected with their bodies."
-        : "Memory recall off: only the one-line index is injected; read a memory file for the body.",
+    output: normalized === "on" ? t("memory.recallOn") : t("memory.recallOff"),
     localOnly: true,
   };
 }
@@ -296,14 +320,17 @@ function recallLimit(raw: string | undefined): SlashCommandResult {
     const parsed = Number.parseInt(raw, 10);
     if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_RECALL_SETTING) {
       return {
-        output: `Use a number from 0 to ${MAX_RECALL_SETTING}.`,
+        output: t("memory.maxInvalid", { max: MAX_RECALL_SETTING }),
         localOnly: true,
       };
     }
     setMemoryMaxRecall(parsed);
   }
   return {
-    output: `At most ${memoryMaxRecall()} memories are injected per session (/memory max <0-${MAX_RECALL_SETTING}>).`,
+    output: t("memory.maxCurrent", {
+      max: memoryMaxRecall(),
+      limit: MAX_RECALL_SETTING,
+    }),
     localOnly: true,
   };
 }
@@ -316,10 +343,7 @@ export function handleMemory(
   if (sub === "enable" || sub === "disable") {
     setMemoryEnabled(sub === "enable");
     return {
-      output:
-        sub === "enable"
-          ? "Memory enabled: the memory index, the recalled memories and the legacy TNT.md files are injected into the system prompt."
-          : "Memory disabled: memory files stay on disk but are not injected.",
+      output: sub === "enable" ? t("memory.enableOn") : t("memory.enableOff"),
       localOnly: true,
     };
   }
@@ -345,69 +369,98 @@ export function handleMemory(
           );
     if (!file) {
       return {
-        output: `No memory file matches "${selector}". Run /memory list first.`,
+        output: t("memory.showUnknown", { selector }),
         localOnly: true,
       };
     }
     if (!fs.existsSync(file.path)) {
       return {
-        output: `${file.path} does not exist yet. Create it to add ${file.label}.`,
+        output: t("memory.showMissing", {
+          path: file.path,
+          label: file.label,
+        }),
         localOnly: true,
       };
     }
     const content = fs.readFileSync(file.path, "utf-8");
     const shown =
       content.length > 4000
-        ? `${content.slice(0, 4000)}\n… (truncated, ${content.length} chars total)`
+        ? `${content.slice(0, 4000)}\n${t("memory.truncated", {
+            chars: content.length,
+          })}`
         : content;
     return {
-      output: `${file.path} (${file.label}):\n\n${shown}\n\nEdit it at that path with your editor.`,
+      output: t("memory.showBody", {
+        path: file.path,
+        label: file.label,
+        body: shown,
+      }),
       localOnly: true,
     };
   }
   const lines = files.map((file, index) => {
-    let detail = "not present";
+    let detail = t("memory.notPresent");
     try {
       const stat = fs.statSync(file.path);
       const content = fs.readFileSync(file.path, "utf-8");
       const firstLine =
         content.split("\n").find((line) => line.trim() !== "") ?? "";
-      detail = `${stat.size} bytes, ${content.split("\n").length} lines — ${firstLine.slice(0, 80)}`;
+      detail = t("memory.fileDetail", {
+        bytes: stat.size,
+        lines: content.split("\n").length,
+        firstLine: firstLine.slice(0, 80),
+      });
     } catch {
       // Absent is a state worth showing, with the path to create.
     }
-    return `  ${index + 1}. ${file.path} [${file.label}] ${detail}`;
+    return t("memory.fileLine", {
+      index: index + 1,
+      path: file.path,
+      label: file.label,
+      detail,
+    });
   });
 
   const store = stores(deps);
-  const listed = store.active
-    .slice(0, 20)
-    .map(
-      (entry) =>
-        `  ${entry.slug} | ${entry.type} | ${entry.age} | ${entry.description.slice(0, 80)}`,
-    );
+  const listed = store.active.slice(0, 20).map((entry) =>
+    t("memory.activeRow", {
+      slug: entry.slug,
+      type: entry.type,
+      age: entry.age,
+      description: entry.description.slice(0, 80),
+    }),
+  );
   if (store.active.length > listed.length) {
-    listed.push(`  ... ${store.active.length - listed.length} more`);
+    listed.push(
+      t("memory.more", { count: store.active.length - listed.length }),
+    );
   }
 
   return {
     output: [
-      `Memory injection: ${isMemoryEnabled() ? "enabled" : "disabled"} (/memory enable|disable)`,
-      `Recall: ${isMemoryRecallEnabled() ? "on" : "off"}, at most ${memoryMaxRecall()} per session (/memory recall on|off, /memory max <n>)`,
-      "Legacy files loaded whole:",
+      isMemoryEnabled() ? t("memory.injectionOn") : t("memory.injectionOff"),
+      t("memory.recallLine", {
+        state: isMemoryRecallEnabled()
+          ? t("memory.stateOn")
+          : t("memory.stateOff"),
+        max: memoryMaxRecall(),
+      }),
+      t("memory.legacyHeader"),
       ...lines,
       ...(store.summaries.length > 0
         ? [
-            `Stored memories: ${store.active.length} active${store.archived > 0 ? `, ${store.archived} retired` : ""}`,
+            t("memory.stored", {
+              active: store.active.length,
+              retired:
+                store.archived > 0
+                  ? t("memory.storedRetired", { count: store.archived })
+                  : "",
+            }),
             ...store.summaries,
-            ...(listed.length > 0
-              ? ["  slug | type | updated | description", ...listed]
-              : []),
+            ...(listed.length > 0 ? [t("memory.tableHeader"), ...listed] : []),
           ]
-        : [
-            'Stored memories: none. /memory add "<what you learned>" writes the first one.',
-          ]),
-      "Show: /memory show <number>. Edit the file at its path; there is no in-CLI editor.",
+        : [t("memory.storedNone")]),
+      t("memory.showHint"),
     ].join("\n"),
     localOnly: true,
   };

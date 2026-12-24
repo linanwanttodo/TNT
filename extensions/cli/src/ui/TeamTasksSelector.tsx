@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import type { TeamTaskView } from "core/index.js";
 import { Box, Text, useInput } from "ink";
 import React, {
@@ -133,7 +134,7 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
     }
     if (input === "r") {
       refresh();
-      setMessage("Refreshed.");
+      setMessage(t("teamTasks.refreshed"));
       return;
     }
     if (key.return) setDetail(true);
@@ -152,17 +153,21 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
       (task) => task.status === "completed",
     ).length;
     const active = tasks.filter((task) => task.status === "in_progress").length;
-    return `${completed}/${tasks.length} completed, ${active} active`;
+    return t("teamTasks.summary", {
+      completed,
+      total: tasks.length,
+      active,
+    });
   }, [tasks]);
 
   if (!runId) {
     return (
       <Box {...themedBoxStyles(theme)} flexDirection="column">
         <Text color={theme.accent} bold>
-          Team Tasks
+          {t("teamTasks.title")}
         </Text>
-        <Text color={theme.text.secondary}>No active team run.</Text>
-        <Text color={theme.text.subtle}>Esc to return</Text>
+        <Text color={theme.text.secondary}>{t("teamTasks.noRun")}</Text>
+        <Text color={theme.text.subtle}>{t("teamTasks.escReturn")}</Text>
       </Box>
     );
   }
@@ -171,10 +176,10 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
     return (
       <Box {...themedBoxStyles(theme)} flexDirection="column">
         <Text color={theme.accent} bold>
-          Team Tasks
+          {t("teamTasks.title")}
         </Text>
-        <Text color={theme.text.secondary}>No tasks in this team run.</Text>
-        <Text color={theme.text.subtle}>r to refresh, Esc to return</Text>
+        <Text color={theme.text.secondary}>{t("teamTasks.none")}</Text>
+        <Text color={theme.text.subtle}>{t("teamTasks.refreshHint")}</Text>
       </Box>
     );
   }
@@ -183,34 +188,45 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
     return (
       <Box {...themedBoxStyles(theme)} flexDirection="column">
         <Text color={theme.accent} bold>
-          Team Task
+          {t("teamTasks.detailTitle")}
         </Text>
         <Text color={theme.text.secondary}>{summary}</Text>
         <Text> </Text>
         <Text bold>{selected.subject}</Text>
-        <Text color={theme.text.secondary}>ID: {selected.taskId}</Text>
-        <Text color={statusColor(theme, selected)}>
-          {selected.status}
-          {selected.blocked ? " (blocked)" : ""}
+        <Text color={theme.text.secondary}>
+          {t("teamTasks.id", { id: selected.taskId })}
         </Text>
-        <Text>Owner: {selected.owner ?? "unassigned"}</Text>
+        <Text color={statusColor(theme, selected)}>
+          {selected.blocked
+            ? t("teamTasks.blocked", { status: selected.status })
+            : selected.status}
+        </Text>
+        <Text>
+          {t("teamTasks.owner", {
+            owner: selected.owner ?? t("teamTasks.unassigned"),
+          })}
+        </Text>
         {selected.dependsOn.length > 0 && (
-          <Text>Depends on: {selected.dependsOn.join(", ")}</Text>
+          <Text>
+            {t("teamTasks.dependsOn", {
+              tasks: selected.dependsOn.join(", "),
+            })}
+          </Text>
         )}
         {selected.description && (
           <Box marginTop={1} flexDirection="column">
-            <Text color={theme.text.secondary}>Description</Text>
+            <Text color={theme.text.secondary}>
+              {t("teamTasks.description")}
+            </Text>
             <Text>{selected.description}</Text>
           </Box>
         )}
         <Box marginTop={1} flexDirection="column">
-          <Text>Act as: {owner} (left/right to choose)</Text>
-          <Text color={theme.text.subtle}>
-            Space to claim, c to complete, b/Esc to return
-          </Text>
+          <Text>{t("teamTasks.actAs", { owner })}</Text>
+          <Text color={theme.text.subtle}>{t("teamTasks.detailHint")}</Text>
           {selected.blocked && (
             <Text color={theme.status.warning}>
-              Complete the dependencies before changing this task.
+              {t("teamTasks.blockedNote")}
             </Text>
           )}
           {message && <Text color={theme.text.secondary}>{message}</Text>}
@@ -222,12 +238,10 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
   return (
     <Box {...themedBoxStyles(theme)} flexDirection="column">
       <Text color={theme.accent} bold>
-        Team Tasks
+        {t("teamTasks.title")}
       </Text>
       <Text color={theme.text.secondary}>{summary}</Text>
-      <Text color={theme.text.subtle}>
-        Up/Down to navigate, Enter for details, r to refresh, Esc to return
-      </Text>
+      <Text color={theme.text.subtle}>{t("teamTasks.listHint")}</Text>
       <Text> </Text>
       {tasks.map((task, index) => (
         <Box key={task.taskId} flexDirection="row" gap={1}>
@@ -239,7 +253,11 @@ export function TeamTasksSelector({ onCancel }: TeamTasksSelectorProps) {
           <Text color={statusColor(theme, task)}>{task.status.padEnd(11)}</Text>
           <Text bold={index === selectedIndex}>{task.subject}</Text>
           {task.owner && <Text color={theme.text.subtle}>@{task.owner}</Text>}
-          {task.blocked && <Text color={theme.status.warning}>blocked</Text>}
+          {task.blocked && (
+            <Text color={theme.status.warning}>
+              {t("teamTasks.blockedTag")}
+            </Text>
+          )}
         </Box>
       ))}
       {message && <Text color={theme.text.secondary}>{message}</Text>}

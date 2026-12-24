@@ -103,7 +103,9 @@ export function ResourceDebugBar({ visible }: ResourceDebugBarProps) {
       </Text>
       <Text color="gray"> | </Text>
 
-      <Text color="gray">HEAP: {formatPercent(heapPercent)}</Text>
+      <Text color="gray">
+        {t("debug.heap", { percent: formatPercent(heapPercent) })}
+      </Text>
       <Text color="gray"> | </Text>
 
       <Text color={getCpuColor()}>CPU: {formatPercent(cpuPercent)}</Text>
@@ -162,7 +164,7 @@ export function ResourceDebugDetails({ visible }: { visible: boolean }) {
       marginTop={1}
     >
       <Text color="cyan" bold>
-        Resource Usage Summary
+        {t("debug.resourceUsageSummary")}
       </Text>
 
       <Box marginTop={1}>
