@@ -34,6 +34,7 @@ import { describeChangedFiles } from "../../agent/changedFiles.js";
 import { takeExplorationNote } from "../../agent/explorationNote.js";
 import { carryBranchSummary } from "../../compaction/branchSummary.js";
 import { describeContextBudget } from "../../compaction/contextBudget.js";
+import { consolidateMemoryAfterTurn } from "../../memory/sessionConsolidation.js";
 import { interactionBroker } from "../../permissions/interactionBroker.js";
 import { liveHub } from "../../protocol/liveHub.js";
 import { services } from "../../services/index.js";
@@ -689,6 +690,7 @@ export function useChat({
       }
       telemetryService.stopActiveTime();
       fireStop(lastAssistantTextRef.current ?? undefined).catch(() => {});
+      void consolidateMemoryAfterTurn().catch(() => {});
 
       // The engine has actually returned, so the interrupt settles now:
       // a turn that produced nothing hands its message back to the

@@ -180,6 +180,7 @@ function readHeader(
     ...(parsed.created ? { created: parsed.created } : {}),
     ...(parsed.expires ? { expires: parsed.expires } : {}),
     supersedes: parsed.supersedes,
+    ...(parsed.source ? { source: parsed.source } : {}),
     mtimeMs: parsed.mtimeMs,
     bytes: parsed.bytes,
   };

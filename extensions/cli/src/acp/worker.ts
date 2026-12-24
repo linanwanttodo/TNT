@@ -57,6 +57,7 @@ import {
 } from "core/utils/tokenizer.js";
 
 import { contentWithAttachments, expandMentions } from "../agent/atMentions.js";
+import { consolidateMemoryAfterTurn } from "../memory/sessionConsolidation.js";
 import {
   initializeServices,
   serviceContainer,
@@ -867,6 +868,7 @@ export async function runAcpWorker(
         model,
       }).catch(() => undefined);
       await fireStop(response).catch(() => {});
+      await consolidateMemoryAfterTurn().catch(() => {});
     }
 
     saveSession();

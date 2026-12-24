@@ -50,3 +50,41 @@ export function memoryMaxRecall(): number {
   if (!Number.isFinite(parsed)) return 5;
   return Math.min(Math.max(Math.floor(parsed), 0), MAX_RECALL_SETTING);
 }
+
+/**
+ * Background consolidation of a finished session into memory files. On by
+ * default: it only writes what the user asked to remember in so many words,
+ * and the rule pass costs no model call. `model` is the separate opt-in for
+ * the small-model pass, off until a model for the `summarize` role is
+ * configured.
+ */
+export function isMemoryAutoEnabled(): boolean {
+  return readSettingsSection<{ auto?: unknown }>("memory")?.auto !== false;
+}
+
+export function setMemoryAutoEnabled(auto: boolean): void {
+  const current = readSettingsSection<Record<string, unknown>>("memory") ?? {};
+  writeSettingsSection("memory", { ...current, auto });
+}
+
+export function isMemoryModelEnabled(): boolean {
+  return readSettingsSection<{ model?: unknown }>("memory")?.model === true;
+}
+
+export function setMemoryModelEnabled(model: boolean): void {
+  const current = readSettingsSection<Record<string, unknown>>("memory") ?? {};
+  writeSettingsSection("memory", { ...current, model });
+}
+
+export const MAX_MODEL_CALLS_SETTING = 50;
+export const DEFAULT_MODEL_CALLS_PER_DAY = 4;
+
+export function memoryModelDailyLimit(): number {
+  const raw = readSettingsSection<{ modelDailyLimit?: unknown }>(
+    "memory",
+  )?.modelDailyLimit;
+  const parsed =
+    typeof raw === "number" ? raw : Number.parseInt(String(raw), 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_MODEL_CALLS_PER_DAY;
+  return Math.min(Math.max(Math.floor(parsed), 0), MAX_MODEL_CALLS_SETTING);
+}

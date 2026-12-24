@@ -44,6 +44,7 @@ supersedes: [vitest-threads]
 | `expires` | 可选；到这一天起不再注入 |
 | `tags` | 可选；命中标签比命中文件名权重更高 |
 | `supersedes` | 可选；本条取代的 slug，那些条目会被归档 |
+| `source` | 可选；来源，例如会话中学到的条目标为 `session:<id>` |
 
 没有 frontmatter 的文件照样会被读取：降级为 legacy 记忆，描述取第一行，年龄取
 文件修改时间。frontmatter 写坏也按同样方式处理，所以一个笔误不会让笔记消失。
@@ -78,6 +79,24 @@ supersedes: [vitest-threads]
 这些上限不删除任何东西。过期、被取代或超出上限的记忆会移入同目录下的
 `archive/`，一个 `mv` 就能撤销。
 
+## 自动整理
+
+回合结束时可以自动写入记忆，格式与目录和 `/memory add` 完全一致。写出的就是普通
+记忆：索引和召回都能看到，`source` 标明来自哪个会话，`created`/`updated` 给出日期。
+
+两路候选共用一份合并计划，都会先与现有生效记忆去重：
+
+- **规则**：默认开启且零成本。只保留用户明说的内容——「记住……」——以及明确
+  的约束（「always……」「不要……」）。没说要记、也没调用模型，所以不会多抽东西。
+- **小模型**：默认关闭，需配置并打开。当 `summarize` 角色配置了与会话不同的模型时，
+  回合结束可以把最近的对话（用户文本与助手正文，有长度上限）发给它，返回 JSON
+  候选列表。绝不用会话自己的模型，每个会话最多一次，每日调用上限（默认 4 次）记录在
+  `~/.tnt/memory-consolidation.json`。
+
+无论来源如何，合并都是确定性的：完全重复跳过；近似重复写为新记忆并在 `supersedes`
+中指向旧条目（随后被保留策略归档）；slug 已有文件则原地更新。每次运行都会记入日志，
+所以 `/memory undo` 会撤掉上一次新增的条目并恢复被它更新的文件。
+
 ## 命令
 
 | 命令 | 作用 |
@@ -89,6 +108,14 @@ supersedes: [vitest-threads]
 | `/memory enable` / `disable` | 关闭或开启记忆注入 |
 | `/memory recall on` / `off` | 只注入索引，或索引加匹配的正文 |
 | `/memory max <0-10>` | 每个会话最多召回多少条 |
+| `/memory auto on` / `off` | 回合结束时的后台自动整理 |
+| `/memory model on` / `off` | 小模型整理（需要配置 `summarize` 角色模型） |
+| `/memory consolidate` | 立即对当前会话整理一次 |
+| `/memory disable <slug>` / `enable <slug>` | 按过期停止或恢复注入单条记忆 |
+| `/memory remove <slug>` | 归档一条记忆 |
+| `/memory undo` | 撤销上一次整理 |
+
+有来源的记忆在 `/memory list` 中会额外显示来源会话。
 
 开关与上限存放在用户设置文件的 `memory` 段（`memory.enabled`、`memory.recall`、
-`memory.maxRecall`）。
+`memory.maxRecall`、`memory.auto`、`memory.model`、`memory.modelDailyLimit`）。

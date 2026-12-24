@@ -5,6 +5,7 @@ import {
   isoDateOf,
   MAX_MEMORY_BODY_CHARS,
   MEMORY_TYPES,
+  slugOf,
   type MemoryScope,
   type MemoryType,
 } from "./memoryTypes.js";
@@ -36,6 +37,12 @@ export interface NewMemory {
   readonly body: string;
   readonly type: MemoryType;
   readonly tags?: readonly string[];
+  /** Slugs this memory replaces. */
+  readonly supersedes?: readonly string[];
+  /** Where the memory came from, e.g. `session:<id>`. */
+  readonly source?: string;
+  /** ISO date the memory was first written; defaults to `now`. */
+  readonly created?: string;
   readonly now?: Date;
 }
 
@@ -77,13 +84,21 @@ export function formatMemoryFile(memory: NewMemory): FormattedMemory {
 
   const date = isoDateOf(memory.now ?? new Date());
   const tags = (memory.tags ?? []).map((tag) => slugify(tag)).filter(Boolean);
+  const supersedes = (memory.supersedes ?? [])
+    .map((slug) => slugOf(slug))
+    .filter(Boolean);
+  const source = memory.source?.replace(/\s+/g, " ").trim();
   const content = [
     "---",
     `description: ${yamlScalar(description)}`,
     `type: ${memory.type}`,
-    `created: ${date}`,
+    `created: ${memory.created ?? date}`,
     `updated: ${date}`,
     ...(tags.length > 0 ? [`tags: [${tags.join(", ")}]`] : []),
+    ...(supersedes.length > 0
+      ? [`supersedes: [${supersedes.join(", ")}]`]
+      : []),
+    ...(source ? [`source: ${yamlScalar(source)}`] : []),
     "---",
     memory.body.trim(),
     "",

@@ -45,6 +45,8 @@ export interface MemoryHeader {
   readonly expires?: string;
   /** Slugs this memory replaces; those are archived instead of recalled. */
   readonly supersedes: readonly string[];
+  /** Where the memory came from, e.g. `session:<id>` for one learned in a session. */
+  readonly source?: string;
   readonly mtimeMs: number;
   readonly bytes: number;
 }
@@ -169,6 +171,9 @@ export function parseMemory(
     supersedes: stringList(frontmatter.supersedes).map((value) =>
       slugOf(value),
     ),
+    ...(typeof frontmatter.source === "string" && frontmatter.source.trim()
+      ? { source: frontmatter.source.trim() }
+      : {}),
     mtimeMs: input.mtimeMs,
     bytes: input.bytes,
     body,
