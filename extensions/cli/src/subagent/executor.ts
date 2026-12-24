@@ -27,7 +27,6 @@ import { PLAN_MODE_POLICIES } from "../permissions/defaultPolicies.js";
 import type { PermissionMode } from "../permissions/types.js";
 import { publishAgentEvent } from "../protocol/eventBus.js";
 import { ROOT_REALM, realmTree, type RealmId } from "../realm/realmTree.js";
-import { services } from "../services/index.js";
 import { ModelServiceState } from "../services/types.js";
 import { runAgentTurn } from "../session/controller.js";
 import {
@@ -416,11 +415,14 @@ async function buildAgentSystemMessage(
   dispatchablePrompt?: string,
   skills?: readonly string[],
 ): Promise<string> {
-  const baseMessage = hasEngineServices()
-    ? await engineServices().systemMessage.getSystemMessage(mode as any)
-    : services.systemMessage
-      ? await services.systemMessage.getSystemMessage(mode as any)
-      : "";
+  let baseMessage = "";
+  try {
+    baseMessage = await engineServices().systemMessage.getSystemMessage(
+      mode as any,
+    );
+  } catch {
+    baseMessage = "";
+  }
 
   // A configured model agent carries its prompt on the entry itself; a team
   // member or a plugin agent has none there - the dispatch chain resolved
@@ -466,9 +468,7 @@ function resolveParentAndDepth(
     DEFAULT_MAX_SUBAGENT_DEPTH;
 
   const hosted = hasEngineServices() ? engineServices() : undefined;
-  const parentPermissions = hosted
-    ? hosted.toolPermissions
-    : services.toolPermissions;
+  const parentPermissions = engineServices().toolPermissions;
   const resolvedParent =
     options.parentContext ??
     ambient?.context ??

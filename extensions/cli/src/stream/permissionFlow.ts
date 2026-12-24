@@ -1,5 +1,10 @@
 import type { ToolStatus } from "core/index.js";
 import type { PermissionEngine } from "core/permissions/engine.js";
+import {
+  DEFAULT_PERMISSION_TIMEOUT_MS,
+  type PermissionRequestResult,
+  type ToolPermissionManager,
+} from "core/permissions/permissionManager.js";
 import { MARKER_PERMISSION_DENIED } from "core/tools/resultMarkers.js";
 import { PreprocessedToolCall } from "core/tools/types.js";
 import { ChatCompletionToolMessageParam } from "openai/resources/chat/completions.mjs";
@@ -9,12 +14,6 @@ import { fireNotification, firePermissionRequest } from "../hooks/fireHook.js";
 import { recordAutomaticPermissionDecision } from "../permissions/auditTrail.js";
 import { isDestructiveCall } from "../permissions/destructiveCommands.js";
 import { checkToolPermission } from "../permissions/permissionChecker.js";
-import {
-  DEFAULT_PERMISSION_TIMEOUT_MS,
-  PermissionRequestResult,
-  toolPermissionManager,
-  ToolPermissionManager,
-} from "../permissions/permissionManager.js";
 import {
   hasSessionApproval,
   hasSessionFullAccess,
@@ -99,11 +98,12 @@ export interface RequestUserPermissionOptions {
 export type UserPermissionOptions = RequestUserPermissionOptions;
 
 function defaultPermissionManager(): ToolPermissionManager {
-  return (
-    engineServices().permissionManager ??
-    permissionEngine()?.manager ??
-    toolPermissionManager
-  );
+  const manager =
+    engineServices().permissionManager ?? permissionEngine()?.manager;
+  if (!manager) {
+    throw new Error("No permission manager is available for this session");
+  }
+  return manager;
 }
 
 // Helper function to request user permission

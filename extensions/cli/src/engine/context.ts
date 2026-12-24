@@ -9,7 +9,15 @@ import {
 } from "core/engine/context.js";
 
 import { services } from "../services/index.js";
+import { serviceContainer } from "../services/ServiceContainer.js";
+import { turnRunnerService } from "../services/TurnRunnerService.js";
+import {
+  SERVICE_NAMES,
+  type MCPServiceState,
+  type ModelServiceState,
+} from "../services/types.js";
 import * as sessionModule from "../session/index.js";
+import { messageQueue } from "../stream/messageQueue.js";
 
 export * from "core/engine/context.js";
 
@@ -18,6 +26,32 @@ let defaultEngineServices: EngineServices | undefined;
 function buildDefaultEngineServices(): EngineServices {
   return {
     ...(services as unknown as EngineServices),
+    model: {
+      getState: () => {
+        if (serviceContainer?.has?.(SERVICE_NAMES.MODEL)) {
+          const state = serviceContainer.getSync<ModelServiceState>(
+            SERVICE_NAMES.MODEL,
+          ).value;
+          if (state) return state;
+        }
+        return services.model.getState();
+      },
+    },
+    mcp: {
+      runTool: (name, args, serverName, signal) =>
+        signal
+          ? services.mcp.runTool(name, args, serverName, signal)
+          : services.mcp.runTool(name, args, serverName),
+      getState: () => {
+        if (serviceContainer?.has?.(SERVICE_NAMES.MCP)) {
+          const state = serviceContainer.getSync<MCPServiceState>(
+            SERVICE_NAMES.MCP,
+          ).value;
+          if (state) return state;
+        }
+        return services.mcp.getState();
+      },
+    },
     sessionId: () => {
       try {
         return (
@@ -28,6 +62,11 @@ function buildDefaultEngineServices(): EngineServices {
       } catch {
         return "";
       }
+    },
+    queueMessage: (message: string) => {
+      const queued = messageQueue.enqueueMessage(message);
+      turnRunnerService.startDraining();
+      return queued;
     },
   };
 }

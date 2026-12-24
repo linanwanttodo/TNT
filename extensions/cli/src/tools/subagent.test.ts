@@ -23,11 +23,24 @@ vi.mock("../services/ServiceContainer.js", () => ({
     get: vi.fn(),
   },
 }));
+const modelStateMock = vi.hoisted(() => ({ current: undefined as any }));
+
 vi.mock("../services/index.js", () => ({
   services: {
     chatHistory: {
       getSessionId: vi.fn().mockReturnValue("parent-session-id"),
       addToolResult: vi.fn(),
+    },
+    model: {
+      getState: () => modelStateMock.current,
+    },
+    toolPermissions: {
+      getState: () => ({ currentMode: "default", isHeadless: false }),
+      getCurrentMode: () => "default",
+      isHeadless: () => false,
+    },
+    systemMessage: {
+      getSystemMessage: vi.fn(async () => "base prompt"),
     },
   },
 }));
@@ -55,6 +68,7 @@ describe("subagentTool", () => {
     vi.clearAllMocks();
     vi.mocked(resolveDispatchableAgent).mockReset();
     vi.mocked(serviceContainer.get).mockResolvedValue(modelServiceState);
+    modelStateMock.current = modelServiceState;
   });
 
   it("preprocess throws when agent is not found", async () => {

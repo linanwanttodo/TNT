@@ -16,7 +16,7 @@ import type {
 import type { HooksConfig } from "core/hooks/types.js";
 import { assertConfiguredHttpUrl } from "core/util/urlGuard.js";
 
-import { SERVICE_NAMES, services } from "../services/index.js";
+import { engineServices } from "../engine/context.js";
 import type { ModelServiceState } from "../services/types.js";
 import { logger } from "../utils/logger.js";
 
@@ -85,9 +85,9 @@ function killProcessTree(child: ChildProcess): void {
  */
 async function resolveModelState(): Promise<ModelServiceState | null> {
   try {
-    if (services.model?.isReady?.()) {
-      const { serviceContainer } = await import("../services/index.js");
-      return await serviceContainer.get<ModelServiceState>(SERVICE_NAMES.MODEL);
+    const state = engineServices().model.getState();
+    if (state.model) {
+      return state as ModelServiceState;
     }
   } catch {
     // Hook handlers must never fail the calling flow.
