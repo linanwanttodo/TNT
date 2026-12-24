@@ -5,8 +5,8 @@ import {
   AutonomousGoalStore,
 } from "core/autonomous/index.js";
 import { SchedulerLock } from "core/scheduled/index.js";
+import { globalDir } from "core/util/globalDir.js";
 
-import { globalDir } from "../config/globalDir.js";
 import { logger } from "../utils/logger.js";
 
 import { executeAutonomousGoal } from "./executor.js";
