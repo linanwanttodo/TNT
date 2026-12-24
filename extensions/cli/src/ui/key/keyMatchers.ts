@@ -68,11 +68,13 @@ export { Command };
  */
 export async function loadKeyMatchers(): Promise<{
   matchers: KeyMatchers;
+  config: KeyBindingConfig;
   errors: string[];
 }> {
   const { config, errors } = await loadCustomKeybindings();
   return {
     matchers: createKeyMatchers(config),
+    config,
     errors,
   };
 }

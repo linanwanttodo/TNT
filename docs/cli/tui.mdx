@@ -189,6 +189,7 @@ the palette without running anything.
 | `Up` / `Down`         | move through earlier input                            |
 | `Tab`                 | accept the highlighted completion                     |
 | `Ctrl+V`              | attach an image from the clipboard                    |
+| `Ctrl+Q`              | start or stop voice input (`Esc` cancels recording)   |
 | `PageUp` / `PageDown` | scroll the transcript one page                        |
 | `Ctrl+T`              | toggle mouse capture (Shift+drag selects natively)    |
 | `Shift+Up` / `Shift+Down` | extend a text selection one row                    |
@@ -271,11 +272,26 @@ terminal keeps no scrollback of the conversation.
 
 ## Custom key bindings
 
-Custom key bindings are not wired up yet: the interactive UI always uses its
-built-in key matchers for the keys in the table above, and there is no
-`/hotkeys` command. The source contains an unused parser for
-`~/.tnt/keybindings.json`, but no production code loads it, so creating that
-file currently has no effect.
+Keys can be added to or removed from any command in the table above through
+`~/.tnt/keybindings.json` (or `$TNT_GLOBAL_DIR/keybindings.json`), read once at
+startup. The file is a JSON array of `{ "command", "key" }` entries; a plain
+entry adds a key, and a leading `-` on the command removes one:
+
+```json title="~/.tnt/keybindings.json"
+[
+  { "command": "app.voiceModePTT", "key": "ctrl+space" },
+  { "command": "-app.voiceModePTT", "key": "ctrl+q" }
+]
+```
+
+Keys use `ctrl+`, `shift+`, `alt+` and `cmd+` prefixes followed by a single
+character, `space`, `enter`, `tab`, `escape` or a function key. The first
+binding listed for a command is the one printed in hints; a key added to a
+command does not release the same key from other commands, so remove the old
+binding when two commands claim it. Voice input is `app.voiceModePTT` and
+defaults to `Ctrl+Q`: `Ctrl+Space` is the input-method switch in many desktop
+environments, and terminals do not reliably distinguish modified Space keys.
+While recording, `Esc` always cancels.
 
 <Tip>
   `/exit` and `Ctrl+C` twice leave the session. Sessions are saved as they run,
