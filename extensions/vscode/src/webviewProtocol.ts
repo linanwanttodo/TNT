@@ -5,22 +5,11 @@ import * as vscode from "vscode";
 
 import { IMessenger } from "../../../core/protocol/messenger";
 
-import type { TntSurface } from "./agentWindow/agentWindowState";
 import { handleLLMError } from "./util/errorHandling";
 import {
   summarizeWebviewMessageForLog,
   webviewErrorLogLine,
 } from "./util/redactForLog";
-
-/**
- * A webview message with its sending surface stamped by the host.
- * The stamp is set from which webview the listener was attached to,
- * never from message contents, so a hidden surface's async message
- * cannot be misattributed to whichever surface is currently active.
- */
-export type SurfaceMessage<T = any> = Message<T> & {
-  senderSurface?: TntSurface;
-};
 
 export class VsCodeWebviewProtocol implements IMessenger<
   FromWebviewProtocol,
@@ -67,8 +56,7 @@ export class VsCodeWebviewProtocol implements IMessenger<
 
   _webview?: vscode.Webview;
   _webviewListener?: vscode.Disposable;
-  private _surface: TntSurface = "sidebar";
-  /** Attached webviews by role: "primary" (sidebar/agent window), "settings". */
+  /** Attached webviews by role: "primary" (sidebar), "settings". */
   private readonly webviews = new Map<string, vscode.Webview>();
   private readonly webviewListeners = new Map<string, vscode.Disposable>();
 
@@ -76,36 +64,23 @@ export class VsCodeWebviewProtocol implements IMessenger<
     return this._webview;
   }
 
-  /** Surface whose webview the protocol is currently attached to. */
-  get surface(): TntSurface {
-    return this._surface;
-  }
-
   set webview(webView: vscode.Webview) {
-    this.attach(webView, "primary", this._surface);
+    this.attach(webView, "primary");
   }
 
   /**
-   * Attaches the protocol to a webview by role. The primary role also sets
-   * the active surface (`surface`) and stamps every message from that
-   * webview with the surface captured here, so handlers gate on the actual
-   * sender instead of a process-global "active surface" guess.
+   * Attaches the protocol to a webview by role: the "primary" webview is
+   * the sidebar chat, which owns the request channel.
    */
-  attach(
-    webView: vscode.Webview,
-    role = "primary",
-    surface?: TntSurface,
-  ): void {
+  attach(webView: vscode.Webview, role = "primary"): void {
     if (role === "primary") {
       this._webview = webView;
-      if (surface) this._surface = surface;
     }
     this.webviews.set(role, webView);
     this.webviewListeners.get(role)?.dispose();
 
-    const senderSurface = surface ?? this._surface;
     const handleMessage = async (rawMsg: Message): Promise<void> => {
-      const msg: SurfaceMessage = { ...rawMsg, senderSurface };
+      const msg: Message = rawMsg;
       if (!("messageType" in msg) || !("messageId" in msg)) {
         // Never embed the message itself: it may carry a plaintext
         // secret (external audit I15).

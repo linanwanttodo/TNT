@@ -210,19 +210,6 @@
           },
           "description": "Ids of ACP kernels (built-in presets or user kernels) that are disabled in the kernel picker."
         },
-        "tnt.defaultWindow": {
-          "type": "string",
-          "enum": [
-            "ide",
-            "agent"
-          ],
-          "enumDescriptions": [
-            "Start in the IDE window; open the Agent window on demand",
-            "Open the Agent window automatically on startup"
-          ],
-          "default": "ide",
-          "markdownDescription": "Which window TNT opens by default. Mirrors the unified-settings key `ui.defaultWindow`."
-        },
         "tnt.models.commitMessage": {
           "type": "string",
           "default": "",
@@ -498,27 +485,6 @@
         "group": "TNT"
       },
       {
-        "command": "tnt.openAgentWindow",
-        "category": "TNT",
-        "title": "Open Agent Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
-        "command": "tnt.openEditorWindow",
-        "category": "TNT",
-        "title": "Open Editor Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
-        "command": "tnt.toggleAgentWindow",
-        "category": "TNT",
-        "title": "Toggle Agent Window",
-        "icon": "$(window)",
-        "group": "TNT"
-      },
-      {
         "command": "tnt.generateCommitMessage",
         "category": "TNT",
         "title": "Generate Commit Message",
@@ -527,12 +493,6 @@
       }
     ],
     "keybindings": [
-      {
-        "command": "tnt.toggleAgentWindow",
-        "mac": "cmd+alt+a",
-        "key": "ctrl+alt+a",
-        "when": "!terminalFocus"
-      },
       {
         "command": "tnt.focusContinueInput",
         "mac": "cmd+l",
@@ -677,12 +637,6 @@
           "command": "tnt.openInNewWindow"
         },
         {
-          "command": "tnt.openAgentWindow"
-        },
-        {
-          "command": "tnt.toggleAgentWindow"
-        },
-        {
           "command": "tnt.generateCommitMessage"
         }
       ],
@@ -740,11 +694,6 @@
           "when": "view == tnt.tntAgentView"
         },
         {
-          "command": "tnt.openAgentWindow",
-          "group": "navigation@3",
-          "when": "view == tnt.tntAgentView"
-        },
-        {
           "command": "tnt.openConfigPage",
           "group": "navigation@4",
           "when": "view == tnt.tntAgentView"
@@ -756,11 +705,6 @@
         }
       ],
       "editor/title": [
-        {
-          "command": "tnt.openAgentWindow",
-          "group": "navigation@0",
-          "when": "activeWebviewPanelId != tnt.tntAgentView"
-        },
         {
           "command": "tnt.newSession",
           "group": "navigation@1",
