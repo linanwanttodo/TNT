@@ -1,5 +1,5 @@
 import * as fs from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
 
 import { throwIfFileIsSecurityConcern } from "../indexing/ignore.js";
 
@@ -10,6 +10,35 @@ import { Tool, ToolRunContext } from "./types.js";
 
 const MAX_ROWS = 200;
 const MAX_TABLES = 100;
+
+interface SqliteStatement {
+  setReadBigInts(enabled: boolean): void;
+  all(...params: unknown[]): unknown[];
+  get(...params: unknown[]): unknown;
+  iterate(...params: unknown[]): IterableIterator<unknown>;
+}
+
+interface SqliteDatabase {
+  prepare(sql: string): SqliteStatement;
+  close(): void;
+}
+
+type SqliteDatabaseConstructor = new (
+  path: string,
+  options?: { readOnly?: boolean },
+) => SqliteDatabase;
+
+/**
+ * Loaded through createRequire so a host whose bundled Node type definitions
+ * predate `node:sqlite` still typechecks the shared tool module.
+ */
+function openDatabase(filepath: string): SqliteDatabase {
+  const require = createRequire(import.meta.url);
+  const { DatabaseSync } = require("node:sqlite") as {
+    DatabaseSync: SqliteDatabaseConstructor;
+  };
+  return new DatabaseSync(filepath, { readOnly: true });
+}
 
 function stripLeadingComments(sql: string): string {
   let text = sql.trimStart();
@@ -74,7 +103,7 @@ function quoteIdentifier(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
 
-function describeSchema(db: DatabaseSync): string {
+function describeSchema(db: SqliteDatabase): string {
   const tables = db
     .prepare(
       `SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name`,
@@ -181,9 +210,9 @@ With no query it returns the tables, views and their CREATE statements. With que
         nextStep: "send a single SELECT, WITH, EXPLAIN or PRAGMA query",
       });
     }
-    let db: DatabaseSync | undefined;
+    let db: SqliteDatabase | undefined;
     try {
-      db = new DatabaseSync(filepath, { readOnly: true });
+      db = openDatabase(filepath);
       if (!query) return describeSchema(db);
       const trimmed = query.replace(/;\s*$/, "");
       const prepared = db.prepare(trimmed);
