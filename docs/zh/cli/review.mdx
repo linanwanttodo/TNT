@@ -1,0 +1,106 @@
+---
+title: "PR 评审"
+description: "用 tnt review 评审分支或 GitHub PR，并把结论写回为汇总评论和行内评论。"
+---
+
+`tnt review` 用一组评审清单检查一个 diff。每份清单在独立的 worker 进程和全新的 git worktree 里运行，
+评审者读到的就是改动后的代码，不会动你的工作树。加上 `--pr` 后，同一次运行会从 GitHub 读取 PR，
+并把结果写回这个 PR。
+
+## 评审清单
+
+评审来源取自 `--review-agents`；未指定时读取 `.tnt/agents/*.md` 和 `.tnt/checks/*.md`。
+清单是带评审规则的本地 markdown 文件，名字会出现在报告里。
+
+评审者可以在回答末尾附上一段机器可读的块：
+
+```text
+<tnt-findings>
+high|src/payments.ts:123|这里错在哪，以及为什么重要
+</tnt-findings>
+```
+
+每行格式是 `severity|file[:line]|message`，severity 取 `critical`、`high`、`medium`、`low`。
+汇总评论、行内评论和退出码都由这些条目决定。
+
+## 本地评审
+
+```bash
+tnt review                      # 与默认分支的差异
+tnt review --uncommitted        # 工作树相对 HEAD 的改动
+tnt review --range main...HEAD  # 指定的 git 范围
+tnt review --commit abc1234     # 单个提交当时的状态
+tnt review --format json        # 机器可读报告
+tnt review --fix                # 在本地应用评审给出的补丁
+```
+
+全部清单通过且没有 finding 时退出码为 `0`；有清单失败、报错或给出 finding 时为 `1`。
+
+## 评审一个 PR
+
+```bash
+tnt review --pr 42
+tnt review --pr 42 --check
+```
+
+`--pr` 接受 PR 编号、URL 或分支名，通过 `gh` 从 GitHub 读取改动，不要求本地已经检出该分支或分支是最新的。
+命令会：
+
+1. 用 `gh pr view` 和 `gh pr diff` 读取 PR 的 diff 和元数据；
+2. 拉取 `pull/<n>/head` 到本地对象库，并在 worktree 中评审该提交的代码；
+3. 在 PR 上发一条汇总评论，并为每个能落到 diff 行上的 finding 发一条行内评论；
+4. 通过时退出码 `0`，发现问题时退出码 `1`，可以直接作为必需检查。
+
+无法定位到 diff 行的 finding（没写行号，或行号不在 hunk 内）仍会列在汇总评论里。
+
+重跑评审会替换它自己的旧输出：带标记的汇总评论原地更新，之前由 `tnt review` 发出的行内评论会先删除再重发。
+PR 上其他人的评审评论不受影响。
+
+### Check 状态
+
+加 `--check` 时，还会为 PR 的头部提交写一个名为 `tnt review` 的 check run，结论是 `success` 或 `failure`。
+token 除了 `pull-requests: write` 外还需要 `checks: write`。
+
+### 前置条件
+
+- 已安装并登录 `gh`（`gh auth login`），或在环境里设置 `GITHUB_TOKEN`；
+- 存在名为 `origin` 的 remote，且能拉取 `pull/<n>/head`；
+- TNT 已配置模型凭据，与其他命令相同。
+
+## GitHub Actions
+
+仓库提供复合 Action：`linanwanttodo/TNT/actions/general-review@main`。如果要在 PR 事件上直接跑 CLI 评审：
+
+```yaml
+name: TNT Review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g @tnt/cli@latest
+      - run: tnt review --pr ${{ github.event.pull_request.number }} --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+评审发现问题时该 job 失败，因此可以直接设为必需状态检查。清单不在 `.tnt/` 下时用
+`--review-agents <路径...>` 显式指定。
+
+## 修复
+
+`--fix` 只把评审给出的补丁应用到本地工作树。PR 模式不会创建提交或推送分支；
+需要修复时从报告或建议修改里取补丁，再自行推送。

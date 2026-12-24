@@ -14,8 +14,16 @@ import {
   reviewTargetFromOptions,
   worktreeOptionsForTarget,
 } from "./review/diffContext.js";
-import type { ReviewResult } from "./review/renderReport.js";
+import {
+  collectReviewFindings,
+  postReviewCheckRun,
+  publishPullRequestReview,
+  reviewHasIssues,
+} from "./review/prComments.js";
+import type { PullRequestReviewTarget } from "./review/prTarget.js";
+import { fetchPullRequestHead, loadPullRequest } from "./review/prTarget.js";
 import { renderReport } from "./review/renderReport.js";
+import type { ReviewResult } from "./review/renderReport.js";
 import { isLocalPath, resolveReviews } from "./review/resolveReviews.js";
 import { ReviewProgress } from "./review/ReviewProgress.js";
 import type { ReviewState } from "./review/ReviewProgress.js";
@@ -38,6 +46,10 @@ export interface ReviewOptions extends ExtendedCommandOptions {
   reviewAgents?: string[];
   /** Run the agents on a model of their own instead of the session's. */
   reviewModel?: string;
+  /** Review a GitHub pull request and write the result back to it. */
+  pr?: string;
+  /** Post a `tnt review` check run with the verdict (used with --pr). */
+  check?: boolean;
 }
 
 /**
@@ -243,6 +255,7 @@ function outputResultsAndExit(
   results: ReviewResult[],
   diffContext: DiffContext,
   options: ReviewOptions,
+  issuesFound = false,
 ): void {
   const format = options.format === "json" ? "json" : "text";
   const report = renderReport(results, { format });
@@ -253,9 +266,7 @@ function outputResultsAndExit(
       .map((r) => r.patch)
       .join("\n");
     process.stdout.write(allPatches);
-    process.exit(
-      results.some((r) => r.status === "fail" || r.status === "error") ? 1 : 0,
-    );
+    process.exit(issuesFound ? 1 : 0);
   }
 
   console.log("\n" + report);
@@ -265,10 +276,122 @@ function outputResultsAndExit(
     applyPatches(results);
   }
 
-  const hasFailed = results.some(
-    (r) => r.status === "fail" || r.status === "error",
-  );
-  process.exit(hasFailed ? 1 : 0);
+  process.exit(issuesFound ? 1 : 0);
+}
+
+interface ResolvedTarget {
+  target?: ReviewTarget;
+  pullRequest?: PullRequestReviewTarget;
+  worktreeRef?: string;
+  diffContext: DiffContext;
+}
+
+function resolveReviewTarget(options: ReviewOptions): ResolvedTarget {
+  if (options.pr) {
+    const combined = [
+      options.base ? "--base" : undefined,
+      options.uncommitted ? "--uncommitted" : undefined,
+      options.commit ? "--commit" : undefined,
+      options.range ? "--range" : undefined,
+    ].filter((name): name is string => Boolean(name));
+    if (combined.length > 0) {
+      throw new Error(
+        t("review.prCannotCombine", { flags: combined.join(", ") }),
+      );
+    }
+
+    let pullRequest: PullRequestReviewTarget;
+    try {
+      pullRequest = loadPullRequest(options.pr);
+    } catch (error) {
+      throw new Error(
+        t("review.prFetchFailed", {
+          pr: options.pr,
+          message: (error as Error).message,
+        }),
+      );
+    }
+
+    let worktreeRef: string;
+    try {
+      worktreeRef = fetchPullRequestHead(pullRequest.meta.number);
+    } catch (error) {
+      throw new Error(
+        t("review.prHeadFetchFailed", {
+          number: pullRequest.meta.number,
+          message: (error as Error).message,
+        }),
+      );
+    }
+
+    return {
+      pullRequest,
+      worktreeRef,
+      diffContext: pullRequest.diffContext,
+    };
+  }
+
+  let target: ReviewTarget;
+  try {
+    target = reviewTargetFromOptions(options);
+  } catch (error) {
+    throw new Error(t("review.failed", { message: (error as Error).message }));
+  }
+  return { target, diffContext: computeDiffContext(target) };
+}
+
+function publishToPullRequest(
+  pullRequest: PullRequestReviewTarget,
+  results: ReviewResult[],
+  check: boolean,
+): boolean {
+  const { meta } = pullRequest;
+  const findings = collectReviewFindings(results);
+  let issuesFound = reviewHasIssues(results, findings);
+
+  try {
+    const outcome = publishPullRequestReview({
+      meta,
+      results,
+      diffIndex: pullRequest.diffIndex,
+    });
+    console.log(
+      t("review.prPublishSummary", {
+        number: meta.number,
+        inline: outcome.inlineComments,
+      }),
+    );
+  } catch (error) {
+    console.log(
+      chalk.red(
+        t("review.prPublishFailed", {
+          number: meta.number,
+          message: (error as Error).message,
+        }),
+      ),
+    );
+    issuesFound = true;
+  }
+
+  if (check) {
+    try {
+      postReviewCheckRun({ meta, results, findings });
+      console.log(
+        t("review.prCheckPosted", {
+          conclusion: issuesFound ? "failure" : "success",
+        }),
+      );
+    } catch (error) {
+      console.log(
+        chalk.red(
+          t("review.prCheckFailed", { message: (error as Error).message }),
+        ),
+      );
+      issuesFound = true;
+    }
+  }
+
+  return issuesFound;
 }
 
 /**
@@ -306,16 +429,15 @@ export async function review(options: ReviewOptions = {}): Promise<void> {
   );
 
   // Step 1: Compute diff
-  let target: ReviewTarget;
+  let resolved: ResolvedTarget;
   try {
-    target = reviewTargetFromOptions(options);
+    resolved = resolveReviewTarget(options);
   } catch (error) {
-    console.error(
-      chalk.red(t("review.failed", { message: (error as Error).message })),
-    );
+    unmountUI();
+    console.log(chalk.red((error as Error).message));
     process.exit(1);
   }
-  const diffContext = computeDiffContext(target);
+  const { target, pullRequest, worktreeRef, diffContext } = resolved;
 
   if (!diffContext.diff.trim() && diffContext.changedFiles.length === 0) {
     unmountUI();
@@ -362,7 +484,12 @@ export async function review(options: ReviewOptions = {}): Promise<void> {
       reviewStates[i].startTime = Date.now();
       rerender();
 
-      worktreePath = await createWorktree(i, worktreeOptionsForTarget(target));
+      worktreePath = await createWorktree(
+        i,
+        pullRequest
+          ? { ref: worktreeRef, includeWorkingTree: false }
+          : worktreeOptionsForTarget(target!),
+      );
 
       const workerResult = await runReviewInWorker(
         resolvedReview.source,
@@ -437,5 +564,11 @@ export async function review(options: ReviewOptions = {}): Promise<void> {
   }
 
   unmountUI();
-  outputResultsAndExit(results, diffContext, options);
+
+  const findings = collectReviewFindings(results);
+  const issuesFound = pullRequest
+    ? publishToPullRequest(pullRequest, results, Boolean(options.check))
+    : reviewHasIssues(results, findings);
+
+  outputResultsAndExit(results, diffContext, options, issuesFound);
 }

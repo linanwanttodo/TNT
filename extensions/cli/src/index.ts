@@ -18,6 +18,7 @@ import * as doctorCommands from "./commands/doctorCli.js";
 import { registerGoalsCommand } from "./commands/goalsCli.js";
 import { registerPluginCommand } from "./commands/pluginCli.js";
 import { registerRemoteCommand } from "./commands/remoteCli.js";
+import { registerReviewCommand } from "./commands/reviewCommand.js";
 import { registerStorageCommands } from "./commands/storageCli.js";
 import { registerUsageCommand } from "./commands/usageCommand.js";
 import {
@@ -569,57 +570,7 @@ program
     await checks(action, prUrl);
   });
 
-// Review subcommand
-program
-  .command("review")
-  .description("Run AI-powered reviews on your changes")
-  .option("--base <ref>", "Base git ref to diff against (default: auto-detect)")
-  .option(
-    "--uncommitted",
-    "Review only uncommitted changes (staged and unstaged) instead of the branch diff",
-  )
-  .option(
-    "--commit <ref>",
-    "Review one commit as it stood, instead of the branch diff",
-  )
-  .option(
-    "--range <spec>",
-    "Review an arbitrary git range (e.g. main...HEAD, HEAD~3)",
-  )
-  .option("--format <format>", "Output format (text, json)")
-  .option("--fix", "Automatically apply suggested fixes")
-  .option("--patch", "Show patches")
-  .option("--fail-fast", "Stop on first failure")
-  .option("--review-agents <agents...>", "Specific review agents to run")
-  .option(
-    "--review-model <name>",
-    "Run the review agents on this model instead of the session model",
-  )
-  .option("--verbose", "Enable verbose logging")
-  .action(async (options) => {
-    // `--format` is declared by the root command as well, and the subcommand's
-    // copy of a colliding value-name is not what commander hands to this action:
-    // `tnt review --format json` used to arrive with no format at all, so the
-    // JSON review output was unreachable from the command line. Read whichever
-    // of the two actually holds a value, and refuse a value no format explains.
-    const requestedFormat = options.format ?? program.opts().format;
-    const { unsupportedReviewFormat } =
-      await import("./commands/reviewFormat.js");
-    if (unsupportedReviewFormat(requestedFormat) !== null) {
-      handleValidationErrors([
-        {
-          code: "INVALID_REVIEW_FORMAT",
-          message: t("cli.unsupportedFormat", {
-            value: requestedFormat,
-            command: "review",
-            expected: "text, json",
-          }),
-        },
-      ]);
-    }
-    const { review } = await import("./commands/review.js");
-    await review({ ...options, format: requestedFormat });
-  });
+registerReviewCommand(program);
 
 registerAuditCommand(program);
 doctorCommands.registerDoctorCommand(program);
