@@ -164,6 +164,27 @@ describe("context overflow recovery", () => {
     expect(options).toEqual([false, true]);
   });
 
+  it("announces the compaction retry to the user", async () => {
+    const notices: string[] = [];
+    const response = await streamChatResponse(
+      chatHistory,
+      mockModel,
+      overflowThenAnswer(),
+      new AbortController(),
+      { onSystemMessage: (message) => notices.push(message) },
+      false,
+    );
+
+    expect(response).toContain("recovered after shrinking");
+    expect(
+      notices.some(
+        (notice) =>
+          notice.includes("Context window overflow") &&
+          notice.includes(`1/${OVERFLOW_RECOVERIES}`),
+      ),
+    ).toBe(true);
+  });
+
   it("gives up after the bounded attempts and reports what the provider said", async () => {
     const llmApi = alwaysOverflow();
 

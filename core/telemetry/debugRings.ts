@@ -119,6 +119,7 @@ export interface NetworkDebugFact {
   durationMs?: number;
   delayMs?: number;
   idleMs?: number;
+  errorClass?: string;
   reason?: string;
   message?: string;
 }
@@ -165,6 +166,7 @@ export function recordNetworkDebug(
       ...(fact.durationMs === undefined ? {} : { durationMs: fact.durationMs }),
       ...(fact.delayMs === undefined ? {} : { delayMs: fact.delayMs }),
       ...(fact.idleMs === undefined ? {} : { idleMs: fact.idleMs }),
+      ...(fact.errorClass === undefined ? {} : { errorClass: fact.errorClass }),
       ...(fact.reason === undefined ? {} : { reason: fact.reason }),
       ...(fact.message === undefined ? {} : { message: fact.message }),
       timestamp: new Date(recordedAt).toISOString(),
