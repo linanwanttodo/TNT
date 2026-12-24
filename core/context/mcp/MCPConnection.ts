@@ -1,16 +1,12 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { homedir } from "os";
 import { fileURLToPath } from "url";
 
 import { decodeSecretLocation, getTemplateVariables } from "@tnt/config-yaml";
-import {
-  SSEClientTransport,
-  SseError,
-} from "@modelcontextprotocol/sdk/client/sse.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { WebSocketClientTransport } from "@modelcontextprotocol/sdk/client/websocket.js";
+import type { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import type { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { WebSocketClientTransport } from "@modelcontextprotocol/sdk/client/websocket.js";
 import { Agent as HttpsAgent } from "https";
 import {
   IDE,
@@ -47,7 +43,9 @@ const COMMONS_ENV_VARS = ["HOME", "USER", "USERPROFILE", "LOGNAME", "USERNAME"];
 
 function is401Error(error: unknown) {
   return (
-    (error instanceof SseError && error.code === 401) ||
+    (typeof error === "object" &&
+      error !== null &&
+      (error as { code?: unknown }).code === 401) ||
     (error instanceof Error && error.message.includes("401")) ||
     (error instanceof Error && error.message.includes("Unauthorized"))
   );
@@ -81,24 +79,15 @@ class MCPConnection {
   ) {
     // Don't construct transport in constructor to avoid blocking
     this.transport = {} as Transport; // Will be set in connectClient
-
-    this.client = new Client(
-      {
-        name: "continue-client",
-        version: "1.0.0",
-      },
-      {
-        capabilities: {},
-      },
-    );
+    this.client = undefined as unknown as Client; // Created on first connect
 
     this.abortController = new AbortController();
   }
 
   async disconnect(disable = false) {
     this.abortController.abort();
-    await this.client.close();
-    await this.transport.close();
+    await this.client?.close();
+    await this.transport?.close();
     this.status = disable ? "disabled" : "not-connected";
   }
 
@@ -131,6 +120,22 @@ class MCPConnection {
         await this.connectionPromise;
         return;
       }
+    }
+
+    if (!this.client) {
+      const { Client } =
+        await import("@modelcontextprotocol/sdk/client/index.js");
+      this.client =
+        this.client ??
+        new Client(
+          {
+            name: "continue-client",
+            version: "1.0.0",
+          },
+          {
+            capabilities: {},
+          },
+        );
     }
 
     this.status = "connecting";
@@ -234,15 +239,19 @@ TNT stores secrets locally and does not use an external hub.`);
               } else {
                 // SSE/HTTP: if type isn't explicit: try http and fall back to sse
                 if (this.options.type === "sse") {
-                  const transport = this.constructSseTransport(this.options);
+                  const transport = await this.constructSseTransport(
+                    this.options,
+                  );
                   await this.client.connect(transport, {});
                   this.transport = transport;
                 } else if (this.options.type === "streamable-http") {
-                  const transport = this.constructHttpTransport(this.options);
+                  const transport = await this.constructHttpTransport(
+                    this.options,
+                  );
                   await this.client.connect(transport, {});
                   this.transport = transport;
                 } else if (this.options.type === "websocket") {
-                  const transport = this.constructWebsocketTransport(
+                  const transport = await this.constructWebsocketTransport(
                     this.options,
                   );
                   await this.client.connect(transport, {});
@@ -253,7 +262,7 @@ TNT stores secrets locally and does not use an external hub.`);
                   );
                 } else {
                   try {
-                    const transport = this.constructHttpTransport({
+                    const transport = await this.constructHttpTransport({
                       ...this.options,
                       type: "streamable-http",
                     });
@@ -261,7 +270,7 @@ TNT stores secrets locally and does not use an external hub.`);
                     this.transport = transport;
                   } catch (e) {
                     try {
-                      const transport = this.constructSseTransport({
+                      const transport = await this.constructSseTransport({
                         ...this.options,
                         type: "sse",
                       });
@@ -486,15 +495,21 @@ TNT stores secrets locally and does not use an external hub.`);
     return cwd;
   }
 
-  private constructWebsocketTransport(
+  private async constructWebsocketTransport(
     options: InternalWebsocketMcpOptions,
-  ): WebSocketClientTransport {
+  ): Promise<WebSocketClientTransport> {
+    const { WebSocketClientTransport } =
+      await import("@modelcontextprotocol/sdk/client/websocket.js");
     return new WebSocketClientTransport(new URL(options.url));
   }
 
-  private constructSseTransport(
+  private async constructSseTransport(
     options: InternalSseMcpOptions,
-  ): SSEClientTransport {
+  ): Promise<
+    import("@modelcontextprotocol/sdk/client/sse.js").SSEClientTransport
+  > {
+    const { SSEClientTransport } =
+      await import("@modelcontextprotocol/sdk/client/sse.js");
     const sseAgent =
       options.requestOptions?.verifySsl === false
         ? new HttpsAgent({ rejectUnauthorized: false })
@@ -525,9 +540,11 @@ TNT stores secrets locally and does not use an external hub.`);
     });
   }
 
-  private constructHttpTransport(
+  private async constructHttpTransport(
     options: InternalStreamableHttpMcpOptions,
-  ): StreamableHTTPClientTransport {
+  ): Promise<StreamableHTTPClientTransport> {
+    const { StreamableHTTPClientTransport } =
+      await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
     const { url, requestOptions } = options;
     const streamableAgent =
       requestOptions?.verifySsl === false
@@ -597,6 +614,8 @@ TNT stores secrets locally and does not use an external hub.`);
     // so configuration values are argv elements, never shell syntax.
     const cwd = await this.resolveCwd(options.cwd);
 
+    const { StdioClientTransport } =
+      await import("@modelcontextprotocol/sdk/client/stdio.js");
     const transport = new StdioClientTransport({
       command,
       args,

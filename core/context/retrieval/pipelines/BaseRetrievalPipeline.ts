@@ -1,6 +1,3 @@
-// @ts-ignore
-import nlp from "wink-nlp-utils";
-
 import {
   BranchAndDir,
   Chunk,
@@ -95,9 +92,11 @@ export default class BaseRetrievalPipeline implements IRetrievalPipeline {
     return this.lanceDbIndex !== null;
   }
 
-  private getCleanedTrigrams(
+  private async getCleanedTrigrams(
     query: RetrievalPipelineRunArguments["query"],
-  ): string[] {
+  ): Promise<string[]> {
+    // @ts-ignore wink-nlp-utils ships no types; loaded only when a query runs
+    const { default: nlp } = await import("wink-nlp-utils");
     let text = nlp.string.removeExtraSpaces(query);
     text = nlp.string.stem(text);
 
@@ -128,7 +127,7 @@ export default class BaseRetrievalPipeline implements IRetrievalPipeline {
       return [];
     }
 
-    const tokens = this.getCleanedTrigrams(args.query).join(" OR ");
+    const tokens = (await this.getCleanedTrigrams(args.query)).join(" OR ");
 
     return await this.ftsIndex.retrieve({
       n,

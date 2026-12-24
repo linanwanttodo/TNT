@@ -117,7 +117,14 @@ describe("the bundle's eager startup graph", () => {
     // 27 chunks, 974,612 -> 968,758 bytes, because the module is shared with a
     // lazy chunk instead of duplicated). The ceiling moves by that one chunk and
     // the byte budget is unchanged below.
-    expect(chunks.length).toBeLessThanOrEqual(27);
+    //
+    // The 28th chunk is the same effect from the memory work: making the config
+    // context providers, the retrieval tokenizer and the MCP client lazily
+    // imported moved three shared modules out of the entry chunk into their own
+    // split chunks (measured 2026-12-24: 27 -> 28 chunks, 993,583 -> 995,923
+    // bytes, and the runtime loads fewer megabytes because those lazy chunks are
+    // not evaluated at startup). The byte budget below is unchanged.
+    expect(chunks.length).toBeLessThanOrEqual(28);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 
