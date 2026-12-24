@@ -141,6 +141,9 @@ const ENVIRONMENT_INTERFACE = [
   "TNT_INDEX_RECONCILE_INTERVAL_MS",
   "TNT_INDEX_TTL_DAYS",
   "TNT_INPUT_HISTORY_DIR",
+  // TNT_SEARCH_BACKEND=rg forces Search/AstSearch/Glob back onto spawned
+  // ripgrep; the in-process walker is the default.
+  "TNT_SEARCH_BACKEND",
   "TNT_SEARCH_CODE_MAX_RESULTS",
   "TNT_SESSION_MAX_BYTES",
   "TNT_STORAGE_CAPS",

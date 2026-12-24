@@ -71,6 +71,8 @@ describe("policySearchIgnorePatterns", () => {
 
 describe("the search tools consume the policy refusals", () => {
   it("hands the policy globs to ripgrep in Search and Glob (T5.3)", async () => {
+    const previousBackend = process.env.TNT_SEARCH_BACKEND;
+    process.env.TNT_SEARCH_BACKEND = "rg";
     vi.doMock("core/engine/context.js", () => ({
       engineServices: () => ({
         toolPermissions: {
@@ -132,6 +134,8 @@ describe("the search tools consume the policy refusals", () => {
       vi.doUnmock("child_process");
       vi.doUnmock("find-up");
       vi.resetModules();
+      if (previousBackend === undefined) delete process.env.TNT_SEARCH_BACKEND;
+      else process.env.TNT_SEARCH_BACKEND = previousBackend;
     }
   });
 });

@@ -1,10 +1,9 @@
-import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
-import util from "util";
 
 import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { throwIfAborted } from "./abort.js";
+import { listCandidateFiles } from "./nativeSearch/astListing.js";
 import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolRunContext } from "./types.js";
 import type {
@@ -14,12 +13,7 @@ import type {
 import { parseEnvNumber } from "../util/truncateOutput.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
-import { engineServices } from "../engine/context.js";
-import { policySearchIgnorePatterns } from "../permissions/searchIgnore.js";
-
 import { checkIfRipgrepIsInstalled } from "./searchCode.js";
-
-const execFilePromise = util.promisify(execFile);
 
 /**
  * Structural search: the workspace's answer to ast-grep, on the tree-sitter
@@ -109,85 +103,6 @@ function maxFiles(): number {
 
 function truncate(text: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit)}…` : text;
-}
-
-/** A minimal glob: `**` crosses directories, `*` and `?` stay inside one. */
-function globToRegExp(pattern: string): RegExp {
-  const body = pattern
-    .split("**")
-    .map((segment) =>
-      segment
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*/g, "[^/]*")
-        .replace(/\?/g, "[^/]"),
-    )
-    .join(".*");
-  return new RegExp(`^${body}$`);
-}
-
-function matchesFilePattern(pattern: string, relativePath: string): boolean {
-  const regex = globToRegExp(pattern);
-  if (pattern.includes("/")) return regex.test(relativePath);
-  const base = relativePath.split("/").pop() ?? relativePath;
-  return regex.test(base) || regex.test(relativePath);
-}
-
-/**
- * The permission policies' path refusals join the listing: a rule that denies
- * reading a file must not let a search print that file's contents.
- * Service-less processes (bare unit tests) get no rules.
- */
-async function deniedGlobs(): Promise<string[]> {
-  try {
-    return policySearchIgnorePatterns(
-      engineServices().toolPermissions.getState().permissions,
-    );
-  } catch {
-    return [];
-  }
-}
-
-async function listCandidateFiles(
-  root: string,
-  globs: string[],
-  filePattern: string | undefined,
-  limit: number,
-): Promise<{ files: string[]; truncated: boolean }> {
-  const patterns = await deniedGlobs();
-  let listed: string;
-  try {
-    const { stdout } = await execFilePromise(
-      "rg",
-      [
-        "--files",
-        ...globs.flatMap((glob) => ["--glob", glob]),
-        ...patterns.flatMap((denied) => ["--glob", `!${denied}`]),
-        ".",
-      ],
-      { maxBuffer: 10 * 1024 * 1024, cwd: root },
-    );
-    listed = stdout;
-  } catch (error) {
-    const failure = error as { code?: number; stdout?: string };
-    if (failure.code !== 1 || (failure.stdout ?? "").trim()) {
-      throw error;
-    }
-    listed = "";
-  }
-
-  let files = listed
-    .split("\n")
-    // Windows rg outputs `.\src\twice.ts`: normalise separators FIRST, then
-    // strip the `./` prefix, so the file_pattern glob matches on every platform.
-    .map((file) => file.replace(/\\/g, "/"))
-    .map((file) => (file.startsWith("./") ? file.slice(2) : file))
-    .filter(Boolean);
-  if (filePattern) {
-    files = files.filter((file) => matchesFilePattern(filePattern, file));
-  }
-  files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const truncated = files.length > limit;
-  return { files: files.slice(0, limit), truncated };
 }
 
 function fileExtension(file: string): string {
@@ -286,7 +201,10 @@ async function candidateFiles(
   if (request.rootIsFile) {
     return { files: [request.root], listingTruncated: false, rgMissing: false };
   }
-  if (!(await checkIfRipgrepIsInstalled())) {
+  if (
+    process.env.TNT_SEARCH_BACKEND === "rg" &&
+    !(await checkIfRipgrepIsInstalled())
+  ) {
     return { files: [], listingTruncated: false, rgMissing: true };
   }
   const listing = await listCandidateFiles(
@@ -294,6 +212,7 @@ async function candidateFiles(
     extensionGlobs,
     request.filePattern,
     maxFiles(),
+    currentWorkspaceRoot(),
   );
   return {
     files: listing.files.map((file) => path.resolve(request.root, file)),

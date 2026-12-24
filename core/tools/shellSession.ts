@@ -167,7 +167,6 @@ interface ShellPending {
   ) => Promise<CommandInputOutcome>;
   /** The FIFO the running command reads its stdin from. */
   stdinFd?: number;
-  stdinDir?: string;
 }
 
 interface StdinPipe {
@@ -212,7 +211,7 @@ function createStdinPipe(root: string): StdinPipe | undefined {
     execFileSync("mkfifo", [fifo], { stdio: "ignore" });
     // O_RDWR keeps the read end from waiting for a writer, so opening the
     // FIFO here and in the shell never blocks either side.
-    const fd = fs.openSync(fifo, fs.constants.O_RDWR);
+    const fd = fs.openSync(fifo, fs.constants.O_RDWR | fs.constants.O_NONBLOCK);
     return { fd, path: fifo, dir };
   } catch {
     if (dir) {
@@ -352,7 +351,35 @@ export class ShellSession {
     child.on("exit", () => {
       if (this.child !== child) return;
       this.child = null;
-      this.failPending("The shell session exited before the command finished.");
+      // Output already written by the shell can still be queued on the pipes
+      // when the exit event arrives; settle once they end, or after a short
+      // grace period if something else still holds a stream open.
+      const finish = (): void => {
+        if (this.pending && this.child === null) {
+          this.failPending(
+            "The shell session exited before the command finished.",
+          );
+        }
+      };
+      const streams = [child.stdout, child.stderr].filter(
+        (stream) => stream && !stream.readableEnded,
+      );
+      if (streams.length === 0) {
+        finish();
+        return;
+      }
+      const grace = setTimeout(finish, 50);
+      grace.unref?.();
+      let remaining = streams.length;
+      for (const stream of streams) {
+        stream.once("end", () => {
+          remaining -= 1;
+          if (remaining === 0) {
+            clearTimeout(grace);
+            finish();
+          }
+        });
+      }
     });
     child.on("error", (error: Error) => {
       if (this.child !== child) return;
@@ -361,6 +388,48 @@ export class ShellSession {
     });
     setChildRef(child, false);
     return child;
+  }
+
+  private stdinPipe?: StdinPipe;
+
+  private ensureStdinPipe(): StdinPipe | undefined {
+    this.stdinPipe ??= createStdinPipe(workspaceRoot());
+    return this.stdinPipe;
+  }
+
+  private drainStdinPipe(): void {
+    const fd = this.stdinPipe?.fd;
+    if (fd === undefined) return;
+    try {
+      const scratch = Buffer.alloc(1024);
+      for (;;) {
+        try {
+          if (fs.readSync(fd, scratch, 0, scratch.length, null) === 0) break;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code === "EAGAIN" || code === "EWOULDBLOCK") break;
+          break;
+        }
+      }
+    } catch {
+      // A pipe that cannot be drained is still usable for the next command.
+    }
+  }
+
+  private disposeStdinPipe(): void {
+    const pipe = this.stdinPipe;
+    this.stdinPipe = undefined;
+    if (!pipe) return;
+    try {
+      fs.closeSync(pipe.fd);
+    } catch {
+      // Already closed.
+    }
+    try {
+      fs.rmSync(pipe.dir, { recursive: true, force: true });
+    } catch {
+      // Already removed.
+    }
   }
 
   private onChunk(child: ChildProcessWithoutNullStreams, chunk: string): void {
@@ -631,22 +700,7 @@ export class ShellSession {
     this.pending = undefined;
     clearTimeout(pending.timer);
     this.clearPendingInput(pending);
-    if (pending.stdinFd !== undefined) {
-      try {
-        fs.closeSync(pending.stdinFd);
-      } catch {
-        // The descriptor is already gone.
-      }
-      pending.stdinFd = undefined;
-    }
-    if (pending.stdinDir) {
-      try {
-        fs.rmSync(pending.stdinDir, { recursive: true, force: true });
-      } catch {
-        // The temporary directory is already gone.
-      }
-      pending.stdinDir = undefined;
-    }
+    this.drainStdinPipe();
     pending.cleanup();
     if (this.child) setChildRef(this.child, false);
     if (pending.detached) {
@@ -736,7 +790,7 @@ export class ShellSession {
     const child = this.ensureChild();
     setChildRef(child, true);
     const marker = `__TNT_DONE_${randomBytes(12).toString("hex")}__`;
-    const stdinPipe = createStdinPipe(workspaceRoot());
+    const stdinPipe = this.ensureStdinPipe();
     const wrapped = [
       `{ ${command}`,
       `} 2>&1${stdinPipe ? ` < '${stdinPipe.path}'` : ""}`,
@@ -810,9 +864,7 @@ export class ShellSession {
         promptCheckedLength: 0,
         restartTimer,
         onInputRequest: options.onInputRequest,
-        ...(stdinPipe
-          ? { stdinFd: stdinPipe.fd, stdinDir: stdinPipe.dir }
-          : {}),
+        ...(stdinPipe ? { stdinFd: stdinPipe.fd } : {}),
       };
       if (stdinPipe && options.stdinData !== undefined) {
         const data = options.stdinData.endsWith("\n")
@@ -874,6 +926,7 @@ export class ShellSession {
         aborted: pending.aborted,
       });
     }
+    this.disposeStdinPipe();
   }
 }
 

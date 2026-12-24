@@ -6,6 +6,7 @@ import * as util from "util";
 import type { ToolPolicy } from "@tnt/terminal-security";
 import { isWithinWorkspace } from "../permissions/workspacePath.js";
 import { throwIfAborted } from "./abort.js";
+import { grepFiles, InvalidSearchPatternError } from "./nativeSearch/grep.js";
 import {
   defaultSearchExcludes,
   formatToolError,
@@ -84,6 +85,11 @@ export function resetRipgrepProbeCache(): void {
  * service when one is running. A bare test process has no service; that is
  * no rules, not a failure.
  */
+/** Set `TNT_SEARCH_BACKEND=rg` to force the spawned ripgrep/grep fallback. */
+function useSpawnedSearchBackend(): boolean {
+  return process.env.TNT_SEARCH_BACKEND === "rg";
+}
+
 /** Runs the available search backend and returns both output streams. */
 async function runSearchBackend(
   pattern: string,
@@ -91,6 +97,23 @@ async function runSearchBackend(
   filePattern: string | undefined,
 ): Promise<{ stdout: string; stderr: string }> {
   const deniedGlobs = await deniedSearchGlobs();
+  if (!useSpawnedSearchBackend()) {
+    try {
+      const matches = await grepFiles({
+        root: searchPath,
+        workspaceRoot: workspaceRoot(),
+        pattern,
+        filePattern,
+        excludeGlobs: defaultSearchExcludes(searchPath, filePattern),
+        deniedGlobs,
+      });
+      return { stdout: matches.join("\n"), stderr: "" };
+    } catch (error) {
+      if (error instanceof InvalidSearchPatternError) throw error;
+      // Anything the in-process search could not handle falls back to the
+      // spawned program rather than failing the tool call.
+    }
+  }
   const runner = (await checkIfRipgrepIsInstalled())
     ? searchWithRipgrep
     : searchWithGrepOrFindstr;

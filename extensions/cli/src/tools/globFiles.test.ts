@@ -127,9 +127,12 @@ describe("Glob", () => {
     await expect(run({ pattern: "   " })).rejects.toThrow(/pattern/);
   });
 
-  it("names the missing program instead of pretending the tree is empty", async () => {
+  it("lists files in-process even when ripgrep is not installed", async () => {
     ripgrep.installed = false;
+    write("src/keep.ts");
 
-    await expect(run({ pattern: "**/*.ts" })).rejects.toThrow(/ripgrep/);
+    const output = await run({ pattern: "**/*.ts" });
+
+    expect(output).toContain("keep.ts");
   });
 });

@@ -25,7 +25,18 @@ vi.mock("find-up", () => ({ findUp: async () => undefined }));
 
 // Since we want to test just the interface and not the internals,
 // let's create a simplified version of the run function to test the truncation logic
-describe("searchCodeTool", () => {
+// These cases read the spawned program's contract through a mocked execFile,
+// so they pin the fallback backend reached with TNT_SEARCH_BACKEND=rg.
+describe("searchCodeTool (spawned fallback)", () => {
+  const previousBackend = process.env.TNT_SEARCH_BACKEND;
+  beforeAll(() => {
+    process.env.TNT_SEARCH_BACKEND = "rg";
+  });
+  afterAll(() => {
+    if (previousBackend === undefined) delete process.env.TNT_SEARCH_BACKEND;
+    else process.env.TNT_SEARCH_BACKEND = previousBackend;
+  });
+
   // We'll test the functionality without mocking the dependencies
   // Instead, we'll focus on the core truncation logic by directly checking
   // if truncation happens with large outputs
@@ -213,6 +224,15 @@ describe("searchCodeTool", () => {
  * when the search had found it the first time.
  */
 describe("search result limits", () => {
+  const previousBackend = process.env.TNT_SEARCH_BACKEND;
+  beforeAll(() => {
+    process.env.TNT_SEARCH_BACKEND = "rg";
+  });
+  afterAll(() => {
+    if (previousBackend === undefined) delete process.env.TNT_SEARCH_BACKEND;
+    else process.env.TNT_SEARCH_BACKEND = previousBackend;
+  });
+
   const long = "a".repeat(1001);
 
   async function runWith(stdout: string, args: Record<string, unknown>) {
@@ -326,6 +346,14 @@ describe("searchCodeTool policy", () => {
 });
 
 describe("search ordering and default excludes", () => {
+  const previousBackend = process.env.TNT_SEARCH_BACKEND;
+  beforeAll(() => {
+    process.env.TNT_SEARCH_BACKEND = "rg";
+  });
+  afterAll(() => {
+    if (previousBackend === undefined) delete process.env.TNT_SEARCH_BACKEND;
+    else process.env.TNT_SEARCH_BACKEND = previousBackend;
+  });
   it("sorts matches by path then line, whatever order the program emitted", async () => {
     const childProc = await import("child_process");
     vi.mocked(childProc.execFile as any).mockImplementation(
