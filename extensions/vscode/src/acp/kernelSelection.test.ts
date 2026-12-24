@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -7,15 +8,20 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   checkKernelUpdate,
   chooseKernelCandidate,
+  currentKernel,
   discoverSharedKernels,
   installKernelTarball,
   installedCliKernel,
   kernelAssetName,
   kernelReleaseUrl,
+  lastKnownGoodKernel,
   listSharedKernelVersions,
+  markKernelLastKnownGood,
   pathKernel,
   readKernelVersion,
+  runtimeDir,
   selectKernelLaunch,
+  setCurrentKernel,
 } from "./kernelSelection";
 
 let root: string;
@@ -29,6 +35,27 @@ function writeKernel(packageDir: string, version: string): string {
   );
   const entry = path.join(packageDir, "dist", "tnt.js");
   fs.writeFileSync(entry, "// kernel\n");
+  return entry;
+}
+
+function writeRuntimeKernel(globalDir: string, version: string): string {
+  const packageDir = path.join(runtimeDir(globalDir, version), "package");
+  const entry = writeKernel(packageDir, version);
+  const sha256 = crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(entry))
+    .digest("hex");
+  fs.writeFileSync(
+    path.join(packageDir, "manifest.json"),
+    JSON.stringify({
+      version,
+      os: process.platform,
+      arch: process.arch,
+      sha256,
+      protocol: { min: 1, max: 1 },
+      installedAt: new Date().toISOString(),
+    }),
+  );
   return entry;
 }
 
@@ -57,31 +84,41 @@ afterEach(() => {
 describe("kernel version resolution", () => {
   it("prefers a higher installed or cached kernel over the bundled copy", () => {
     const bundled = bundledLaunch("0.0.7", path.join(root, "ext"));
-    writeKernel(path.join(globalDir, "kernel", "0.0.8", "package"), "0.0.8");
+    writeRuntimeKernel(globalDir, "0.0.8");
     writeKernel(path.join(globalDir, "cli", "package"), "0.0.9");
-    const selection = selectKernelLaunch({ globalDir, bundled });
+    const selection = selectKernelLaunch({
+      globalDir,
+      bundled,
+      env: { PATH: "" },
+    });
     expect(selection?.version).toBe("0.0.9");
     expect(selection?.source).toBe("installed");
-    expect(selection?.launch.fallback?.version).toBe("0.0.7");
-    expect(selection?.launch.fallback?.source).toBe("bundled");
+    expect(selection?.launch.fallback?.version).toBe("0.0.8");
+    expect(selection?.launch.fallback?.fallback?.version).toBe("0.0.7");
+    expect(selection?.launch.fallback?.fallback?.source).toBe("bundled");
   });
 
   it("falls back to the bundled copy when nothing newer exists", () => {
     const bundled = bundledLaunch("0.0.7", path.join(root, "ext"));
-    writeKernel(path.join(globalDir, "kernel", "0.0.6", "package"), "0.0.6");
-    const selection = selectKernelLaunch({ globalDir, bundled });
+    writeRuntimeKernel(globalDir, "0.0.6");
+    const selection = selectKernelLaunch({
+      globalDir,
+      bundled,
+      env: { PATH: "" },
+    });
     expect(selection?.source).toBe("bundled");
     expect(selection?.launch.fallback).toBeUndefined();
   });
 
   it("lets a pinned version override the newest one", () => {
     const bundled = bundledLaunch("0.0.7", path.join(root, "ext"));
-    writeKernel(path.join(globalDir, "kernel", "0.0.8", "package"), "0.0.8");
-    writeKernel(path.join(globalDir, "kernel", "0.0.9", "package"), "0.0.9");
+    writeRuntimeKernel(globalDir, "0.0.8");
+    writeRuntimeKernel(globalDir, "0.0.9");
     const selection = selectKernelLaunch({
       globalDir,
       bundled,
       pinnedVersion: "0.0.8",
+      env: { PATH: "" },
     });
     expect(selection?.version).toBe("0.0.8");
     expect(listSharedKernelVersions(globalDir)).toEqual(["0.0.9", "0.0.8"]);
@@ -106,9 +143,44 @@ describe("kernel version resolution", () => {
     expect(found?.source).toBe("path");
   });
 
+  it("tracks current and last-known-good pointers and skips a tampered kernel", () => {
+    writeRuntimeKernel(globalDir, "0.0.8");
+    writeRuntimeKernel(globalDir, "0.0.9");
+    setCurrentKernel(globalDir, "0.0.9");
+    markKernelLastKnownGood(globalDir, "0.0.8");
+    expect(currentKernel(globalDir)?.version).toBe("0.0.9");
+    expect(lastKnownGoodKernel(globalDir)?.version).toBe("0.0.8");
+    // Tamper with the entry: the manifest hash no longer matches.
+    fs.appendFileSync(
+      path.join(runtimeDir(globalDir, "0.0.9"), "package", "dist", "tnt.js"),
+      "// tampered\n",
+    );
+    expect(currentKernel(globalDir)).toBeNull();
+    expect(discoverSharedKernels(globalDir).map((c) => c.version)).toEqual([
+      "0.0.8",
+    ]);
+  });
+
+  it("chains fallbacks from shared versions down to the bundled kernel", () => {
+    const bundled = bundledLaunch("0.0.7", path.join(root, "ext"));
+    writeRuntimeKernel(globalDir, "0.0.8");
+    writeRuntimeKernel(globalDir, "0.0.9");
+    markKernelLastKnownGood(globalDir, "0.0.8");
+    setCurrentKernel(globalDir, "0.0.9");
+    const selection = selectKernelLaunch({
+      globalDir,
+      bundled,
+      env: { PATH: "" },
+    });
+    expect(selection?.version).toBe("0.0.9");
+    expect(selection?.launch.fallback?.version).toBe("0.0.8");
+    expect(selection?.launch.fallback?.fallback?.version).toBe("0.0.7");
+    expect(selection?.launch.fallback?.fallback?.source).toBe("bundled");
+  });
+
   it("decides versions the same way for tie-breaking on bundled", () => {
     const bundled = bundledLaunch("0.0.7", path.join(root, "ext"));
-    writeKernel(path.join(globalDir, "kernel", "0.0.7", "package"), "0.0.7");
+    writeRuntimeKernel(globalDir, "0.0.7");
     const chosen = chooseKernelCandidate([
       ...discoverSharedKernels(globalDir),
       {

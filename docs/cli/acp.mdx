@@ -176,15 +176,18 @@ context. External ACP kernels keep the editor file service and terminal behaviou
 described above.
 
 The extension ships the kernel only as a baseline. At launch it prefers a newer
-kernel on the machine - a cached copy in `~/.tnt/kernel/<version>`, the
-standalone CLI install in `~/.tnt/cli`, or a `tnt` command on PATH - and uses
-the highest version, with the bundled copy winning ties. The shared kernel
-directory is the same one the CLI's update channel installs into: pin a version
-with the `tnt.acp.kernelVersion` setting to roll back, or install a release
-tarball (`tnt-cli-v<version>-<platform>-<arch>.tar.gz`) into
-`~/.tnt/kernel/<version>/package`. If a newer kernel does not speak the
-extension's ACP protocol version, the extension falls back to the bundled
-kernel and shows a notice naming both versions.
+kernel on the machine - a verified copy under
+`~/.tnt/runtime/<version>/<os>-<arch>/`, the standalone CLI install in
+`~/.tnt/cli`, or a `tnt` command on PATH - and uses the highest version, with the
+bundled copy winning ties. Each runtime copy carries a manifest with its
+version, entry SHA-256 and supported ACP protocol range; copies failing that
+check are skipped. The shared runtime directory keeps several versions side by
+side with `current` and `last-known-good` pointers, so pinning a version with
+`tnt.acp.kernelVersion` (or the pointers) rolls back without reinstalling. If a
+newer kernel fails the ACP handshake, the extension walks back through the
+previous good kernel to the bundled copy and shows a notice naming the versions.
+Automatic kernel downloads are not part of this release; the release tarball
+(`tnt-cli-v<version>-<platform>-<arch>.tar.gz`) installs into the same layout.
 
 ACP is only the boundary between the agent engine and the host. The extension is
 still a native VS Code extension: streaming edits, decorations and highlight

@@ -317,27 +317,46 @@ export class AcpHost {
     this.bindings.set(sessionId, binding);
 
     try {
-      let initialize: Awaited<ReturnType<AcpClient["initialize"]>>;
-      try {
-        initialize = await client.initialize();
-      } catch (error) {
-        // A newer shared kernel may speak a different protocol than this
-        // extension; fall back to the bundled copy with an explanatory notice.
-        if (!bundled?.fallback) {
-          throw error;
+      let initialize: Awaited<ReturnType<AcpClient["initialize"]>> | undefined;
+      const fallbacks: BundledAgentLaunch[] = [];
+      for (let next = bundled?.fallback; next; next = next.fallback) {
+        fallbacks.push(next);
+      }
+      let lastReason = "";
+      let initialized = false;
+      const attempts: Array<BundledAgentLaunch | undefined> = [
+        bundled,
+        ...fallbacks,
+      ];
+      for (let attempt = 0; attempt < attempts.length; attempt++) {
+        if (attempt > 0) {
+          const nextLaunch = attempts[attempt];
+          client.dispose();
+          activeLaunch = nextLaunch;
+          client = newClient(nextLaunch);
+          binding.client = client;
         }
-        const reason = error instanceof Error ? error.message : String(error);
-        client.dispose();
-        activeLaunch = bundled.fallback;
-        client = newClient(activeLaunch);
-        binding.client = client;
-        initialize = await client.initialize();
+        try {
+          initialize = await client.initialize();
+          initialized = true;
+          break;
+        } catch (error) {
+          lastReason = error instanceof Error ? error.message : String(error);
+          if (attempt === attempts.length - 1) {
+            throw error;
+          }
+        }
+      }
+      if (!initialized || !initialize) {
+        throw new Error(`No compatible TNT kernel could start: ${lastReason}`);
+      }
+      if (activeLaunch && bundled && activeLaunch !== bundled) {
         this.deps.sendKernelStateChanged({
           sessionId,
           notice:
             `Kernel v${bundled.version ?? "?"} (${bundled.source ?? "external"}) ` +
-            `is incompatible with this extension: ${reason}. ` +
-            `Using the bundled TNT kernel v${activeLaunch.version ?? "?"}.`,
+            `is incompatible with this extension: ${lastReason}. ` +
+            `Using TNT kernel v${activeLaunch.version ?? "?"} (${activeLaunch.source ?? "bundled"}).`,
         });
       }
       binding.agentName =
