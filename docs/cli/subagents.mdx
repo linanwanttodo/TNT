@@ -137,3 +137,52 @@ kept shallow: allowing children to fan out further multiplies cache writes, and
 the saving from reuse is lost. If a delegated task needs more parallelism, that
 is a sign the work should be split into two delegated tasks from the parent
 instead.
+
+## Memory and concurrency
+
+Delegated runs execute inside the CLI process: a subagent is a child session
+with its own history and model call, not a new OS process. Process RSS
+therefore grows with the history a child keeps alive, not with a fixed
+per-process cost.
+
+- The process-wide ceiling for outermost subagent dispatches is 8. Override it
+  with `TNT_SUBAGENT_CONCURRENCY` set to a positive integer; invalid values fall
+  back to 8. Team member dispatches use the same default.
+- The live registry keeps the 50 most recently finished runs readable for
+  `TaskOutput` and steering. Older runs are dropped (the durable ledger keeps
+  the latest 500), and a settled run releases its parent context.
+- Heavy modules load on first use: config context providers only when the
+  config names one, the docs provider only when docs are configured, the
+  `wink-nlp` tokenizer only when a retrieval query runs, and the MCP client
+  only when an MCP connection is created.
+
+Measured with `scripts/measure-memory.mjs` (whole process tree RSS, plus a
+preload sample of `process.memoryUsage()`; median of three runs on a 16-core
+Linux host):
+
+| Scenario | Peak RSS | Peak heapUsed | Wall time |
+| --- | --- | --- | --- |
+| Cold start (`tnt --version`) | 69 MB | n/a | 0.08 s |
+| One headless turn | 269 MB | 133 MB | 0.8 s |
+| 200 tool turns, 64 KB output each | 382 MB | 169 MB | 11 s |
+| 1 subagent, 3 tool calls | 284 MB | 114 MB | 1.0 s |
+| 8 subagents in parallel, 3 tool calls each | 345 MB | 145 MB | 1.7 s |
+| 24 sequential subagents | 345 MB | 173 MB | 3.2 s |
+| One headless turn, 1 vCPU / 1 GB cgroup | 226 MB | 92 MB | 1.0 s |
+| 200 tool turns, 1 vCPU / 1 GB cgroup | 288 MB | 135 MB | 12 s |
+| 8 subagents, 1 vCPU / 1 GB cgroup | 242 MB | 101 MB | 2.1 s |
+
+Reproduce after building the CLI (`cd extensions/cli && npm run build`):
+
+```bash
+node scripts/measure-memory.mjs quick
+node scripts/measure-memory.mjs long-200
+node scripts/measure-memory.mjs subagent-8
+node scripts/measure-memory.mjs subagent-8 --limit=1g --cpu=100%
+```
+
+`--limit` runs the CLI under a systemd user scope with `MemoryMax` in effect;
+`--cpu` sets `CPUQuota`. With resource monitoring on (`--verbose`), the monitor
+logs a warning above 500 MB RSS or 80% CPU. There is no automatic eviction
+beyond the bounded registries above; on a small host lower
+`TNT_SUBAGENT_CONCURRENCY` first.
