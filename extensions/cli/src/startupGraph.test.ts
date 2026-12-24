@@ -134,8 +134,9 @@ describe("the bundle's eager startup graph", () => {
     // module is added by the usage work itself.
     //
     // The engine move introduces split chunks of its own (shared modules now
-    // live in core); the ceiling will be re-measured on the merged tree below.
-    expect(chunks.length).toBeLessThanOrEqual(32);
+    // live in core); measured 33 chunks on Windows in CI, with the byte ceiling
+    // still holding.
+    expect(chunks.length).toBeLessThanOrEqual(33);
     expect(bytes).toBeLessThanOrEqual(1_500_000);
   });
 
