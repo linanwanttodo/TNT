@@ -43,6 +43,7 @@ import type {
 import type { ChatHistoryItem, ToolCallState } from "core";
 import {
   createEventSequence,
+  type AgentEditEvent,
   type AgentEvent,
   type AgentEventInput,
 } from "core/protocol/agentEvents";
@@ -82,6 +83,12 @@ export interface AcpHostDeps {
    * path and global storage); tests can provide a launch plan directly.
    */
   prepareBundledAgent?: () => BundledAgentLaunch;
+  /**
+   * Edit lifecycle received from the agent's tool calls (`_meta.tnt.edit`
+   * plus any ACP `diff` content). The extension's editor bridge uses these
+   * events to apply/highlight edits in the open VS Code editor.
+   */
+  onEditEvent?: (sessionId: string, edit: AgentEditEvent) => void;
 }
 
 /** Env prefixes each preset kernel may inherit from the host environment
@@ -690,8 +697,17 @@ export class AcpHost {
     }
 
     for (const event of mapped.events) {
+      this.notifyEdit(sessionId, event);
       this.applyToTurn(turn, event);
       turn.emit(turn.next(event));
+    }
+  }
+
+  private notifyEdit(sessionId: string, event: AgentEventInput): void {
+    const edit =
+      "edit" in event && event.edit ? (event.edit as AgentEditEvent) : null;
+    if (edit) {
+      this.deps.onEditEvent?.(sessionId, edit);
     }
   }
 
