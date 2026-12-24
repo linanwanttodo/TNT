@@ -3,6 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { setTerminalRunner } from "core/terminal/runner.js";
 import { runInWorkspaceScope } from "core/util/workspaceScope.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -13,7 +14,6 @@ import { jobManager } from "../services/JobManager.js";
 import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
 import { resetShellSessionsForTests } from "./shellSession.js";
-import { setTerminalRunner } from "./terminalRunner.js";
 
 const runText = textRun(runTerminalCommandTool);
 const ENV_KEYS = [

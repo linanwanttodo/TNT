@@ -1,0 +1,55 @@
+---
+title: "VS Code integrated terminal"
+description: "Run agent commands in VS Code's own terminals, with output read back to the model."
+---
+
+The TNT VS Code extension runs shell commands through the editor's integrated
+terminal by default. Every session gets its own terminal in the terminal panel,
+so you can watch a command run, type into a prompt it asks for, and keep several
+sessions working side by side.
+
+## How it works
+
+- Each session (the chat you started in the sidebar) owns one terminal named
+  `TNT` or `TNT (session)`. Commands inside one session reuse that terminal and
+  run one after another; another session opens another terminal.
+- The terminal runs on a VS Code pseudoterminal, so the agent receives the
+  command output as it arrives and returns it to the model. Output that matters
+  is still repeated in the reply, as on the CLI.
+- While a command runs, anything you type into the terminal is forwarded to the
+  command's standard input, and the agent can write into it the same way
+  (`sendText`).
+- The full terminal buffer stays readable: the editor's `getTerminalContents`
+  path returns the captured output of the most recent session terminal instead
+  of copying text from the focused terminal.
+- Stopping a run, the turn's time limit, or closing the terminal stops the
+  command; a session whose terminal you closed opens a fresh one on its next
+  command.
+
+## Settings
+
+| Setting | Values | Default | Effect |
+| --- | --- | --- | --- |
+| `tnt.terminal.execution` | `integrated`, `background` | `integrated` | `integrated` runs commands in VS Code integrated terminals. `background` runs them as background processes, the same path the CLI uses. |
+
+The switch applies immediately, without reloading the window. With
+`background`, the extension installs no terminal runner and the Bash tool falls
+back to the CLI's background shell.
+
+## Manual verification
+
+1. Build and load the extension (`cd extensions/vscode && npm run esbuild`),
+   then open a workspace and the TNT sidebar view.
+2. Ask the agent to run a command, for example `echo hello`. The terminal panel
+   shows a `TNT` terminal with the command and its output, and the tool result
+   contains the same output.
+3. Ask for a second command in the same session. It runs in the same terminal.
+4. Start a new chat session and run a command. A second terminal named
+   `TNT (<session prefix>)` opens.
+5. Ask for a command that waits for input, for example
+   `read -p "name: " name; echo "hi $name"`. Type a name in the terminal and
+   press Enter; the command finishes and the output returns to the model.
+6. Set `tnt.terminal.execution` to `background` in Settings and run a command.
+   No terminal opens and the command runs as a background process. Set it back
+   to `integrated`; the next command opens a terminal again.
+7. Close the `TNT` terminal and run another command; a new terminal opens.

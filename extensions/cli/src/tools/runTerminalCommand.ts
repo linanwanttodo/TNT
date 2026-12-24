@@ -5,6 +5,7 @@ import {
   type ToolPolicy,
 } from "@tnt/terminal-security";
 import { t } from "core/i18n/index.js";
+import { getTerminalRunner } from "core/terminal/runner.js";
 import { formatToolError } from "core/tools/toolOutput.js";
 import { Tool, ToolRunContext } from "core/tools/types.js";
 import { workspaceRoot } from "core/util/workspaceScope.js";
@@ -44,7 +45,6 @@ import {
   windowsCommandWithExitCode,
 } from "./shellCommand.js";
 import { shouldUseShellSession } from "./shellSession.js";
-import { getTerminalRunner } from "./terminalRunner.js";
 
 export { presentBashOutput };
 export {
@@ -211,6 +211,7 @@ WHAT COMES BACK:
               args,
               cwd: workspaceRoot(),
               timeoutMs,
+              sessionId: ownerSessionId,
             },
             context?.signal,
           ),
