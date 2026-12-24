@@ -1,15 +1,16 @@
 import { Editor } from "@tiptap/react";
 import { InputModifiers } from "core";
-import { rifWithContentsToContextItem } from "core/commands/util";
 import { MutableRefObject } from "react";
 import { useWebviewListener } from "../../../hooks/useWebviewListener";
 import { useAppSelector } from "../../../redux/hooks";
 import { clearCodeToEdit } from "../../../redux/slices/editState";
-import { setNewestToolbarPreviewForInput } from "../../../redux/slices/sessionSlice";
 import { AppDispatch } from "../../../redux/store";
 import { loadSession, saveCurrentSession } from "../../../redux/thunks/session";
-import { CodeBlock, PromptBlock } from "./extensions";
 import { insertCurrentFileContextMention } from "./utils/insertCurrentFileContextMention";
+import {
+  insertFileReferences,
+  insertHighlightedCode,
+} from "./utils/selectionInserts";
 
 /**
  * Hook for setting up main editor specific webview listeners
@@ -19,7 +20,6 @@ export function useMainEditorWebviewListeners({
   onEnterRef,
   dispatch,
   historyLength,
-  inputId,
   editorFocusedRef,
 }: {
   editor: Editor | null;
@@ -113,48 +113,8 @@ export function useMainEditorWebviewListeners({
     async (data) => {
       if (!editor) return;
 
-      const contextItem = rifWithContentsToContextItem(
-        data.rangeInFileWithContents,
-      );
-
-      // Prevent exact duplicate selections, wherever the chip already sits.
-      let duplicate = false;
-      editor.state.doc.descendants((node) => {
-        if (
-          node.type.name === CodeBlock.name &&
-          node.attrs.item?.name === contextItem.name
-        ) {
-          duplicate = true;
-          return false;
-        }
-        return true;
-      });
-      if (duplicate) {
-        return;
-      }
-
-      // Inline chip at the caret so the model sees where the selection belongs.
-      editor
-        .chain()
-        .focus()
-        .insertContent([
-          {
-            type: CodeBlock.name,
-            attrs: {
-              item: contextItem,
-              inputId,
-            },
-          },
-          { type: "text", text: " " },
-        ])
-        .run();
-
-      dispatch(
-        setNewestToolbarPreviewForInput({
-          inputId,
-          contextItemId: contextItem.id.itemId,
-        }),
-      );
+      // Body text (an editable code fence), not a top attachment chip.
+      insertHighlightedCode(editor, data.rangeInFileWithContents);
 
       if (data.prompt) {
         editor.commands.focus("end");
@@ -170,7 +130,7 @@ export function useMainEditorWebviewListeners({
         editor.commands.focus("end");
       }, 20);
     },
-    [editor, inputId, onEnterRef.current],
+    [editor, onEnterRef.current],
   );
 
   useWebviewListener(
@@ -210,23 +170,8 @@ export function useMainEditorWebviewListeners({
     "addToChat",
     async (data) => {
       if (!editor) return;
-      let chain = editor.chain();
-
-      for (let mention of data.data) {
-        chain
-          .insertContent({
-            type: "mention",
-            attrs: {
-              id: mention.fullPath,
-              query: mention.fullPath,
-              itemType: mention.type,
-              label: mention.name,
-            },
-          })
-          .insertContent(" ");
-      }
-
-      chain.run();
+      // File references go into the body as editable @path text.
+      insertFileReferences(editor, data.data);
     },
     [editor],
   );

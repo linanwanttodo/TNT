@@ -322,11 +322,11 @@ const getCommandsMap: (
         void addHighlightedCodeToContext(sidebar.webviewProtocol);
       }
     },
-    // QuickEditShowParams are passed from CodeLens, temp fix
-    // until we update to new params specific to Edit
+    // Inline edit directly in the editor (same flow as Cursor's Cmd+I):
+    // the selected range is edited in place via the vertical diff, never by
+    // jumping focus to the agent panel.
     "tnt.focusEdit": async (args?: QuickEditShowParams) => {
-      focusGUI();
-      sidebar.webviewProtocol?.request("focusEdit", undefined);
+      await quickEdit.show(args);
     },
     "tnt.addCurrentSelectionToEdit": async () => {
       focusGUI();
