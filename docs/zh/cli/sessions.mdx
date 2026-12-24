@@ -65,6 +65,30 @@ tnt --fork <sessionId>      # 启动时直接分叉
 的每次请求。如果没有可用模型，或总结失败，切换依然会完成，TNT 会说明这段分支
 没有生成摘要。
 
+## 工作区检查点
+
+每轮开始前，TNT 会给工作区打一个检查点。你可以列出当前会话的检查点，并把
+工作区退回到任意一个：
+
+```text
+/checkpoint                  # 列出每轮开始前的检查点
+/checkpoint list             # 同上
+/checkpoint restore 2        # 恢复到第 2 轮之前
+/checkpoint restore cp-2     # ……按检查点编号恢复
+```
+
+恢复是事务式的：TNT 先给当前工作区做快照，任何一步失败都会把工作区原样放回。
+恢复不会回退对话，所以恢复之后仍可以继续读原来的会话记录。
+
+实现方式：每个检查点是工作区（不含 git 忽略的文件）的一棵 git tree，未跟踪文件
+也会纳入。快照元数据和临时索引放在
+`~/.tnt/sessions/<session-id>/checkpoints/`，树对象由仓库里的私有 ref
+`refs/tnt/checkpoints/` 保活。用户自己的分支、`HEAD`、暂存区和 stash 列表不会被
+改动；恢复只写工作区文件。`.gitignore` 忽略的文件保持原样。
+
+不在 git 仓库中时不会建检查点；设置环境变量 `TNT_DISABLE_WORKSPACE_CHECKPOINTS=1`
+可在所有场景关闭自动检查点。
+
 ## 在机器之间移动会话
 
 ```bash

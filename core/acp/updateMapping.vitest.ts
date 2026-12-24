@@ -388,6 +388,51 @@ describe("normalizeModes", () => {
   });
 });
 
+describe("edit lifecycle mapping", () => {
+  it("carries ACP diff content and _meta.tnt.edit onto tool events", () => {
+    const started = mapSessionUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "edit-1",
+      name: "Edit",
+      rawInput: { file_path: "a.ts" },
+      _meta: {
+        tnt: { edit: { editId: "edit-1", path: "a.ts", phase: "begin" } },
+      },
+    });
+    expect(started.events[0]).toMatchObject({
+      type: "tool.started",
+      edit: {
+        editId: "edit-1",
+        path: "a.ts",
+        phase: "begin",
+        toolName: "Edit",
+      },
+    });
+    const finished = mapSessionUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "edit-1",
+      status: "completed",
+      content: [
+        { type: "content", content: { type: "text", text: "edited" } },
+        { type: "diff", path: "a.ts", oldText: "old", newText: "new" },
+      ],
+      _meta: {
+        tnt: { edit: { editId: "edit-1", path: "a.ts", phase: "end" } },
+      },
+    });
+    expect(finished.events[0]).toMatchObject({
+      type: "tool.finished",
+      edit: {
+        editId: "edit-1",
+        path: "a.ts",
+        phase: "end",
+        oldText: "old",
+        newText: "new",
+      },
+    });
+  });
+});
+
 describe("toolCallContentToText", () => {
   it("renders text, diff and terminal content honestly", () => {
     const text = toolCallContentToText([

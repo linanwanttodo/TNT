@@ -37,6 +37,7 @@ import {
 import * as vscode from "vscode";
 
 import { prepareBundledAgent } from "../acp/bundled";
+import { selectKernelLaunch } from "../acp/kernelSelection";
 import { AcpHost } from "../acp/host";
 import { discoverExternalAcpBackends } from "core/acp/externalDiscovery";
 import {
@@ -398,6 +399,14 @@ export class VsCodeMessenger {
    * operation prefers the model the session ran on when it is still
    * configured; otherwise the currently selected chat model answers.
    */
+  private persistedAcpSessionId(sessionId: string): string | undefined {
+    try {
+      return historyManager.load(sessionId).acpSessionId;
+    } catch {
+      return undefined;
+    }
+  }
+
   private async loadChatModel(
     preferredTitle?: string | null,
     missingMessage = "No chat model is selected.",
@@ -541,13 +550,36 @@ export class VsCodeMessenger {
       onEditEvent: (sessionId, edit) => {
         this.liveEditFor(sessionId).onEditEvent(edit);
       },
-      prepareBundledAgent: () =>
-        prepareBundledAgent({
+      prepareBundledAgent: () => {
+        const bundled = prepareBundledAgent({
           extensionPath: getExtensionUri().fsPath,
           storageDir: context.globalStorageUri.fsPath,
           extensionVersion:
             String(context.extension.packageJSON.version ?? "") || "0.0.0",
-        }),
+        });
+        const pinnedVersion =
+          vscode.workspace
+            .getConfiguration("tnt.acp")
+            .inspect<string>("kernelVersion")?.globalValue || undefined;
+        return (
+          selectKernelLaunch({
+            globalDir: globalDir(),
+            bundled,
+            pinnedVersion,
+          })?.launch ?? bundled
+        );
+      },
+      onSessionOpened: (sessionId, _kernelId, acpSessionId) => {
+        try {
+          const session = historyManager.load(sessionId);
+          if (session.acpSessionId !== acpSessionId) {
+            session.acpSessionId = acpSessionId;
+            historyManager.save(session);
+          }
+        } catch {
+          // A session not saved yet gets the id stamped when the turn saves.
+        }
+      },
       onKernelLocked: (sessionId, kernelId) => {
         // Persist the lock on the session record so a reload/restart
         // rebinds this kernel instead of silently using native.
@@ -656,6 +688,7 @@ export class VsCodeMessenger {
     this.onWebview("acp/openSession", (msg) =>
       this.acpHost.openSession(msg.data.sessionId, msg.data.kernelId, {
         locked: msg.data.locked,
+        acpSessionId: this.persistedAcpSessionId(msg.data.sessionId),
       }),
     );
 
@@ -1039,8 +1072,11 @@ export class VsCodeMessenger {
         // external kernel, or the bundled TNT kernel for a new session. A
         // failed bind is an explicit error, never a silent in-process fallback.
         let persistedKernelId: string | undefined;
+        let persistedAcpSessionId: string | undefined;
         try {
-          persistedKernelId = historyManager.load(sessionId).acpKernelId;
+          const persisted = historyManager.load(sessionId);
+          persistedKernelId = persisted.acpKernelId;
+          persistedAcpSessionId = persisted.acpSessionId;
         } catch {
           persistedKernelId = undefined;
         }
@@ -1048,7 +1084,10 @@ export class VsCodeMessenger {
           await this.acpHost.openSession(
             sessionId,
             persistedKernelId ?? NATIVE_KERNEL_ID,
-            { locked: Boolean(persistedKernelId) },
+            {
+              locked: Boolean(persistedKernelId),
+              acpSessionId: persistedAcpSessionId,
+            },
           );
         }
         if (this.acpHost.hasExternalBinding(sessionId)) {
@@ -1105,6 +1144,9 @@ export class VsCodeMessenger {
           externalSession.acpKernelId =
             this.acpHost.bindingKernelId(sessionId) ??
             externalSession.acpKernelId;
+          externalSession.acpSessionId =
+            this.acpHost.bindingAcpSessionId(sessionId) ??
+            externalSession.acpSessionId;
           externalSession.chatModelTitle =
             this.acpHost.bindingDisplayName(sessionId) ??
             externalSession.chatModelTitle;

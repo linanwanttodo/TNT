@@ -77,6 +77,9 @@ vi.mock("core/util/history", () => ({
     }),
   },
 }));
+vi.mock("core/util/globalDir", () => ({
+  globalDir: () => testState.bundled.storageDir,
+}));
 vi.mock("core/util/paths", () => ({
   getSessionFilePath: (sessionId: string) =>
     path.join(testState.sessionsDir, `${sessionId}.json`),
@@ -224,8 +227,11 @@ function makeMessenger() {
 
 let workspace: string;
 let messenger: ReturnType<typeof makeMessenger>;
+let originalPath: string | undefined;
 
 beforeEach(() => {
+  originalPath = process.env.PATH;
+  process.env.PATH = "/usr/bin:/bin";
   testState.sessionsDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "tnt-messenger-sessions-"),
   );
@@ -256,6 +262,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (originalPath === undefined) {
+    delete process.env.PATH;
+  } else {
+    process.env.PATH = originalPath;
+  }
   messenger.messenger["acpHost"].disposeAll();
   sessionOwnership.releaseAll();
   testState.vscode.workspaceFolders = undefined;
