@@ -3,6 +3,7 @@ import ignore from "ignore";
 import { ToolImpl } from ".";
 import { walkDir } from "../../indexing/walkDir";
 import { TntError, TntErrorReason } from "../../util/errors";
+import { formatToolError } from "../toolOutput";
 import { resolveInputPath } from "../../util/pathResolver";
 
 export function resolveLsToolDirPath(dirPath: string | undefined) {
@@ -20,7 +21,12 @@ export const lsToolImpl: ToolImpl = async (args, extras) => {
   if (!resolvedPath) {
     throw new TntError(
       TntErrorReason.DirectoryNotFound,
-      `Directory ${args.dirPath} not found or is not accessible. You can use absolute paths, relative paths, or paths starting with ~`,
+      formatToolError({
+        what: `Directory ${args.dirPath} not found or is not accessible.`,
+        why: "there is no directory to list at that path",
+        nextStep:
+          "check the path with Glob, or omit dirPath to list the workspace root",
+      }),
     );
   }
 

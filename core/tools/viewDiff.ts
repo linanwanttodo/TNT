@@ -2,6 +2,7 @@ import * as child_process from "child_process";
 import * as fs from "fs";
 import * as util from "util";
 
+import { formatToolError } from "./toolOutput.js";
 import { Tool, ToolRunContext } from "./types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "../util/workspaceScope.js";
 
@@ -60,7 +61,12 @@ export const viewDiffTool: Tool = {
     try {
       const repoPath = args.path || currentWorkspaceRoot();
       if (!fs.existsSync(repoPath)) {
-        return `Error: Path does not exist: ${repoPath}`;
+        return formatToolError({
+          what: `Path does not exist: ${repoPath}`,
+          why: "there is no directory at that path to diff",
+          nextStep:
+            "check the path with Glob or List, or omit path to diff the workspace root",
+        });
       }
 
       try {
@@ -68,7 +74,12 @@ export const viewDiffTool: Tool = {
           cwd: repoPath,
         });
       } catch {
-        return `Error: The specified path is not a git repository: ${repoPath}`;
+        return formatToolError({
+          what: `The specified path is not a git repository: ${repoPath}`,
+          why: "ViewDiff reads changes from git, and this directory is outside a git work tree",
+          nextStep:
+            "pass a path inside the project's git repository, or omit path when the workspace itself is a repository",
+        });
       }
 
       const { stdout, stderr } = await execFilePromise("git", ["diff"], {
@@ -76,7 +87,12 @@ export const viewDiffTool: Tool = {
       });
 
       if (stderr) {
-        return `Error executing git diff: ${stderr}`;
+        return formatToolError({
+          what: "git diff failed",
+          why: stderr.trim(),
+          nextStep:
+            "check that the repository has a valid working tree, then retry ViewDiff",
+        });
       }
 
       if (!stdout.trim()) {
@@ -92,9 +108,12 @@ export const viewDiffTool: Tool = {
 
       return `Git diff for repository at ${repoPath}:\n\n${truncatedOutput}`;
     } catch (error) {
-      return `Error running git diff: ${
-        error instanceof Error ? error.message : String(error)
-      }`;
+      return formatToolError({
+        what: "running git diff failed",
+        why: error instanceof Error ? error.message : String(error),
+        nextStep:
+          "check that the path is inside a git repository and that git is available, then retry",
+      });
     }
   },
 };

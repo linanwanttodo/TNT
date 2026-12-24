@@ -5,6 +5,7 @@ import {
   skillGroupNames,
 } from "../../config/markdown/skillCatalog";
 import { TntError, TntErrorReason } from "../../util/errors";
+import { formatToolError } from "../toolOutput";
 
 function optionalStringArg(args: any, argName: string): string | undefined {
   const value = args?.[argName];
@@ -29,7 +30,12 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
     if (!expansion) {
       throw new TntError(
         TntErrorReason.SkillNotFound,
-        `Skill group "${group}" not found. Available groups: ${skillGroupNames(skills).join(", ") || "none"}`,
+        formatToolError({
+          what: `Skill group "${group}" not found. Available groups: ${skillGroupNames(skills).join(", ") || "none"}`,
+          why: "no installed skill group carries that name",
+          nextStep:
+            "pass one of the listed group names, or a skillName instead",
+        }),
       );
     }
     return [
@@ -47,7 +53,12 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
     const availableSkills = skills.map((s) => s.name).join(", ");
     throw new TntError(
       TntErrorReason.SkillNotFound,
-      `Skill "${skillName}" not found. Available skills: ${availableSkills || "none"}`,
+      formatToolError({
+        what: `Skill "${skillName}" not found. Available skills: ${availableSkills || "none"}`,
+        why: "no installed skill carries that name",
+        nextStep:
+          "pass one of the listed skill names as skillName, or a group to list its skills",
+      }),
     );
   }
 

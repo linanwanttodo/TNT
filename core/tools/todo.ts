@@ -178,7 +178,7 @@ WHEN TO UPDATE IT: keep exactly one item in_progress - two means the list is not
             "add",
             todos,
             nextId,
-            "Error: text required for add",
+            'Error: text required for add. Next step: pass text as a string describing the todo item, for example { action: "add", text: "Run the tests" }.',
             "text required",
           );
         }
@@ -198,7 +198,7 @@ WHEN TO UPDATE IT: keep exactly one item in_progress - two means the list is not
             "toggle",
             todos,
             nextId,
-            "Error: id required for toggle",
+            'Error: id required for toggle. Next step: pass id as the number shown by { action: "list" }.',
             "id required",
           );
         }
@@ -207,7 +207,7 @@ WHEN TO UPDATE IT: keep exactly one item in_progress - two means the list is not
             "toggle",
             todos,
             nextId,
-            `Todo #${args.id} not found`,
+            `Todo #${args.id} not found. Next step: call { action: \"list\" } to see the current ids, then toggle one of them.`,
             `#${args.id} not found`,
           );
         }
