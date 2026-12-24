@@ -1,13 +1,12 @@
 import { setLocale } from "core/i18n/index.js";
+import { readTodoState, type Todo } from "core/tools/todo.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readTodoState, type Todo } from "../../tools/todo.js";
-
 import { TodoIndicator } from "./TodoIndicator.js";
 
-vi.mock("../../tools/todo.js", () => ({
+vi.mock("core/tools/todo.js", () => ({
   readTodoState: vi.fn(),
 }));
 

@@ -1,5 +1,6 @@
 import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
+import { getCurrentSession, getTotalSessionCost } from "core/session/index.js";
 import { Box } from "ink";
 import React, {
   useCallback,
@@ -10,7 +11,6 @@ import React, {
 } from "react";
 
 import { liveHub, type LiveRuntime } from "../protocol/liveHub.js";
-import { getCurrentSession, getTotalSessionCost } from "../session/index.js";
 
 import { handleSlashCommands } from "./commands/index.js";
 import { Composer } from "./components/Composer.js";
@@ -292,7 +292,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
   const handleExportSession = useCallback(
     async (sessionId: string) => {
       try {
-        const { loadSessionById } = await import("../session/index.js");
+        const { loadSessionById } = await import("core/session/index.js");
         const fs = await import("fs");
         const path = await import("path");
 

@@ -1,4 +1,8 @@
+import { dispatchApprovedCall } from "core/stream/toolDispatch.js";
+import { executeToolCall } from "core/tools/executeToolCall.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { services } from "../services/index.js";
 
 vi.mock("core/attachments/attachmentStore.js", () => ({
   putAttachment: (data: Buffer, opts: { mime: string }) => ({
@@ -19,19 +23,14 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   firePostToolUse: vi.fn(async () => ({ blocked: false })),
   firePostToolUseFailure: vi.fn(async () => ({ blocked: false })),
 }));
 
-vi.mock("../tools/index.js", () => ({
+vi.mock("core/tools/executeToolCall.js", () => ({
   executeToolCall: vi.fn(),
 }));
-
-import { services } from "../services/index.js";
-import { executeToolCall } from "../tools/index.js";
-
-import { dispatchApprovedCall } from "./toolDispatch.js";
 
 const execute = vi.mocked(executeToolCall);
 const addToolResult = vi.mocked(services.chatHistory.addToolResult);

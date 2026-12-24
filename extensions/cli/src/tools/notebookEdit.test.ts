@@ -2,9 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { notebookEditTool } from "core/tools/notebookEdit.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { notebookEditTool } from "./notebookEdit.js";
 
 let workspace: string;
 let file: string;

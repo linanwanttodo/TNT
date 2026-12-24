@@ -1,11 +1,14 @@
+import { resolveRoleModel } from "core/services/modelRouting.js";
+import type { ModelServiceState } from "core/services/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { resolveRoleModel } from "./modelRouting.js";
-import type { ModelServiceState } from "./types.js";
 
 const findModelByRole = vi.hoisted(() => vi.fn());
 
-vi.mock("./ModelService.js", () => ({ ModelService: { findModelByRole } }));
+vi.mock("core/services/ModelService.js", () => ({
+  ModelService: class {
+    static findModelByRole = findModelByRole;
+  },
+}));
 
 const fallback = {
   model: { name: "main-model", model: "main" } as never,

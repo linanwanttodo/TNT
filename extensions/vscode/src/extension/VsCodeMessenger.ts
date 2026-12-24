@@ -62,7 +62,7 @@ import {
   type PermissionEngine,
 } from "core/permissions/engine";
 import { isPermissionMode, type PermissionMode } from "core/permissions/types";
-import { forgetSessionTeamState } from "../../../cli/src/session/index";
+import { forgetSessionTeamState } from "core/session/index.js";
 import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns";
 import {
   compactVsCodeEngineHistory,

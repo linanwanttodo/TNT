@@ -96,7 +96,7 @@ describe("searchCodeTool", () => {
         },
       );
 
-      const { searchCodeTool } = await import("./searchCode.js");
+      const { searchCodeTool } = await import("core/tools/searchCode.js");
       const result = await searchCodeTool.run({ pattern: "match", path: "." });
 
       expect(result).toContain("path/file.ts:2:match");
@@ -121,7 +121,7 @@ describe("searchCodeTool", () => {
         },
       );
 
-      const { searchCodeTool } = await import("./searchCode.js");
+      const { searchCodeTool } = await import("core/tools/searchCode.js");
       const pattern = 'x"; touch marker; #';
       await searchCodeTool.run({
         pattern,
@@ -160,7 +160,7 @@ describe("searchCodeTool", () => {
         },
       );
 
-      const { searchCodeTool } = await import("./searchCode.js");
+      const { searchCodeTool } = await import("core/tools/searchCode.js");
       await searchCodeTool.run({ pattern: "match", path: "." });
 
       // execFile would honour a shell option by handing the argument list to it,
@@ -185,7 +185,7 @@ describe("searchCodeTool", () => {
 
       // A directory that exists and is not the one the run sits in.
       const target = path.resolve(process.cwd(), "..");
-      const { searchCodeTool } = await import("./searchCode.js");
+      const { searchCodeTool } = await import("core/tools/searchCode.js");
       await searchCodeTool.run({
         pattern: "match",
         path: target,
@@ -224,7 +224,7 @@ describe("search result limits", () => {
         return {} as any;
       },
     );
-    const { searchCodeTool } = await import("./searchCode.js");
+    const { searchCodeTool } = await import("core/tools/searchCode.js");
     return searchCodeTool.run({ pattern: "match", path: ".", ...args } as any);
   }
 
@@ -268,10 +268,10 @@ describe("search result limits", () => {
 describe("searchCodeTool policy", () => {
   // Imported after the module mocks above are in place; a top-level import
   // would load child_process before `execFileMock` exists.
-  let searchCodeTool: (typeof import("./searchCode.js"))["searchCodeTool"];
+  let searchCodeTool: (typeof import("core/tools/searchCode.js"))["searchCodeTool"];
 
   beforeAll(async () => {
-    searchCodeTool = (await import("./searchCode.js")).searchCodeTool;
+    searchCodeTool = (await import("core/tools/searchCode.js")).searchCodeTool;
   });
 
   const decide = (args: Record<string, unknown>) =>
@@ -335,7 +335,7 @@ describe("search ordering and default excludes", () => {
         return {} as any;
       },
     );
-    const { searchCodeTool } = await import("./searchCode.js");
+    const { searchCodeTool } = await import("core/tools/searchCode.js");
     const result = (await searchCodeTool.run({
       pattern: "x",
       path: ".",
@@ -346,7 +346,7 @@ describe("search ordering and default excludes", () => {
   });
 
   it("steps aside when the caller names node_modules explicitly", async () => {
-    const { defaultSearchExcludes } = await import("./searchCode.js");
+    const { defaultSearchExcludes } = await import("core/tools/searchCode.js");
     expect(defaultSearchExcludes("/repo")).toEqual([
       "**/node_modules/**",
       "**/.git/**",

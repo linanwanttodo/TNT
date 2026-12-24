@@ -1,12 +1,12 @@
-import type { ChatHistoryItem } from "core/index.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { isUserBriefContent } from "../agent/userBrief.js";
+import { isUserBriefContent } from "core/agent/userBrief.js";
 import {
   resetUserBriefOverride,
   setUserBriefEnabled,
-} from "../agent/userBriefSettings.js";
+} from "core/agent/userBriefSettings.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const USER_TEXT =
   "Fix the loader crash in src/parser.ts. It must fall back to defaults and `npm test` must pass.";
@@ -31,7 +31,7 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("./processStreamingResponse.js", () => ({
+vi.mock("core/stream/processStreamingResponse.js", () => ({
   processStreamingResponse: vi.fn(
     async (options: {
       chatHistory: ChatHistoryItem[];
@@ -51,12 +51,12 @@ vi.mock("./processStreamingResponse.js", () => ({
   ),
 }));
 
-vi.mock("./handleToolCalls.js", () => ({
+vi.mock("core/stream/handleToolCalls.js", () => ({
   getRequestTools: vi.fn(async () => []),
   handleToolCalls: vi.fn(async () => false),
 }));
 
-vi.mock("./requestPreparation.js", () => ({
+vi.mock("core/stream/requestPreparation.js", () => ({
   prepareRoundRequest: vi.fn(
     async (options: { chatHistory: ChatHistoryItem[] }) => ({
       chatHistory: options.chatHistory,
@@ -67,7 +67,7 @@ vi.mock("./requestPreparation.js", () => ({
   ),
 }));
 
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePostToolValidation: vi.fn(
     async (_toolCalls: unknown, history: ChatHistoryItem[]) => ({
       chatHistory: history,
@@ -79,8 +79,6 @@ vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
     wasCompacted: false,
   })),
 }));
-
-import { streamChatResponse } from "./streamChatResponse.js";
 
 const model = {
   provider: "openai",

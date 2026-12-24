@@ -15,13 +15,13 @@ vi.mock("../../index.js", () => ({
 }));
 
 // Mock git utility functions
-vi.mock("../../utils/git.js", () => ({
+vi.mock("core/utils/git.js", () => ({
   isGitRepo: vi.fn(() => false),
   getGitRemoteUrl: vi.fn(() => null),
   getGitBranch: vi.fn(() => null),
 }));
 
-vi.mock("../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionUsage: vi.fn(() => undefined),
   getCurrentSessionId: vi.fn(() => "status-bar-session"),
 }));
@@ -91,7 +91,7 @@ describe("BottomStatusBar Ctrl+C message", () => {
   });
 
   it("shows workspace, branch, model and thinking depth in one row", async () => {
-    const gitModule = (await vi.importMock("../../utils/git.js")) as any;
+    const gitModule = (await vi.importMock("core/utils/git.js")) as any;
     gitModule.isGitRepo.mockReturnValue(true);
     gitModule.getGitBranch.mockReturnValue("feature/status");
 
@@ -124,9 +124,7 @@ describe("BottomStatusBar Ctrl+C message", () => {
   });
 
   it("keeps the usage figures off the row once the session has spent", async () => {
-    const sessionModule = (await vi.importMock(
-      "../../session/index.js",
-    )) as any;
+    const sessionModule = (await vi.importMock("core/session/index.js")) as any;
     sessionModule.getSessionUsage.mockReturnValue({
       totalCost: 1.5,
       promptTokens: 1000,
@@ -144,7 +142,7 @@ describe("BottomStatusBar Ctrl+C message", () => {
   });
 
   it("keeps workspace metadata on the left and the model on the right", async () => {
-    const gitModule = (await vi.importMock("../../utils/git.js")) as any;
+    const gitModule = (await vi.importMock("core/utils/git.js")) as any;
     gitModule.getGitBranch.mockReturnValue("main");
 
     const { lastFrame } = track(

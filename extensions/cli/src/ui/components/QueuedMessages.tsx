@@ -36,7 +36,7 @@ export const QueuedMessages: React.FC<QueuedMessagesProps> = ({ messages }) => {
         return (
           <Box key={message.id}>
             <Text color={theme.text.secondary} dimColor>
-              {"[queued] "}
+              {t("composer.queuedLabel")}
             </Text>
             <Text color={theme.text.primary}>
               {sanitizeTerminalText(preview(message.message))}

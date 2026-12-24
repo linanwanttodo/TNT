@@ -1,17 +1,19 @@
 import fs from "fs";
 import path from "path";
 
+import { writeSettingValue } from "core/config/settings.js";
+import { isProjectTrusted, projectConfigFiles } from "core/config/trust.js";
 import {
-  buildContextUsage,
-  contextUsageFromHistory,
-} from "core/context/contextUsage.js";
-import { getContextUsage } from "core/context/contextUsageStore.js";
-import { setLocale, type Locale } from "core/i18n/index.js";
+  setLocale,
+  t,
+  type Locale,
+  type TranslationKey,
+} from "core/i18n/index.js";
 import {
-  contextWindowValueError,
-  MAX_CONTEXT_WINDOW_TOKENS,
-  MIN_CONTEXT_WINDOW_TOKENS,
-} from "core/settings/contextWindow.js";
+  PERMISSION_MODES,
+  type PermissionMode,
+} from "core/permissions/types.js";
+import { getCurrentSession } from "core/session/index.js";
 import {
   deleteSettingsValue,
   getEffectiveSettingsFilePaths,
@@ -22,20 +24,17 @@ import {
 } from "core/settings/settingsFiles.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 
-import { writeSettingValue } from "../../../config/settings.js";
-import { isProjectTrusted, projectConfigFiles } from "../../../config/trust.js";
 import { parseToolPattern } from "../../../permissions/permissionsYamlLoader.js";
 import { withPermissionWriteLock } from "../../../permissions/permissionWriteLock.js";
-import {
-  PERMISSION_MODES,
-  type PermissionMode,
-} from "../../../permissions/types.js";
 import { services } from "../../../services/index.js";
-import { getCurrentSession, getSessionUsage } from "../../../session/index.js";
-import { getModelContextLimit } from "../../../utils/tokenizer.js";
-import { compactTokenCount } from "../../utils/contextUsageLine.js";
 import type { SlashCommandResult } from "../types.js";
 
+import {
+  formatContextTokens,
+  parseContextWindowArgument,
+  reportContextUsage,
+  resolveContextLimit,
+} from "./managementContext.js";
 import { cwdOf, layerLabel, type ManagementDeps } from "./managementHelpers.js";
 
 export type { ManagementDeps } from "./managementHelpers.js";
@@ -61,99 +60,6 @@ export {
 // /context
 // ---------------------------------------------------------------------------
 
-function formatContextTokens(value: number): string {
-  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-}
-
-function parseContextWindowArgument(args: string[]): {
-  value?: number;
-  problem?: string;
-} {
-  const raw = args
-    .filter(
-      (arg) => arg.toLowerCase() !== "set" && arg.toLowerCase() !== "window",
-    )
-    .join(" ")
-    .trim();
-  if (!raw) {
-    return { problem: "Usage: /context [<tokens> | set <tokens>]" };
-  }
-  const numeric = Number(raw);
-  if (!Number.isFinite(numeric)) {
-    return {
-      problem: `context.contextWindow must be an integer between ${MIN_CONTEXT_WINDOW_TOKENS} and ${MAX_CONTEXT_WINDOW_TOKENS} tokens (got ${JSON.stringify(raw)})`,
-    };
-  }
-  const problem = contextWindowValueError(numeric);
-  if (problem) return { problem: `context.contextWindow ${problem}` };
-  return { value: numeric };
-}
-
-function reportContextUsage(
-  session: ReturnType<typeof getCurrentSession>,
-  limit: number | undefined,
-  deps: ManagementDeps,
-): SlashCommandResult {
-  const usage = getSessionUsage();
-  const snapshot = getContextUsage(session.sessionId);
-  const report = snapshot
-    ? buildContextUsage({
-        ...snapshot,
-        contextWindow: limit ?? snapshot.contextWindow,
-        messageCount: session.history.length,
-      })
-    : contextUsageFromHistory({
-        history: session.history,
-        contextWindow: limit,
-      });
-
-  const lines: string[] = [];
-  if (report.contextWindow > 0) {
-    lines.push(
-      `Context window: ${compactTokenCount(report.contextWindow)} (${formatContextTokens(report.contextWindow)} tokens)`,
-    );
-  }
-  if (usage.promptTokens > 0 || report.measuredPromptTokens) {
-    const measured = report.measuredPromptTokens ?? usage.promptTokens;
-    lines.push(
-      `Provider-measured (last request): ${compactTokenCount(measured)} tokens${report.contextWindow > 0 ? ` of ${compactTokenCount(report.contextWindow)} (${((measured / report.contextWindow) * 100).toFixed(1)}%)` : ""}`,
-    );
-  }
-  lines.push(
-    `History estimate (local tokenizer): ${compactTokenCount(report.used)} tokens across ${session.history.length} item(s)${report.contextWindow > 0 ? ` of ${compactTokenCount(report.contextWindow)} (${report.usedPercent.toFixed(1)}%)` : ""}`,
-  );
-  lines.push(
-    `  System prompt: ${compactTokenCount(report.systemPrompt)} tokens`,
-    `  Tool definitions: ${compactTokenCount(report.tools)} tokens`,
-    `  conversation: ${compactTokenCount(report.conversation)} tokens across ${session.history.length} item(s)`,
-  );
-  if (report.contextWindow > 0) {
-    lines.push(
-      `  Remaining: ${compactTokenCount(report.remaining)} tokens (${report.remainingPercent.toFixed(1)}%)`,
-    );
-  }
-  const cacheRead =
-    report.cacheReadTokens ?? usage.promptTokensDetails?.cachedTokens;
-  const cacheWrite =
-    report.cacheWriteTokens ?? usage.promptTokensDetails?.cacheWriteTokens;
-  if ((cacheRead ?? 0) > 0 || (cacheWrite ?? 0) > 0) {
-    lines.push(
-      `  Cache: read ${compactTokenCount(cacheRead ?? 0)} tokens, write ${compactTokenCount(cacheWrite ?? 0)} tokens${report.cacheHitRate === undefined ? "" : ` (hit ${(report.cacheHitRate * 100).toFixed(1)}%)`}`,
-    );
-  }
-  if (usage.completionTokens > 0) {
-    lines.push(
-      `Output so far: ${compactTokenCount(usage.completionTokens)} tokens`,
-    );
-  }
-  const file = getUserSettingsPath(deps.homeDir);
-  lines.push(
-    "Run /compact to summarise the history, /cost for spend.",
-    `Set the window: /context <${MIN_CONTEXT_WINDOW_TOKENS}-${MAX_CONTEXT_WINDOW_TOKENS}> (writes context.contextWindow to ${file})`,
-  );
-  return { output: lines.join("\n"), localOnly: true };
-}
-
 export function handleContext(
   args: string[] = [],
   deps: ManagementDeps = {},
@@ -167,21 +73,23 @@ export function handleContext(
       writeSettingValue("context.contextWindow", value, "user", cwdOf(deps));
     } catch (error) {
       return {
-        output: `Could not set context.contextWindow: ${error instanceof Error ? error.message : String(error)}`,
+        output: t("context.setFailed", {
+          message: error instanceof Error ? error.message : String(error),
+        }),
         localOnly: true,
       };
     }
     return {
-      output: `Set context.contextWindow = ${value} (${formatContextTokens(value)} tokens) in ${file} (user layer). Applies from the next request; a per-model contextLength still wins.`,
+      output: t("context.setDone", {
+        value,
+        exact: formatContextTokens(value),
+        file,
+      }),
       localOnly: true,
     };
   }
 
-  const session = getCurrentSession();
-  const model = services.model?.getState().model as
-    Parameters<typeof getModelContextLimit>[0] | null | undefined;
-  const limit = model ? getModelContextLimit(model) : undefined;
-  return reportContextUsage(session, limit, deps);
+  return reportContextUsage(getCurrentSession(), resolveContextLimit(), deps);
 }
 
 // ---------------------------------------------------------------------------
@@ -194,7 +102,9 @@ type PermissionList = (typeof PERMISSION_LISTS)[number];
 function listPermissions(deps: ManagementDeps): SlashCommandResult {
   const cwd = cwdOf(deps);
   const lines: string[] = [
-    `Mode: ${services.toolPermissions.getCurrentMode()} (session)`,
+    t("permissions.mode", {
+      mode: services.toolPermissions.getCurrentMode(),
+    }),
   ];
   let any = false;
   for (const file of getEffectiveSettingsFilePaths(cwd, deps.homeDir)) {
@@ -208,21 +118,26 @@ function listPermissions(deps: ManagementDeps): SlashCommandResult {
       for (const rule of rules) {
         if (typeof rule !== "string") continue;
         any = true;
-        lines.push(`  ${list}: ${rule}  [${layerLabel(file, cwd)}: ${file}]`);
+        lines.push(
+          t("permissions.rule", {
+            list,
+            rule,
+            layer: layerLabel(file, cwd),
+            file,
+          }),
+        );
       }
     }
   }
   if (!any) {
-    lines.push("No permission rules in any settings layer.");
+    lines.push(t("permissions.none"));
   }
   if (projectConfigFiles(cwd).length > 0 && !isProjectTrusted(cwd)) {
-    lines.push(
-      "Note: project settings exist but are not trusted, so their rules are not listed or applied. Re-run with --trust-project to apply them.",
-    );
+    lines.push(t("permissions.untrusted"));
   }
   lines.push(
-    "Add/remove: /permissions add|remove <allow|ask|deny> <rule> (writes user settings)",
-    `Mode: /permissions mode <${PERMISSION_MODES.join("|")}>`,
+    t("permissions.usageList"),
+    t("permissions.modeUsage", { modes: PERMISSION_MODES.join("|") }),
   );
   return { output: lines.join("\n"), localOnly: true };
 }
@@ -235,7 +150,7 @@ async function editPermissionRule(
 ): Promise<SlashCommandResult> {
   if (!PERMISSION_LISTS.includes(list as PermissionList) || !rule) {
     return {
-      output: `Usage: /permissions ${action} <allow|ask|deny> <rule>`,
+      output: t("permissions.editUsage", { action }),
       localOnly: true,
     };
   }
@@ -248,7 +163,10 @@ async function editPermissionRule(
     );
   } catch (error) {
     return {
-      output: `Invalid rule ${rule}: ${(error as Error).message}`,
+      output: t("permissions.invalidRule", {
+        rule,
+        message: (error as Error).message,
+      }),
       localOnly: true,
     };
   }
@@ -281,13 +199,17 @@ async function editPermissionRule(
     return {
       output:
         action === "add"
-          ? `${permissionList} rule already present in user settings: ${rule}`
-          : `No ${permissionList} rule in user settings matching: ${rule} (rules in other layers are listed by /permissions list)`,
+          ? t("permissions.alreadyPresent", { list: permissionList, rule })
+          : t("permissions.notFound", { list: permissionList, rule }),
       localOnly: true,
     };
   }
   return {
-    output: `${action === "add" ? "Added" : "Removed"} ${permissionList} rule ${rule} in ${file}. Applies to new sessions; the current session keeps its loaded policies.`,
+    output: t(action === "add" ? "permissions.added" : "permissions.removed", {
+      list: permissionList,
+      rule,
+      file,
+    }),
     localOnly: true,
   };
 }
@@ -310,24 +232,30 @@ export async function handlePermissions(
     const requested = (args[1] ?? "").trim();
     if (!requested) {
       return {
-        output: `Mode: ${services.toolPermissions.getCurrentMode()}\nAvailable: ${PERMISSION_MODES.join(", ")}\nSwitch for this session: /permissions mode <mode>; persist as default: /config set defaultMode <mode>`,
+        output: t("permissions.modeStatus", {
+          mode: services.toolPermissions.getCurrentMode(),
+          modes: PERMISSION_MODES.join(", "),
+        }),
         localOnly: true,
       };
     }
     if (!PERMISSION_MODES.includes(requested as PermissionMode)) {
       return {
-        output: `Unknown mode ${requested}. Available: ${PERMISSION_MODES.join(", ")}`,
+        output: t("permissions.modeUnknown", {
+          mode: requested,
+          modes: PERMISSION_MODES.join(", "),
+        }),
         localOnly: true,
       };
     }
     services.toolPermissions.switchMode(requested as PermissionMode);
     return {
-      output: `Permission mode switched to ${requested} for this session. Persist with /config set defaultMode ${requested}.`,
+      output: t("permissions.modeSwitched", { mode: requested }),
       localOnly: true,
     };
   }
   return {
-    output: "Usage: /permissions [list|add|remove|mode] …",
+    output: t("permissions.usage"),
     localOnly: true,
   };
 }
@@ -339,7 +267,7 @@ export async function handlePermissions(
 interface ConfigKeySpec {
   type: "string" | "boolean" | "string[]" | "enum";
   values?: readonly string[];
-  hint: string;
+  hint: TranslationKey;
 }
 
 /**
@@ -348,30 +276,34 @@ interface ConfigKeySpec {
  * sections (permissions, hooks, env) have their own commands.
  */
 export const KNOWN_CONFIG_KEYS: Record<string, ConfigKeySpec> = {
-  locale: { type: "enum", values: ["en", "zh-CN"], hint: "interface language" },
+  locale: {
+    type: "enum",
+    values: ["en", "zh-CN"],
+    hint: "config.hint.locale",
+  },
   outputStyle: {
     type: "string",
-    hint: "output style name (see /output-style)",
+    hint: "config.hint.outputStyle",
   },
   defaultMode: {
     type: "enum",
     values: PERMISSION_MODES,
-    hint: "permission mode at startup",
+    hint: "config.hint.defaultMode",
   },
   reasoningEffort: {
     type: "enum",
     values: ["off", "low", "medium", "high", "xhigh", "max", "default"],
-    hint: "reasoning depth (see /think)",
+    hint: "config.hint.reasoningEffort",
   },
-  userBrief: { type: "boolean", hint: "brief mode default" },
-  "team.autoConvoke": { type: "boolean", hint: "auto-convoke teams" },
-  disableAllHooks: { type: "boolean", hint: "disable every hook" },
-  enabledPlugins: { type: "string[]", hint: "plugins allowed to load" },
+  userBrief: { type: "boolean", hint: "config.hint.userBrief" },
+  "team.autoConvoke": { type: "boolean", hint: "config.hint.teamAutoConvoke" },
+  disableAllHooks: { type: "boolean", hint: "config.hint.disableAllHooks" },
+  enabledPlugins: { type: "string[]", hint: "config.hint.enabledPlugins" },
   disabledHooks: {
     type: "string[]",
-    hint: "hook identities turned off (see /hooks)",
+    hint: "config.hint.disabledHooks",
   },
-  notify: { type: "string[]", hint: "completion notification commands" },
+  notify: { type: "string[]", hint: "config.hint.notify" },
 };
 
 function effectiveConfigValue(
@@ -399,12 +331,18 @@ function parseConfigValue(
     case "boolean":
       if (raw === "true") return { value: true };
       if (raw === "false") return { value: false };
-      return { problem: `${key} expects true or false, got "${raw}"` };
+      return {
+        problem: t("config.booleanExpected", { key, raw }),
+      };
     case "enum":
       return spec.values?.includes(raw)
         ? { value: raw }
         : {
-            problem: `${key} expects one of ${spec.values?.join(", ")}, got "${raw}"`,
+            problem: t("config.enumExpected", {
+              key,
+              values: spec.values?.join(", ") ?? "",
+              raw,
+            }),
           };
     case "string[]":
       return {
@@ -414,7 +352,9 @@ function parseConfigValue(
           .filter((entry) => entry !== ""),
       };
     default:
-      return raw ? { value: raw } : { problem: `${key} expects a value` };
+      return raw
+        ? { value: raw }
+        : { problem: t("config.stringExpected", { key }) };
   }
 }
 
@@ -433,15 +373,21 @@ export function handleConfig(
   if (sub === "list") {
     const lines = Object.entries(KNOWN_CONFIG_KEYS).map(([key, spec]) => {
       const { value, source } = effectiveConfigValue(key, deps);
-      const shown = value === undefined ? "(unset)" : JSON.stringify(value);
-      return `  ${key} = ${shown}${source ? `  [${source}]` : ""} — ${spec.hint}`;
+      const shown =
+        value === undefined ? t("config.unsetValue") : JSON.stringify(value);
+      return t("config.line", {
+        key,
+        value: shown,
+        source: source ? t("config.source", { source }) : "",
+        hint: t(spec.hint),
+      });
     });
     return {
       output: [
-        "Known settings keys:",
+        t("config.knownKeys"),
         ...lines,
-        "Get/set: /config get <key> · /config set [--project] <key> <value> · /config unset [--project] <key>",
-        "Permissions and hooks have their own commands: /permissions, /hooks.",
+        t("config.hint.getSet"),
+        t("config.hint.otherCommands"),
       ].join("\n"),
       localOnly: true,
     };
@@ -455,7 +401,10 @@ export function handleConfig(
   const spec = KNOWN_CONFIG_KEYS[key];
   if (!spec) {
     return {
-      output: `Unknown settings key "${key}". Known keys: ${Object.keys(KNOWN_CONFIG_KEYS).join(", ")}`,
+      output: t("config.unknownKey", {
+        key,
+        keys: Object.keys(KNOWN_CONFIG_KEYS).join(", "),
+      }),
       localOnly: true,
     };
   }
@@ -465,8 +414,12 @@ export function handleConfig(
     return {
       output:
         value === undefined
-          ? `${key} is unset in every layer (${spec.hint}).`
-          : `${key} = ${JSON.stringify(value)}  [${source}]`,
+          ? t("config.unsetEverywhere", { key, hint: t(spec.hint) })
+          : t("config.valueOf", {
+              key,
+              value: JSON.stringify(value),
+              source: source ?? "",
+            }),
       localOnly: true,
     };
   }
@@ -483,10 +436,16 @@ export function handleConfig(
     }
     const trustNote =
       layer === "project" && !isProjectTrusted(cwdOf(deps))
-        ? " Project settings are not trusted yet, so this takes effect after --trust-project."
+        ? t("config.trustedNote")
         : "";
     return {
-      output: `Set ${key} = ${JSON.stringify(parsed.value)} in ${file} (${layer} layer).${trustNote}`,
+      output: t("config.setDone", {
+        key,
+        value: JSON.stringify(parsed.value),
+        file,
+        layer,
+        trustNote,
+      }),
       localOnly: true,
     };
   }
@@ -494,13 +453,13 @@ export function handleConfig(
     const removed = deleteSettingsValue(file, key);
     return {
       output: removed
-        ? `Removed ${key} from ${file} (${layer} layer).`
-        : `${key} was not set in ${file} (${layer} layer).`,
+        ? t("config.removed", { key, file, layer })
+        : t("config.notSet", { key, file, layer }),
       localOnly: true,
     };
   }
   return {
-    output: "Usage: /config [list|get|set|unset] …",
+    output: t("config.usage"),
     localOnly: true,
   };
 }

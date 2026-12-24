@@ -2,8 +2,6 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   listSubagentLedger,
   pruneSubagentLedger,
@@ -11,7 +9,8 @@ import {
   subagentLedgerPath,
   upsertSubagentLedgerEntry,
   updateSubagentLedgerEntry,
-} from "./ledger.js";
+} from "core/subagent/runtime/ledger.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

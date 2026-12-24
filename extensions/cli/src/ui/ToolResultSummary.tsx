@@ -1,15 +1,14 @@
 import path from "path";
 
 import { t } from "core/i18n/index.js";
+import { getCurrentSession } from "core/session/index.js";
+import { getToolDisplayName } from "core/tools/executeToolCall.js";
 import {
   MARKER_FILE_CREATED,
   MARKER_PERMISSION_DENIED,
 } from "core/tools/resultMarkers.js";
 import { Box, Text } from "ink";
 import React from "react";
-
-import { getCurrentSession } from "../session/index.js";
-import { getToolDisplayName } from "../tools/index.js";
 
 import { ColoredDiff } from "./ColoredDiff.js";
 import { ChecklistDisplay } from "./components/ChecklistDisplay.js";
@@ -78,18 +77,20 @@ const ToolResultSummary: React.FC<ToolResultSummaryProps> = ({
   const budget = blockLineBudget(rows);
 
   if (!content) {
-    return <Text color="dim">No output</Text>;
+    return <Text color="dim">{t("tool.noOutput")}</Text>;
   }
 
   const lines = content.split("\n").length;
   const chars = content.length;
-  const displayName = toolName ? getToolDisplayName(toolName) : "Tool";
+  const displayName = toolName
+    ? getToolDisplayName(toolName)
+    : t("tool.defaultName");
 
   // Handle Checklist specially with styled display
   if (toolName === "Checklist") {
     return (
       <Box flexDirection="column">
-        <Text color="blue">Task List Updated</Text>
+        <Text color="blue">{t("tool.taskListUpdated")}</Text>
         <ChecklistDisplay content={t("tool.taskListStatus", { content })} />
       </Box>
     );
@@ -110,8 +111,8 @@ const ToolResultSummary: React.FC<ToolResultSummaryProps> = ({
         <Box flexDirection="column">
           <Text color="green">
             {toolName === "Write"
-              ? "File written successfully"
-              : "File edited successfully"}
+              ? t("tool.fileWritten")
+              : t("tool.fileEdited")}
           </Text>
           <ColoredDiff diffContent={diffSection} />
         </Box>
@@ -132,7 +133,7 @@ const ToolResultSummary: React.FC<ToolResultSummaryProps> = ({
 
     return (
       <Box flexDirection="column">
-        <Text color="dim">Terminal output:</Text>
+        <Text color="dim">{t("tool.terminalOutput")}</Text>
         <Text color={isStderr ? "red" : "white"}>
           {shown.join("\n").trimEnd()}
         </Text>
@@ -152,7 +153,7 @@ const ToolResultSummary: React.FC<ToolResultSummaryProps> = ({
       metadataIndex >= 0 ? content.slice(0, metadataIndex).trim() : content;
 
     if (!actualOutput) {
-      return <Text color="dim">Subagent executing...</Text>;
+      return <Text color="dim">{t("tool.subagentExecuting")}</Text>;
     }
 
     const outputLines = actualOutput.split("\n");
@@ -161,7 +162,7 @@ const ToolResultSummary: React.FC<ToolResultSummaryProps> = ({
     if (outputLines.length <= MAX_TASK_OUTPUT_LINES) {
       return (
         <Box flexDirection="column">
-          <Text color="dim">Subagent output:</Text>
+          <Text color="dim">{t("tool.subagentOutput")}</Text>
           <Text>{actualOutput.trimEnd()}</Text>
         </Box>
       );
@@ -169,9 +170,11 @@ const ToolResultSummary: React.FC<ToolResultSummaryProps> = ({
       const lastLines = outputLines.slice(-MAX_TASK_OUTPUT_LINES).join("\n");
       return (
         <Box flexDirection="column">
-          <Text color="dim">Subagent output:</Text>
+          <Text color="dim">{t("tool.subagentOutput")}</Text>
           <Text color="dim">
-            ... +{outputLines.length - MAX_TASK_OUTPUT_LINES} lines
+            {t("tool.linesOverflow", {
+              count: outputLines.length - MAX_TASK_OUTPUT_LINES,
+            })}
           </Text>
           <Text>{lastLines.trimEnd()}</Text>
         </Box>
@@ -241,7 +244,7 @@ const ToolResultSummary: React.FC<ToolResultSummaryProps> = ({
           : t("tool.foundMatches", { count: lines });
 
       case "Diff":
-        return `Diff output (${lines} lines)`;
+        return t("tool.diffOutput", { lines });
 
       default:
         // Fallback for all tools using display name

@@ -1,6 +1,5 @@
+import { ExecutionGate } from "core/tools/specs/gate.js";
 import { describe, expect, it } from "vitest";
-
-import { ExecutionGate } from "./gate.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

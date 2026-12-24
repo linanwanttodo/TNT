@@ -12,22 +12,21 @@
 import fs from "fs";
 
 import { modelRolesSchema } from "@tnt/config-yaml";
+import { createLlmApi } from "core/config/index.js";
+import { defaultConfigPath } from "core/config/modelSelection.js";
 import { t } from "core/i18n/index.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import type {
+  AgentFileServiceState,
+  ApiClientServiceState,
+  ConfigServiceState,
+} from "core/services/types.js";
 import { writeFileAtomically } from "core/util/atomicWrite.js";
 import { logger } from "core/util/log.js";
 import { setConfigFilePermissions } from "core/util/paths.js";
 import YAML from "yaml";
 
-import { createLlmApi } from "../config/index.js";
-import { defaultConfigPath } from "../config/modelSelection.js";
-
 import { applyModelPatch, validateModelPatch } from "./modelConfigPatch.js";
-import type { ToolPermissionServiceState } from "./ToolPermissionService.js";
-import type {
-  AgentFileServiceState,
-  ApiClientServiceState,
-  ConfigServiceState,
-} from "./types.js";
 
 import { SERVICE_NAMES, serviceContainer, services } from "./index.js";
 

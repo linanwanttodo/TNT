@@ -1,9 +1,8 @@
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { writeMinimalConfig } from "../../test-utils/minimalConfig.js";
-
-import { serviceContainer } from "./ServiceContainer.js";
-import type { ToolPermissionServiceState } from "./ToolPermissionService.js";
 
 import { getServiceSync, initializeServices, SERVICE_NAMES } from "./index.js";
 

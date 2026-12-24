@@ -1,6 +1,5 @@
 import type { SessionUsage } from "core/index.js";
-
-import type { StreamCallbacks } from "../stream/streamChatResponse.types.js";
+import type { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
 
 /** Receives one complete NDJSON line, including its trailing newline. */
 export type StreamJsonWriter = (line: string) => void;

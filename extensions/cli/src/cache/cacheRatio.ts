@@ -1,6 +1,5 @@
+import { cacheSplitFromUsage } from "core/cache/cacheUsage.js";
 import type { SessionUsage } from "core/index.js";
-
-import { cacheSplitFromUsage } from "./cacheUsage.js";
 
 /**
  * Cache hit ratio for the session, as a percentage with two decimals.

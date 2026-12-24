@@ -9,9 +9,8 @@ const reviewerApis = vi.hoisted(
   () => new Map<string, Record<string, unknown>>(),
 );
 
-vi.mock("../../../cli/src/config/index.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../cli/src/config/index.js")>();
+vi.mock("core/config/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("core/config/index.js")>();
   return {
     ...actual,
     createLlmApi: (model: Record<string, unknown>) => {

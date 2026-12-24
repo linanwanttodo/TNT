@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { handleLsp } from "../ui/commands/handlers/lsp.js";
 import { runPluginCommand } from "../ui/commands/handlers/plugins.js";
 
-import { LspManager, getLspManager } from "./manager.js";
+import { LspManager, getLspManager } from "core/lsp/manager.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

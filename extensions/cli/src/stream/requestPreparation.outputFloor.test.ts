@@ -1,11 +1,10 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
-import { describe, expect, it } from "vitest";
-
 import {
   MIN_VIABLE_OUTPUT_TOKENS,
   pruneHistoryToContextLimit,
-} from "./requestPreparation.js";
+} from "core/stream/requestPreparation.js";
+import { describe, expect, it } from "vitest";
 
 const model = {
   name: "test-model",

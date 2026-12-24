@@ -1,14 +1,13 @@
+import { multiEditTool } from "core/tools/multiEdit.js";
 import { readFileTool } from "core/tools/readFile.js";
 import { Tool } from "core/tools/types.js";
-import { TntError } from "core/util/errors.js";
-import { describe, expect, it } from "vitest";
-
-import { multiEditTool } from "./multiEdit.js";
 import {
   describeExpectedArgs,
   findArgIssues,
   validateToolCallArgs,
-} from "./validateArgs.js";
+} from "core/tools/validateArgs.js";
+import { TntError } from "core/util/errors.js";
+import { describe, expect, it } from "vitest";
 
 const tool = (parameters: Tool["parameters"]): Tool => ({
   name: "Demo",

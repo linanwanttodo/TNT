@@ -1,18 +1,20 @@
+import { processRule } from "core/config/hubLoader.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { processRule } from "../config/hubLoader.js";
 
 import { prependPrompt, processAndCombinePrompts } from "./promptProcessor.js";
 
 // Mock the args module
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi.fn(),
 }));
 
 // Mock the logger
 vi.mock("core/util/log.js", () => ({
   logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
     warn: vi.fn(),
+    error: vi.fn(),
   },
 }));
 

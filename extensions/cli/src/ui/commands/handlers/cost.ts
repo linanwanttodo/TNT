@@ -1,18 +1,19 @@
+import { recallCacheRound } from "core/cache/cacheBreakReport.js";
+import { cacheSplitFromUsage } from "core/cache/cacheUsage.js";
+import { getLastRequestCacheState } from "core/cache/lastRequestCacheState.js";
+import { currentPromptCacheKey } from "core/cache/promptCacheKey.js";
+import { measuredRequestFor } from "core/compaction/measuredContext.js";
+import { t } from "core/i18n/index.js";
+import { getSessionUsage } from "core/session/index.js";
 import { modelTokenPrices } from "core/util/calculateRequestCost.js";
+import { getModelContextLimit } from "core/utils/tokenizer.js";
 
-import { recallCacheRound } from "../../../cache/cacheBreakReport.js";
-import { cacheSplitFromUsage } from "../../../cache/cacheUsage.js";
 import {
   evaluateCacheWarming,
   promptCacheTtlMs,
 } from "../../../cache/cacheWarmingDecision.js";
 import { cacheWarmingReportLines } from "../../../cache/cacheWarmingReport.js";
-import { getLastRequestCacheState } from "../../../cache/lastRequestCacheState.js";
-import { currentPromptCacheKey } from "../../../cache/promptCacheKey.js";
-import { measuredRequestFor } from "../../../compaction/measuredContext.js";
 import { services } from "../../../services/index.js";
-import { getSessionUsage } from "../../../session/index.js";
-import { getModelContextLimit } from "../../../utils/tokenizer.js";
 import {
   compactTokenCount,
   formatCostAmount,
@@ -91,7 +92,11 @@ export function handleCost(): SlashCommandResult {
       measuredRequestFor(currentPromptCacheKey())?.promptTokens ?? 0;
     if (contextTokens > 0) {
       lines.push(
-        `Context: ${compactTokenCount(contextTokens)} / ${compactTokenCount(limit)} (${percent(contextTokens / limit)})`,
+        t("cost.context", {
+          tokens: compactTokenCount(contextTokens),
+          limit: compactTokenCount(limit),
+          percent: percent(contextTokens / limit),
+        }),
       );
     }
   }
@@ -101,39 +106,52 @@ export function handleCost(): SlashCommandResult {
     const requests = usage.reportedUsageRequests ?? 0;
     const unreported = usage.unreportedUsageRequests ?? 0;
     const details = [
-      `read ${tokens(split.readTokens)}`,
-      `miss ${tokens(split.missTokens)}`,
+      t("cost.cacheRead", { tokens: tokens(split.readTokens) }),
+      t("cost.cacheMiss", { tokens: tokens(split.missTokens) }),
       ...(requests > 0
         ? [
-            `${requests} request${requests === 1 ? "" : "s"}${
-              unreported > 0 ? ` +${unreported} unreported` : ""
+            `${t("cost.cacheRequests", {
+              requests,
+              plural: requests === 1 ? "" : "s",
+            })}${
+              unreported > 0 ? t("cost.unreported", { count: unreported }) : ""
             }`,
           ]
         : []),
     ];
-    lines.push(`Cache hit: ${percent(split.hitRate)} (${details.join(", ")})`);
+    lines.push(
+      t("cost.cacheHit", {
+        percent: percent(split.hitRate),
+        details: details.join(", "),
+      }),
+    );
   }
 
   lines.push(
-    `Output: ${compactTokenCount(usage.completionTokens)} tokens (session)`,
+    t("cost.output", { tokens: compactTokenCount(usage.completionTokens) }),
   );
 
   if (usage.totalCost > 0) {
     lines.push(
-      `Cost: ${formatCostAmount(usage.totalCost)}${
-        usage.unpricedRequests ? ` (+${usage.unpricedRequests} unpriced)` : ""
+      `${t("cost.cost", { amount: formatCostAmount(usage.totalCost) })}${
+        usage.unpricedRequests
+          ? t("cost.unpriced", { count: usage.unpricedRequests })
+          : ""
       }`,
     );
   }
 
   if (usage.compaction) {
     lines.push(
-      `Compaction: ${usage.compaction.requests} request(s), ${formatCostAmount(usage.compaction.cost)}`,
+      t("cost.compaction", {
+        requests: usage.compaction.requests,
+        cost: formatCostAmount(usage.compaction.cost),
+      }),
     );
   }
 
   if (lines.length === 0) {
-    return { output: "No usage yet this session." };
+    return { output: t("cost.none") };
   }
   lines.push(...cacheReportLines());
   return { output: lines.join("\n") };

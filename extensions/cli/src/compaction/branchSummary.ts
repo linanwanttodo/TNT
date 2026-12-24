@@ -1,18 +1,18 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { BaseLlmApi } from "@tnt/openai-adapters";
+import {
+  dropOldestHistoryTurn,
+  type SummarizeHistory,
+} from "core/compaction/index.js";
+import { buildSummaryRequest } from "core/compaction/prefixPreservation.js";
 import { t } from "core/i18n/index.js";
 import type { ChatHistoryItem } from "core/index.js";
 import { COMPACTION_PROMPT } from "core/util/compactionPrompt.js";
-
 import {
   countChatHistoryTokens,
   getModelContextLimit,
   getModelMaxTokens,
-} from "../utils/tokenizer.js";
-
-import { buildSummaryRequest } from "./prefixPreservation.js";
-
-import { dropOldestHistoryTurn, type SummarizeHistory } from "./index.js";
+} from "core/utils/tokenizer.js";
 
 /**
  * The summary of a branch the conversation left behind.

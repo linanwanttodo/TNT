@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   bashOutputFailed,
   checkOutputExcerpt,
@@ -11,7 +9,8 @@ import {
   type ProjectCheck,
   verificationPrompt,
   VerificationState,
-} from "./verification.js";
+} from "core/loop/verification.js";
+import { describe, expect, it } from "vitest";
 
 describe("verification phase", () => {
   it("reads the project's own checks and keeps build optional", () => {

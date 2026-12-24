@@ -1,12 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   getReasoningOverride,
   setReasoningOverride,
   type ReasoningDepth,
-} from "../session/reasoningOverride.js";
-
-import { getDefaultCompletionOptions } from "./streamChatResponse.types.js";
+} from "core/session/reasoningOverride.js";
+import { getDefaultCompletionOptions } from "core/stream/streamChatResponse.types.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("getDefaultCompletionOptions reasoning passthrough", () => {
   beforeEach(() => {
@@ -81,7 +79,7 @@ describe("getDefaultCompletionOptions reasoning passthrough", () => {
     // module graph picks up the mocked settings reader.
     vi.resetModules();
     const { getDefaultCompletionOptions: fresh } =
-      await import("./streamChatResponse.types.js");
+      await import("core/stream/streamChatResponse.types.js");
     const options = fresh({});
     expect(options.reasoning_effort).toBe("high");
     setReasoningOverride(null);

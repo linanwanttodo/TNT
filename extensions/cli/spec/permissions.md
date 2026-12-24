@@ -18,7 +18,7 @@ tool:
 1. Command-line flags (`--allow`, `--ask`, `--exclude`)
 2. `~/.tnt/settings.json` `permissions` (legacy `permissions.yaml` is read once)
 3. Default policies from `getDefaultToolPolicies()` in
-   [`src/permissions/defaultPolicies.ts`](../src/permissions/defaultPolicies.ts)
+   [`core/permissions/defaultPolicies.ts`](../../../core/permissions/defaultPolicies.ts)
 
 `config.yaml` has no permissions section: permissions live in `settings.json`.
 

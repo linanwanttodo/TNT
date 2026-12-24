@@ -1,12 +1,10 @@
-import { describe, expect, it } from "vitest";
-
-import { ALL_BUILT_IN_TOOLS } from "../tools/allBuiltIns.js";
-
 import {
   BYPASS_PERMISSIONS_POLICIES,
   PLAN_MODE_POLICIES,
   getDefaultToolPolicies,
-} from "./defaultPolicies.js";
+} from "core/permissions/defaultPolicies.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
+import { describe, expect, it } from "vitest";
 
 /**
  * The permission layer works on names, and the sweep is derived from the tool

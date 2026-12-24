@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { runHooks } from "core/hooks/hookRunner.js";
 import type {
   HookHandler,
   HooksConfig,
@@ -11,8 +12,6 @@ import type {
 import { afterAll, describe, expect, it } from "vitest";
 
 import { HookFixtures } from "../../test-utils/hookFixtures.js";
-
-import { runHooks } from "./hookRunner.js";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-hooks-"));
 const fixtures = new HookFixtures(workDir);

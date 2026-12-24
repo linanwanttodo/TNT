@@ -1,4 +1,4 @@
-import { REQUEST_TIMEOUT_ABORT } from "../loop/termination.js";
+import { REQUEST_TIMEOUT_ABORT } from "core/loop/termination.js";
 
 /**
  * A headless run with no deadline waits on the provider forever: CI jobs hang

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SessionSelectorWithLoading } from "./SessionSelectorWithLoading.js";
 
-vi.mock("../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   listSessions: vi.fn(async () => []),
   loadSessionById: vi.fn(() => null),
   listSubagentSessions: vi.fn(() => [
@@ -35,7 +35,7 @@ describe("SessionSelectorWithLoading subagent source", () => {
     tree.unmount();
 
     const { listSessions, listSubagentSessions } =
-      await import("../../session/index.js");
+      await import("core/session/index.js");
     expect(listSubagentSessions).toHaveBeenCalledWith("parent");
     expect(listSessions).not.toHaveBeenCalled();
   });

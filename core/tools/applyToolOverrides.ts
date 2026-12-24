@@ -1,4 +1,9 @@
-import { ConfigValidationError } from "@tnt/config-yaml";
+import {
+  ConfigValidationError,
+  type ToolOverrideConfig,
+} from "@tnt/config-yaml";
+import type { ChatCompletionTool } from "openai/resources";
+
 import { Tool, ToolOverride } from "..";
 
 export interface ApplyToolOverridesResult {
@@ -66,4 +71,42 @@ export function applyToolOverrides(
   }
 
   return { tools: Array.from(toolsByName.values()), errors };
+}
+
+/**
+ * Applies tool prompt overrides from YAML config to the chat-completion tools.
+ */
+export function applyChatCompletionToolOverrides(
+  tools: ChatCompletionTool[],
+  overrides: Record<string, ToolOverrideConfig> | undefined,
+): ChatCompletionTool[] {
+  if (!overrides) {
+    return tools;
+  }
+
+  return tools
+    .filter(
+      (tool) =>
+        !(
+          "function" in tool &&
+          tool.function &&
+          overrides[tool.function.name]?.disabled
+        ),
+    )
+    .map((tool) => {
+      if (!("function" in tool) || !tool.function) {
+        return tool;
+      }
+      const override = overrides[tool.function.name];
+      if (!override?.description) {
+        return tool;
+      }
+      return {
+        ...tool,
+        function: {
+          ...tool.function,
+          description: override.description,
+        },
+      };
+    });
 }

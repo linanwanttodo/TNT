@@ -1,4 +1,7 @@
-import { updateSubagentRun, type SubagentRun } from "./spawner.js";
+import {
+  updateSubagentRun,
+  type SubagentRun,
+} from "core/subagent/runtime/spawner.js";
 
 export function queueSubagentMessage(run: SubagentRun, message: string): void {
   const content = message.trim();

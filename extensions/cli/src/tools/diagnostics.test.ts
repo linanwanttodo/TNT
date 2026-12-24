@@ -2,12 +2,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getLspManager } from "core/lsp/manager.js";
+import { diagnosticsTool } from "core/tools/diagnostics.js";
+import { resolveWithin } from "core/utils/pathGuard.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { getLspManager } from "../lsp/manager.js";
-import { resolveWithin } from "../utils/pathGuard.js";
-
-import { diagnosticsTool } from "./diagnostics.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

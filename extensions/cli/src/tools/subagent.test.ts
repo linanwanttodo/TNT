@@ -1,24 +1,23 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { services } from "../services/index.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
 import {
   dispatchSubAgent,
   resumeSubagentRun,
-} from "../subagent/asyncExecutor.js";
-import { executeSubAgent } from "../subagent/executor.js";
+} from "core/subagent/asyncExecutor.js";
+import { executeSubAgent } from "core/subagent/executor.js";
 import {
   getAgentNames,
   resolveDispatchableAgent,
-} from "../subagent/get-agents.js";
-import { SUBAGENT_TOOL_META } from "../subagent/index.js";
+} from "core/subagent/get-agents.js";
+import { SUBAGENT_TOOL_META } from "core/subagent/index.js";
+import { subagentTool } from "core/tools/subagent.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { subagentTool } from "./subagent.js";
+import { services } from "../services/index.js";
 
-vi.mock("../subagent/get-agents.js");
-vi.mock("../subagent/executor.js");
-vi.mock("../subagent/asyncExecutor.js");
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/subagent/get-agents.js");
+vi.mock("core/subagent/executor.js");
+vi.mock("core/subagent/asyncExecutor.js");
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn(),
   },

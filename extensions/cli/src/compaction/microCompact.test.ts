@@ -2,9 +2,6 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import type { ChatHistoryItem } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   CLEARED_TOOL_RESULT_CONTENT,
   DEFAULT_CACHE_GAP_MS,
@@ -16,7 +13,9 @@ import {
   microCompactHistory,
   noteRequestSent,
   shouldMicroCompact,
-} from "./microCompact.js";
+} from "core/compaction/microCompact.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const item = (message: Record<string, unknown>): ChatHistoryItem =>
   ({ message }) as unknown as ChatHistoryItem;
@@ -268,7 +267,7 @@ describe("the gap itself", () => {
   });
 
   it("measures a resumed session from the session file's own timestamp", async () => {
-    const { getSessionFilePath } = await import("../session/index.js");
+    const { getSessionFilePath } = await import("core/session/index.js");
     process.env.TNT_CACHE_GAP_MS = "1000";
     const sessionFile = getSessionFilePath();
     fs.mkdirSync(path.dirname(sessionFile), { recursive: true });
@@ -326,7 +325,7 @@ describe("the gap itself", () => {
   });
 
   it("prefers this process's own last request once one has been sent", async () => {
-    const { getSessionFilePath } = await import("../session/index.js");
+    const { getSessionFilePath } = await import("core/session/index.js");
     process.env.TNT_CACHE_GAP_MS = "1000";
     const sessionFile = getSessionFilePath();
     fs.mkdirSync(path.dirname(sessionFile), { recursive: true });

@@ -8,13 +8,13 @@ const getCurrentTeamRunId = vi.hoisted(() => vi.fn(() => "team-1"));
 const getSessionTeamRuns = vi.hoisted(() => vi.fn((): any[] => []));
 const updateTask = vi.hoisted(() => vi.fn());
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentTeamRunId,
   getSessionTeamRuns,
   listTeamTasks,
   subscribeTeamRunChanges: () => () => undefined,
 }));
-vi.mock("../tools/teamTasks.js", () => ({
+vi.mock("core/tools/teamTasks.js", () => ({
   taskUpdateTool: { run: (...args: unknown[]) => updateTask(...args) },
 }));
 

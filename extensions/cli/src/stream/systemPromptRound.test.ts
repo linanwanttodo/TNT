@@ -1,11 +1,10 @@
-import { describe, expect, it } from "vitest";
-
 import {
   advanceSystemPrompt,
   appendSystemPromptUpdates,
   reanchorSystemPromptUpdates,
   type SystemPromptRoundState,
-} from "./systemPromptRound.js";
+} from "core/stream/systemPromptRound.js";
+import { describe, expect, it } from "vitest";
 
 function makeState(
   partial: Partial<SystemPromptRoundState> = {},

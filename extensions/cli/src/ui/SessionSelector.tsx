@@ -1,10 +1,12 @@
 import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
+import {
+  ExtendedSessionMetadata,
+  loadSessionById,
+} from "core/session/index.js";
 import { format, isThisWeek, isThisYear, isToday, isYesterday } from "date-fns";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
-
-import { ExtendedSessionMetadata, loadSessionById } from "../session/index.js";
 
 import { ScrollBarColumn } from "./components/ScrollBarColumn.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";
@@ -25,7 +27,7 @@ function formatTimestamp(date: Date): string {
   if (isToday(date)) {
     return format(date, "h:mm a");
   } else if (isYesterday(date)) {
-    return "yesterday";
+    return t("session.yesterday");
   } else if (isThisWeek(date)) {
     return format(date, "EEEE"); // Day name (e.g., "Monday")
   } else if (isThisYear(date)) {
@@ -36,7 +38,7 @@ function formatTimestamp(date: Date): string {
 }
 
 function formatMessage(message: string | undefined): string {
-  if (!message) return "(no messages)";
+  if (!message) return t("session.noMessages");
   // Ensure we're working with a string, handle edge cases from persisted data
   const messageStr = typeof message === "string" ? message : String(message);
   return messageStr.split("\n")[0];
@@ -196,12 +198,12 @@ export function SessionSelector({
               width="100%"
             >
               <Text color={theme.accent} bold>
-                Preview
+                {t("session.preview")}
               </Text>
               <Text color={theme.text.secondary}>
                 {sessions[selectedIndex]?.isRemote
-                  ? "(remote session preview not available)"
-                  : "(loading...)"}
+                  ? t("session.remotePreviewUnavailable")
+                  : t("session.loadingPreview")}
               </Text>
             </Box>
           )}

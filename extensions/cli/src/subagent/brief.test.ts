@@ -1,6 +1,8 @@
+import {
+  composeSubagentBrief,
+  isStructuredSubagentPrompt,
+} from "core/subagent/brief.js";
 import { describe, expect, it } from "vitest";
-
-import { composeSubagentBrief, isStructuredSubagentPrompt } from "./brief.js";
 
 const TERSE = "fix the parser bug in src/parser.ts";
 

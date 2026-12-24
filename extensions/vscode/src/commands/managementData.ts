@@ -3,7 +3,7 @@ import path from "path";
 
 import { contextWindowValueError } from "core/settings/contextWindow.js";
 import { env } from "core/util/env";
-import { loadSettings } from "../../../cli/src/config/settings";
+import { loadSettings } from "core/config/settings.js";
 import {
   deleteSettingsValue,
   getEffectiveSettingsFilePaths,
@@ -18,26 +18,20 @@ import {
   loadHooksConfig,
 } from "core/hooks/hookConfig.js";
 import type { HookHandler } from "core/hooks/types";
-import {
-  isSkillEnabled,
-  setSkillEnabled,
-} from "../../../cli/src/utils/skillsState";
+import { isSkillEnabled, setSkillEnabled } from "core/utils/skillsState.js";
 import { loadAllPlugins } from "core/plugins/loader.js";
 import { listInstalledPlugins as listPluginSnapshot } from "core/plugins/pluginEnablementActions.js";
 import {
   isSubagentEnabled,
   setSubagentEnabled,
   subagentStateKey,
-} from "../../../cli/src/subagent/agentState";
+} from "core/subagent/agentState.js";
 import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents";
 import {
   loadMarkdownAgents,
   markdownAgentIsEnabled,
-} from "../../../cli/src/subagent/markdownAgents";
-import {
-  isMemoryEnabled,
-  setMemoryEnabled,
-} from "../../../cli/src/utils/memoryState";
+} from "core/subagent/markdownAgents.js";
+import { isMemoryEnabled, setMemoryEnabled } from "core/utils/memoryState.js";
 import { McpManager, PluginManager } from "../plugins/pluginManager";
 
 import type { ManagementService } from "./hostCommands";

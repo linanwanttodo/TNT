@@ -1,11 +1,13 @@
 import type { ChatHistoryItem, ToolStatus } from "core/index.js";
+import { handleToolCalls } from "core/stream/handleToolCalls.js"; // for some reason can't resolve import groups here
+import {
+  executeStreamedToolCalls,
+  preprocessStreamedToolCalls,
+} from "core/stream/streamChatResponse.helpers.js";
 import { convertFromUnifiedHistory } from "core/util/messageConversion.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { services } from "../services/index.js";
-
-// eslint-disable-next-line
-import { handleToolCalls } from "./handleToolCalls.js"; // for some reason can't resolve import groups here
 
 // Mock the services
 vi.mock("../services/index.js", () => ({
@@ -32,17 +34,15 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
+// eslint-disable-next-line
+
 // Mock the helper functions
-vi.mock("./streamChatResponse.helpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.helpers.js", () => ({
   preprocessStreamedToolCalls: vi.fn(),
   executeStreamedToolCalls: vi.fn(),
 }));
 
 // Import the mocked modules
-import {
-  executeStreamedToolCalls,
-  preprocessStreamedToolCalls,
-} from "./streamChatResponse.helpers.js";
 
 const mockPreprocess = vi.mocked(preprocessStreamedToolCalls);
 const mockExecute = vi.mocked(executeStreamedToolCalls);

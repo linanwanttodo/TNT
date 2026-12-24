@@ -1,13 +1,13 @@
 import { t } from "core/i18n/index.js";
-import { logger } from "core/util/log.js";
-import { Box, Text } from "ink";
-import React from "react";
-
 import {
   listSessions,
   listSubagentSessions,
   type ExtendedSessionMetadata,
-} from "../../session/index.js";
+} from "core/session/index.js";
+import { logger } from "core/util/log.js";
+import { Box, Text } from "ink";
+import React from "react";
+
 import { SessionSelector } from "../SessionSelector.js";
 import { useTheme } from "../theme/tokens.js";
 

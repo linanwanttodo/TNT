@@ -2,16 +2,15 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, describe, expect, it } from "vitest";
-
-import { engineServices, runWithEngineServices } from "../engine/context.js";
-
 import {
   ShellSession,
   getShellSession,
   resetShellSessionsForTests,
   type ShellRunResult,
-} from "./shellSession.js";
+} from "core/tools/shellSession.js";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { engineServices, runWithEngineServices } from "../engine/context.js";
 
 const sessions: ShellSession[] = [];
 

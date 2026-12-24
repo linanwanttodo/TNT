@@ -1,6 +1,9 @@
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+
+import { TaskBoardSelector } from "./TaskBoardSelector.js";
 
 vi.mock("../services/taskBoard.js", () => ({
   buildTaskBoard: vi.fn(() => [
@@ -35,18 +38,14 @@ vi.mock("../services/taskBoard.js", () => ({
   ]),
 }));
 
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ history: [] })),
   getCurrentSessionId: vi.fn(() => "test-session"),
 }));
 
-vi.mock("../services/BackgroundJobService.js", () => ({
+vi.mock("core/services/BackgroundJobService.js", () => ({
   backgroundJobService: { cancelJob: vi.fn(() => true) },
 }));
-
-import { backgroundJobService } from "../services/BackgroundJobService.js";
-
-import { TaskBoardSelector } from "./TaskBoardSelector.js";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 

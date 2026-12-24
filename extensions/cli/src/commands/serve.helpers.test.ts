@@ -3,11 +3,10 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem } from "core/index.js";
+import { createSession, getCurrentSession } from "core/session/index.js";
 import { markFileAsSeen } from "core/tools/fileState.js";
+import { splitServedPrompt } from "core/utils/promptNotes.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { createSession, getCurrentSession } from "../session/index.js";
-import { splitServedPrompt } from "../utils/promptNotes.js";
 
 import {
   endServedSession,
@@ -21,7 +20,7 @@ import {
 const { streamChatResponse } = vi.hoisted(() => ({
   streamChatResponse: vi.fn(async (..._args: unknown[]) => "ok"),
 }));
-vi.mock("../stream/streamChatResponse.js", () => ({ streamChatResponse }));
+vi.mock("core/stream/streamChatResponse.js", () => ({ streamChatResponse }));
 
 const hooks = vi.hoisted(() => {
   const ok = async (
@@ -38,7 +37,7 @@ const hooks = vi.hoisted(() => {
     stop: vi.fn(ok),
   };
 });
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireUserPromptSubmit: (...args: unknown[]) => hooks.userPromptSubmit(...args),
   fireSessionStart: (...args: unknown[]) => hooks.sessionStart(...args),
   fireSessionEnd: (...args: unknown[]) => hooks.sessionEnd(...args),

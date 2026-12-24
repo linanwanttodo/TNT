@@ -2,13 +2,12 @@
  * CLI binding: precedence splicing lives in core; the settings layer is
  * loaded through the shared rule repository.
  */
+import { loadPermissionPoliciesFromSettings } from "core/config/settings.js";
 import {
   resolvePermissionPrecedence as coreResolve,
   type PermissionSources as CorePermissionSources,
 } from "core/permissions/rules.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
-
-import { loadPermissionPoliciesFromSettings } from "../config/settings.js";
 
 export interface PermissionSources {
   commandLineFlags?: CorePermissionSources["commandLineFlags"];

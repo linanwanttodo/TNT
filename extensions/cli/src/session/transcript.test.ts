@@ -1,7 +1,6 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { Transcript } from "core/session/transcript.js";
 import { describe, expect, it } from "vitest";
-
-import { Transcript } from "./transcript.js";
 
 function item(content: string, role: "user" | "assistant" = "user") {
   return {

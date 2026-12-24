@@ -1,9 +1,7 @@
+import { StorageSyncService } from "core/services/StorageSyncService.js";
 import { logger } from "core/util/log.js";
+import { getGitDiffSnapshot } from "core/utils/git.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { getGitDiffSnapshot } from "../utils/git.js";
-
-import { StorageSyncService } from "./StorageSyncService.js";
 
 vi.mock("core/util/log.js", () => ({
   logger: {
@@ -18,7 +16,7 @@ vi.mock("core/util/env.js", () => ({
   env: { apiBase: "https://api.test/" },
 }));
 
-vi.mock("../utils/git.js", () => ({
+vi.mock("core/utils/git.js", () => ({
   getGitDiffSnapshot: vi.fn(),
 }));
 

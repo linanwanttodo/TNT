@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-
 import {
   buildRestartArgs,
   captureCliLaunchSpec,
   getCapturedCliLaunchSpec,
   type CliLaunchSpec,
-} from "./UpdateService.js";
+} from "core/services/UpdateService.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const ENTRY = "/usr/local/bin/tnt";
 

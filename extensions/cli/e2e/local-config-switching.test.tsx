@@ -91,7 +91,7 @@ describe("Local Config Switching Investigation", () => {
   test("hypothesis: local config loading has different behavior", async () => {
     // The loadConfiguration function has different code paths:
 
-    const { loadConfiguration } = await import("../src/config/loader.js");
+    const { loadConfiguration } = await import("core/config/loader.js");
 
     // Path 1: Local file loading (lines 176-189 in config.ts)
     // if (config.startsWith(".") || config.startsWith("/") || config.startsWith("~")) {
@@ -119,7 +119,7 @@ describe("Local Config Switching Investigation", () => {
   });
 
   test("checks if ConfigService state management differs for local configs", async () => {
-    const { ConfigService } = await import("../src/services/ConfigService.js");
+    const { ConfigService } = await import("core/services/ConfigService.js");
 
     // The ConfigService.updateConfigPath method should work the same for both types:
     // 1. Load new config via loadConfiguration(authConfig, newConfigPath, ...)

@@ -1,5 +1,6 @@
 import { getLocale, t } from "core/i18n/index.js";
 import { formatToolArgument } from "core/tools/formatters.js";
+import { getToolDisplayName } from "core/tools/registry.js";
 import { spillToolOutput } from "core/tools/toolOutput.js";
 import {
   aggregateToolCalls,
@@ -16,7 +17,6 @@ import React, {
 } from "react";
 
 import type { ToolCallState } from "../../../../../core/index.js";
-import { getToolDisplayName } from "../../tools/registry.js";
 import { markLayoutDirty } from "../hooks/layoutDirty.js";
 import { useBlink } from "../hooks/useBlink.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
@@ -354,11 +354,12 @@ export const ToolItemDisplay = memo<ToolItemDisplayProps>(
       durationMs === null ? undefined : formatDuration(durationMs);
     const toggleHint =
       preview.hiddenAbove > 0
-        ? `... (${preview.hiddenAbove} earlier ${
-            preview.hiddenAbove === 1 ? "line" : "lines"
-          }, click to expand)`
+        ? t("diff.earlierLines", {
+            count: preview.hiddenAbove,
+            line: preview.hiddenAbove === 1 ? t("diff.line") : t("diff.lines"),
+          })
         : expanded && output
-          ? "click to collapse"
+          ? t("diff.clickToCollapse")
           : "";
 
     const titleRow = (

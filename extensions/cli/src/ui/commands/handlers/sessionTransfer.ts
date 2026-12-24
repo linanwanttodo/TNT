@@ -3,15 +3,15 @@ import fs from "fs";
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
+import { historyAdapter } from "core/session/historyAdapter.js";
+import { getCurrentSession } from "core/session/index.js";
+import { sessionStore } from "core/session/store.js";
 import { v4 as uuidv4 } from "uuid";
 
 import {
   HtmlExportError,
   writeSessionHtml,
 } from "../../../export/htmlExport.js";
-import { historyAdapter } from "../../../session/historyAdapter.js";
-import { getCurrentSession } from "../../../session/index.js";
-import { sessionStore } from "../../../session/store.js";
 import type { SlashCommandResult } from "../types.js";
 
 const EXPORTED_SESSION_VERSION = 1;
@@ -105,9 +105,7 @@ export function handleImport(args: string[]): SlashCommandResult {
   if (!filePath) {
     return {
       exit: false,
-      output: chalk.yellow(
-        "Please provide a file path. Usage: /import <file-path>",
-      ),
+      output: chalk.yellow(t("session.importUsage")),
     };
   }
 
@@ -149,8 +147,8 @@ export function handleImport(args: string[]): SlashCommandResult {
       return {
         exit: false,
         output: chalk.green(
-          `Session imported with new ID: ${session.sessionId}\n` +
-            chalk.gray(`(original ID: ${originalId} already existed)`),
+          `${t("session.importedWithId", { id: session.sessionId })}\n` +
+            chalk.gray(t("session.originalId", { id: originalId })),
         ),
       };
     }
@@ -159,13 +157,16 @@ export function handleImport(args: string[]): SlashCommandResult {
     return {
       exit: false,
       output: chalk.green(
-        `Session imported: ${session.sessionId} (${session.title})`,
+        t("session.imported", {
+          id: session.sessionId,
+          title: session.title,
+        }),
       ),
     };
   } catch (error: any) {
     return {
       exit: false,
-      output: chalk.red(`Failed to import session: ${error.message}`),
+      output: chalk.red(t("session.importFailed", { message: error.message })),
     };
   }
 }

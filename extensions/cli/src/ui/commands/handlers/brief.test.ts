@@ -1,3 +1,4 @@
+import { resetUserBriefOverride } from "core/agent/userBriefSettings.js";
 import type { ChatHistoryItem } from "core/index.js";
 import {
   getUserSettingsPath,
@@ -5,8 +6,6 @@ import {
 } from "core/settings/settingsFiles.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { resetUserBriefOverride } from "../../../agent/userBriefSettings.js";
 
 import { handleBrief } from "./brief.js";
 

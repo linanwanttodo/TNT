@@ -3,8 +3,7 @@
  */
 
 import { t } from "core/i18n/index.js";
-
-import { PERMISSION_MODES, PermissionMode } from "../permissions/types.js";
+import { PERMISSION_MODES, PermissionMode } from "core/permissions/types.js";
 
 export interface PermissionOverrides {
   allow?: string[];

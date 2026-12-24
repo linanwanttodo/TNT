@@ -37,6 +37,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { keys: "Ctrl+B", descriptionKey: "help.controlsBackground" },
   { keys: "Ctrl+X/Ctrl+R", descriptionKey: "help.controlsQueueRemove" },
   { keys: "Ctrl+V", descriptionKey: "help.controlsPaste" },
+  { keys: "Ctrl+Q", descriptionKey: "help.controlsVoice" },
   { keys: "PageUp/PageDown", descriptionKey: "help.controlsScrollPage" },
   { keys: "Ctrl+T", descriptionKey: "help.controlsMouse" },
   { keys: "Shift+Up/Shift+Down", descriptionKey: "help.controlsSelectRows" },

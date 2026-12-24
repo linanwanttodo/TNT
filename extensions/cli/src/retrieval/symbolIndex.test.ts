@@ -2,14 +2,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   declarationsForFile,
   forgetSymbolIndex,
   isSymbolIndexDisabled,
   lookupLocalSymbols,
-} from "./symbolIndex.js";
+} from "core/retrieval/symbolIndex.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
  * The knowledge layer is only worth trusting if it says exactly what it

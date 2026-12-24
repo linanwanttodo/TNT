@@ -108,12 +108,12 @@ describe("spec/onboarding.md agrees with the flow", () => {
 
   it("keeps the i18n keys it quotes", () => {
     for (const key of [
-      '"setup.bedrock"',
-      '"startup.anthropicKey"',
-      '"setup.saved"',
-      '"startup.failedToLoadConfigFrom"',
+      "setup.bedrock",
+      "startup.anthropicKey",
+      "setup.saved",
+      "startup.failedToLoadConfigFrom",
     ]) {
-      expect(i18n).toContain(key);
+      expect(i18n).toContain(`#${key}#`);
     }
   });
 });

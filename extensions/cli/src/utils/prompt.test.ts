@@ -1,5 +1,6 @@
 import * as readline from "readline";
 
+import { question, questionWithChoices } from "core/utils/prompt.js";
 import {
   describe,
   expect,
@@ -14,8 +15,6 @@ import {
 vi.mock("readline", () => ({
   createInterface: vi.fn(),
 }));
-
-import { question, questionWithChoices } from "./prompt.js";
 
 describe("prompt utilities", () => {
   let mockInterface: any;

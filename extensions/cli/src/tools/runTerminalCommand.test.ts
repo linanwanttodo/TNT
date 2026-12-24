@@ -2,20 +2,19 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import type { ToolRunOutcome } from "core/tools/types.js";
-import { runInWorkspaceScope } from "core/util/workspaceScope.js";
-import { afterAll, afterEach, beforeEach } from "vitest";
-
-import { textRun } from "../../test-utils/toolText.js";
-
-import { checkBackgroundJobTool } from "./checkBackgroundJob.js";
+import { checkBackgroundJobTool } from "core/tools/checkBackgroundJob.js";
 import {
   isRunningInWsl,
   presentBashOutput,
   resolveBashTimeoutMs,
   runTerminalCommandTool,
   windowsCommandWithExitCode,
-} from "./runTerminalCommand.js";
+} from "core/tools/runTerminalCommand.js";
+import type { ToolRunOutcome } from "core/tools/types.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
+import { afterAll, afterEach, beforeEach } from "vitest";
+
+import { textRun } from "../../test-utils/toolText.js";
 
 const runText = textRun(runTerminalCommandTool);
 

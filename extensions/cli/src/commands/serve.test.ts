@@ -39,16 +39,16 @@ describe("serve command", () => {
       ),
     }));
 
-    vi.mock("../session/index.js", () => ({
+    vi.mock("core/session/index.js", () => ({
       saveSession: vi.fn(),
       getCurrentSessionId: vi.fn(() => "test-session"),
     }));
 
-    vi.mock("../agent/systemMessage.js", () => ({
+    vi.mock("core/agent/systemMessage.js", () => ({
       constructSystemMessage: vi.fn(() => Promise.resolve("System message")),
     }));
 
-    vi.mock("../telemetry/telemetryService.js", () => ({
+    vi.mock("core/telemetry/telemetryService.js", () => ({
       default: {
         recordSessionStart: vi.fn(),
         startActiveTime: vi.fn(),

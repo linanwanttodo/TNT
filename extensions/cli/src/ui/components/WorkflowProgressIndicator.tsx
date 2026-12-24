@@ -1,11 +1,10 @@
-import React, { useEffect, useState, useSyncExternalStore } from "react";
-
 import {
   getWorkflowRunsVersion,
   listWorkflowRuns,
   subscribeWorkflowRuns,
   type WorkflowRunRecord,
-} from "../../workflow/runs.js";
+} from "core/workflow/runs.js";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   selectWorkflowProgressRuns,

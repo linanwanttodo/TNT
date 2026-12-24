@@ -2,9 +2,6 @@ import fs from "fs";
 import os from "os";
 
 import type { ChatHistoryItem, Session } from "core/index.js";
-import { v4 as uuidv4 } from "uuid";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   clearLastSessionSaveFailure,
   clearSession,
@@ -25,7 +22,9 @@ import {
   startNewSession,
   updateSessionHistory,
   updateSessionTitle,
-} from "./index.js";
+} from "core/session/index.js";
+import { v4 as uuidv4 } from "uuid";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock dependencies first, before any imports
 vi.mock("os", () => ({
@@ -64,7 +63,7 @@ const mockSessionStore: any = vi.hoisted(() => ({
   releaseLease: vi.fn(),
   clearAll: vi.fn(),
 }));
-vi.mock("./store.js", () => ({
+vi.mock("core/session/store.js", () => ({
   sessionStore: mockSessionStore,
 }));
 

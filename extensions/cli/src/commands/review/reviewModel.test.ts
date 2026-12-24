@@ -9,17 +9,18 @@ const sessionState = vi.hoisted(() => ({
   authConfig: null,
 }));
 
-vi.mock("../../services/ModelService.js", () => ({
-  ModelService: {
-    findModelByName: (_state: unknown, name: string) =>
-      name === "cheap-model"
+vi.mock("core/services/ModelService.js", () => ({
+  ModelService: class {
+    static findModelByName(_state: unknown, name: string) {
+      return name === "cheap-model"
         ? {
             llmApi: { id: "cheap-api" },
             model: { name: "cheap-model", model: "haiku" },
             assistant: { models: [] },
             authConfig: null,
           }
-        : null,
+        : null;
+    }
   },
 }));
 

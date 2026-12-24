@@ -1,6 +1,4 @@
 import chalk from "chalk";
-import { vi } from "vitest";
-
 import {
   configureLogger,
   isLoggingEnabled,
@@ -10,7 +8,8 @@ import {
   warn,
   loggers,
   suppressConsoleInfo,
-} from "./console.js";
+} from "core/utils/console.js";
+import { vi } from "vitest";
 
 describe("logging utilities", () => {
   let consoleInfoSpy: ReturnType<typeof vi.spyOn>;

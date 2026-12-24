@@ -1,9 +1,10 @@
-import { resolveAgentState } from "../../../tools/subagent.js";
+import { resolveAgentState } from "core/tools/subagent.js";
+import { hostWorkflowDispatch } from "core/workflow/host.js";
+
 import {
   handleWorkflowCommand,
   handleWorkflowsCommand,
 } from "../../../workflow/commandHandler.js";
-import { hostWorkflowDispatch } from "../../../workflow/host.js";
 import type { SlashCommandResult } from "../types.js";
 
 /**

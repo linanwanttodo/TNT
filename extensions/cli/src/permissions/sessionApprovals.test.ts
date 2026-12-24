@@ -1,10 +1,5 @@
 import path from "path";
 
-import { runInWorkspaceScope } from "core/util/workspaceScope.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { getCurrentSessionId, startNewSession } from "../session/index.js";
-
 import {
   clearSessionApprovals,
   clearSessionFullAccess,
@@ -14,7 +9,10 @@ import {
   rememberSessionApproval,
   sessionApprovalKey,
   sessionApprovalKeys,
-} from "./sessionApprovals.js";
+} from "core/permissions/sessionApprovalBindings.js";
+import { getCurrentSessionId, startNewSession } from "core/session/index.js";
+import { runInWorkspaceScope } from "core/util/workspaceScope.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /**
  * "Don't ask again this session" sits between once and always: it must cover

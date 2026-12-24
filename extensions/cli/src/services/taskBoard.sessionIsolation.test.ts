@@ -1,12 +1,11 @@
 import type { ChatHistoryItem } from "core/index.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
 import {
   resetSubagentLedgerForTests,
   upsertSubagentLedgerEntry,
-} from "../subagent/runtime/ledger.js";
+} from "core/subagent/runtime/ledger.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { backgroundJobService } from "./BackgroundJobService.js";
 import { buildTaskBoard } from "./taskBoard.js";
 
 const SESSION_A = "board-session-a";

@@ -1,6 +1,5 @@
+import { loadMcpFromHub } from "core/config/hubLoader.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { loadMcpFromHub } from "./hubLoader.js";
 
 // Integration test to demonstrate the --mcp flag functionality
 describe("--mcp flag integration", () => {

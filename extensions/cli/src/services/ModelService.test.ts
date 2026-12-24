@@ -1,15 +1,14 @@
 import { AssistantUnrolled, ModelConfig } from "@tnt/config-yaml";
+import * as config from "core/config/index.js";
+import { ModelService } from "core/services/ModelService.js";
+import * as modelPersistence from "core/utils/modelPersistence.js";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-// Mock dependencies before imports
-vi.mock("../config/index.js");
-vi.mock("../utils/modelPersistence.js");
-
 import { fixtureKey } from "../../test-utils/fixtureCredentials.js";
-import * as config from "../config/index.js";
-import * as modelPersistence from "../utils/modelPersistence.js";
 
-import { ModelService } from "./ModelService.js";
+// Mock dependencies before imports
+vi.mock("core/config/index.js");
+vi.mock("core/utils/modelPersistence.js");
 
 describe("ModelService", () => {
   let service: ModelService;

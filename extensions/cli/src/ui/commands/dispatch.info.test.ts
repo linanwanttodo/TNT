@@ -1,18 +1,18 @@
+import * as sessionModule from "core/session/index.js";
+import * as versionModule from "core/startup/version.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { services } from "../../services/index.js";
-import * as sessionModule from "../../session/index.js";
-import * as versionModule from "../../startup/version.js";
 
 import { handleSlashCommands } from "./dispatch.js";
 
 // Mock all dependencies
-vi.mock("../../startup/version.js", () => ({
+vi.mock("core/startup/version.js", () => ({
   getVersion: vi.fn(() => "1.2.3"),
   getLatestVersion: vi.fn(() => Promise.resolve(null)),
   compareVersions: vi.fn(() => "same"),
 }));
-vi.mock("../../session/index.js");
+vi.mock("core/session/index.js");
 
 vi.mock("../../services/index.js", async (importOriginal) => {
   const actual =

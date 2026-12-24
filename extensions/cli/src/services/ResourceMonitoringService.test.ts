@@ -1,6 +1,5 @@
+import { ResourceMonitoringService } from "core/services/ResourceMonitoringService.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { ResourceMonitoringService } from "./ResourceMonitoringService.js";
 
 // Mock the logger and BaseService
 vi.mock("core/util/log.js", () => ({
@@ -12,16 +11,21 @@ vi.mock("core/util/log.js", () => ({
   },
 }));
 
-vi.mock("./BaseService.js", () => ({
-  BaseService: class MockBaseService {
-    logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    };
-  },
-}));
+vi.mock("core/services/BaseService.js", async (importOriginal) => {
+  const { EventEmitter } = await import("events");
+  return {
+    BaseService: class MockBaseService extends EventEmitter {
+      setState = vi.fn();
+      updateState = vi.fn();
+      logger = {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+      };
+    },
+  };
+});
 
 describe("ResourceMonitoringService", () => {
   let service: ResourceMonitoringService;

@@ -1,13 +1,13 @@
 import chalk from "chalk";
 import { t } from "core/i18n/index.js";
-
 import {
   createAutomation,
   deleteAutomation,
   isValidCronExpression,
   listAutomations,
   setAutomationEnabled,
-} from "../../../services/automationStore.js";
+} from "core/services/automationStore.js";
+
 import { symbols } from "../../symbols.js";
 import type { SlashCommandResult } from "../types.js";
 
@@ -163,9 +163,14 @@ function describeSchedule(automation: {
     case "cron":
       return schedule.cronExpr ?? "";
     case "interval":
-      return `every ${schedule.value} ${schedule.unit}${schedule.value === 1 ? "" : "s"}`;
+      return t(
+        schedule.value === 1 ? "automations.everyOne" : "automations.everyMany",
+        { value: schedule.value ?? 0, unit: schedule.unit ?? "" },
+      );
     case "once":
-      return `once at ${new Date(schedule.runOnceAt ?? 0).toLocaleString()}`;
+      return t("automations.onceAt", {
+        time: new Date(schedule.runOnceAt ?? 0).toLocaleString(),
+      });
     default:
       return "";
   }

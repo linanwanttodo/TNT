@@ -1,4 +1,4 @@
-import { ServiceContainer } from "./ServiceContainer.js";
+import { ServiceContainer } from "core/services/ServiceContainer.js";
 
 import { initializeServices } from "./index.js";
 

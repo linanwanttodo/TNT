@@ -1,15 +1,16 @@
 import { t } from "core/i18n/index.js";
+import { PermissionMode } from "core/permissions/types.js";
 import { logger } from "core/util/log.js";
+import { isHeadlessMode, isTTYless } from "core/utils/cli.js";
 import { RenderOptions } from "ink";
 import React from "react";
 
 import { enableSigintHandler, setTUIUnmount } from "../index.js";
-import { PermissionMode } from "../permissions/types.js";
 import { initializeServices } from "../services/index.js";
 import { ServiceContainerProvider } from "../services/ServiceContainerContext.js";
-import { isHeadlessMode, isTTYless } from "../utils/cli.js";
 
 import { AppRoot } from "./AppRoot.js";
+import { loadKeyMatchers } from "./key/keyMatchers.js";
 import { selectionStyle } from "./selection/highlight.js";
 import {
   detectedTerminalIsDark,
@@ -175,6 +176,14 @@ export async function startTUIChat(
   if (alternateScreenEnabled()) {
     enterAlternateScreen();
   }
+  const {
+    matchers: keyMatchers,
+    config: keyBindingConfig,
+    errors,
+  } = await loadKeyMatchers();
+  for (const error of errors) {
+    logger.warn(error);
+  }
   const { unmount } = renderGuardedTui(
     React.createElement(ServiceContainerProvider, {
       children: React.createElement(AppRoot, {
@@ -186,6 +195,8 @@ export async function startTUIChat(
         maxSteps,
         additionalRules: rule,
         additionalPrompts: prompt,
+        keyMatchers,
+        keyBindingConfig,
       }),
     }),
     renderOptions,
@@ -239,12 +250,16 @@ export async function startRemoteTUIChat(
   if (alternateScreenEnabled()) {
     enterAlternateScreen();
   }
+  const { matchers: keyMatchers, config: keyBindingConfig } =
+    await loadKeyMatchers();
   const { unmount } = renderGuardedTui(
     React.createElement(ServiceContainerProvider, {
       children: React.createElement(AppRoot, {
         remoteUrl,
         remoteToken,
         initialPrompt,
+        keyMatchers,
+        keyBindingConfig,
       }),
     }),
     {

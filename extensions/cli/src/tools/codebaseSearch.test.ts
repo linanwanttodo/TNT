@@ -3,16 +3,14 @@ import os from "os";
 import path from "path";
 
 import { getRetrievalService } from "core/retrieval/service.js";
+import { scheduleFileRefresh } from "core/retrieval/writeRefresh.js";
 import { codebaseSearchTool } from "core/tools/codebaseSearch.js";
+import { writeFileTool } from "core/tools/writeFile.js";
 import { env } from "core/util/env.js";
 import { TntError } from "core/util/errors.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { scheduleFileRefresh } from "../retrieval/writeRefresh.js";
-
-import { writeFileTool } from "./writeFile.js";
-
-vi.mock("../telemetry/telemetryService.js");
+vi.mock("core/telemetry/telemetryService.js");
 
 /**
  * The tool works on the current working directory, which is how the CLI

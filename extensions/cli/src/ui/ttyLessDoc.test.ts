@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { t } from "core/i18n/index.js";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -17,7 +18,7 @@ function read(...segments: string[]): string {
 }
 
 const doc = read("spec", "tty-less-support.md");
-const cli = read("src", "utils", "cli.ts");
+const cli = read("..", "..", "core", "utils", "cli.ts");
 const stdin = read("src", "utils", "stdin.ts");
 const ui = read("src", "ui", "index.ts");
 const chat = read("src", "commands", "chat.ts");
@@ -64,20 +65,12 @@ describe("spec/tty-less-support.md agrees with the implementation", () => {
   });
 
   it("keeps the message tails the page promises", () => {
-    expect(i18n).toContain('"ui.ttyLess"');
-    expect(i18n).toContain('"ui.rawModeRequired"');
+    expect(i18n).toContain("#ui.ttyLess#");
+    expect(i18n).toContain("#ui.rawModeRequired#");
     expect(doc).toMatch(/Both messages end with the `-p` command/);
 
-    const ttyLess = i18n.slice(
-      i18n.indexOf('"ui.ttyLess"'),
-      i18n.indexOf('"ui.rawModeRequired"'),
-    );
-    const rawMode = i18n.slice(
-      i18n.indexOf('"ui.rawModeRequired"'),
-      i18n.indexOf('"ui.remoteTtyLess"'),
-    );
-    expect(ttyLess).toContain("-p");
-    expect(rawMode).toContain("-p");
+    expect(t("ui.ttyLess")).toContain("-p");
+    expect(t("ui.rawModeRequired")).toContain("-p");
 
     expect(doc).toContain('`-p "prompt"`');
     expect(doc).toContain("piping stdin");

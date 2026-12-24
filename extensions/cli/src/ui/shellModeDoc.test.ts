@@ -20,9 +20,9 @@ function read(...segments: string[]): string {
 
 const doc = read("spec", "shell-mode.md");
 const activation = read("src", "ui", "hooks", "useChat.shellMode.ts");
-const runner = read("src", "tools", "runTerminalCommand.ts");
-const shellCommand = read("src", "tools", "shellCommand.ts");
-const output = read("src", "tools", "bashOutput.ts");
+const runner = read("..", "..", "core", "tools", "runTerminalCommand.ts");
+const shellCommand = read("..", "..", "core", "tools", "shellCommand.ts");
+const output = read("..", "..", "core", "tools", "bashOutput.ts");
 const input = read("src", "ui", "UserInput.tsx");
 const entry = read("src", "index.ts");
 

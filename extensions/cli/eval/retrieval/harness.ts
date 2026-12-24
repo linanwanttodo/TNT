@@ -247,14 +247,14 @@ async function ask(
     return fromRetrievalHits(root, await retrieval.search(query, RECALL_AT));
   }
   if (tool === "Search") {
-    const { searchCodeTool } = await import("../../src/tools/searchCode.js");
+    const { searchCodeTool } = await import("core/tools/searchCode.js");
     const output = await searchCodeTool.run!(
       { pattern: query, path: root, head_limit: 200 },
       {} as never,
     );
     return fromSearchOutput(root, String(output));
   }
-  const { globFilesTool } = await import("../../src/tools/globFiles.js");
+  const { globFilesTool } = await import("core/tools/globFiles.js");
   const output = await globFilesTool.run!(
     { pattern: query, path: root },
     {} as never,

@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..", "..");
 
 const DOC = path.join(packageRoot, "spec", "tty-less-support.md");
-const CLI_UTILS = path.join(packageRoot, "src", "utils", "cli.ts");
+const CLI_UTILS = path.join(packageRoot, "..", "..", "core", "utils", "cli.ts");
 const STDIN = path.join(packageRoot, "src", "utils", "stdin.ts");
 const TUI = path.join(packageRoot, "src", "ui", "index.ts");
 const CHAT = path.join(packageRoot, "src", "commands", "chat.ts");

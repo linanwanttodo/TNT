@@ -1,12 +1,12 @@
 import type { ChatHistoryItem, ToolCallState, ToolStatus } from "core/index.js";
+import { getCurrentSession } from "core/session/index.js";
+import { requestHistory } from "core/session/prepareTurn.js";
+import { ALL_BUILT_IN_TOOLS } from "core/tools/allBuiltIns.js";
 import { logger } from "core/util/log.js";
+import { completedReasoning } from "core/utils/reasoning.js";
 
 import { services } from "../../services/index.js";
-import { getCurrentSession } from "../../session/index.js";
-import { requestHistory } from "../../session/prepareTurn.js";
 import { titleSessionIfUntitled } from "../../session/title.js";
-import { ALL_BUILT_IN_TOOLS } from "../../tools/allBuiltIns.js";
-import { completedReasoning } from "../../utils/reasoning.js";
 
 interface CreateStreamCallbacksOptions {
   setChatHistory: React.Dispatch<React.SetStateAction<ChatHistoryItem[]>>;
@@ -387,8 +387,8 @@ export async function executeStreaming({
   currentCompactionIndex,
   maxSteps,
 }: ExecuteStreamingOptions): Promise<void> {
-  const { getHistoryForLLM } = await import("../../compaction/index.js");
-  const { runAgentTurn } = await import("../../session/controller.js");
+  const { getHistoryForLLM } = await import("core/compaction/index.js");
+  const { runAgentTurn } = await import("core/session/controller.js");
   const turnBudgetLimits = maxSteps === undefined ? undefined : { maxSteps };
 
   if (model && llmApi) {

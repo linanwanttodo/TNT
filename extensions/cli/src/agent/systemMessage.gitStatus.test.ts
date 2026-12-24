@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.unmock("./systemMessage.js");
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.unmock("core/agent/systemMessage.js");
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi
     .fn()
     .mockImplementation((spec: string) => Promise.resolve(spec)),
 }));
 
 const { constructSystemMessage, formatGitStatus } =
-  await import("./systemMessage.js");
+  await import("core/agent/systemMessage.js");
 
 const entry = (index: number, width = 0): string =>
   ` M src/module-${index}.ts${"x".repeat(width)}`;

@@ -8,18 +8,19 @@ import { describe, expect, it, vi } from "vitest";
 // A suite-wide mock of this module answers with one fixed string, so a guard that
 // imported it plainly would freeze the stub and call the prefix protected. The
 // section helpers are what is under test here, so the real module is loaded.
-vi.unmock("./systemMessage.js");
-const { buildSystemMessageSections } = await import("./systemMessage.js");
+vi.unmock("core/agent/systemMessage.js");
+const { buildSystemMessageSections } =
+  await import("core/agent/systemMessage.js");
 
 // Rules come from disk and the service container; neither may decide what the
 // shared spine is, and a machine's own rules must not be able to break this file.
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi
     .fn()
     .mockImplementation((spec: string) => Promise.resolve(spec)),
@@ -27,7 +28,7 @@ vi.mock("../config/hubLoader.js", () => ({
 // The base section carries the memory clause only while memory is enabled, and
 // that switch lives in the operator's global directory. Pin it so the digest is
 // a property of the text rather than of the machine running the suite.
-vi.mock("../utils/memoryState.js", () => ({
+vi.mock("core/utils/memoryState.js", () => ({
   isMemoryEnabled: () => true,
   isMemoryRecallEnabled: () => true,
   memoryMaxRecall: () => 5,

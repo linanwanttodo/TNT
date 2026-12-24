@@ -8,7 +8,7 @@ import { initializeWithOnboarding } from "./onboarding.js";
 
 const questionMock = vi.fn();
 
-vi.mock("../utils/prompt.js", () => ({
+vi.mock("core/utils/prompt.js", () => ({
   question: (...args: unknown[]) => questionMock(...args),
 }));
 
@@ -181,7 +181,7 @@ describe("TNT_USE_BEDROCK environment variable", () => {
     vi.spyOn(console, "log").mockImplementation(mockConsoleLog);
 
     // Mock the config module
-    vi.doMock("../config/index.js", () => ({ initialize: mockInitialize }));
+    vi.doMock("core/config/index.js", () => ({ initialize: mockInitialize }));
   });
 
   afterEach(() => {
