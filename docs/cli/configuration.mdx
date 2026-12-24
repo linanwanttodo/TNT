@@ -79,6 +79,10 @@ the current contents as trusted; editing a trusted file revokes trust.
 section, with a deprecation warning. It is never written again; new rules go to
 `settings.json`.
 
+`context.contextWindow` in `settings.json` globally overrides the model context
+window (a model's own `contextLength` still wins); see
+[Context and compaction](/cli/context#setting-the-context-window).
+
 ## Directory layout
 
 | Path                           | Purpose                                    |

@@ -9,6 +9,7 @@ import {
   getLlmApi,
 } from "../config/index.js";
 import { getPersistedModelName } from "../utils/modelPersistence.js";
+import { getModelContextLimit } from "../utils/tokenizer.js";
 
 import { BaseService, ServiceWithDependencies } from "./BaseService.js";
 import { AgentFileServiceState, ModelServiceState } from "./types.js";
@@ -162,6 +163,7 @@ export class ModelService
     provider: string;
     name: string;
     index: number;
+    contextLength?: number;
   }> {
     // Get assistant from state to ensure we have the latest data
     const { assistant } = this.getState();
@@ -179,6 +181,7 @@ export class ModelService
       provider: model.provider,
       name: (model as any).name || (model as any).model || "unnamed",
       index,
+      contextLength: getModelContextLimit(model),
     }));
   }
 

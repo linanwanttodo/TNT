@@ -2,12 +2,14 @@ import { t } from "core/i18n/index.js";
 import React, { useEffect, useState } from "react";
 
 import { services } from "../services/index.js";
+import { formatTokens } from "./utils/contextReadout.js";
 
 import { Selector, SelectorOption } from "./Selector.js";
 
 interface ModelOption extends SelectorOption {
   index: number;
   provider: string;
+  contextLength?: number;
 }
 
 interface ModelSelectorProps {
@@ -36,13 +38,23 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         const availableModels = services.model.getAvailableChatModels();
         const currentIndex = services.model.getCurrentModelIndex();
 
-        const modelOptions: ModelOption[] = availableModels.map((model) => ({
-          id: `${model.provider}-${model.name}-${model.index}`,
-          name: model.name,
-          displaySuffix: model.provider ? `  (${model.provider})` : undefined,
-          index: model.index,
-          provider: model.provider,
-        }));
+        const modelOptions: ModelOption[] = availableModels.map((model) => {
+          const suffix = [
+            model.provider,
+            model.contextLength
+              ? `${formatTokens(model.contextLength)} context`
+              : undefined,
+          ].filter((part): part is string => !!part);
+          return {
+            id: `${model.provider}-${model.name}-${model.index}`,
+            name: model.name,
+            displaySuffix:
+              suffix.length > 0 ? `  (${suffix.join(" · ")})` : undefined,
+            index: model.index,
+            provider: model.provider,
+            contextLength: model.contextLength,
+          };
+        });
 
         setModels(modelOptions);
         setCurrentModelIndex(currentIndex);

@@ -24,6 +24,8 @@
  *  - `env` never lands in the project layer (values may be secrets).
  */
 
+import { contextWindowValueError } from "./contextWindow.js";
+
 export type SettingsWriteLayerName = "user" | "project" | "local";
 export type SettingsWriteChannel = "gui" | "internal";
 
@@ -186,6 +188,8 @@ export function isGuiWritableSettingsKey(
       return second === "autoConvoke" && parts.length === 2;
     case "advisor":
       return parts.length === 2 && (second === "mode" || second === "model");
+    case "context":
+      return second === "contextWindow" && parts.length === 2;
     case "tools":
     case "commands":
     case "skills":
@@ -255,6 +259,23 @@ export function assertSettingsWriteAllowed(opts: {
       `settings key ${key} has an invalid permission mode: ${JSON.stringify(modeValue)}; ` +
         `expected one of: ${SETTINGS_PERMISSION_MODES.join(", ")}`,
     );
+  }
+  if (value !== undefined && key === "context.contextWindow") {
+    const windowError = contextWindowValueError(value);
+    if (windowError) {
+      throw new Error(`settings key ${key} ${windowError}`);
+    }
+  }
+  if (
+    value !== undefined &&
+    key === "context" &&
+    isRecord(value) &&
+    value.contextWindow !== undefined
+  ) {
+    const windowError = contextWindowValueError(value.contextWindow);
+    if (windowError) {
+      throw new Error(`settings key context.contextWindow ${windowError}`);
+    }
   }
   if (channel === "gui") {
     if (!isGuiWritableSettingsKey(key, layer)) {
