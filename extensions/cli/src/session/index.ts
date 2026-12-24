@@ -47,7 +47,7 @@ import {
   recordSessionSaveFailure,
   type SaveSessionResult,
 } from "./saveStatus.js";
-import { currentHostedSession } from "./sessionScope.js";
+import { currentHostedSession } from "core/session/sessionScope.js";
 import {
   SessionLeaseError,
   sessionStore,

@@ -306,11 +306,18 @@ describe("the turn engine stays free of the terminal interface", () => {
   });
 
   it("runs a turn against host-provided services instead of the CLI globals", () => {
+    const coreRoot = path.resolve(SRC_ROOT, "..", "..", "..", "core");
     const context = readFileSync(
-      path.join(SRC_ROOT, "engine", "context.ts"),
+      path.join(coreRoot, "engine", "context.ts"),
       "utf-8",
     );
     expect(context).toContain("AsyncLocalStorage");
-    expect(context).toContain("storage.getStore() ??");
+    expect(context).toContain("storage.getStore()");
+    expect(context).not.toContain("services/index");
+    const shim = readFileSync(
+      path.join(SRC_ROOT, "engine", "context.ts"),
+      "utf-8",
+    );
+    expect(shim).toContain("registerDefaultEngineServices");
   });
 });

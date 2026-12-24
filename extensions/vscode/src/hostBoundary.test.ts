@@ -69,7 +69,6 @@ const ALLOWED_CLI_IMPORTS: Record<string, Record<string, number>> = {
     "src/commands/managementData.ts": 1,
     "src/plugins/pluginManager.ts": 1,
   },
-  "engine/context": { "src/engine/VsCodeEngineHost.ts": 2 },
   "hooks/HookService": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/fireHook": { "src/engine/VsCodeEngineHost.ts": 1 },
   "hooks/hookConfig": { "src/commands/managementData.ts": 1 },
