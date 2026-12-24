@@ -1,6 +1,6 @@
 import chalk from "chalk";
-import { BUILTIN_MARKETPLACE_NAME } from "core/plugins/bundledMarketplace.js";
 import { t } from "core/i18n/index.js";
+import { BUILTIN_MARKETPLACE_NAME } from "core/plugins/bundledMarketplace.js";
 import {
   ensureDefaultMarketplace,
   loadMarketplaceCatalogs,

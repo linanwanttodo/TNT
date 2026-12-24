@@ -2,22 +2,30 @@ import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
 
-import {
-  hasRootMarkers,
-  parseLspServerDeclaration,
-  resolveLspCommand,
-  type LspServerDeclaration,
-} from "core/lsp/config.js";
+import { hasRootMarkers, resolveLspCommand } from "core/lsp/config.js";
 import { loadAllPlugins } from "core/plugins/loader.js";
 import { logger } from "core/util/log.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
-import { LspClient, LspDiagnostic, LspServerConfig } from "./client.js";
+import { LspClient, LspDiagnostic } from "./client.js";
 import {
   flattenDocumentSymbols,
   normalizeCallHierarchy,
+  normalizeCompletion,
   normalizeLocations,
+  renderHover,
 } from "./normalize.js";
+import {
+  configuredIdleTimeoutMs,
+  declarationSupportsFile,
+  describeServerStatuses,
+  toResolvedDeclaration,
+  type LspServerStatus,
+  type RunningServer,
+} from "./serverDeclarations.js";
+
+export { COMPLETION_KINDS } from "./normalize.js";
+export type { LspCompletionItem } from "./normalize.js";
 
 const DIAGNOSTIC_TIMEOUT_MS = 3_000;
 const POLL_INTERVAL_MS = 50;
@@ -63,84 +71,6 @@ export interface LspDocumentSymbol {
   depth: number;
   line?: number;
   character?: number;
-}
-
-interface RunningServer {
-  name: string;
-  client: LspClient;
-  declaration: LspServerDeclaration;
-  lastUsedAt: number;
-}
-
-const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
-
-function configuredIdleTimeoutMs(): number {
-  const raw = Number(process.env.TNT_LSP_IDLE_TIMEOUT_MS);
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_IDLE_TIMEOUT_MS;
-}
-
-/** Whether a declaration serves this file, by extension or file name. */
-function declarationSupportsFile(
-  declaration: LspServerDeclaration,
-  filePath: string,
-): boolean {
-  const map = declaration.extensionToLanguage;
-  if (!map || Object.keys(map).length === 0) return true;
-  const extension = path.extname(filePath).toLowerCase();
-  const base = path.basename(filePath).toLowerCase();
-  for (const key of Object.keys(map)) {
-    const normalized = key.toLowerCase();
-    if (normalized.startsWith(".")) {
-      if (normalized === extension) return true;
-    } else if (normalized === base || normalized === extension.slice(1)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** A declared server together with the fields TNT reads beyond spawning it. */
-interface ResolvedDeclaration {
-  declaration: LspServerDeclaration;
-  config: LspServerConfig;
-}
-
-/**
- * A plugin declares its servers as manifest data, so every field is validated
- * before a process is spawned: a malformed entry is skipped and named rather
- * than run.
- */
-function toResolvedDeclaration(raw: unknown): ResolvedDeclaration | null {
-  const declaration = parseLspServerDeclaration(raw);
-  if (!declaration) return null;
-  return {
-    declaration,
-    config: {
-      command: declaration.command,
-      args: declaration.args,
-      env: declaration.env,
-      initializationOptions: declaration.initializationOptions,
-      settings: declaration.settings,
-      extensionToLanguage: declaration.extensionToLanguage,
-    },
-  };
-}
-
-export interface LspServerStatus {
-  name: string;
-  plugin: string;
-  command: string;
-  args: string[];
-  rootMarkers: string[];
-  extensions: string[];
-  /** The workspace holds one of the server's root markers (or it declared none). */
-  applicable: boolean;
-  /** The command resolves from the project's bins or PATH. */
-  installed: boolean;
-  running: boolean;
-  /** Was started for this workspace and reclaimed after sitting idle. */
-  reclaimed: boolean;
-  installHint?: string;
 }
 
 /**
@@ -288,35 +218,12 @@ export class LspManager {
     return idle.map((server) => server.name);
   }
 
-  /**
-   * What every declared server would do in this workspace, for `/lsp`: whether
-   * its root markers match, whether its binary is installed, and whether it is
-   * already running. Nothing is started by asking.
-   */
   describeServers(rootPath: string): LspServerStatus[] {
-    const statuses: LspServerStatus[] = [];
-    for (const server of loadAllPlugins().lspServers) {
-      const resolved = toResolvedDeclaration(server.config);
-      if (!resolved) continue;
-      const { declaration } = resolved;
-      const applicable =
-        declaration.rootMarkers.length === 0 ||
-        hasRootMarkers(rootPath, declaration.rootMarkers);
-      statuses.push({
-        name: server.name,
-        plugin: server.plugin,
-        command: declaration.command,
-        args: declaration.args,
-        rootMarkers: declaration.rootMarkers,
-        extensions: Object.keys(declaration.extensionToLanguage ?? {}),
-        applicable,
-        installed: resolveLspCommand(declaration.command, rootPath) !== null,
-        running: this.servers.has(server.name),
-        reclaimed: this.reclaimed.has(server.name),
-        installHint: declaration.installHint,
-      });
-    }
-    return statuses;
+    return describeServerStatuses(
+      rootPath,
+      new Set(this.servers.keys()),
+      this.reclaimed,
+    );
   }
 
   runningServers(): string[] {
@@ -645,71 +552,6 @@ export class LspManager {
       clients.map((client) => client.dispose().catch(() => {})),
     );
   }
-}
-
-export interface LspCompletionItem {
-  label: string;
-  kind?: number;
-  detail?: string;
-}
-
-/** CompletionItemKind values, named for the ones worth showing. */
-export const COMPLETION_KINDS: Record<number, string> = {
-  1: "text",
-  2: "method",
-  3: "function",
-  4: "constructor",
-  5: "field",
-  6: "variable",
-  7: "class",
-  8: "interface",
-  9: "module",
-  10: "property",
-  13: "enum",
-  14: "keyword",
-  15: "snippet",
-  21: "constant",
-  22: "struct",
-};
-
-/** A completion answer is a bare list or a list wrapped with isIncomplete. */
-export function normalizeCompletion(answer: unknown): LspCompletionItem[] {
-  if (!answer) return [];
-  const items = Array.isArray(answer)
-    ? answer
-    : Array.isArray((answer as { items?: unknown }).items)
-      ? (answer as { items: unknown[] }).items
-      : [];
-  const normalized: LspCompletionItem[] = [];
-  for (const item of items) {
-    if (!item || typeof item !== "object") continue;
-    const entry = item as Record<string, unknown>;
-    if (typeof entry.label !== "string") continue;
-    normalized.push({
-      label: entry.label,
-      kind: typeof entry.kind === "number" ? entry.kind : undefined,
-      detail: typeof entry.detail === "string" ? entry.detail : undefined,
-    });
-  }
-  return normalized;
-}
-
-/** A hover answer is a string, a marked string, or a list of either. */
-export function renderHover(answer: unknown): string | null {
-  if (!answer || typeof answer !== "object") return null;
-  const contents = (answer as { contents?: unknown }).contents;
-  if (typeof contents === "string") return contents.trim() || null;
-  if (Array.isArray(contents)) {
-    const parts = contents
-      .map((entry) => renderHover({ contents: entry }))
-      .filter((entry): entry is string => Boolean(entry));
-    return parts.join("\n") || null;
-  }
-  if (contents && typeof contents === "object") {
-    const value = (contents as { value?: unknown }).value;
-    if (typeof value === "string") return value.trim() || null;
-  }
-  return null;
 }
 
 const managers = new Map<string, LspManager>();

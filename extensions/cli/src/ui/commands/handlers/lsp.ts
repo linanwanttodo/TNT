@@ -21,15 +21,18 @@ export async function handleLsp(
 
   const lines: string[] = [chalk.bold(t("lsp.title")), ""];
   for (const entry of statuses) {
-    const state = entry.running
-      ? chalk.green(t("lsp.stateRunning"))
-      : !entry.applicable
-        ? chalk.dim(t("lsp.stateInactive"))
-        : !entry.installed
-          ? chalk.red(t("lsp.stateMissing"))
-          : entry.reclaimed
-            ? chalk.dim(t("lsp.stateIdle"))
-            : chalk.cyan(t("lsp.stateDiscovered"));
+    let state: string;
+    if (entry.running) {
+      state = chalk.green(t("lsp.stateRunning"));
+    } else if (entry.applicable === false) {
+      state = chalk.dim(t("lsp.stateInactive"));
+    } else if (entry.installed === false) {
+      state = chalk.red(t("lsp.stateMissing"));
+    } else if (entry.reclaimed) {
+      state = chalk.dim(t("lsp.stateIdle"));
+    } else {
+      state = chalk.cyan(t("lsp.stateDiscovered"));
+    }
     lines.push(
       `  ${chalk.cyan(entry.name)} ${chalk.dim(`(${entry.plugin})`)} - ${state}`,
     );

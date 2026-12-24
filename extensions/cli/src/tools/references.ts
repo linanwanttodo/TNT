@@ -1,7 +1,7 @@
-import { NO_LANGUAGE_SERVER_GUIDANCE } from "core/lsp/messages.js";
 import fs from "fs";
 import path from "path";
 
+import { NO_LANGUAGE_SERVER_GUIDANCE } from "core/lsp/messages.js";
 import { Tool } from "core/tools/types.js";
 import { workspaceRoot as currentWorkspaceRoot } from "core/util/workspaceScope.js";
 
