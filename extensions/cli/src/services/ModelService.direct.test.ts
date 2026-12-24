@@ -1,6 +1,5 @@
+import { ModelService } from "core/services/ModelService.js";
 import { describe, it, expect, beforeEach } from "vitest";
-
-import { ModelService } from "./ModelService.js";
 
 /**
  * Fixture credentials are built at runtime so the source carries no literal

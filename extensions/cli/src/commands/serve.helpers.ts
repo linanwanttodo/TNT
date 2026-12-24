@@ -1,31 +1,31 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import chalk from "chalk";
-import { t } from "core/i18n/index.js";
-import type { ChatHistoryItem, Session, ToolStatus } from "core/index.js";
-import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
-import { logger } from "core/util/log.js";
-import type { Express, NextFunction, Request, Response } from "express";
-
-import { describeChangedFiles } from "../agent/changedFiles.js";
-import { takeExplorationNote } from "../agent/explorationNote.js";
 import {
   fireSessionEnd,
   fireSessionStart,
   fireStop,
   fireUserPromptSubmit,
   takeSessionStartContext,
-} from "../hooks/fireHook.js";
-import type { TurnBudgetLimits } from "../loop/turnBudget.js";
-import { subscribeAgentEvents } from "../protocol/eventBus.js";
+} from "core/hooks/fireHook.js";
+import { t } from "core/i18n/index.js";
+import type { ChatHistoryItem, Session, ToolStatus } from "core/index.js";
+import type { TurnBudgetLimits } from "core/loop/turnBudget.js";
+import { subscribeAgentEvents } from "core/protocol/eventBus.js";
+import { runAgentTurn } from "core/session/controller.js";
+import { requestHistory } from "core/session/prepareTurn.js";
+import { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
+import { stopAllBackgroundSubagents } from "core/subagent/backgroundRuns.js";
+import { logger } from "core/util/log.js";
+import { formatError } from "core/utils/formatError.js";
+import { getGitDiffSnapshot } from "core/utils/git.js";
+import { composeServedPrompt } from "core/utils/promptNotes.js";
+import type { Express, NextFunction, Request, Response } from "express";
+
+import { describeChangedFiles } from "../agent/changedFiles.js";
+import { takeExplorationNote } from "../agent/explorationNote.js";
 import { services } from "../services/index.js";
-import { runAgentTurn } from "../session/controller.js";
-import { requestHistory } from "../session/prepareTurn.js";
 import { titleSessionIfUntitled } from "../session/title.js";
-import { StreamCallbacks } from "../stream/streamChatResponse.types.js";
 import { runtimeContextNote } from "../subagent/runtimeContextNote.js";
-import { formatError } from "../utils/formatError.js";
-import { getGitDiffSnapshot } from "../utils/git.js";
-import { composeServedPrompt } from "../utils/promptNotes.js";
 import { requestToken, tokenEquals } from "../utils/requestToken.js";
 
 /**

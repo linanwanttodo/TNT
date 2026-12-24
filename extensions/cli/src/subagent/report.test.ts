@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   SPOT_CHECK_GUIDANCE,
   formatSubagentToolResult,
   noteVerificationOutcome,
   resetVerificationNudge,
-} from "./report.js";
+} from "core/subagent/report.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const PASS_REPORT = [
   "### Check: build",

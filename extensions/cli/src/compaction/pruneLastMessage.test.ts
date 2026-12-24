@@ -1,8 +1,7 @@
+import { pruneLastMessage } from "core/compaction/index.js";
 import { logger } from "core/util/log.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import { describe, expect, it } from "vitest";
-
-import { pruneLastMessage } from "./index.js";
 
 describe("pruneLastMessage", () => {
   it("should return empty array for empty input", () => {

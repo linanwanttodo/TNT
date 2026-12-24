@@ -1,17 +1,16 @@
+import {
+  clearLastSessionSaveFailure,
+  recordSessionSaveFailure,
+} from "core/session/saveStatus.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { SessionSaveWarning } from "./SessionSaveWarning.js";
+
 (
   globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
-
-import {
-  clearLastSessionSaveFailure,
-  recordSessionSaveFailure,
-} from "../../session/saveStatus.js";
-
-import { SessionSaveWarning } from "./SessionSaveWarning.js";
 
 function frameOf(element: React.ReactElement): string {
   const tree = render(element);

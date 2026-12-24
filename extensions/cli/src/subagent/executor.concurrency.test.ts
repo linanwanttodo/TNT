@@ -1,18 +1,15 @@
 import type { ChatHistoryItem } from "core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import type { ModelServiceState } from "../services/types.js";
-import { streamChatResponse } from "../stream/streamChatResponse.js";
-
+import type { ModelServiceState } from "core/services/types.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import {
   getSessionSubagentBudget,
   resetSessionSubagentBudgets,
-} from "./budget.js";
+} from "core/subagent/budget.js";
 import {
   configurePowerPolicyRuntime,
   resetPowerPolicyRuntime,
-} from "./dispatchScope.js";
-import { executeSubAgent } from "./executor.js";
+} from "core/subagent/dispatchScope.js";
+import { executeSubAgent } from "core/subagent/executor.js";
 import {
   acquireSubagentSlot,
   getActiveSubagentCount,
@@ -20,21 +17,22 @@ import {
   getTeamMemberConcurrencyLimit,
   releaseSubagentSlot,
   resetSubagentLimiter,
-} from "./memberLimiter.js";
-import type { AgentRunContext } from "./runContext.js";
+} from "core/subagent/memberLimiter.js";
+import type { AgentRunContext } from "core/subagent/runContext.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../stream/streamChatResponse.js", () => ({
+vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(),
 }));
 
-vi.mock("../hooks/fireHook.js", () => ({
+vi.mock("core/hooks/fireHook.js", () => ({
   fireSubagentStart: vi.fn(async () => ({ blocked: false, results: [] })),
   fireSubagentStop: vi.fn(async () => ({ blocked: false, results: [] })),
   fireTeammateIdle: vi.fn(async () => undefined),
 }));
 
 let childSequence = 0;
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: vi.fn(() => ({ sessionId: "parent", history: [] })),
   saveSubagentSession: vi.fn(() => {
     childSequence += 1;
@@ -55,7 +53,7 @@ vi.mock("../session/index.js", () => ({
   finishTeamMemberRun: vi.fn(),
 }));
 
-vi.mock("../utils/cli.js", () => ({
+vi.mock("core/utils/cli.js", () => ({
   escapeEvents: { on: vi.fn(), removeListener: vi.fn() },
 }));
 

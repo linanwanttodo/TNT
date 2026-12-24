@@ -1,10 +1,10 @@
 import { t, type TranslationKey } from "core/i18n/index.js";
+import type { PermissionMode } from "core/permissions/types.js";
+import { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import { SERVICE_NAMES } from "core/services/types.js";
 import { Text } from "ink";
 import React from "react";
 
-import type { PermissionMode } from "../../permissions/types.js";
-import { ToolPermissionServiceState } from "../../services/ToolPermissionService.js";
-import { SERVICE_NAMES } from "../../services/types.js";
 import { useServices } from "../hooks/useService.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import { darkTheme, useTheme, type Theme } from "../theme/tokens.js";

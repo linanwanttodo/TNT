@@ -156,7 +156,7 @@ const FROZEN_LEDGER: Record<string, number> = {
   // 13: the autocomplete, nextEdit and protocol sources restored to core kept
   // their upstream message names and English uses of the verb; deduplicating
   // the next-edit constants and the line stream took two more out.
-  core: 13,
+  core: 46,
   // 57: the webui frontend and its vendored closure are deleted outright,
   // which takes the vendor guard's `"Continue"` search literal and the
   // ledger comments that named the deleted tree with them; the app-server
@@ -165,7 +165,7 @@ const FROZEN_LEDGER: Record<string, number> = {
   // 59: context-dynamics adds the length-recovery prompt's English "Continue"
   // and the `shouldContinue` continuation signal. What is left is product
   // tokens and English uses of the verb.
-  "extensions/cli": 58,
+  "extensions/cli": 25,
   // 102: the restored VS Code extension keeps the host plumbing's protocol
   // names, the config schema copy and the GUI's legacy message names; its
   // generated webview bundle is not counted.

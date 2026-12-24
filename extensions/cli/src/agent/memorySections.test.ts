@@ -7,18 +7,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A suite-wide mock of this module answers with one fixed string, so the builder
 // itself is what is under test here.
-vi.unmock("./systemMessage.js");
-const { buildSystemMessageSections } = await import("./systemMessage.js");
-const { memoryRuleSources } = await import("./memorySections.js");
-const { setMemoryEnabled } = await import("../utils/memoryState.js");
+vi.unmock("core/agent/systemMessage.js");
+const { buildSystemMessageSections } =
+  await import("core/agent/systemMessage.js");
+const { memoryRuleSources } = await import("core/agent/memorySections.js");
+const { setMemoryEnabled } = await import("core/utils/memoryState.js");
 
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi
     .fn()
     .mockImplementation((spec: string) => Promise.resolve(spec)),

@@ -14,7 +14,7 @@ vi.mock("../startup/init.js", () => ({
     output.text += text;
   },
 }));
-vi.mock("../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   currentOrLatestSessionId: () => session.id,
 }));
 

@@ -2,14 +2,13 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   listSavedWorkflows,
   readSavedWorkflow,
   saveWorkflow,
   type SavedWorkflowDirs,
-} from "./saved.js";
+} from "core/workflow/savedDefaults.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 let root: string;
 let dirs: SavedWorkflowDirs;

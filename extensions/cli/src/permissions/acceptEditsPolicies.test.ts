@@ -1,13 +1,11 @@
-import { describe, expect, it } from "vitest";
-
-import { ToolPermissionService } from "../services/ToolPermissionService.js";
-
 import {
   ACCEPT_EDITS_MODE_POLICIES,
   DONT_ASK_MODE_POLICIES,
   getDefaultToolPolicies,
-} from "./defaultPolicies.js";
-import { checkToolPermission } from "./permissionChecker.js";
+} from "core/permissions/defaultPolicies.js";
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
+import { ToolPermissionService } from "core/services/ToolPermissionService.js";
+import { describe, expect, it } from "vitest";
 
 const accept = { policies: ACCEPT_EDITS_MODE_POLICIES };
 const defaults = { policies: getDefaultToolPolicies() };

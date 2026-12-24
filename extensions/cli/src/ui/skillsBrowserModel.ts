@@ -1,4 +1,4 @@
-import type { Skill, SkillDiagnostic } from "../utils/loadMarkdownSkills.js";
+import type { Skill, SkillDiagnostic } from "core/utils/loadMarkdownSkills.js";
 
 export interface SkillRow {
   name: string;

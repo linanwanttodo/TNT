@@ -1,10 +1,9 @@
+import type { UpdateServiceState } from "core/services/types.js";
+import { UpdateStatus } from "core/services/types.js";
+import { getVersion } from "core/startup/version.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import type { UpdateServiceState } from "../services/types.js";
-import { UpdateStatus } from "../services/types.js";
-import { getVersion } from "../startup/version.js";
 
 import { IntroMessage } from "./IntroMessage.js";
 

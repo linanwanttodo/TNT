@@ -26,7 +26,7 @@ const session = vi.hoisted(() => ({
   loaded: null as { history: unknown[] } | null,
 }));
 
-vi.mock("../../protocol/eventBus.js", () => ({
+vi.mock("core/protocol/eventBus.js", () => ({
   subscribeAgentEvents: (listener: (event: unknown) => void) => {
     bus.listeners.add(listener);
     return () => {
@@ -35,7 +35,7 @@ vi.mock("../../protocol/eventBus.js", () => ({
   },
 }));
 
-vi.mock("../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSessionId: () => "parent",
   listSubagentSessions: () => session.children,
   loadSessionById: () => session.loaded,

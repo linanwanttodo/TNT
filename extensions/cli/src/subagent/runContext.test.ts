@@ -1,13 +1,11 @@
-import { describe, expect, it } from "vitest";
-
-import { checkToolPermission } from "../permissions/permissionChecker.js";
-import type { ToolPermissions } from "../permissions/types.js";
-
+import { checkToolPermission } from "core/permissions/toolPermissionChecker.js";
+import type { ToolPermissions } from "core/permissions/types.js";
 import {
   createChildContext,
   narrowPermissions,
   type AgentRunContext,
-} from "./runContext.js";
+} from "core/subagent/runContext.js";
+import { describe, expect, it } from "vitest";
 
 function parent(
   permissions: ToolPermissions,

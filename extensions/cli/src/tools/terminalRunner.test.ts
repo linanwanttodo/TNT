@@ -3,9 +3,8 @@ import {
   setTerminalRunner,
   type TerminalRunner,
 } from "core/terminal/runner.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
 import { afterEach, describe, expect, it } from "vitest";
-
-import { runTerminalCommandTool } from "./runTerminalCommand.js";
 
 afterEach(() => {
   setTerminalRunner(null);

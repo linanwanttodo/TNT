@@ -1,18 +1,16 @@
-import { describe, expect, it } from "vitest";
-
 import {
   getDefaultToolPolicies,
   PLAN_MODE_POLICIES,
-} from "../permissions/defaultPolicies.js";
-import { serviceContainer } from "../services/ServiceContainer.js";
-import { SERVICE_NAMES } from "../services/types.js";
-
-import { getAllAvailableTools } from "./registry.js";
+} from "core/permissions/defaultPolicies.js";
+import { serviceContainer } from "core/services/ServiceContainer.js";
+import { SERVICE_NAMES } from "core/services/types.js";
+import { getAllAvailableTools } from "core/tools/registry.js";
 import {
   formatWorkflowToolResult,
   resolveWorkflowToolInput,
   workflowTool,
-} from "./workflow.js";
+} from "core/tools/workflow.js";
+import { describe, expect, it } from "vitest";
 
 describe("Workflow tool confirmation gate", () => {
   it("is an ask in agent mode and excluded in plan mode", () => {

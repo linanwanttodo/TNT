@@ -1,11 +1,10 @@
-import { describe, expect, it } from "vitest";
-
 import {
   canonicalHeader,
   foldRequestHeader,
   headerEquals,
   type RequestHeader,
-} from "./requestHeader.js";
+} from "core/cache/requestHeader.js";
+import { describe, expect, it } from "vitest";
 
 const base: RequestHeader = {
   model: "deepseek-chat",

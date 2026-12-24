@@ -5,14 +5,14 @@ import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The adjacent hand-written mock would replace the builder wholesale.
-vi.unmock("./systemMessage.js");
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.unmock("core/agent/systemMessage.js");
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: {
     get: vi.fn().mockResolvedValue({ config: { rules: [] } }),
     set: vi.fn(),
   },
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi
     .fn()
     .mockImplementation((spec: string) => Promise.resolve(spec)),
@@ -22,7 +22,7 @@ const {
   RULES_PREAMBLE,
   constructSystemMessage,
   loadMarkdownRulesWithMetadata,
-} = await import("./systemMessage.js");
+} = await import("core/agent/systemMessage.js");
 
 describe("instruction layers", () => {
   let dir = "";

@@ -1,11 +1,10 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
 import type { ChatHistoryItem } from "core/index.js";
+import { processStreamingResponse } from "core/stream/streamChatResponse.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { services } from "../services/index.js";
-
-import { processStreamingResponse } from "./streamChatResponse.js";
 
 // Mock services
 vi.mock("../services/index.js", () => ({
@@ -34,8 +33,8 @@ vi.mock("core/util/log.js", () => ({
 }));
 
 // Mock tokenizer
-vi.mock("../utils/tokenizer.js", async () => {
-  const actual = await vi.importActual("../utils/tokenizer.js");
+vi.mock("core/utils/tokenizer.js", async () => {
+  const actual = await vi.importActual("core/utils/tokenizer.js");
   return {
     ...actual,
     countChatHistoryTokens: vi.fn((history: ChatHistoryItem[]) => {

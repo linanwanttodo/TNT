@@ -311,9 +311,9 @@ export function scheduleAutoRetention(): void {
       // the daily throttle is only stamped by a completed pass, so the
       // next start retries. The ids are also passed as a provider, so
       // a session switched to mid-pass is re-checked before each rename.
-      let session: typeof import("../session/index.js");
+      let session: typeof import("core/session/index.js");
       try {
-        session = await import("../session/index.js");
+        session = await import("core/session/index.js");
       } catch {
         // No session module state to protect; lease checks still apply.
         return maybeRunAutoRetention(globalDir());

@@ -1,11 +1,19 @@
+import {
+  beginTurnUsage,
+  endTurnUsage,
+  peekTurnUsage,
+  recordRoundAccounting,
+} from "core/stream/usageTelemetry.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../session/index.js", () => ({
+import { runWithEngineServices } from "../engine/context.js";
+
+vi.mock("core/session/index.js", () => ({
   trackSessionUsage: vi.fn(),
   getCurrentSessionId: vi.fn(() => "process-session"),
 }));
 
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     recordTokenUsage: vi.fn(),
     recordCost: vi.fn(),
@@ -17,15 +25,6 @@ vi.mock("../telemetry/telemetryService.js", () => ({
 vi.mock("core/util/log.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-
-import { runWithEngineServices } from "../engine/context.js";
-
-import {
-  beginTurnUsage,
-  endTurnUsage,
-  peekTurnUsage,
-  recordRoundAccounting,
-} from "./usageTelemetry.js";
 
 const usage = {
   prompt_tokens: 4_000,

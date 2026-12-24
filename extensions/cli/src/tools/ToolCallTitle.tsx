@@ -1,8 +1,7 @@
+import { getToolDisplayName } from "core/tools/executeToolCall.js";
 import { formatToolArgument } from "core/tools/formatters.js";
 import { Text } from "ink";
 import React from "react";
-
-import { getToolDisplayName } from "./index.js";
 
 /**
  * Formats a tool call with its arguments for display

@@ -1,11 +1,10 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 
+import { getBlockOverflowDir } from "core/session/index.js";
 import { logger } from "core/util/log.js";
-
-import { getBlockOverflowDir } from "../../session/index.js";
-import { resolveWithin } from "../../utils/pathGuard.js";
-import { pruneOldest } from "../../utils/pruneOldest.js";
+import { resolveWithin } from "core/utils/pathGuard.js";
+import { pruneOldest } from "core/utils/pruneOldest.js";
 
 /**
  * The tallest a single block of text may stand in the transcript, whatever the

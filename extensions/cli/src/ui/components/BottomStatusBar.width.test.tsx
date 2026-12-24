@@ -11,13 +11,13 @@ vi.mock("../../index.js", () => ({
   setExitMessageCallback: vi.fn(),
 }));
 
-vi.mock("../../utils/git.js", () => ({
+vi.mock("core/utils/git.js", () => ({
   isGitRepo: vi.fn(() => true),
   getGitRemoteUrl: vi.fn(() => null),
   getGitBranch: vi.fn(() => "feature/a-long-branch-name"),
 }));
 
-vi.mock("../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionUsage: vi.fn(() => ({
     totalCost: 0.42,
     promptTokens: 20000,

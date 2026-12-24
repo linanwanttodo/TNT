@@ -8,11 +8,11 @@ const currentSession: Session = {
   history: [{ message: { role: "user", content: "hello" }, contextItems: [] }],
 };
 
-vi.mock("../../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getCurrentSession: () => currentSession,
 }));
 
-vi.mock("../../../session/store.js", () => ({
+vi.mock("core/session/store.js", () => ({
   sessionStore: {
     readTree: () => ({
       leafId: "msg-2",

@@ -1,10 +1,12 @@
 import { t } from "core/i18n/index.js";
 import type { Session } from "core/index.js";
+import {
+  ExtendedSessionMetadata,
+  loadSessionById,
+} from "core/session/index.js";
 import { format, isThisWeek, isThisYear, isToday, isYesterday } from "date-fns";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
-
-import { ExtendedSessionMetadata, loadSessionById } from "../session/index.js";
 
 import { ScrollBarColumn } from "./components/ScrollBarColumn.js";
 import { useTerminalSize } from "./hooks/useTerminalSize.js";

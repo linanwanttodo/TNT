@@ -1,22 +1,20 @@
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
-import type { ChatHistoryItem } from "core/index.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { describe, expect, it, vi } from "vitest";
-
-import { streamChatResponse } from "../stream/streamChatResponse.js";
-import { readTodoState } from "../tools/todo.js";
-
 import {
   compactChatHistory,
   dropOldestHistoryTurn,
   findCompactionIndex,
   getHistoryForLLM,
   type SummarizeHistory,
-} from "./index.js";
+} from "core/compaction/index.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
+import { readTodoState } from "core/tools/todo.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import { describe, expect, it, vi } from "vitest";
 
 // Mock the streamChatResponse function
-vi.mock("../stream/streamChatResponse.js", () => ({
+vi.mock("core/stream/streamChatResponse.js", () => ({
   streamChatResponse: vi.fn(),
 }));
 

@@ -2,8 +2,6 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
   CACHE_MISS_NOISE_FLOOR_TOKENS,
   assessCacheBreak,
@@ -14,8 +12,9 @@ import {
   recordCacheRound,
   recallCacheRound,
   writeCacheBreakReport,
-} from "./cacheBreakReport.js";
-import type { RequestHeader } from "./requestHeader.js";
+} from "core/cache/cacheBreakReport.js";
+import type { RequestHeader } from "core/cache/requestHeader.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const header = (over: Partial<RequestHeader> = {}): RequestHeader => ({
   model: "test-model",

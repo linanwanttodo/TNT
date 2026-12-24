@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 
 // The suite-wide mock of this module answers with one fixed string; the
 // composition is what is under test here, so the real module is used.
-vi.unmock("./systemMessage.js");
+vi.unmock("core/agent/systemMessage.js");
 
 // Everything the composed prefix interpolates is pinned: git is declared absent
 // so the environment block cannot follow the working tree, the instruction
 // loader answers with a canned body so rule text cannot follow the repository,
 // and the clock is frozen so the date cannot turn over mid-run.
-vi.mock("child_process", () => ({
+vi.mock("child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("child_process")>()),
   execFileSync: vi.fn(() => {
     throw new Error("git is unavailable in this suite");
   }),
@@ -36,7 +37,7 @@ vi.mock("core/prompt/projectDocs.js", () => ({
     },
   ]),
 }));
-vi.mock("./markdownRules.js", () => ({
+vi.mock("core/agent/markdownRules.js", () => ({
   getConfigYamlRules: vi.fn(async () => []),
   loadMarkdownRulesWithMetadata: vi.fn(() => []),
   managedRulesDir: vi.fn(() => ".tnt/rules"),
@@ -44,12 +45,12 @@ vi.mock("./markdownRules.js", () => ({
 // The memory clause rides the base section only while memory is enabled, and
 // that switch lives in the operator's global directory. Pin it: the composed
 // text under test must not follow the machine that runs the suite.
-vi.mock("../utils/memoryState.js", () => ({
+vi.mock("core/utils/memoryState.js", () => ({
   isMemoryEnabled: () => true,
   isMemoryRecallEnabled: () => true,
   memoryMaxRecall: () => 5,
 }));
-vi.mock("../config/hubLoader.js", () => ({
+vi.mock("core/config/hubLoader.js", () => ({
   processRule: vi.fn((spec: string) => Promise.resolve(spec)),
 }));
 vi.mock("core/plugins/loader.js", () => ({
@@ -62,7 +63,7 @@ vi.mock("core/settings/settingsFiles.js", () => ({
 }));
 
 const { constructSystemMessage, buildSystemMessageSections } =
-  await import("./systemMessage.js");
+  await import("core/agent/systemMessage.js");
 
 const pinnedDate = "2026-11-06";
 
@@ -274,7 +275,7 @@ describe("the section registry guards", () => {
   });
 
   it("builds every definition under its own id, in registry order", async () => {
-    const { SECTION_REGISTRY } = await import("./systemMessage.js");
+    const { SECTION_REGISTRY } = await import("core/agent/systemMessage.js");
     const sections = await buildSystemMessageSections(
       "plan",
       ["RULE-ONE"],

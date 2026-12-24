@@ -2,8 +2,8 @@ import fs from "fs";
 import path from "path";
 
 import { t } from "core/i18n/index.js";
+import { getLspManager } from "core/lsp/manager.js";
 
-import { getLspManager } from "../../../lsp/manager.js";
 import type { SlashCommandResult } from "../types.js";
 
 const SEVERITY_KEYS = [

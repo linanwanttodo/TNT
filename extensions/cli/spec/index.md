@@ -45,7 +45,7 @@ High level concepts / features should have a spec when possible. Good examples o
 - "Everything is a service." Nobody (human or AI) should need to re-invent a polling mechanism or way to store / update state. This decision has been made already so we can focus on the business logic. The service setup lets us easily keep reactive state and avoid React anti-patterns like `useEffect`.
 - We use `ink` for UI, following the same usual React principles that we do elsewhere. Keep [components](../src/ui/components/) small, avoid `useEffect`, group logic into [hooks](../src/hooks).
 - Always use the [logger](../../../core/util/log.ts) instead of `console.log`.
-- Use commander to define [commands](../src/commands/BaseCommandOptions.ts)
+- Use commander to define [commands](../../../core/commands/BaseCommandOptions.ts)
 - `tnt remote` is intended to act the same as `tnt`'s TUI in almost every way. There is a test helper that allows us to run any e2e test in _both_ remote and normal modes to ensure this is true.
 
 ## Specification files

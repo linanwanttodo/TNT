@@ -3,9 +3,8 @@ import os from "os";
 import path from "path";
 
 import { getLocale, setLocale } from "core/i18n/index.js";
+import { getLspManager } from "core/lsp/manager.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { getLspManager } from "../../../lsp/manager.js";
 
 import { handleDiagnostics } from "./diagnostics.js";
 

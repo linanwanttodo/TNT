@@ -1,6 +1,5 @@
+import { ToolPermissionService } from "core/services/ToolPermissionService.js";
 import { describe, expect, it } from "vitest";
-
-import { ToolPermissionService } from "./ToolPermissionService.js";
 
 /**
  * When an agent file names the tools it may use, everything else is excluded.

@@ -1,6 +1,5 @@
+import { setReasoningOverride } from "core/session/reasoningOverride.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { setReasoningOverride } from "../../../session/reasoningOverride.js";
 
 vi.mock("../../../services/index.js", () => ({
   services: {

@@ -20,7 +20,7 @@
     "declaration": true,
     "declarationMap": true
   },
-  "include": ["./**/*.ts", "**/*.js", "./**/*.d.ts"],
+  "include": ["./**/*.ts", "./**/*.tsx", "**/*.js", "./**/*.d.ts"],
   "exclude": [
     "test",
     "dist",

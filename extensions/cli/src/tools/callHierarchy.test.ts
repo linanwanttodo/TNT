@@ -2,11 +2,9 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { getLspManager } from "core/lsp/manager.js";
+import { callHierarchyTool } from "core/tools/callHierarchy.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import { getLspManager } from "../lsp/manager.js";
-
-import { callHierarchyTool } from "./callHierarchy.js";
 
 const SERVER = path.join(process.cwd(), "test-fixtures", "fake-lsp-server.mjs");
 

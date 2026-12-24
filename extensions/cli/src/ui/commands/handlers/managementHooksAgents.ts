@@ -12,16 +12,16 @@ import {
   readSettingsFile,
   writeSettingsValue,
 } from "core/settings/settingsFiles.js";
-import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
-
 import {
   isSubagentEnabled,
   subagentStateKey,
-} from "../../../subagent/agentState.js";
+} from "core/subagent/agentState.js";
+import { BUILT_IN_AGENTS } from "core/subagent/builtInAgents.js";
 import {
   loadMarkdownAgents,
   markdownAgentIsEnabled,
-} from "../../../subagent/markdownAgents.js";
+} from "core/subagent/markdownAgents.js";
+
 import type { SlashCommandResult } from "../types.js";
 
 import { cwdOf, layerLabel, type ManagementDeps } from "./managementHelpers.js";

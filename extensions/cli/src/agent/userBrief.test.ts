@@ -1,7 +1,3 @@
-import type { ChatHistoryItem } from "core/index.js";
-import { convertToUnifiedHistory } from "core/util/messageConversion.js";
-import { describe, expect, it } from "vitest";
-
 import {
   buildUserBrief,
   findLastUserText,
@@ -10,7 +6,10 @@ import {
   renderUserBriefMessage,
   USER_BRIEF_OPEN,
   withUserBrief,
-} from "./userBrief.js";
+} from "core/agent/userBrief.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { convertToUnifiedHistory } from "core/util/messageConversion.js";
+import { describe, expect, it } from "vitest";
 
 function briefOf(text: string) {
   const brief = buildUserBrief(text);

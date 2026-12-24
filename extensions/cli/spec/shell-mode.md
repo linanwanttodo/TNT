@@ -46,5 +46,5 @@ capped at 600 seconds. `TEST_TERMINAL_TIMEOUT` replaces the window only when
 ## Source
 
 - `src/ui/hooks/useChat.shellMode.ts` - activation and tool-call lifecycle
-- `src/tools/runTerminalCommand.ts` - execution, truncation and timeout
+- `core/tools/runTerminalCommand.ts` - execution, truncation and timeout
 - `src/ui/UserInput.tsx` - indicator and Esc handling

@@ -5,7 +5,13 @@ import os from "node:os";
 
 import { type AssistantConfig } from "@tnt/sdk";
 import { t } from "core/i18n/index.js";
+import type { PermissionMode } from "core/permissions/types.js";
+import type { FileIndexServiceState } from "core/services/FileIndexService.js";
+import type { ToolPermissionServiceState } from "core/services/ToolPermissionService.js";
+import { getLastTurnUsage, peekTurnUsage } from "core/stream/usageTelemetry.js";
 import { logger } from "core/util/log.js";
+import { escapeEvents } from "core/utils/cli.js";
+import { InputHistory } from "core/utils/inputHistory.js";
 import { Box, Text, useApp } from "ink";
 import React, {
   useCallback,
@@ -15,14 +21,11 @@ import React, {
   useSyncExternalStore,
 } from "react";
 
-import type { PermissionMode } from "../permissions/types.js";
-import type { FileIndexServiceState } from "../services/FileIndexService.js";
 import {
   SERVICE_NAMES,
   serviceContainer,
   services,
 } from "../services/index.js";
-import type { ToolPermissionServiceState } from "../services/ToolPermissionService.js";
 import { isVimEnabled, subscribeEditorMode } from "../session/editorMode.js";
 import {
   clearPromptSuggestion,
@@ -30,10 +33,7 @@ import {
   usePromptSuggestion,
 } from "../session/promptSuggestion.js";
 import { messageQueue } from "../stream/messageQueue.js";
-import { getLastTurnUsage, peekTurnUsage } from "../stream/usageTelemetry.js";
-import { escapeEvents } from "../utils/cli.js";
 import { getClipboardImage } from "../utils/clipboard.js";
-import { InputHistory } from "../utils/inputHistory.js";
 import { formatVoiceElapsed, waveformBars } from "../voice/format.js";
 
 import { getAllSlashCommands, type SlashCommand } from "./commands/index.js";
@@ -243,7 +243,7 @@ async function attachFileContent(
     absolutePath = path.resolve(filePath);
   } else {
     try {
-      const { resolveWithin } = await import("../utils/pathGuard.js");
+      const { resolveWithin } = await import("core/utils/pathGuard.js");
       absolutePath = resolveWithin(process.cwd(), filePath);
     } catch (error) {
       console.error(

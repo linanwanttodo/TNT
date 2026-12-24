@@ -1,4 +1,4 @@
-import { processRule as processPromptOrRule } from "./hubLoader.js";
+import { processRule as processPromptOrRule } from "core/config/hubLoader.js";
 
 describe("processPromptOrRule (rule processing)", () => {
   describe("direct content", () => {

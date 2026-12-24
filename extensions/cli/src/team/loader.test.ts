@@ -2,15 +2,14 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { logger } from "core/util/log.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   getTeam,
   invalidateTeamCache,
   loadFileTeams,
   loadTeams,
-} from "./loader.js";
+} from "core/team/loader.js";
+import { logger } from "core/util/log.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let projectDir: string;
 let globalRoot: string;

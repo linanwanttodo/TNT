@@ -1,3 +1,4 @@
+import type { SessionTreeView } from "core/session/tree.js";
 import { render } from "ink-testing-library";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +8,6 @@ import {
   pressUntilMet,
   until,
 } from "../../test-utils/renderPress.js";
-import type { SessionTreeView } from "../session/tree.js";
 
 import { symbols } from "./symbols.js";
 import { TreeSelector } from "./TreeSelector.js";

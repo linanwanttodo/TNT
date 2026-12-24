@@ -3,14 +3,13 @@ import os from "os";
 import path from "path";
 
 import type { ChatHistoryItem, Session } from "core/index.js";
+import { prepareTurn, requestHistory } from "core/session/prepareTurn.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const constructSystemMessage = vi.hoisted(() =>
   vi.fn(async () => "SYSTEM PROMPT"),
 );
-vi.mock("../agent/systemMessage.js", () => ({ constructSystemMessage }));
-
-import { prepareTurn, requestHistory } from "./prepareTurn.js";
+vi.mock("core/agent/systemMessage.js", () => ({ constructSystemMessage }));
 
 let previousGlobalDir: string | undefined;
 let testRoot: string;

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 describe("Config Switching Implementation Test", () => {
   test("ConfigService updateConfigPath method exists with correct signature", async () => {
-    const { ConfigService } = await import("../src/services/ConfigService.js");
+    const { ConfigService } = await import("core/services/ConfigService.js");
     const configService = new ConfigService();
 
     // Verify the method exists
@@ -15,7 +15,7 @@ describe("Config Switching Implementation Test", () => {
 
   test("ServiceContainer has required reactive methods", async () => {
     const { serviceContainer } =
-      await import("../src/services/ServiceContainer.js");
+      await import("core/services/ServiceContainer.js");
 
     // Verify service container has all methods needed for reactive updates
     expect(typeof serviceContainer.set).toBe("function");
@@ -26,7 +26,7 @@ describe("Config Switching Implementation Test", () => {
   });
 
   test("SERVICE_NAMES constants exist for config switching", async () => {
-    const { SERVICE_NAMES } = await import("../src/services/types.js");
+    const { SERVICE_NAMES } = await import("core/services/types.js");
 
     // Verify the service names our implementation uses (lowercase)
     expect(SERVICE_NAMES.CONFIG).toBe("config");
@@ -37,7 +37,7 @@ describe("Config Switching Implementation Test", () => {
   });
 
   test("ConfigService implementation structure is correct", async () => {
-    const { ConfigService } = await import("../src/services/ConfigService.js");
+    const { ConfigService } = await import("core/services/ConfigService.js");
 
     // Create instance to verify it can be instantiated
     const configService = new ConfigService();
@@ -51,7 +51,7 @@ describe("Config Switching Implementation Test", () => {
   });
 
   test("loadConfiguration function exists for configuration loading", async () => {
-    const configLoaderModule = await import("../src/config/loader.js");
+    const configLoaderModule = await import("core/config/loader.js");
 
     // Verify loadConfiguration function exists and is callable
     expect(typeof configLoaderModule.loadConfiguration).toBe("function");
@@ -90,7 +90,7 @@ describe("Config Switching Implementation Test", () => {
 
   test("real implementation inspection", async () => {
     // This test inspects the actual implementation to verify it does what we expect
-    const { ConfigService } = await import("../src/services/ConfigService.js");
+    const { ConfigService } = await import("core/services/ConfigService.js");
 
     // Get the source code of updateConfigPath to verify it contains the right calls
     const updateConfigPathSource =

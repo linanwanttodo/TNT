@@ -1,7 +1,6 @@
 import type { ChatHistoryItem } from "core/index.js";
+import { calculateDiffStats, extractSummary } from "core/utils/metadata.js";
 import { describe, expect, it } from "vitest";
-
-import { calculateDiffStats, extractSummary } from "./metadata.js";
 
 // Helper to create a mock chat history item
 function createMockChatHistoryItem(

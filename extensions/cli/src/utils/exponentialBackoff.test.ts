@@ -1,10 +1,9 @@
-import { vi } from "vitest";
-
 import {
   calculateDelay,
   isRetryableError,
   type RetryDelayOptions,
-} from "./exponentialBackoff.js";
+} from "core/utils/exponentialBackoff.js";
+import { vi } from "vitest";
 
 describe("exponentialBackoff utilities", () => {
   describe("isRetryableError", () => {

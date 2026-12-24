@@ -1,9 +1,8 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
+import { pruneHistoryToContextLimit } from "core/stream/requestPreparation.js";
 import { encode } from "gpt-tokenizer";
 import { describe, expect, it } from "vitest";
-
-import { pruneHistoryToContextLimit } from "./requestPreparation.js";
 
 const WORDS =
   "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega";

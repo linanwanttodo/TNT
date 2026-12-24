@@ -1,9 +1,9 @@
 import { t } from "core/i18n/index.js";
+import { SERVICE_NAMES } from "core/services/types.js";
+import type { ModelServiceState } from "core/services/types.js";
 import { Box, Text } from "ink";
 import React from "react";
 
-import { SERVICE_NAMES } from "../../services/types.js";
-import type { ModelServiceState } from "../../services/types.js";
 import { useServices } from "../hooks/useService.js";
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import { useTheme } from "../theme/tokens.js";

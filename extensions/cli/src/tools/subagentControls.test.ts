@@ -1,3 +1,9 @@
+import { runInDispatchScope } from "core/subagent/dispatchScope.js";
+import {
+  sendMessageTool,
+  taskOutputTool,
+  taskStopTool,
+} from "core/tools/subagentControls.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const currentSession = vi.hoisted(() => ({ id: "parent-1" }));
@@ -8,31 +14,23 @@ const requestParentInput = vi.hoisted(() => vi.fn());
 const resolveAgentState = vi.hoisted(() => vi.fn());
 const loadSessionById = vi.hoisted(() => vi.fn());
 
-vi.mock("../subagent/asyncExecutor.js", () => ({
+vi.mock("core/subagent/asyncExecutor.js", () => ({
   listSubagentRuns,
   stopSubagentRun,
   resumeSubagentRun,
 }));
-vi.mock("../subagent/runtime/pingHandler.js", () => ({ requestParentInput }));
-vi.mock("../subagent/runtime/injector.js", () => ({
+vi.mock("core/subagent/runtime/pingHandler.js", () => ({ requestParentInput }));
+vi.mock("core/subagent/runtime/injector.js", () => ({
   readSubagentTranscript: vi.fn(() => null),
 }));
-vi.mock("./subagent.js", () => ({ resolveAgentState }));
-vi.mock("../session/index.js", () => ({ loadSessionById }));
+vi.mock("core/tools/subagent.js", () => ({ resolveAgentState }));
+vi.mock("core/session/index.js", () => ({ loadSessionById }));
 vi.mock("../services/index.js", () => ({
   services: { chatHistory: { getSessionId: () => currentSession.id } },
 }));
-vi.mock("../services/ServiceContainer.js", () => ({
+vi.mock("core/services/ServiceContainer.js", () => ({
   serviceContainer: { get: vi.fn(async () => ({ model: { name: "chat" } })) },
 }));
-
-import { runInDispatchScope } from "../subagent/dispatchScope.js";
-
-import {
-  sendMessageTool,
-  taskOutputTool,
-  taskStopTool,
-} from "./subagentControls.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

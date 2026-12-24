@@ -38,7 +38,7 @@ vi.mock("./index.js", () => ({
   },
 }));
 
-vi.mock("../config/index.js", () => ({
+vi.mock("core/config/index.js", () => ({
   createLlmApi: vi.fn(),
 }));
 

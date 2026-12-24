@@ -1,5 +1,19 @@
+import {
+  forgetCacheRound,
+  recordCacheRound,
+} from "core/cache/cacheBreakReport.js";
+import {
+  forgetLastRequestCacheState,
+  rememberLastRequestCacheState,
+} from "core/cache/lastRequestCacheState.js";
+import {
+  clearMeasuredRequests,
+  recordMeasuredRequest,
+} from "core/compaction/measuredContext.js";
 import { getLocale, setLocale } from "core/i18n/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { handleCost } from "./cost.js";
 
 vi.mock("../../../services/index.js", () => ({
   services: {
@@ -11,11 +25,11 @@ vi.mock("../../../services/index.js", () => ({
   },
 }));
 
-vi.mock("../../../cache/promptCacheKey.js", () => ({
+vi.mock("core/cache/promptCacheKey.js", () => ({
   currentPromptCacheKey: () => "cost-test-key",
 }));
 
-vi.mock("../../../session/index.js", () => ({
+vi.mock("core/session/index.js", () => ({
   getSessionUsage: () => ({
     promptTokens: 123_549,
     completionTokens: 2_377,
@@ -24,21 +38,6 @@ vi.mock("../../../session/index.js", () => ({
     promptTokensDetails: { cachedTokens: 98_560, cacheWriteTokens: 0 },
   }),
 }));
-
-import {
-  forgetCacheRound,
-  recordCacheRound,
-} from "../../../cache/cacheBreakReport.js";
-import {
-  forgetLastRequestCacheState,
-  rememberLastRequestCacheState,
-} from "../../../cache/lastRequestCacheState.js";
-import {
-  clearMeasuredRequests,
-  recordMeasuredRequest,
-} from "../../../compaction/measuredContext.js";
-
-import { handleCost } from "./cost.js";
 
 describe("handleCost", () => {
   afterEach(() => {

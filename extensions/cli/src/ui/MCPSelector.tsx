@@ -1,14 +1,13 @@
 import { t } from "core/i18n/index.js";
-import { logger } from "core/util/log.js";
-import { Box, Text, useInput } from "ink";
-import React, { useState } from "react";
-import { quote } from "shell-quote";
-
 import {
   MCPConnectionInfo,
   MCPServiceState,
   SERVICE_NAMES,
-} from "../services/types.js";
+} from "core/services/types.js";
+import { logger } from "core/util/log.js";
+import { Box, Text, useInput } from "ink";
+import React, { useState } from "react";
+import { quote } from "shell-quote";
 
 import { useServices } from "./hooks/useService.js";
 import { themedBoxStyles } from "./styles.js";

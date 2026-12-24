@@ -7,12 +7,16 @@
  * switch that leaves the service container and the saved selection in the state
  * the next turn reads.
  */
-import { t } from "core/i18n/index.js";
-
 import {
   defaultConfigPath,
   writeSelectedModelName,
-} from "../config/modelSelection.js";
+} from "core/config/modelSelection.js";
+import { t } from "core/i18n/index.js";
+import type {
+  ConfigServiceState,
+  ModelServiceState,
+} from "core/services/types.js";
+
 import {
   DEFAULT_CONTEXT_LENGTH,
   mapProtocolToProvider,
@@ -26,7 +30,6 @@ import {
   readDeclaredModels,
   updateDeclaredModel,
 } from "./modelConfigStore.js";
-import type { ConfigServiceState, ModelServiceState } from "./types.js";
 
 import { SERVICE_NAMES, serviceContainer } from "./index.js";
 import { services } from "./index.js";

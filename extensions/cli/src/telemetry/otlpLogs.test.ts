@@ -1,17 +1,16 @@
 import http from "http";
 import type { AddressInfo } from "net";
 
-import { logger } from "core/util/log.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import {
   createLoggerProvider,
   logExporterKinds,
   otlpLogsUrl,
   parseLogBatchConfig,
   parseLogSampleRatio,
-} from "./otelSetup.js";
-import { telemetryService } from "./telemetryService.js";
+} from "core/telemetry/otelSetup.js";
+import { telemetryService } from "core/telemetry/telemetryService.js";
+import { logger } from "core/util/log.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 interface ReceivedRequest {
   url: string;
@@ -308,7 +307,7 @@ describe("telemetry enablement wiring", () => {
     delete process.env.OTEL_METRICS_EXPORTER;
     delete process.env.OTEL_LOGS_EXPORTER;
     vi.resetModules();
-    const mod = await import("./telemetryService.js");
+    const mod = await import("core/telemetry/telemetryService.js");
     const fresh = mod.telemetryService as any;
 
     expect(fresh.config.enabled).toBe(true);
@@ -327,7 +326,7 @@ describe("telemetry enablement wiring", () => {
     delete process.env.OTEL_METRICS_EXPORTER;
     delete process.env.OTEL_LOGS_EXPORTER;
     vi.resetModules();
-    const mod = await import("./telemetryService.js");
+    const mod = await import("core/telemetry/telemetryService.js");
     const fresh = mod.telemetryService as any;
 
     expect(fresh.config.enabled).toBe(false);

@@ -1,6 +1,6 @@
 import * as fs from "fs";
 
-import { hasSuppliedPrompt, isHeadlessMode } from "./cli.js";
+import { hasSuppliedPrompt, isHeadlessMode } from "core/utils/cli.js";
 
 /**
  * Reads input from stdin if available (when data is piped in)

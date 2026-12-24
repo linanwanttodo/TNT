@@ -2,33 +2,32 @@ import * as fs from "fs";
 
 import { ModelConfig } from "@tnt/config-yaml";
 import { BaseLlmApi } from "@tnt/openai-adapters";
+import {
+  forgetCacheRounds,
+  SYSTEM_PROMPT_REWRITE_REASON,
+} from "core/cache/cacheBreakReport.js";
+import {
+  forgetLastRequestCacheState,
+  getLastRequestCacheState,
+} from "core/cache/lastRequestCacheState.js";
+import { forgetCachePrefixes } from "core/cache/prefixState.js";
 import type { ChatHistoryItem } from "core/index.js";
+import { streamChatResponse } from "core/stream/streamChatResponse.js";
 import { logger } from "core/util/log.js";
 import { convertToUnifiedHistory } from "core/util/messageConversion.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  forgetCacheRounds,
-  SYSTEM_PROMPT_REWRITE_REASON,
-} from "../cache/cacheBreakReport.js";
-import {
-  forgetLastRequestCacheState,
-  getLastRequestCacheState,
-} from "../cache/lastRequestCacheState.js";
-import { forgetCachePrefixes } from "../cache/prefixState.js";
 import { services } from "../services/index.js";
 
-import { streamChatResponse } from "./streamChatResponse.js";
-
-vi.mock("../compaction/index.js", () => ({
+vi.mock("core/compaction/index.js", () => ({
   compactChatHistory: vi.fn(),
   pruneLastMessage: vi.fn((history: ChatHistoryItem[]) => history.slice(0, -1)),
   shouldAutoCompact: vi.fn(),
   getAutoCompactMessage: vi.fn(() => "Auto-compacting..."),
 }));
 
-vi.mock("../session/index.js", async () => {
+vi.mock("core/session/index.js", async () => {
   const fs = await import("fs");
   const os = await import("os");
   const path = await import("path");
@@ -44,7 +43,7 @@ vi.mock("../session/index.js", async () => {
   };
 });
 
-vi.mock("../utils/tokenizer.js", () => ({
+vi.mock("core/utils/tokenizer.js", () => ({
   getModelMaxTokens: vi.fn(() => 70_000),
 
   getModelContextLimit: vi.fn(() => 200_000),
@@ -55,7 +54,7 @@ vi.mock("../utils/tokenizer.js", () => ({
   validateContextLength: vi.fn(() => ({ isValid: true })),
 }));
 
-vi.mock("../telemetry/telemetryService.js", () => ({
+vi.mock("core/telemetry/telemetryService.js", () => ({
   telemetryService: {
     logApiRequest: vi.fn(),
     recordResponseTime: vi.fn(),
@@ -91,14 +90,14 @@ vi.mock("../services/index.js", () => ({
   },
 }));
 
-vi.mock("./handleToolCalls.js", () => ({
+vi.mock("core/stream/handleToolCalls.js", () => ({
   handleToolCalls: vi.fn(() => Promise.resolve(false)),
   getRequestTools: vi.fn(() =>
     Promise.resolve([{ function: { name: "Read" } }]),
   ),
 }));
 
-vi.mock("./streamChatResponse.compactionHelpers.js", () => ({
+vi.mock("core/stream/streamChatResponse.compactionHelpers.js", () => ({
   handlePreApiCompaction: vi.fn((history: ChatHistoryItem[]) =>
     Promise.resolve({ chatHistory: history, wasCompacted: false }),
   ),

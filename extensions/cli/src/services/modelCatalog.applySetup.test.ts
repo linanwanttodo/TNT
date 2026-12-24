@@ -37,7 +37,7 @@ vi.mock("./modelConfigStore.js", () => ({
   updateDeclaredModel: store.update,
 }));
 
-vi.mock("../config/modelSelection.js", () => ({
+vi.mock("core/config/modelSelection.js", () => ({
   defaultConfigPath: () => "/tmp/config.yaml",
   writeSelectedModelName: vi.fn(),
 }));

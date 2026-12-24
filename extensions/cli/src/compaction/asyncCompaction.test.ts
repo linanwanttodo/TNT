@@ -1,13 +1,11 @@
-import type { ChatHistoryItem } from "core/index.js";
-import { describe, expect, it, vi } from "vitest";
-
 import {
   AsyncCompactionManager,
   historyExtendsSnapshot,
   mergePreparedCompaction,
-} from "./asyncCompaction.js";
-
-import type { CompactionResult } from "./index.js";
+} from "core/compaction/asyncCompaction.js";
+import type { CompactionResult } from "core/compaction/index.js";
+import type { ChatHistoryItem } from "core/index.js";
+import { describe, expect, it, vi } from "vitest";
 
 function item(role: string, content: string): ChatHistoryItem {
   return { message: { role, content } as never, contextItems: [] };

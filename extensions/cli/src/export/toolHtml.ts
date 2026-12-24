@@ -9,8 +9,7 @@
 
 import { t } from "core/i18n/index.js";
 import type { ToolCallState, ToolStatus } from "core/index.js";
-
-import { getToolDisplayName } from "../tools/registry.js";
+import { getToolDisplayName } from "core/tools/registry.js";
 
 import { ansiToHtml } from "./ansi.js";
 import { diffLineClass, looksLikeDiff } from "./diff.js";

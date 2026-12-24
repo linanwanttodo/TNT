@@ -1,7 +1,8 @@
 import {
   getSkillSlashCommandName,
   loadMarkdownSkills,
-} from "../../../utils/loadMarkdownSkills.js";
+} from "core/utils/loadMarkdownSkills.js";
+
 import { BUILTIN_SLASH_COMMANDS, toSystemCommand } from "../builtins.js";
 import type {
   CommandLoadContext,

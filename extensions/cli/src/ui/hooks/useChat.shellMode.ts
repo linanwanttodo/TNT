@@ -1,13 +1,13 @@
+import { firePreToolUse } from "core/hooks/fireHook.js";
+import { checkToolPermissionApproval } from "core/stream/permissionFlow.js";
+import type { StreamCallbacks } from "core/stream/streamChatResponse.types.js";
 import { MARKER_PERMISSION_DENIED } from "core/tools/resultMarkers.js";
+import { runTerminalCommandTool } from "core/tools/runTerminalCommand.js";
 import type { PreprocessedToolCall } from "core/tools/types.js";
+import { getErrorString } from "core/utils/error.js";
 
 import { engineServices } from "../../engine/context.js";
-import { firePreToolUse } from "../../hooks/fireHook.js";
 import { services } from "../../services/index.js";
-import { checkToolPermissionApproval } from "../../stream/permissionFlow.js";
-import type { StreamCallbacks } from "../../stream/streamChatResponse.types.js";
-import { runTerminalCommandTool } from "../../tools/runTerminalCommand.js";
-import { getErrorString } from "../../utils/error.js";
 
 export interface ShellModeCallbacks {
   onToolPermissionRequest?: StreamCallbacks["onToolPermissionRequest"];

@@ -1,10 +1,10 @@
-import { t } from "core/i18n/index.js";
-
-import { buildUserBrief, findLastUserText } from "../../../agent/userBrief.js";
+import { buildUserBrief, findLastUserText } from "core/agent/userBrief.js";
 import {
   getUserBriefEnabled,
   saveUserBriefEnabled,
-} from "../../../agent/userBriefSettings.js";
+} from "core/agent/userBriefSettings.js";
+import { t } from "core/i18n/index.js";
+
 import { services } from "../../../services/index.js";
 import type { SlashCommandResult } from "../types.js";
 

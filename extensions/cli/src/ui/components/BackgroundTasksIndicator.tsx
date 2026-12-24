@@ -1,10 +1,10 @@
 import { t } from "core/i18n/index.js";
+import type { BackgroundJobKind } from "core/services/BackgroundJobService.js";
+import { backgroundJobService } from "core/services/BackgroundJobService.js";
 import { Box, Text, type DOMElement } from "ink";
 import React, { useRef } from "react";
 import { useSyncExternalStore } from "react";
 
-import type { BackgroundJobKind } from "../../services/BackgroundJobService.js";
-import { backgroundJobService } from "../../services/BackgroundJobService.js";
 import { useClickRegion } from "../hooks/useClickRegion.js";
 
 /** One word per job kind, the way the footer names a group of them. */

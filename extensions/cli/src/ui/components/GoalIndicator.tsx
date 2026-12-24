@@ -1,8 +1,8 @@
 import { t } from "core/i18n/index.js";
+import { getSessionGoal } from "core/session/index.js";
 import { Text } from "ink";
 import React from "react";
 
-import { getSessionGoal } from "../../session/index.js";
 import { useTheme } from "../theme/tokens.js";
 import { sanitizeTerminalText } from "../utils/terminalTextSafety.js";
 

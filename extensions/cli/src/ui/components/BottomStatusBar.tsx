@@ -1,17 +1,17 @@
 import os from "node:os";
 
 import type { ModelConfig } from "@tnt/config-yaml";
-import { t } from "core/i18n/index.js";
-import { Box, Text } from "ink";
-import React, { useEffect, useState } from "react";
-
 import {
   cacheStateText,
   getLastRequestCacheState,
-} from "../../cache/lastRequestCacheState.js";
+} from "core/cache/lastRequestCacheState.js";
+import { t } from "core/i18n/index.js";
+import { getReasoningOverride } from "core/session/reasoningOverride.js";
+import { getGitBranch } from "core/utils/git.js";
+import { Box, Text } from "ink";
+import React, { useEffect, useState } from "react";
+
 import { setExitMessageCallback, shouldShowExitMessage } from "../../index.js";
-import { getReasoningOverride } from "../../session/reasoningOverride.js";
-import { getGitBranch } from "../../utils/git.js";
 import type { NavigationScreen } from "../context/NavigationContext.js";
 import { useBlink } from "../hooks/useBlink.js";
 import { useReasoningOverride } from "../hooks/useReasoningOverride.js";

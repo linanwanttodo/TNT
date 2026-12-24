@@ -1,13 +1,13 @@
 import { execFileSync, fork } from "child_process";
 
 import chalk from "chalk";
+import { ExtendedCommandOptions } from "core/commands/BaseCommandOptions.js";
 import { t } from "core/i18n/index.js";
 import { logger } from "core/util/log.js";
 import React from "react";
 
 import { configureConsoleForHeadless } from "../startup/init.js";
 
-import { ExtendedCommandOptions } from "./BaseCommandOptions.js";
 import type { DiffContext, ReviewTarget } from "./review/diffContext.js";
 import {
   computeDiffContext,

@@ -1,17 +1,16 @@
 import type { ModelConfig } from "@tnt/config-yaml";
 import type { ChatHistoryItem } from "core/index.js";
+import { advisorTool, resolveAdvisorReviewer } from "core/tools/advisor.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const createLlmApiMock = vi.hoisted(() => vi.fn());
-
-vi.mock("../config/index.js", () => ({
-  createLlmApi: createLlmApiMock,
-}));
 
 import { runWithEngineServices } from "../engine/context.js";
 import type { EngineServices } from "../engine/context.js";
 
-import { advisorTool, resolveAdvisorReviewer } from "./advisor.js";
+const createLlmApiMock = vi.hoisted(() => vi.fn());
+
+vi.mock("core/config/index.js", () => ({
+  createLlmApi: createLlmApiMock,
+}));
 
 function model(overrides: Partial<ModelConfig>): ModelConfig {
   return {

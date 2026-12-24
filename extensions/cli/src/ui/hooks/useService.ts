@@ -1,7 +1,7 @@
+import { ServiceResult } from "core/services/types.js";
 import { useCallback, useEffect, useState } from "react";
 
 import { useServiceContainer } from "../../services/ServiceContainerContext.js";
-import { ServiceResult } from "../../services/types.js";
 
 /**
  * React hook for consuming services reactively

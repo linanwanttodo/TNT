@@ -2,8 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+import { HookService } from "core/hooks/HookService.js";
 import type { PreToolUseInput } from "core/hooks/types.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
+
+import { HookFixtures } from "../../test-utils/hookFixtures.js";
 
 // hookRunner reaches for the service registry, and that module constructs a
 // HookService; mocked here so importing the class does not run into its own
@@ -12,10 +15,6 @@ vi.mock("../services/index.js", () => ({
   services: {},
   serviceContainer: { get: async () => ({}) },
 }));
-
-import { HookFixtures } from "../../test-utils/hookFixtures.js";
-
-import { HookService } from "./HookService.js";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-hook-service-"));
 const fixtures = new HookFixtures(workDir);

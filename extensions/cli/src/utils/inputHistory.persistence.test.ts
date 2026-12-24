@@ -2,9 +2,8 @@ import fs from "fs";
 import path from "path";
 
 import { env } from "core/util/env.js";
+import { InputHistory } from "core/utils/inputHistory.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { InputHistory } from "./inputHistory.js";
 
 /**
  * The input history is the record of what the user typed. It appends one
