@@ -19,10 +19,10 @@ import {
   settingsPermissionsToPolicies as coreSettingsPermissionsToPolicies,
 } from "core/permissions/settingsRules.js";
 import type { ToolPermissionPolicy } from "core/permissions/types.js";
+import { mergeLegacyConfigModels } from "core/settings/legacyConfigModels.js";
 import { migrateUnifiedSettings } from "core/settings/migration.js";
 import type {
   SettingsContext,
-  SettingsModel,
   SettingsPermissions,
   TntSettings,
 } from "core/settings/schema.js";
@@ -35,19 +35,13 @@ import {
 } from "core/util/contextPolicy.js";
 import { env } from "core/util/env.js";
 import { logger } from "core/util/log.js";
-import YAML from "yaml";
 
 import { setCompactionSettingsOverrides } from "../compaction/contextSettingsRegistry.js";
 import { setModelCapabilityDefaults } from "../utils/tokenizer.js";
 
 import { isProjectTrusted } from "./trust.js";
 
-export type {
-  SettingsContext,
-  SettingsModel,
-  SettingsPermissions,
-  TntSettings,
-};
+export type { SettingsContext, SettingsPermissions, TntSettings };
 
 export function settingsPath(continueHome = env.continueHome): string {
   return path.resolve(path.join(continueHome, "settings.json"));
@@ -103,67 +97,6 @@ function migrateOnce(cwd: string): void {
   }
 }
 
-interface LegacyModels {
-  models?: SettingsModel[];
-  model?: string;
-  providers?: Record<string, unknown>;
-}
-
-let legacyCache: { path: string; mtimeMs: number; value: LegacyModels } | null =
-  null;
-
-/**
- * Dual-read fallback for the compatibility window: model definitions that
- * still live only in config.yaml join the merged view underneath settings,
- * so `loadSettings().models`/`model` is the one exit both surfaces read
- * for names/selection. The CLI runtime model table additionally merges
- * settings models in the config loader (settingsModels.ts), so a
- * settings-only model can be selected and run in the CLI. Settings
- * entries win by name; the legacy file is never written here.
- */
-function legacyModels(): LegacyModels {
-  const file = path.join(env.continueHome, "config.yaml");
-  try {
-    const stat = fs.statSync(file);
-    if (
-      legacyCache &&
-      legacyCache.path === file &&
-      legacyCache.mtimeMs === stat.mtimeMs
-    ) {
-      return legacyCache.value;
-    }
-    const parsed: unknown = YAML.parse(fs.readFileSync(file, "utf-8"));
-    const record =
-      parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : {};
-    const value: LegacyModels = {
-      models: Array.isArray(record.models)
-        ? (record.models.filter(
-            (model): model is SettingsModel =>
-              !!model &&
-              typeof model === "object" &&
-              typeof (model as SettingsModel).name === "string",
-          ) as SettingsModel[])
-        : undefined,
-      model:
-        typeof record.model === "string" && record.model.trim()
-          ? record.model.trim()
-          : undefined,
-      providers:
-        record.providers &&
-        typeof record.providers === "object" &&
-        !Array.isArray(record.providers)
-          ? (record.providers as Record<string, unknown>)
-          : undefined,
-    };
-    legacyCache = { path: file, mtimeMs: stat.mtimeMs, value };
-    return value;
-  } catch {
-    return {};
-  }
-}
-
 /**
  * The merged settings across every effective layer (user, project,
  * project-local, including the read-only .claude variants), read through
@@ -181,18 +114,10 @@ export function loadSettings(cwd = process.cwd()): TntSettings {
     logger.warn("Ignoring invalid settings field", error);
   }
 
-  const legacy = legacyModels();
-  const merged: TntSettings = { ...settings };
-  if (legacy.models?.length) {
-    const byName = new Map<string, SettingsModel>();
-    for (const model of legacy.models) byName.set(model.name, model);
-    for (const model of merged.models ?? []) byName.set(model.name, model);
-    merged.models = [...byName.values()];
-  }
-  if (!merged.model && legacy.model) merged.model = legacy.model;
-  if (!merged.providers && legacy.providers) {
-    merged.providers = legacy.providers as TntSettings["providers"];
-  }
+  const merged = mergeLegacyConfigModels(
+    settings as Record<string, unknown>,
+    env.continueHome,
+  ) as TntSettings;
 
   applySettingsEnv(merged.env, process.env);
   // The adapters read the cache request from the environment; settings

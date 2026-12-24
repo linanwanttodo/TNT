@@ -1,5 +1,6 @@
 import type { FromWebviewProtocol } from "core/protocol";
 import type { Message } from "core/protocol/messenger";
+import { mergeLegacyConfigModels } from "core/settings/legacyConfigModels";
 import {
   mergeGuiLocalStoragePrefs,
   migrateUnifiedSettings,
@@ -195,7 +196,7 @@ export function registerSettingsHost(
     // that just became malformed (or stopped being malformed).
     const loaded = service.load();
     broadcast(
-      settings,
+      mergeLegacyConfigModels(settings, globalDir),
       changedKeys,
       sources,
       loaded.layerInfos,
