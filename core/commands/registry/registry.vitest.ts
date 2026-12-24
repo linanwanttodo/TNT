@@ -139,7 +139,7 @@ describe("builtin descriptors", () => {
     expect(promptNames).toEqual(["init", "import-skill"]);
   });
 
-
+  it("marks clear immediate and restricts ide/exit/theme/config/vim/debug/usage/lsp/ssh to the CLI", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
