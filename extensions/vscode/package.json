@@ -733,11 +733,11 @@
           "group": "navigation@top"
         }
       ],
-      "scm/inputBox": [
+      "scm/title": [
         {
           "command": "tnt.generateCommitMessage",
           "group": "navigation",
-          "when": "scmProvider == git"
+          "when": "config.git.enabled && scmProvider == git"
         }
       ]
     },

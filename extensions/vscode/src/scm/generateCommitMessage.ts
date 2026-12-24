@@ -20,9 +20,10 @@ import {
  * staged diff (or the working-tree diff when nothing is staged) and fill
  * it in for the user to review and edit. Nothing is committed.
  *
- * The command is contributed to the `scm/inputBox` menu; the argument it
- * receives there is not a stable repository handle, so the repository is
- * resolved from the git extension API instead.
+ * The command is contributed to the `scm/title` menu, where VS Code shows
+ * it as a button in the Source Control view title. The argument it receives
+ * there is not a stable repository handle, so the repository is resolved
+ * from the git extension API instead.
  */
 export async function generateCommitMessage(
   configHandler: ConfigHandler,
