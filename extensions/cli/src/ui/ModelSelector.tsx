@@ -38,11 +38,20 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         const availableModels = services.model.getAvailableChatModels();
         const currentIndex = services.model.getCurrentModelIndex();
 
+        const contextWindowFor = (
+          services.model as {
+            getModelContextWindow?: (index: number) => number | undefined;
+          }
+        ).getModelContextWindow;
         const modelOptions: ModelOption[] = availableModels.map((model) => {
+          const contextLength = contextWindowFor?.call(
+            services.model,
+            model.index,
+          );
           const suffix = [
             model.provider,
-            model.contextLength
-              ? `${formatTokens(model.contextLength)} context`
+            contextLength
+              ? `${formatTokens(contextLength)} context`
               : undefined,
           ].filter((part): part is string => !!part);
           return {
@@ -52,7 +61,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               suffix.length > 0 ? `  (${suffix.join(" · ")})` : undefined,
             index: model.index,
             provider: model.provider,
-            contextLength: model.contextLength,
+            contextLength,
           };
         });
 

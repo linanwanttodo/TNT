@@ -163,26 +163,31 @@ export class ModelService
     provider: string;
     name: string;
     index: number;
-    contextLength?: number;
   }> {
+    return this.chatModels().map((model, index) => ({
+      provider: model.provider,
+      name: (model as any).name || (model as any).model || "unnamed",
+      index,
+    }));
+  }
+
+  private chatModels(): ModelConfig[] {
     // Get assistant from state to ensure we have the latest data
     const { assistant } = this.getState();
     if (!assistant || !assistant.models) {
       return [];
     }
 
-    // Filter for chat models
-    const chatModels = (assistant.models.filter(
+    return (assistant.models.filter(
       (model) =>
         model && (model.roles?.includes("chat") || model.roles === undefined),
     ) || []) as ModelConfig[];
+  }
 
-    return chatModels.map((model, index) => ({
-      provider: model.provider,
-      name: (model as any).name || (model as any).model || "unnamed",
-      index,
-      contextLength: getModelContextLimit(model),
-    }));
+  /** Effective context window for a chat model, as resolved by the tokenizer. */
+  getModelContextWindow(index: number): number | undefined {
+    const model = this.chatModels()[index];
+    return model ? getModelContextLimit(model) : undefined;
   }
 
   /**
