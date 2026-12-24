@@ -119,11 +119,11 @@ describe("createCommandRegistry", () => {
 });
 
 describe("builtin descriptors", () => {
-  it("covers the 53 CLI builtins with unique names", () => {
-    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(53);
+  it("covers the 52 CLI builtins with unique names", () => {
+    expect(BUILTIN_COMMAND_DESCRIPTORS).toHaveLength(52);
     expect(
       new Set(BUILTIN_COMMAND_DESCRIPTORS.map((command) => command.name)).size,
-    ).toBe(53);
+    ).toBe(52);
     expect(
       BUILTIN_COMMAND_DESCRIPTORS.every(
         (command) => command.source === "builtin" && command.descriptionKey,
@@ -139,26 +139,18 @@ describe("builtin descriptors", () => {
     expect(promptNames).toEqual(["init", "import-skill"]);
   });
 
-  it("marks clear immediate and restricts ide/exit/theme/config/vim/latex/debug to the CLI", () => {
+  it("marks clear immediate and restricts ide/exit/theme/config/vim/debug to the CLI", () => {
     const byName = new Map(
       BUILTIN_COMMAND_DESCRIPTORS.map((command) => [command.name, command]),
     );
 
     expect(byName.get("clear")?.immediate).toBe(true);
-    for (const name of [
-      "ide",
-      "exit",
-      "theme",
-      "config",
-      "vim",
-      "latex",
-      "debug",
-    ]) {
+    for (const name of ["ide", "exit", "theme", "config", "vim", "debug"]) {
       expect(byName.get(name)?.surfaces).toEqual(["cli"]);
     }
     for (const command of BUILTIN_COMMAND_DESCRIPTORS) {
       if (
-        !["ide", "exit", "theme", "config", "vim", "latex", "debug"].includes(
+        !["ide", "exit", "theme", "config", "vim", "debug"].includes(
           command.name,
         )
       ) {

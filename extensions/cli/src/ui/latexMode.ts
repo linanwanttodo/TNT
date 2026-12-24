@@ -3,20 +3,19 @@ import { readSettingsString } from "core/settings/settingsFiles.js";
 /**
  * Whether narration turns `$...$` math into Unicode.
  *
- * On by default: the transcript is where a model writes math, and the
- * conversion only touches spans that carry a LaTeX construct, so prices and
- * shell variables keep their dollars. It stays switchable because a reader who
- * wants the source form should not have to argue with a renderer; `/latex off`
- * saves the choice for later sessions.
+ * Native and on by default: math in the transcript renders wherever it
+ * appears, with no command to run first. The saved setting exists only for a
+ * reader who wants the raw LaTeX source, set as `"latexMath": "off"` in a
+ * settings file.
  *
- * A tiny external store, like `editorMode.ts`: the `/latex` handler is a
- * sibling of the transcript, not its parent, so they share no prop tree.
+ * A tiny external store, like `editorMode.ts`: the transcript reads it without
+ * threading a prop through the component tree.
  */
 const SETTINGS_KEY = "latexMath";
 
 let enabled: boolean | null = null;
 
-/** Parses a `/latex` argument or the persisted setting, or undefined if unknown. */
+/** Parses a persisted setting, or undefined when the value is unknown. */
 export function parseLatexMode(value: string): boolean | undefined {
   const normalized = value.trim().toLowerCase();
   if (

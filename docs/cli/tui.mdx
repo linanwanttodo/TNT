@@ -65,10 +65,11 @@ Reasoning streams into the transcript as it arrives and folds behind
 
 ## Math
 
-Answers often carry LaTeX. TNT renders `$...$` and `$$...$$` as Unicode when the
-expression stays inside a fixed subset, and otherwise prints the span exactly as
-written, dollar signs included. Nothing is stacked vertically, so fractions read
-`1/2` and stay readable in a narrow terminal.
+LaTeX is native to answers: `$...$` and `$$...$$` render as Unicode wherever
+they appear, with no command to turn anything on. An expression inside the
+supported subset converts; anything else is printed exactly as written, dollar
+signs included. Nothing is stacked vertically, so fractions read `1/2` and stay
+readable in a narrow terminal.
 
 | Renders                | Examples                                                           |
 | ---------------------- | ------------------------------------------------------------------ |
@@ -90,17 +91,15 @@ Passed through unchanged, with the span left as source:
 - malformed input: unbalanced braces, a dangling `^` or `_`, an empty span
 - expressions longer than 4000 characters or nested more than 32 levels deep
 
-A `$$...$$` block renders on one line, newlines collapsed, and a `\\` break
-inside it becomes a line break. An inline span must open and close next to
-non-space text and stay on one line, so `$5 and $10` stays money. A span is only converted when it carries a LaTeX
-construct (`\`, `^`, `_` or `{`), which keeps `$HOME` and `$x$` in dollars.
-Fenced code blocks and inline code spans are never touched, and `\$` stays
-escaped.
+A `$$...$$` block always renders, on one line with newlines collapsed, and a
+`\\` break inside it becomes a line break. An inline span must open and close
+next to non-space text and stay on one line, so `$5 and $10` stays money, and it
+must carry a LaTeX construct or math operator (`\`, `^`, `_`, `{`, `=`, `+` and
+so on), which keeps `$HOME` and `$x$` in dollars. Fenced code blocks and inline
+code spans are never touched, and `\$` stays escaped.
 
-`/latex off` stops the conversion and remembers the choice; `/latex on` turns it
-back on. The choice is saved as `"latexMath": "off"` (or `"on"`) in
-`.tnt/settings.json` or `~/.tnt/settings.json`. Rendering is on by default, and
-with it off the transcript is printed byte for byte as before.
+There is no command to enable it. A reader who wants the raw LaTeX source can
+set `"latexMath": "off"` in `.tnt/settings.json` or `~/.tnt/settings.json`.
 
 ## Images
 
