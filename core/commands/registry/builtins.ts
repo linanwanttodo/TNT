@@ -144,6 +144,10 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
       { name: "show", descriptionKey: "memory.sub.show" },
       { name: "enable", descriptionKey: "memory.sub.enable" },
       { name: "disable", descriptionKey: "memory.sub.disable" },
+      { name: "consolidate", descriptionKey: "memory.sub.consolidate" },
+      { name: "auto", descriptionKey: "memory.sub.auto" },
+      { name: "remove", descriptionKey: "memory.sub.remove" },
+      { name: "undo", descriptionKey: "memory.sub.undo" },
     ],
   }),
   builtin("hooks", "cmd.hooks", {

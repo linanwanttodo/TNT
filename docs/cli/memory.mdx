@@ -47,6 +47,7 @@ The default threads pool runs out of memory on the CI runner. Pass --pool=forks.
 | `expires` | optional; the memory stops being injected on this date |
 | `tags` | optional; a tag match counts for more than a name match |
 | `supersedes` | optional; slugs this memory replaces, which are archived |
+| `source` | optional; where the memory came from, e.g. `session:<id>` for one learned in a session |
 
 A file with no frontmatter is still read: it degrades to a legacy memory whose
 description is its first line and whose age is its own modification date. A
@@ -88,6 +89,31 @@ whose bytes do not change is never rebilled.
 Nothing is deleted by the limits. A memory that is expired, superseded or over
 the ceiling moves into `archive/` beside its directory, where `mv` undoes it.
 
+## Automatic consolidation
+
+A finished turn can write memories on its own, through the same frontmatter
+and the same directory as `/memory add`. The result is an ordinary memory:
+the index and recall see it, `source` says which session it came from, and
+`created`/`updated` give the dates.
+
+Two passes feed one plan, and both merge against the active store first:
+
+- **Rules**, on by default and free. It keeps what the user said in so many
+  words - "remember that ..." / "记住 ..." - and stated rules ("always ...",
+  "不要 ..."). Nothing was asked for and no model ran, so it picks nothing else.
+- **Small model**, off until configured and switched on. When a model for the
+  `summarize` role is configured and differs from the conversation's model,
+  the end of a turn may send the newest messages (user text and assistant
+  prose, bounded) to it for a JSON list of candidate memories. It never uses
+  the conversation's own model, runs at most once per session, and the daily
+  call budget (default 4) is counted in `~/.tnt/memory-consolidation.json`.
+
+Merging is deterministic whatever the source: an exact repeat is skipped, a
+near-duplicate is written as a new memory whose `supersedes` names the older
+one (which retention then archives), and a candidate whose slug is already a
+file updates that file in place. Every run is journalled, so `/memory undo`
+removes what the last run added and restores the files it updated.
+
 ## Commands
 
 | Command | Effect |
@@ -99,6 +125,15 @@ the ceiling moves into `archive/` beside its directory, where `mv` undoes it.
 | `/memory enable` / `disable` | inject nothing from memory, or everything |
 | `/memory recall on` / `off` | inject the index only, or the index and the matching bodies |
 | `/memory max <0-10>` | how many memories may be recalled per session |
+| `/memory auto on` / `off` | background consolidation at the end of a turn |
+| `/memory model on` / `off` | the small-model distillation pass (needs a `summarize` role model) |
+| `/memory consolidate` | run one consolidation over the current session now |
+| `/memory disable <slug>` / `enable <slug>` | stop or resume injecting one memory (by expiry) |
+| `/memory remove <slug>` | archive one memory |
+| `/memory undo` | undo the last consolidation run |
+
+`/memory list` shows each memory with its source session when it has one.
 
 The switch and the limits live in the `memory` section of the user settings file
-(`memory.enabled`, `memory.recall`, `memory.maxRecall`).
+(`memory.enabled`, `memory.recall`, `memory.maxRecall`, `memory.auto`,
+`memory.model`, `memory.modelDailyLimit`).
