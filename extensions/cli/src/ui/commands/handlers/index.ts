@@ -40,7 +40,6 @@ import {
 import { handleExport, handleImport } from "./sessionTransfer.js";
 import { handleImportSkill, handleSkills } from "./skills.js";
 import { handleTaskBoard } from "./taskBoard.js";
-import { handleTeamCommand } from "./team.js";
 import { handleThink } from "./think.js";
 import { handleUsage } from "./usage.js";
 import { handleVim } from "./vim.js";
@@ -83,7 +82,6 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     plugins: handlePlugins,
     worktree: handleWorktree,
     "output-style": handleOutputStyle,
-    team: handleTeamCommand,
     meeting: handleMeeting,
     peer: (args) => handlePeerCommand(args),
     loop: handleLoop,

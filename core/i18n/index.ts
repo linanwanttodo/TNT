@@ -297,7 +297,7 @@ const en = {
   "tools.noActiveParentSession": "No active parent session.",
   "tools.noActiveSession": "No active session found",
   "tools.summonTeamNoActiveTeam":
-    "No roster could be chosen. Name one with the team argument, or activate one with /team <name>. Available rosters: {available}.",
+    "No roster could be chosen. Name one with the team argument. Available rosters: {available}.",
   "tools.summonTeamUnknownTeam":
     'No roster named "{name}". Available rosters: {available}.',
   "tools.summonTeamNoLead":
@@ -1020,29 +1020,10 @@ const en = {
   "outputStyle.saveNothing":
     "Nothing to save: select a style first, or pass a style name.",
   "outputStyle.saveFailed": "Could not write {path}: {message}",
-  "cmd.team": "Team rosters",
   "cmd.peer": "Peer exploration with replicas of the session model",
   "peer.usage":
     "Usage: /peer [--replicas N] [--rounds N] [--budget N] <question>",
   "peer.flagNeedsNumber": "{flag} needs a positive number.",
-  "team.current": "Active team: {name}",
-  "team.none": "No team active.",
-  "team.noneAvailable": "No team rosters found.",
-  "team.available": "Available teams:",
-  "team.memberCount": "{count} members",
-  "team.usage":
-    "Usage: /team [name] | /team off | /team create <name> [--from <file>]",
-  "team.set": "Team {name} activated. Lead: {lead}.",
-  "team.off": "Team deactivated.",
-  "team.unknown": "No team named {name}. Available teams: {available}",
-  "team.noTeams":
-    "No team named {name}, and no rosters are loaded. Create one with /team create <name>.",
-  "team.createUsage": "Usage: /team create <name> [--from <file>]",
-  "team.createExists": "A roster already exists at {path}.",
-  "team.created":
-    "Team {name} scaffolded at {path}. Edit the lead prompt, add member files, then /team {name}.",
-  "team.createFailed": "Could not write {path}: {message}",
-  "team.goalActive": "Session goal (optional context): {goal}.",
   "cmd.meeting":
     "Meeting room of native and external members: /meeting <topic> [--members a,acp:kernel] [--rounds N] [--budget USD] [--shared] [--wait], /meeting status|say|review|summary|stop|merge|permissions",
   "meeting.usage":
@@ -1105,9 +1086,9 @@ const en = {
   "agent.goalAlignmentLine":
     "Current session goal: {goal}. Align your work and decisions with this goal; confirm before acting on anything outside it.",
   "agent.receptionistDiscipline":
-    "You are the user's proxy while the {team} team is active. A team is the same dispatch mechanism as a subagent at a larger scale: its roster is a wider pool of experts. Decide yourself whether a task needs one subagent, several running in parallel or in sequence, or the whole team through SummonTeam; you own planning, ordering and reporting. A session goal, if set, is context to align with, never a precondition: without one, work from the user's request as usual. Declare file scopes so non-overlapping work runs in parallel and overlapping work is serialized. Report when a result is ready, a decision is needed, or the work failed. /team off leaves the roster.",
+    "You are the user's proxy while the {team} team is active. A team is the same dispatch mechanism as a subagent at a larger scale: its roster is a wider pool of experts. Decide yourself whether a task needs one subagent, several running in parallel or in sequence, or the whole team through SummonTeam; you own planning, ordering and reporting. A session goal, if set, is context to align with, never a precondition: without one, work from the user's request as usual. Declare file scopes so non-overlapping work runs in parallel and overlapping work is serialized. Report when a result is ready, a decision is needed, or the work failed.",
   "agent.autoConvoke":
-    "Auto-convoke is enabled. When a task itself needs several deliverable subtasks, collaboration across roles, or the user names a team, you may convene a team directly with SummonTeam and tell the user once which team you used and how to stop it with /team off. Small single-piece work stays with you: never convene a team for it. A session goal is optional context, neither a trigger nor a precondition.",
+    "Auto-convoke is enabled. When a task itself needs several deliverable subtasks, collaboration across roles, or the user names a team, you may convene a team directly with SummonTeam and tell the user once which team you used. Small single-piece work stays with you: never convene a team for it. A session goal is optional context, neither a trigger nor a precondition.",
   "cmd.diagnostics": "Language server diagnostics",
   "cmd.index": "Codebase index",
   "index.usage": "Usage: /index [status] | /index embed [name]",
@@ -1784,7 +1765,7 @@ const zhCN: Record<TranslationKey, string> = {
   "tools.noActiveParentSession": "当前没有活动父会话。",
   "tools.noActiveSession": "未找到活动会话",
   "tools.summonTeamNoActiveTeam":
-    "未能确定名册。可用 team 参数指定，或用 /team <名称> 激活。可用名册：{available}。",
+    "未能确定名册。可用 team 参数指定。可用名册：{available}。",
   "tools.summonTeamUnknownTeam":
     '没有名为 "{name}" 的名册。可用名册：{available}。',
   "tools.summonTeamNoLead":
@@ -2452,28 +2433,9 @@ const zhCN: Record<TranslationKey, string> = {
   "outputStyle.saved": "已将默认输出风格设为 {name}（{path}）。",
   "outputStyle.saveNothing": "没有可保存的风格：先选择风格，或传入风格名。",
   "outputStyle.saveFailed": "无法写入 {path}：{message}",
-  "cmd.team": "专家团名册",
   "cmd.peer": "用会话模型的多个副本并行探索",
   "peer.usage": "用法：/peer [--replicas N] [--rounds N] [--budget N] <问题>",
   "peer.flagNeedsNumber": "{flag} 需要一个正数。",
-  "team.current": "当前激活团队：{name}",
-  "team.none": "尚未激活团队。",
-  "team.noneAvailable": "没有找到团队名册。",
-  "team.available": "可用团队：",
-  "team.memberCount": "{count} 名成员",
-  "team.usage":
-    "用法：/team [名称] | /team off | /team create <名称> [--from <文件>]",
-  "team.set": "团队 {name} 已激活。领队：{lead}。",
-  "team.off": "已退出团队。",
-  "team.unknown": "没有名为 {name} 的团队。可用团队：{available}",
-  "team.noTeams":
-    "没有名为 {name} 的团队，也没有已加载的名册。可用 /team create <名称> 创建。",
-  "team.createUsage": "用法：/team create <名称> [--from <文件>]",
-  "team.createExists": "{path} 已存在名册。",
-  "team.created":
-    "团队 {name} 已在 {path} 生成模板。编辑领队提示词、添加成员文件，然后 /team {name} 激活。",
-  "team.createFailed": "无法写入 {path}：{message}",
-  "team.goalActive": "会话目标（可选上下文）：{goal}。",
   "cmd.meeting":
     "子代理成员组会：/meeting <议题> [--members a,b] [--rounds N] [--budget USD] [--wait]，/meeting status|say|review|summary|stop",
   "meeting.usage":
@@ -2530,9 +2492,9 @@ const zhCN: Record<TranslationKey, string> = {
   "agent.goalAlignmentLine":
     "当前会话目标：{goal}。你的工作与决策对齐此目标；目标外的事项先确认再动。",
   "agent.receptionistDiscipline":
-    "你是使用者的代理，{team} 团队已激活。团队与子代理是同一种派发机制的不同规模：名册只是更大的专家池。由你自行决定任务需要单个子代理、多个并行或串行派发、还是用 SummonTeam 召集整个团队；规划、顺序与汇报都由你负责。会话目标若已设置只是对齐用的上下文，不是前提：没有也照常按用户请求工作。声明文件范围，让不重叠的工作并行、重叠的工作串行。结果就绪、需要决策或失败时汇报。/team off 退出名册。",
+    "你是使用者的代理，{team} 团队已激活。团队与子代理是同一种派发机制的不同规模：名册只是更大的专家池。由你自行决定任务需要单个子代理、多个并行或串行派发、还是用 SummonTeam 召集整个团队；规划、顺序与汇报都由你负责。会话目标若已设置只是对齐用的上下文，不是前提：没有也照常按用户请求工作。声明文件范围，让不重叠的工作并行、重叠的工作串行。结果就绪、需要决策或失败时汇报。",
   "agent.autoConvoke":
-    "已开启自动召集。当任务本身需要拆成多个可交付子任务、涉及多角色协作、或用户点名团队时，你可以直接用 SummonTeam 召集团队，并转呈一次用了哪个团队、如何用 /team off 停止。小活不召集：单一交付物由你自己完成。会话目标只是可选上下文，既不是触发条件也不是前提。",
+    "已开启自动召集。当任务本身需要拆成多个可交付子任务、涉及多角色协作、或用户点名团队时，你可以直接用 SummonTeam 召集团队，并转呈一次用了哪个团队。小活不召集：单一交付物由你自己完成。会话目标只是可选上下文，既不是触发条件也不是前提。",
   "cmd.diagnostics": "语言服务器诊断",
   "cmd.index": "代码库索引",
   "index.usage": "用法：/index [status] | /index embed [名称]",
