@@ -40,6 +40,14 @@ connection per command and prints a notice when the session starts.
 
 - **Commands**: a persistent remote shell keeps `cd` and exported variables
   between calls, and the working directory is restored after a reconnect.
+- **Files**: Read, Write, Edit, MultiEdit, Glob and Search operate on remote
+  paths through independent channels on the same connection. Writes are atomic
+  (a temporary file in the same directory replaces the target and keeps its
+  mode) and reads are size-limited before the bytes leave the host.
+- **Local-only features**: codebase indexing, embeddings, semantic search and
+  language server tools have no remote equivalent and are disabled in an SSH
+  session. TNT tells the model that they are unavailable so it does not invent
+  results.
 
 ## The shared connection
 

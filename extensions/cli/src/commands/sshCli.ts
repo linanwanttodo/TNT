@@ -9,6 +9,7 @@ import {
 import {
   createSshShellTransport,
   getActiveSshSession,
+  installSshWorkspace,
   setActiveSshSession,
   type ActiveSshSession,
 } from "core/ssh/session.js";
@@ -57,11 +58,18 @@ export async function createSshSession(
     sshBinary: options.sshBinary,
   });
   await master.ensure();
+  let remoteRoot = options.cwd;
+  if (!remoteRoot) {
+    const home = await master.channel('printf %s "$HOME"');
+    remoteRoot =
+      home.code === 0 && home.stdout.trim() ? home.stdout.trim() : "/";
+  }
   const session: ActiveSshSession = {
     destination,
     master,
     localCwd: process.cwd(),
-    remoteCwd: options.cwd,
+    remoteCwd: options.cwd ?? remoteRoot,
+    remoteRoot,
     noPersist: options.noPersist ?? false,
     localForwards: options.local ?? [],
     remoteForwards: options.remote ?? [],
@@ -70,6 +78,7 @@ export async function createSshSession(
       : t("ssh.degraded", { host: destination }),
   };
   setActiveSshSession(session);
+  installSshWorkspace(session);
   setShellSessionProvider(() => {
     const active = getActiveSshSession();
     if (!active) return undefined;
