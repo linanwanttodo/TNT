@@ -184,11 +184,54 @@ function archiveFile(filePath: string): string | undefined {
   }
 }
 
+/** Move an archived copy of `slug` back beside the active memories. */
+function restoreArchivedMemory(dir: string, slug: string): boolean {
+  const activePath = path.join(dir, `${slug}.md`);
+  if (fs.existsSync(activePath)) return true;
+  const archiveDir = path.join(dir, "archive");
+  let names: string[];
+  try {
+    names = fs.readdirSync(archiveDir);
+  } catch {
+    return false;
+  }
+  const matches = names
+    .filter((name) => {
+      const stem = name.replace(/\.md$/i, "");
+      return (
+        name.toLowerCase().endsWith(".md") &&
+        (stem === slug || new RegExp(`^${escapeRegExp(slug)}-\\d+$`).test(stem))
+      );
+    })
+    .map((name) => path.join(archiveDir, name))
+    .sort((left, right) => {
+      try {
+        return fs.statSync(right).mtimeMs - fs.statSync(left).mtimeMs;
+      } catch {
+        return 0;
+      }
+    });
+  const source = matches[0];
+  if (!source) return false;
+  try {
+    fs.renameSync(source, activePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
  * Undo the most recent consolidation run that has not been undone. A memory
  * the run created is moved to the archive; a file it updated is restored from
- * the copy the journal kept. A superseded memory comes back by itself: the
- * memory that superseded it is gone.
+ * the copy the journal kept; a memory the run superseded is moved back from
+ * the archive (or is still active when retention never archived it). The run
+ * is only marked undone once every file operation succeeded, so a failed undo
+ * can be retried.
  */
 export function undoLastConsolidation(
   stateFile: string,
@@ -204,18 +247,23 @@ export function undoLastConsolidation(
   if (index < 0) return undefined;
   const run = state.runs[index];
 
+  let failed = false;
   for (const write of run.writes) {
     const filePath = path.join(run.dir, `${write.slug}.md`);
     if (write.action === "update" && write.previous !== undefined) {
       try {
         fs.writeFileSync(filePath, write.previous);
       } catch {
-        // Leave the file as it is; the run stays marked undone for the rest.
+        failed = true;
       }
     } else if (fs.existsSync(filePath)) {
-      archiveFile(filePath);
+      if (!archiveFile(filePath)) failed = true;
+    }
+    if (write.supersedes && !restoreArchivedMemory(run.dir, write.supersedes)) {
+      failed = true;
     }
   }
+  if (failed) return undefined;
 
   const undone: ConsolidationRun = { ...run, undone: true };
   const runs = [...state.runs];
@@ -250,17 +298,25 @@ export function setMemoryExpires(
   content: string,
   expires: string | undefined,
 ): string {
-  if (!content.startsWith("---\n")) {
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  if (!content.startsWith(`---${eol}`)) {
     if (expires === undefined) return content;
-    return `---\nexpires: ${expires}\n---\n${content}`;
+    return `---${eol}expires: ${expires}${eol}---${eol}${content}`;
   }
-  const close = content.indexOf("\n---", 4);
+  const lines = content.split(/\r?\n/);
+  let close = -1;
+  for (let index = 1; index < lines.length; index++) {
+    if (/^---\s*$/.test(lines[index])) {
+      close = index;
+      break;
+    }
+  }
   if (close < 0) return content;
-  const head = content.slice(4, close);
-  const tail = content.slice(close);
-  const lines = head.split("\n").filter((line) => !/^expires\s*:/.test(line));
-  if (expires !== undefined) lines.push(`expires: ${expires}`);
-  return `---\n${lines.join("\n")}${tail}`;
+  const head = lines
+    .slice(1, close)
+    .filter((line) => !/^expires\s*:/.test(line));
+  if (expires !== undefined) head.push(`expires: ${expires}`);
+  return ["---", ...head, ...lines.slice(close)].join(eol);
 }
 
 export function setMemoryDisabled(

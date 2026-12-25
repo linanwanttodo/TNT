@@ -197,7 +197,17 @@ export class ScheduledStore {
     const now = new Date();
     const existing = input.id
       ? tasks.find((t) => t.id === input.id)
-      : undefined;
+      : // Saving the same new task twice (double-click, re-import) updates the
+        // existing one instead of scheduling a duplicate timer for it.
+        tasks.find(
+          (t) =>
+            t.name === input.name!.trim() &&
+            t.prompt === input.prompt &&
+            t.workspace === input.workspace &&
+            (t.cron?.trim() || undefined) ===
+              (input.cron?.trim() || undefined) &&
+            t.intervalMinutes === input.intervalMinutes,
+        );
     const task: ScheduledTask = {
       id:
         existing?.id ??
@@ -292,17 +302,31 @@ export class SchedulerLock {
 
   tryAcquire(owner: string): boolean {
     const payload = JSON.stringify({ pid: process.pid, owner, at: Date.now() });
-    try {
-      fs.writeFileSync(this.lockFile, payload, { flag: "wx", mode: 0o600 });
-      this.held = true;
-      return true;
-    } catch (e: any) {
-      if (e?.code !== "EEXIST") throw e;
-    }
-    // Inspect existing lock for staleness.
-    try {
-      const existing = JSON.parse(fs.readFileSync(this.lockFile, "utf8"));
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        fs.writeFileSync(this.lockFile, payload, { flag: "wx", mode: 0o600 });
+        this.held = true;
+        return true;
+      } catch (e: any) {
+        if (e?.code !== "EEXIST") throw e;
+      }
+      // Inspect existing lock for staleness.
+      let existingRaw: string | undefined;
+      let existing: { pid?: number; at?: number } | undefined;
+      try {
+        existingRaw = fs.readFileSync(this.lockFile, "utf8");
+      } catch {
+        existingRaw = undefined;
+      }
+      if (existingRaw !== undefined) {
+        try {
+          existing = JSON.parse(existingRaw) as { pid?: number; at?: number };
+        } catch {
+          existing = undefined;
+        }
+      }
       const alive = (() => {
+        if (typeof existing?.pid !== "number") return false;
         try {
           process.kill(existing.pid, 0);
           return true;
@@ -310,14 +334,45 @@ export class SchedulerLock {
           return false;
         }
       })();
-      const stale = !alive || Date.now() - existing.at > 120_000;
+      const stale =
+        !existing ||
+        !alive ||
+        typeof existing.at !== "number" ||
+        Date.now() - existing.at > 120_000;
       if (!stale) return false;
-      fs.writeFileSync(this.lockFile, payload, { mode: 0o600 });
-      this.held = true;
-      return true;
-    } catch {
-      return false;
+      // Move the stale lock aside atomically, then confirm it is the stale
+      // lock that was inspected: if another process replaced it in between,
+      // put the fresh lock back instead of deleting it.
+      const aside = `${this.lockFile}.stale-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+      try {
+        fs.renameSync(this.lockFile, aside);
+      } catch {
+        continue;
+      }
+      let movedRaw: string | undefined;
+      try {
+        movedRaw = fs.readFileSync(aside, "utf8");
+      } catch {
+        movedRaw = undefined;
+      }
+      try {
+        fs.unlinkSync(aside);
+      } catch {
+        /* already gone */
+      }
+      if (movedRaw !== existingRaw) {
+        try {
+          fs.writeFileSync(this.lockFile, movedRaw ?? "", {
+            flag: "wx",
+            mode: 0o600,
+          });
+        } catch {
+          /* another process took the lock meanwhile */
+        }
+        return false;
+      }
     }
+    return false;
   }
 
   heartbeat(owner: string) {

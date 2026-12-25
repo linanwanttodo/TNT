@@ -118,6 +118,7 @@ export class AutonomousGoalHost {
       return false;
     }
     this.started = true;
+    this.heartbeat.reset();
     this.heartbeat.recoverOnStartup();
     this.timer = setInterval(() => {
       this.lock.heartbeat(this.owner);

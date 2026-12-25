@@ -357,16 +357,21 @@ function createDispatchReporters(
   return { toolCalls, onOutputUpdate, onHistoryUpdate };
 }
 
-function createDispatchAbort(signal: AbortSignal): AbortController {
+function createDispatchAbort(signal: AbortSignal): {
+  abortController: AbortController;
+  dispose: () => void;
+} {
   const abortController = new AbortController();
   if (signal.aborted) {
     abortController.abort();
-  } else {
-    signal.addEventListener("abort", () => abortController.abort(), {
-      once: true,
-    });
+    return { abortController, dispose: () => {} };
   }
-  return abortController;
+  const onAbort = () => abortController.abort();
+  signal.addEventListener("abort", onAbort, { once: true });
+  return {
+    abortController,
+    dispose: () => signal.removeEventListener("abort", onAbort),
+  };
 }
 
 function resolveDispatchAllowedTools(
@@ -452,23 +457,28 @@ export function createWorkflowDispatch(
     const brief = buildWorkflowBrief(req, context.dispatchable);
     const { toolCalls, onOutputUpdate, onHistoryUpdate } =
       createDispatchReporters(execute, report, context.modelLabel, req.attempt);
-    const abortController = createDispatchAbort(signal);
-    const result: SubAgentResult = await execute({
-      agent: context.state,
-      prompt: brief.prompt,
-      parentSessionId: context.parentSessionId,
-      abortController,
-      maxTurns: context.dispatchable?.maxTurns,
-      allowedTools: resolveDispatchAllowedTools(context),
-      permissionMode: context.dispatchable?.permissionMode,
-      skills: context.dispatchable?.skills,
-      onOutputUpdate,
-      onHistoryUpdate,
-      isolation:
-        req.isolation === "worktree"
-          ? "worktree"
-          : context.dispatchable?.isolation,
-    });
+    const { abortController, dispose } = createDispatchAbort(signal);
+    let result: SubAgentResult;
+    try {
+      result = await execute({
+        agent: context.state,
+        prompt: brief.prompt,
+        parentSessionId: context.parentSessionId,
+        abortController,
+        maxTurns: context.dispatchable?.maxTurns,
+        allowedTools: resolveDispatchAllowedTools(context),
+        permissionMode: context.dispatchable?.permissionMode,
+        skills: context.dispatchable?.skills,
+        onOutputUpdate,
+        onHistoryUpdate,
+        isolation:
+          req.isolation === "worktree"
+            ? "worktree"
+            : context.dispatchable?.isolation,
+      });
+    } finally {
+      dispose();
+    }
     if (!result.success) {
       throw buildDispatchError(result, context.modelLabel, toolCalls);
     }

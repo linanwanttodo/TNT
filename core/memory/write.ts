@@ -53,7 +53,11 @@ function yamlScalar(value: string): string {
   const needsQuotes =
     value === "" ||
     /^[\s>|*&!%@`'"#\-?:,\][{}]/.test(value) ||
-    /: |\s$|#/.test(value);
+    /: |\s$|#/.test(value) ||
+    // YAML resolves these to non-strings (booleans, null, numbers, dates).
+    /^(?:true|false|yes|no|on|off|null|~|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|\.inf|\.nan|\d{4}-\d{2}-\d{2}.*)$/i.test(
+      value,
+    );
   return needsQuotes
     ? `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
     : value;

@@ -271,8 +271,31 @@ function smallModelPort(): DistillPort | undefined {
 }
 
 let inFlight = false;
-const cursors = new Map<string, number>();
+interface SessionCursor {
+  readonly length: number;
+  readonly head: string;
+}
+const cursors = new Map<string, SessionCursor>();
 const modelSessions = new Set<string>();
+
+function historyHead(history: readonly ChatHistoryItem[]): string {
+  const first = history[0];
+  if (!first) return "";
+  const content = first.message?.content;
+  const text =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content
+            .map((part) =>
+              part && typeof part === "object" && "text" in part
+                ? String((part as { text?: unknown }).text ?? "")
+                : "",
+            )
+            .join("\n")
+        : "";
+  return `${first.message?.role ?? ""}:${text.slice(0, 200)}`;
+}
 
 /**
  * Called at the end of a turn. Cheap when there is nothing to do: the rule
@@ -291,29 +314,38 @@ export async function consolidateMemoryAfterTurn(): Promise<
   } catch {
     return undefined;
   }
-  const sessionId = services.chatHistory.getSessionId?.() ?? "session";
+  const sessionId = services.chatHistory.getSessionId?.()?.trim() || undefined;
   const history = services.chatHistory.getHistory();
-  const cursor = cursors.get(sessionId) ?? 0;
-  const start = cursor <= history.length ? cursor : 0;
+  const head = historyHead(history);
+  // Without a session id the cursor is scoped to the conversation itself, so
+  // switching sessions in one process never skips the new conversation's
+  // opening messages.
+  const cursorKey = sessionId ? `id:${sessionId}` : `history:${head}`;
+  const previous = cursors.get(cursorKey);
+  const start =
+    previous && previous.head === head && previous.length <= history.length
+      ? previous.length
+      : 0;
   const messages = sessionMessagesFromHistory(history.slice(start));
   if (!messages.some((message) => message.role === "user")) {
-    cursors.set(sessionId, history.length);
+    cursors.set(cursorKey, { length: history.length, head });
     return undefined;
   }
 
   inFlight = true;
   try {
-    const distill = modelSessions.has(sessionId) ? undefined : smallModelPort();
+    const modelKey = sessionId ?? cursorKey;
+    const distill = modelSessions.has(modelKey) ? undefined : smallModelPort();
     const summary = await consolidateSession({
       cwd: process.cwd(),
       home: env.continueHome,
       messages,
-      sessionId,
+      ...(sessionId ? { sessionId } : {}),
       trigger: "background",
       ...(distill ? { distill } : {}),
     });
-    if (summary.modelUsed) modelSessions.add(sessionId);
-    cursors.set(sessionId, history.length);
+    if (summary.modelUsed) modelSessions.add(modelKey);
+    cursors.set(cursorKey, { length: history.length, head });
     return summary;
   } catch (error) {
     logger.debug("Memory consolidation failed", { error });

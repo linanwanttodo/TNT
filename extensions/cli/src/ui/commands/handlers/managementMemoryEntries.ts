@@ -11,6 +11,7 @@ import { memoryLocations } from "core/memory/locations.js";
 import type { MemoryHeader } from "core/memory/memoryTypes.js";
 import { todayIso } from "core/memory/retention.js";
 import { archiveMemoryFile, scanMemoryDirs } from "core/memory/scan.js";
+import { getSessionActiveTeam } from "core/session/index.js";
 import { env } from "core/util/env.js";
 import {
   isMemoryAutoEnabled,
@@ -30,6 +31,14 @@ import { cwdOf, type ManagementDeps } from "./managementHelpers.js";
  * Kept beside the main handler rather than inside it: the main handler is at
  * its size ceiling, and each of these is one answer with its own state.
  */
+function activeTeamName(): string | undefined {
+  try {
+    return getSessionActiveTeam();
+  } catch {
+    return undefined;
+  }
+}
+
 export function toggleAutoConsolidation(
   mode: string | undefined,
 ): SlashCommandResult {
@@ -87,9 +96,11 @@ function memoryBySlug(
   if (!/^[A-Za-z0-9._-]+$/.test(slug) || slug === "." || slug === "..") {
     return undefined;
   }
+  const activeTeam = activeTeamName();
   for (const location of memoryLocations({
     home: env.continueHome,
     cwd: cwdOf(deps),
+    ...(activeTeam ? { activeTeam } : {}),
   })) {
     const filePath = path.join(location.dir, `${slug}.md`);
     try {
@@ -208,9 +219,11 @@ export function pruneMemoryEntries(
 ): SlashCommandResult {
   const dryRun = args.includes("--dry-run");
   const today = todayIso();
+  const activeTeam = activeTeamName();
   const locations = memoryLocations({
     home: env.continueHome,
     cwd: cwdOf(deps),
+    ...(activeTeam ? { activeTeam } : {}),
   });
 
   const lines: string[] = [];

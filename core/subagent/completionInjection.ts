@@ -1,5 +1,5 @@
 import { engineServices } from "../engine/context.js";
-import { loadSessionById } from "../session/index.js";
+import { loadSessionById, updateSubagentSession } from "../session/index.js";
 
 import type { SubAgentResult } from "./executor.js";
 import type { SubagentRun } from "./runtime/spawner.js";
@@ -116,7 +116,43 @@ export function injectSubagentCompletion(
     return false;
   }
   const message = formatSubagentCompletion(run, result);
+  const services = engineServices();
+  const activeSessionId = services.sessionId?.();
+  const sameSession =
+    !activeSessionId || activeSessionId === run.parentSessionId;
+  if (!services.queueMessage || !sameSession) {
+    // Another session is active: queueing would deliver the completion into
+    // that conversation. Persist it into the parent session's history so it
+    // is there when the user returns.
+    if (!appendToParentHistory(run.parentSessionId, message)) return false;
+    rememberInjected(run.runId);
+    return true;
+  }
   rememberInjected(run.runId);
-  void engineServices().queueMessage?.(message);
+  void services.queueMessage(message);
   return true;
+}
+
+function appendToParentHistory(
+  parentSessionId: string,
+  message: string,
+): boolean {
+  const session = loadSessionById(parentSessionId);
+  if (!session) return false;
+  try {
+    return (
+      updateSubagentSession({
+        sessionId: parentSessionId,
+        history: [
+          ...session.history,
+          {
+            message: { role: "user", content: message },
+            contextItems: [],
+          } as (typeof session.history)[number],
+        ],
+      }) !== null
+    );
+  } catch {
+    return false;
+  }
 }

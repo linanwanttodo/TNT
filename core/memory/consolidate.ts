@@ -265,8 +265,18 @@ export function planConsolidation(
 
     let closest: Known | undefined;
     let best = 0;
+    const candidateTokens = tokenSet(candidate.description);
     for (const entry of known) {
       if (entry.superseded) continue;
+      const entryTokens = tokenSet(entry.description);
+      // A candidate that only restates a subset of a richer memory must not
+      // supersede it: the richer wording would be archived and lost.
+      if (
+        candidateTokens.size < entryTokens.size &&
+        [...candidateTokens].every((token) => entryTokens.has(token))
+      ) {
+        continue;
+      }
       const similarity = descriptionSimilarity(
         entry.description,
         candidate.description,

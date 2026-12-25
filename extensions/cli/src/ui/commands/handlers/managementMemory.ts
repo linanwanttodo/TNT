@@ -20,6 +20,7 @@ import {
   slugify,
 } from "core/memory/write.js";
 import { projectDocFiles } from "core/prompt/projectDocs.js";
+import { getSessionActiveTeam } from "core/session/index.js";
 import { env } from "core/util/env.js";
 import {
   isMemoryAutoEnabled,
@@ -80,6 +81,14 @@ function memoryFiles(deps: ManagementDeps): MemoryFile[] {
   return files;
 }
 
+function activeTeamName(): string | undefined {
+  try {
+    return getSessionActiveTeam();
+  } catch {
+    return undefined;
+  }
+}
+
 function stores(deps: ManagementDeps): {
   locations: MemoryLocation[];
   summaries: string[];
@@ -93,9 +102,11 @@ function stores(deps: ManagementDeps): {
   archived: number;
   duplicates: string[];
 } {
+  const activeTeam = activeTeamName();
   const locations = memoryLocations({
     home: env.continueHome,
     cwd: cwdOf(deps),
+    ...(activeTeam ? { activeTeam } : {}),
   });
   const today = todayIso();
   const summaries: string[] = [];
