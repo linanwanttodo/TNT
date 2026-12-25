@@ -18,14 +18,34 @@ export interface LegacyConfigModels {
   providers?: Record<string, unknown>;
 }
 
-const cache = new Map<string, { mtimeMs: number; value: LegacyConfigModels }>();
+interface ConfigStat {
+  mtimeMs: number;
+  ctimeMs: number;
+  size: number;
+}
+
+const cache = new Map<
+  string,
+  { stat: ConfigStat; value: LegacyConfigModels }
+>();
+
+function sameStat(a: ConfigStat, b: ConfigStat): boolean {
+  return (
+    a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.size === b.size
+  );
+}
 
 export function readLegacyConfigModels(globalDir: string): LegacyConfigModels {
   const file = path.join(globalDir, "config.yaml");
   try {
     const stat = fs.statSync(file);
+    const stamp: ConfigStat = {
+      mtimeMs: stat.mtimeMs,
+      ctimeMs: stat.ctimeMs,
+      size: stat.size,
+    };
     const cached = cache.get(file);
-    if (cached && cached.mtimeMs === stat.mtimeMs) {
+    if (cached && sameStat(cached.stat, stamp)) {
       return cached.value;
     }
     const parsed: unknown = YAML.parse(fs.readFileSync(file, "utf-8"));
@@ -53,7 +73,7 @@ export function readLegacyConfigModels(globalDir: string): LegacyConfigModels {
           ? (record.providers as Record<string, unknown>)
           : undefined,
     };
-    cache.set(file, { mtimeMs: stat.mtimeMs, value });
+    cache.set(file, { stat: stamp, value });
     return value;
   } catch {
     return {};
@@ -78,7 +98,13 @@ export function mergeLegacyConfigModels<T extends Record<string, unknown>>(
         byName.set(model.name, model);
       }
     }
-    merged.models = [...byName.values()];
+    // Sorted by name so the settings list has a stable order no matter how
+    // the entries were split between the two files.
+    merged.models = [...byName.values()].sort((a, b) => {
+      const left = String(a.name);
+      const right = String(b.name);
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
   }
   if (!merged.model && legacy.model) {
     merged.model = legacy.model;
