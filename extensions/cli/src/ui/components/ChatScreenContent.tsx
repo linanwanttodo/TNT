@@ -2,12 +2,12 @@ import type { AssistantConfig } from "@tnt/sdk";
 import type { QuizItemAnswer } from "core/services/QuizService.js";
 import React from "react";
 
+import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import type {
   ActiveCommandInput,
   ActivePermissionRequest,
   ActiveQuizQuestion,
 } from "../hooks/useChat.types.js";
-import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import { UserInput } from "../UserInput.js";
 
 import { CommandInputPrompt } from "./CommandInputPrompt.js";
