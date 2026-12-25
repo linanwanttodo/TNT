@@ -497,8 +497,14 @@ data` section (mask values rather than quoting them), a temp-directory exception
   digest to `63234ea9c9926acb`/58708 over 58 tools. `GenerateImage` is only
   offered when its opt-in switch is set, so a default session does not bill it.
 
+- **Prefix changelog, 2026-12-25:** `UpdatePlan` joined the registry, so plan
+  mode can write the session's markdown plan file without reopening the write
+  tools. The one definition adds 842 characters plus its separators, moving
+  the digest to `0f16a3eec346e75f`/59563 over 59 tools. It sits in every
+  session's prefix, so the cold start is paid once on the next request.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `63234ea9c9926acb` over 58 tools and 58708 characters (name + description + parameter schema, in
+  `0f16a3eec346e75f` over 59 tools and 59563 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

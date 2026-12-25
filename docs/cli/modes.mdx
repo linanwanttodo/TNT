@@ -66,6 +66,19 @@ Plan mode is enforced before the tool runs, not only described to the model:
 - the model is expected to produce a plan, decisions and a todo list rather than
   changes.
 
+A plan is stored as editable markdown at `.tnt/plans/<session>.md` in the
+workspace. `EnterPlanMode` creates the file, the `UpdatePlan` tool writes the
+plan into it, and leaving plan mode keeps the file. Steps are checkbox items
+(`- [ ] step` / `- [x] step`) so their progress is part of the document:
+
+- `/plan` shows the current plan and its progress (done/total steps);
+- `/plan edit` opens the file in the VS Code editor, and prints its path in the
+  terminal;
+- while the plan is carried out after plan mode, each turn receives only the
+  current unchecked step and the progress count, not the whole plan again.
+  Marking the step done with `UpdatePlan` (or editing the checkbox) advances
+  the context to the next step.
+
 Switch to `acceptEdits` or `default` when the plan is ready.
 
 ## Auto mode

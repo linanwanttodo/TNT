@@ -34,6 +34,8 @@ export function getDefaultToolPolicies(): ToolPermissionPolicy[] {
     { tool: "Advisor", permission: "allow" },
     { tool: "EnterPlanMode", permission: "allow" },
     { tool: "ExitPlanMode", permission: "ask" },
+    // Writes only the session plan file; allowed everywhere, including plan mode.
+    { tool: "UpdatePlan", permission: "allow" },
     { tool: "Checklist", permission: "allow" },
     { tool: "Diff", permission: "allow" },
     { tool: "Skills", permission: "allow" },
@@ -132,6 +134,8 @@ export const PLAN_MODE_POLICIES: ToolPermissionPolicy[] = [
   // leaving it is what allows changes again, and that one is asked for.
   { tool: "EnterPlanMode", permission: "allow" },
   { tool: "ExitPlanMode", permission: "ask" },
+  // The plan document is the one file a planning turn may write.
+  { tool: "UpdatePlan", permission: "allow" },
   { tool: "Checklist", permission: "allow" },
   { tool: "Diff", permission: "allow" },
   { tool: "Exit", permission: "allow" },
@@ -200,6 +204,8 @@ export const ACCEPT_EDITS_MODE_POLICIES: ToolPermissionPolicy[] = [
   { tool: "Advisor", permission: "allow" },
   { tool: "EnterPlanMode", permission: "allow" },
   { tool: "ExitPlanMode", permission: "ask" },
+  // The plan document is the one file a planning turn may write.
+  { tool: "UpdatePlan", permission: "allow" },
   { tool: "Checklist", permission: "allow" },
   { tool: "Diff", permission: "allow" },
   { tool: "Skills", permission: "allow" },
