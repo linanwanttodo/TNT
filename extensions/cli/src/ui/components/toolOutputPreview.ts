@@ -92,12 +92,17 @@ export function planOutput(
   return { lines: [], hiddenAbove: total, hiddenBelow: 0 };
 }
 
+const SAVED_OUTPUT_MARKER =
+  /\[Output truncated:[^\n]*? saved to (.+?) - Read or Search that file/;
+
 /**
  * The path a spilled tool result already names, so the expanded ceiling can
  * point at the file that holds the rest instead of writing a second copy.
+ * Only the truncation notice this app writes counts; a command that merely
+ * prints "saved to ..." is its own output, not a file we created.
  */
 export function savedToolOutputPath(output: string): string | undefined {
-  const match = output.match(/saved to (.+?)(?: - |\. Read|$)/m);
+  const match = output.match(SAVED_OUTPUT_MARKER);
   const path = match?.[1]?.trim();
   return path || undefined;
 }
