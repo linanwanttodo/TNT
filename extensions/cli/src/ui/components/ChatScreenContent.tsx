@@ -48,6 +48,7 @@ interface ChatScreenContentProps {
   isRemoteMode: boolean;
   onShowEditSelector?: () => void;
   onOpenPalette?: () => void;
+  onShowSubagents?: () => void;
   onShowStatusMessage?: (message: string) => void;
   /** Set while a delegated transcript is open. */
   subagentView?: { parentSessionId: string; subagentType: string } | null;
@@ -74,6 +75,7 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
   isRemoteMode,
   onShowEditSelector,
   onOpenPalette,
+  onShowSubagents,
   onShowStatusMessage,
   subagentView,
 }) => {
@@ -118,7 +120,10 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
           parentSessionId={subagentView.parentSessionId}
         />
       )}
-      <SubagentTreeIndicator active={isWaitingForResponse} />
+      <SubagentTreeIndicator
+        active={isWaitingForResponse}
+        onOpen={() => onShowSubagents?.()}
+      />
       <UserInput
         contextReadout={contextReadout}
         onSubmit={handleUserMessage}

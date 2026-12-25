@@ -12,6 +12,8 @@ interface SubagentTreeIndicatorProps {
   parentSessionId?: string;
   /** False once the parent turn ends, which folds finished agents. */
   active?: boolean;
+  /** A click or Enter on a row: open that agent's transcript. */
+  onOpen?: () => void;
 }
 
 /**
@@ -21,10 +23,13 @@ interface SubagentTreeIndicatorProps {
 const SubagentTreeIndicator: React.FC<SubagentTreeIndicatorProps> = ({
   parentSessionId,
   active = true,
+  onOpen,
 }) => {
   const resolvedParent = parentSessionId ?? currentSessionIdSafe();
   const entries = useSubagentTree({ parentSessionId: resolvedParent });
-  return <SubagentTree entries={entries} active={active} />;
+  return (
+    <SubagentTree entries={entries} active={active} onOpen={() => onOpen?.()} />
+  );
 };
 
 export { SubagentTreeIndicator };

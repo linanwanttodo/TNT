@@ -237,6 +237,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
         isRemoteMode={props.isRemoteMode}
         onShowEditSelector={props.onShowEditSelector}
         onOpenPalette={props.onOpenPalette}
+        onShowSubagents={props.onOpenSubagents}
         subagentView={props.subagentView}
       />
     ),

@@ -58,6 +58,8 @@ export interface ScreenContentProps {
   onShowAddModelSelector?: () => void;
   /** Opens the Ctrl+P command palette. */
   onOpenPalette?: () => void;
+  /** Opens the delegated-agents selector (click/Enter on the subagent rows). */
+  onOpenSubagents?: () => void;
   /** Opens the background-jobs list. */
   onOpenJobs?: () => void;
   /** Previews a theme in place while the theme picker is open. */

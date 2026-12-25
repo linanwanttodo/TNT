@@ -146,6 +146,7 @@ export const Composer: React.FC<ComposerProps> = React.memo((props) => {
         onShowEditSelector={props.onShowEditSelector}
         onShowAddModelSelector={props.onShowAddModelSelector}
         onOpenPalette={props.onOpenPalette}
+        onOpenSubagents={() => props.navigateTo?.("subagents")}
         onOpenJobs={props.onOpenJobs}
         onPreviewTheme={props.onPreviewTheme}
         onCancelThemePreview={props.onCancelThemePreview}
