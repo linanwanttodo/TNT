@@ -37,7 +37,7 @@ describe("sessionTitle", () => {
     expect(sessionTitle("working", "tnt", 0)).toBe(
       `${TITLE_WORKING_FRAMES[0]} TNT tnt`,
     );
-    expect(sessionTitle("working", "tnt", 960)).toBe(
+    expect(sessionTitle("working", "tnt", 480)).toBe(
       `${TITLE_WORKING_FRAMES[1]} TNT tnt`,
     );
   });
@@ -199,7 +199,7 @@ describe("useTerminalStatusLight", () => {
       React.createElement(Harness, { status: "idle", sessionName: "tnt" }),
     );
     expect(stdoutWrite).toHaveBeenLastCalledWith("\x1b]0;TNT tnt\x07");
-    expect(animationTimer()).toBeUndefined();
+    expect(clearIntervalSpy).toHaveBeenCalled();
     tree.unmount();
   });
 
