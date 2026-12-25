@@ -448,6 +448,10 @@ export class AutonomousGoalStore {
     }
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
+    // A goal paused by the user or by an emergency stop must stay paused even
+    // when a run that was already in flight reports afterwards: the report is
+    // history, not permission to schedule again.
+    const pausedBeforeReport = goal.status === "paused";
     const tokens = Math.max(0, Math.floor(input.tokens ?? 0));
     const costUsd = Math.max(0, input.costUsd ?? 0);
     goal.spent.tokens += tokens;
@@ -471,6 +475,10 @@ export class AutonomousGoalStore {
     }
 
     const pausedReason = this.settleStatus(goal, nowMs, input.failed === true);
+    if (pausedBeforeReport && goal.status === "active") {
+      goal.status = "paused";
+      goal.nextRunAt = undefined;
+    }
     const report: AutonomousReport = {
       goalId: goal.id,
       at: nowIso,

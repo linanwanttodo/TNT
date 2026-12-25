@@ -1126,6 +1126,46 @@ function strippedVariableProgram(program: string): string | undefined {
   return stripped && stripped !== program ? stripped : undefined;
 }
 
+/**
+ * A redirection operator, with any fd number and whether its target is glued
+ * to it (`>/tmp/x`, `2>/dev/null`) or a separate word (`> out.txt`). Process
+ * substitution (`<(cmd)`) is not a redirection and returns null, or a word
+ * that carries a substitution would be dropped before the rule sees it.
+ */
+function redirectionOperator(word: string): { targetInline: boolean } | null {
+  const match = /^(?:[0-9]+)?(?:&>>?|&>|>>?|<<?|<>|>&|<&|>\|)(.*)$/.exec(word);
+  if (!match) return null;
+  const rest = match[1] ?? "";
+  if (rest.startsWith("(")) return null;
+  return { targetInline: rest.length > 0 };
+}
+
+/**
+ * Walk past redirections written before the program. The shell applies them
+ * and runs the next word, so `>/tmp/x rm -rf /` runs `rm`: without this the
+ * program reads as `>out` and every deny/ask rule misses.
+ */
+function skipLeadingRedirections(
+  words: readonly string[],
+  start: number,
+): number {
+  let index = start;
+  for (;;) {
+    let advanced = false;
+    while (index < words.length) {
+      const operator = redirectionOperator(words[index] ?? "");
+      if (!operator) break;
+      index += operator.targetInline ? 1 : 2;
+      advanced = true;
+    }
+    if (!advanced) return index;
+    // Assignments may follow a redirection (`>out FOO=1 rm x`).
+    while (index < words.length && ASSIGNMENT.test(words[index] ?? "")) {
+      index += 1;
+    }
+  }
+}
+
 function normalizeWordsDetailed(words: readonly string[]): NormalizedWords {
   const extra: string[] = [];
   const innerTexts: string[] = [];
@@ -1138,6 +1178,9 @@ function normalizeWordsDetailed(words: readonly string[]): NormalizedWords {
     ) {
       index += 1;
     }
+    // Redirections may be written before the program, with assignments
+    // between them and the command; skip both so the real program is judged.
+    index = skipLeadingRedirections(words, index);
     // A function definition body runs its commands when called, and
     // the definition itself is where a deny must see them:
     // `f() { rm x; }` and `function f { rm x; }`.

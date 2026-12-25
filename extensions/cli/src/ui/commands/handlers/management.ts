@@ -172,11 +172,35 @@ async function editPermissionRule(
   }
   const file = getUserSettingsPath(deps.homeDir);
   let changed = false;
+  let refused: string | undefined;
   await withPermissionWriteLock(`${file}.lock`, async () => {
-    const settings = readSettingsFile(file) ?? {};
+    const existed = fs.existsSync(file);
+    const parsed = readSettingsFile(file);
+    // A file that exists but cannot be parsed is not an empty file: writing
+    // `{}` over it would drop every other setting the user has.
+    if (existed && parsed === null) {
+      refused = t("settings.malformedFileRefuse", { path: file });
+      return;
+    }
+    const settings = parsed ?? {};
+    const rawPermissions = settings.permissions;
+    if (
+      rawPermissions !== undefined &&
+      (typeof rawPermissions !== "object" ||
+        rawPermissions === null ||
+        Array.isArray(rawPermissions))
+    ) {
+      refused = t("settings.permissionsNotObject", { path: file });
+      return;
+    }
     const permissions = {
-      ...((settings.permissions as Record<string, unknown>) ?? {}),
+      ...((rawPermissions as Record<string, unknown>) ?? {}),
     };
+    const existingList = permissions[permissionList];
+    if (existingList !== undefined && !Array.isArray(existingList)) {
+      refused = t("settings.permissionsAllowNotArray", { path: file });
+      return;
+    }
     const current = Array.isArray(permissions[permissionList])
       ? [...(permissions[permissionList] as string[])]
       : [];
@@ -195,6 +219,9 @@ async function editPermissionRule(
       `${JSON.stringify({ ...settings, permissions }, null, 2)}\n`,
     );
   });
+  if (refused) {
+    return { output: refused, localOnly: true };
+  }
   if (!changed) {
     return {
       output:

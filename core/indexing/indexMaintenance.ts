@@ -165,6 +165,22 @@ async function measureTree(
 
 async function listLanceTables(indexDir: string): Promise<LanceTableInfo[]> {
   const lanceDir = path.join(indexDir, LANCE_DIRNAME);
+  // Maintenance deletes what this lists, so the walk must never leave the
+  // index directory: a symlinked lancedb (or a symlinked table) would point
+  // fs.rm at someone else's data.
+  let realIndexDir: string;
+  let realLanceDir: string;
+  try {
+    const lanceStat = await fs.lstat(lanceDir);
+    if (lanceStat.isSymbolicLink() || !lanceStat.isDirectory()) return [];
+    realIndexDir = await fs.realpath(indexDir);
+    realLanceDir = await fs.realpath(lanceDir);
+  } catch {
+    return [];
+  }
+  const inside = (candidate: string): boolean =>
+    candidate === realIndexDir || candidate.startsWith(realIndexDir + path.sep);
+  if (!inside(realLanceDir)) return [];
   let entries: string[];
   try {
     entries = await fs.readdir(lanceDir);
@@ -173,6 +189,9 @@ async function listLanceTables(indexDir: string): Promise<LanceTableInfo[]> {
   }
   const tables: LanceTableInfo[] = [];
   for (const entry of entries) {
+    // vectordb stores each table as `<tableName>.lance/`; anything else in
+    // the directory is not a table and is never a deletion target.
+    if (!entry.endsWith(".lance")) continue;
     const dirPath = path.join(lanceDir, entry);
     let stat;
     try {
@@ -180,7 +199,13 @@ async function listLanceTables(indexDir: string): Promise<LanceTableInfo[]> {
     } catch {
       continue;
     }
-    if (!stat.isDirectory()) {
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      continue;
+    }
+    try {
+      const resolved = await fs.realpath(dirPath);
+      if (!inside(resolved) || resolved === realLanceDir) continue;
+    } catch {
       continue;
     }
     const { sizeBytes, newestMtimeMs } = await measureTree(dirPath);
