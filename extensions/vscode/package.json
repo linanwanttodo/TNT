@@ -217,6 +217,20 @@
           },
           "description": "Ids of ACP kernels (built-in presets or user kernels) that are disabled in the kernel picker."
         },
+        "tnt.theme": {
+          "type": "string",
+          "enum": [
+            "carbon",
+            "vscode"
+          ],
+          "enumDescriptions": [
+            "Carbon: the neutral dark agent palette (graphite surfaces, cool blue accent).",
+            "Follow the editor colour theme."
+          ],
+          "scope": "application",
+          "default": "carbon",
+          "markdownDescription": "Colour palette for the TNT agent panel. 面板配色：`carbon` 为内置深色主题，`vscode` 跟随编辑器主题。"
+        },
         "tnt.models.commitMessage": {
           "type": "string",
           "default": "",

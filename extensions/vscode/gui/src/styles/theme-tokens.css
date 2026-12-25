@@ -173,3 +173,59 @@ body.vscode-light {
   --tnt-selector-shadow:
     0 8px 24px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
 }
+
+/*
+ * Carbon: a neutral dark palette (graphite surfaces, cool blue accent) that
+ * does not follow the host editor colours. Picked with the `tnt.theme`
+ * setting; light host themes keep their own values.
+ */
+body.vscode-dark[data-tnt-theme="carbon"],
+body.vscode-high-contrast[data-tnt-theme="carbon"] {
+  --tnt-base: #f0f0f0;
+  --tnt-pane: #181818;
+  --tnt-chrome: #141414;
+  --tnt-sidebar: #181818;
+  --tnt-elevated: #1f1f1f;
+  --tnt-accent: #599ce7;
+  --tnt-accent-foreground: #ffffff;
+  --tnt-focus: #599ce7;
+
+  --tnt-text-description: color-mix(in srgb, var(--tnt-base) 74%, transparent);
+  --tnt-text-secondary: color-mix(in srgb, var(--tnt-base) 74%, transparent);
+  --tnt-text-tertiary: color-mix(in srgb, var(--tnt-base) 60%, transparent);
+  --tnt-text-quaternary: color-mix(in srgb, var(--tnt-base) 40%, transparent);
+
+  --tnt-badge-bg: #2d2d2d;
+  --tnt-mode-agent: #599ce7;
+  --tnt-mode-plan: #f1b467;
+  --tnt-mode-ask: #3fa266;
+  --tnt-mode-chat: #8a8a8a;
+
+  --tnt-ctx-system: #8a8a8a;
+  --tnt-ctx-tools: #9386f2;
+  --tnt-ctx-skills: #f1b467;
+  --tnt-ctx-mcp: #b48ead;
+  --tnt-ctx-conversation: #d08770;
+
+  --tnt-status-running: #599ce7;
+  --tnt-status-done: #3fa266;
+  --tnt-status-error: #fc6b83;
+  --tnt-status-canceled: #f1b467;
+
+  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
+  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 8%, transparent);
+  --tnt-composer-border-hover: color-mix(
+    in srgb,
+    var(--tnt-base) 14%,
+    transparent
+  );
+  --tnt-composer-stroke-focus: color-mix(
+    in srgb,
+    var(--tnt-base) 22%,
+    transparent
+  );
+  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 6%, transparent);
+  --tnt-content-max: 780px;
+  --tnt-selector-shadow:
+    0 10px 32px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
+}

@@ -1424,8 +1424,8 @@
 /* The editor itself: Cline-like compact text with a comfortable line height. */
 .agent-composer .tiptap {
   color: var(--tnt-text-primary);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 15px;
+  line-height: 24px;
   min-height: 36px;
   word-break: break-word;
 }
@@ -5797,8 +5797,8 @@ button.agent-ask-option:hover:not(:disabled) {
 
 .agent-shell[data-surface="editor"][data-empty="true"] .agent-composer .tiptap {
   min-height: 58px;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 15px;
+  line-height: 24px;
 }
 
 .agent-shell[data-surface="editor"][data-empty="true"] .agent-composer-editor {
@@ -6510,4 +6510,71 @@ button.agent-ask-option:hover:not(:disabled) {
   line-height: 17px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* ── Motion & feel ───────────────────────────────────────────────────────
+   Short eased colour transitions and a small press scale on the composer
+   controls, plus a soft pop-in for floating panels. */
+.agent-send,
+.agent-composer-add,
+.agent-composer-icon-btn,
+.agent-composer-attach,
+.agent-icon-btn,
+.agent-pill,
+.agent-tab,
+.agent-composer-attach,
+.agent-editor-meta-item {
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease,
+    opacity 0.14s ease,
+    transform 0.12s ease;
+}
+
+.agent-send:active:enabled,
+.agent-composer-add:active,
+.agent-composer-icon-btn:active,
+.agent-composer-attach:active,
+.agent-icon-btn:active,
+.agent-editor-meta-item:active {
+  transform: scale(0.92);
+}
+
+@keyframes tnt-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.agent-popover,
+.agent-plus-popover,
+.agent-context-panel,
+.agent-context-overlay .agent-context-panel {
+  animation: tnt-pop-in 0.14s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes tnt-pop-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .agent-send:active:enabled,
+  .agent-composer-add:active,
+  .agent-composer-icon-btn:active,
+  .agent-composer-attach:active,
+  .agent-icon-btn:active,
+  .agent-editor-meta-item:active {
+    transform: none;
+  }
 }

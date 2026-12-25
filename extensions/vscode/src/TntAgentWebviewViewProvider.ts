@@ -147,6 +147,8 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     const nonce = getNonce();
 
     const currentTheme = getTheme();
+    const themePreset =
+      vscode.workspace.getConfiguration("tnt").get<string>("theme") ?? "carbon";
     if (assignProtocol) {
       this.webviewProtocol.attach(panel.webview, "primary");
     }
@@ -161,7 +163,11 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
 
         <title>TNT</title>
       </head>
-      <body>
+      <body${
+        themePreset && themePreset !== "vscode"
+          ? ` data-tnt-theme="${themePreset}"`
+          : ""
+      }>
         <div id="root"></div>
 
         ${
