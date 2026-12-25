@@ -27,6 +27,10 @@ import { PEER_TOOL_META } from "./peerMeta.js";
 const PEER_DENIED_TOOLS: readonly string[] = [
   "Peer",
   "Subagent",
+  // Bash can write files (`echo x > f`) and Workflow can dispatch agents that
+  // do, so neither belongs in a replica whose contract is read-only.
+  "Bash",
+  "Workflow",
   "SummonTeam",
   "AssignTeamModel",
   "ListSubagents",

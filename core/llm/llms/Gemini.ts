@@ -102,10 +102,18 @@ class Gemini extends BaseLLM {
           xhigh: 24576,
           max: 32768,
         };
+        // The 2.5 flash family rejects a budget above 24576 with a 400, and
+        // the effort map's top rungs sit at exactly that ceiling. The cap is
+        // per family, so it is applied to whatever the caller asked for.
+        const modelName = options.model ?? this.model ?? "";
+        const cap = /gemini-2\.5-(?:flash-lite|flash)/i.test(modelName)
+          ? 24576
+          : 32768;
+        const budget =
+          options.reasoningBudgetTokens ??
+          (options.reasoningEffort ? budgetMap[options.reasoningEffort] : -1);
         finalOptions.thinkingConfig = {
-          thinkingBudget:
-            options.reasoningBudgetTokens ??
-            (options.reasoningEffort ? budgetMap[options.reasoningEffort] : -1),
+          thinkingBudget: budget > cap ? cap : budget,
           includeThoughts: true,
         };
       }

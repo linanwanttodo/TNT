@@ -300,6 +300,13 @@ WHAT COMES BACK:
         liveOutput.dispose();
         resolveRaw(value);
       };
+      // A failed command must dispose too: without it the throttled publisher
+      // fires after settlement and overwrites the error result with stale
+      // output. Disposing without flushing keeps that last chunk out.
+      const rejectAndDispose = (reason: unknown): void => {
+        liveOutput.dispose();
+        reject(reason);
+      };
       // Its own process group so stopping the command stops what it started.
       const child = spawn(sandbox.command, sandbox.args, {
         cwd: workspaceRoot(),
@@ -558,7 +565,7 @@ WHAT COMES BACK:
         // former left the model with the summary and no cause.
         if (code !== 0 && stderr) {
           const combined = stdout + `\nStderr: ${stderr}`;
-          reject(
+          rejectAndDispose(
             `Error (exit code ${code}): the command failed.\n${presentBashOutput(
               combined,
               { maxChars, maxLines, parallelCount },
@@ -601,7 +608,7 @@ WHAT COMES BACK:
         clearTimeout(timeoutId);
         clearInputWait();
         backgroundSignalManager.off("backgroundRequested", moveToBackground);
-        reject(
+        rejectAndDispose(
           formatToolError({
             what: "the command could not be started",
             why: error.message,

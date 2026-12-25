@@ -244,9 +244,12 @@ export async function dispatchApprovedCall(options: {
       }
     } catch {}
   } catch (error) {
+    // A tool that noticed the stop mid-flight (readFile, fetch, search) throws
+    // its own abort rather than TurnAbortedError; it is a cancellation, not a
+    // failed call, so it must not count toward the failure streak.
     if (
       error instanceof Error &&
-      error.name === "TurnAbortedError" &&
+      (error.name === "TurnAbortedError" || error.name === "ToolAbortError") &&
       signal?.aborted
     ) {
       publishCanceled();

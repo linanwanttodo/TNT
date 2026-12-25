@@ -154,16 +154,32 @@ export function nextCronRun(
   from: Date,
   timeZone: string,
 ): Date {
-  // Start at the next whole minute; scan forward minute by minute.
-  // Worst case ~1 year of minutes for Feb-29 schedules; bounded and fast
-  // enough for a scheduler tick (only computed on save / after a run).
+  // Start at the next whole minute and walk forward a day at a time, skipping
+  // whole days whose month or day-of-month the spec never selects. A Feb-29
+  // schedule can be four years out, and a minute-by-minute scan that far is
+  // millions of Intl date conversions; the day filter makes that one cheap
+  // check per day instead.
   const start = new Date(from.getTime());
   start.setSeconds(0, 0);
   start.setMinutes(start.getMinutes() + 1);
-  const limit = 366 * 24 * 60;
-  for (let i = 0; i < limit; i++) {
-    const candidate = new Date(start.getTime() + i * 60_000);
-    if (matches(spec, wallClock(candidate, timeZone))) return candidate;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const limitDays = 4 * 366 + 1;
+  for (let day = 0; day < limitDays; day++) {
+    const dayStart = start.getTime() + day * dayMs;
+    const dayClock = wallClock(new Date(dayStart), timeZone);
+    if (!spec.month.has(dayClock.month)) continue;
+    const domOk = spec.dayOfMonth.has(dayClock.day);
+    const dowOk = spec.dayOfWeek.has(dayClock.weekday);
+    const daySelected =
+      spec.domRestricted && spec.dowRestricted
+        ? domOk || dowOk
+        : domOk && dowOk;
+    if (!daySelected) continue;
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      const candidate = new Date(dayStart + minute * 60_000);
+      if (candidate.getTime() < start.getTime()) continue;
+      if (matches(spec, wallClock(candidate, timeZone))) return candidate;
+    }
   }
   throw new Error(`cron expression has no run within a year: ${spec.source}`);
 }

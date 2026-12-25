@@ -123,9 +123,14 @@ export function geminiThinkingConfig(
     max: 32768,
   };
   const budget = budgetMap[reasoningEffort];
-  return budget !== undefined
-    ? { thinkingBudget: budget, includeThoughts: true }
-    : undefined;
+  if (budget === undefined) return undefined;
+  // The 2.5 flash family rejects a budget above 24576 with a 400, and the top
+  // rungs of the effort map sit at that ceiling.
+  const cap = /gemini-2\.5-(?:flash-lite|flash)/i.test(model) ? 24576 : 32768;
+  return {
+    thinkingBudget: budget > cap ? cap : budget,
+    includeThoughts: true,
+  };
 }
 
 const DATA_URL_RE = /^data:([^;,]+)?(;base64)?,(.*)$/s;

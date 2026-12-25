@@ -81,12 +81,23 @@ export async function readWorkspaceTextFileIfExists(
  * edit a file the user never opened, so the resolved target has to stay inside
  * the resolved workspace root. New files are checked through their parent.
  */
+function isOutside(relative: string): boolean {
+  // `path.relative` returns ".." and "../x" for a parent, but a sibling name
+  // such as "..env" is a real file inside the workspace: only a bare ".." or
+  // a "..+separator" prefix means the path left it.
+  return (
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  );
+}
+
 function assertWriteStaysInWorkspace(absolute: string): void {
   const lexicalRoot = path.resolve(workspaceRoot());
   const lexicalRelative = path.relative(lexicalRoot, absolute);
   // An absolute path the caller named outside the workspace is their choice;
   // what this guard rejects is a path that looks local and resolves elsewhere.
-  if (lexicalRelative.startsWith("..") || path.isAbsolute(lexicalRelative)) {
+  if (isOutside(lexicalRelative)) {
     return;
   }
   let root: string;
@@ -109,7 +120,7 @@ function assertWriteStaysInWorkspace(absolute: string): void {
     }
   }
   const relative = path.relative(root, target);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (isOutside(relative)) {
     throw new Error(
       `Refusing to write ${absolute}: it resolves outside the workspace through a symlink.`,
     );
