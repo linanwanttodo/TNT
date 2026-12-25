@@ -1,4 +1,5 @@
 import fs from "fs";
+import { withFileLockSync } from "../util/fileLock.js";
 import os from "os";
 import path from "path";
 
@@ -143,6 +144,18 @@ export function writeSettingsFileValue(
 }
 
 export function writeSettingsFileValues(
+  filePath: string,
+  patch: Record<string, unknown>,
+  opts?: { mode?: number },
+): void {
+  // The read-modify-write is one critical section: two windows updating
+  // different keys of the same file would otherwise drop one of them.
+  withFileLockSync(`${filePath}.settings.lock`, () => {
+    writeSettingsFileValuesLocked(filePath, patch, opts);
+  });
+}
+
+function writeSettingsFileValuesLocked(
   filePath: string,
   patch: Record<string, unknown>,
   opts?: { mode?: number },
@@ -722,16 +735,23 @@ export class SettingsService {
       throw new Error("secret name does not match the model");
     }
     const userPath = this.writeTarget("user");
-    const { data } = this.readRawSettingsFile(userPath);
-    const models = Array.isArray(data.models)
-      ? [...(data.models as Record<string, unknown>[])]
-      : [];
-    models.push({
-      ...entry,
-      ...(secretName ? { apiKey: { $secret: secretName } } : {}),
+    // Two windows (or a window and the CLI) adding models at once must not
+    // lose one another: the read, the append and the rewrite are one step.
+    withFileLockSync(`${userPath}.settings.lock`, () => {
+      const { data } = this.readRawSettingsFile(userPath);
+      const models = Array.isArray(data.models)
+        ? [...(data.models as Record<string, unknown>[])]
+        : [];
+      if (models.some((model) => model.name === entry.name)) {
+        throw new Error(`a model named ${entry.name} already exists`);
+      }
+      models.push({
+        ...entry,
+        ...(secretName ? { apiKey: { $secret: secretName } } : {}),
+      });
+      data.models = models;
+      this.writeRawSettingsFile(userPath, data, "user");
     });
-    data.models = models;
-    this.writeRawSettingsFile(userPath, data, "user");
   }
 
   /**
