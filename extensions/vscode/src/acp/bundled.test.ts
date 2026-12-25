@@ -115,6 +115,42 @@ describe("prepareBundledAgent", () => {
     ).toThrow(/does not contain package\/dist\/tnt\.js/);
   });
 
+  it("rejects an archive that expands past the extraction limit and cleans up", () => {
+    buildArchive({
+      "package/dist/tnt.js": "x".repeat(4096),
+    });
+    expect(() =>
+      prepareBundledAgent({
+        extensionPath,
+        storageDir,
+        extensionVersion: "0.0.7",
+        maxExtractedBytes: 1024,
+      }),
+    ).toThrow(/over the 1024 byte limit/);
+    const root = path.join(storageDir, "bundled-agent");
+    const leftovers = fs
+      .readdirSync(root)
+      .filter((name) => name.startsWith(".staging-"));
+    expect(leftovers).toEqual([]);
+  });
+
+  it("leaves a concurrent window's fresh staging directory alone", () => {
+    makeValidArchive();
+    const staging = path.join(storageDir, "bundled-agent", ".staging-other");
+    fs.mkdirSync(staging, { recursive: true });
+    const stale = path.join(storageDir, "bundled-agent", ".staging-old");
+    fs.mkdirSync(stale, { recursive: true });
+    const past = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    fs.utimesSync(stale, past, past);
+    prepareBundledAgent({
+      extensionPath,
+      storageDir,
+      extensionVersion: "0.0.7",
+    });
+    expect(fs.existsSync(staging)).toBe(true);
+    expect(fs.existsSync(stale)).toBe(false);
+  });
+
   it("drops previously extracted versions", () => {
     makeValidArchive();
     const old = path.join(storageDir, "bundled-agent", "v0.0.6");

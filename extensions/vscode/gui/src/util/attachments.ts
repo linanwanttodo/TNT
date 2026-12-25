@@ -81,7 +81,12 @@ export function attachmentRefFromUri(uri: string): AttachmentRef | undefined {
   if (!uri.startsWith(ATTACHMENT_URI_PREFIX)) {
     return undefined;
   }
-  const ref = decodeURIComponent(uri.slice(ATTACHMENT_URI_PREFIX.length));
+  let ref: string;
+  try {
+    ref = decodeURIComponent(uri.slice(ATTACHMENT_URI_PREFIX.length));
+  } catch {
+    return undefined;
+  }
   if (!ref) {
     return undefined;
   }

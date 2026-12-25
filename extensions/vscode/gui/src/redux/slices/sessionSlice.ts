@@ -846,6 +846,7 @@ export const sessionSlice = createSlice({
       }
     },
     newSession: (state, { payload }: PayloadAction<Session | undefined>) => {
+      const previousSessionId = state.id;
       state.lastSessionId = state.id;
 
       state.streamAborter.abort();
@@ -879,7 +880,7 @@ export const sessionSlice = createSlice({
       // Local command output belongs to the session it ran in and is
       // never persisted, so switching sessions drops it. Reloading the
       // same session (which happens after every engine turn) keeps it.
-      if (!payload || payload.sessionId !== state.id) {
+      if (!payload || payload.sessionId !== previousSessionId) {
         state.localCommandMessages = [];
       }
 
@@ -891,6 +892,32 @@ export const sessionSlice = createSlice({
         if (payload.mode) {
           state.mode = payload.mode;
         }
+        // A reload can replace the history with a shorter (compacted)
+        // copy: rows anchored past the new end would drift into the middle
+        // of later turns once history grows again.
+        const visibleLength = state.history.filter(
+          (item) => item.message.role !== "system",
+        ).length;
+        state.localCommandMessages = state.localCommandMessages.filter(
+          (message) => message.anchor <= visibleLength,
+        );
+        // Tool timings are keyed by tool call id and otherwise grow for
+        // the whole session lifetime; keep only the ids the reloaded
+        // history still contains.
+        const liveToolIds = new Set<string>();
+        for (const item of state.history) {
+          for (const toolCall of item.toolCallStates ?? []) {
+            liveToolIds.add(toolCall.toolCallId);
+            for (const child of toolCall.childToolCallStates ?? []) {
+              liveToolIds.add(child.toolCallId);
+            }
+          }
+        }
+        state.toolCallTimings = Object.fromEntries(
+          Object.entries(state.toolCallTimings ?? {}).filter(([id]) =>
+            liveToolIds.has(id),
+          ),
+        );
       } else {
         state.history = [];
         state.title = NEW_SESSION_TITLE;

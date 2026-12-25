@@ -13,6 +13,10 @@ import path from "path";
 
 export const BUNDLED_AGENT_DIR = "agent";
 export const BUNDLED_AGENT_TARBALL = "tnt-cli.tar.gz";
+/** Extracted archive ceiling; a corrupt or hostile vsix fails instead of filling the disk. */
+export const MAX_BUNDLED_AGENT_BYTES = 512 * 1024 * 1024;
+/** Another window's staging directory younger than this is still being extracted into. */
+const STAGING_STALE_MS = 60 * 60 * 1000;
 const BUNDLED_AGENT_ENTRY = path.join("package", "dist", "tnt.js");
 
 /** A launchable built-in agent: enough for `AcpClient` to spawn it. */
@@ -51,6 +55,8 @@ export interface PrepareBundledAgentOptions {
   extensionVersion: string;
   /** Override for tests; defaults to the current process binary. */
   execPath?: string;
+  /** Override for tests; defaults to MAX_BUNDLED_AGENT_BYTES. */
+  maxExtractedBytes?: number;
 }
 
 /**
@@ -94,7 +100,14 @@ export function prepareBundledAgent(
     ready = false;
   }
   if (!ready) {
-    extractInto(archive, root, target, marker, markerFile);
+    extractInto(
+      archive,
+      root,
+      target,
+      marker,
+      markerFile,
+      options.maxExtractedBytes ?? MAX_BUNDLED_AGENT_BYTES,
+    );
   }
 
   return {
@@ -112,6 +125,7 @@ function extractInto(
   target: string,
   marker: string,
   markerFile: string,
+  maxBytes: number,
 ): void {
   fs.mkdirSync(root, { recursive: true });
   const staging = path.join(
@@ -121,6 +135,14 @@ function extractInto(
   fs.mkdirSync(staging, { recursive: true });
   try {
     extractArchive(archive, staging);
+    const extractedBytes = directorySize(staging);
+    if (extractedBytes > maxBytes) {
+      throw new BundledAgentError(
+        `The bundled TNT agent archive at ${archive} expands to ` +
+          `${extractedBytes} bytes, over the ${maxBytes} byte limit. ` +
+          `Reinstall the extension.`,
+      );
+    }
     const entry = path.join(staging, BUNDLED_AGENT_ENTRY);
     if (!fs.existsSync(entry)) {
       throw new BundledAgentError(
@@ -159,6 +181,19 @@ function extractArchive(archive: string, destination: string): void {
   }
 }
 
+function directorySize(dir: string): number {
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      total += directorySize(full);
+    } else if (entry.isFile()) {
+      total += fs.statSync(full).size;
+    }
+  }
+  return total;
+}
+
 function removeOtherVersions(root: string, keep: string): void {
   let entries: fs.Dirent[];
   try {
@@ -166,12 +201,27 @@ function removeOtherVersions(root: string, keep: string): void {
   } catch {
     return;
   }
+  const now = Date.now();
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name === keep) {
       continue;
     }
-    if (entry.name.startsWith(".staging-") || entry.name.startsWith("v")) {
-      fs.rmSync(path.join(root, entry.name), { recursive: true, force: true });
+    const full = path.join(root, entry.name);
+    if (entry.name.startsWith(".staging-")) {
+      // A concurrent window may still be extracting into its own staging
+      // directory; only clear ones old enough to be abandoned.
+      try {
+        if (now - fs.statSync(full).mtimeMs < STAGING_STALE_MS) {
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      fs.rmSync(full, { recursive: true, force: true });
+      continue;
+    }
+    if (entry.name.startsWith("v")) {
+      fs.rmSync(full, { recursive: true, force: true });
     }
   }
 }

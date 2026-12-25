@@ -8,7 +8,9 @@ import type { AgentEvent } from "core/protocol/agentEvents";
 
 import {
   AcpHost,
+  FINGERPRINT_FULL_HASH_BYTES,
   buildFsWritePreview,
+  fileFingerprint,
   promptBlocksFromHistory,
   sensitivePathReason,
   type KernelStateChangedPayload,
@@ -255,6 +257,7 @@ describe("AcpHost with the mock ACP agent", () => {
       kernelId: string;
       acpId: string;
     }> = [];
+    const notices: KernelStateChangedPayload[] = [];
     const kernels = new KernelRegistry({
       getUserKernels: () => [],
       getDisabledKernelIds: () => [],
@@ -265,7 +268,7 @@ describe("AcpHost with the mock ACP agent", () => {
     const loadingHost = new AcpHost({
       kernels,
       workspaceRoot: () => workspace,
-      sendKernelStateChanged: () => undefined,
+      sendKernelStateChanged: (payload) => notices.push(payload),
       onSessionOpened: (sessionId, kernelId, acpSessionId) =>
         opened.push({ sessionId, kernelId, acpId: acpSessionId }),
       prepareBundledAgent: () => ({
@@ -291,7 +294,8 @@ describe("AcpHost with the mock ACP agent", () => {
           acpId: "mock-session-1",
         },
       ]);
-      // An unknown agent transcript falls back to a fresh session.
+      // An unknown agent transcript falls back to a fresh session and says
+      // so, because the transcript shown in the GUI is not in the new one.
       await loadingHost.closeSession("s1");
       const fresh = await loadingHost.openSession("s2", NATIVE_KERNEL_ID, {
         acpSessionId: "missing-session",
@@ -300,6 +304,11 @@ describe("AcpHost with the mock ACP agent", () => {
         currentValue: "mock-small",
       });
       expect(opened.at(-1)?.acpId).toBe("mock-session-1");
+      expect(
+        notices.some((payload) =>
+          /Could not restore the previous/.test(payload.notice ?? ""),
+        ),
+      ).toBe(true);
     } finally {
       loadingHost.disposeAll();
     }
@@ -856,5 +865,22 @@ describe("promptBlocksFromHistory", () => {
       uri: "file:///ws/a.ts",
       name: "a.ts",
     });
+  });
+});
+
+describe("fileFingerprint", () => {
+  it("samples large files instead of hashing them in full", () => {
+    const large = path.join(workspace, "large.bin");
+    const size = FINGERPRINT_FULL_HASH_BYTES + 4096;
+    fs.writeFileSync(large, Buffer.alloc(size, 1));
+    const before = fileFingerprint(large);
+    expect(before).not.toBeNull();
+    // A tail edit is visible even though only head/tail are sampled.
+    const fd = fs.openSync(large, "r+");
+    fs.writeSync(fd, Buffer.from([2]), 0, 1, size - 1);
+    fs.closeSync(fd);
+    const after = fileFingerprint(large);
+    expect(after).not.toBe(before);
+    expect(fileFingerprint(path.join(workspace, "missing.bin"))).toBeNull();
   });
 });

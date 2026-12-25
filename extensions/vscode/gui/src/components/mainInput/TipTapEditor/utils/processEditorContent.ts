@@ -73,6 +73,8 @@ function codeFenceToPart(
     pathLabel?: string;
     startLine?: number;
     endLine?: number;
+    startCharacter?: number;
+    endCharacter?: number;
   };
   const content = codeFenceText(node);
   const startLine = attrs.startLine ?? 0;
@@ -81,8 +83,8 @@ function codeFenceToPart(
     selectedCode.push({
       filepath: attrs.filePath,
       range: {
-        start: { line: startLine, character: 0 },
-        end: { line: endLine, character: 0 },
+        start: { line: startLine, character: attrs.startCharacter ?? 0 },
+        end: { line: endLine, character: attrs.endCharacter ?? 0 },
       },
     });
   }

@@ -173,6 +173,8 @@ function diffEditOf(
     return undefined;
   }
   const phase = isRecord(meta) ? asString(meta.phase) : undefined;
+  const editSeq =
+    isRecord(meta) && typeof meta.seq === "number" ? meta.seq : undefined;
   return {
     editId,
     path,
@@ -189,6 +191,7 @@ function diffEditOf(
         }
       : {}),
     toolName: (isRecord(meta) ? asString(meta.tool) : undefined) ?? toolName,
+    ...(editSeq !== undefined ? { seq: editSeq } : {}),
   };
 }
 

@@ -679,6 +679,31 @@ describe("LiveEditController", () => {
     expect(editor.decorations.get(changedType)).toEqual([]);
   });
 
+  it("drops an ACP edit segment that arrives out of order", async () => {
+    const target = file("ordered.ts", "base\n");
+    const { editor } = mock.openEditor(target, "base\n");
+    const live = makeController();
+
+    live.onEditEvent({
+      editId: "edit-ordered",
+      path: target,
+      phase: "segment",
+      toolName: "Write",
+      newText: "base\nsecond\n",
+      seq: 2,
+    });
+    live.onEditEvent({
+      editId: "edit-ordered",
+      path: target,
+      phase: "segment",
+      toolName: "Write",
+      newText: "base\n",
+      seq: 1,
+    });
+    await live.flushNow();
+    expect(editor.document.getText()).toBe("base\nsecond\n");
+  });
+
   it("restores the buffer when an ACP edit ends without touching disk", async () => {
     const target = file("acp-fail.ts", "original\n");
     const { editor } = mock.openEditor(target, "original\n");

@@ -46,6 +46,26 @@ describe("hostAttachments", () => {
     expect(store.attachmentRefForPath).toHaveBeenCalledWith(filePath);
   });
 
+  test("referencePath rejects paths outside the workspace roots", () => {
+    const inside = path.join(dir, "inside.txt");
+    fs.writeFileSync(inside, "ok");
+    expect(
+      referenceAttachmentPath({ path: inside }, store, [dir]).attachment.path,
+    ).toBe(inside);
+    vi.mocked(store.attachmentRefForPath).mockClear();
+    const sibling = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-outside-"));
+    const outside = path.join(sibling, "secret.txt");
+    try {
+      fs.writeFileSync(outside, "secret");
+      expect(() =>
+        referenceAttachmentPath({ path: outside }, store, [dir]),
+      ).toThrow(/outside the workspace/);
+      expect(store.attachmentRefForPath).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(sibling, { recursive: true, force: true });
+    }
+  });
+
   test("referencePath rejects missing files", () => {
     expect(() =>
       referenceAttachmentPath({ path: path.join(dir, "nope.txt") }, store),

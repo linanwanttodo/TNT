@@ -32,6 +32,11 @@ export interface AgentEditEvent {
   editId: string;
   path: string;
   phase: "begin" | "segment" | "end";
+  /**
+   * Monotonic per edit stream. A surface drops a segment older than the last
+   * one it applied, so interleaved transports cannot roll the editor back.
+   */
+  seq?: number;
   oldText?: string | null;
   newText?: string;
   toolName?: string;

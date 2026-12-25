@@ -1608,15 +1608,21 @@ export class VsCodeMessenger {
         return readAttachment(ref);
       },
     };
+    const attachmentRoots = () => {
+      const roots = vscode.workspace.workspaceFolders?.map(
+        (folder) => folder.uri.fsPath,
+      );
+      return roots && roots.length > 0 ? roots : undefined;
+    };
     this.webviewProtocol.on(
       "attachments/referencePath",
       async (msg: Message<{ path: string }>) =>
-        referenceAttachmentPath(msg.data, attachmentStore),
+        referenceAttachmentPath(msg.data, attachmentStore, attachmentRoots()),
     );
     this.webviewProtocol.on(
       "attachments/read",
       async (msg: Message<{ ref?: string; path?: string; mime?: string }>) =>
-        readAttachmentDataUrl(msg.data, attachmentStore),
+        readAttachmentDataUrl(msg.data, attachmentStore, attachmentRoots()),
     );
 
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/

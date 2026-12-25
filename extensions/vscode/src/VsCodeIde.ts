@@ -2,6 +2,7 @@ import * as child_process from "node:child_process";
 import { exec } from "node:child_process";
 
 import { Range } from "core";
+import { currentEngineSessionId } from "core/engine/context";
 import { DEFAULT_IGNORES, defaultIgnoresGlob } from "core/indexing/ignore";
 import { EXTENSION_NAME } from "core/util/constants";
 import * as URI from "uri-js";
@@ -271,7 +272,13 @@ class VsCodeIde implements IDE {
   }
 
   async getTerminalContents(): Promise<string> {
-    const captured = getActiveIntegratedTerminalRunner()?.readOutput();
+    // Only the terminal of the conversation asking for its contents: the
+    // runner keeps every session's terminal alive in this extension host, and
+    // another conversation's screen output may hold secrets.
+    const sessionId = currentEngineSessionId();
+    const captured = sessionId
+      ? getActiveIntegratedTerminalRunner()?.readOutput(sessionId)
+      : undefined;
     if (captured && captured.trim().length > 0) {
       return captured.trim();
     }

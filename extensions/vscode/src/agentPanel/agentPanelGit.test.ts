@@ -132,6 +132,25 @@ describe("agentPanelGit", () => {
     );
   });
 
+  it("refuses to switch or create branches in a dirty worktree", async () => {
+    const git: GitRunner = vi.fn(async (_cwd, args) => {
+      if (args[0] === "status") {
+        return " M src/a.ts\n";
+      }
+      if (args[0] === "rev-parse") {
+        return "main\n";
+      }
+      return "";
+    });
+    await expect(
+      checkoutAgentPanelBranch("/repo", "feat/next", git),
+    ).rejects.toThrow(/uncommitted changes/);
+    await expect(
+      createAgentPanelBranch("/repo", "feat/new", git),
+    ).rejects.toThrow(/uncommitted changes/);
+    expect(git).not.toHaveBeenCalledWith("/repo", ["checkout", "feat/next"]);
+  });
+
   it("returns an empty list for a missing workspace", async () => {
     await expect(readAgentPanelBranches("", vi.fn())).resolves.toEqual({
       branches: [],
