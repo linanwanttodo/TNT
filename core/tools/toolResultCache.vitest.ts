@@ -26,6 +26,18 @@ function readIndex(cache: ToolResultCache): {
 }
 
 describe("ToolResultCache", () => {
+  it("keeps an oversized spilled result out of the index instead of evicting it", () => {
+    const spillDir = path.join(root, "tool-results");
+    fs.mkdirSync(spillDir, { recursive: true });
+    const oversized = path.join(spillDir, "result-spilled.txt");
+    fs.writeFileSync(oversized, "x".repeat(64));
+    process.env.TNT_TOOL_RESULT_CACHE_MAX_BYTES = "16";
+    const stored = cache.store({ toolName: "Search", content: "small" });
+    expect(stored).toBeDefined();
+    expect(fs.existsSync(oversized)).toBe(true);
+    const index = readIndex(cache);
+    expect(index.entries.map((entry) => entry.id)).toEqual([stored!.id]);
+  });
   let root: string;
   let cache: ToolResultCache;
   const previous = new Map<string, string | undefined>();

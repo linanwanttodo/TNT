@@ -129,7 +129,8 @@ export async function runAdvisorReview(
     )) as { choices?: Array<{ message?: { content?: unknown } }> };
     const raw = response?.choices?.[0]?.message?.content;
     if (typeof raw === "string") content = raw;
-  } catch {
+  } catch (error) {
+    if (input.signal?.aborted) throw error;
     return { notes: [], text: "", reason: "unavailable" };
   }
 

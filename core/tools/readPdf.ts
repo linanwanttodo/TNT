@@ -15,6 +15,13 @@ const MAX_PDF_BYTES = 64 * 1024 * 1024;
 export const MAX_PDF_PAGES_PER_CALL = 20;
 
 export function isPdfFile(filepath: string): boolean {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(filepath);
+  } catch {
+    return false;
+  }
+  if (!stat.isFile()) return false;
   if (path.extname(filepath).toLowerCase() === ".pdf") return true;
   try {
     const fd = fs.openSync(filepath, "r");

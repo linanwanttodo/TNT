@@ -62,6 +62,9 @@ describe("detectInteractivePrompt", () => {
     expect(
       detectInteractivePrompt("error: something failed\n"),
     ).toBeUndefined();
+    expect(
+      detectInteractivePrompt("log: Do you want to continue? done\n"),
+    ).toBeUndefined();
   });
 
   it("ignores colour escapes and carriage-return redraws", () => {

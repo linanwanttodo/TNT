@@ -43,6 +43,9 @@ export async function runInPersistentShell(
 
     const moveToBackground = (): void => {
       if (backgroundJobId || moveFailure) return;
+      // The signal is process-wide: a call still queued on the shell (or one
+      // that already finished) must not take the move as its own.
+      if (!session.ownsPending(runToken)) return;
       if (!session.canDetach(runToken)) {
         moveFailure = "the shell has no running command to move";
         return;

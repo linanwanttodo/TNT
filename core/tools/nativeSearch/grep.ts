@@ -20,6 +20,18 @@ export interface NativeGrepOptions {
 const WORKER_SOURCE = `
 const { parentPort } = require("node:worker_threads");
 const fs = require("node:fs");
+function decode(buffer) {
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return buffer.subarray(2).toString("utf16le");
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    const swapped = Buffer.from(buffer.subarray(2));
+    swapped.swap16();
+    return swapped.toString("utf16le");
+  }
+  if (buffer.indexOf(0) !== -1) return undefined;
+  return buffer.toString("utf8");
+}
 parentPort.on("message", (job) => {
   const { id, files, pattern, literal } = job;
   let regex;
@@ -31,7 +43,6 @@ parentPort.on("message", (job) => {
       return;
     }
   }
-  const needle = literal === undefined ? undefined : Buffer.from(literal);
   const matches = [];
   for (const file of files) {
     let buffer;
@@ -40,9 +51,10 @@ parentPort.on("message", (job) => {
     } catch {
       continue;
     }
-    if (buffer.indexOf(0) !== -1) continue;
-    if (needle !== undefined && buffer.indexOf(needle) === -1) continue;
-    const lines = buffer.toString("utf8").split("\\n");
+    const text = decode(buffer);
+    if (text === undefined) continue;
+    if (literal !== undefined && !text.includes(literal)) continue;
+    const lines = text.split("\\n");
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
       const hit =
@@ -58,6 +70,8 @@ interface PendingJob {
   resolve: (matches: string[]) => void;
   reject: (error: Error) => void;
   payload: { id: number; files: string[]; pattern: string; literal?: string };
+  signal?: AbortSignal;
+  onAbort?: () => void;
 }
 
 function poolSize(): number {
@@ -80,9 +94,15 @@ class GrepWorkerPool {
     worker.on("message", (message: { id: number; matches?: string[] }) => {
       const pending = this.pending.get(message.id);
       this.pending.delete(message.id);
+      this.owner.delete(message.id);
       this.idle.push(worker);
       this.updateRefs();
-      pending?.resolve(message.matches ?? []);
+      if (pending) {
+        if (pending.onAbort && pending.signal) {
+          pending.signal.removeEventListener("abort", pending.onAbort);
+        }
+        pending.resolve(message.matches ?? []);
+      }
       this.pump();
     });
     const fail = (error: Error): void => {
@@ -113,15 +133,32 @@ class GrepWorkerPool {
     files: string[],
     pattern: string,
     literal: string | undefined,
+    signal?: AbortSignal,
   ): Promise<string[]> {
     while (this.workers.length < this.size) this.spawn();
     return new Promise<string[]>((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, {
+      const job: PendingJob = {
         resolve,
         reject,
         payload: { id, files, pattern, literal },
-      });
+        signal,
+      };
+      if (signal) {
+        job.onAbort = () => {
+          if (this.owner.has(id)) return;
+          const index = this.queue.indexOf(id);
+          if (index !== -1) this.queue.splice(index, 1);
+          if (this.pending.delete(id)) resolve([]);
+          this.updateRefs();
+        };
+        if (signal.aborted) {
+          resolve([]);
+          return;
+        }
+        signal.addEventListener("abort", job.onAbort, { once: true });
+      }
+      this.pending.set(id, job);
       this.queue.push(id);
       this.pump();
     });
@@ -132,7 +169,19 @@ class GrepWorkerPool {
       const id = this.queue.shift()!;
       const worker = this.idle.pop()!;
       const pending = this.pending.get(id);
-      if (!pending) continue;
+      if (!pending) {
+        this.idle.push(worker);
+        continue;
+      }
+      if (pending.signal?.aborted) {
+        this.pending.delete(id);
+        if (pending.onAbort && pending.signal) {
+          pending.signal.removeEventListener("abort", pending.onAbort);
+        }
+        pending.resolve([]);
+        this.idle.push(worker);
+        continue;
+      }
       this.owner.set(id, worker);
       worker.ref();
       worker.postMessage(pending.payload);
@@ -175,6 +224,19 @@ function isLiteralPattern(pattern: string): boolean {
   return !/[.*+?^${}()|[\]\\]/.test(pattern);
 }
 
+function decodeText(buffer: Buffer): string | undefined {
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return buffer.subarray(2).toString("utf16le");
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    const swapped = Buffer.from(buffer.subarray(2));
+    swapped.swap16();
+    return swapped.toString("utf16le");
+  }
+  if (buffer.indexOf(0) !== -1) return undefined;
+  return buffer.toString("utf8");
+}
+
 function grepPathsInline(
   files: string[],
   pattern: string,
@@ -182,7 +244,6 @@ function grepPathsInline(
   signal?: AbortSignal,
 ): string[] {
   const regex = literal === undefined ? new RegExp(pattern) : undefined;
-  const needle = literal === undefined ? undefined : Buffer.from(literal);
   const matches: string[] = [];
   for (const file of files) {
     if (signal?.aborted) break;
@@ -192,9 +253,10 @@ function grepPathsInline(
     } catch {
       continue;
     }
-    if (buffer.indexOf(0) !== -1) continue;
-    if (needle !== undefined && buffer.indexOf(needle) === -1) continue;
-    const lines = buffer.toString("utf8").split("\n");
+    const text = decodeText(buffer);
+    if (text === undefined) continue;
+    if (literal !== undefined && !text.includes(literal)) continue;
+    const lines = text.split("\n");
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
       const hit =
@@ -205,6 +267,8 @@ function grepPathsInline(
   return matches;
 }
 
+const GREP_BATCH_FILES = 64;
+
 async function grepPaths(
   files: string[],
   pattern: string,
@@ -212,16 +276,17 @@ async function grepPaths(
   signal?: AbortSignal,
 ): Promise<string[]> {
   if (signal?.aborted) return [];
-  if (files.length < 64 || poolSize() === 1) {
+  if (files.length < GREP_BATCH_FILES || poolSize() === 1) {
     return grepPathsInline(files, pattern, literal, signal);
   }
   try {
-    const workerCount = poolSize();
-    const chunks: string[][] = Array.from({ length: workerCount }, () => []);
-    files.forEach((file, index) => chunks[index % workerCount].push(file));
     const workerPool = getPool();
+    const batches: string[][] = [];
+    for (let i = 0; i < files.length; i += GREP_BATCH_FILES) {
+      batches.push(files.slice(i, i + GREP_BATCH_FILES));
+    }
     const results = await Promise.all(
-      chunks.map((chunk) => workerPool.run(chunk, pattern, literal)),
+      batches.map((batch) => workerPool.run(batch, pattern, literal, signal)),
     );
     if (signal?.aborted) return [];
     return results.flat();

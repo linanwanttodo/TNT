@@ -19,6 +19,7 @@ export interface ParameterSchema {
 export interface ToolParametersSchema {
   type: "object";
   required?: string[];
+  anyOf?: Array<{ required: string[] }>;
   properties: Record<string, ParameterSchema>;
 }
 

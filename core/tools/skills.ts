@@ -33,6 +33,7 @@ export const SKILLS_TOOL_META: Tool = {
   interruptible: "never",
   parameters: {
     type: "object",
+    anyOf: [{ required: ["skill_name"] }, { required: ["group"] }],
     properties: {
       skill_name: {
         type: "string",
@@ -94,7 +95,7 @@ export const skillsTool = async (): Promise<Tool> => {
 
       if (Boolean(skill_name) === Boolean(group)) {
         throw new TntError(
-          TntErrorReason.SkillNotFound,
+          TntErrorReason.InvalidToolArgs,
           "Provide exactly one of `skill_name` (read a skill) or `group` (list a group's skills).",
         );
       }
@@ -112,9 +113,9 @@ export const skillsTool = async (): Promise<Tool> => {
 
       const skill = skills.find((sk) => sk.name === skill_name);
       if (!skill) {
-        // A name the model got wrong is answered with the catalog it was
-        // offered; an explicit-only skill is reachable when the user names it.
-        const availableSkills = catalog.map((sk) => sk.name).join(", ");
+        // A name the model got wrong is answered with every installed skill,
+        // including explicit-only ones the user can name by hand.
+        const availableSkills = skills.map((sk) => sk.name).join(", ");
         throw new TntError(
           TntErrorReason.SkillNotFound,
           `Skill "${skill_name}" not found. Available skills: ${availableSkills || "none"}`,

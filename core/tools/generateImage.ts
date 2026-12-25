@@ -102,6 +102,12 @@ function imageSaveError(message: string): TntError {
   return new TntError(TntErrorReason.Unspecified, message);
 }
 
+const IMAGE_EXTENSIONS: Record<string, string[]> = {
+  "image/png": [".png"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/webp": [".webp"],
+};
+
 function writeGeneratedImage(
   bytes: Buffer,
   filepath?: string,
@@ -113,8 +119,13 @@ function writeGeneratedImage(
       `Generated images must be written inside the workspace: ${filepath}`,
     );
   }
-  if (!absolute.toLowerCase().endsWith(".png")) {
-    throw imageSaveError("A generated image filepath must end in .png.");
+  const mime = imageMime(bytes);
+  const allowed = IMAGE_EXTENSIONS[mime] ?? [];
+  const lower = absolute.toLowerCase();
+  if (!allowed.some((extension) => lower.endsWith(extension))) {
+    throw imageSaveError(
+      `The generated image is ${mime}; use a filepath ending in ${allowed.join(" or ")}.`,
+    );
   }
   fs.mkdirSync(path.dirname(absolute), { recursive: true });
   fs.writeFileSync(absolute, bytes);
@@ -135,13 +146,139 @@ function imageMime(bytes: Buffer): "image/png" | "image/jpeg" | "image/webp" {
 }
 
 const MAX_INLINE_BYTES = 3 * 1024 * 1024;
+const MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
 const GENERATION_TIMEOUT_MS = 120_000;
+
+function isPrivateHost(hostname: string): boolean {
+  let host = hostname.toLowerCase();
+  if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
+  if (host === "::" || host === "::1" || host === "0.0.0.0") return true;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "metadata.google.internal" ||
+    host === "metadata" ||
+    host === "instance-data"
+  ) {
+    return true;
+  }
+  const mapped = /^::ffff:(.+)$/.exec(host);
+  const candidate = mapped ? mapped[1] : host;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(candidate);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  }
+  return /^(?:fc|fd|fe[89ab])[0-9a-f]?:/.test(host);
+}
+
+/**
+ * Whether an image URL that an endpoint returned can be downloaded. The image
+ * endpoint itself is operator-configured, so a same-origin URL is trusted as
+ * much as the endpoint; every other download must be HTTPS and must not point
+ * at loopback, private or link-local (metadata) addresses.
+ */
+export function imageUrlRefusal(
+  raw: string,
+  endpointBase: string,
+): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw, `${endpointBase.replace(/\/$/, "")}/`);
+  } catch {
+    return "the image URL is not an absolute URL";
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return `the image URL uses ${url.protocol.replace(":", "")}`;
+  }
+  let sameOrigin = false;
+  try {
+    sameOrigin = url.origin === new URL(endpointBase).origin;
+  } catch {
+    sameOrigin = false;
+  }
+  if (sameOrigin) return undefined;
+  if (url.protocol !== "https:") {
+    return "image URLs from another origin must use https";
+  }
+  if (isPrivateHost(url.hostname)) {
+    return `the image URL points at the private or metadata address ${url.hostname}`;
+  }
+  return undefined;
+}
+
+async function downloadImage(
+  rawUrl: string,
+  endpointBase: string,
+  fetchFn: typeof fetch,
+): Promise<Response> {
+  let target = rawUrl;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const refusal = imageUrlRefusal(target, endpointBase);
+    if (refusal) throw new Error(refusal);
+    const response = await fetchFn(target, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location) return response;
+      await response.body?.cancel();
+      target = new URL(location, target).toString();
+      continue;
+    }
+    return response;
+  }
+  throw new Error("the image URL redirected too many times");
+}
+
+async function readBoundedBody(
+  response: Response,
+  limit: number,
+): Promise<Buffer> {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) {
+    await response.body?.cancel();
+    throw new Error(`the downloaded image is larger than ${limit} bytes`);
+  }
+  if (!response.body) {
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > limit) {
+      throw new Error(`the downloaded image is larger than ${limit} bytes`);
+    }
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error(`the downloaded image is larger than ${limit} bytes`);
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks);
+}
 
 export const generateImageTool: Tool = {
   name: "GenerateImage",
   displayName: "GenerateImage",
   description: `Generate one image from a prose prompt through an OpenAI-compatible images endpoint and return it inline.
-Off by default: the operator enables it with TNT_IMAGE_GENERATION=1 and configures a compatible endpoint. An optional filepath writes a .png copy inside the workspace; the image is returned either way.`,
+Off by default: the operator enables it with TNT_IMAGE_GENERATION=1 and configures a compatible endpoint. An optional filepath writes a .png, .jpg or .webp copy matching the returned image inside the workspace; the image is returned either way.`,
   parameters: {
     type: "object",
     required: ["prompt"],
@@ -157,7 +294,7 @@ Off by default: the operator enables it with TNT_IMAGE_GENERATION=1 and configur
       filepath: {
         type: "string",
         description:
-          "Optional workspace path ending in .png to save a copy; the image is returned inline with or without it",
+          "Optional workspace path ending in .png, .jpg or .webp to save a copy; the image is returned inline with or without it",
       },
     },
   },
@@ -246,9 +383,21 @@ Off by default: the operator enables it with TNT_IMAGE_GENERATION=1 and configur
       if (item?.b64_json) {
         bytes = Buffer.from(item.b64_json, "base64");
       } else if (item?.url) {
-        const imageResponse = await fetchFn(item.url, {
-          signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
-        });
+        let imageResponse: Response;
+        try {
+          imageResponse = await downloadImage(
+            item.url,
+            endpoint.apiBase,
+            fetchFn,
+          );
+        } catch (error) {
+          return formatToolError({
+            what: "refused to download the generated image",
+            why: error instanceof Error ? error.message : String(error),
+            nextStep:
+              "configure an endpoint that returns b64_json, or one whose image URLs are on the same origin",
+          });
+        }
         if (!imageResponse.ok) {
           return formatToolError({
             what: `downloading the generated image failed (${imageResponse.status})`,
@@ -257,7 +406,16 @@ Off by default: the operator enables it with TNT_IMAGE_GENERATION=1 and configur
               "retry the generation, or configure an endpoint that returns b64_json",
           });
         }
-        bytes = Buffer.from(await imageResponse.arrayBuffer());
+        try {
+          bytes = await readBoundedBody(imageResponse, MAX_DOWNLOAD_BYTES);
+        } catch (error) {
+          return formatToolError({
+            what: "the generated image download was rejected",
+            why: error instanceof Error ? error.message : String(error),
+            nextStep:
+              "retry the generation, or configure an endpoint that returns b64_json",
+          });
+        }
       }
       if (!bytes || bytes.length === 0) {
         return formatToolError({

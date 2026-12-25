@@ -57,7 +57,60 @@ function stripLeadingComments(sql: string): string {
   }
 }
 
-function isReadOnlyQuery(query: string): boolean {
+const READ_ONLY_PRAGMAS = new Set([
+  "application_id",
+  "collation_list",
+  "compile_options",
+  "data_version",
+  "database_list",
+  "encoding",
+  "foreign_key_check",
+  "foreign_key_list",
+  "freelist_count",
+  "function_list",
+  "index_info",
+  "index_list",
+  "index_xinfo",
+  "integrity_check",
+  "journal_mode",
+  "module_list",
+  "page_count",
+  "page_size",
+  "pragma_list",
+  "quick_check",
+  "schema_version",
+  "table_info",
+  "table_list",
+  "table_xinfo",
+  "user_version",
+]);
+
+const ARGUMENT_PRAGMAS = new Set([
+  "foreign_key_check",
+  "foreign_key_list",
+  "index_info",
+  "index_list",
+  "index_xinfo",
+  "integrity_check",
+  "quick_check",
+  "table_info",
+  "table_list",
+  "table_xinfo",
+]);
+
+function isReadOnlyPragma(statement: string): boolean {
+  const match =
+    /^pragma\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(([^)]*)\))?$/i.exec(
+      statement,
+    );
+  if (!match) return false;
+  const name = match[1].toLowerCase();
+  if (!READ_ONLY_PRAGMAS.has(name)) return false;
+  if (match[2] !== undefined && !ARGUMENT_PRAGMAS.has(name)) return false;
+  return true;
+}
+
+export function isReadOnlyQuery(query: string): boolean {
   const text = stripLeadingComments(query).replace(/;\s*$/, "").trim();
   if (!/^(select|with|explain|pragma)\b/i.test(text)) return false;
   // A single statement only: a semicolon outside a quoted literal means an
@@ -75,7 +128,9 @@ function isReadOnlyQuery(query: string): boolean {
     if (ch === "'" || ch === '"' || ch === "`") quote = ch;
     else if (ch === ";") return false;
   }
-  return !quote;
+  if (quote) return false;
+  if (/^pragma\b/i.test(text)) return isReadOnlyPragma(text);
+  return true;
 }
 
 function normalizeValue(value: unknown): unknown {
@@ -206,8 +261,9 @@ With no query it returns the tables, views and their CREATE statements. With que
     if (query && !isReadOnlyQuery(query)) {
       return formatToolError({
         what: "only one read-only statement is allowed",
-        why: "Sqlite opens the database read-only and refuses writes or multi-statement scripts",
-        nextStep: "send a single SELECT, WITH, EXPLAIN or PRAGMA query",
+        why: "Sqlite opens the database read-only and refuses writes, state-changing PRAGMAs or multi-statement scripts",
+        nextStep:
+          "send a single read-only SELECT, WITH, EXPLAIN or introspection PRAGMA query",
       });
     }
     let db: SqliteDatabase | undefined;
@@ -219,6 +275,7 @@ With no query it returns the tables, views and their CREATE statements. With que
       prepared.setReadBigInts(true);
       const rows: Array<Record<string, unknown>> = [];
       for (const row of prepared.iterate()) {
+        throwIfAborted(context?.signal);
         rows.push(row as Record<string, unknown>);
         if (rows.length > MAX_ROWS) break;
       }

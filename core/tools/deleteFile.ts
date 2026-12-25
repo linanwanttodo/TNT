@@ -145,6 +145,7 @@ function trashDestination(absolute: string): string {
 }
 
 function moveToTrash(absolute: string, destination: string): void {
+  snapshotBeforeWrite(absolute);
   fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
   try {
     fs.renameSync(absolute, destination);
@@ -156,7 +157,6 @@ function moveToTrash(absolute: string, destination: string): void {
       recursive: true,
       preserveTimestamps: true,
     });
-    snapshotBeforeWrite(absolute);
     fs.rmSync(absolute, { recursive: true, force: true });
   }
 }

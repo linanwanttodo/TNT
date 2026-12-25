@@ -220,7 +220,7 @@ const readScopes: ActionHandler = async (args) => {
 };
 
 const readVariables: ActionHandler = async (args) => {
-  const reference = args.variable_ref ?? args.frame_id;
+  const reference = args.variable_ref;
   if (reference === undefined) {
     throw new Error(
       "Debug variables requires variable_ref (from scopes or a parent variable).",

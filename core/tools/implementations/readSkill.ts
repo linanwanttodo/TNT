@@ -18,8 +18,15 @@ export const readSkillImpl: ToolImpl = async (args, extras) => {
 
   if (Boolean(skillName) === Boolean(group)) {
     throw new TntError(
-      TntErrorReason.SkillNotFound,
-      "Provide exactly one of `skillName` (read a skill) or `group` (list a group's skills).",
+      TntErrorReason.InvalidToolArgs,
+      formatToolError({
+        what: "ReadSkill needs exactly one of `skillName` or `group`",
+        why: skillName
+          ? "both skillName and group were passed"
+          : "neither skillName nor group was passed",
+        nextStep:
+          "pass skillName from the available skills, or a group to list its skills",
+      }),
     );
   }
 

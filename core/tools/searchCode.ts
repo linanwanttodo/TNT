@@ -96,6 +96,7 @@ async function runSearchBackend(
   pattern: string,
   searchPath: string,
   filePattern: string | undefined,
+  signal?: AbortSignal,
 ): Promise<{ stdout: string; stderr: string }> {
   const deniedGlobs = await deniedSearchGlobs();
   if (!useSpawnedSearchBackend()) {
@@ -107,6 +108,7 @@ async function runSearchBackend(
         filePattern,
         excludeGlobs: defaultSearchExcludes(searchPath, filePattern),
         deniedGlobs,
+        signal,
       });
       return { stdout: matches.join("\n"), stderr: "" };
     } catch (error) {
@@ -407,6 +409,7 @@ Returns at most ${DEFAULT_SEARCH_MAX_RESULTS} lines by default, overridable with
         args.pattern,
         searchPath,
         args.file_pattern,
+        context?.signal,
       ));
 
       // A warning (the .gitignore fallback) rides along with the results

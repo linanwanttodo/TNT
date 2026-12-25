@@ -190,11 +190,13 @@ function excluderMatches(
   dir: boolean,
 ): boolean {
   if (excluders.length === 0) return false;
-  const candidate = dir ? `${relative}/` : relative;
+  const candidates = dir ? [relative, `${relative}/`] : [relative];
   for (const excluder of excluders) {
     if (excluder.basenameOnly) {
       if (matchesGlob(excluder, relative)) return true;
-    } else if (excluder.matcher.test(candidate)) {
+    } else if (
+      candidates.some((candidate) => excluder.matcher.test(candidate))
+    ) {
       return true;
     }
   }

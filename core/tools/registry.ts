@@ -267,6 +267,9 @@ export async function getAllAvailableTools(
       "Delete",
       "NotebookEdit",
       "ApplyPatch",
+      "Archive",
+      "Sqlite",
+      "GenerateImage",
     ]);
     return sortToolsByName(tools.filter((tool) => !localOnly.has(tool.name)));
   }
