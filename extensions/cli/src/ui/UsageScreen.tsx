@@ -90,8 +90,19 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   );
 
   useInput((input, key) => {
-    if (key.escape || input === "q" || input === "b") {
+    if (key.escape || input === "q") {
+      // esc / q leave the panel entirely.
       onCancel();
+      return;
+    }
+    if (input === "b") {
+      // b steps back: previous tab when there is one, else leave the panel.
+      if (tabIndex > 0) {
+        setTabIndex((index) => Math.max(0, index - 1));
+        setPage(0);
+      } else {
+        onCancel();
+      }
       return;
     }
     if (key.leftArrow || key.tab) {
