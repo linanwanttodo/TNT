@@ -154,16 +154,53 @@ export function nextCronRun(
   from: Date,
   timeZone: string,
 ): Date {
-  // Start at the next whole minute; scan forward minute by minute.
-  // Worst case ~1 year of minutes for Feb-29 schedules; bounded and fast
-  // enough for a scheduler tick (only computed on save / after a run).
+  // Start at the next whole minute and walk forward a day at a time, skipping
+  // whole days whose month or day-of-month the spec never selects. A Feb-29
+  // schedule can be four years out, and a minute-by-minute scan that far is
+  // millions of Intl date conversions; the day filter makes that one cheap
+  // check per day instead.
   const start = new Date(from.getTime());
   start.setSeconds(0, 0);
   start.setMinutes(start.getMinutes() + 1);
-  const limit = 366 * 24 * 60;
-  for (let i = 0; i < limit; i++) {
-    const candidate = new Date(start.getTime() + i * 60_000);
-    if (matches(spec, wallClock(candidate, timeZone))) return candidate;
+  const startMs = start.getTime();
+  // Anchor on the local day the search begins in, then walk whole days. Only
+  // the hours and minutes the spec names are tried inside a selected day, so
+  // a Feb-29 schedule costs one day check per day instead of a year of
+  // minute-by-minute Intl conversions.
+  const startClock = wallClock(start, timeZone);
+  const dayMs = 24 * 60 * 60 * 1000;
+  let dayStartMs =
+    startMs - (startClock.hour * 60 + startClock.minute) * 60_000;
+  const hours = [...spec.hour].sort((a, b) => a - b);
+  const minutes = [...spec.minute].sort((a, b) => a - b);
+  for (let day = 0; day < 4 * 366 + 1; day++) {
+    // Noon of the day is what names it: midnight can fall on either side of a
+    // DST switch.
+    const noonClock = wallClock(
+      new Date(dayStartMs + 12 * 60 * 60 * 1000),
+      timeZone,
+    );
+    if (spec.month.has(noonClock.month)) {
+      const domOk = spec.dayOfMonth.has(noonClock.day);
+      const dowOk = spec.dayOfWeek.has(noonClock.weekday);
+      const daySelected =
+        spec.domRestricted && spec.dowRestricted
+          ? domOk || dowOk
+          : domOk && dowOk;
+      if (daySelected) {
+        for (const hour of hours) {
+          for (const minute of minutes) {
+            const candidateMs = dayStartMs + (hour * 60 + minute) * 60_000;
+            if (candidateMs < startMs) continue;
+            const candidate = new Date(candidateMs);
+            if (matches(spec, wallClock(candidate, timeZone))) {
+              return candidate;
+            }
+          }
+        }
+      }
+    }
+    dayStartMs += dayMs;
   }
   throw new Error(`cron expression has no run within a year: ${spec.source}`);
 }

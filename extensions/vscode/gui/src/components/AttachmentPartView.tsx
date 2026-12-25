@@ -10,7 +10,10 @@ import {
 } from "../util/attachments";
 
 // Cache resolved data URLs per attachment ref/path so re-renders and
-// repeated history items don't re-request the host.
+// repeated history items don't re-request the host. Bounded: each entry can
+// hold an image as a base64 string, so the oldest ones are dropped once the
+// window has shown more attachments than the cap allows.
+const DATA_URL_CACHE_LIMIT = 32;
 const dataUrlCache = new Map<string, Promise<string | undefined>>();
 
 function cacheKey(attachment: AttachmentRef): string {
@@ -30,6 +33,16 @@ function loadAttachmentDataUrl(
     cached = requestAttachmentDataUrl(ideMessenger, attachment).catch(
       () => undefined,
     );
+    dataUrlCache.set(key, cached);
+    while (dataUrlCache.size > DATA_URL_CACHE_LIMIT) {
+      const oldest = dataUrlCache.keys().next().value;
+      if (oldest === undefined) break;
+      dataUrlCache.delete(oldest);
+    }
+  } else {
+    // Re-inserting moves a hit to the young end, which is what makes the
+    // eviction order least-recently-used rather than first-seen.
+    dataUrlCache.delete(key);
     dataUrlCache.set(key, cached);
   }
   return cached;

@@ -15,7 +15,8 @@ import { DEFAULT_CHAT_SYSTEM_MESSAGE } from "core/llm/defaultSystemMessages";
 import fs from "fs";
 import { createHistoryItem } from "core/util/messageConversion";
 
-import { collectSharedRuleSources } from "core/prompt/ruleSources";
+import { sharedRuleSourcesFor } from "core/agent/systemMessage";
+import { isMemoryEnabled } from "core/utils/memoryState";
 import {
   basePromptText,
   buildSystemMessageSections,
@@ -979,12 +980,12 @@ export async function systemMessageSectionsFor(
           : options.agentMode === "debug"
             ? "debug"
             : undefined,
-      baseText: basePromptText(false),
+      baseText: basePromptText(isMemoryEnabled()),
       environmentText: defaultEnvironmentSection(root, {
         model: options.model.model,
         provider: options.model.provider,
       }),
-      ruleSources: await collectSharedRuleSources({ cwd: root }),
+      ruleSources: await sharedRuleSourcesFor(root),
     }),
   );
 

@@ -46,7 +46,13 @@ export class DapFramer {
       if (!this.#alignToHeader()) return undefined;
       const headerEnd = this.#buffer.indexOf(HEADER_TERMINATOR);
       if (headerEnd < 0) {
-        if (this.#buffer.length > MAX_JUNK_BYTES) this.#dropAll();
+        // A header that is still arriving is not junk: only a buffer with no
+        // header token at its start is dropped, and a header itself is small
+        // enough that a long wait means the stream stalled, not that the
+        // bytes are garbage.
+        if (this.#buffer.length > MAX_JUNK_BYTES && !this.#startsWithHeader()) {
+          this.#dropAll();
+        }
         return undefined;
       }
       const header = this.#buffer.subarray(0, headerEnd).toString("ascii");
@@ -58,7 +64,9 @@ export class DapFramer {
       }
       const bodyStart = headerEnd + HEADER_TERMINATOR.length;
       if (this.#buffer.length < bodyStart + length) {
-        if (this.#buffer.length > MAX_JUNK_BYTES) this.#dropAll();
+        // A large response (variables, scopes) arrives in many chunks: the
+        // bytes so far are a valid partial body and must be kept, however
+        // big they get.
         return undefined;
       }
       const body = this.#buffer
@@ -67,6 +75,21 @@ export class DapFramer {
       this.#buffer = this.#buffer.subarray(bodyStart + length);
       return body;
     }
+  }
+
+  /**
+   * True when the buffered bytes already begin with a header line.
+   */
+  #startsWithHeader(): boolean {
+    if (this.#buffer.length < HEADER_TOKEN.length) {
+      const head = this.#buffer.toString("latin1").toLowerCase();
+      return HEADER_TOKEN.startsWith(head);
+    }
+    return this.#buffer
+      .subarray(0, HEADER_TOKEN.length)
+      .toString("latin1")
+      .toLowerCase()
+      .startsWith(HEADER_TOKEN);
   }
 
   /**

@@ -11,11 +11,12 @@ import { writeFileAtomically } from "../util/atomicWrite";
  * set, the grant is keyed by the project's realpath, and changing any of
  * the files revokes it.
  */
+// The local layers are deliberately absent: the GUI writes them as the user
+// changes a setting, and hashing them made every such write revoke the
+// project's trust (and with it the project layer the write depended on).
 const PROJECT_FILES = [
   path.join(".claude", "settings.json"),
-  path.join(".claude", "settings.local.json"),
   path.join(".tnt", "settings.json"),
-  path.join(".tnt", "settings.local.json"),
   path.join(".tnt", "mcp.json"),
   ".mcp.json",
 ];

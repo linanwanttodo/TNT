@@ -178,8 +178,11 @@ export interface ManagementService {
       deny: string[];
       settingsPath: string;
     };
-    addRule: (list: "allow" | "ask" | "deny", rule: string) => void;
-    removeRule: (list: "allow" | "ask" | "deny", rule: string) => boolean;
+    addRule: (list: "allow" | "ask" | "deny", rule: string) => Promise<void>;
+    removeRule: (
+      list: "allow" | "ask" | "deny",
+      rule: string,
+    ) => Promise<boolean>;
   };
   config: {
     entries: () => { key: string; value: unknown; description: string }[];
@@ -1338,10 +1341,10 @@ const PERMISSION_MODES = [
  * state channel the mode picker uses (`stateChange` → GUI dispatch +
  * `permissions/setMode`).
  */
-function permissionsCommand(
+async function permissionsCommand(
   args: string[],
   deps: HostCommandDeps,
-): CommandResult {
+): Promise<CommandResult> {
   const management = deps.management;
   if (!management) {
     return managementUnavailable("permissions");
@@ -1375,7 +1378,13 @@ function permissionsCommand(
     if (!rule) {
       return errorResult(`Usage: /permissions add ${list} <rule>`);
     }
-    management.permissions.addRule(list, rule);
+    try {
+      await management.permissions.addRule(list, rule);
+    } catch (error) {
+      return errorResult(
+        `Could not add \`${rule}\`: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     return message(`Added \`${rule}\` to permissions.${list}.`);
   }
   if (sub === "allow" || sub === "ask" || sub === "deny") {
@@ -1383,7 +1392,13 @@ function permissionsCommand(
     if (!rule) {
       return errorResult(`Usage: /permissions ${sub} <rule>`);
     }
-    management.permissions.addRule(sub, rule);
+    try {
+      await management.permissions.addRule(sub, rule);
+    } catch (error) {
+      return errorResult(
+        `Could not add \`${rule}\`: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     return message(`Added \`${rule}\` to permissions.${sub}.`);
   }
   if (sub === "remove") {
@@ -1395,7 +1410,7 @@ function permissionsCommand(
     if (!rule) {
       return errorResult(`Usage: /permissions remove ${list} <rule>`);
     }
-    return management.permissions.removeRule(list, rule)
+    return (await management.permissions.removeRule(list, rule))
       ? message(`Removed \`${rule}\` from permissions.${list} (user settings).`)
       : errorResult(
           `\`${rule}\` is not in permissions.${list} in your user settings (it may come from a project layer).`,

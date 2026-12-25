@@ -102,9 +102,15 @@ export function probeCommandOnPath(
   if (!command) {
     return false;
   }
+  // "" first on Windows: a path that already carries its extension
+  // (`C:\Tools\agent.exe`) has to be probed as typed, not only with the
+  // PATHEXT suffixes appended to it.
   const extensions =
     platform === "win32"
-      ? (env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
+      ? [
+          "",
+          ...(env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean),
+        ]
       : [""];
   const isExecutable = (candidate: string): boolean => {
     try {

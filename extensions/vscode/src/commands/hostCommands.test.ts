@@ -212,10 +212,10 @@ function makeManagement() {
     },
     permissions: {
       list: () => ({ ...rules, settingsPath: "/home/user/.tnt/settings.json" }),
-      addRule: (list: "allow" | "ask" | "deny", rule: string) => {
+      addRule: async (list: "allow" | "ask" | "deny", rule: string) => {
         rules[list].push(rule);
       },
-      removeRule: (list: "allow" | "ask" | "deny", rule: string) => {
+      removeRule: async (list: "allow" | "ask" | "deny", rule: string) => {
         const index = rules[list].indexOf(rule);
         if (index < 0) return false;
         rules[list].splice(index, 1);

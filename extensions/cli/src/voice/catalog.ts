@@ -224,10 +224,26 @@ export async function downloadVoiceModel(
 }
 
 export function deleteVoiceModel(id: string): boolean {
+  // The id is user input on a recursive delete, so it must name a catalogued
+  // model; anything else (including `../../x`) is refused. Containment is
+  // checked again on the resolved path in case the models directory is a
+  // symlink or the id carried a separator.
+  if (!LOCAL_VOICE_MODELS.some((model) => model.id === id)) {
+    return false;
+  }
   const dir = modelDir(id);
   if (!fs.existsSync(dir)) {
     return false;
   }
-  fs.rmSync(dir, { recursive: true, force: true });
+  let resolved: string;
+  try {
+    resolved = fs.realpathSync(dir);
+    if (resolved !== path.join(fs.realpathSync(voiceModelsDir()), id)) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  fs.rmSync(resolved, { recursive: true, force: true });
   return true;
 }

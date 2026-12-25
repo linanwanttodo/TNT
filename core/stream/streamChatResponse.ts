@@ -3,6 +3,7 @@ import { BaseLlmApi } from "@tnt/openai-adapters";
 import { t } from "../i18n/index.js";
 import type { ChatHistoryItem } from "../index.js";
 import { resolveDynamicCompactionBudget } from "../util/autoCompaction.js";
+import { cancelAsyncCompaction } from "./streamChatResponse.autoCompaction.js";
 import { logger } from "../util/log.js";
 import { TurnTimeInjector } from "../util/timeContext.js";
 
@@ -572,6 +573,14 @@ async function runStreamChatResponse(
     });
 
     if (outcome.kind === "abort") {
+      // The user stopped the turn; a background summary that is still
+      // preparing would keep spending tokens for up to its preparation
+      // timeout with nobody left to use the result.
+      try {
+        cancelAsyncCompaction();
+      } catch {
+        // No engine session to look the summary up on (headless, tests).
+      }
       fullResponse += content;
       finalResponse = updateFinalResponse(
         content,

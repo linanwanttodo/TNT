@@ -149,7 +149,12 @@ function walkPluginTree(hash: crypto.Hash, dir: string, prefix: string): void {
     const full = path.join(dir, entry.name);
     if (entry.isSymbolicLink()) {
       try {
-        hash.update(`${relative}:link:${fs.readlinkSync(full)}\n`);
+        const target = fs.readlinkSync(full);
+        // The link text alone does not change when the file it points at is
+        // edited in place, which would keep a stale plugin cached; the
+        // target's own stat is what catches that.
+        hash.update(`${relative}:link:${target}\n`);
+        addFileStat(hash, `${relative}:target`, full);
       } catch {
         hash.update(`${relative}:link:missing\n`);
       }

@@ -184,6 +184,26 @@ async function collectRuleMaterial(
   });
 }
 
+/**
+ * The rule material both hosts inject: memory layers, markdown rules,
+ * config.yaml rules and RTK guidance. A host that assembles its own prompt
+ * (the VS Code engine) calls this rather than building the ports by hand, so
+ * a new layer cannot quietly appear on one surface only.
+ */
+export async function sharedRuleSourcesFor(
+  cwd: string,
+  profile?: PromptProfile,
+): Promise<RuleSource[]> {
+  return collectSharedRuleSources({
+    cwd,
+    leadingSources: memoryLayers(profile),
+    processRule,
+    configYamlRules: getConfigYamlRules,
+    markdownRules: loadMarkdownRulesWithMetadata,
+    rtkGuidance: findRtkBinary() ? RTK_GUIDANCE : null,
+  });
+}
+
 export async function buildSystemMessageSections(
   mode: PermissionMode,
   additionalRules?: string[],

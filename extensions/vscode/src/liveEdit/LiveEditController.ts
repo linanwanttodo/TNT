@@ -535,6 +535,20 @@ export class LiveEditController {
       return;
     }
     const document = editor.document;
+    // Offsets are computed against the snapshot we last wrote. If the buffer
+    // no longer holds it - the user typed, undo ran, or a formatter touched
+    // the file - applying this delta would rewrite an unrelated span. The
+    // buffer wins: stop live editing this file instead of corrupting it.
+    if (typeof document.getText === "function") {
+      const current = document.getText();
+      if (current !== file.applied) {
+        file.reverted = true;
+        this.options.emitNotice(
+          `Live edit paused for ${file.filePath}: the document changed while the edit was streaming. Save or discard your change, then let the write finish.`,
+        );
+        return;
+      }
+    }
     const range = new vscode.Range(
       document.positionAt(change.start),
       document.positionAt(change.end),
@@ -665,6 +679,18 @@ export class LiveEditController {
     }
     if (diskContent !== undefined && diskContent !== file.applied) {
       const editor = await this.ensureEditor(file);
+      if (
+        editor &&
+        typeof editor.document.getText === "function" &&
+        editor.document.getText() !== file.applied
+      ) {
+        // Unsaved edits the model does not know about: reconciling would
+        // overwrite them and the save below would put that on disk.
+        this.options.emitNotice(
+          `Live edit reconcile skipped for ${file.filePath}: the document has unsaved changes.`,
+        );
+        return;
+      }
       if (editor) {
         const change = computeMinimalChange(file.applied, diskContent);
         if (change) {
@@ -683,7 +709,15 @@ export class LiveEditController {
         this.updateDecorations(editor, file);
       }
     }
-    if (file.editor && typeof file.editor.document.save === "function") {
+    // Saving is only safe when the buffer still holds what this controller
+    // wrote; otherwise it would commit the user's unsaved work as if it were
+    // the model's output.
+    const saveable =
+      file.editor &&
+      typeof file.editor.document.save === "function" &&
+      (typeof file.editor.document.getText !== "function" ||
+        file.editor.document.getText() === file.applied);
+    if (saveable && file.editor) {
       try {
         await file.editor.document.save();
       } catch {
