@@ -16,6 +16,10 @@ const parentSession = vi.hoisted(() => ({
   history: [] as Array<{ message: { role: string; content: string } }>,
 }));
 const loadSessionById = vi.hoisted(() => vi.fn(() => parentSession));
+const updateSubagentSession = vi.hoisted(() =>
+  vi.fn((options: { sessionId: string; history: unknown[] }) => options),
+);
+const activeSessionId = vi.hoisted(() => ({ current: "" }));
 
 vi.mock("../stream/messageQueue.js", () => ({
   messageQueue: { enqueueMessage },
@@ -23,7 +27,21 @@ vi.mock("../stream/messageQueue.js", () => ({
 vi.mock("../services/TurnRunnerService.js", () => ({
   turnRunnerService: { startDraining },
 }));
-vi.mock("core/session/index.js", () => ({ loadSessionById }));
+vi.mock("core/session/index.js", () => ({
+  loadSessionById,
+  updateSubagentSession,
+}));
+vi.mock("core/engine/context.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("core/engine/context.js")>();
+  return {
+    ...actual,
+    engineServices: () => ({
+      ...actual.engineServices(),
+      sessionId: () => activeSessionId.current,
+    }),
+  };
+});
 
 const run = (overrides: Record<string, unknown> = {}) =>
   ({
@@ -43,6 +61,8 @@ beforeEach(() => {
   enqueueMessage.mockClear();
   startDraining.mockClear();
   loadSessionById.mockClear();
+  updateSubagentSession.mockClear();
+  activeSessionId.current = "";
   parentSession.history = [];
 });
 
@@ -96,6 +116,25 @@ describe("subagent completion injection", () => {
       SUBAGENT_COMPLETION_MARKER,
     );
     expect(startDraining).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists the completion in the parent history when another session is active", () => {
+    activeSessionId.current = "another-session";
+
+    expect(injectSubagentCompletion(run(), result())).toBe(true);
+    expect(enqueueMessage).not.toHaveBeenCalled();
+    expect(updateSubagentSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: "parent-1",
+        history: [
+          expect.objectContaining({
+            message: expect.objectContaining({
+              content: expect.stringContaining(SUBAGENT_COMPLETION_MARKER),
+            }),
+          }),
+        ],
+      }),
+    );
   });
 
   it("does not inject a stopped or cancelled run", () => {

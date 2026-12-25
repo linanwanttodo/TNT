@@ -354,6 +354,14 @@ export class AutonomousHeartbeatRunner {
     }
   }
 
+  /**
+   * Clear the stopped flag so a host that owns its own polling timer can
+   * restart the runner after stop().
+   */
+  reset(): void {
+    this.stopped = false;
+  }
+
   /** Abort one in-flight goal run, if present. Returns whether one was aborted. */
   abortGoal(goalId: string): boolean {
     const controller = this.controllers.get(goalId);

@@ -55,6 +55,23 @@ describe("writing a memory file", () => {
     expect(entry.description).toBe("Rollback: keep the previous image tag");
   });
 
+  it("quotes descriptions YAML would resolve to non-strings", () => {
+    for (const description of ["true", "123", "null", "2026-12-24"]) {
+      const formatted = formatMemoryFile({
+        description,
+        body: "Body",
+        type: "project",
+      });
+      const entry = parseMemory(formatted.content ?? "", {
+        filePath: "/memory/scalar.md",
+        scope: "project",
+        mtimeMs: 0,
+        bytes: 0,
+      });
+      expect(entry.description).toBe(description);
+    }
+  });
+
   it("refuses a body over the limit instead of truncating it", () => {
     const formatted = formatMemoryFile({
       description: "Too long",

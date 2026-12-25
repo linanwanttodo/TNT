@@ -22,6 +22,7 @@ import {
   createWorkspaceCheckpoint,
   shouldAutoCheckpoint,
 } from "core/session/workspaceCheckpoints.js";
+import { cancelAsyncCompaction } from "core/stream/streamChatResponse.autoCompaction.js";
 import { summarizeWithEngine } from "core/stream/summarizeWithEngine.js";
 import { clearSeriesSectionBaselines } from "core/stream/systemPromptSeries.js";
 import { beginTurnUsage, endTurnUsage } from "core/stream/usageTelemetry.js";
@@ -1276,6 +1277,14 @@ export function useChat({
     if (isRemoteMode && remoteUrl) {
       void handleRemotePause(remoteUrl, remoteToken);
       return;
+    }
+
+    // A background compaction summary must not keep running (and spending)
+    // behind the stop, then swap the history later.
+    try {
+      cancelAsyncCompaction();
+    } catch {
+      // No engine session yet; nothing is preparing.
     }
 
     // Background runs belong to the session, not the turn: an explicit stop

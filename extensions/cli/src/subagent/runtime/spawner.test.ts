@@ -89,7 +89,7 @@ describe("settled run retention", () => {
     expect(listSubagentRuns()).toHaveLength(MAX_SETTLED_SUBAGENT_RUNS);
   });
 
-  it("releases the parent context once a run settles", () => {
+  it("keeps the parent context and queued messages until the run is pruned", () => {
     const run = createSubagentRun({
       sessionId: "child-1",
       parentSessionId: "parent-1",
@@ -97,13 +97,15 @@ describe("settled run retention", () => {
       agent,
       parentContext: { id: "ctx-1" } as any,
     });
+    run.pendingMessages.push("steer after settle");
 
     updateSubagentRun(run.runId, {
       status: "done",
       result: { success: true, response: "ok" },
     });
 
-    expect(run.parentContext).toBeUndefined();
+    expect(run.parentContext).toEqual({ id: "ctx-1" });
+    expect(run.pendingMessages).toEqual(["steer after settle"]);
     expect(run.result?.response).toBe("ok");
   });
 });

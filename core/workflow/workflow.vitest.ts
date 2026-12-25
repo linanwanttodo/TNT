@@ -328,6 +328,31 @@ describe("limits and budget", () => {
     expect(requests.map((r) => r.prompt)).toEqual(["pricey"]);
   });
 
+  it("does not serialize agents when the provider reports zero cost", async () => {
+    let active = 0;
+    let peak = 0;
+    const { dispatch } = echoDispatch(async (req) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await delay(40);
+      active -= 1;
+      return {
+        text: req.prompt,
+        usage: { promptTokens: 0, completionTokens: 0, costUsd: 0 },
+      };
+    });
+    const result = await runWorkflow({
+      script: `
+        const out = await parallel([() => agent("a"), () => agent("b"), () => agent("c")]);
+        return out.join(",");
+      `,
+      limits: { budgetUsd: 1, concurrency: 3 },
+      dispatch,
+    });
+    expect(result.status).toBe("completed");
+    expect(peak).toBeGreaterThan(1);
+  });
+
   it("token budget caps later agents", async () => {
     const { dispatch, requests } = echoDispatch(() => ({
       text: "x",

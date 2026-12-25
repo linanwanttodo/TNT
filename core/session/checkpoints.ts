@@ -171,6 +171,7 @@ export function restoreFilesAfterMessage(
   }
 
   const result: RestoreResult = { restored: [], deleted: [] };
+  const failed = new Set<FileCheckpoint>();
   for (const [filePath, entry] of byPath) {
     try {
       if (entry.content === null) {
@@ -181,6 +182,7 @@ export function restoreFilesAfterMessage(
         result.restored.push(filePath);
       }
     } catch (error) {
+      failed.add(entry);
       logger.warn("Could not restore a file checkpoint", {
         path: filePath,
         error,
@@ -188,7 +190,10 @@ export function restoreFilesAfterMessage(
     }
   }
 
-  file.entries = file.entries.filter((entry) => entry.turnIndex <= targetTurn);
+  // A failed restore keeps its entry so a later rewind can retry the file.
+  file.entries = file.entries.filter(
+    (entry) => entry.turnIndex <= targetTurn || failed.has(entry),
+  );
   try {
     writeCheckpoints(file);
   } catch {
