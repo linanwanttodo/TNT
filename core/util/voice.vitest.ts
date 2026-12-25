@@ -49,6 +49,14 @@ describe("decodeWav", () => {
     expect(decoded?.samples[1]).toBeCloseTo(0.5, 3);
   });
 
+  it("survives a truncated chunk header without reading past the end", () => {
+    const wav = makeWav([0, 0.5, -0.5, 0.25]);
+    // A LIST chunk that claims far more bytes than the file holds.
+    wav.writeUInt32LE(0x7fffffff, 36 + 4);
+    expect(() => decodeWav(base64(wav))).not.toThrow();
+    expect(decodeWav(base64(wav))).toBeNull();
+  });
+
   it("returns null for non-WAV input", () => {
     expect(decodeWav(Buffer.from("fake").toString("base64"))).toBeNull();
     expect(wavSpeechStats(Buffer.from("fake").toString("base64"))).toBeNull();

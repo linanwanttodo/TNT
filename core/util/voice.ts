@@ -126,7 +126,8 @@ export async function transcribeAudio(options: {
 }): Promise<{ text: string }> {
   const decoded = decodeWav(options.wavBase64);
   const pcm = decoded?.samples ?? decodeLegacyWav(options.wavBase64);
-  if (isLikelySilent(speechStats(pcm))) {
+  const rate = decoded?.sampleRate ?? options.sampleRate;
+  if (isLikelySilent(speechStats(pcm, rate))) {
     // Whisper hallucinates sentences on silence; never run the model on it.
     return { text: "" };
   }
@@ -197,7 +198,14 @@ export function decodeWav(wavBase64: string): WavDecoded | null {
       dataLength = Math.min(size, bytes.length - body);
       break;
     }
-    offset = body + size + (size % 2);
+    if (size > bytes.length - body) {
+      // A declared chunk longer than the file is a truncated recording;
+      // walking past the end would read out of bounds on the next header.
+      break;
+    }
+    const next = body + size + (size % 2);
+    if (next <= offset) break;
+    offset = next;
   }
   if (dataOffset < 0 || bits !== 16 || channels < 1) {
     return null;
