@@ -18,6 +18,7 @@ import { MockApi } from "./apis/Mock.js";
 import { OllamaApi } from "./apis/Ollama.js";
 import { MoonshotApi } from "./apis/Moonshot.js";
 import { OpenAIApi } from "./apis/OpenAI.js";
+import { OpenCodeApi } from "./apis/OpenCode.js";
 import { OpenRouterApi } from "./apis/OpenRouter.js";
 import { ClawRouterApi } from "./apis/ClawRouter.js";
 import { RelaceApi } from "./apis/Relace.js";
@@ -179,6 +180,8 @@ export function constructLlmApi(config: LLMConfig): BaseLlmApi | undefined {
       return openAICompatible("https://api.tensorix.ai/v1/", config);
     case "openrouter":
       return new OpenRouterApi(config);
+    case "opencode":
+      return new OpenCodeApi(config);
     case "clawrouter":
       return new ClawRouterApi(config);
     case "llama.cpp":
