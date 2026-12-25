@@ -10,12 +10,12 @@
 
 /** The thought is the first capture group; an unclosed tag runs to the end. */
 export function thinkBlockPattern(): RegExp {
-  return /<think>([\s\S]*?)(?:<\/think>|$)/gi;
+  return /<(think|thinking)>([\s\S]*?)(?:<\/\1>|$)/gi;
 }
 
 /** Only a closed block is a finished thought. Used where the text is final. */
 export function closedThinkBlockPattern(): RegExp {
-  return /<think>([\s\S]*?)<\/think>/gi;
+  return /<(think|thinking)>([\s\S]*?)<\/\1>/gi;
 }
 
 /**
@@ -39,7 +39,7 @@ export function extractThinkingContent(rawText: string): {
     return { cleanedText: rawText };
   }
 
-  const thinking = blocks[0][1]?.trim() ?? "";
+  const thinking = blocks[0][2]?.trim() ?? "";
   const cleanedText = blocks
     .reduce((text, block) => text.replace(block[0], ""), rawText)
     .trim();
