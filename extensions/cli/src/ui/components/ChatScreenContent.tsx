@@ -7,12 +7,12 @@ import type {
   ActivePermissionRequest,
   ActiveQuizQuestion,
 } from "../hooks/useChat.types.js";
+import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import { UserInput } from "../UserInput.js";
 
 import { CommandInputPrompt } from "./CommandInputPrompt.js";
 import { QuizPrompt } from "./QuizPrompt.js";
 import { SubagentBreadcrumb } from "./SubagentBreadcrumb.js";
-import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import { SubagentTreeIndicator } from "./SubagentTreeIndicator.js";
 import { ToolPermissionSelector } from "./ToolPermissionSelector.js";
 

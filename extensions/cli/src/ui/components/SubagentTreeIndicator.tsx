@@ -55,7 +55,6 @@ const SubagentTreeIndicator: React.FC<SubagentTreeIndicatorProps> = ({
     bar.setOpenHandler((id) => onOpen?.(id));
     // The effect keys on the painted identity rather than the array, which is
     // rebuilt on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowKey, onOpen]);
 
   // Leaving the screen drops the highlight so the keys return to the composer.

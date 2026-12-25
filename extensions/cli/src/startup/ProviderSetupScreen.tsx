@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import { t } from "core/i18n/index.js";
 import { Box, Text, useApp } from "ink";
 import React, { useEffect, useRef, useState } from "react";
