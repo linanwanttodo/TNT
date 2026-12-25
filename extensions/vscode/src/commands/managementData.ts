@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 
+import { withPermissionWriteLock } from "core/permissions/permissionWriteLock.js";
+import { parseToolPattern } from "core/permissions/rules.js";
 import { contextWindowValueError } from "core/settings/contextWindow.js";
 import { env } from "core/util/env";
 import { loadSettings } from "core/config/settings.js";
@@ -148,33 +150,64 @@ export function createManagementService(options: {
         };
       },
       addRule(list, rule) {
+        // The same validation and lock the CLI's /permissions uses: an
+        // unparseable rule written here would be dropped (or worse) on every
+        // other surface, and an unlocked read-modify-write loses concurrent
+        // rules.
+        parseToolPattern(rule, list === "deny" ? "exclude" : list);
         const file = getUserSettingsPath();
-        const existing = readSettingsFile(file) ?? {};
-        const permissions = {
-          ...((existing.permissions as Record<string, unknown>) ?? {}),
-        };
-        const current = Array.isArray(permissions[list])
-          ? (permissions[list] as string[])
-          : [];
-        if (!current.includes(rule)) {
-          permissions[list] = [...current, rule];
-          writeSettingsValue(file, "permissions", permissions);
-        }
+        return withPermissionWriteLock(`${file}.lock`, async () => {
+          const existed = fs.existsSync(file);
+          const existing = readSettingsFile(file);
+          if (existed && existing === null) {
+            throw new Error(
+              `Refusing to overwrite malformed settings file: ${file}`,
+            );
+          }
+          const settings = existing ?? {};
+          const rawPermissions = settings.permissions;
+          if (
+            rawPermissions !== undefined &&
+            (typeof rawPermissions !== "object" ||
+              rawPermissions === null ||
+              Array.isArray(rawPermissions))
+          ) {
+            throw new Error(`permissions in ${file} is not an object`);
+          }
+          const permissions = {
+            ...((rawPermissions as Record<string, unknown>) ?? {}),
+          };
+          const existingList = permissions[list];
+          if (existingList !== undefined && !Array.isArray(existingList)) {
+            throw new Error(
+              `permissions.${list} in ${file} is not an array of strings`,
+            );
+          }
+          const current = Array.isArray(existingList)
+            ? (existingList as string[])
+            : [];
+          if (!current.includes(rule)) {
+            permissions[list] = [...current, rule];
+            writeSettingsValue(file, "permissions", permissions);
+          }
+        });
       },
       removeRule(list, rule) {
         const file = getUserSettingsPath();
-        const existing = readSettingsFile(file);
-        const permissions = existing?.permissions as
-          Record<string, unknown> | undefined;
-        const current = permissions?.[list];
-        if (!Array.isArray(current) || !current.includes(rule)) {
-          return false;
-        }
-        writeSettingsValue(file, "permissions", {
-          ...permissions,
-          [list]: current.filter((entry) => entry !== rule),
+        return withPermissionWriteLock(`${file}.lock`, async () => {
+          const existing = readSettingsFile(file);
+          const permissions = existing?.permissions as
+            Record<string, unknown> | undefined;
+          const current = permissions?.[list];
+          if (!Array.isArray(current) || !current.includes(rule)) {
+            return false;
+          }
+          writeSettingsValue(file, "permissions", {
+            ...permissions,
+            [list]: current.filter((entry) => entry !== rule),
+          });
+          return true;
         });
-        return true;
       },
     },
     config: {
