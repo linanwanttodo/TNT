@@ -17,6 +17,21 @@ describe("log redaction", () => {
     expect(text).not.toContain("sk-live-abcdefgh");
   });
 
+  it("keeps ordinary prose while masking header-shaped tokens", () => {
+    expect(redactSensitiveText("Basic usage of the tool")).toBe(
+      "Basic usage of the tool",
+    );
+    expect(redactSensitiveText("task-list-abcdefgh")).toBe(
+      "task-list-abcdefgh",
+    );
+    expect(redactSensitiveText("Token 1234567890abcdef")).toBe(
+      "Token [REDACTED]",
+    );
+    expect(redactSensitiveText("Basic dXNlcjpwYXNzMTIzNA==")).toBe(
+      "Basic [REDACTED]",
+    );
+  });
+
   it("masks sensitive metadata keys recursively", () => {
     const redacted = redactSensitiveValue({
       apiKey: "secret",

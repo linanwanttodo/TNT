@@ -221,13 +221,38 @@ export function otlpLogsUrl(
   return null;
 }
 
+const EXPORT_FAILURE_WARN_INTERVAL_MS = 60_000;
+
+/** The target URL without credentials, query or fragment, for a log line. */
+function redactedTarget(target: string): string {
+  try {
+    const url = new URL(target);
+    url.username = "";
+    url.password = "";
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return target;
+  }
+}
+
 function reportExportFailures(
   exporter: LogRecordExporter,
   target: string,
   successCode: number,
   failedCode: number,
 ): LogRecordExporter {
+  const safeTarget = redactedTarget(target);
+  let lastWarnAt = 0;
+  let suppressed = 0;
   const report = (error: unknown) => {
+    const now = Date.now();
+    if (now - lastWarnAt < EXPORT_FAILURE_WARN_INTERVAL_MS) {
+      suppressed += 1;
+      return;
+    }
+    lastWarnAt = now;
     let detail = "unknown error";
     if (error instanceof Error) {
       const code = (error as { code?: unknown }).code;
@@ -238,7 +263,10 @@ function reportExportFailures(
     } else if (error !== undefined && error !== null) {
       detail = String(error);
     }
-    logger.warn(`OTLP log export to ${target} failed: ${detail}`);
+    const note =
+      suppressed > 0 ? ` (${suppressed} earlier failures suppressed)` : "";
+    suppressed = 0;
+    logger.warn(`OTLP log export to ${safeTarget} failed: ${detail}${note}`);
   };
   return {
     export(records, resultCallback) {

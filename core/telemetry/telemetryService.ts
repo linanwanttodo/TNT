@@ -2,7 +2,7 @@ import { metrics } from "@opentelemetry/api";
 import type { Logger } from "@opentelemetry/api-logs";
 import type { LoggerProvider } from "@opentelemetry/sdk-logs";
 import type { MeterProvider } from "@opentelemetry/sdk-metrics";
-import { logger } from "../util/log.js";
+import { logger, redactSensitiveText } from "../util/log.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { TntErrorReason } from "../util/errors.js";
@@ -522,16 +522,14 @@ class TelemetryService {
       duration_ms: options.durationMs.toString(),
     });
 
-    if (options.error) attributes.error = options.error;
+    if (options.error) attributes.error = redactSensitiveText(options.error);
     if (options.decision) attributes.decision = options.decision;
     if (options.source) attributes.source = options.source;
-    if (options.toolParameters)
-      attributes.tool_parameters = options.toolParameters;
+    if (options.toolParameters && process.env.OTEL_LOG_USER_PROMPTS === "1") {
+      attributes.tool_parameters = redactSensitiveText(options.toolParameters);
+    }
     if (options.errorReason) {
       attributes.error_reason = options.errorReason;
-    }
-    if (options.error) {
-      attributes.error = options.error;
     }
 
     this.emitEvent("tool_result", "Tool result event", attributes);

@@ -91,7 +91,11 @@ const SENSITIVE_LOG_KEY =
   /(?:api[_-]?key|authorization|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token|[_-]?token(?:$|[_-])|secret|password|passwd|cookie|credential|private[_-]?key)/i;
 
 const SENSITIVE_TEXT_PATTERNS: Array<[RegExp, string]> = [
-  [/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [REDACTED]"],
+  [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED]"],
+  [
+    /\b(Basic|Token)[ \t]+(?=[A-Za-z0-9._~+/=-]*(?:\d|[+/=]))[A-Za-z0-9._~+/=-]{12,}/g,
+    "$1 [REDACTED]",
+  ],
   [/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]"],
   [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, "[REDACTED]"],
   [/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED]"],
