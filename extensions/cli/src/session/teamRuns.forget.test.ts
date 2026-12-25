@@ -1,4 +1,8 @@
 import {
+  deliveredNotes,
+  rememberDeliveredNotes,
+} from "core/advisor/advisorStore.js";
+import {
   beginTeamRun,
   createSession,
   finishTeamRun,
@@ -7,10 +11,6 @@ import {
   getTeamRunSessionId,
   startNewSession,
 } from "core/session/index.js";
-import {
-  deliveredNotes,
-  rememberDeliveredNotes,
-} from "core/advisor/advisorStore.js";
 import {
   rememberTeamWorkflowGraph,
   teamWorkflowGraphFor,
