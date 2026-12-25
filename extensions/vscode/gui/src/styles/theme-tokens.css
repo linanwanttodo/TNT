@@ -123,20 +123,20 @@ body {
   /* Composer surface sits one step above the pane, derived from the host
      theme (never a hard-coded warm/grey fill) so it tracks GitHub/VS Code
      themes in both dark and light. */
-  --tnt-composer-radius: 10px;
-  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 11%, transparent);
+  --tnt-composer-radius: 20px;
+  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 8%, transparent);
   --tnt-composer-border-hover: color-mix(
     in srgb,
-    var(--tnt-base) 17%,
+    var(--tnt-base) 14%,
     transparent
   );
   --tnt-composer-stroke-focus: color-mix(
     in srgb,
-    var(--tnt-base) 24%,
+    var(--tnt-base) 22%,
     transparent
   );
-  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 4%, var(--tnt-pane));
-  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
+  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
+  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 6%, var(--tnt-pane));
   --tnt-composer-ring: color-mix(in srgb, var(--tnt-accent) 14%, transparent);
 }
 

@@ -678,13 +678,13 @@
    left, a faint return glyph on the right, 10px radius, no fill. */
 .agent-message-user {
   position: relative;
-  width: 100%;
-  max-width: none;
-  margin: 14px 0 4px;
-  padding: 10px 12px;
+  width: fit-content;
+  max-width: min(82%, 760px);
+  margin: 14px 0 4px auto;
+  padding: 7px 16px;
   background: var(--tnt-user-msg-bg);
-  border: 1px solid var(--tnt-stroke-secondary);
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 20px;
   color: var(--tnt-text-primary);
 }
 
@@ -1399,11 +1399,13 @@
   background: var(--tnt-composer-bg);
   width: 100%;
   min-height: 0;
-  padding: 8px 8px 2px;
+  padding: 10px 10px 4px;
   display: flex;
   flex-direction: column;
-  box-shadow: none;
-  transition: border-color 0.15s ease;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .agent-composer:hover {
@@ -3421,13 +3423,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: var(--tnt-text-tertiary);
+  background: var(--tnt-bg-tertiary);
+  color: var(--tnt-text-secondary);
   cursor: pointer;
   transition:
     color 0.12s ease,
@@ -3435,7 +3437,7 @@
 }
 
 .agent-composer-add:hover {
-  background: var(--tnt-bg-quaternary);
+  background: var(--tnt-bg-secondary);
   color: var(--tnt-text-primary);
 }
 
@@ -5787,10 +5789,10 @@ button.agent-ask-option:hover:not(:disabled) {
 }
 
 .agent-shell[data-surface="editor"][data-empty="true"] .agent-composer {
-  border-radius: 16px;
+  border-radius: 20px;
   padding: 12px 12px 8px;
   min-height: 104px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.16);
 }
 
 .agent-shell[data-surface="editor"][data-empty="true"] .agent-composer .tiptap {
@@ -5814,17 +5816,79 @@ button.agent-ask-option:hover:not(:disabled) {
   height: 28px;
 }
 
-/* Editor-surface composer with messages: a single-line pill flowing across
-   the content width instead of the taller sidebar box. */
+/* Editor-surface composer with messages. One line of text is a single-row
+   pill (plus, text, model + actions all on the same line, like the reference);
+   it only becomes a rounded box once the input wraps to more than a line. */
 .agent-shell[data-surface="editor"]:not([data-empty="true"]) .agent-composer {
-  border-radius: 16px;
+  border-radius: 20px;
   padding: 8px 10px 4px;
+  transition: border-radius 0.12s ease;
 }
 
 .agent-shell[data-surface="editor"]:not([data-empty="true"])
   .agent-composer
   .tiptap {
   min-height: 30px;
+}
+
+.agent-shell[data-surface="editor"]:not([data-empty="true"])
+  .agent-composer:not([data-multiline="true"]) {
+  border-radius: 9999px;
+  padding: 6px;
+}
+
+.agent-shell[data-surface="editor"]:not([data-empty="true"])
+  .agent-composer:not([data-multiline="true"])
+  .agent-composer-editor {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0;
+}
+
+/* The footer stops being a row and contributes its two groups directly to the
+   composer row: plus first, editor in the middle, actions at the end. */
+.agent-shell[data-surface="editor"]:not([data-empty="true"])
+  .agent-composer:not([data-multiline="true"])
+  .agent-composer-footer {
+  display: contents;
+}
+
+.agent-shell[data-surface="editor"]:not([data-empty="true"])
+  .agent-composer:not([data-multiline="true"])
+  .agent-footer-left {
+  order: 1;
+  flex: none;
+  overflow: visible;
+}
+
+.agent-shell[data-surface="editor"]:not([data-empty="true"])
+  .agent-composer:not([data-multiline="true"])
+  .agent-composer-editor
+  > div:first-child {
+  order: 2;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 2px;
+}
+
+.agent-shell[data-surface="editor"]:not([data-empty="true"])
+  .agent-composer:not([data-multiline="true"])
+  .agent-footer-right {
+  order: 3;
+  flex: none;
+  gap: 4px;
+}
+
+.agent-shell[data-surface="editor"]:not([data-empty="true"])
+  .agent-composer:not([data-multiline="true"])
+  .tiptap {
+  min-height: 0;
+  max-height: 24px;
+  overflow: hidden;
+  line-height: 24px;
 }
 
 /* Context row above the centred composer: workspace / branch / machine. */
@@ -6022,13 +6086,13 @@ button.agent-ask-option:hover:not(:disabled) {
 }
 
 .agent-plus-button {
-  background: transparent;
-  color: var(--tnt-text-tertiary);
+  background: var(--tnt-bg-tertiary);
+  color: var(--tnt-text-secondary);
 }
 
 .agent-plus-button:hover,
 .agent-plus-button[data-open="true"] {
-  background: var(--tnt-bg-quaternary);
+  background: var(--tnt-bg-secondary);
   color: var(--tnt-text-primary);
 }
 
