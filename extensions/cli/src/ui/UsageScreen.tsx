@@ -58,7 +58,7 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   const width = Math.max(40, columns - 6);
 
   useEffect(() => {
-    const models = (services.config?.config as any)?.models ?? [];
+    const models = (services.config?.getState()?.config as any)?.models ?? [];
     const accounts = models
       .filter((model: any) => model?.provider)
       .map((model: any) => ({
