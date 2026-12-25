@@ -24,6 +24,9 @@ import type { CommandInputOutcome } from "./commandInput.js";
 
 const ALLOWED_SHELLS = new Set(["bash", "zsh", "sh"]);
 
+/** How long a detached run may hold the serial chain before it gets its own shell. */
+const DETACH_GRACE_MS = 1000;
+
 export interface ShellRunOptions {
   cwd?: string;
   timeoutMs: number;
@@ -172,6 +175,8 @@ interface ShellPending {
   /** The output a detached command has accumulated since it left the session. */
   detachedBuffer?: string;
   detachedFinished?: boolean;
+  /** How long a detached run may hold the serial chain before it moves to its own shell. */
+  detachTimer?: NodeJS.Timeout;
 }
 
 interface StdinPipe {
@@ -568,7 +573,6 @@ export class ShellSession {
   ): ShellDetachment | undefined {
     if (!this.canDetach(token)) return undefined;
     const pending = this.pending!;
-    const child = this.child;
     this.clearPendingInput(pending);
     const outputSoFar = this.buffer;
     pending.detached = true;
@@ -577,13 +581,11 @@ export class ShellSession {
     pending.onDetachedFinish = handlers.onFinish;
     clearTimeout(pending.timer);
     pending.cleanup();
-    this.pending = undefined;
-    this.buffer = "";
-    this.child = null;
-    if (child) setChildRef(child, false);
-    pending.detachedChild = child ?? undefined;
-    pending.detachedBuffer = outputSoFar;
-    this.detached.add(pending);
+    pending.detachTimer = setTimeout(
+      () => this.evictDetached(pending),
+      DETACH_GRACE_MS,
+    );
+    pending.detachTimer.unref?.();
     pending.resolve({
       output: outputSoFar,
       exitCode: null,
@@ -592,20 +594,39 @@ export class ShellSession {
       aborted: false,
       detached: true,
     });
+    return { outputSoFar };
+  }
+
+  /**
+   * Move a detached run that outlived its grace onto the shell it started in
+   * and let the session start over, so a command that never ends cannot hold
+   * the serial chain forever.
+   */
+  private evictDetached(pending: ShellPending): void {
+    pending.detachTimer = undefined;
+    if (pending.detachedFinished || this.pending !== pending) return;
+    const child = this.child;
+    const buffer = this.buffer;
+    this.pending = undefined;
+    this.buffer = "";
+    this.child = null;
+    if (child) setChildRef(child, false);
+    pending.detachedChild = child ?? undefined;
+    pending.detachedBuffer = buffer;
+    this.detached.add(pending);
     pending.release();
     if (child) this.watchDetached(child, pending);
     else
       this.finishDetached(pending, {
-        output: outputSoFar,
+        output: buffer,
         cwd: this.cwd,
         exitCode: null,
         timedOut: false,
         aborted: false,
       });
-    return { outputSoFar };
   }
 
-  /** Continue feeding a detached run's output and finish from its own shell. */
+  /** Keep feeding a detached run's output and finish it from its own shell. */
   private watchDetached(
     child: ChildProcessWithoutNullStreams,
     pending: ShellPending,
@@ -696,6 +717,24 @@ export class ShellSession {
         : [...this.detached].find((run) => run.token === token);
     if (!pending || !pending.detached) return false;
     pending.aborted = true;
+    if (pending.detachTimer) {
+      clearTimeout(pending.detachTimer);
+      pending.detachTimer = undefined;
+    }
+    if (this.pending === pending) {
+      const output = this.buffer;
+      this.emitOutput(pending, output.length);
+      this.buffer = "";
+      this.kill();
+      this.settle({
+        output: `${output}\n\n[Command stopped: the background job was cancelled.]`,
+        cwd: this.cwd,
+        exitCode: null,
+        timedOut: false,
+        aborted: true,
+      });
+      return true;
+    }
     const output = pending.detachedBuffer ?? "";
     this.emitDetachedOutput(pending, output, output.length);
     pending.detachedBuffer = "";
@@ -837,6 +876,10 @@ export class ShellSession {
     if (!pending) return;
     this.pending = undefined;
     clearTimeout(pending.timer);
+    if (pending.detachTimer) {
+      clearTimeout(pending.detachTimer);
+      pending.detachTimer = undefined;
+    }
     this.clearPendingInput(pending);
     this.drainStdinPipe();
     pending.cleanup();

@@ -71,10 +71,9 @@ function extractToTemp(entryName: string, data: Buffer): string {
     });
   }
   tempEntryCounter += 1;
-  const target = path.join(
-    sessionTempDir,
-    `${tempEntryCounter}-${safeTempEntryName(entryName)}`,
-  );
+  const dir = path.join(sessionTempDir, String(tempEntryCounter));
+  fs.mkdirSync(dir, { recursive: true });
+  const target = path.join(dir, safeTempEntryName(entryName));
   fs.writeFileSync(target, data);
   return target;
 }
