@@ -136,12 +136,18 @@ export async function handleSkills(
     };
   }
 
-  // The browser shows the list; repeating it as output would leave a copy of
-  // the catalog in the transcript on every open.
+  const header = chalk.bold(t("skills.header"));
+  const lines = skills.map(
+    (skill) =>
+      `${skillLabel(skill)} - ${skill.description} ${chalk.gray(
+        `(${skill.path})`,
+      )}`,
+  );
+
   return {
     exit: false,
     openSkillsBrowser: true,
-    output: warnings.join("\n"),
+    output: [header, "", ...lines, ...warnings].join("\n"),
   };
 }
 
