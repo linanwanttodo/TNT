@@ -172,6 +172,8 @@ export interface SessionHeaderRecord {
   parentSessionId?: string;
   subagentType?: string;
   delegationDepth?: number;
+  /** Fresh id written when the transcript is compacted; stale snapshots mismatch. */
+  generation?: string;
 }
 
 export interface SessionMessageRecord {
@@ -301,6 +303,8 @@ export interface SessionSnapshotFile {
   version: 1;
   timestamp: string;
   transcriptBytes: number;
+  /** Generation of the transcript header this projection was made from. */
+  generation?: string;
   header: SessionHeaderRecord;
   info: SessionInfoFields;
   history: ChatHistoryItem[];
@@ -2058,11 +2062,13 @@ export class SessionStore {
     timestamp: string,
   ): void {
     const transcriptPath = getTranscriptPath(session.sessionId);
+    const header = this.headerFromDisk(session, scalars);
     const snapshot: SessionSnapshotFile = {
       version: 1,
       timestamp,
       transcriptBytes: fs.statSync(transcriptPath).size,
-      header: this.headerFromDisk(session, scalars),
+      generation: header.generation,
+      header,
       info: this.infoFields(session.sessionId, scalars),
       history,
     };
@@ -2144,7 +2150,10 @@ export class SessionStore {
     timestamp: string,
   ): void {
     const transcriptPath = getTranscriptPath(session.sessionId);
-    const header = this.headerFromDisk(session, scalars);
+    const header: SessionHeaderRecord = {
+      ...this.headerFromDisk(session, scalars),
+      generation: randomUUID(),
+    };
     const records: SessionRecord[] = [
       header,
       { type: "snapshot", timestamp, history },
@@ -2154,15 +2163,15 @@ export class SessionStore {
         ...this.infoFields(session.sessionId, scalars),
       },
     ];
+    try {
+      fs.rmSync(getSessionSnapshotPath(session.sessionId), { force: true });
+    } catch {
+      // The persisted generation still rejects a leftover projection.
+    }
     writeFileAtomically(
       transcriptPath,
       records.map((record) => JSON.stringify(record)).join("\n") + "\n",
     );
-    try {
-      fs.rmSync(getSessionSnapshotPath(session.sessionId), { force: true });
-    } catch {
-      // A stale projection is ignored on load once the log is shorter.
-    }
   }
 
   /** Coalesce a state-only sync; the latest snapshot wins. */
@@ -2687,8 +2696,33 @@ export class SessionStore {
    * prefix it was made from. A log shortened by compaction, or one from an
    * older build, falls back to a full replay of the log.
    */
+  private readTranscriptGeneration(transcriptPath: string): string | undefined {
+    try {
+      const fd = fs.openSync(transcriptPath, "r");
+      try {
+        const buffer = Buffer.alloc(64 * 1024);
+        const read = fs.readSync(fd, buffer, 0, buffer.length, 0);
+        const firstLine = buffer
+          .subarray(0, read)
+          .toString("utf8")
+          .split(/\r?\n/, 1)[0]
+          ?.trim();
+        if (!firstLine) return undefined;
+        const header = readJsonLine(firstLine);
+        return isHeader(header) && typeof header.generation === "string"
+          ? header.generation
+          : undefined;
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch {
+      return undefined;
+    }
+  }
+
   private readSnapshotFile(
     sessionId: string,
+    transcriptPath: string,
     transcriptSize: number,
   ): SessionSnapshotFile | null {
     const snapshotPath = getSessionSnapshotPath(sessionId);
@@ -2706,7 +2740,8 @@ export class SessionStore {
         !isHeader(parsed.header) ||
         parsed.header.sessionId !== sessionId ||
         parsed.transcriptBytes < 0 ||
-        parsed.transcriptBytes > transcriptSize
+        parsed.transcriptBytes > transcriptSize ||
+        parsed.generation !== this.readTranscriptGeneration(transcriptPath)
       ) {
         return null;
       }
@@ -2735,7 +2770,11 @@ export class SessionStore {
     transcriptPath: string,
   ): LoadedSession {
     const transcriptSize = fs.statSync(transcriptPath).size;
-    const snapshot = this.readSnapshotFile(sessionId, transcriptSize);
+    const snapshot = this.readSnapshotFile(
+      sessionId,
+      transcriptPath,
+      transcriptSize,
+    );
     const raw = snapshot
       ? this.readTranscriptTail(transcriptPath, snapshot.transcriptBytes)
       : fs.readFileSync(transcriptPath, "utf8");

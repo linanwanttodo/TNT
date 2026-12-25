@@ -8,6 +8,10 @@ import {
   startNewSession,
 } from "core/session/index.js";
 import {
+  deliveredNotes,
+  rememberDeliveredNotes,
+} from "core/advisor/advisorStore.js";
+import {
   rememberTeamWorkflowGraph,
   teamWorkflowGraphFor,
 } from "core/session/teamWorkflow.js";
@@ -39,12 +43,19 @@ describe("forgetting one session's team state", () => {
     for (const sessionId of [SESSION_A, SESSION_B]) {
       const runId = getCurrentTeamRunId(sessionId);
       if (runId) finishTeamRun(runId, "failed");
+      forgetSessionTeamState(sessionId);
     }
   });
 
   it("drops the deleted session's runs and leaves the other untouched", () => {
     const runA = beginRunIn(SESSION_A);
     const runB = beginRunIn(SESSION_B);
+    rememberDeliveredNotes(SESSION_A, [
+      { severity: "concern", note: "a note for the deleted session" },
+    ]);
+    rememberDeliveredNotes(SESSION_B, [
+      { severity: "concern", note: "a note for the live session" },
+    ]);
 
     forgetSessionTeamState(SESSION_A);
 
@@ -52,6 +63,8 @@ describe("forgetting one session's team state", () => {
     expect(getCurrentTeamRunId(SESSION_B)).toBe(runB.runId);
     expect(getTeamRunSessionId(runB.runId)).toBe(SESSION_B);
     expect(getTeamRunSessionId(runA.runId)).toBeUndefined();
+    expect(deliveredNotes(SESSION_A)).toEqual([]);
+    expect(deliveredNotes(SESSION_B)).toHaveLength(1);
   });
 
   it("forgets the deleted session's remembered workflow graphs only", () => {

@@ -100,33 +100,58 @@ export function createSharedSecretStore(globalDir: string): SharedSecretStore {
   const masterKey = (create: boolean): Buffer | undefined => {
     const keyPath = path.join(dir, MASTER_KEY_FILE);
     assertNotSymlink(keyPath);
-    try {
-      const raw = fs.readFileSync(keyPath, "utf8").trim();
-      tighten(keyPath, FILE_MODE);
-      const key = Buffer.from(raw, "hex");
-      return key.length === 32 ? key : undefined;
-    } catch {
-      if (!create) return undefined;
-    }
+    const readKey = (): Buffer | undefined => {
+      try {
+        const raw = fs.readFileSync(keyPath, "utf8").trim();
+        tighten(keyPath, FILE_MODE);
+        const key = Buffer.from(raw, "hex");
+        return key.length === 32 ? key : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    const existing = readKey();
+    if (existing) return existing;
+    if (!create) return undefined;
     ensureDir();
     const key = crypto.randomBytes(32);
+    const tmp = `${keyPath}.tmp-${process.pid}-${crypto
+      .randomBytes(6)
+      .toString("hex")}`;
     try {
-      // O_EXCL: the loser of a first-write race reads the winner's key
-      // instead of overwriting it and orphaning its ciphertext.
-      const fd = fs.openSync(keyPath, "wx", FILE_MODE);
+      const fd = fs.openSync(tmp, "wx", FILE_MODE);
       try {
         fs.writeFileSync(fd, key.toString("hex"));
+        fs.fsyncSync(fd);
       } finally {
         fs.closeSync(fd);
       }
-      tighten(keyPath, FILE_MODE);
-      return key;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-        return masterKey(false);
+      // Link the fully written key into place: the loser of a first-write
+      // race sees the winner's complete key instead of a 0-byte file
+      // created before its bytes were written.
+      try {
+        fs.linkSync(tmp, keyPath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       }
+      tighten(keyPath, FILE_MODE);
+    } catch {
       throw new Error("Could not create the shared secret store key.");
+    } finally {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {
+        // Already gone.
+      }
     }
+    // Read back whichever key won the create; retry briefly in case an
+    // older writer is still filling a file it created first.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const resolved = readKey();
+      if (resolved) return resolved;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+    return undefined;
   };
 
   const writeAtomically = (target: string, contents: string): void => {

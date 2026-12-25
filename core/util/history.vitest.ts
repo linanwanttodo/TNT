@@ -387,10 +387,23 @@ describe("rail flags and fork", () => {
     const forked = historyManager.fork("fork-source");
     expect(forked.sessionId).not.toBe("fork-source");
     expect(forked.title).toBe("Original (fork)");
+    expect(forked.parentSessionId).toBeUndefined();
     expect(historyManager.load(forked.sessionId).history).toHaveLength(1);
     expect(historyManager.load("fork-source").title).toBe("Original");
     historyManager.delete("fork-source");
     historyManager.delete(forked.sessionId);
+  });
+
+  it("lists without throwing when a pending index flush cannot write", () => {
+    const session = sessionWith(1);
+    historyManager.save(session as never);
+    historyManager.flushSessionsList();
+
+    control.failWriteFor = "sessions.json";
+    historyManager.save({ ...session, title: "Pending" } as never);
+    expect(() => historyManager.list({})).not.toThrow();
+    control.failWriteFor = null;
+    historyManager.flushSessionsList();
   });
 
   it("fork does not inherit cumulative usage or queued delegation state", () => {

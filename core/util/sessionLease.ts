@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
+import { withFileMutexSync } from "./fileMutex.js";
 import { getSessionsFolderPath } from "./paths.js";
 
 /**
@@ -98,12 +99,29 @@ export class SessionLeaseStore {
     return lease;
   }
 
+  private withMutation<T>(sessionId: string, fn: () => T): T {
+    fs.mkdirSync(this.dir, { recursive: true });
+    return withFileMutexSync(`${this.leasePath(sessionId)}.mutex`, fn, {
+      timeoutMs: 5_000,
+      staleMs: 10_000,
+    });
+  }
+
   acquire(
     sessionId: string,
     ownerId: string,
     surface?: string,
   ): LeaseAcquireResult {
-    fs.mkdirSync(this.dir, { recursive: true });
+    return this.withMutation(sessionId, () =>
+      this.acquireLocked(sessionId, ownerId, surface),
+    );
+  }
+
+  private acquireLocked(
+    sessionId: string,
+    ownerId: string,
+    surface?: string,
+  ): LeaseAcquireResult {
     const target = this.leasePath(sessionId);
     for (let attempt = 0; attempt < 5; attempt++) {
       const existing = this.read(sessionId);
@@ -112,34 +130,20 @@ export class SessionLeaseStore {
           return { ok: false, heldBy: existing };
         }
         // Already ours: refresh in place.
-        const refreshed = this.refresh(sessionId, ownerId, surface);
+        const refreshed = this.refreshLocked(sessionId, ownerId, surface);
         if (refreshed) {
           return { ok: true, lease: refreshed };
         }
         continue;
       }
-      if (existing) {
-        // Expired (or corrupt, which read() reports as null only when
-        // unparseable; an expired parseable lease lands here). Move it
-        // aside atomically: exactly one contender's rename succeeds,
-        // the others loop and observe the winner's lease.
-        const trash = `${target}.expired-${randomUUID()}`;
-        try {
-          fs.renameSync(target, trash);
-          fs.rmSync(trash, { force: true });
-        } catch {
-          continue;
-        }
-      } else {
-        // No parseable lease; the file may still exist as corrupt
-        // leftovers. Clear it the same atomic way if present.
-        try {
-          const trash = `${target}.expired-${randomUUID()}`;
-          fs.renameSync(target, trash);
-          fs.rmSync(trash, { force: true });
-        } catch {
-          // Absent: the normal first-acquire path.
-        }
+      // Expired or corrupt leftovers: move aside atomically, then verify
+      // what we moved. A contender that published a live lease between
+      // our read and the rename must have it hung back, or we would delete
+      // a lease its owner believes it holds.
+      const moved = this.parkLeaseFile(target, ownerId);
+      if (moved.state === "retry") continue;
+      if (moved.state === "live-foreign") {
+        return { ok: false, heldBy: moved.lease };
       }
       const now = this.now();
       const lease: SessionLeaseInfo = {
@@ -175,11 +179,76 @@ export class SessionLeaseStore {
   }
 
   /**
+   * Move the lease file aside and inspect it. A live lease owned by
+   * someone else is linked back before the parked copy is removed.
+   */
+  private parkLeaseFile(
+    target: string,
+    ownerId: string,
+  ):
+    | { state: "cleared" }
+    | { state: "retry" }
+    | { state: "live-foreign"; lease: SessionLeaseInfo } {
+    const trash = `${target}.expired-${randomUUID()}`;
+    try {
+      fs.renameSync(target, trash);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT"
+        ? { state: "cleared" }
+        : { state: "retry" };
+    }
+    let moved: SessionLeaseInfo | null = null;
+    try {
+      const parsed = JSON.parse(
+        fs.readFileSync(trash, "utf8"),
+      ) as SessionLeaseInfo;
+      if (
+        parsed &&
+        typeof parsed.ownerId === "string" &&
+        typeof parsed.expiresAt === "number"
+      ) {
+        moved = parsed;
+      }
+    } catch {
+      moved = null;
+    }
+    if (moved && moved.ownerId !== ownerId && this.isLive(moved)) {
+      try {
+        fs.linkSync(trash, target);
+      } catch {
+        // Someone else already published a new lease; theirs stands.
+      }
+      try {
+        fs.rmSync(trash, { force: true });
+      } catch {
+        // A leftover parked copy does not hold the lease.
+      }
+      return { state: "live-foreign", lease: moved };
+    }
+    try {
+      fs.rmSync(trash, { force: true });
+    } catch {
+      // Same as above; the stale lease is no longer at target.
+    }
+    return { state: "cleared" };
+  }
+
+  /**
    * Heartbeat: extends our lease. Returns the updated lease, or null
    * when the lease is no longer ours (expired and taken over, or
    * released) - the caller must stop treating itself as the writer.
    */
   refresh(
+    sessionId: string,
+    ownerId: string,
+    surface?: string,
+  ): SessionLeaseInfo | null {
+    return this.withMutation(sessionId, () =>
+      this.refreshLocked(sessionId, ownerId, surface),
+    );
+  }
+
+  private refreshLocked(
     sessionId: string,
     ownerId: string,
     surface?: string,
@@ -203,43 +272,45 @@ export class SessionLeaseStore {
     } finally {
       fs.rmSync(tmp, { force: true });
     }
-    // A takeover racing the rename (only possible after expiry) wins
-    // by content check: if the file no longer says we own it, we lost.
+    // The mutation lock serializes takeover and refresh, so a holder
+    // whose lease was taken over can never clobber the new holder.
     const after = this.read(sessionId);
     return after && after.ownerId === ownerId ? updated : null;
   }
 
   release(sessionId: string, ownerId: string): void {
-    const existing = this.read(sessionId);
-    if (!existing || existing.ownerId !== ownerId) {
-      return;
-    }
-    const target = this.leasePath(sessionId);
-    // Move aside first, then verify it was ours, so a lease taken over
-    // after expiry is not deleted from under its new holder.
-    const trash = `${target}.released-${randomUUID()}`;
-    try {
-      fs.renameSync(target, trash);
-    } catch {
-      return;
-    }
-    try {
-      const moved = JSON.parse(
-        fs.readFileSync(trash, "utf8"),
-      ) as SessionLeaseInfo;
-      if (moved.ownerId !== ownerId) {
-        // Not ours after all; put it back if the slot is still free.
-        try {
-          fs.linkSync(trash, target);
-        } catch {
-          // Someone else already holds a lease; theirs stands.
-        }
+    this.withMutation(sessionId, () => {
+      const existing = this.read(sessionId);
+      if (!existing || existing.ownerId !== ownerId) {
+        return;
       }
-    } catch {
-      // Corrupt moved file: nothing worth restoring.
-    } finally {
-      fs.rmSync(trash, { force: true });
-    }
+      const target = this.leasePath(sessionId);
+      // Move aside first, then verify it was ours, so a lease taken over
+      // after expiry is not deleted from under its new holder.
+      const trash = `${target}.released-${randomUUID()}`;
+      try {
+        fs.renameSync(target, trash);
+      } catch {
+        return;
+      }
+      try {
+        const moved = JSON.parse(
+          fs.readFileSync(trash, "utf8"),
+        ) as SessionLeaseInfo;
+        if (moved.ownerId !== ownerId) {
+          // Not ours after all; put it back if the slot is still free.
+          try {
+            fs.linkSync(trash, target);
+          } catch {
+            // Someone else already holds a lease; theirs stands.
+          }
+        }
+      } catch {
+        // Corrupt moved file: nothing worth restoring.
+      } finally {
+        fs.rmSync(trash, { force: true });
+      }
+    });
   }
 
   /** All live leases, optionally excluding one owner. */

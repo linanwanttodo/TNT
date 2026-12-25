@@ -25,6 +25,7 @@ import { logger } from "../util/log.js";
 import { v4 as uuidv4 } from "uuid";
 
 import { cacheSplitFromUsage } from "../cache/cacheUsage.js";
+import { clearDeliveredNotes } from "../advisor/advisorStore.js";
 import { DEFAULT_SESSION_TITLE } from "../config/constants.js";
 import { DEFAULT_TURN_BUDGET_LIMITS } from "../loop/turnBudget.js";
 import {
@@ -1709,6 +1710,7 @@ export function clearSessionTeamRuns(): void {
  * remaining session is untouched.
  */
 export function forgetSessionTeamState(sessionId: string): void {
+  clearDeliveredNotes(sessionId);
   currentTeamRunIds.delete(sessionId);
   for (const [runId, ownerSessionId] of teamRunSessions) {
     if (ownerSessionId !== sessionId) continue;

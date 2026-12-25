@@ -91,4 +91,13 @@ describe("SessionLeaseStore", () => {
     );
     expect(() => store.acquire("a/b", "host-a")).toThrow(/Invalid session id/);
   });
+
+  it("releases its per-session mutation lock after every operation", () => {
+    expect(store.acquire("s1", "host-a").ok).toBe(true);
+    store.refresh("s1", "host-a");
+    store.release("s1", "host-a");
+    expect(
+      fs.readdirSync(dir).filter((name) => name.endsWith(".mutex")),
+    ).toEqual([]);
+  });
 });

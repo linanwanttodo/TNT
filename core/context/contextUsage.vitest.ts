@@ -72,4 +72,22 @@ describe("context usage report", () => {
     clearContextUsage();
     expect(getContextUsage("session-a")).toBeUndefined();
   });
+
+  it("evicts the least recently read session when the cache is full", () => {
+    clearContextUsage();
+    for (let index = 0; index < 64; index += 1) {
+      recordContextUsage(`session-${index}`, {
+        contextWindow: 100_000,
+        conversation: index,
+      });
+    }
+    expect(getContextUsage("session-0")?.used).toBe(0);
+    recordContextUsage("session-64", {
+      contextWindow: 100_000,
+      conversation: 64,
+    });
+    expect(getContextUsage("session-0")?.used).toBe(0);
+    expect(getContextUsage("session-1")).toBeUndefined();
+    clearContextUsage();
+  });
 });
