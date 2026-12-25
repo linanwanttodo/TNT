@@ -175,12 +175,13 @@ body.vscode-light {
 }
 
 /*
- * Carbon: a neutral dark palette (graphite surfaces, cool blue accent) that
- * does not follow the host editor colours. Picked with the `tnt.theme`
- * setting; light host themes keep their own values.
+ * Carbon: the built-in dark palette (graphite surfaces, cool blue accent).
+ * It is the default for dark host themes instead of mirroring the editor
+ * colours; `tnt.theme = "vscode"` opts back into the host palette. Light
+ * themes keep their own values.
  */
-body.vscode-dark[data-tnt-theme="carbon"],
-body.vscode-high-contrast[data-tnt-theme="carbon"] {
+body.vscode-dark:not([data-tnt-theme="vscode"]),
+body.vscode-high-contrast:not([data-tnt-theme="vscode"]) {
   --tnt-base: #f0f0f0;
   --tnt-pane: #181818;
   --tnt-chrome: #141414;

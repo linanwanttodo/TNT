@@ -147,8 +147,11 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     const nonce = getNonce();
 
     const currentTheme = getTheme();
+    // Dark host themes get the built-in graphite palette unless the person
+    // asked to follow the editor colours instead.
     const themePreset =
       vscode.workspace.getConfiguration("tnt").get<string>("theme") ?? "carbon";
+    const followHostTheme = themePreset === "vscode";
     if (assignProtocol) {
       this.webviewProtocol.attach(panel.webview, "primary");
     }
@@ -163,11 +166,7 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
 
         <title>TNT</title>
       </head>
-      <body${
-        themePreset && themePreset !== "vscode"
-          ? ` data-tnt-theme="${themePreset}"`
-          : ""
-      }>
+      <body${followHostTheme ? ' data-tnt-theme="vscode"' : ""}>
         <div id="root"></div>
 
         ${
