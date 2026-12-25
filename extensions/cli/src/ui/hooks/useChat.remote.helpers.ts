@@ -126,23 +126,25 @@ export function updateStateFromRemote(
   }
 
   // Surface a pending permission request; keep it stable across refreshes.
+  // The updater compares against the request actually on screen, so a prompt
+  // whose answer failed to reach the server appears again on the next poll.
   if (setActivePermissionRequest) {
     const pending = state.pendingPermission;
-    const previousId = permissionRef?.current ?? null;
     if (pending) {
-      if (pending.requestId !== previousId) {
-        if (permissionRef) permissionRef.current = pending.requestId;
-        setActivePermissionRequest({
+      if (permissionRef) permissionRef.current = pending.requestId;
+      setActivePermissionRequest((current: any) => {
+        if (current && current.requestId === pending.requestId) return current;
+        return {
           toolName: pending.toolName,
           toolArgs: pending.toolArgs,
           requestId: pending.requestId,
           toolCallPreview: pending.toolCallPreview,
           hasDynamicEvaluation: false,
-        });
-      }
-    } else if (previousId !== null) {
+        };
+      });
+    } else {
       if (permissionRef) permissionRef.current = null;
-      setActivePermissionRequest(null);
+      setActivePermissionRequest((current: any) => (current ? null : current));
     }
   }
 }
