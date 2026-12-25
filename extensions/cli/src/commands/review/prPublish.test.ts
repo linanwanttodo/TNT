@@ -65,12 +65,22 @@ function calls(): Call[] {
   }));
 }
 
+interface FixtureComment {
+  id: number;
+  body: string;
+  created_at?: string;
+  user?: { login?: string };
+}
+
 function routeGithub(input: {
-  inlineComments?: Array<{ id: number; body: string; created_at?: string }>;
-  issueComments?: Array<{ id: number; body: string; created_at?: string }>;
+  inlineComments?: FixtureComment[];
+  issueComments?: FixtureComment[];
 }) {
   mockedExec.mockImplementation(((_file: string, args: string[]) => {
     const call = args.join(" ");
+    if (call === "api user") {
+      return JSON.stringify({ login: "tester" });
+    }
     if (call.includes("--paginate")) {
       if (call.includes("/pulls/42/comments")) {
         return JSON.stringify([input.inlineComments ?? []]);
@@ -95,6 +105,7 @@ describe("writing a review back to a pull request", () => {
           id: 55,
           body: `old\n\n${INLINE_MARKER}`,
           created_at: "2026-01-01T00:00:00Z",
+          user: { login: "tester" },
         },
         { id: 56, body: "someone else's comment" },
       ],
@@ -103,6 +114,7 @@ describe("writing a review back to a pull request", () => {
           id: 77,
           body: `${SUMMARY_MARKER}\nold summary`,
           created_at: "2026-01-01T00:00:00Z",
+          user: { login: "tester" },
         },
       ],
     });

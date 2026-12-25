@@ -156,7 +156,9 @@ describe("copyText", () => {
       fallbackDirectory: fallbackDirectory(),
     });
 
-    expect(statSync(outcome.file!).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect(statSync(outcome.file!).mode & 0o777).toBe(0o600);
+    }
     expect(outcome.file).not.toBe(second.file);
   });
 
