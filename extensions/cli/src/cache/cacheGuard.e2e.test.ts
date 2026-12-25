@@ -323,9 +323,18 @@ describe("E2E: the cache guard holds for a growing session", () => {
     expect(resumedTurn).toBeDefined();
     const firstMessages = first.body.messages ?? [];
     const resumedMessages = resumedTurn.body.messages ?? [];
-    expect(JSON.stringify(resumedMessages.slice(0, firstMessages.length))).toBe(
-      JSON.stringify(firstMessages),
-    );
+    // The environment snapshot carries the wall clock of the process that
+    // built it; everything else in the prefix must match byte for byte.
+    const withoutClock = (value: string) =>
+      value.replace(
+        /Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}( \(UTC[^)]*\))?/g,
+        "Local time: <clock>",
+      );
+    expect(
+      withoutClock(
+        JSON.stringify(resumedMessages.slice(0, firstMessages.length)),
+      ),
+    ).toBe(withoutClock(JSON.stringify(firstMessages)));
     expect(JSON.stringify(resumedTurn.body.tools)).toBe(
       JSON.stringify(first.body.tools),
     );
