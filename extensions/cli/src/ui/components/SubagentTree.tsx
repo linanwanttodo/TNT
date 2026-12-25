@@ -1,6 +1,8 @@
 import { t } from "core/i18n/index.js";
-import { Box, Text } from "ink";
-import React, { useEffect, useState } from "react";
+import { Box, Text, type DOMElement } from "ink";
+import React, { useEffect, useRef, useState } from "react";
+
+import { useClickRegion } from "../hooks/useClickRegion.js";
 
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import {
@@ -36,6 +38,10 @@ export interface SubagentTreeProps {
   now?: () => number;
   /** Injectable width for tests; unset means the terminal's columns. */
   columns?: number;
+  /** Row the keyboard cursor is on, so it can be highlighted. */
+  selectedId?: string | null;
+  /** Enter on the selected row, or a click on it: open that agent's transcript. */
+  onOpen?: (entry: SubagentTreeEntry) => void;
 }
 
 function rowLabels(): SubagentRowLabels {
@@ -91,12 +97,94 @@ export function subagentSummaryText(
  * Finished agents fold into a summary once the turn ends or their finish ages
  * out; their full transcripts stay in the breadcrumb and selector.
  */
+interface SubagentRowProps {
+  entry: SubagentTreeEntry;
+  isLast: boolean;
+  selected: boolean;
+  available: number;
+  statusWidth: number;
+  labels: SubagentRowLabels;
+  theme: ReturnType<typeof useTheme>;
+  onOpen?: (entry: SubagentTreeEntry) => void;
+}
+
+/** One agent: its summary line and the status line beneath it. */
+const SubagentRow: React.FC<SubagentRowProps> = ({
+  entry,
+  isLast,
+  selected,
+  available,
+  statusWidth,
+  labels,
+  theme,
+  onOpen,
+}) => {
+  const rowRef = useRef<DOMElement | null>(null);
+  useClickRegion(rowRef, () => {
+    onOpen?.(entry);
+  });
+
+  const plainText = sanitizeTerminalText(composeSubagentRowText(entry, labels));
+  const overflow = displayWidth(plainText) > available;
+  const status = truncateToWidth(
+    sanitizeTerminalText(subagentStatusText(entry)),
+    statusWidth,
+  );
+  const counts = composeSubagentCounts(entry, labels);
+
+  return (
+    <Box
+      ref={rowRef}
+      flexDirection="column"
+      backgroundColor={selected ? theme.background.composer : undefined}
+    >
+      <Box paddingLeft={3}>
+        <Text dimColor>{treeRowPrefix(isLast)}</Text>
+        {overflow ? (
+          <Text
+            wrap="truncate-end"
+            dimColor={
+              entry.status !== "running" && entry.status !== "waiting_input"
+            }
+          >
+            {truncateToWidth(plainText, available)}
+          </Text>
+        ) : (
+          <Text wrap="truncate-end">
+            <Text
+              bold
+              backgroundColor={theme.claude}
+              color={theme.text.inverse}
+            >
+              {sanitizeTerminalText(entry.agentType)}
+            </Text>
+            {entry.description ? (
+              <Text dimColor>
+                {` (${sanitizeTerminalText(entry.description)})`}
+              </Text>
+            ) : null}
+            {counts ? <Text dimColor>{counts}</Text> : null}
+          </Text>
+        )}
+      </Box>
+      <Box paddingLeft={3}>
+        <Text dimColor>{treeContinuationPrefix(isLast)}</Text>
+        <Text dimColor wrap="truncate-end">
+          {status}
+        </Text>
+      </Box>
+    </Box>
+  );
+};
+
 const SubagentTree: React.FC<SubagentTreeProps> = ({
   entries,
   active = true,
   collapseAfterMs,
   now,
   columns,
+  selectedId,
+  onOpen,
 }) => {
   const theme = useTheme();
   const terminal = useTerminalSize();
@@ -147,59 +235,19 @@ const SubagentTree: React.FC<SubagentTreeProps> = ({
 
   return (
     <Box flexDirection="column" flexShrink={0}>
-      {visible.map((entry, index) => {
-        const isLast = index === visible.length - 1;
-        const plainText = sanitizeTerminalText(
-          composeSubagentRowText(entry, labels),
-        );
-        const overflow = displayWidth(plainText) > available;
-        const status = truncateToWidth(
-          sanitizeTerminalText(subagentStatusText(entry)),
-          statusWidth,
-        );
-        const counts = composeSubagentCounts(entry, labels);
-
-        return (
-          <Box key={entry.id} flexDirection="column">
-            <Box paddingLeft={3}>
-              <Text dimColor>{treeRowPrefix(isLast)}</Text>
-              {overflow ? (
-                <Text
-                  wrap="truncate-end"
-                  dimColor={
-                    entry.status !== "running" &&
-                    entry.status !== "waiting_input"
-                  }
-                >
-                  {truncateToWidth(plainText, available)}
-                </Text>
-              ) : (
-                <Text wrap="truncate-end">
-                  <Text
-                    bold
-                    backgroundColor={theme.claude}
-                    color={theme.text.inverse}
-                  >
-                    {sanitizeTerminalText(entry.agentType)}
-                  </Text>
-                  {entry.description ? (
-                    <Text dimColor>
-                      {` (${sanitizeTerminalText(entry.description)})`}
-                    </Text>
-                  ) : null}
-                  {counts ? <Text dimColor>{counts}</Text> : null}
-                </Text>
-              )}
-            </Box>
-            <Box paddingLeft={3}>
-              <Text dimColor>{treeContinuationPrefix(isLast)}</Text>
-              <Text dimColor wrap="truncate-end">
-                {status}
-              </Text>
-            </Box>
-          </Box>
-        );
-      })}
+      {visible.map((entry, index) => (
+        <SubagentRow
+          key={entry.id}
+          entry={entry}
+          isLast={index === visible.length - 1}
+          selected={selectedId === entry.id}
+          available={available}
+          statusWidth={statusWidth}
+          labels={labels}
+          theme={theme}
+          onOpen={onOpen}
+        />
+      ))}
       {collapsed.length > 0 ? (
         <Box paddingLeft={3}>
           <Text dimColor wrap="truncate-end">
