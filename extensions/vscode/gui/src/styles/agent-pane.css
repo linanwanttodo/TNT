@@ -6578,3 +6578,30 @@ button.agent-ask-option:hover:not(:disabled) {
     transform: none;
   }
 }
+
+/* Mode icons carry the same accent colours as the composer pills, the way the
+   reference menu tints each entry. */
+.agent-plus-row[data-mode="plan"] .agent-plus-row-icon {
+  color: var(--tnt-mode-plan);
+}
+
+.agent-plus-row[data-mode="debug"] .agent-plus-row-icon {
+  color: var(--tnt-status-error);
+}
+
+.agent-plus-row[data-mode="multitask"] .agent-plus-row-icon {
+  color: var(--tnt-ctx-tools);
+}
+
+.agent-plus-row[data-mode="ask"] .agent-plus-row-icon {
+  color: var(--tnt-mode-ask);
+}
+
+/* Softer line weight on the small outline icons. */
+.agent-plus-row-icon svg,
+.agent-composer-icon-btn svg,
+.agent-composer-add svg,
+.agent-composer-attach svg,
+.agent-editor-meta-item svg {
+  stroke-width: 1.6;
+}
