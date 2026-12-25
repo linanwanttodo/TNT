@@ -1,12 +1,19 @@
+import { loadOpenCodeLogin } from "core/auth/opencodeLogin.js";
 import { t } from "core/i18n/index.js";
+import {
+  fetchQuotas,
+  resolveQuotaProvider,
+  sortQuotaLines,
+  type QuotaLine,
+  type QuotaSortMode,
+} from "core/quota/providers.js";
 import { readUsageSummary, usageLedgerDir } from "core/usage/usageLedger.js";
-import { fetchQuotas, type QuotaLine } from "core/quota/providers.js";
 import { Box, Text, useInput } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
 import { services } from "../services/index.js";
-
 import { renderUsageTabs } from "../usage/usageReport.js";
+
 import { handleCost } from "./commands/handlers/cost.js";
 import { handleContext } from "./commands/handlers/management.js";
 import { ScreenFrame, useTerminalSize } from "./components/ScreenFrame.js";
@@ -25,6 +32,17 @@ const TABS: readonly TabId[] = [
   "context",
   "quota",
 ];
+
+function sortLabel(mode: QuotaSortMode): string {
+  switch (mode) {
+    case "name":
+      return t("usage.quota.sortName");
+    case "balance":
+      return t("usage.quota.sortBalance");
+    default:
+      return t("usage.quota.sortDefault");
+  }
+}
 
 function tabLabel(id: TabId): string {
   switch (id) {
@@ -54,18 +72,34 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   const [tabIndex, setTabIndex] = useState(0);
   const [page, setPage] = useState(0);
   const [quota, setQuota] = useState<QuotaLine[] | null>(null);
+  const [quotaSort, setQuotaSort] = useState<QuotaSortMode>("default");
   const { columns } = useTerminalSize();
   const width = Math.max(40, columns - 6);
 
   useEffect(() => {
-    const models = (services.config?.config as any)?.models ?? [];
+    const models = (services.config?.getState()?.config as any)?.models ?? [];
     const accounts = models
       .filter((model: any) => model?.provider)
       .map((model: any) => ({
         provider: String(model.provider),
-        apiKey: model.apiKey,
-        apiBase: model.apiBase,
+        apiKey: model.apiKey as string | undefined,
+        apiBase: model.apiBase as string | undefined,
       }));
+    // A stored OpenCode sign-in supplies the token for an entry that was
+    // added without a pasted key.
+    const login = loadOpenCodeLogin();
+    if (login?.accessToken) {
+      for (const account of accounts) {
+        if (
+          !account.apiKey &&
+          resolveQuotaProvider(account.provider, account.apiBase).startsWith(
+            "opencode",
+          )
+        ) {
+          account.apiKey = login.accessToken;
+        }
+      }
+    }
     void fetchQuotas(accounts).then(setQuota);
   }, []);
 
@@ -103,15 +137,15 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
           ? [t("usage.quota.loading")]
           : quota.length === 0
             ? [t("usage.quota.empty")]
-            : quota.map(
+            : sortQuotaLines(quota, quotaSort).map(
                 (line) =>
-                  `${line.provider.padEnd(12)} ${line.value}${
+                  `${line.label.padEnd(14)} ${line.value}${
                     line.detail ? `  (${line.detail})` : ""
                   }`,
               ),
       sessions: tabs.sessions,
     } as Record<TabId, string[]> & { sessions: string[] };
-  }, [width, quota]);
+  }, [width, quota, quotaSort]);
 
   const tab = TABS[tabIndex];
   let lines: string[] = pages[tab] ?? [];
@@ -152,6 +186,15 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
       setPage(0);
       return;
     }
+    if (input === "s" && tab === "quota") {
+      const next: Record<QuotaSortMode, QuotaSortMode> = {
+        default: "name",
+        name: "balance",
+        balance: "default",
+      };
+      setQuotaSort((mode) => next[mode]);
+      return;
+    }
     if (key.downArrow || input === "j") {
       setPage((value) => Math.min(pageCount - 1, value + 1));
       return;
@@ -165,7 +208,11 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
     <ScreenFrame
       footer={
         <Text color={theme.text.secondary}>
-          {t("usage.screenHint")} {currentPage + 1}/{pageCount}
+          {t("usage.screenHint")}
+          {tab === "quota"
+            ? ` · ${t("usage.quota.sortHint", { mode: sortLabel(quotaSort) })}`
+            : ""}{" "}
+          {currentPage + 1}/{pageCount}
         </Text>
       }
     >

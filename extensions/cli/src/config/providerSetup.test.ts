@@ -50,6 +50,8 @@ describe("provider setup config generation", () => {
       "minimax-cn-preset",
       "xiaomi-mimo-cn-preset",
       "openrouter-global-preset",
+      "opencode-zen-preset",
+      "opencode-go-preset",
       "groq-global-preset",
       "together-global-preset",
       "fireworks-global-preset",
@@ -70,6 +72,28 @@ describe("provider setup config generation", () => {
     expect(mapProtocolToProvider("zhipu-cn-preset")).toBe("openai");
     // Moonshot keeps its own adapter.
     expect(mapProtocolToProvider("moonshot-cn-preset")).toBe("moonshot");
+    // Both OpenCode catalogs share the OpenCode adapter.
+    expect(mapProtocolToProvider("opencode-zen-preset")).toBe("opencode");
+    expect(mapProtocolToProvider("opencode-go-preset")).toBe("opencode");
+  });
+
+  test("writes the OpenCode presets without requiring a key for the free tier", () => {
+    expect(
+      buildConfigYaml({
+        protocol: "opencode-zen-preset",
+        apiBase: "https://opencode.ai/zen/v1",
+        apiKey: "",
+        model: "big-pickle",
+      }),
+    ).not.toContain("apiKey:");
+    expect(
+      buildConfigYaml({
+        protocol: "opencode-go-preset",
+        apiBase: "https://opencode.ai/zen/go/v1",
+        apiKey: "login-token",
+        model: "kimi-k3",
+      }),
+    ).toContain('apiKey: "login-token"');
   });
 
   test("keeps vendor presets region-qualified and free of duplicate endpoints", () => {
@@ -94,8 +118,11 @@ describe("provider setup config generation", () => {
         .filter((protocol) => protocol.id.includes("zhipu"))
         .map((protocol) => protocol.label),
     ).toEqual(["Zhipu GLM (Global)", "Zhipu GLM (CN)"]);
+    // OpenCode is one global service with two catalogs, not two regions.
     expect(
-      vendors.every((protocol) => / \((?:CN|Global)\)$/.test(protocol.label)),
+      vendors
+        .filter((protocol) => !protocol.id.startsWith("opencode-"))
+        .every((protocol) => / \((?:CN|Global)\)$/.test(protocol.label)),
     ).toBe(true);
   });
 

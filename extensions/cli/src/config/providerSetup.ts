@@ -49,8 +49,10 @@ export interface ProtocolOption {
    * `/anthropic/v1/messages`. Empty means the base URL itself.
    */
   modelsPath?: string;
-  /** True when the key is obtained by signing in through a browser. */
-  browserLogin?: boolean;
+  /** How the key is obtained when the reader does not paste one. */
+  login?: "openrouter" | "opencode";
+  /** True when the endpoint serves a free tier without an API key. */
+  freeTier?: boolean;
   contextLength: number;
   /**
    * The output cap written into the generated config, when the vendor
@@ -201,25 +203,27 @@ export const PROTOCOLS: ProtocolOption[] = [
     defaultApiBase: "https://openrouter.ai/api/v1",
     defaultModel: "",
     modelsPath: "/api/v1/models",
-    browserLogin: true,
+    login: "openrouter",
     contextLength: 200_000,
     maxTokens: 32_768,
   },
   {
     id: "opencode-zen-preset",
-    label: "OpenCode Zen (free tier)",
+    label: "OpenCode Zen (free tier, no key)",
     defaultApiBase: "https://opencode.ai/zen/v1",
-    defaultModel: "",
+    defaultModel: "big-pickle",
     modelsPath: "/v1/models",
+    freeTier: true,
     contextLength: 200_000,
     maxTokens: 32_768,
   },
   {
     id: "opencode-go-preset",
-    label: "OpenCode Go",
+    label: "OpenCode Go (browser login)",
     defaultApiBase: "https://opencode.ai/zen/go/v1",
     defaultModel: "",
     modelsPath: "/v1/models",
+    login: "opencode",
     contextLength: 200_000,
     maxTokens: 32_768,
   },
@@ -553,6 +557,9 @@ export function mapProtocolToProvider(
     case "baichuan-cn-preset":
     case "zero-one-cn-preset":
       return "openai";
+    case "opencode-zen-preset":
+    case "opencode-go-preset":
+      return "opencode";
     case "openai-chat-completions":
     case "openai-responses":
     case "openai-compatible":
@@ -695,7 +702,11 @@ export function buildConfigYaml(setup: ProviderSetup): string {
       lines.push(`    apiBase: "${escapeYaml(apiBase)}"`);
     }
 
-    lines.push(`    apiKey: "${escapeYaml(setup.apiKey)}"`);
+    // Free tiers need no key at all; the OpenCode adapter supplies its own
+    // placeholder so the request still carries an Authorization header.
+    if (setup.apiKey) {
+      lines.push(`    apiKey: "${escapeYaml(setup.apiKey)}"`);
+    }
   }
 
   lines.push("");

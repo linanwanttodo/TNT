@@ -1,3 +1,5 @@
+/* eslint-disable max-lines, complexity -- the whole provider wizard is one screen with one state machine */
+import { loginOpenCodeConsole } from "core/auth/opencodeLogin.js";
 import { t } from "core/i18n/index.js";
 import { Box, Text, useApp } from "ink";
 import React, { useEffect, useRef, useState } from "react";
@@ -83,6 +85,19 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
     url?: string;
     error?: string;
   }>({ pending: false });
+  const [deviceLogin, setDeviceLogin] = useState<{
+    pending: boolean;
+    userCode?: string;
+    url?: string;
+    error?: string;
+  }>({ pending: false });
+  const deviceAbort = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      deviceAbort.current?.abort();
+    },
+    [],
+  );
   // Ink can deliver a typed run as several data events before React commits a
   // state update. The ref accumulates across those events; state is only for
   // painting. Without it, a slow runner keeps only the last chunk.
@@ -93,7 +108,10 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const protocolIndexRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (step !== "model" || !apiKey || !baseUrl) return;
+    if (step !== "model" || !baseUrl) return;
+    // A free tier lists its models without a key; every other vendor needs
+    // one before the listing can authenticate.
+    if (!apiKey && !protocol.freeTier) return;
     if (!protocol.modelsPath) return;
     const controller = new AbortController();
     const load = async () => {
@@ -141,6 +159,7 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   };
 
   const cancel = () => {
+    deviceAbort.current?.abort();
     onCancel();
     if (standalone) exit();
   };
@@ -171,6 +190,41 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       });
     } finally {
       browserLoginPending.current = false;
+    }
+  };
+
+  /**
+   * OpenCode signs in through the OAuth device flow: the browser shows a short
+   * code, the terminal polls until it is approved and stores the session. The
+   * access token becomes the key this setup writes for the Go endpoint.
+   */
+  const beginOpenCodeLogin = async () => {
+    if (deviceLogin.pending) return;
+    deviceAbort.current?.abort();
+    const controller = new AbortController();
+    deviceAbort.current = controller;
+    setDeviceLogin({ pending: true });
+    try {
+      const session = await loginOpenCodeConsole({
+        signal: controller.signal,
+        onDeviceCode: (info) =>
+          setDeviceLogin({
+            pending: true,
+            userCode: info.userCode,
+            url: info.verificationUrl,
+          }),
+      });
+      setDeviceLogin({ pending: false });
+      setValueFor("apiKey", session.accessToken);
+      setError(undefined);
+      setStep("model");
+    } catch (error) {
+      setDeviceLogin({
+        pending: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      deviceAbort.current = null;
     }
   };
 
@@ -228,7 +282,7 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       setValueFor("model", "");
       setError(undefined);
       if (hasApiPath(normalized)) {
-        setStep("apiKey");
+        setStep(protocol.freeTier ? "model" : "apiKey");
         return;
       }
       // Bare host: ask the endpoint whether it serves under /v1 or from the
@@ -238,7 +292,7 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
         (resolved) => {
           setProbing(false);
           setValueFor("baseUrl", resolved);
-          setStep("apiKey");
+          setStep(protocol.freeTier ? "model" : "apiKey");
         },
       );
       return;
@@ -247,8 +301,12 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
     if (current === "apiKey") {
       const trimmed = value.trim();
       if (!trimmed) {
-        if (protocol.browserLogin) {
+        if (protocol.login === "openrouter") {
           void beginBrowserLogin();
+          return;
+        }
+        if (protocol.login === "opencode") {
+          void beginOpenCodeLogin();
           return;
         }
         setError(t("setup.apiKeyRequired"));
@@ -486,7 +544,9 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       case "baseUrl":
         return t("setup.baseUrlPrompt");
       case "apiKey":
-        return t("setup.apiKeyPrompt");
+        return protocol.login === "opencode"
+          ? t("setup.opencodeApiKeyPrompt")
+          : t("setup.apiKeyPrompt");
       case "model":
         return t("setup.modelPrompt");
       default:
@@ -642,6 +702,27 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       {browserLogin.error ? (
         <Box marginTop={1}>
           <Text color="red">{browserLogin.error}</Text>
+        </Box>
+      ) : null}
+
+      {deviceLogin.pending || deviceLogin.userCode ? (
+        <Box marginTop={1} flexDirection="column">
+          {deviceLogin.userCode ? (
+            <>
+              <Text color="gray">{t("setup.deviceLoginCode")}</Text>
+              <Text bold>{deviceLogin.userCode}</Text>
+              <Text color="gray">{t("setup.deviceLoginUrl")}</Text>
+              <Text>{deviceLogin.url}</Text>
+            </>
+          ) : (
+            <Text color="gray">{t("setup.deviceLoginWaiting")}</Text>
+          )}
+        </Box>
+      ) : null}
+
+      {deviceLogin.error ? (
+        <Box marginTop={1}>
+          <Text color="red">{deviceLogin.error}</Text>
         </Box>
       ) : null}
 
