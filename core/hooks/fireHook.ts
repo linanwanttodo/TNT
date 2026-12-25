@@ -383,7 +383,25 @@ export async function fireUserPromptSubmit(
  * turns. The note is held per session and taken by the first prompt of the
  * run, which is where the reference delivers it too.
  */
-const pendingSessionContext = new Map<string, string>();
+interface PendingSessionContext {
+  note: string;
+  at: number;
+}
+
+const SESSION_CONTEXT_LIMIT = 32;
+const SESSION_CONTEXT_TTL_MS = 30 * 60 * 1000;
+const pendingSessionContext = new Map<string, PendingSessionContext>();
+
+function rememberSessionContext(key: string, note: string): void {
+  if (
+    !pendingSessionContext.has(key) &&
+    pendingSessionContext.size >= SESSION_CONTEXT_LIMIT
+  ) {
+    const oldest = pendingSessionContext.keys().next().value;
+    if (oldest !== undefined) pendingSessionContext.delete(oldest);
+  }
+  pendingSessionContext.set(key, { note, at: Date.now() });
+}
 
 function sessionContextKey(): string {
   try {
@@ -403,9 +421,11 @@ export function takeSessionStartContext(
   sessionId?: string,
 ): string | undefined {
   const key = sessionId ?? sessionContextKey();
-  const note = pendingSessionContext.get(key);
+  const held = pendingSessionContext.get(key);
   pendingSessionContext.delete(key);
-  return note;
+  if (!held) return undefined;
+  if (Date.now() - held.at > SESSION_CONTEXT_TTL_MS) return undefined;
+  return held.note;
 }
 
 export async function fireSessionStart(
@@ -424,7 +444,7 @@ export async function fireSessionStart(
 
   const result = await hooksPort()!.fireEvent(input, signal);
   if (result.additionalContext) {
-    pendingSessionContext.set(
+    rememberSessionContext(
       input.session_id || sessionContextKey(),
       capHookContext(compactSkillReminder(result.additionalContext)),
     );
