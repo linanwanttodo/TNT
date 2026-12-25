@@ -5,7 +5,7 @@ import { setWorkspaceFileService } from "../tools/workspaceFiles.js";
 import type { ShellTransport } from "./shellTransport.js";
 
 import { quotePosix, type SshMaster } from "./master.js";
-import { SshIde } from "./remoteIde.js";
+import { SshIde, ensureRemotePathWithinRoot } from "./remoteIde.js";
 import { SshWorkspaceFileService } from "./workspaceFileService.js";
 
 export interface ActiveSshSession {
@@ -75,22 +75,24 @@ export function getActiveSshIde(): SshIde | undefined {
 
 /**
  * Resolves a tool's path argument against the remote workspace root. Local
- * workspace-relative paths and remote-absolute paths are both accepted.
+ * workspace-relative paths and remote-absolute paths are both accepted, but
+ * the result must stay inside the remote root.
  */
 export function remoteToolPath(pathArg?: string): string {
   const session = active;
   if (!session) throw new Error("No SSH session is active.");
   const root = session.remoteRoot ?? session.remoteCwd ?? "/";
   if (!pathArg || pathArg === ".") return root;
-  if (pathArg.startsWith("/")) return pathArg;
+  if (pathArg.startsWith("/")) {
+    return ensureRemotePathWithinRoot(root, pathArg);
+  }
   const localAbsolute = path.resolve(session.localCwd, pathArg);
   const relative = path.relative(path.resolve(session.localCwd), localAbsolute);
+  if (relative === "") return root;
   if (!relative.startsWith("..") && !path.isAbsolute(relative)) {
-    return relative
-      ? path.posix.join(root, relative.split(path.sep).join("/"))
-      : root;
+    return ensureRemotePathWithinRoot(root, relative.split(path.sep).join("/"));
   }
-  return path.posix.join(root, pathArg.split(path.sep).join("/"));
+  return ensureRemotePathWithinRoot(root, pathArg.split(path.sep).join("/"));
 }
 
 /**

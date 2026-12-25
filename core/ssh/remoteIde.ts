@@ -28,6 +28,32 @@ export function checkRemotePath(value: string): string {
   return value;
 }
 
+/**
+ * Normalizes a remote path and refuses anything that leaves the workspace root.
+ * Relative paths resolve against the root; absolute paths are only accepted
+ * when they already point inside it.
+ */
+export function ensureRemotePathWithinRoot(
+  remoteRoot: string,
+  target: string,
+): string {
+  const checked = checkRemotePath(target);
+  const root = path.posix.resolve("/", remoteRoot);
+  const normalizedRoot = root === "/" ? "/" : root.replace(/\/+$/, "");
+  const normalized = path.posix.resolve(normalizedRoot, checked);
+  const relative = path.posix.relative(normalizedRoot, normalized);
+  if (
+    relative === ".." ||
+    relative.startsWith("../") ||
+    path.posix.isAbsolute(relative)
+  ) {
+    throw new Error(
+      `Remote path ${target} is outside the SSH workspace root ${normalizedRoot}.`,
+    );
+  }
+  return normalized;
+}
+
 function shQuote(value: string): string {
   if (value.includes("\u0000")) {
     throw new Error("Remote commands cannot contain NUL bytes.");
@@ -52,7 +78,11 @@ dir=$(dirname -- "$target")
 mkdir -p -- "$dir" || exit 1
 tmp=$(mktemp "$dir/.tnt-write.XXXXXX") || exit 1
 if ! cat > "$tmp"; then rm -f -- "$tmp"; exit 1; fi
-if [ -e "$target" ]; then chmod --reference="$target" "$tmp" 2>/dev/null || true; fi
+mode=""
+if [ -e "$target" ]; then
+  mode=$(stat -c %a -- "$target" 2>/dev/null || stat -f %Lp -- "$target" 2>/dev/null || true)
+fi
+if [ -n "$mode" ]; then chmod "$mode" -- "$tmp" 2>/dev/null || true; else chmod 0644 -- "$tmp"; fi
 if ! mv -f -- "$tmp" "$target"; then rm -f -- "$tmp"; exit 1; fi
 `;
 
@@ -81,9 +111,9 @@ cd -- "$1" || exit 3
 pattern=$2
 limit=$3
 if command -v rg >/dev/null 2>&1; then
-  rg --files --glob "$pattern" -- . 2>/dev/null | head -n "$limit"
+  rg --files --glob="$pattern" -- . 2>/dev/null | head -n "$limit"
 else
-  find . -type f 2>/dev/null | sed 's#^\\./##' | head -n 20000
+  find . -type f 2>/dev/null | sed 's#^\\./##' | head -n "$limit"
 fi
 `;
 
@@ -94,7 +124,7 @@ limit=$3
 file_pattern=$4
 if command -v rg >/dev/null 2>&1; then
   if [ -n "$file_pattern" ]; then
-    rg -n --no-heading --color never --glob "$file_pattern" -e "$pattern" -- . 2>/dev/null | head -n "$limit"
+    rg -n --no-heading --color never --glob="$file_pattern" -e "$pattern" -- . 2>/dev/null | head -n "$limit"
   else
     rg -n --no-heading --color never -e "$pattern" -- . 2>/dev/null | head -n "$limit"
   fi
@@ -135,7 +165,8 @@ function globToRegExp(pattern: string): RegExp {
 }
 
 function matchesRemoteGlob(rel: string, pattern: string): boolean {
-  return globToRegExp(pattern).test(rel);
+  const candidate = pattern.includes("/") ? rel : path.posix.basename(rel);
+  return globToRegExp(pattern).test(candidate);
 }
 
 function fileTypeFor(kind: string): FileType {
@@ -179,7 +210,7 @@ export class SshIde extends FileSystemIde {
   }
 
   async readPath(filePath: string): Promise<string> {
-    const target = checkRemotePath(filePath);
+    const target = ensureRemotePathWithinRoot(this.remoteRoot, filePath);
     const result = await this.runScript(
       READ_SCRIPT,
       [target, String(this.maxReadBytes)],
@@ -202,7 +233,7 @@ export class SshIde extends FileSystemIde {
   }
 
   async writePath(filePath: string, contents: string): Promise<void> {
-    const target = checkRemotePath(filePath);
+    const target = ensureRemotePathWithinRoot(this.remoteRoot, filePath);
     const result = await this.runScript(WRITE_SCRIPT, [target], {
       input: contents,
     });
@@ -216,7 +247,7 @@ export class SshIde extends FileSystemIde {
   }
 
   async existsPath(filePath: string): Promise<boolean> {
-    const target = checkRemotePath(filePath);
+    const target = ensureRemotePathWithinRoot(this.remoteRoot, filePath);
     const result = await this.runScript(
       'if [ -e "$1" ]; then exit 0; else exit 1; fi',
       [target],
@@ -237,7 +268,10 @@ export class SshIde extends FileSystemIde {
   }
 
   async removeFile(fileUri: string): Promise<void> {
-    const target = checkRemotePath(fileURLToPath(fileUri));
+    const target = ensureRemotePathWithinRoot(
+      this.remoteRoot,
+      fileURLToPath(fileUri),
+    );
     const result = await this.runScript('rm -f -- "$1"', [target]);
     if (result.code !== 0) {
       throw new Error(
@@ -248,7 +282,9 @@ export class SshIde extends FileSystemIde {
 
   async getFileStats(fileUris: string[]): Promise<FileStatsMap> {
     if (fileUris.length === 0) return {};
-    const paths = fileUris.map((uri) => checkRemotePath(fileURLToPath(uri)));
+    const paths = fileUris.map((uri) =>
+      ensureRemotePathWithinRoot(this.remoteRoot, fileURLToPath(uri)),
+    );
     const result = await this.runScript(STATS_SCRIPT, paths);
     if (result.code !== 0) return {};
     const byPath = new Map(fileUris.map((uri) => [fileURLToPath(uri), uri]));
@@ -267,7 +303,10 @@ export class SshIde extends FileSystemIde {
   }
 
   async listDir(dir: string): Promise<[string, FileType][]> {
-    const target = checkRemotePath(fileURLToPath(dir));
+    const target = ensureRemotePathWithinRoot(
+      this.remoteRoot,
+      fileURLToPath(dir),
+    );
     const result = await this.runScript(LIST_DIR_SCRIPT, [target]);
     if (result.code === 3) {
       throw new Error(`Directory does not exist: ${target}`);
@@ -291,7 +330,10 @@ export class SshIde extends FileSystemIde {
     pattern: string,
     options: { baseDir?: string; maxResults?: number } = {},
   ): Promise<string[]> {
-    const base = checkRemotePath(options.baseDir ?? this.remoteRoot);
+    const base = ensureRemotePathWithinRoot(
+      this.remoteRoot,
+      options.baseDir ?? this.remoteRoot,
+    );
     const limit = options.maxResults ?? this.defaultMaxResults;
     const result = await this.runScript(GLOB_SCRIPT, [
       base,
@@ -318,7 +360,10 @@ export class SshIde extends FileSystemIde {
       maxResults?: number;
     } = {},
   ): Promise<string> {
-    const base = checkRemotePath(options.baseDir ?? this.remoteRoot);
+    const base = ensureRemotePathWithinRoot(
+      this.remoteRoot,
+      options.baseDir ?? this.remoteRoot,
+    );
     const limit = options.maxResults ?? this.defaultMaxResults;
     const result = await this.runScript(SEARCH_SCRIPT, [
       base,
