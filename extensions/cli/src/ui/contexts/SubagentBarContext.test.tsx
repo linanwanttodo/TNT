@@ -10,11 +10,7 @@ import {
 } from "./SubagentBarContext.js";
 
 /** Renders nothing; hands the latest controller to the test on every render. */
-function Probe({
-  onReady,
-}: {
-  onReady: (bar: SubagentBarController) => void;
-}) {
+function Probe({ onReady }: { onReady: (bar: SubagentBarController) => void }) {
   const bar = useSubagentBarOptional();
   useEffect(() => {
     if (bar) onReady(bar);
