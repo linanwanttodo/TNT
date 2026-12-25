@@ -112,6 +112,33 @@ describe("messageQueue", () => {
     expect(messageQueue.getAllMessages()[0].automationId).toBe("auto-1");
   });
 
+  it("does not announce a full clear when scheduled entries survive", async () => {
+    await messageQueue.enqueueMessage("typed");
+    await messageQueue.enqueueMessage(
+      "scheduled prompt",
+      undefined,
+      undefined,
+      {
+        origin: "scheduled",
+        automationId: "auto-1",
+      },
+    );
+    const cleared = vi.fn();
+    const removed = vi.fn();
+    messageQueue.on("messageCleared", cleared);
+    messageQueue.on("messageRemoved", removed);
+
+    messageQueue.clearMessages({ preserveScheduled: true });
+
+    expect(cleared).not.toHaveBeenCalled();
+    expect(removed).toHaveBeenCalledTimes(1);
+    expect((removed.mock.calls[0]?.[0] as { message: string }).message).toBe(
+      "typed",
+    );
+    messageQueue.off("messageCleared", cleared);
+    messageQueue.off("messageRemoved", removed);
+  });
+
   it("clears every waiting entry on reset", async () => {
     await messageQueue.enqueueMessage("first");
     await messageQueue.enqueueMessage("second");

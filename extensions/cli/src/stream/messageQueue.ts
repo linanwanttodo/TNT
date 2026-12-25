@@ -122,10 +122,21 @@ class MessageQueue extends EventEmitter {
     if (this.queue.length === 0) {
       return 0;
     }
+    const removed = options.preserveScheduled
+      ? this.queue.filter((entry) => entry.origin !== "scheduled")
+      : [...this.queue];
     this.queue = options.preserveScheduled
       ? this.queue.filter((entry) => entry.origin === "scheduled")
       : [];
-    this.emit("messageCleared");
+    // A cleared event resets the view; when scheduled entries survive, report
+    // the removals one by one so those rows stay on screen.
+    if (this.queue.length === 0) {
+      this.emit("messageCleared");
+    } else {
+      for (const entry of removed) {
+        this.emit("messageRemoved", entry);
+      }
+    }
     return this.queue.length;
   }
 
