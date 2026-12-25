@@ -11,9 +11,17 @@ import type { WorkflowEvent } from "./types";
 export function createJsonlLedger(filePath: string): {
   append: (e: WorkflowEvent & { runId: string }) => void;
 } {
+  let directoryReady = false;
   return {
     append(event) {
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      if (!directoryReady) {
+        try {
+          fs.mkdirSync(path.dirname(filePath), { recursive: true });
+          directoryReady = true;
+        } catch {
+          // A failed mkdir surfaces on the append below.
+        }
+      }
       fs.appendFileSync(filePath, `${JSON.stringify(event)}\n`, "utf8");
     },
   };

@@ -65,6 +65,25 @@ async function runOneTick(
 }
 
 describe("AutonomousGoalHost", () => {
+  it("can restart after stop and run ticks again", async () => {
+    store.addGoal({
+      title: "Restarted work",
+      detail: "Should run after restart",
+      workspace: "/repo/a",
+    });
+    let runs = 0;
+    const host = makeHost(async () => {
+      runs += 1;
+      return { summary: "done", progress: false };
+    });
+    expect(host.start()).toBe(true);
+    host.stop();
+    expect(host.start()).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    host.stop();
+    expect(runs).toBeGreaterThan(0);
+  });
+
   it("runs a queued goal, records verified progress and schedules the next run", async () => {
     const goal = store.addGoal({
       title: "Queued work",

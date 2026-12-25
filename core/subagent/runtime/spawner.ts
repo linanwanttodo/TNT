@@ -157,9 +157,10 @@ export function updateSubagentRun(
     ...(run.result ? { result: run.result } : {}),
   });
   if (isSettled(run.status)) {
-    // The parent context is only needed while the child can still run.
-    run.parentContext = undefined;
-    run.pendingMessages = [];
+    // A settled run keeps its parent context and queued messages until
+    // pruneSettledRuns drops it: a message queued as the child settles is
+    // still delivered on the next resume, and the parent context keeps the
+    // delegation depth bound for a resumed run.
     pruneSettledRuns();
   }
   return run;

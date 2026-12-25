@@ -546,6 +546,7 @@ class WorkflowRun {
   private budgetInFlight = 0;
   private maxObservedCostUsd = 0;
   private maxObservedTokens = 0;
+  private usageObserved = false;
   private readonly budgetWaiters: {
     resolve: () => void;
     reject: (error: unknown) => void;
@@ -706,19 +707,28 @@ class WorkflowRun {
       return true;
     }
     if (this.limits.budgetUsd !== undefined) {
-      const unit = this.maxObservedCostUsd || this.limits.budgetUsd;
+      // A zero unit after usage was observed means the provider reports no
+      // cost (local models, failures without usage); reserving the whole cap
+      // then would serialize every later dispatch for nothing.
+      const unit = this.usageObserved
+        ? this.maxObservedCostUsd
+        : this.limits.budgetUsd;
       if (
+        unit > 0 &&
         this.usage.costUsd + (this.budgetInFlight + 1) * unit >
-        this.limits.budgetUsd
+          this.limits.budgetUsd
       ) {
         return false;
       }
     }
     if (this.limits.budgetTokens !== undefined) {
-      const unit = this.maxObservedTokens || this.limits.budgetTokens;
+      const unit = this.usageObserved
+        ? this.maxObservedTokens
+        : this.limits.budgetTokens;
       if (
+        unit > 0 &&
         this.spentTokens() + (this.budgetInFlight + 1) * unit >
-        this.limits.budgetTokens
+          this.limits.budgetTokens
       ) {
         return false;
       }
@@ -840,6 +850,7 @@ class WorkflowRun {
         this.maxObservedTokens,
         agentUsage.promptTokens + agentUsage.completionTokens,
       );
+      this.usageObserved = true;
       // Crossing the cap aborts in-flight dispatches immediately and
       // assertCanDispatch blocks every later agent() before dispatch.
       // Failure usage is booked too so failures cannot spend past the
@@ -862,14 +873,20 @@ class WorkflowRun {
         pendingOutput = "";
         return;
       }
-      const delta = pendingOutput.slice(-MAX_OUTPUT_DELTA_CHARS);
+      const pending = pendingOutput;
       pendingOutput = "";
-      this.emit({
-        type: "agent_progress",
-        id,
-        outputDelta: delta,
-        timestamp: Date.now(),
-      });
+      for (
+        let offset = 0;
+        offset < pending.length;
+        offset += MAX_OUTPUT_DELTA_CHARS
+      ) {
+        this.emit({
+          type: "agent_progress",
+          id,
+          outputDelta: pending.slice(offset, offset + MAX_OUTPUT_DELTA_CHARS),
+          timestamp: Date.now(),
+        });
+      }
     };
     const report = (progress: WorkflowAgentProgress): void => {
       // Reports before agent_started or after settling are dropped: the
@@ -906,9 +923,7 @@ class WorkflowRun {
         });
       }
       if (typeof progress.outputDelta === "string" && progress.outputDelta) {
-        pendingOutput = (pendingOutput + progress.outputDelta).slice(
-          -MAX_OUTPUT_DELTA_CHARS * 2,
-        );
+        pendingOutput += progress.outputDelta;
         if (outputFlushTimer === undefined) {
           outputFlushTimer = setTimeout(flushOutput, OUTPUT_FLUSH_MS);
           // A pending flush must never hold the host process open.
@@ -1004,10 +1019,14 @@ class WorkflowRun {
             );
             throw budgetBeforeBooking;
           }
-          if (attempt <= agentOpts.retries) {
+          if (
+            attempt <= agentOpts.retries &&
+            (!this.runAbort.signal.aborted || this.budgetError)
+          ) {
             // If this attempt's own failure usage crossed the cap, the
             // assertCanDispatch at the top of the next attempt throws
-            // the budget error before dispatching the retry.
+            // the budget error before dispatching the retry. A run aborted
+            // for any other reason (timeout, script settle) never retries.
             continue;
           }
           flushOutput();
@@ -1210,12 +1229,18 @@ class WorkflowRun {
       const settledAll = Promise.allSettled([...this.inFlightAgents]).then(
         () => true,
       );
-      const inGrace = await Promise.race([
-        settledAll,
-        new Promise<false>((resolve) =>
-          setTimeout(() => resolve(false), SETTLE_GRACE_MS),
-        ),
-      ]);
+      let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      let inGrace: boolean;
+      try {
+        inGrace = await Promise.race([
+          settledAll,
+          new Promise<false>((resolve) => {
+            graceTimer = setTimeout(() => resolve(false), SETTLE_GRACE_MS);
+          }),
+        ]);
+      } finally {
+        if (graceTimer !== undefined) clearTimeout(graceTimer);
+      }
       if (!inGrace) {
         this.emitLog(
           `workflow finalize gave up waiting for ${this.inFlightAgents.size} in-flight agent dispatch(es) after ${SETTLE_GRACE_MS}ms; any later usage from them is not booked`,
