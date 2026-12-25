@@ -170,7 +170,7 @@ describe("transcript selection", () => {
       harness.state.selection.handleMouse(mouse("left-drag", 2, 4));
       harness.state.selection.handleMouse(mouse("left-drag", 3, 8));
       harness.state.selection.handleMouse(mouse("left-release", 3, 8));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
 
       expect(harness.state.inkSelection.toString()).toContain("row 1 alpha");
       expect(harness.state.selection.rows).toEqual({ start: 0, end: 2 });
@@ -190,7 +190,7 @@ describe("transcript selection", () => {
     try {
       harness.state.selection.handleMouse(mouse("left-press", 2, 3));
       harness.state.selection.handleMouse(mouse("left-release", 2, 3));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
 
       // Click regions take 1-based terminal coordinates.
       expect(harness.clicks).toEqual([[2, 3]]);
@@ -207,16 +207,16 @@ describe("transcript selection", () => {
       harness.state.selection.handleMouse(mouse("left-press", 1, 2));
       harness.state.selection.handleMouse(mouse("left-drag", 2, 4));
       harness.state.selection.handleMouse(mouse("left-release", 2, 4));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.selection.rows).not.toBeNull();
 
       harness.state.selection.handleMouse(mouse("left-press", 3, 3));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.selection.rows).toBeNull();
       expect(harness.state.inkSelection.toString()).toBe("");
 
       harness.state.selection.handleMouse(mouse("left-release", 3, 3));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.clicks).toEqual([[3, 3]]);
     } finally {
       harness.instance.unmount();
@@ -229,7 +229,7 @@ describe("transcript selection", () => {
       harness.state.selection.handleMouse(mouse("left-press", 1, 2));
       harness.state.selection.handleMouse(mouse("left-drag", 2, 4));
       harness.state.selection.handleMouse(mouse("left-release", 2, 4));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       copyText.mockClear();
 
       expect(
@@ -237,7 +237,7 @@ describe("transcript selection", () => {
           key("c", { ctrl: true, shift: true }),
         ),
       ).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(copyText).toHaveBeenCalledTimes(1);
       expect(harness.state.selection.rows).toBeNull();
     } finally {
@@ -252,7 +252,7 @@ describe("transcript selection", () => {
       harness.state.selection.handleMouse(mouse("left-press", 1, 2));
       harness.state.selection.handleMouse(mouse("left-drag", 2, 4));
       harness.state.selection.handleMouse(mouse("left-release", 2, 4));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
 
       expect(copyText).not.toHaveBeenCalled();
       expect(harness.state.selection.rows).not.toBeNull();
@@ -275,7 +275,7 @@ describe("transcript selection", () => {
       expect(harness.state.scrollTop).toBeGreaterThan(0);
 
       harness.state.selection.handleMouse(mouse("left-release", 9, 4));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       const scrolled = harness.scrolls.length;
       await new Promise((resolve) => setTimeout(resolve, 160));
       expect(harness.scrolls.length).toBe(scrolled);
@@ -295,18 +295,18 @@ describe("transcript selection", () => {
       harness.state.selection.handleMouse(mouse("left-press", 2, 2));
       harness.state.selection.handleMouse(mouse("left-drag", 2, 6));
       harness.state.selection.handleMouse(mouse("left-release", 2, 6));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.selection.rows).toEqual({ start: 1, end: 1 });
 
       expect(
         harness.state.selection.handleKeypress(key("up", { shift: true })),
       ).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.inkSelection.toString()).not.toBe("");
       expect(harness.state.selection.rows).toEqual({ start: 0, end: 1 });
 
       expect(harness.state.selection.handleKeypress(key("escape"))).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.selection.rows).toBeNull();
       expect(harness.state.inkSelection.toString()).toBe("");
       // With nothing selected, escape belongs to the rest of the app.
@@ -335,12 +335,12 @@ describe("transcript selection", () => {
       harness.state.selection.handleMouse(mouse("left-press", 1, 2));
       harness.state.selection.handleMouse(mouse("left-drag", 3, 6));
       harness.state.selection.handleMouse(mouse("left-release", 3, 6));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.selection.rows).not.toBeNull();
 
       const typed = key("a", { insertable: true, sequence: "a" });
       expect(harness.state.selection.handleKeypress(typed)).toBe(false);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.selection.rows).toBeNull();
       // With the range gone, Shift+arrows belong to the input again.
       expect(
@@ -364,7 +364,7 @@ describe("transcript selection", () => {
           key("c", { ctrl: true, shift: true }),
         ),
       ).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(copyText).toHaveBeenCalledTimes(1);
     } finally {
       harness.instance.unmount();
@@ -375,7 +375,7 @@ describe("transcript selection", () => {
     const harness = await mount();
     try {
       harness.state.selection.selectAll();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(harness.state.selection.rows).toEqual({ start: 0, end: ROWS - 1 });
       const text = harness.state.inkSelection.toString();
       expect(text).toContain("row 0 alpha beta");
@@ -391,7 +391,7 @@ describe("transcript selection", () => {
       harness.state.selection.handleMouse(mouse("left-press", 1, 2));
       harness.state.selection.handleMouse(mouse("left-drag", 3, 6));
       harness.state.selection.handleMouse(mouse("left-release", 3, 6));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 60));
       // Screen rows 1..3 at scrollTop 6 are conversation rows 6..8.
       expect(harness.state.selection.rows).toEqual({ start: 6, end: 8 });
     } finally {

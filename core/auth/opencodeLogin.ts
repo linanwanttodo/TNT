@@ -10,7 +10,6 @@ import path from "path";
 import { t } from "../i18n/index.js";
 import { writeFileAtomically } from "../util/atomicWrite.js";
 import { env } from "../util/env.js";
-import { setConfigFilePermissions } from "../util/paths.js";
 
 export const OPENCODE_CONSOLE_SERVER = "https://opencode.ai/console";
 export const OPENCODE_CLIENT_ID = "opencode-cli";
@@ -268,7 +267,11 @@ export function saveOpenCodeLogin(
   const file = opencodeLoginPath(continueHome);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeFileAtomically(file, JSON.stringify(session, null, 2));
-  setConfigFilePermissions(file);
+  try {
+    if (process.platform !== "win32") fs.chmodSync(file, 0o600);
+  } catch {
+    // Filesystems that reject chmod keep the closest mode umask allows.
+  }
 }
 
 export function clearOpenCodeLogin(continueHome = env.continueHome): void {
