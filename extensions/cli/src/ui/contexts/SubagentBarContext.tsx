@@ -1,3 +1,4 @@
+import { t } from "core/i18n/index.js";
 import React, { createContext, useContext, useRef, useState } from "react";
 
 /**
@@ -85,7 +86,7 @@ export const SubagentBarProvider: React.FC<{ children: React.ReactNode }> = ({
 export function useSubagentBar(): SubagentBarController {
   const controller = useContext(SubagentBarContext);
   if (!controller) {
-    throw new Error("useSubagentBar must be used inside SubagentBarProvider");
+    throw new Error(t("ui.subagentBarProvider"));
   }
   return controller;
 }
