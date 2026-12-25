@@ -30,7 +30,8 @@ export type NavigationScreen =
   | "export" // Export session selector
   | "theme" // Theme picker with live preview
   | "config" // Settings browser/editor
-  | "palette"; // Ctrl+P command palette
+  | "palette" // Ctrl+P command palette
+  | "usage"; // Usage, spend and context panel
 
 interface NavigationState {
   currentScreen: NavigationScreen;

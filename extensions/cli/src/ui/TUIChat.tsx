@@ -177,6 +177,7 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onShowMCPSelector: () => navigateTo("mcp"),
     onShowMcpMarketplace: () => navigateTo("mcpMarket"),
     onShowPluginsBrowser: () => navigateTo("plugins"),
+    onShowUsageScreen: () => navigateTo("usage"),
     onShowSkillsBrowser: () => navigateTo("skills"),
     onShowUpdateSelector: () => navigateTo("update"),
     onShowThemeSelector: () => navigateTo("theme"),

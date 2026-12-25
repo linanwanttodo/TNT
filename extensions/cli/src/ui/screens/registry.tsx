@@ -23,6 +23,7 @@ import { TaskBoardSelector } from "../TaskBoardSelector.js";
 import { TeamTasksSelector } from "../TeamTasksSelector.js";
 import { TreeSelector } from "../TreeSelector.js";
 import { UpdateSelector } from "../UpdateSelector.js";
+import { UsageScreen } from "../UsageScreen.js";
 
 /**
  * The screens the navigation context can resolve, as a table rather than a
@@ -76,6 +77,10 @@ export const SCREENS: readonly ScreenDefinition[] = [
   {
     id: "config",
     render: (props) => <ConfigSelector onCancel={props.closeCurrentScreen} />,
+  },
+  {
+    id: "usage",
+    render: (props) => <UsageScreen onCancel={props.closeCurrentScreen} />,
   },
   {
     id: "palette",

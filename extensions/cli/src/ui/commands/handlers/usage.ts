@@ -42,5 +42,5 @@ export function handleUsage(): SlashCommandResult {
     // ignore
   }
 
-  return { output: lines.join("\n") };
+  return { output: lines.join("\n"), openUsageScreen: true };
 }

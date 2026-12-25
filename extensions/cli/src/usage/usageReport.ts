@@ -364,3 +364,165 @@ export function renderDailyBars(
   rows.push(axis);
   return rows;
 }
+
+export interface UsageTabs {
+  overview: string[];
+  models: string[];
+  sessions: string[];
+}
+
+/**
+ * The same data as `renderUsageReport`, split into the pages the interactive
+ * usage screen shows. Overview carries the calendar heatmap, the key stats and
+ * the daily bars; Models and Sessions carry their tables.
+ */
+export function renderUsageTabs(
+  summary: UsageSummary,
+  options: UsageReportOptions = {},
+): UsageTabs {
+  const width = Math.max(40, Math.floor(options.width ?? 80));
+  const overview: string[] = [];
+
+  if (summary.totals.requests === 0) {
+    overview.push(t("usage.empty"));
+    return { overview, models: [], sessions: [] };
+  }
+
+  overview.push(windowLine(summary, 7), windowLine(summary, 30), "");
+
+  const weeks = Math.min(
+    MAX_HEATMAP_WEEKS,
+    Math.max(8, Math.floor(width / 2)),
+    Math.max(1, Math.floor(summary.daily.length / 7)),
+  );
+  const grid = buildHeatmapGrid(summary.daily, summary.today, weeks);
+  const maxTokens = Math.max(
+    0,
+    ...summary.daily.map((point) => point.totalTokens),
+  );
+  overview.push(
+    t("usage.heatmapTitle", {
+      weeks,
+      from: grid.startDay,
+      to: grid.endDay,
+    }),
+  );
+  for (let row = 0; row < 7; row += 1) {
+    overview.push(
+      grid.columns
+        .map((column) => {
+          const cell = column[row];
+          const level = cell ? heatmapLevel(cell.totalTokens, maxTokens) : 0;
+          return USAGE_HEATMAP_GLYPHS[level];
+        })
+        .join(" ")
+        .trimEnd(),
+    );
+  }
+  overview.push(
+    t("usage.heatmapLegend", {
+      glyphs: USAGE_HEATMAP_GLYPHS.slice(1).join(" "),
+    }),
+    t("usage.heatmapCaption"),
+    "",
+  );
+
+  const streaks = usageStreaks(summary.daily, summary.today);
+  const activeDay = summary.daily.reduce<UsageDaily | null>(
+    (best, day) => (day.totalTokens > (best?.totalTokens ?? 0) ? day : best),
+    null,
+  );
+  const topModel = summary.models[0];
+  overview.push(
+    t("usage.statsTitle"),
+    ...renderTable(
+      [
+        t("usage.table.metric"),
+        t("usage.table.value"),
+        t("usage.table.metric"),
+        t("usage.table.value"),
+      ],
+      [
+        [
+          t("usage.stats.topModel"),
+          topModel ? topModel.model : "-",
+          t("usage.stats.totalTokens"),
+          formatUsageTokens(summary.totals.totalTokens),
+        ],
+        [
+          t("usage.stats.requests"),
+          String(summary.totals.requests),
+          t("usage.stats.activeDays"),
+          `${summary.activeDays} / ${summary.daily.length}`,
+        ],
+        [
+          t("usage.stats.longestStreak"),
+          String(streaks.longest),
+          t("usage.stats.currentStreak"),
+          String(streaks.current),
+        ],
+        [
+          t("usage.stats.busiestDay"),
+          activeDay && activeDay.totalTokens > 0
+            ? `${activeDay.day} (${formatUsageTokens(activeDay.totalTokens)})`
+            : "-",
+          t("usage.stats.window"),
+          `${summary.firstDay} → ${summary.today}`,
+        ],
+      ],
+      [false, true, false, true],
+    ),
+    "",
+    t("usage.dailyBarsTitle"),
+    ...renderDailyBars(summary.daily, width),
+  );
+
+  const models = [
+    t("usage.modelsTitle"),
+    ...renderTable(
+      [
+        t("usage.table.model"),
+        t("usage.table.requests"),
+        t("usage.table.tokens"),
+        t("usage.table.cost"),
+      ],
+      summary.models
+        .slice(0, MAX_MODEL_ROWS)
+        .map((model) => [
+          model.model.length > 36
+            ? `${model.model.slice(0, 33)}...`
+            : model.model,
+          String(model.requests),
+          formatUsageTokens(model.totalTokens),
+          formatUsageCost(model.cost),
+        ]),
+      [false, true, true, true],
+    ),
+  ];
+
+  const sessions = [
+    t("usage.sessionsTitle", {
+      shown: Math.min(summary.sessions.length, MAX_SESSION_ROWS),
+      total: summary.sessions.length,
+    }),
+    ...renderTable(
+      [
+        t("usage.table.session"),
+        t("usage.table.requests"),
+        t("usage.table.tokens"),
+        t("usage.table.cost"),
+      ],
+      summary.sessions
+        .slice(0, MAX_SESSION_ROWS)
+        .map((session) => [
+          shortSessionId(session.sessionId),
+          String(session.requests),
+          formatUsageTokens(session.totalTokens),
+          formatUsageCost(session.cost),
+        ]),
+      [false, true, true, true],
+    ),
+  ];
+
+  return { overview, models, sessions };
+}

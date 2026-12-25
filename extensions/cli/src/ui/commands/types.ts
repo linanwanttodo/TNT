@@ -44,6 +44,7 @@ export interface SlashCommandResult {
   openMcpSelector?: boolean;
   openMcpMarketplace?: boolean;
   openPluginsBrowser?: boolean;
+  openUsageScreen?: boolean;
   openSkillsBrowser?: boolean;
   openUpdateSelector?: boolean;
   openSessionSelector?: boolean;
