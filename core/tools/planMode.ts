@@ -1,6 +1,13 @@
 import type { Tool } from "./types.js";
 
 import {
+  createPlanFile,
+  readPlanSnapshot,
+  setPlanStepDone,
+  writePlanContent,
+  type PlanSnapshot,
+} from "../plans/planFile.js";
+import {
   enterPlanProfile,
   exitPlanProfile,
 } from "../permissions/planProfile.js";
@@ -41,7 +48,17 @@ In plan mode you may read everything and write documentation, but a write to cod
     if (!enterPlanProfile()) {
       return "Plan mode could not be switched on in this host; ask the user to switch the permission mode to plan instead.";
     }
-    return "Plan mode is on. Read what you need, write the plan to a documentation file (the decisions behind it and an ordered todo list), then call ExitPlanMode to hand it over for approval. Code cannot be modified while this is on.";
+    let location = ".tnt/plans/plan.md";
+    let created = false;
+    try {
+      const plan = createPlanFile();
+      location = plan.location.relativePath;
+      created = plan.created;
+    } catch {
+      // A workspace that cannot be written must not stop plan mode from
+      // switching on; the model is told the intended path instead.
+    }
+    return `Plan mode is on. The plan file is ${location}${created ? " (created)" : ""}. Record the plan there with UpdatePlan: the decisions behind it and an ordered checklist of "- [ ] step" items. Code cannot be modified while this is on; call ExitPlanMode to hand the plan over for approval.`;
   },
 };
 
@@ -64,6 +81,108 @@ Do not call this to answer a question or to report research. If no code was goin
     if (!exitPlanProfile()) {
       return "Plan mode could not be switched off in this host; ask the user to switch the permission mode back instead.";
     }
-    return "Plan mode is off and changes are allowed again. Once the user responds to the plan, carry it out.";
+    let detail = "";
+    try {
+      const snapshot = readPlanSnapshot();
+      if (snapshot.exists) {
+        detail = ` Plan file: ${snapshot.relativePath}`;
+        if (snapshot.total > 0) {
+          detail += ` (${snapshot.done}/${snapshot.total} steps done). While carrying it out, mark each finished step done with UpdatePlan({ action: "check", step: N }) or by editing the plan file.`;
+        } else {
+          detail += ".";
+        }
+      }
+    } catch {
+      // The plan file is kept as written; the exit itself does not depend on it.
+    }
+    return `Plan mode is off and changes are allowed again.${detail} Once the user responds to the plan, carry it out.`;
+  },
+};
+
+function describePlan(snapshot: PlanSnapshot, headline: string): string {
+  const lines = [headline, `Plan file: ${snapshot.relativePath}`];
+  if (snapshot.total > 0) {
+    lines.push(`Progress: ${snapshot.done}/${snapshot.total} steps done.`);
+    if (snapshot.currentStep) {
+      lines.push(
+        `Current step #${snapshot.currentStep.index}: ${snapshot.currentStep.text}`,
+      );
+    } else {
+      lines.push("All steps are done.");
+    }
+  } else {
+    lines.push(
+      'The plan has no checklist steps yet. Add ordered steps as "- [ ] step" lines.',
+    );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The only write allowed during plan mode: it writes the session's plan
+ * markdown file, never project code. Execution marks the same checkboxes the
+ * plan document shows, so the file remains the single record of progress.
+ */
+export const updatePlanTool: Tool = {
+  name: "UpdatePlan",
+  displayName: "UpdatePlan",
+  description: `Write or update the session's markdown plan file (.tnt/plans/<session>.md).
+Actions:
+- write (content required): replace the plan file with the given markdown. Use "- [ ] step" lines for the ordered checklist; include the decisions that explain the steps.
+- check (step required): mark the 1-based checklist step done.
+- uncheck (step required): reopen that step.
+Use this in plan mode to produce the plan; it only touches the plan file. Do not use it for project files.`,
+  parameters: {
+    type: "object",
+    required: ["action"],
+    properties: {
+      action: {
+        type: "string",
+        enum: ["write", "check", "uncheck"],
+        description: "The operation to perform",
+      },
+      content: {
+        type: "string",
+        description:
+          'Full markdown plan content for write. Use "- [ ] step" lines for ordered steps.',
+      },
+      step: {
+        type: "number",
+        description: "1-based checklist step number for check/uncheck",
+      },
+    },
+  },
+  readonly: false,
+  isBuiltIn: true,
+  interruptible: "never",
+  run: async (args: {
+    action?: "write" | "check" | "uncheck";
+    content?: string;
+    step?: number;
+  }): Promise<string> => {
+    if (args.action === "write") {
+      if (typeof args.content !== "string") {
+        return 'Error: content is required for write. Next step: pass the full markdown plan via { action: "write", content: "..." }.';
+      }
+      const snapshot = writePlanContent(args.content);
+      return describePlan(snapshot, "Plan saved.");
+    }
+    if (args.action === "check" || args.action === "uncheck") {
+      if (typeof args.step !== "number" || !Number.isFinite(args.step)) {
+        return 'Error: step is required for check/uncheck. Next step: pass the 1-based step number, for example { action: "check", step: 1 }.';
+      }
+      const result = setPlanStepDone(
+        Math.trunc(args.step),
+        args.action === "check",
+      );
+      if (result.error) {
+        return `Error: ${result.error}`;
+      }
+      return describePlan(
+        result.snapshot,
+        `Step ${Math.trunc(args.step)} marked ${args.action === "check" ? "done" : "not done"}.`,
+      );
+    }
+    return 'Error: action must be "write", "check" or "uncheck".';
   },
 };

@@ -16,6 +16,7 @@ import { engineServices } from "../engine/context.js";
 // Side effect: loads the project .env with telemetry keys filtered out.
 import "../util/env.js";
 import { OVERFLOW_RECOVERIES } from "../loop/terminalStop.js";
+import { currentPlanStepReminder } from "../plans/planFile.js";
 import {
   REQUEST_TIMEOUT_ABORT,
   describeTermination,
@@ -276,6 +277,13 @@ async function runStreamChatResponse(
     return isHeadless ? finalResponse : fullResponse;
   };
 
+  // Execution against a written plan: one small reminder of the current step
+  // rides the first request of the turn. It is not in the cached prefix and
+  // never repeats the whole plan, and while plan mode is still on the plan is
+  // being authored rather than carried out.
+  const planStepReminder =
+    isCompacting || mode === "plan" ? undefined : currentPlanStepReminder();
+
   // The brief belongs to the user's turn, so a delegated run (which has its
   // own system message and its own brief shape) and a compaction call do not
   // get one. Off means the history is untouched and the request is unchanged.
@@ -472,6 +480,17 @@ async function runStreamChatResponse(
       toolCount: tools.length,
       toolNames: tools.map((t) => ("function" in t ? t.function.name : t.type)),
     });
+
+    if (state.coldTurn && planStepReminder) {
+      const content = formatTailReminder(planStepReminder);
+      if (content !== "") {
+        chatHistory = appendHiddenHistoryItem(chatHistory, {
+          message: { role: "user", content },
+          contextItems: [],
+          hidden: true,
+        });
+      }
+    }
 
     // The time/runtime reminder joins the history at the tail, never by
     // rewriting earlier rows. Keeping it in the append-only history is what

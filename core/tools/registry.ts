@@ -46,7 +46,11 @@ import { mcpToolsFromConnections } from "./mcp.js";
 import { multiEditTool } from "./multiEdit.js";
 import { notebookEditTool } from "./notebookEdit.js";
 import { peerTool } from "./peer.js";
-import { enterPlanModeTool, exitPlanModeTool } from "./planMode.js";
+import {
+  enterPlanModeTool,
+  exitPlanModeTool,
+  updatePlanTool,
+} from "./planMode.js";
 import { referencesTool } from "./references.js";
 import { reportFailureTool } from "./reportFailure.js";
 import { runTerminalCommandTool } from "./runTerminalCommand.js";
@@ -116,6 +120,7 @@ const BASE_BUILTIN_TOOLS: Tool[] = [
   debugTool,
   enterPlanModeTool,
   exitPlanModeTool,
+  updatePlanTool,
   webSearchTool,
 ];
 

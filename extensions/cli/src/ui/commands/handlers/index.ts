@@ -28,6 +28,7 @@ import { handleMeeting } from "./meeting.js";
 import { handleJobs, handleTodos } from "./misc.js";
 import { handleOutputStyle } from "./outputStyle.js";
 import { handlePeerCommand } from "./peer.js";
+import { handlePlan } from "./plan.js";
 import { handlePlugins } from "./plugins.js";
 import { handleProfile } from "./profile.js";
 import {
@@ -92,6 +93,7 @@ export function createCommandHandlers(): Record<string, CommandHandler> {
     ide: (args) => handleIdeCommand(args),
     lsp: (args) => handleLsp(args),
     profile: handleProfile,
+    plan: (args) => handlePlan(args),
     diagnostics: (args) => handleDiagnostics(args),
     index: (args) => handleIndex(args),
     init: (args, assistant) => {

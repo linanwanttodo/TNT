@@ -126,6 +126,9 @@ export const BUILTIN_COMMAND_DESCRIPTORS: CommandDescriptor[] = [
   builtin("parent", "cmd.parent"),
   builtin("todos", "cmd.todos"),
   builtin("profile", "cmd.profile"),
+  builtin("plan", "cmd.plan", {
+    subcommands: [{ name: "edit", descriptionKey: "plan.sub.edit" }],
+  }),
   builtin("import-skill", "cmd.importSkill", { kind: "prompt" }),
   builtin("export", "cmd.export"),
   builtin("import", "cmd.import"),

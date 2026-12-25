@@ -199,9 +199,9 @@ import { describe, expect, it } from "vitest";
  * digest to 0674aed768016e98/56197 over the same 55 tools. It sits in every
  * session's prefix, so the cold start is paid once on the next request.
  */
-const PREFIX_FINGERPRINT = "63234ea9c9926acb";
-const PREFIX_CHARACTERS = 58_708;
-const PREFIX_TOOLS = 58;
+const PREFIX_FINGERPRINT = "0f16a3eec346e75f";
+const PREFIX_CHARACTERS = 59_563;
+const PREFIX_TOOLS = 59;
 
 const ARCHITECTURE_DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
