@@ -100,16 +100,19 @@ export function selectedVisualText(
   let text = "";
   for (let row = start.row; row <= end.row; row++) {
     const line = visualLines[row] ?? "";
-    const slice = selectionOnVisualLine(range, row, line);
-    const from = slice ? slice.start : 0;
-    const to = slice ? slice.end : cpLen(line);
+    const length = cpLen(line);
+    // Rows strictly between the ends are taken whole; the boundary rows only
+    // contribute from the anchor column to the line end (or the start to the
+    // focus column), even when that span is empty.
+    const from = row === start.row ? Math.min(start.col, length) : 0;
+    const to = row === end.row ? Math.min(end.col, length) : length;
     if (row > start.row) {
       const sameLogical =
         visualToLogicalMap[row]?.[0] !== undefined &&
         visualToLogicalMap[row]?.[0] === visualToLogicalMap[row - 1]?.[0];
       if (!sameLogical) text += "\n";
     }
-    text += cpSlice(line, from, to);
+    if (to > from) text += cpSlice(line, from, to);
   }
   return text;
 }

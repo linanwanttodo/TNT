@@ -83,3 +83,21 @@ describe("composer selection helpers", () => {
     ).toBe(true);
   });
 });
+
+describe("selectedVisualText boundary rows", () => {
+  it("does not copy the whole line when a selection starts at its end", () => {
+    const range = {
+      anchor: { row: 0, col: 3 },
+      focus: { row: 1, col: 2 },
+    };
+    const text = selectedVisualText(
+      range,
+      ["abc", "defg"],
+      [
+        [0, 0],
+        [0, 1],
+      ],
+    );
+    expect(text).toBe("de");
+  });
+});
