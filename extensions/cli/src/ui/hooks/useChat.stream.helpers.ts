@@ -65,6 +65,7 @@ export function createStreamCallbacks(
 
   let pendingReasoning: string | null = null;
   let roundReasoning = "";
+  let completedRoundReasoning = "";
   let reasoningFlushTimer: NodeJS.Timeout | null = null;
   const flushReasoning = () => {
     reasoningFlushTimer = null;
@@ -106,8 +107,14 @@ export function createStreamCallbacks(
     },
 
     // Fires for every round, including one that only called tools and so has
-    // no content for onContentComplete to report.
-    onReasoningComplete: clearReasoningOverlay,
+    // no content for onContentComplete to report. The round's reasoning is
+    // handed to the content completion that may follow in the same round and
+    // cleared here, so a tool-only round cannot leak it into the next one.
+    onReasoningComplete: () => {
+      completedRoundReasoning = roundReasoning;
+      roundReasoning = "";
+      clearReasoningOverlay();
+    },
 
     // The current round's unrecorded overlay: what the reader has watched
     // stream but the history does not hold yet. An interrupted turn records
@@ -118,8 +125,9 @@ export function createStreamCallbacks(
     }),
 
     onContentComplete: async (content: string) => {
-      const reasoning = roundReasoning;
+      const reasoning = completedRoundReasoning || roundReasoning;
       roundReasoning = "";
+      completedRoundReasoning = "";
       clearStreamOverlay();
       clearReasoningOverlay();
       if (content) {
