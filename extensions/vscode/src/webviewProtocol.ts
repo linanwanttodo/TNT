@@ -192,11 +192,17 @@ export class VsCodeWebviewProtocol implements IMessenger<
     // sidebar) must move the active role too, otherwise a host request lands
     // on the hidden surface.
     this.viewStateListeners.get(role)?.dispose();
-    if (typeof webView.onDidChangeViewState === "function") {
+    // `visible` and `onDidChangeViewState` live on the panel/view wrapper in
+    // newer VS Code typings, not on Webview itself; hosts may forward them.
+    const viewState = webView as unknown as {
+      visible?: boolean;
+      onDidChangeViewState?: (listener: () => void) => vscode.Disposable;
+    };
+    if (typeof viewState.onDidChangeViewState === "function") {
       this.viewStateListeners.set(
         role,
-        webView.onDidChangeViewState(() => {
-          if (webView.visible === false) {
+        viewState.onDidChangeViewState(() => {
+          if (viewState.visible === false) {
             return;
           }
           if (role === "primary" || role === "agentPanel") {
