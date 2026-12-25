@@ -51,6 +51,48 @@ describe("public URL guard", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it("accepts a chain of five redirects that ends in a success", async () => {
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    let hop = 0;
+    const fetchFn = vi.fn(async () => {
+      hop += 1;
+      const redirecting = hop <= 5;
+      return {
+        status: redirecting ? 302 : 200,
+        headers: new Headers(
+          redirecting ? { location: `http://example.test/hop${hop}` } : {},
+        ),
+        body: { cancel: vi.fn(async () => {}) },
+        url: "http://example.test/start",
+      };
+    });
+    const response = await fetchPublicUrl(
+      "http://example.test/start",
+      {},
+      fetchFn as unknown as typeof fetch,
+    );
+    expect(response.status).toBe(200);
+    expect(fetchFn).toHaveBeenCalledTimes(6);
+  });
+
+  it("rejects a chain that needs a sixth redirect", async () => {
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    const fetchFn = vi.fn(async () => ({
+      status: 302,
+      headers: new Headers({ location: "http://example.test/loop" }),
+      body: { cancel: vi.fn(async () => {}) },
+      url: "http://example.test/start",
+    }));
+    await expect(
+      fetchPublicUrl(
+        "http://example.test/start",
+        {},
+        fetchFn as unknown as typeof fetch,
+      ),
+    ).rejects.toThrow(/exceeded 5 hops/);
+    expect(fetchFn).toHaveBeenCalledTimes(6);
+  });
+
   it("guards URL context provider fetches", async () => {
     const fetchFn = vi.fn();
     await expect(

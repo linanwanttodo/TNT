@@ -124,7 +124,9 @@ export async function expandRuleIncludes(
         depth + 1,
         new Set([...stack, resolved]),
       );
-      out.push(line.replace(match[0], `${match[1]}${expanded.trimEnd()}`));
+      out.push(
+        line.replace(match[0], () => `${match[1]}${expanded.trimEnd()}`),
+      );
     } catch {
       out.push(line);
     }

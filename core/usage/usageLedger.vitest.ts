@@ -128,6 +128,23 @@ describe("usage ledger", () => {
     expect(fs.readdirSync(dir)).toHaveLength(1);
   });
 
+  it("does not prune recent days when the clock moved backwards", () => {
+    const dir = tempDir();
+    const later = noon("2026-12-24");
+    const rolledBack = noon("2026-11-01");
+    appendUsageRecord(rec(later), { dir, now: later });
+    const futureFile = `usage-${localDayKey(later)}.jsonl`;
+    fs.writeFileSync(
+      path.join(dir, `usage-2026-12-01.jsonl`),
+      `${JSON.stringify(rec(noon("2026-12-01")))}\n`,
+    );
+
+    appendUsageRecord(rec(rolledBack), { dir, now: rolledBack });
+
+    expect(fs.existsSync(path.join(dir, futureFile))).toBe(true);
+    expect(fs.existsSync(path.join(dir, "usage-2026-12-01.jsonl"))).toBe(true);
+  });
+
   it("summarizes the ledger from disk", () => {
     const dir = tempDir();
     const now = noon("2026-12-24");

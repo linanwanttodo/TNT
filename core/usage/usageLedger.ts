@@ -83,7 +83,18 @@ function pruneOldFiles(dir: string, now: number): void {
   }
   lastPruneDayByDir.set(dir, today);
   const cutoff = shiftDay(today, -USAGE_RETENTION_DAYS);
-  for (const name of fs.readdirSync(dir)) {
+  const names = fs.readdirSync(dir);
+  // A ledger file dated after today means the clock moved back (NTP or a
+  // manual change); pruning against the rolled-back cutoff would delete
+  // recent days, so skip this run and try again once the clock catches up.
+  const ahead = names.some((name) => {
+    const match = USAGE_FILE_PATTERN.exec(name);
+    return match !== null && match[1] > today;
+  });
+  if (ahead) {
+    return;
+  }
+  for (const name of names) {
     const match = USAGE_FILE_PATTERN.exec(name);
     if (!match || match[1] >= cutoff) {
       continue;

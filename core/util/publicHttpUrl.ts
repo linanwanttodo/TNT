@@ -128,10 +128,13 @@ export async function fetchPublicUrl(
   const { allowedHosts, resolveWithProxy, ...forwarded } = init;
   let response = await fetchFn(current, { ...forwarded, redirect: "manual" });
   let previousOrigin = current.origin;
-  for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+  for (let hop = 0; ; hop++) {
     const location = response.headers.get("location");
     if (response.status < 300 || response.status >= 400 || location === null) {
       return response;
+    }
+    if (hop >= MAX_REDIRECT_HOPS) {
+      throw new Error(`Redirect chain exceeded ${MAX_REDIRECT_HOPS} hops`);
     }
     await response.body?.cancel();
     const next = await assertPublicHttpUrl(
@@ -149,7 +152,6 @@ export async function fetchPublicUrl(
     response = await fetchFn(next, { ...nextInit, redirect: "manual" });
     previousOrigin = next.origin;
   }
-  throw new Error(`Redirect chain exceeded ${MAX_REDIRECT_HOPS} hops`);
 }
 
 function proxyHandlesHost(url: URL): boolean {

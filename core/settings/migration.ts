@@ -743,7 +743,83 @@ function rollbackSettings(
   }
 }
 
+const MIGRATION_LOCK_FILE = ".migrations/unified-settings.lock";
+const MIGRATION_LOCK_STALE_MS = 5 * 60 * 1000;
+
+/**
+ * Takes the cross-process migration lock, or undefined when another live
+ * process holds it. Two windows starting together on first run would
+ * otherwise both migrate and race on the same backup directory and settings
+ * file; the loser simply tries again on its next launch.
+ */
+function acquireMigrationLock(globalDir: string): (() => void) | undefined {
+  const lockPath = path.join(globalDir, MIGRATION_LOCK_FILE);
+  try {
+    fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  } catch {
+    return undefined;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = fs.openSync(lockPath, "wx", 0o600);
+      try {
+        fs.writeSync(fd, `${process.pid} ${Date.now()}\n`);
+      } finally {
+        fs.closeSync(fd);
+      }
+      return () => {
+        try {
+          fs.rmSync(lockPath, { force: true });
+        } catch {
+          // A lock left behind is stale after the timeout above.
+        }
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        return undefined;
+      }
+      try {
+        const age = Date.now() - fs.statSync(lockPath).mtimeMs;
+        if (age < MIGRATION_LOCK_STALE_MS) {
+          return undefined;
+        }
+        fs.rmSync(lockPath, { force: true });
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
 export function migrateUnifiedSettings(opts: {
+  homeDir?: string;
+  globalDir: string;
+  cwd?: string;
+  now?: Date;
+  /** Defaults to the explicit trust grant check keyed on globalDir. */
+  isProjectTrusted?: (cwd: string) => boolean;
+}): MigrationReport {
+  const release = acquireMigrationLock(opts.globalDir);
+  if (!release) {
+    return {
+      status: "already",
+      migratedKeys: [],
+      dropped: [],
+      warnings: [
+        "another process is migrating unified settings; retrying on the next launch",
+      ],
+      plaintextSecretModels: [],
+    };
+  }
+  try {
+    return runUnifiedSettingsMigration(opts);
+  } finally {
+    release();
+  }
+}
+
+function runUnifiedSettingsMigration(opts: {
   homeDir?: string;
   globalDir: string;
   cwd?: string;
