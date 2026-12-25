@@ -118,4 +118,16 @@ describe("retryAfterMs rate limit headers", () => {
       retryAfterMs({ headers: { "x-ratelimit-reset": "soon" } }, now),
     ).toBeUndefined();
   });
+
+  it("retries 408 and 425 timeouts instead of treating them as client errors", () => {
+    expect(
+      classifyProviderError({ status: 408, message: "Request timed out" }),
+    ).toBe("transient");
+    expect(classifyProviderError({ status: 425, message: "Too early" })).toBe(
+      "transient",
+    );
+    expect(classifyProviderError({ status: 400, message: "bad request" })).toBe(
+      "client",
+    );
+  });
 });

@@ -255,7 +255,14 @@ function isRetryableHttpStatus(status: number): boolean {
  * request. 529 (Anthropic "overloaded") belongs here with the other 5xx.
  */
 function isTransientHttpStatus(status: number): boolean {
-  return isRetryableHttpStatus(status) || (status >= 500 && status < 600);
+  // 408 (Request Timeout) and 425 (Too Early) are the two 4xx codes that say
+  // "try again", so they belong with the retryable set, not the client errors.
+  return (
+    status === 408 ||
+    status === 425 ||
+    isRetryableHttpStatus(status) ||
+    (status >= 500 && status < 600)
+  );
 }
 
 /**
