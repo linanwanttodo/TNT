@@ -1341,10 +1341,10 @@ const PERMISSION_MODES = [
  * state channel the mode picker uses (`stateChange` → GUI dispatch +
  * `permissions/setMode`).
  */
-function permissionsCommand(
+async function permissionsCommand(
   args: string[],
   deps: HostCommandDeps,
-): CommandResult {
+): Promise<CommandResult> {
   const management = deps.management;
   if (!management) {
     return managementUnavailable("permissions");
