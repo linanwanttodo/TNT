@@ -83,6 +83,7 @@ import {
   type McpResourceSuggestionSource,
   type SuggestionItem,
 } from "./suggestionSources.js";
+import { useSubagentBarOptional } from "./contexts/SubagentBarContext.js";
 import { useTheme } from "./theme/tokens.js";
 import { composeRule } from "./utils/borderLine.js";
 import { formatCostAmount } from "./utils/contextUsageLine.js";
@@ -528,6 +529,9 @@ const UserInput: React.FC<UserInputProps> = ({
   onStatusMessage,
 }) => {
   const locale = useLocale();
+  // The live agent bar above the composer lends its rows to the arrows when
+  // the buffer is empty; null outside the chat screen (and in tests).
+  const agentBar = useSubagentBarOptional();
   const theme = useTheme();
   const { columns } = useTerminalSize();
   const [inputHistory] = useState(() => new InputHistory());
@@ -998,6 +1002,32 @@ const UserInput: React.FC<UserInputProps> = ({
       handleFileSearchNavigation(key)
     ) {
       return true;
+    }
+    // An empty composer lends its arrows to the agent bar just above it: ↑↓
+    // walk the rows, Enter opens the highlighted one, Esc lets go. With no
+    // bar (or no rows) the same keys fall through to history as before.
+    if (agentBar && !showSlashCommands && !showFileSearch) {
+      const idle = bufferRef.current.text.length === 0;
+      if (agentBar.selectedId !== null) {
+        if (key.name === "up") {
+          agentBar.move(-1);
+          return true;
+        }
+        if (key.name === "down") {
+          agentBar.move(1);
+          return true;
+        }
+        if (key.name === "enter" && !key.shift && idle) {
+          if (agentBar.confirm()) return true;
+        }
+        if (key.name === "escape") {
+          agentBar.clear();
+          return true;
+        }
+        if (key.insertable) agentBar.clear();
+      } else if (idle && (key.name === "up" || key.name === "down")) {
+        if (agentBar.move(key.name === "up" ? -1 : 1)) return true;
+      }
     }
     if (!showSlashCommands && !showFileSearch) {
       const navigate = (entry: string | null) => {

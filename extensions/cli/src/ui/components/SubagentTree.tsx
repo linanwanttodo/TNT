@@ -255,6 +255,13 @@ const SubagentTree: React.FC<SubagentTreeProps> = ({
           </Text>
         </Box>
       ) : null}
+      {/* The bar owns the arrows only while the composer is empty, so the hint
+          says so rather than leaving the reader to discover it. */}
+      <Box paddingLeft={3}>
+        <Text dimColor wrap="truncate-end">
+          {truncateToWidth(t("subagent.barHint"), available)}
+        </Text>
+      </Box>
     </Box>
   );
 };

@@ -12,6 +12,7 @@ import { UserInput } from "../UserInput.js";
 import { CommandInputPrompt } from "./CommandInputPrompt.js";
 import { QuizPrompt } from "./QuizPrompt.js";
 import { SubagentBreadcrumb } from "./SubagentBreadcrumb.js";
+import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import { SubagentTreeIndicator } from "./SubagentTreeIndicator.js";
 import { ToolPermissionSelector } from "./ToolPermissionSelector.js";
 
@@ -120,26 +121,28 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
           parentSessionId={subagentView.parentSessionId}
         />
       )}
-      <SubagentTreeIndicator
-        active={isWaitingForResponse}
-        onOpen={() => onShowSubagents?.()}
-      />
-      <UserInput
-        contextReadout={contextReadout}
-        onSubmit={handleUserMessage}
-        isWaitingForResponse={isWaitingForResponse}
-        isCompacting={isCompacting}
-        inputMode={inputMode}
-        onInterrupt={handleInterrupt}
-        assistant={assistant}
-        wasInterrupted={wasInterrupted}
-        onFileAttached={handleFileAttached}
-        disabled={isInputDisabled}
-        isRemoteMode={isRemoteMode}
-        onShowEditSelector={onShowEditSelector}
-        onOpenPalette={onOpenPalette}
-        onStatusMessage={onShowStatusMessage}
-      />
+      <SubagentBarProvider>
+        <SubagentTreeIndicator
+          active={isWaitingForResponse}
+          onOpen={() => onShowSubagents?.()}
+        />
+        <UserInput
+          contextReadout={contextReadout}
+          onSubmit={handleUserMessage}
+          isWaitingForResponse={isWaitingForResponse}
+          isCompacting={isCompacting}
+          inputMode={inputMode}
+          onInterrupt={handleInterrupt}
+          assistant={assistant}
+          wasInterrupted={wasInterrupted}
+          onFileAttached={handleFileAttached}
+          disabled={isInputDisabled}
+          isRemoteMode={isRemoteMode}
+          onShowEditSelector={onShowEditSelector}
+          onOpenPalette={onOpenPalette}
+          onStatusMessage={onShowStatusMessage}
+        />
+      </SubagentBarProvider>
     </>
   );
 };
