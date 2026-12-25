@@ -1733,9 +1733,14 @@
   cursor: pointer;
 }
 
-.agent-composer-icon-btn:hover {
+.agent-composer-icon-btn:hover:enabled {
   background: var(--tnt-bg-quaternary);
   color: var(--tnt-text-primary);
+}
+
+.agent-composer-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
 }
 
 .agent-composer-error {

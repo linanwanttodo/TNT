@@ -71,6 +71,12 @@ export class TntAgentWebviewViewProvider implements vscode.WebviewViewProvider {
     // editor settings panel follows theme changes too.
     extensionContext.subscriptions.push(
       vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration("tnt.theme")) {
+          const preset =
+            vscode.workspace.getConfiguration("tnt").get<string>("theme") ??
+            "carbon";
+          this.webviewProtocol.broadcast("setPanelTheme", { preset });
+        }
         if (
           e.affectsConfiguration("workbench.colorTheme") ||
           e.affectsConfiguration("window.autoDetectColorScheme") ||

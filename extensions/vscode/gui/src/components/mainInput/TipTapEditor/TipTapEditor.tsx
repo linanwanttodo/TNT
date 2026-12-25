@@ -186,7 +186,15 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     if (content) {
       observer.observe(content);
     }
-    return () => observer.disconnect();
+    // The pill caps the editor height, so typing until text wraps may not
+    // resize anything the observer watches; re-measure on each edit.
+    editor?.on("update", measure);
+    editor?.on("selectionUpdate", measure);
+    return () => {
+      observer.disconnect();
+      editor?.off("update", measure);
+      editor?.off("selectionUpdate", measure);
+    };
   }, [editor]);
 
   const insertCharacterWithWhitespace = useCallback(

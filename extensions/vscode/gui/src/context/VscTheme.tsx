@@ -174,6 +174,15 @@ export const VscThemeProvider = ({
     setTheme(constructTheme(data.theme));
   });
 
+  useWebviewListener("setPanelTheme", async (data) => {
+    const preset = data?.preset;
+    if (preset && preset !== "carbon") {
+      document.body.setAttribute("data-tnt-theme", preset);
+    } else {
+      document.body.removeAttribute("data-tnt-theme");
+    }
+  });
+
   return (
     <VscThemeContext.Provider value={{ theme }}>
       {children}

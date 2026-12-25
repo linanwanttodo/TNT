@@ -324,8 +324,9 @@ export function ComposerActions(props: ComposerActionsProps) {
     }
   }, [ideMessenger, optimizing, props.editor, props.mode, t]);
 
-  const showOptimize =
-    props.isMainInput && !props.isInEdit && !props.editorEmpty;
+  // Always visible in the main composer (disabled while empty), so the action
+  // is discoverable before anything is typed.
+  const showOptimize = props.isMainInput && !props.isInEdit;
 
   return (
     <>
@@ -409,6 +410,7 @@ export function ComposerActions(props: ComposerActionsProps) {
             type="button"
             className="agent-composer-icon-btn"
             data-testid="optimize-prompt-button"
+            disabled={!optimizing && props.editorEmpty}
             aria-label={
               optimizing ? t("composer.optimizeCancel") : t("composer.optimize")
             }
