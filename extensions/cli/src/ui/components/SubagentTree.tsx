@@ -3,7 +3,6 @@ import { Box, Text, type DOMElement } from "ink";
 import React, { useEffect, useRef, useState } from "react";
 
 import { useClickRegion } from "../hooks/useClickRegion.js";
-
 import { useTerminalSize } from "../hooks/useTerminalSize.js";
 import {
   composeSubagentCounts,

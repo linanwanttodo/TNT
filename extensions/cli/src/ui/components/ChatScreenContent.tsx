@@ -2,6 +2,7 @@ import type { AssistantConfig } from "@tnt/sdk";
 import type { QuizItemAnswer } from "core/services/QuizService.js";
 import React from "react";
 
+import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import type {
   ActiveCommandInput,
   ActivePermissionRequest,
@@ -12,7 +13,6 @@ import { UserInput } from "../UserInput.js";
 import { CommandInputPrompt } from "./CommandInputPrompt.js";
 import { QuizPrompt } from "./QuizPrompt.js";
 import { SubagentBreadcrumb } from "./SubagentBreadcrumb.js";
-import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import { SubagentTreeIndicator } from "./SubagentTreeIndicator.js";
 import { ToolPermissionSelector } from "./ToolPermissionSelector.js";
 

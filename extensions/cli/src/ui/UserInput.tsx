@@ -54,6 +54,7 @@ import { TextInput } from "./components/TextInput.js";
 import { TodoIndicator } from "./components/TodoIndicator.js";
 import { WorkflowProgressIndicator } from "./components/WorkflowProgressIndicator.js";
 import { consumeComposerDraft, useComposerDraft } from "./composerDraft.js";
+import { useSubagentBarOptional } from "./contexts/SubagentBarContext.js";
 import { FileSearchUI } from "./FileSearchUI.js";
 import { useDeepSeekBalance } from "./hooks/useDeepSeekBalance.js";
 import { useHistorySearch } from "./hooks/useHistorySearch.js";
@@ -83,7 +84,6 @@ import {
   type McpResourceSuggestionSource,
   type SuggestionItem,
 } from "./suggestionSources.js";
-import { useSubagentBarOptional } from "./contexts/SubagentBarContext.js";
 import { useTheme } from "./theme/tokens.js";
 import { composeRule } from "./utils/borderLine.js";
 import { formatCostAmount } from "./utils/contextUsageLine.js";
