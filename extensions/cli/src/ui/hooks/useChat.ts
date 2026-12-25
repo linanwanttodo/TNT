@@ -838,7 +838,6 @@ export function useChat({
       onShowMcpMarketplace,
       onShowPluginsBrowser,
       onShowUsageScreen,
-      onShowUsageScreen,
       onShowSkillsBrowser,
       onShowSessionSelector,
       onShowSubagentsSelector,

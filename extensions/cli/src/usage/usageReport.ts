@@ -353,14 +353,29 @@ export function renderDailyBars(
       `${level === 1 || level === BAR_ROWS ? label.padStart(6) : "      "} ${cells}`,
     );
   }
-  const axis = `       ${days
-    .map((day, index) => {
-      const step = Math.max(1, Math.floor(days.length / 3));
-      return index === 0 || index === days.length - 1 || index % step === 0
-        ? day.day.slice(5).replace("-", "/")
-        : " ";
-    })
-    .join("")}`;
+  // Date labels are five cells wide but days may be only one cell apart, so
+  // the axis is laid out cell by cell: a label is stamped only where five
+  // blank cells are free, and the last one is pinned to the right edge. The
+  // row therefore always matches the bar width instead of overhanging it.
+  const axisCells: string[] = Array.from({ length: days.length }, () => " ");
+  const step = Math.max(1, Math.floor(days.length / 3));
+  for (let index = 0; index < days.length; index += 1) {
+    if (index !== 0 && index !== days.length - 1 && index % step !== 0)
+      continue;
+    const label = days[index]!.day.slice(5).replace("-", "/");
+    const at =
+      index === days.length - 1
+        ? Math.max(0, days.length - label.length)
+        : index;
+    const free = axisCells
+      .slice(at, at + label.length)
+      .every((cell) => cell === " ");
+    if (!free || at + label.length > axisCells.length) continue;
+    for (let offset = 0; offset < label.length; offset += 1) {
+      axisCells[at + offset] = label[offset] ?? " ";
+    }
+  }
+  const axis = `       ${axisCells.join("")}`;
   rows.push(axis);
   return rows;
 }
