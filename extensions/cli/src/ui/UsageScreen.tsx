@@ -1,7 +1,10 @@
 import { t } from "core/i18n/index.js";
 import { readUsageSummary, usageLedgerDir } from "core/usage/usageLedger.js";
+import { fetchQuotas, type QuotaLine } from "core/quota/providers.js";
 import { Box, Text, useInput } from "ink";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+
+import { services } from "../services/index.js";
 
 import { renderUsageTabs } from "../usage/usageReport.js";
 import { handleCost } from "./commands/handlers/cost.js";
@@ -13,9 +16,15 @@ interface UsageScreenProps {
   onCancel: () => void;
 }
 
-type TabId = "overview" | "models" | "session" | "context";
+type TabId = "overview" | "models" | "session" | "context" | "quota";
 
-const TABS: readonly TabId[] = ["overview", "models", "session", "context"];
+const TABS: readonly TabId[] = [
+  "overview",
+  "models",
+  "session",
+  "context",
+  "quota",
+];
 
 function tabLabel(id: TabId): string {
   switch (id) {
@@ -27,6 +36,8 @@ function tabLabel(id: TabId): string {
       return t("usage.tab.session");
     case "context":
       return t("usage.tab.context");
+    case "quota":
+      return t("usage.tab.quota");
   }
 }
 
@@ -42,8 +53,21 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   const theme = useTheme();
   const [tabIndex, setTabIndex] = useState(0);
   const [page, setPage] = useState(0);
+  const [quota, setQuota] = useState<QuotaLine[] | null>(null);
   const { columns } = useTerminalSize();
   const width = Math.max(40, columns - 6);
+
+  useEffect(() => {
+    const models = (services.config?.config as any)?.models ?? [];
+    const accounts = models
+      .filter((model: any) => model?.provider)
+      .map((model: any) => ({
+        provider: String(model.provider),
+        apiKey: model.apiKey,
+        apiBase: model.apiBase,
+      }));
+    void fetchQuotas(accounts).then(setQuota);
+  }, []);
 
   const pages = useMemo<Record<TabId, string[]>>(() => {
     const summary = readUsageSummary();
@@ -74,9 +98,20 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
       models: tabs.models,
       session,
       context,
+      quota:
+        quota === null
+          ? [t("usage.quota.loading")]
+          : quota.length === 0
+            ? [t("usage.quota.empty")]
+            : quota.map(
+                (line) =>
+                  `${line.provider.padEnd(12)} ${line.value}${
+                    line.detail ? `  (${line.detail})` : ""
+                  }`,
+              ),
       sessions: tabs.sessions,
     } as Record<TabId, string[]> & { sessions: string[] };
-  }, [width]);
+  }, [width, quota]);
 
   const tab = TABS[tabIndex];
   let lines: string[] = pages[tab] ?? [];
