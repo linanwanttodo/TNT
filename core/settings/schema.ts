@@ -173,6 +173,24 @@ const contextWindowSchema = z.any().superRefine((value, ctx) => {
   if (error) ctx.addIssue({ code: z.ZodIssueCode.custom, message: error });
 });
 
+// A model's own contextLength may legitimately be small (tiny local models),
+// so it is only required to be a positive whole token count; the global
+// context.contextWindow keeps its stricter lower bound.
+const modelContextLengthSchema = z.any().superRefine((value, ctx) => {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    !Number.isInteger(value) ||
+    value <= 0 ||
+    value > 10_000_000
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "must be an integer between 1 and 10000000 tokens",
+    });
+  }
+});
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -328,7 +346,7 @@ export function validateSettingsLayer(
           model: z.string(),
           apiBase: z.string(),
           apiKey: apiKeySchema,
-          contextLength: contextWindowSchema,
+          contextLength: modelContextLengthSchema,
           capabilities: recordSchema,
           completionOptions: recordSchema,
           requestOptions: recordSchema,
