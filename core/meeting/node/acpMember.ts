@@ -14,6 +14,7 @@
  */
 
 import fs from "fs";
+import path from "path";
 
 import type {
   MeetingMember,
@@ -208,8 +209,7 @@ export class AcpMemberSession {
           );
         }
         fs.mkdirSync(fs.realpathSync(scopeRoot), { recursive: true });
-        const parent = filePath.slice(0, filePath.lastIndexOf("/"));
-        if (parent) fs.mkdirSync(parent, { recursive: true });
+        fs.mkdirSync(path.dirname(filePath), { recursive: true });
         fs.writeFileSync(filePath, record.content);
         this.processParts.push(`[fs] wrote ${String(record.path)}`);
         return null;

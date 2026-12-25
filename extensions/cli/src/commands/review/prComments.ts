@@ -156,14 +156,37 @@ interface ReviewComment {
   id: number;
   body?: string;
   created_at?: string;
+  user?: { login?: string };
+}
+
+let cachedViewerLogin: string | null | undefined;
+
+/** The authenticated GitHub login, so only this tool's own comments are touched. */
+function currentViewerLogin(): string | undefined {
+  if (cachedViewerLogin === undefined) {
+    try {
+      const raw = ghApi(["user"]);
+      cachedViewerLogin = (JSON.parse(raw) as { login?: string }).login ?? null;
+    } catch {
+      cachedViewerLogin = null;
+    }
+  }
+  return cachedViewerLogin ?? undefined;
+}
+
+function isOwnComment(comment: ReviewComment, login: string): boolean {
+  return comment.user?.login === login;
 }
 
 function deleteInlineComments(meta: PullRequestMeta): void {
+  const login = currentViewerLogin();
+  if (!login) return;
   const existing = ghApiList<ReviewComment>(
     `repos/${meta.owner}/${meta.repo}/pulls/${meta.number}/comments?per_page=100`,
   );
   for (const comment of existing) {
     if (!comment.body?.includes(INLINE_MARKER)) continue;
+    if (!isOwnComment(comment, login)) continue;
     ghApi([
       "--method",
       "DELETE",
@@ -199,8 +222,13 @@ function upsertSummaryComment(meta: PullRequestMeta, body: string): boolean {
   const existing = ghApiList<ReviewComment>(
     `repos/${meta.owner}/${meta.repo}/issues/${meta.number}/comments?per_page=100`,
   );
+  const login = currentViewerLogin();
   const owned = existing
-    .filter((comment) => comment.body?.includes(SUMMARY_MARKER))
+    .filter(
+      (comment) =>
+        comment.body?.includes(SUMMARY_MARKER) &&
+        (login === undefined || isOwnComment(comment, login)),
+    )
     .sort(
       (a, b) =>
         new Date(b.created_at ?? 0).getTime() -
