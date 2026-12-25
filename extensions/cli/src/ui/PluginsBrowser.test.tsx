@@ -385,7 +385,9 @@ describe("PluginsBrowser", () => {
       // Source line: the directory the catalogue was registered from. Ink
       // hard-wraps long paths at the frame width, so compare without line
       // breaks/spacing (macOS temp paths are long enough to wrap).
-      const compact = (value: string) => value.replace(/\s+/g, "");
+      // The rounded frame prints right where a wrapped line ends, so the
+      // compacted frame drops both whitespace and frame glyphs.
+      const compact = (value: string) => value.replace(/[\s│╭╮╰╯─]+/g, "");
       expect(compact(frame)).toContain(
         compact(path.join(pluginsDir, "marketplaces", "alpha-market")),
       );

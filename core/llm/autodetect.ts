@@ -65,6 +65,8 @@ const PROVIDER_HANDLES_TEMPLATING: string[] = [
   "relace",
   "openrouter",
   "clawrouter",
+  "opencode",
+  "opencode",
   "deepseek",
   "xAI",
   "minimax",

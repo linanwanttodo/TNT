@@ -123,20 +123,20 @@ body {
   /* Composer surface sits one step above the pane, derived from the host
      theme (never a hard-coded warm/grey fill) so it tracks GitHub/VS Code
      themes in both dark and light. */
-  --tnt-composer-radius: 10px;
-  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 11%, transparent);
+  --tnt-composer-radius: 20px;
+  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 8%, transparent);
   --tnt-composer-border-hover: color-mix(
     in srgb,
-    var(--tnt-base) 17%,
+    var(--tnt-base) 14%,
     transparent
   );
   --tnt-composer-stroke-focus: color-mix(
     in srgb,
-    var(--tnt-base) 24%,
+    var(--tnt-base) 22%,
     transparent
   );
-  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 4%, var(--tnt-pane));
-  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
+  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
+  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 6%, var(--tnt-pane));
   --tnt-composer-ring: color-mix(in srgb, var(--tnt-accent) 14%, transparent);
 }
 
@@ -170,6 +170,117 @@ body.vscode-light {
   --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 3%, var(--tnt-pane));
   --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 4%, var(--tnt-pane));
   --tnt-badge-bg: var(--vscode-badge-background, #cccccc);
+  --tnt-selector-shadow:
+    0 8px 24px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
+}
+
+/*
+ * Carbon: the built-in dark palette (graphite surfaces, cool blue accent).
+ * It is the default for dark host themes instead of mirroring the editor
+ * colours; `tnt.theme = "vscode"` opts back into the host palette. Light
+ * themes keep their own values.
+ */
+body.vscode-dark:not([data-tnt-theme="vscode"]),
+body.vscode-high-contrast:not([data-tnt-theme="vscode"]) {
+  --tnt-base: #f0f0f0;
+  --tnt-pane: #181818;
+  --tnt-chrome: #141414;
+  --tnt-sidebar: #181818;
+  --tnt-elevated: #1f1f1f;
+  --tnt-accent: #599ce7;
+  --tnt-accent-foreground: #ffffff;
+  --tnt-focus: #599ce7;
+
+  --tnt-text-description: color-mix(in srgb, var(--tnt-base) 74%, transparent);
+  --tnt-text-secondary: color-mix(in srgb, var(--tnt-base) 74%, transparent);
+  --tnt-text-tertiary: color-mix(in srgb, var(--tnt-base) 60%, transparent);
+  --tnt-text-quaternary: color-mix(in srgb, var(--tnt-base) 40%, transparent);
+
+  --tnt-badge-bg: #2d2d2d;
+  --tnt-mode-agent: #599ce7;
+  --tnt-mode-plan: #f1b467;
+  --tnt-mode-ask: #3fa266;
+  --tnt-mode-chat: #8a8a8a;
+
+  --tnt-ctx-system: #8a8a8a;
+  --tnt-ctx-tools: #9386f2;
+  --tnt-ctx-skills: #f1b467;
+  --tnt-ctx-mcp: #b48ead;
+  --tnt-ctx-conversation: #d08770;
+
+  --tnt-status-running: #599ce7;
+  --tnt-status-done: #3fa266;
+  --tnt-status-error: #fc6b83;
+  --tnt-status-canceled: #f1b467;
+
+  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 5%, var(--tnt-pane));
+  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 8%, transparent);
+  --tnt-composer-border-hover: color-mix(
+    in srgb,
+    var(--tnt-base) 14%,
+    transparent
+  );
+  --tnt-composer-stroke-focus: color-mix(
+    in srgb,
+    var(--tnt-base) 22%,
+    transparent
+  );
+  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 6%, transparent);
+  --tnt-content-max: 780px;
+  --tnt-selector-shadow:
+    0 10px 32px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+/*
+ * Carbon, light edition: the same palette inverted for light host themes.
+ * `tnt.theme = "vscode"` still hands the palette back to the editor.
+ */
+body.vscode-light:not([data-tnt-theme="vscode"]) {
+  --tnt-base: #1c1c1c;
+  --tnt-pane: #fafafa;
+  --tnt-chrome: #f3f3f3;
+  --tnt-sidebar: #f6f6f6;
+  --tnt-elevated: #ffffff;
+  --tnt-accent: #2f7fd0;
+  --tnt-accent-foreground: #ffffff;
+  --tnt-focus: #2f7fd0;
+
+  --tnt-text-description: color-mix(in srgb, var(--tnt-base) 70%, transparent);
+  --tnt-text-secondary: color-mix(in srgb, var(--tnt-base) 70%, transparent);
+  --tnt-text-tertiary: color-mix(in srgb, var(--tnt-base) 55%, transparent);
+  --tnt-text-quaternary: color-mix(in srgb, var(--tnt-base) 38%, transparent);
+
+  --tnt-badge-bg: #cccccc;
+  --tnt-mode-agent: #2f7fd0;
+  --tnt-mode-plan: #a8761a;
+  --tnt-mode-ask: #2f7f4a;
+  --tnt-mode-chat: #767676;
+
+  --tnt-ctx-system: #6e6e6e;
+  --tnt-ctx-tools: #6a5acd;
+  --tnt-ctx-skills: #a8761a;
+  --tnt-ctx-mcp: #9b4f77;
+  --tnt-ctx-conversation: #b05c22;
+
+  --tnt-status-running: #2f7fd0;
+  --tnt-status-done: #2f7f4a;
+  --tnt-status-error: #c62a4a;
+  --tnt-status-canceled: #a8761a;
+
+  --tnt-composer-bg: color-mix(in srgb, var(--tnt-base) 3%, var(--tnt-pane));
+  --tnt-composer-border: color-mix(in srgb, var(--tnt-base) 14%, transparent);
+  --tnt-composer-border-hover: color-mix(
+    in srgb,
+    var(--tnt-base) 22%,
+    transparent
+  );
+  --tnt-composer-stroke-focus: color-mix(
+    in srgb,
+    var(--tnt-base) 34%,
+    transparent
+  );
+  --tnt-user-msg-bg: color-mix(in srgb, var(--tnt-base) 6%, transparent);
+  --tnt-content-max: 780px;
   --tnt-selector-shadow:
     0 8px 24px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
 }

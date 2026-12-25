@@ -1,13 +1,19 @@
+/* eslint-disable max-lines, complexity -- the whole provider wizard is one screen with one state machine */
+import { loginOpenCodeConsole } from "core/auth/opencodeLogin.js";
 import { t } from "core/i18n/index.js";
 import { Box, Text, useApp } from "ink";
 import React, { useEffect, useRef, useState } from "react";
 
 import { startBrowserLogin } from "../config/openrouterLogin.js";
 import {
+  CUSTOM_PROTOCOL_ID,
+  CUSTOM_WIRE_PROTOCOLS,
   fetchModelIds,
   getDefaultModel,
+  hasApiPath,
   normalizeApiBase,
-  PROTOCOLS,
+  probeApiBasePath,
+  SETUP_PROTOCOL_CHOICES,
   type ProviderSetup,
 } from "../config/providerSetup.js";
 import { KeypressPriority } from "../ui/contexts/KeypressContext.js";
@@ -20,7 +26,7 @@ import { useKeypress, type Key } from "../ui/hooks/useKeypress.js";
  */
 const ACCENT = "#5ac8fa";
 
-type Step = "protocol" | "baseUrl" | "apiKey" | "model";
+type Step = "protocol" | "wireProtocol" | "baseUrl" | "apiKey" | "model";
 
 interface ProviderSetupScreenProps {
   /**
@@ -56,7 +62,14 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const [step, setStep] = useState<Step>("protocol");
   // No preselection: the protocol is a decision the user must make.
   const [protocolIndex, setProtocolIndex] = useState<number | null>(null);
-  const [protocol, setProtocol] = useState(PROTOCOLS[0]);
+  const [protocol, setProtocol] = useState(SETUP_PROTOCOL_CHOICES[0]);
+  // The custom endpoint asks one more question than a vendor row: which wire
+  // protocol the gateway speaks. Its own cursor is kept apart from the vendor
+  // list so going back does not carry a half-made choice across.
+  const [wireIndex, setWireIndex] = useState<number | null>(null);
+  const wireIndexRef = useRef<number | null>(null);
+  const [customEndpoint, setCustomEndpoint] = useState(false);
+  const [probing, setProbing] = useState(false);
   // Defaults are placeholders, not buffer contents: typing must replace them
   // rather than append to a URL the user did not ask for.
   const [baseUrl, setBaseUrl] = useState("");
@@ -72,6 +85,19 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
     url?: string;
     error?: string;
   }>({ pending: false });
+  const [deviceLogin, setDeviceLogin] = useState<{
+    pending: boolean;
+    userCode?: string;
+    url?: string;
+    error?: string;
+  }>({ pending: false });
+  const deviceAbort = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      deviceAbort.current?.abort();
+    },
+    [],
+  );
   // Ink can deliver a typed run as several data events before React commits a
   // state update. The ref accumulates across those events; state is only for
   // painting. Without it, a slow runner keeps only the last chunk.
@@ -82,7 +108,10 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const protocolIndexRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (step !== "model" || !apiKey || !baseUrl) return;
+    if (step !== "model" || !baseUrl) return;
+    // A free tier lists its models without a key; every other vendor needs
+    // one before the listing can authenticate.
+    if (!apiKey && !protocol.freeTier) return;
     if (!protocol.modelsPath) return;
     const controller = new AbortController();
     const load = async () => {
@@ -130,6 +159,7 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   };
 
   const cancel = () => {
+    deviceAbort.current?.abort();
     onCancel();
     if (standalone) exit();
   };
@@ -160,6 +190,41 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       });
     } finally {
       browserLoginPending.current = false;
+    }
+  };
+
+  /**
+   * OpenCode signs in through the OAuth device flow: the browser shows a short
+   * code, the terminal polls until it is approved and stores the session. The
+   * access token becomes the key this setup writes for the Go endpoint.
+   */
+  const beginOpenCodeLogin = async () => {
+    if (deviceLogin.pending) return;
+    deviceAbort.current?.abort();
+    const controller = new AbortController();
+    deviceAbort.current = controller;
+    setDeviceLogin({ pending: true });
+    try {
+      const session = await loginOpenCodeConsole({
+        signal: controller.signal,
+        onDeviceCode: (info) =>
+          setDeviceLogin({
+            pending: true,
+            userCode: info.userCode,
+            url: info.verificationUrl,
+          }),
+      });
+      setDeviceLogin({ pending: false });
+      setValueFor("apiKey", session.accessToken);
+      setError(undefined);
+      setStep("model");
+    } catch (error) {
+      setDeviceLogin({
+        pending: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      deviceAbort.current = null;
     }
   };
 
@@ -204,7 +269,11 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const submit = (current: Step, value = valueFor(current)) => {
     if (current === "baseUrl") {
       const raw = value.trim() || protocol.defaultApiBase;
-      const normalized = normalizeApiBase(protocol.id, raw);
+      // A gateway is often typed without its scheme ("gateway.example.com"),
+      // which the URL parser would read as a path rather than a host.
+      const withScheme =
+        raw && !/^https?:\/\//i.test(raw) ? `https://${raw}` : raw;
+      const normalized = normalizeApiBase(protocol.id, withScheme);
       if (!isHttpUrl(normalized)) {
         setError(t("setup.invalidBaseUrl"));
         return;
@@ -212,15 +281,32 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       setValueFor("baseUrl", normalized);
       setValueFor("model", "");
       setError(undefined);
-      setStep("apiKey");
+      if (hasApiPath(normalized)) {
+        setStep(protocol.freeTier ? "model" : "apiKey");
+        return;
+      }
+      // Bare host: ask the endpoint whether it serves under /v1 or from the
+      // root before asking for the key.
+      setProbing(true);
+      void probeApiBasePath(normalized, protocol.modelsPath ?? "/models").then(
+        (resolved) => {
+          setProbing(false);
+          setValueFor("baseUrl", resolved);
+          setStep(protocol.freeTier ? "model" : "apiKey");
+        },
+      );
       return;
     }
 
     if (current === "apiKey") {
       const trimmed = value.trim();
       if (!trimmed) {
-        if (protocol.browserLogin) {
+        if (protocol.login === "openrouter") {
           void beginBrowserLogin();
+          return;
+        }
+        if (protocol.login === "opencode") {
+          void beginOpenCodeLogin();
           return;
         }
         setError(t("setup.apiKeyRequired"));
@@ -270,10 +356,16 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
   const isEnter = (key: Key): boolean =>
     key.name === "enter" || (key.ctrl && key.name === "j");
 
+  const chooseWireProtocol = (index: number) => {
+    wireIndexRef.current = index;
+    setWireIndex(index);
+    setError(undefined);
+  };
+
   const handleProtocolKey = (key: Key): boolean => {
     if (key.insertable && /^[1-9]$/.test(key.sequence)) {
       const index = Number.parseInt(key.sequence, 10) - 1;
-      if (index < PROTOCOLS.length) {
+      if (index < SETUP_PROTOCOL_CHOICES.length) {
         chooseProtocol(index);
       }
       return true;
@@ -281,14 +373,18 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
     if (key.name === "up") {
       const current = protocolIndexRef.current;
       chooseProtocol(
-        current === null ? PROTOCOLS.length - 1 : Math.max(0, current - 1),
+        current === null
+          ? SETUP_PROTOCOL_CHOICES.length - 1
+          : Math.max(0, current - 1),
       );
       return true;
     }
     if (key.name === "down") {
       const current = protocolIndexRef.current;
       chooseProtocol(
-        current === null ? 0 : Math.min(PROTOCOLS.length - 1, current + 1),
+        current === null
+          ? 0
+          : Math.min(SETUP_PROTOCOL_CHOICES.length - 1, current + 1),
       );
       return true;
     }
@@ -298,13 +394,62 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
         setError(t("setup.protocolRequired"));
         return true;
       }
-      const selected = PROTOCOLS[chosen];
+      const selected = SETUP_PROTOCOL_CHOICES[chosen]!;
+      if (selected.id === CUSTOM_PROTOCOL_ID) {
+        // Nothing about a custom gateway is known yet, so the wire protocol
+        // is asked first and the URL field starts empty.
+        setCustomEndpoint(true);
+        setError(undefined);
+        setStep("wireProtocol");
+        return true;
+      }
+      setCustomEndpoint(false);
       setProtocol(selected);
       // The URL is a fixed value for a vendor preset, so it starts filled
       // in rather than as a grey hint the reader has to recognise.
       // Pressing Enter accepts it; editing it still points the setup at a
       // gateway.
       setValueFor("baseUrl", selected.defaultApiBase);
+      setValueFor("model", "");
+      setError(undefined);
+      setStep("baseUrl");
+    }
+    return true;
+  };
+
+  const handleWireProtocolKey = (key: Key): boolean => {
+    if (key.insertable && /^[1-9]$/.test(key.sequence)) {
+      const index = Number.parseInt(key.sequence, 10) - 1;
+      if (index < CUSTOM_WIRE_PROTOCOLS.length) chooseWireProtocol(index);
+      return true;
+    }
+    if (key.name === "up") {
+      const current = wireIndexRef.current;
+      chooseWireProtocol(
+        current === null
+          ? CUSTOM_WIRE_PROTOCOLS.length - 1
+          : Math.max(0, current - 1),
+      );
+      return true;
+    }
+    if (key.name === "down") {
+      const current = wireIndexRef.current;
+      chooseWireProtocol(
+        current === null
+          ? 0
+          : Math.min(CUSTOM_WIRE_PROTOCOLS.length - 1, current + 1),
+      );
+      return true;
+    }
+    if (isEnter(key)) {
+      const chosen = wireIndexRef.current ?? wireIndex;
+      if (chosen === null) {
+        setError(t("setup.protocolRequired"));
+        return true;
+      }
+      const selected = CUSTOM_WIRE_PROTOCOLS[chosen]!;
+      setProtocol(selected);
+      setValueFor("baseUrl", "");
       setValueFor("model", "");
       setError(undefined);
       setStep("baseUrl");
@@ -326,6 +471,14 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
 
       if (step === "protocol") {
         return handleProtocolKey(key);
+      }
+
+      // Probing the bare host takes a moment; the next keystroke belongs to
+      // the API-key step and must not land in the URL field meanwhile.
+      if (probing) return true;
+
+      if (step === "wireProtocol") {
+        return handleWireProtocolKey(key);
       }
 
       const matches = step === "model" ? matchModels(valueFor("model")) : [];
@@ -386,10 +539,14 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
 
   const description = (() => {
     switch (step) {
+      case "wireProtocol":
+        return t("setup.wireProtocolPrompt");
       case "baseUrl":
         return t("setup.baseUrlPrompt");
       case "apiKey":
-        return t("setup.apiKeyPrompt");
+        return protocol.login === "opencode"
+          ? t("setup.opencodeApiKeyPrompt")
+          : t("setup.apiKeyPrompt");
       case "model":
         return t("setup.modelPrompt");
       default:
@@ -399,6 +556,8 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
 
   const label = (() => {
     switch (step) {
+      case "wireProtocol":
+        return t("setup.protocol");
       case "baseUrl":
         return t("setup.baseUrl");
       case "apiKey":
@@ -416,7 +575,9 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
     step === "apiKey" ? "*".repeat(currentValue.length) : currentValue;
   const placeholder =
     step === "baseUrl"
-      ? protocol.defaultApiBase || protocol.exampleApiBase
+      ? customEndpoint
+        ? "https://your-gateway.example.com/v1"
+        : protocol.defaultApiBase || protocol.exampleApiBase
       : step === "model"
         ? getDefaultModel(protocol.id, baseUrl) ||
           protocol.defaultModel ||
@@ -438,18 +599,34 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
 
       {step === "protocol" ? (
         <Box marginTop={1} flexDirection="column">
-          {PROTOCOLS.map((option, index) => {
+          {SETUP_PROTOCOL_CHOICES.map((option, index) => {
             const selected = index === protocolIndex;
+            const custom = option.id === CUSTOM_PROTOCOL_ID;
+            return (
+              <Text key={option.id} color={selected ? ACCENT : "white"}>
+                {selected ? "❯ " : "  "}
+                {`${index + 1}) `}
+                {custom ? t("setup.customProvider") : option.label}
+                {custom ? (
+                  <Text color="gray">{`  ${t("setup.customProviderHint")}`}</Text>
+                ) : option.defaultApiBase ? (
+                  <Text color="gray">{`  ${option.defaultApiBase}`}</Text>
+                ) : option.exampleApiBase ? (
+                  <Text color="gray">{`  e.g. ${option.exampleApiBase}`}</Text>
+                ) : null}
+              </Text>
+            );
+          })}
+        </Box>
+      ) : step === "wireProtocol" ? (
+        <Box marginTop={1} flexDirection="column">
+          {CUSTOM_WIRE_PROTOCOLS.map((option, index) => {
+            const selected = index === wireIndex;
             return (
               <Text key={option.id} color={selected ? ACCENT : "white"}>
                 {selected ? "❯ " : "  "}
                 {`${index + 1}) `}
                 {option.label}
-                {option.defaultApiBase ? (
-                  <Text color="gray">{`  ${option.defaultApiBase}`}</Text>
-                ) : option.exampleApiBase ? (
-                  <Text color="gray">{`  e.g. ${option.exampleApiBase}`}</Text>
-                ) : null}
               </Text>
             );
           })}
@@ -525,6 +702,27 @@ export const ProviderSetupScreen: React.FC<ProviderSetupScreenProps> = ({
       {browserLogin.error ? (
         <Box marginTop={1}>
           <Text color="red">{browserLogin.error}</Text>
+        </Box>
+      ) : null}
+
+      {deviceLogin.pending || deviceLogin.userCode ? (
+        <Box marginTop={1} flexDirection="column">
+          {deviceLogin.userCode ? (
+            <>
+              <Text color="gray">{t("setup.deviceLoginCode")}</Text>
+              <Text bold>{deviceLogin.userCode}</Text>
+              <Text color="gray">{t("setup.deviceLoginUrl")}</Text>
+              <Text>{deviceLogin.url}</Text>
+            </>
+          ) : (
+            <Text color="gray">{t("setup.deviceLoginWaiting")}</Text>
+          )}
+        </Box>
+      ) : null}
+
+      {deviceLogin.error ? (
+        <Box marginTop={1}>
+          <Text color="red">{deviceLogin.error}</Text>
         </Box>
       ) : null}
 

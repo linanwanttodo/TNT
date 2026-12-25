@@ -10,6 +10,11 @@ import {
 } from "../../test-utils/renderPress.js";
 import { KeypressProvider } from "../ui/contexts/KeypressContext.js";
 
+const loginOpenCodeMock = vi.hoisted(() => vi.fn());
+vi.mock("core/auth/opencodeLogin.js", () => ({
+  loginOpenCodeConsole: loginOpenCodeMock,
+}));
+
 import { ProviderSetupScreen } from "./ProviderSetupScreen.js";
 
 const tick = (ms = 50) => new Promise((r) => setTimeout(r, ms));
@@ -70,7 +75,7 @@ describe("ProviderSetupScreen", () => {
   it("collects protocol, base URL, key and model in one box", async () => {
     const { tree, onComplete } = renderScreen();
 
-    await pressUntil(tree, "5", (frame) => frame.includes("❯ 5)"));
+    await pressUntil(tree, "6", (frame) => frame.includes("❯ 6)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     // The URL is prefilled for the preset: the reader sees it and presses
     // Enter to accept, or types to replace it.
@@ -115,7 +120,9 @@ describe("ProviderSetupScreen", () => {
   it("selects a protocol with the arrow keys", async () => {
     const { tree } = renderScreen();
 
+    // The first row is the custom endpoint, so one step down lands on it.
     await pressUntil(tree, "\u001b[B", (frame) => frame.includes("❯ 1)"));
+    await pressUntil(tree, "\u001b[B", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     expect(tree.lastFrame() ?? "").not.toContain(
       "Choose a protocol before continuing",
@@ -125,7 +132,7 @@ describe("ProviderSetupScreen", () => {
   it("keeps the key step open when the key is empty", async () => {
     const { tree, onComplete } = renderScreen();
 
-    await pressUntil(tree, "1", (frame) => frame.includes("❯ 1)"));
+    await pressUntil(tree, "2", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     await pressUntil(tree, "\r", (frame) => frame.includes("API key"));
     await pressUntil(tree, "\r", (frame) =>
@@ -161,7 +168,7 @@ describe("ProviderSetupScreen", () => {
   it("cancels on Escape from the API-key step", async () => {
     const { tree, onCancel, onComplete } = renderScreen();
 
-    await pressUntil(tree, "1", (frame) => frame.includes("❯ 1)"));
+    await pressUntil(tree, "2", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     await pressUntil(tree, "\r", (frame) => frame.includes("API key"));
 
@@ -175,7 +182,7 @@ describe("ProviderSetupScreen", () => {
   it("takes typed text and Enter delivered in one read", async () => {
     const { tree } = renderScreen();
 
-    await pressUntil(tree, "1", (frame) => frame.includes("❯ 1)"));
+    await pressUntil(tree, "2", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
 
     tree.stdin.write("http://127.0.0.1:9000/v1\r");
@@ -189,7 +196,7 @@ describe("ProviderSetupScreen", () => {
       throw new Error("provider rejected the key");
     });
 
-    await pressUntil(tree, "5", (frame) => frame.includes("❯ 5)"));
+    await pressUntil(tree, "6", (frame) => frame.includes("❯ 6)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     await pressUntil(tree, "\r", (frame) => frame.includes("API key"));
     await typeIntoField(tree, "sk-test", (frame) =>
@@ -206,6 +213,97 @@ describe("ProviderSetupScreen", () => {
       expect.objectContaining({ model: "qwen2.5-coder" }),
     );
     expect(frame).toContain("provider rejected the key");
+  });
+
+  it("skips the API key step for the OpenCode Zen free tier", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ data: [{ id: "big-pickle" }] }), {
+            status: 200,
+          }),
+      ),
+    );
+    try {
+      const { tree, onComplete } = renderScreen();
+      await pressUntil(tree, "9", (frame) => frame.includes("❯ 9)"));
+      await pressUntil(tree, Array(8).fill("\u001b[B"), (frame) =>
+        frame.includes("❯ 17)"),
+      );
+      await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
+      await pressUntil(tree, "\r", (frame) => frame.includes("Model name"));
+
+      await typeIntoField(tree, "big-pickle");
+      await pressUntilMet(tree, "\r", () => onComplete.mock.calls.length > 0);
+
+      expect(onComplete).toHaveBeenCalledWith({
+        protocol: "opencode-zen-preset",
+        apiBase: "https://opencode.ai/zen/v1",
+        apiKey: "",
+        model: "big-pickle",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("starts the OpenCode Go device login on an empty key", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ data: [{ id: "kimi-k3" }] }), {
+            status: 200,
+          }),
+      ),
+    );
+    loginOpenCodeMock.mockImplementation(
+      async (options?: {
+        onDeviceCode?: (info: {
+          userCode: string;
+          verificationUrl: string;
+        }) => void;
+      }) => {
+        options?.onDeviceCode?.({
+          userCode: "CODE-1",
+          verificationUrl: "https://opencode.ai/console/device",
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return {
+          accessToken: "token-1",
+          refreshToken: "refresh-1",
+          expiresAt: Date.now() + 3600_000,
+          server: "https://opencode.ai/console",
+        };
+      },
+    );
+    try {
+      const { tree, onComplete } = renderScreen();
+      await pressUntil(tree, "9", (frame) => frame.includes("❯ 9)"));
+      await pressUntil(tree, Array(9).fill("\u001b[B"), (frame) =>
+        frame.includes("❯ 18)"),
+      );
+      await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
+      await pressUntil(tree, "\r", (frame) =>
+        frame.includes("sign in with OpenCode Go"),
+      );
+      await pressUntil(tree, "\r", (frame) => frame.includes("Model name"));
+
+      await typeIntoField(tree, "kimi-k3");
+      await pressUntilMet(tree, "\r", () => onComplete.mock.calls.length > 0);
+
+      expect(loginOpenCodeMock).toHaveBeenCalledOnce();
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          protocol: "opencode-go-preset",
+          apiKey: "token-1",
+          model: "kimi-k3",
+        }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("takes a bare newline as Enter", async () => {

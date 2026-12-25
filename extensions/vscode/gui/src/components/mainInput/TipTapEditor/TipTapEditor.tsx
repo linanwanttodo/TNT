@@ -153,6 +153,50 @@ function TipTapEditorInner(props: TipTapEditorProps) {
 
   const [activeKey, setActiveKey] = useState<string | null>(null);
 
+  // Whether the input has grown past a single line. The bottom composer in the
+  // editor panel stays a pill while it holds one line and only becomes a
+  // rounded box once the text wraps (or the user presses Enter).
+  const editorBoxRef = useRef<HTMLDivElement | null>(null);
+  const [isMultiline, setIsMultiline] = useState(false);
+
+  useEffect(() => {
+    const box = editorBoxRef.current;
+    if (!box) {
+      return;
+    }
+    const measure = () => {
+      const content = box.querySelector(".tiptap") as HTMLElement | null;
+      if (!content) {
+        return;
+      }
+      const style = window.getComputedStyle(content);
+      const lineHeight = parseFloat(style.lineHeight) || 24;
+      const padding =
+        (parseFloat(style.paddingTop) || 0) +
+        (parseFloat(style.paddingBottom) || 0);
+      const lines = Math.round(
+        Math.max(content.scrollHeight - padding, 0) / lineHeight,
+      );
+      setIsMultiline(lines > 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    const content = box.querySelector(".tiptap");
+    if (content) {
+      observer.observe(content);
+    }
+    // The pill caps the editor height, so typing until text wraps may not
+    // resize anything the observer watches; re-measure on each edit.
+    editor?.on("update", measure);
+    editor?.on("selectionUpdate", measure);
+    return () => {
+      observer.disconnect();
+      editor?.off("update", measure);
+      editor?.off("selectionUpdate", measure);
+    };
+  }, [editor]);
+
   const insertCharacterWithWhitespace = useCallback(
     (char: string) => {
       if (!editor) {
@@ -231,6 +275,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
           : "cursor-text"
       }`}
       data-empty={props.composerEmpty ? "true" : undefined}
+      data-multiline={isMultiline ? "true" : undefined}
       onClick={() => {
         editor?.commands.focus();
       }}
@@ -288,6 +333,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     >
       <div
         className="agent-composer-editor"
+        ref={editorBoxRef}
         data-ghost={ghostSuggestion ? "true" : undefined}
       >
         {ghostSuggestion && (

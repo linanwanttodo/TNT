@@ -211,6 +211,19 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = React.memo(
         ),
       },
       {
+        // Task list markers keep their checkbox, and plain list bullets become
+        // a middot so the dash never reaches the reader as raw markdown.
+        regex: /^([ \t]*)[-*+]\s+\[( |x|X)\]\s+/gm,
+        contentOf: (match) =>
+          `${match[1]}${match[2].toLowerCase() === "x" ? "\u2611" : "\u2610"} `,
+        render: (content, key) => <Text key={key}>{content}</Text>,
+      },
+      {
+        regex: /^([ \t]*)[-*+]\s+/gm,
+        contentOf: (match) => `${match[1]}\u2022 `,
+        render: (content, key) => <Text key={key}>{content}</Text>,
+      },
+      {
         // Links render as the label, linked where the terminal understands it:
         // the label is what a reader quotes, and the URL is a keystroke away in
         // the terminals that do understand OSC 8.

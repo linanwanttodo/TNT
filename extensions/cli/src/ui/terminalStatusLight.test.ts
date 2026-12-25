@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   sessionTitle,
   TITLE_MAX_LENGTH,
+  TITLE_WORKING_FRAMES,
   useTerminalStatusLight,
   writeTerminalTitle,
   type SessionStatus,
@@ -18,10 +19,10 @@ const OLD_STATUS_EMOJI = /[\u{1F7E2}\u{1F7E1}\u{1F534}]/u;
 describe("sessionTitle", () => {
   const cases: Array<[SessionStatus, string, string]> = [
     ["idle", "myproject", "TNT myproject"],
-    ["working", "myproject", "TNT myproject"],
+    ["working", "myproject", `${TITLE_WORKING_FRAMES[0]} TNT myproject`],
     ["waiting", "myproject", "TNT myproject"],
     ["idle", "", "TNT"],
-    ["working", "  ", "TNT"],
+    ["working", "  ", `${TITLE_WORKING_FRAMES[0]} TNT`],
   ];
 
   for (const [status, name, expected] of cases) {
@@ -31,9 +32,14 @@ describe("sessionTitle", () => {
   }
 
   it("keeps the title to the product and working directory", () => {
-    for (const status of ["idle", "working", "waiting"] as const) {
-      expect(sessionTitle(status, "tnt", 960)).toBe("TNT tnt");
-    }
+    expect(sessionTitle("idle", "tnt", 960)).toBe("TNT tnt");
+    expect(sessionTitle("waiting", "tnt", 960)).toBe("TNT tnt");
+    expect(sessionTitle("working", "tnt", 0)).toBe(
+      `${TITLE_WORKING_FRAMES[0]} TNT tnt`,
+    );
+    expect(sessionTitle("working", "tnt", 480)).toBe(
+      `${TITLE_WORKING_FRAMES[1]} TNT tnt`,
+    );
   });
 
   it("leaves no emoji status glyph", () => {
@@ -176,11 +182,13 @@ describe("useTerminalStatusLight", () => {
     });
   });
 
-  it("writes the stable TNT and workspace title while working", () => {
+  it("animates the working title between the two half circles", () => {
     const tree = draw("working");
 
-    expect(stdoutWrite).toHaveBeenCalledWith("\x1b]0;TNT tnt\x07");
-    expect(animationTimer()).toBeUndefined();
+    expect(stdoutWrite).toHaveBeenCalledWith(
+      `\x1b]0;${TITLE_WORKING_FRAMES[0]} TNT tnt\x07`,
+    );
+    expect(animationTimer()).toBeDefined();
 
     tree.unmount();
   });
@@ -191,7 +199,7 @@ describe("useTerminalStatusLight", () => {
       React.createElement(Harness, { status: "idle", sessionName: "tnt" }),
     );
     expect(stdoutWrite).toHaveBeenLastCalledWith("\x1b]0;TNT tnt\x07");
-    expect(animationTimer()).toBeUndefined();
+    expect(clearIntervalSpy).toHaveBeenCalled();
     tree.unmount();
   });
 

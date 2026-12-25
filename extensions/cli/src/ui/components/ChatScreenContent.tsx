@@ -2,6 +2,7 @@ import type { AssistantConfig } from "@tnt/sdk";
 import type { QuizItemAnswer } from "core/services/QuizService.js";
 import React from "react";
 
+import { SubagentBarProvider } from "../contexts/SubagentBarContext.js";
 import type {
   ActiveCommandInput,
   ActivePermissionRequest,
@@ -48,6 +49,7 @@ interface ChatScreenContentProps {
   isRemoteMode: boolean;
   onShowEditSelector?: () => void;
   onOpenPalette?: () => void;
+  onShowSubagents?: () => void;
   onShowStatusMessage?: (message: string) => void;
   /** Set while a delegated transcript is open. */
   subagentView?: { parentSessionId: string; subagentType: string } | null;
@@ -74,6 +76,7 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
   isRemoteMode,
   onShowEditSelector,
   onOpenPalette,
+  onShowSubagents,
   onShowStatusMessage,
   subagentView,
 }) => {
@@ -118,23 +121,28 @@ export const ChatScreenContent: React.FC<ChatScreenContentProps> = ({
           parentSessionId={subagentView.parentSessionId}
         />
       )}
-      <SubagentTreeIndicator active={isWaitingForResponse} />
-      <UserInput
-        contextReadout={contextReadout}
-        onSubmit={handleUserMessage}
-        isWaitingForResponse={isWaitingForResponse}
-        isCompacting={isCompacting}
-        inputMode={inputMode}
-        onInterrupt={handleInterrupt}
-        assistant={assistant}
-        wasInterrupted={wasInterrupted}
-        onFileAttached={handleFileAttached}
-        disabled={isInputDisabled}
-        isRemoteMode={isRemoteMode}
-        onShowEditSelector={onShowEditSelector}
-        onOpenPalette={onOpenPalette}
-        onStatusMessage={onShowStatusMessage}
-      />
+      <SubagentBarProvider>
+        <SubagentTreeIndicator
+          active={isWaitingForResponse}
+          onOpen={() => onShowSubagents?.()}
+        />
+        <UserInput
+          contextReadout={contextReadout}
+          onSubmit={handleUserMessage}
+          isWaitingForResponse={isWaitingForResponse}
+          isCompacting={isCompacting}
+          inputMode={inputMode}
+          onInterrupt={handleInterrupt}
+          assistant={assistant}
+          wasInterrupted={wasInterrupted}
+          onFileAttached={handleFileAttached}
+          disabled={isInputDisabled}
+          isRemoteMode={isRemoteMode}
+          onShowEditSelector={onShowEditSelector}
+          onOpenPalette={onOpenPalette}
+          onStatusMessage={onShowStatusMessage}
+        />
+      </SubagentBarProvider>
     </>
   );
 };

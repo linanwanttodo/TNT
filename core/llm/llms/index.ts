@@ -20,6 +20,7 @@ import Cohere from "./Cohere";
 import CometAPI from "./CometAPI";
 import DeepInfra from "./DeepInfra";
 import Deepseek from "./Deepseek";
+import OpenCode from "./OpenCode";
 import Docker from "./Docker";
 import Fireworks from "./Fireworks";
 import Flowise from "./Flowise";
@@ -105,6 +106,7 @@ export const LLMClasses = [
   NCompass,
   Cloudflare,
   Deepseek,
+  OpenCode,
   Docker,
   Msty,
   Azure,

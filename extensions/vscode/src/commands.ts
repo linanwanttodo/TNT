@@ -813,6 +813,39 @@ const getCommandsMap: (
     "tnt.openAgent": () => {
       openAgentPanel(sidebar, extensionContext);
     },
+    "tnt.selectTheme": async () => {
+      const config = vscode.workspace.getConfiguration("tnt");
+      const current = config.get<string>("theme") ?? "carbon";
+      const picked = await vscode.window.showQuickPick(
+        [
+          {
+            label: "Carbon",
+            description: "Built-in graphite palette (dark and light)",
+            value: "carbon",
+          },
+          {
+            label: "Follow VS Code theme",
+            description: "Use the editor's own colours",
+            value: "vscode",
+          },
+        ].map((item) => ({
+          ...item,
+          picked: item.value === current,
+        })),
+        { placeHolder: "TNT panel theme" },
+      );
+      if (!picked) {
+        return;
+      }
+      await config.update(
+        "theme",
+        picked.value,
+        vscode.ConfigurationTarget.Global,
+      );
+      await vscode.commands.executeCommand(
+        "workbench.action.webview.reloadWebviewAction",
+      );
+    },
     "tnt.openInNewWindow": async () => {
       openAgentPanel(sidebar, extensionContext);
     },

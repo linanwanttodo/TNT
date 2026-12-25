@@ -138,6 +138,7 @@ export function ComposerPlusMenu(props: ComposerPlusMenuProps) {
           type="button"
           role="menuitem"
           className="agent-menu-item agent-plus-row"
+          data-mode={item.id}
           data-active={item.active}
           onClick={item.run}
         >
