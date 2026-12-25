@@ -163,6 +163,7 @@ function lineRanges(lineNumbers: number[], lineCount: number): vscode.Range[] {
  */
 export class LiveEditController {
   private readonly tools = new Map<string, ToolEditState>();
+  private readonly editSequences = new Map<string, number>();
   private readonly permissionToolIds = new Map<string, string>();
   private readonly changedDecoration: vscode.TextEditorDecorationType;
   private readonly activeDecoration: vscode.TextEditorDecorationType;
@@ -237,6 +238,15 @@ export class LiveEditController {
    */
   onEditEvent(edit: AgentEditEvent): void {
     if (this.disposed) return;
+    // Segments can arrive out of order when notifications and responses
+    // interleave; a stale one would roll the editor back to shorter text.
+    if (edit.seq !== undefined) {
+      const last = this.editSequences.get(edit.editId);
+      if (last !== undefined && edit.seq <= last) {
+        return;
+      }
+      this.editSequences.set(edit.editId, edit.seq);
+    }
     if (edit.phase === "begin") {
       if (!this.tools.has(edit.editId)) {
         this.tools.set(edit.editId, {

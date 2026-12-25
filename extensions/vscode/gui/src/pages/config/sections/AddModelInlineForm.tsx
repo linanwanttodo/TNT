@@ -94,6 +94,15 @@ export function AddModelInlineForm({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      // A drawer is a layer, not a modal: keys meant for another dialog on
+      // the page must not be swallowed.
+      if (
+        dialogRef.current &&
+        event.target instanceof Node &&
+        !dialogRef.current.contains(event.target)
+      ) {
+        return;
+      }
       if (event.key === "Escape" && !saving) {
         event.preventDefault();
         onCancel();

@@ -30,6 +30,7 @@ describe("mapSessionUpdate", () => {
             path: "/w/a.ts",
             phase: "segment",
             tool: "Write",
+            seq: 7,
           },
         },
       },
@@ -47,6 +48,7 @@ describe("mapSessionUpdate", () => {
         oldText: "a",
         newText: "ab",
         toolName: "Write",
+        seq: 7,
       },
     });
   });

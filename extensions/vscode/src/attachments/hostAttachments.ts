@@ -45,6 +45,36 @@ export interface ReadAttachmentResponse {
   dataUrl: string;
 }
 
+function realPathOrResolve(target: string): string {
+  try {
+    return fs.realpathSync(target);
+  } catch {
+    return path.resolve(target);
+  }
+}
+
+/**
+ * Webview messages are untrusted input: a path they hand over must stay in
+ * the workspace the user has open. Symlinks are resolved first so a link
+ * inside the workspace cannot point the read somewhere else.
+ */
+function assertWithinRoots(
+  filePath: string,
+  allowedRoots: string[] | undefined,
+): void {
+  if (!allowedRoots) {
+    return;
+  }
+  const real = realPathOrResolve(filePath);
+  for (const root of allowedRoots) {
+    const realRoot = realPathOrResolve(root);
+    if (real === realRoot || real.startsWith(realRoot + path.sep)) {
+      return;
+    }
+  }
+  throw new Error(`Attachment path is outside the workspace: ${filePath}`);
+}
+
 function formatMB(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
@@ -57,11 +87,13 @@ function formatMB(bytes: number): string {
 export function referenceAttachmentPath(
   request: ReferencePathRequest,
   store: AttachmentStoreLike,
+  allowedRoots?: string[],
 ): ReferencePathResponse {
   const filePath = request?.path;
   if (!filePath || typeof filePath !== "string") {
     throw new Error("attachments/referencePath requires a file path.");
   }
+  assertWithinRoots(filePath, allowedRoots);
 
   let stat: fs.Stats;
   try {
@@ -92,9 +124,13 @@ export function referenceAttachmentPath(
 export function readAttachmentDataUrl(
   request: ReadAttachmentRequest,
   store: AttachmentStoreLike,
+  allowedRoots?: string[],
 ): ReadAttachmentResponse {
   if (!request?.ref && !request?.path) {
     throw new Error("attachments/read requires a ref or a path.");
+  }
+  if (request.path) {
+    assertWithinRoots(request.path, allowedRoots);
   }
 
   const ref: AttachmentRef = {

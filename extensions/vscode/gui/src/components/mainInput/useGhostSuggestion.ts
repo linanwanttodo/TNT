@@ -24,6 +24,7 @@ export function useGhostSuggestion(
   const [editorEmpty, setEditorEmpty] = useState(true);
   const requestedForRef = useRef<number>(-1);
   const wasStreamingRef = useRef(false);
+  const turnFinishedRef = useRef(false);
 
   const enabled =
     getLocalStorage("agentSettingsPrefs")?.agentAutocomplete ?? true;
@@ -48,15 +49,20 @@ export function useGhostSuggestion(
   }, [editorEmpty]);
 
   useEffect(() => {
-    const finishedTurn = wasStreamingRef.current && !isStreaming;
+    const finishedNow = wasStreamingRef.current && !isStreaming;
     wasStreamingRef.current = isStreaming;
+    if (finishedNow) {
+      turnFinishedRef.current = true;
+    }
     if (!isMainInput || !enabled || isStreaming || history.length === 0) {
       return;
     }
     // Only a turn that finished while this composer was mounted earns a
     // (paid) suggestion call. Mounting with existing history, or
     // switching to a session with history, used to fire one immediately.
-    if (!finishedTurn) {
+    // The flag survives effect re-runs so a dependency change inside the
+    // debounce window reschedules instead of cancelling the request.
+    if (!turnFinishedRef.current) {
       return;
     }
     if (requestedForRef.current === history.length) {
@@ -73,8 +79,7 @@ export function useGhostSuggestion(
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      // Mark only once the request actually starts: an effect cleanup
-      // before the debounce fires must not suppress the suggestion.
+      turnFinishedRef.current = false;
       requestedForRef.current = history.length;
       void ideMessenger
         .request("composer/suggestNext", {

@@ -104,6 +104,22 @@ export async function readAgentPanelBranches(
   }
 }
 
+/**
+ * Refuses to switch branches in a dirty worktree: git would either reject the
+ * checkout or carry the uncommitted work onto a different branch.
+ */
+export async function assertCleanWorktree(
+  cwd: string,
+  git: GitRunner = runGit,
+): Promise<void> {
+  const status = await git(cwd, ["status", "--porcelain"]);
+  if (status.trim().length > 0) {
+    throw new Error(
+      "The workspace has uncommitted changes. Commit or stash them before switching branches.",
+    );
+  }
+}
+
 export async function checkoutAgentPanelBranch(
   cwd: string,
   name: string,
@@ -113,6 +129,7 @@ export async function checkoutAgentPanelBranch(
   if (!cwd || !isValidBranchName(trimmed)) {
     throw new Error(`Invalid branch name: ${name}`);
   }
+  await assertCleanWorktree(cwd, git);
   await git(cwd, ["checkout", trimmed]);
   return readAgentPanelBranches(cwd, git);
 }
@@ -126,6 +143,7 @@ export async function createAgentPanelBranch(
   if (!cwd || !isValidBranchName(trimmed)) {
     throw new Error(`Invalid branch name: ${name}`);
   }
+  await assertCleanWorktree(cwd, git);
   await git(cwd, ["checkout", "-b", trimmed]);
   return readAgentPanelBranches(cwd, git);
 }

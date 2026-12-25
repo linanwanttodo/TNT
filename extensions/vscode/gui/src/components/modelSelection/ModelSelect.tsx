@@ -136,20 +136,32 @@ function ReasoningSlider({
   label: string;
   items: Array<{ value: string; name: string }>;
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string) => void | Promise<boolean>;
 }) {
   const currentIndex = Math.max(
     0,
     items.findIndex((item) => item.value === value),
   );
   const [pending, setPending] = useState(currentIndex);
+  const committedRef = useRef(value);
   useEffect(() => {
+    committedRef.current = value;
     setPending(currentIndex);
-  }, [currentIndex]);
+  }, [currentIndex, value]);
   const commit = (index: number) => {
     const item = items[index];
-    if (item && item.value !== value) {
-      onChange(item.value);
+    if (!item || item.value === committedRef.current) {
+      return;
+    }
+    committedRef.current = item.value;
+    const result = onChange(item.value);
+    if (result && typeof result.then === "function") {
+      void result.then((ok) => {
+        if (!ok) {
+          committedRef.current = value;
+          setPending(currentIndex);
+        }
+      });
     }
   };
   if (items.length === 0) {
@@ -710,6 +722,11 @@ function ModelSelect() {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
       return;
     }
+    const target = event.target as HTMLElement | null;
+    if (target?.classList?.contains("agent-reasoning-slider")) {
+      // The reasoning slider owns its arrow keys.
+      return;
+    }
     const items = Array.from(
       panelRef.current?.querySelectorAll<HTMLElement>(
         ".agent-menu-item:not([disabled])",
@@ -978,9 +995,7 @@ function ModelSelect() {
                   label={translate("model.reasoning")}
                   items={effortItems}
                   value={effortOption.currentValue}
-                  onChange={(value) =>
-                    void changeConfigOption(effortOption, value)
-                  }
+                  onChange={(value) => changeConfigOption(effortOption, value)}
                 />
               </div>
             )}

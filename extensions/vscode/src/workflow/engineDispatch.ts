@@ -62,6 +62,9 @@ export function createEngineSubagentTurn(
 
     let usage: SubagentTurnResult["usage"];
     let turn: Awaited<ReturnType<typeof startVsCodeEngineTurn>> | undefined;
+    // A permission request can fire synchronously while the turn is still
+    // starting, before `turn` is assigned; hold it and reject right after.
+    const earlyPermissionRequests: string[] = [];
     turn = await startVsCodeEngineTurn({
       session,
       model,
@@ -89,7 +92,11 @@ export function createEngineSubagentTurn(
         } else if (event.type === "permission.requested") {
           // No approval route for an ephemeral subagent session; reject
           // instead of hanging the workflow (see module note).
-          turn?.permissionManager.rejectRequest(event.requestId);
+          if (turn) {
+            turn.permissionManager.rejectRequest(event.requestId);
+          } else {
+            earlyPermissionRequests.push(event.requestId);
+          }
         } else if (
           event.type === "turn.completed" ||
           event.type === "turn.interrupted"
@@ -109,6 +116,10 @@ export function createEngineSubagentTurn(
         }
       },
     });
+
+    for (const requestId of earlyPermissionRequests.splice(0)) {
+      turn.permissionManager.rejectRequest(requestId);
+    }
 
     const onAbort = () => turn?.controller.interrupt();
     if (signal.aborted) {

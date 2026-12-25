@@ -577,7 +577,10 @@ export function UnifiedSettingsSection({
                       return;
                     }
                     const n = Number(e.target.value);
-                    if (Number.isFinite(n)) void update(field.key, n);
+                    if (!Number.isFinite(n)) return;
+                    if (field.min !== undefined && n < field.min) return;
+                    if (field.max !== undefined && n > field.max) return;
+                    void update(field.key, n);
                   }}
                 />
               </SettingsRow>

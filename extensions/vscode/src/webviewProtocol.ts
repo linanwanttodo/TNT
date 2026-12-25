@@ -32,10 +32,15 @@ export class VsCodeWebviewProtocol implements IMessenger<
       return id;
     }
     // Host pushes reach every attached agent surface (sidebar chat and the
-    // editor Agent panel) so both stay in sync; a reply to a request names
-    // its target explicitly.
+    // editor Agent panel) so both stay in sync. Each copy gets its own
+    // message id: webviews echo the id back, and one shared id would let the
+    // reply of the surface that was not asked resolve the request.
     for (const webview of this.agentWebviews()) {
-      void webview.postMessage({ messageType, data, messageId: id });
+      void webview.postMessage({
+        messageType,
+        data,
+        messageId: uuidv4(),
+      });
     }
     return id;
   }
@@ -81,6 +86,7 @@ export class VsCodeWebviewProtocol implements IMessenger<
   /** Attached webviews by role: "primary" (sidebar), "settings". */
   private readonly webviews = new Map<string, vscode.Webview>();
   private readonly webviewListeners = new Map<string, vscode.Disposable>();
+  private readonly viewStateListeners = new Map<string, vscode.Disposable>();
 
   get webview(): vscode.Webview | undefined {
     return this._webview;
@@ -181,11 +187,31 @@ export class VsCodeWebviewProtocol implements IMessenger<
     const listener = webView.onDidReceiveMessage(handleMessage);
     this.webviewListeners.set(role, listener);
     if (role === "primary") this._webviewListener = listener;
+
+    // Focus changes without a message (the user clicks the panel or the
+    // sidebar) must move the active role too, otherwise a host request lands
+    // on the hidden surface.
+    this.viewStateListeners.get(role)?.dispose();
+    if (typeof webView.onDidChangeViewState === "function") {
+      this.viewStateListeners.set(
+        role,
+        webView.onDidChangeViewState(() => {
+          if (webView.visible === false) {
+            return;
+          }
+          if (role === "primary" || role === "agentPanel") {
+            this.activeAgentRole = role;
+          }
+        }),
+      );
+    }
   }
 
   detach(role: string): void {
     this.webviewListeners.get(role)?.dispose();
     this.webviewListeners.delete(role);
+    this.viewStateListeners.get(role)?.dispose();
+    this.viewStateListeners.delete(role);
     this.webviews.delete(role);
     if (role === "agentPanel" && this.activeAgentRole === "agentPanel") {
       this.activeAgentRole = "primary";
@@ -222,8 +248,15 @@ export class VsCodeWebviewProtocol implements IMessenger<
         if (role) {
           return this.webviews.get(role);
         }
-        if (this.activeAgentRole === "agentPanel") {
-          return this.webviews.get("agentPanel") ?? this.webview;
+        const order: Array<"primary" | "agentPanel"> =
+          this.activeAgentRole === "agentPanel"
+            ? ["agentPanel", "primary"]
+            : ["primary", "agentPanel"];
+        for (const candidate of order) {
+          const webview = this.webviews.get(candidate);
+          if (webview) {
+            return webview;
+          }
         }
         return this.webview;
       };

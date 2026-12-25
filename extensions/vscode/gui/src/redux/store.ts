@@ -173,9 +173,11 @@ if (typeof window !== "undefined") {
     void persistor.flush();
   };
   window.addEventListener("pagehide", flushPersistedState);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") {
-      flushPersistedState();
-    }
-  });
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        flushPersistedState();
+      }
+    });
+  }
 }

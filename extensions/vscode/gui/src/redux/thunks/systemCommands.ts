@@ -131,225 +131,235 @@ export const executeSystemCommand = createAsyncThunk<
       return { type: "error", message };
     }
 
-    switch (result.type) {
-      case "message": {
-        // Reflect host-side state changes the GUI also displays. The host
-        // has already persisted title/goal; language lives webview-side,
-        // so a validated /language switch is applied here for real.
-        const joinedArgs = args.join(" ").trim();
-        if ((name === "title" || name === "rename") && joinedArgs) {
-          dispatch(updateSessionTitle(joinedArgs));
-        } else if (name === "goal" && joinedArgs) {
-          dispatch(
-            setSessionGoal(
-              joinedArgs.toLowerCase() === "clear" ||
-                joinedArgs.toLowerCase() === "none"
-                ? undefined
-                : joinedArgs,
-            ),
-          );
-        } else if (name === "language" && args[0]) {
-          const requested = args[0].trim().toLowerCase();
-          if (requested === "en" || requested === "english") {
-            setLanguage("en");
-          } else if (requested.startsWith("zh") || requested === "中文") {
-            setLanguage("zh");
-          }
-        }
-        dispatch(addLocalCommandMessage({ text: result.text }));
-        break;
-      }
-      case "error":
-        dispatch(addLocalCommandMessage({ text: result.message, error: true }));
-        break;
-      case "sessionOp":
-        if (result.op === "clear") {
-          // Save the outgoing session before starting the new one; a
-          // bare newSession() would drop unsaved history (e.g. local
-          // title/goal edits and any turn the engine has not persisted
-          // yet). Unlike the New Session button, /clear must not switch
-          // first and save in the background: if the save fails, the
-          // user stays in this session and is told it was not saved,
-          // instead of landing in a fresh session believing the old
-          // one is safely on disk. An empty session has nothing to
-          // save, so just start fresh.
-          if (getState().session.history.length > 0) {
-            try {
-              unwrapResult(
-                await dispatch(
-                  saveCurrentSession({
-                    openNewSession: false,
-                    generateTitle: true,
-                  }),
-                ),
-              );
-            } catch (error) {
-              // unwrapResult rethrows the thunk's serialized error, not
-              // necessarily an Error instance.
-              const message =
-                error instanceof Error
-                  ? error.message
-                  : ((error as { message?: unknown })?.message?.toString() ??
-                    String(error));
-              const text = `/${name} failed: this session could not be saved (${message}), so it has not been cleared. Your conversation is still here; fix the save problem and run /${name} again.`;
-              dispatch(addLocalCommandMessage({ text, error: true }));
-              return { type: "error", message: text };
+    try {
+      switch (result.type) {
+        case "message": {
+          // Reflect host-side state changes the GUI also displays. The host
+          // has already persisted title/goal; language lives webview-side,
+          // so a validated /language switch is applied here for real.
+          const joinedArgs = args.join(" ").trim();
+          if ((name === "title" || name === "rename") && joinedArgs) {
+            dispatch(updateSessionTitle(joinedArgs));
+          } else if (name === "goal" && joinedArgs) {
+            dispatch(
+              setSessionGoal(
+                joinedArgs.toLowerCase() === "clear" ||
+                  joinedArgs.toLowerCase() === "none"
+                  ? undefined
+                  : joinedArgs,
+              ),
+            );
+          } else if (name === "language" && args[0]) {
+            const requested = args[0].trim().toLowerCase();
+            if (requested === "en" || requested === "english") {
+              setLanguage("en");
+            } else if (requested.startsWith("zh") || requested === "中文") {
+              setLanguage("zh");
             }
           }
-          dispatch(newSession());
-        } else if (result.op === "load" && result.sessionId) {
-          await dispatch(
-            loadSession({
-              sessionId: result.sessionId,
-              saveCurrentSession: true,
-            }),
-          );
-        } else {
-          dispatch(
-            addLocalCommandMessage({
-              text: `/${name} is not supported in this pane yet.`,
-              error: true,
-            }),
-          );
+          dispatch(addLocalCommandMessage({ text: result.text }));
+          break;
         }
-        break;
-      case "hostAction": {
-        const action = result.action;
-        if (action.kind === "openPicker" && action.picker === "model") {
-          if (getState().ui.modelPickerMounted > 0) {
-            dispatch(requestModelPickerOpen());
-          } else {
-            dispatch(
-              addLocalCommandMessage({
-                text: "The model picker isn't visible in this view, so /model could not open it. Use `/model <name>` to switch directly, or return to the chat view and run /model again.",
-                error: true,
-              }),
-            );
-          }
-        } else if (
-          action.kind === "openPicker" &&
-          action.picker === "session"
-        ) {
-          if (getState().ui.historyPopoverMounted > 0) {
-            dispatch(requestHistoryPopoverOpen());
-          } else {
-            dispatch(
-              addLocalCommandMessage({
-                text: "The session history isn't visible in this view, so /resume could not open it. Use `/resume <title or id>` or `/sessions`, or return to the chat view and run /resume again.",
-                error: true,
-              }),
-            );
-          }
-        } else if (
-          action.kind === "openConfig" &&
-          typeof action.tab === "string"
-        ) {
-          dispatch(setPendingRoute(buildConfigRoute(action.tab as ConfigTab)));
-        } else if (action.kind === "openContextPanel") {
-          const session = getState().session;
-          if (
-            session.contextPercentage === undefined &&
-            !session.tokenBreakdown
-          ) {
-            dispatch(
-              addLocalCommandMessage({
-                text: "No context usage yet — it appears after the first model turn.",
-              }),
-            );
-          } else {
-            dispatch(requestContextPanelOpen());
-          }
-        } else if (
-          action.kind === "openFile" &&
-          typeof action.path === "string"
-        ) {
-          extra.ideMessenger.post("showFile", { filepath: action.path });
-        } else {
+        case "error":
           dispatch(
-            addLocalCommandMessage({
-              text: `/${name} asked for an action this pane does not know (${String(action.kind)}).`,
-              error: true,
-            }),
+            addLocalCommandMessage({ text: result.message, error: true }),
           );
-        }
-        break;
-      }
-      case "stateChange": {
-        const change = result.change;
-        if (change.kind === "model" && typeof change.modelTitle === "string") {
-          await dispatch(
-            updateSelectedModelByRole({
-              role: "chat",
-              modelTitle: change.modelTitle,
-              selectedProfile: selectSelectedProfile(getState()),
-            }),
-          );
-          dispatch(
-            addLocalCommandMessage({
-              text: `Model switched to **${change.modelTitle}**.`,
-            }),
-          );
-        } else if (
-          change.kind === "permissionMode" &&
-          typeof change.mode === "string"
-        ) {
-          const mode = change.mode as AgentPermissionMode;
-          dispatch(setPermissionMode(mode));
-          // Same channel the mode picker uses; ModeSelect also re-sends
-          // on change, but send here too so the host hears it even when
-          // the picker is unmounted.
-          void extra.ideMessenger.request("permissions/setMode", {
-            mode,
-            sessionId: getState().session.id,
-          });
-          dispatch(
-            addLocalCommandMessage({
-              text: `Permission mode set to **${mode}**.`,
-            }),
-          );
-        } else if (change.kind === "compacted") {
-          // The host persisted the compacted history. Reload it only
-          // when that session is still the one on screen: the user may
-          // have switched away while compaction ran, and yanking them
-          // back would discard the view they chose. The compacted
-          // history is on disk either way and loads on return.
-          const stillCurrent =
-            typeof change.sessionId === "string" &&
-            change.sessionId === getState().session.id;
-          if (stillCurrent) {
+          break;
+        case "sessionOp":
+          if (result.op === "clear") {
+            // Save the outgoing session before starting the new one; a
+            // bare newSession() would drop unsaved history (e.g. local
+            // title/goal edits and any turn the engine has not persisted
+            // yet). Unlike the New Session button, /clear must not switch
+            // first and save in the background: if the save fails, the
+            // user stays in this session and is told it was not saved,
+            // instead of landing in a fresh session believing the old
+            // one is safely on disk. An empty session has nothing to
+            // save, so just start fresh.
+            if (getState().session.history.length > 0) {
+              try {
+                unwrapResult(
+                  await dispatch(
+                    saveCurrentSession({
+                      openNewSession: false,
+                      generateTitle: true,
+                    }),
+                  ),
+                );
+              } catch (error) {
+                // unwrapResult rethrows the thunk's serialized error, not
+                // necessarily an Error instance.
+                const message =
+                  error instanceof Error
+                    ? error.message
+                    : ((error as { message?: unknown })?.message?.toString() ??
+                      String(error));
+                const text = `/${name} failed: this session could not be saved (${message}), so it has not been cleared. Your conversation is still here; fix the save problem and run /${name} again.`;
+                dispatch(addLocalCommandMessage({ text, error: true }));
+                return { type: "error", message: text };
+              }
+            }
+            dispatch(newSession());
+          } else if (result.op === "load" && result.sessionId) {
             await dispatch(
               loadSession({
-                sessionId: change.sessionId as string,
-                saveCurrentSession: false,
+                sessionId: result.sessionId,
+                saveCurrentSession: true,
+              }),
+            );
+          } else {
+            dispatch(
+              addLocalCommandMessage({
+                text: `/${name} is not supported in this pane yet.`,
+                error: true,
               }),
             );
           }
-          const text =
-            typeof change.message === "string"
-              ? change.message
-              : "Conversation compacted.";
-          dispatch(
-            addLocalCommandMessage({
-              text: stillCurrent
-                ? text
-                : `${text} That session is not open right now; it will show the compacted history when you return to it.`,
-            }),
-          );
-        } else {
-          dispatch(
-            addLocalCommandMessage({
-              text: `/${name} reported a state change this pane does not know (${String(change.kind)}).`,
-              error: true,
-            }),
-          );
+          break;
+        case "hostAction": {
+          const action = result.action;
+          if (action.kind === "openPicker" && action.picker === "model") {
+            if (getState().ui.modelPickerMounted > 0) {
+              dispatch(requestModelPickerOpen());
+            } else {
+              dispatch(
+                addLocalCommandMessage({
+                  text: "The model picker isn't visible in this view, so /model could not open it. Use `/model <name>` to switch directly, or return to the chat view and run /model again.",
+                  error: true,
+                }),
+              );
+            }
+          } else if (
+            action.kind === "openPicker" &&
+            action.picker === "session"
+          ) {
+            if (getState().ui.historyPopoverMounted > 0) {
+              dispatch(requestHistoryPopoverOpen());
+            } else {
+              dispatch(
+                addLocalCommandMessage({
+                  text: "The session history isn't visible in this view, so /resume could not open it. Use `/resume <title or id>` or `/sessions`, or return to the chat view and run /resume again.",
+                  error: true,
+                }),
+              );
+            }
+          } else if (
+            action.kind === "openConfig" &&
+            typeof action.tab === "string"
+          ) {
+            dispatch(
+              setPendingRoute(buildConfigRoute(action.tab as ConfigTab)),
+            );
+          } else if (action.kind === "openContextPanel") {
+            const session = getState().session;
+            if (
+              session.contextPercentage === undefined &&
+              !session.tokenBreakdown
+            ) {
+              dispatch(
+                addLocalCommandMessage({
+                  text: "No context usage yet — it appears after the first model turn.",
+                }),
+              );
+            } else {
+              dispatch(requestContextPanelOpen());
+            }
+          } else if (
+            action.kind === "openFile" &&
+            typeof action.path === "string"
+          ) {
+            extra.ideMessenger.post("showFile", { filepath: action.path });
+          } else {
+            dispatch(
+              addLocalCommandMessage({
+                text: `/${name} asked for an action this pane does not know (${String(action.kind)}).`,
+                error: true,
+              }),
+            );
+          }
+          break;
         }
-        break;
+        case "stateChange": {
+          const change = result.change;
+          if (
+            change.kind === "model" &&
+            typeof change.modelTitle === "string"
+          ) {
+            await dispatch(
+              updateSelectedModelByRole({
+                role: "chat",
+                modelTitle: change.modelTitle,
+                selectedProfile: selectSelectedProfile(getState()),
+              }),
+            );
+            dispatch(
+              addLocalCommandMessage({
+                text: `Model switched to **${change.modelTitle}**.`,
+              }),
+            );
+          } else if (
+            change.kind === "permissionMode" &&
+            typeof change.mode === "string"
+          ) {
+            const mode = change.mode as AgentPermissionMode;
+            dispatch(setPermissionMode(mode));
+            // Same channel the mode picker uses; ModeSelect also re-sends
+            // on change, but send here too so the host hears it even when
+            // the picker is unmounted.
+            void extra.ideMessenger.request("permissions/setMode", {
+              mode,
+              sessionId: getState().session.id,
+            });
+            dispatch(
+              addLocalCommandMessage({
+                text: `Permission mode set to **${mode}**.`,
+              }),
+            );
+          } else if (change.kind === "compacted") {
+            // The host persisted the compacted history. Reload it only
+            // when that session is still the one on screen: the user may
+            // have switched away while compaction ran, and yanking them
+            // back would discard the view they chose. The compacted
+            // history is on disk either way and loads on return.
+            const stillCurrent =
+              typeof change.sessionId === "string" &&
+              change.sessionId === getState().session.id;
+            if (stillCurrent) {
+              await dispatch(
+                loadSession({
+                  sessionId: change.sessionId as string,
+                  saveCurrentSession: false,
+                }),
+              );
+            }
+            const text =
+              typeof change.message === "string"
+                ? change.message
+                : "Conversation compacted.";
+            dispatch(
+              addLocalCommandMessage({
+                text: stillCurrent
+                  ? text
+                  : `${text} That session is not open right now; it will show the compacted history when you return to it.`,
+              }),
+            );
+          } else {
+            dispatch(
+              addLocalCommandMessage({
+                text: `/${name} reported a state change this pane does not know (${String(change.kind)}).`,
+                error: true,
+              }),
+            );
+          }
+          break;
+        }
+        case "prompt":
+        case "none":
+          break;
       }
-      case "prompt":
-      case "none":
-        break;
+    } finally {
+      clearCompacting();
     }
-    clearCompacting();
     return result;
   },
 );

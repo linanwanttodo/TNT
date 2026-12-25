@@ -249,9 +249,11 @@ async function resolveRepository(
   const activeUri = vscode.window.activeTextEditor?.document.uri;
   if (activeUri) {
     const containing = repositories
-      .filter((repo) =>
-        activeUri.toString().startsWith(repo.rootUri.toString()),
-      )
+      .filter((repo) => {
+        const active = activeUri.toString();
+        const root = repo.rootUri.toString().replace(/\/$/, "");
+        return active === root || active.startsWith(root + "/");
+      })
       .sort(
         (a, b) => b.rootUri.toString().length - a.rootUri.toString().length,
       )[0];

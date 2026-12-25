@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   IntegratedTerminalRunner,
+  MAX_TERMINAL_SESSIONS,
+  killChildProcess,
   type PseudoTerminalLike,
   type ProcessExit,
   type ProcessOptions,
@@ -183,8 +185,8 @@ describe("IntegratedTerminalRunner", () => {
   it("writes into a running command and forwards terminal typing to its stdin", async () => {
     const { runner, terminals, processes } = createHarness();
 
-    const pending = runner.run(options());
-    expect(runner.sendText(undefined, "yes")).toBe(true);
+    const pending = runner.run(options("alpha"));
+    expect(runner.sendText("alpha", "yes")).toBe(true);
     expect(processes[0].written).toEqual(["yes\n"]);
 
     terminals[0].type("y");
@@ -256,8 +258,8 @@ describe("IntegratedTerminalRunner", () => {
   it("serializes commands in one session and disposes every terminal", async () => {
     const { runner, terminals, processes } = createHarness();
 
-    const first = runner.run(options());
-    const second = runner.run(options());
+    const first = runner.run(options("alpha"));
+    const second = runner.run(options("alpha"));
     expect(processes).toHaveLength(1);
 
     processes[0].exit(0);
@@ -269,5 +271,53 @@ describe("IntegratedTerminalRunner", () => {
     await runner.dispose();
     expect(terminals[0].disposed).toBe(true);
     expect(runner.sessionNames()).toEqual([]);
+  });
+
+  it("does not share one terminal between runs without a session id", async () => {
+    const { runner, terminals, processes } = createHarness();
+
+    const first = runner.run(options());
+    processes[0].exit(0);
+    await first;
+
+    const second = runner.run(options());
+    processes[1].exit(0);
+    await second;
+
+    expect(terminals).toHaveLength(2);
+    expect(terminals[0].written.match(/\$ echo hi/g)).toHaveLength(1);
+    expect(terminals[1].written.match(/\$ echo hi/g)).toHaveLength(1);
+  });
+
+  it("caps live session terminals and evicts the least recently used", async () => {
+    const { runner, processes, terminals } = createHarness();
+
+    for (let index = 0; index < MAX_TERMINAL_SESSIONS + 2; index++) {
+      const pending = runner.run(options(`s${index}`));
+      processes[index].exit(0);
+      await pending;
+    }
+
+    expect(runner.sessionNames()).toHaveLength(MAX_TERMINAL_SESSIONS);
+    expect(terminals[0].disposed).toBe(true);
+    expect(terminals[1].disposed).toBe(true);
+    expect(terminals[2].disposed).toBe(false);
+  });
+
+  it("kills the process tree on Windows instead of only the shell", () => {
+    const killed: number[] = [];
+    const child = {
+      pid: 4242,
+      exitCode: null,
+      signalCode: null,
+      kill: () => {
+        killed.push(-1);
+        return true;
+      },
+    };
+    const tree: number[] = [];
+    killChildProcess(child, "win32", (pid) => tree.push(pid));
+    expect(tree).toEqual([4242]);
+    expect(killed).toEqual([-1]);
   });
 });

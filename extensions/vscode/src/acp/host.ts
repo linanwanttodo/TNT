@@ -364,6 +364,7 @@ export class AcpHost {
       let session:
         | { sessionId: string; modes?: unknown; configOptions?: unknown }
         | undefined;
+      let restoreFailed = false;
       if (
         options?.acpSessionId &&
         initialize.agentCapabilities?.loadSession === true
@@ -375,12 +376,23 @@ export class AcpHost {
           );
         } catch {
           // The agent no longer has that transcript; start a fresh session
-          // instead of bricking the editor session.
+          // instead of bricking the editor session, and say so: the GUI
+          // keeps showing the old messages, which the agent cannot recall.
+          restoreFailed = true;
           session = undefined;
         }
       }
       if (!session) {
         session = await client.newSession(workspaceRoot);
+      }
+      if (restoreFailed) {
+        this.deps.sendKernelStateChanged({
+          sessionId,
+          notice:
+            `Could not restore the previous ${kernel.name} session; ` +
+            `started a new agent session. Earlier messages stay visible, ` +
+            `but the agent does not remember them.`,
+        });
       }
       binding.acpSessionId = session.sessionId;
       binding.configOptions = normalizeConfigOptions(session.configOptions);
@@ -1335,8 +1347,17 @@ function writeFileNoFollow(filePath: string, content: string): void {
   }
 }
 
-/** Content fingerprint of a file, or null when it does not exist. */
-function fileFingerprint(filePath: string): string | null {
+/** Files above this size are fingerprinted by metadata plus head/tail samples. */
+export const FINGERPRINT_FULL_HASH_BYTES = 8 * 1024 * 1024;
+const FINGERPRINT_SAMPLE_BYTES = 64 * 1024;
+
+/**
+ * Fingerprint of a file, or null when it does not exist. Small files are
+ * hashed in full; large ones use size, mtime and head/tail samples so the
+ * extension host never blocks hashing hundreds of megabytes twice per write
+ * approval.
+ */
+export function fileFingerprint(filePath: string): string | null {
   let fd: number;
   try {
     fd = fs.openSync(
@@ -1351,12 +1372,25 @@ function fileFingerprint(filePath: string): string | null {
     throw error;
   }
   try {
+    const stat = fs.fstatSync(fd);
     const digest = crypto.createHash("sha256");
-    const buffer = Buffer.allocUnsafe(64 * 1024);
-    let bytesRead: number;
-    while ((bytesRead = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
-      digest.update(buffer.subarray(0, bytesRead));
+    if (stat.size <= FINGERPRINT_FULL_HASH_BYTES) {
+      const buffer = Buffer.allocUnsafe(64 * 1024);
+      let bytesRead: number;
+      while (
+        (bytesRead = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0
+      ) {
+        digest.update(buffer.subarray(0, bytesRead));
+      }
+      return digest.digest("hex");
     }
+    digest.update(`${stat.size}:${stat.mtimeMs}:`);
+    const sample = Buffer.allocUnsafe(FINGERPRINT_SAMPLE_BYTES);
+    const head = fs.readSync(fd, sample, 0, sample.length, 0);
+    digest.update(sample.subarray(0, head));
+    const tailStart = Math.max(0, stat.size - FINGERPRINT_SAMPLE_BYTES);
+    const tail = fs.readSync(fd, sample, 0, sample.length, tailStart);
+    digest.update(sample.subarray(0, tail));
     return digest.digest("hex");
   } finally {
     fs.closeSync(fd);

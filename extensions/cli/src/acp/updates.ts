@@ -234,13 +234,19 @@ function readFileText(path: string): string | null {
   }
 }
 
+let editSequence = 0;
+
 function editMeta(
   editId: string,
   path: string,
   phase: "begin" | "segment" | "end",
   toolName: string,
 ): Record<string, unknown> {
-  return { tnt: { edit: { editId, path, phase, tool: toolName } } };
+  return {
+    tnt: {
+      edit: { editId, path, phase, tool: toolName, seq: ++editSequence },
+    },
+  };
 }
 
 /**

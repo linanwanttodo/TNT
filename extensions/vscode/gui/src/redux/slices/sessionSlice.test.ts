@@ -681,4 +681,78 @@ describe("local command messages", () => {
     expect(switched.localCommandMessages).toEqual([]);
     expect(switched.goal).toBeUndefined();
   });
+
+  it("drops command rows anchored past a compacted reload", () => {
+    const historyItem = (id: string, role: "user" | "assistant") => ({
+      message: { id, role, content: id },
+      contextItems: [],
+    });
+    let state = sessionSlice.reducer(
+      undefined,
+      sessionSlice.actions.newSession({
+        sessionId: "s1",
+        title: "T",
+        workspaceDirectory: "",
+        history: [historyItem("u1", "user"), historyItem("a1", "assistant")],
+      } as any),
+    );
+    state = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.addLocalCommandMessage({ text: "late note" }),
+    );
+    expect(state.localCommandMessages).toHaveLength(1);
+    const reloaded = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.newSession({
+        sessionId: "s1",
+        title: "T",
+        workspaceDirectory: "",
+        history: [historyItem("summary", "user")],
+      } as any),
+    );
+    expect(reloaded.localCommandMessages).toEqual([]);
+  });
+
+  it("prunes tool call timings to ids still present in reloaded history", () => {
+    let state = sessionSlice.reducer(
+      undefined,
+      sessionSlice.actions.newSession({
+        sessionId: "s2",
+        title: "T",
+        workspaceDirectory: "",
+        history: [],
+      } as any),
+    );
+    for (const toolCallId of ["tc1", "tc2"]) {
+      state = sessionSlice.reducer(
+        state,
+        sessionSlice.actions.engineEventReceived({
+          type: "tool.started",
+          toolCallId,
+          toolName: "Read",
+          sessionId: "s2",
+          turnId: "t1",
+          seq: 1,
+          timestamp: 1,
+        } as never),
+      );
+    }
+    expect(Object.keys(state.toolCallTimings ?? {})).toEqual(["tc1", "tc2"]);
+    const reloaded = sessionSlice.reducer(
+      state,
+      sessionSlice.actions.newSession({
+        sessionId: "s2",
+        title: "T",
+        workspaceDirectory: "",
+        history: [
+          {
+            message: { id: "u1", role: "user", content: "hi" },
+            contextItems: [],
+            toolCallStates: [{ toolCallId: "tc1" }],
+          },
+        ],
+      } as any),
+    );
+    expect(Object.keys(reloaded.toolCallTimings ?? {})).toEqual(["tc1"]);
+  });
 });

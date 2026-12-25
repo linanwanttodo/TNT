@@ -8,6 +8,8 @@ import type {
 
 export const DEFAULT_OUTPUT_LIMIT = 200_000;
 export const DEFAULT_SESSION_KEY = "default";
+/** Upper bound on live session terminals in one extension host. */
+export const MAX_TERMINAL_SESSIONS = 8;
 
 export interface PseudoTerminalLike {
   onDidWrite: (listener: (data: string) => void) => { dispose(): void };
@@ -76,6 +78,51 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
+/** Kills a Windows process and its children; the shell alone would orphan them. */
+export function killWindowsProcessTree(pid: number): void {
+  try {
+    const killer = spawnChildProcess(
+      "taskkill",
+      ["/pid", String(pid), "/T", "/F"],
+      { stdio: "ignore", windowsHide: true },
+    );
+    killer.on("error", () => undefined);
+  } catch {
+    // taskkill missing: the caller still kills the shell directly.
+  }
+}
+
+export function killChildProcess(
+  child: {
+    pid?: number;
+    exitCode: number | null;
+    signalCode: NodeJS.Signals | null;
+    kill(): boolean;
+  },
+  platform: NodeJS.Platform = process.platform,
+  killTree: (pid: number) => void = killWindowsProcessTree,
+): void {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  if (child.pid === undefined) {
+    child.kill();
+    return;
+  }
+  if (platform === "win32") {
+    killTree(child.pid);
+    child.kill();
+    return;
+  }
+  signalGroup(child.pid, "SIGTERM");
+  const killTimer = setTimeout(() => {
+    if (typeof child.pid === "number") {
+      signalGroup(child.pid, "SIGKILL");
+    }
+  }, 5_000);
+  killTimer.unref();
+}
+
 export const spawnTerminalProcess: StartProcess = ({
   command,
   args,
@@ -138,19 +185,7 @@ export const spawnTerminalProcess: StartProcess = ({
       }
     },
     kill() {
-      if (child.exitCode !== null || child.signalCode !== null) {
-        return;
-      }
-      if (process.platform === "win32" || child.pid === undefined) {
-        child.kill();
-        return;
-      }
-      signalGroup(child.pid, "SIGTERM");
-      const killTimer = setTimeout(
-        () => signalGroup(child.pid!, "SIGKILL"),
-        5_000,
-      );
-      killTimer.unref();
+      killChildProcess(child);
     },
   };
 };
@@ -242,6 +277,7 @@ class TerminalSession {
         next.reject(error instanceof Error ? error : new Error(String(error)));
       }
     }
+    this.active = false;
     this.running = false;
   }
 
@@ -277,6 +313,7 @@ class TerminalSession {
           return;
         }
         settled = true;
+        this.active = false;
         if (timeoutTimer) {
           clearTimeout(timeoutTimer);
         }
@@ -406,6 +443,7 @@ class TerminalSession {
 export class IntegratedTerminalRunner implements TerminalRunner {
   private readonly sessions = new Map<string, TerminalSession>();
   private lastActiveKey: string | null = null;
+  private anonymousCounter = 0;
 
   constructor(private readonly options: IntegratedTerminalOptions) {}
 
@@ -413,14 +451,20 @@ export class IntegratedTerminalRunner implements TerminalRunner {
     options: TerminalRunOptions,
     signal?: AbortSignal,
   ): Promise<TerminalRunResult> {
+    // A run without a session id cannot be attributed to a conversation, so
+    // it must not land in the shared "default" terminal of another one: give
+    // every unattributed run its own terminal.
     const key =
       options.sessionId && options.sessionId.length > 0
         ? options.sessionId
-        : DEFAULT_SESSION_KEY;
+        : `${DEFAULT_SESSION_KEY}-${++this.anonymousCounter}`;
     let session = this.sessions.get(key);
     if (!session || session.isClosed()) {
       session = this.createSession(key);
     }
+    // Re-inserting keeps the map ordered least-recently-used first.
+    this.sessions.delete(key);
+    this.sessions.set(key, session);
     this.lastActiveKey = key;
     const pending = session.run(options, signal);
     pending.then(
@@ -488,12 +532,13 @@ export class IntegratedTerminalRunner implements TerminalRunner {
   }
 
   private createSession(key: string): TerminalSession {
+    this.evictOldSessions();
     const cwd =
       typeof this.options.cwd === "function"
         ? this.options.cwd()
         : this.options.cwd;
     const name =
-      key === DEFAULT_SESSION_KEY
+      key === DEFAULT_SESSION_KEY || key.startsWith(`${DEFAULT_SESSION_KEY}-`)
         ? "TNT"
         : `TNT (${key.length > 8 ? key.slice(0, 8) : key})`;
     const session = new TerminalSession(
@@ -511,6 +556,22 @@ export class IntegratedTerminalRunner implements TerminalRunner {
     );
     this.sessions.set(key, session);
     return session;
+  }
+
+  private evictOldSessions(): void {
+    while (this.sessions.size >= MAX_TERMINAL_SESSIONS) {
+      const oldest = [...this.sessions.values()].find(
+        (session) => !session.isActive(),
+      );
+      if (!oldest) {
+        return;
+      }
+      this.sessions.delete(oldest.key);
+      if (this.lastActiveKey === oldest.key) {
+        this.lastActiveKey = null;
+      }
+      oldest.dispose();
+    }
   }
 }
 

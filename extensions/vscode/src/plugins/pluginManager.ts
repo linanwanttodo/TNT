@@ -411,7 +411,7 @@ export class PluginManager {
     const fullId = `${plugin.name}@${marketplace}`;
     const installed = this.deps
       .listInstalled()
-      .some((entry) => entry.id === fullId || entry.name === plugin.name);
+      .some((entry) => entry.id === fullId);
     return {
       id: fullId,
       name: plugin.name,
@@ -433,9 +433,12 @@ export class PluginManager {
    * names and token estimate when it is on disk.
    */
   private async detail(id: string): Promise<PluginDetailView> {
-    const installed = this.deps
-      .listInstalled()
-      .find((plugin) => plugin.id === id || plugin.name === splitId(id).name);
+    const installedPlugins = this.deps.listInstalled();
+    const installed =
+      installedPlugins.find((plugin) => plugin.id === id) ??
+      (id.includes("@")
+        ? undefined
+        : installedPlugins.find((plugin) => plugin.name === id));
     let entry:
       { marketplace: string; plugin: MarketplacePluginEntry } | undefined;
     try {
