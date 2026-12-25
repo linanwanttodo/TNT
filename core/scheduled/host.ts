@@ -15,16 +15,10 @@ export function spawnCliExecutor(task: ScheduledTask) {
       const bin = process.env.TNT_CLI_PATH ?? "tnt";
       const args = ["-p", task.prompt];
       if (task.model) args.push("--model", task.model);
-      // Older tasks stored the short names; the CLI only knows the long ones.
-      // Bypass also needs the explicit switch, or the run is refused.
-      const mode =
-        task.permissionMode === "manual"
-          ? "default"
-          : task.permissionMode === "bypass"
-            ? "bypassPermissions"
-            : task.permissionMode;
-      args.push("--permission-mode", mode);
-      if (mode === "bypassPermissions") {
+      // Bypass needs the explicit switch besides the mode, or the CLI refuses
+      // the run and the task fails every time.
+      args.push("--permission-mode", task.permissionMode);
+      if (task.permissionMode === "bypassPermissions") {
         args.push("--dangerously-skip-permissions");
       }
       const child = spawn(bin, args, {

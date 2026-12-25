@@ -141,11 +141,22 @@ export class VoiceRecorder {
       throw new Error("Voice recording was cancelled before it started.");
     }
     this.stream = stream;
-    this.context = new AudioContext();
-    this.source = this.context.createMediaStreamSource(this.stream);
-    // ScriptProcessor is deprecated but is the only capture path that
-    // works inside the VS Code webview without a worklet module URL.
-    this.processor = this.context.createScriptProcessor(4096, 1, 1);
+    try {
+      this.context = new AudioContext();
+      this.source = this.context.createMediaStreamSource(this.stream);
+      // ScriptProcessor is deprecated but is the only capture path that
+      // works inside the VS Code webview without a worklet module URL.
+      this.processor = this.context.createScriptProcessor(4096, 1, 1);
+    } catch (error) {
+      // Capture never started; a live microphone left behind would keep the
+      // recording indicator on with nothing to stop it from.
+      stream.getTracks().forEach((track) => track.stop());
+      this.stream = undefined;
+      this.context = undefined;
+      this.source = undefined;
+      this.processor = undefined;
+      throw error;
+    }
     this.processor.onaudioprocess = (event) => {
       const input = event.inputBuffer.getChannelData(0);
       const copy = new Float32Array(input);
