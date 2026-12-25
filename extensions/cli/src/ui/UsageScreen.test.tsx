@@ -69,6 +69,8 @@ vi.mock("./commands/handlers/management.js", () => ({
   handleContext: () => ({ output: "Context" }),
 }));
 
+import { pressUntil } from "../../test-utils/renderPress.js";
+
 import { UsageScreen } from "./UsageScreen.js";
 
 const tick = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -98,9 +100,10 @@ describe("UsageScreen quota tab", () => {
     const tree = render(<UsageScreen onCancel={() => {}} />);
     mounted.push(tree);
 
-    for (let i = 0; i < 4; i += 1) {
-      tree.stdin.write("\u001b[C");
-      await tick(20);
+    for (const tab of ["Models", "Session", "Context", "Quota"]) {
+      await pressUntil(tree, "\u001b[C", (frame) =>
+        frame.includes(`[ ${tab} ]`),
+      );
     }
     const quota = await waitFor(tree, (frame) =>
       frame.includes("Moonshot Kimi"),
@@ -112,21 +115,20 @@ describe("UsageScreen quota tab", () => {
       quota.indexOf("Moonshot Kimi"),
     );
 
-    tree.stdin.write("s");
-    const byName = await waitFor(tree, (frame) => frame.includes("by name"));
+    const byName = await pressUntil(tree, "s", (frame) =>
+      frame.includes("by name"),
+    );
     expect(byName.indexOf("DeepSeek")).toBeLessThan(
       byName.indexOf("Moonshot Kimi"),
     );
 
-    tree.stdin.write("s");
-    const byBalance = await waitFor(tree, (frame) =>
+    const byBalance = await pressUntil(tree, "s", (frame) =>
       frame.includes("by balance"),
     );
     expect(byBalance.indexOf("Moonshot Kimi")).toBeLessThan(
       byBalance.indexOf("DeepSeek"),
     );
 
-    tree.stdin.write("s");
-    await waitFor(tree, (frame) => frame.includes("vendor order"));
+    await pressUntil(tree, "s", (frame) => frame.includes("vendor order"));
   });
 });

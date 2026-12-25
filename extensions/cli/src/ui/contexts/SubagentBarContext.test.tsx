@@ -28,6 +28,7 @@ describe("SubagentBarContext", () => {
       </SubagentBarProvider>,
     );
     try {
+      await settle();
       expect(tree.lastFrame() ?? "").toContain("same");
       const open = vi.fn();
       captured!.setOpenHandler(open);
