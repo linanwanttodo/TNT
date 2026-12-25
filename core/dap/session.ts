@@ -7,7 +7,13 @@ import {
   selectLaunchAdapter,
 } from "./adapters";
 import { DapClient } from "./client";
-import { delay, reservePort, spawnAdapter } from "./transport";
+import {
+  connectAdapter,
+  delay,
+  reservePort,
+  spawnAdapter,
+  type DapTransport,
+} from "./transport";
 import { workspaceRoot } from "../util/workspaceScope";
 import type {
   DapBreakpoint,
@@ -133,6 +139,33 @@ function summarize(session: DebugSession): DebugSessionSummary {
   };
 }
 
+/**
+ * A tcp-mode client speaks over the socket while the adapter process stays the
+ * thing to supervise: stderr, liveness and termination all come from the
+ * process, and disposing the client kills the process and the debuggee with
+ * it instead of only closing the socket.
+ */
+function withAdapterProcess(
+  socket: DapTransport,
+  process: DapTransport,
+): DapTransport {
+  return {
+    readable: socket.readable,
+    writable: socket.writable,
+    exited: process.exited,
+    isAlive: () => socket.isAlive() && process.isAlive(),
+    stderrTail: () => process.stderrTail(),
+    kill: (signal) => {
+      socket.kill(signal);
+      process.kill(signal);
+    },
+    dispose: async () => {
+      await socket.dispose();
+      await process.dispose();
+    },
+  };
+}
+
 export class DebugSessionManager {
   #sessions = new Map<string, DebugSession>();
   #current: DebugSession | null = null;
@@ -181,13 +214,18 @@ export class DebugSessionManager {
       ...(options.args ? { args: options.args } : {}),
       ...(options.stopOnEntry ? { stopOnEntry: true } : {}),
     };
-    await this.#handshake(
-      session,
-      "launch",
-      launchArguments,
-      options.timeoutMs ?? START_TIMEOUT_MS,
-      options.signal,
-    );
+    try {
+      await this.#handshake(
+        session,
+        "launch",
+        launchArguments,
+        options.timeoutMs ?? START_TIMEOUT_MS,
+        options.signal,
+      );
+    } catch (error) {
+      await this.#dispose(session);
+      throw error;
+    }
     await delay(INITIAL_STOP_GRACE_MS);
     await this.#settleAfterStart(session);
     return summarize(session);
@@ -215,13 +253,18 @@ export class DebugSessionManager {
       ...(options.port !== undefined ? { port: options.port } : {}),
       ...(options.host ? { host: options.host } : {}),
     };
-    await this.#handshake(
-      session,
-      "attach",
-      attachArguments,
-      options.timeoutMs ?? START_TIMEOUT_MS,
-      options.signal,
-    );
+    try {
+      await this.#handshake(
+        session,
+        "attach",
+        attachArguments,
+        options.timeoutMs ?? START_TIMEOUT_MS,
+        options.signal,
+      );
+    } catch (error) {
+      await this.#dispose(session);
+      throw error;
+    }
     await delay(INITIAL_STOP_GRACE_MS);
     await this.#settleAfterStart(session);
     return summarize(session);
@@ -548,12 +591,17 @@ export class DebugSessionManager {
         );
       }
       try {
+        const socket = await connectAdapter({
+          host: "127.0.0.1",
+          port,
+          timeoutMs: 500,
+        });
         return await DapClient.connect({
           name: adapter.name,
           cwd,
           host: "127.0.0.1",
           port,
-          timeoutMs: 500,
+          transport: withAdapterProcess(socket, transport),
         });
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
@@ -613,6 +661,14 @@ export class DebugSessionManager {
     signal?: AbortSignal,
   ): Promise<void> {
     const client = session.client;
+    // Registered before initialize: an adapter may send `initialized` in the
+    // same read chunk as the initialize response, before any listener exists.
+    const initialized = client
+      .waitForEvent("initialized", undefined, {
+        timeoutMs: Math.min(timeoutMs, INITIALIZED_EVENT_TIMEOUT_MS),
+        signal,
+      })
+      .catch(() => undefined);
     session.capabilities = await client.initialize(
       {
         clientID: "tnt",
@@ -626,12 +682,6 @@ export class DebugSessionManager {
       },
       { timeoutMs, signal },
     );
-    const initialized = client
-      .waitForEvent("initialized", undefined, {
-        timeoutMs: Math.min(timeoutMs, INITIALIZED_EVENT_TIMEOUT_MS),
-        signal,
-      })
-      .catch(() => undefined);
     const startRequest = client.sendRequest(command, args, {
       timeoutMs,
       signal,
