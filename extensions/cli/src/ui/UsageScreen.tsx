@@ -6,6 +6,7 @@ import React, { useMemo, useState } from "react";
 import { renderUsageTabs } from "../usage/usageReport.js";
 import { handleCost } from "./commands/handlers/cost.js";
 import { handleContext } from "./commands/handlers/management.js";
+import { ScreenFrame, useTerminalSize } from "./components/ScreenFrame.js";
 import { useTheme } from "./theme/tokens.js";
 
 interface UsageScreenProps {
@@ -41,7 +42,8 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   const theme = useTheme();
   const [tabIndex, setTabIndex] = useState(0);
   const [page, setPage] = useState(0);
-  const width = process.stdout.columns || 80;
+  const { columns } = useTerminalSize();
+  const width = Math.max(40, columns - 6);
 
   const pages = useMemo<Record<TabId, string[]>>(() => {
     const summary = readUsageSummary();
@@ -125,12 +127,12 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   });
 
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.border.default}
-      marginX={1}
-      paddingX={1}
+    <ScreenFrame
+      footer={
+        <Text color={theme.text.secondary}>
+          {t("usage.screenHint")} {currentPage + 1}/{pageCount}
+        </Text>
+      }
     >
       <Box flexDirection="row" gap={2} marginBottom={1}>
         {TABS.map((id, index) => (
@@ -148,11 +150,6 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
           <Text key={index}>{line}</Text>
         ))}
       </Box>
-      <Box marginTop={1}>
-        <Text color={theme.text.secondary}>
-          {t("usage.screenHint")} {currentPage + 1}/{pageCount}
-        </Text>
-      </Box>
-    </Box>
+    </ScreenFrame>
   );
 }
