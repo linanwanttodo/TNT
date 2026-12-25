@@ -6,7 +6,6 @@ import "./startup/init.js";
 
 import { Command, Option } from "commander";
 import { t } from "core/i18n/index.js";
-import { captureCliLaunchSpec } from "core/services/UpdateService.js";
 import { getVersion } from "core/startup/version.js";
 import { logger } from "core/util/log.js";
 import { post } from "core/utils/apiClient.js";
@@ -602,7 +601,11 @@ export async function runCli(): Promise<void> {
     // matched every token against declared flags and rejected unknown ones,
     // so the spec holds parsed values only - raw argv never reaches the
     // restart path (see buildRestartArgs in services/UpdateService.ts).
-    program.hook("preAction", (_thisCommand, actionCommand) => {
+    program.hook("preAction", async (_thisCommand, actionCommand) => {
+      // Loaded on demand: the update service is not needed to parse arguments,
+      // and keeping it out of the startup graph keeps the first paint small.
+      const { captureCliLaunchSpec } =
+        await import("core/services/UpdateService.js");
       captureCliLaunchSpec({
         command: actionCommand.parent ? actionCommand.name() : null,
         options: {
