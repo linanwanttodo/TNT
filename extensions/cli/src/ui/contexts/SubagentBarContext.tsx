@@ -82,15 +82,10 @@ export const SubagentBarProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
-export function useSubagentBar(): SubagentBarController {
-  const controller = useContext(SubagentBarContext);
-  if (!controller) {
-    throw new Error("useSubagentBar must be used inside SubagentBarProvider");
-  }
-  return controller;
-}
-
-/** For the composer, which also renders outside the chat screen in tests. */
+/**
+ * Null outside the provider: the composer also renders on other screens and in
+ * tests, where there is no agent bar to own the arrow keys.
+ */
 export function useSubagentBarOptional(): SubagentBarController | null {
   return useContext(SubagentBarContext);
 }

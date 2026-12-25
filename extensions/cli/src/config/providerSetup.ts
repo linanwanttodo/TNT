@@ -207,7 +207,7 @@ export const PROTOCOLS: ProtocolOption[] = [
   },
   {
     id: "opencode-zen-preset",
-    label: "OpenCode Zen (free tier)",
+    label: "OpenCode Zen (Global)",
     defaultApiBase: "https://opencode.ai/zen/v1",
     defaultModel: "",
     modelsPath: "/v1/models",
@@ -216,7 +216,7 @@ export const PROTOCOLS: ProtocolOption[] = [
   },
   {
     id: "opencode-go-preset",
-    label: "OpenCode Go",
+    label: "OpenCode Go (Global)",
     defaultApiBase: "https://opencode.ai/zen/go/v1",
     defaultModel: "",
     modelsPath: "/v1/models",

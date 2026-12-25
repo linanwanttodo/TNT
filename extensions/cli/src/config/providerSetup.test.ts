@@ -55,6 +55,8 @@ describe("provider setup config generation", () => {
       "fireworks-global-preset",
       "mistral-global-preset",
       "nebius-global-preset",
+      "opencode-zen-preset",
+      "opencode-go-preset",
       "step-cn-preset",
       "baichuan-cn-preset",
       "zero-one-cn-preset",

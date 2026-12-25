@@ -70,7 +70,7 @@ describe("ProviderSetupScreen", () => {
   it("collects protocol, base URL, key and model in one box", async () => {
     const { tree, onComplete } = renderScreen();
 
-    await pressUntil(tree, "5", (frame) => frame.includes("❯ 5)"));
+    await pressUntil(tree, "6", (frame) => frame.includes("❯ 6)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     // The URL is prefilled for the preset: the reader sees it and presses
     // Enter to accept, or types to replace it.
@@ -116,6 +116,9 @@ describe("ProviderSetupScreen", () => {
     const { tree } = renderScreen();
 
     await pressUntil(tree, "\u001b[B", (frame) => frame.includes("❯ 1)"));
+    // The first row is the custom endpoint; one more step lands on the first
+    // vendor preset.
+    await pressUntil(tree, "\u001b[B", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     expect(tree.lastFrame() ?? "").not.toContain(
       "Choose a protocol before continuing",
@@ -125,7 +128,7 @@ describe("ProviderSetupScreen", () => {
   it("keeps the key step open when the key is empty", async () => {
     const { tree, onComplete } = renderScreen();
 
-    await pressUntil(tree, "1", (frame) => frame.includes("❯ 1)"));
+    await pressUntil(tree, "2", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     await pressUntil(tree, "\r", (frame) => frame.includes("API key"));
     await pressUntil(tree, "\r", (frame) =>
@@ -161,7 +164,7 @@ describe("ProviderSetupScreen", () => {
   it("cancels on Escape from the API-key step", async () => {
     const { tree, onCancel, onComplete } = renderScreen();
 
-    await pressUntil(tree, "1", (frame) => frame.includes("❯ 1)"));
+    await pressUntil(tree, "2", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     await pressUntil(tree, "\r", (frame) => frame.includes("API key"));
 
@@ -175,7 +178,7 @@ describe("ProviderSetupScreen", () => {
   it("takes typed text and Enter delivered in one read", async () => {
     const { tree } = renderScreen();
 
-    await pressUntil(tree, "1", (frame) => frame.includes("❯ 1)"));
+    await pressUntil(tree, "2", (frame) => frame.includes("❯ 2)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
 
     tree.stdin.write("http://127.0.0.1:9000/v1\r");
@@ -189,7 +192,7 @@ describe("ProviderSetupScreen", () => {
       throw new Error("provider rejected the key");
     });
 
-    await pressUntil(tree, "5", (frame) => frame.includes("❯ 5)"));
+    await pressUntil(tree, "6", (frame) => frame.includes("❯ 6)"));
     await pressUntil(tree, "\r", (frame) => frame.includes("Base URL"));
     await pressUntil(tree, "\r", (frame) => frame.includes("API key"));
     await typeIntoField(tree, "sk-test", (frame) =>
@@ -211,7 +214,7 @@ describe("ProviderSetupScreen", () => {
   it("takes a bare newline as Enter", async () => {
     const { tree } = renderScreen();
 
-    await pressUntil(tree, "2", (frame) => frame.includes("❯ 2)"));
+    await pressUntil(tree, "3", (frame) => frame.includes("❯ 3)"));
     // A single stdin write can be swallowed on a loaded Windows runner. Re-send
     // the bare newline through the same delivery loop the other cases use: the
     // assertion stays "a lone \n acts as Enter", not "a burst of keys does".
