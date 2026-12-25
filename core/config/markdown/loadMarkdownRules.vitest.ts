@@ -43,6 +43,16 @@ describe("loadMarkdownRules agent files", () => {
     expect(agent?.rule).toContain("Prefer `rtk <command>`.");
   });
 
+  it("copies included text that looks like a replacement pattern", async () => {
+    const ide = mockIde({
+      "file:///workspace/AGENTS.md": "Main rules.\n\n@RTK.md\n",
+      "file:///workspace/RTK.md": "Use $& and $1 and $' literally.",
+    });
+    const { rules } = await loadMarkdownRules(ide);
+    const agent = rules.find((r) => r.sourceFile?.endsWith("AGENTS.md"));
+    expect(agent?.rule).toContain("Use $& and $1 and $' literally.");
+  });
+
   it("refuses includes that escape the allowed roots", async () => {
     const ide = mockIde({
       "file:///workspace/AGENTS.md": "Rules.\n\n@../secret.md\n",

@@ -83,12 +83,13 @@ export function formatSubagentCompletion(
 function historyHasCompletion(parentSessionId: string, runId: string): boolean {
   const history = loadSessionById(parentSessionId)?.history ?? [];
   return history.some((item) => {
-    const content = item.message.content;
+    const content = item.message?.content;
+    if (content === null || content === undefined) return false;
     const text =
       typeof content === "string"
         ? content
         : content
-            .filter((part) => part.type === "text")
+            .filter((part) => part?.type === "text")
             .map((part) => part.text ?? "")
             .join("\n");
     return (

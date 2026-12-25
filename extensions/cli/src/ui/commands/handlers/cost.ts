@@ -42,7 +42,7 @@ function cacheReportLines(): string[] {
   const model = services.model?.getState()?.model;
   const provider = model?.provider;
   const ttlMs = promptCacheTtlMs(provider);
-  const lastRequest = getLastRequestCacheState();
+  const lastRequest = getLastRequestCacheState(key);
   const hitRate = lastRequest?.hitRate;
   const decision = evaluateCacheWarming({
     promptTokens,

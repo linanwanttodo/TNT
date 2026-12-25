@@ -27,6 +27,8 @@ interface FileCheckpoint {
   content: string | null;
   turnIndex: number;
   createdAt: string;
+  /** Permission bits the file had, so a restore keeps them. */
+  mode?: number;
 }
 
 interface CheckpointFile {
@@ -99,6 +101,7 @@ export function snapshotBeforeWrite(filePath: string): void {
   }
 
   let content: string | null = null;
+  let mode: number | undefined;
   try {
     if (fs.existsSync(absolute)) {
       const stat = fs.statSync(absolute);
@@ -106,6 +109,7 @@ export function snapshotBeforeWrite(filePath: string): void {
       const raw = fs.readFileSync(absolute);
       if (raw.includes(0)) return;
       content = raw.toString("utf-8");
+      mode = stat.mode & 0o777;
     }
   } catch {
     return;
@@ -116,6 +120,7 @@ export function snapshotBeforeWrite(filePath: string): void {
     content,
     turnIndex,
     createdAt: new Date().toISOString(),
+    ...(mode !== undefined ? { mode } : {}),
   });
   while (file.entries.length > MAX_ENTRIES) file.entries.shift();
   try {
@@ -179,6 +184,13 @@ export function restoreFilesAfterMessage(
         result.deleted.push(filePath);
       } else {
         writeFileAtomically(filePath, entry.content);
+        if (entry.mode !== undefined) {
+          try {
+            fs.chmodSync(filePath, entry.mode);
+          } catch {
+            // An exact mode is best-effort; the content is what matters.
+          }
+        }
         result.restored.push(filePath);
       }
     } catch (error) {

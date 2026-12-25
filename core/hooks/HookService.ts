@@ -30,6 +30,9 @@ export interface HookServiceState {
 // Service
 // ---------------------------------------------------------------------------
 
+/** Session buckets kept for once-only hook deduplication. */
+const MAX_ONCE_KEY_SESSIONS = 128;
+
 export class HookService extends BaseService<HookServiceState> {
   private cwd: string;
 
@@ -92,6 +95,12 @@ export class HookService extends BaseService<HookServiceState> {
       let onceKeys = this.currentState.onceKeys.get(sessionId);
       if (!onceKeys) {
         onceKeys = new Set();
+        if (this.currentState.onceKeys.size >= MAX_ONCE_KEY_SESSIONS) {
+          const oldest = this.currentState.onceKeys.keys().next().value;
+          if (oldest !== undefined) {
+            this.currentState.onceKeys.delete(oldest);
+          }
+        }
         this.currentState.onceKeys.set(sessionId, onceKeys);
       }
       const result = await runHooks(

@@ -44,6 +44,11 @@ const nextId = (prefix: string) => `${prefix}-${++seq}`;
  * round -> summary. The host can interject at any time; @mentions in a
  * host message target only those members, no mention means everyone.
  */
+/** Characters of meeting transcript a member receives in one context. */
+export const MEETING_CONTEXT_CHARS = 24_000;
+/** A single message body is clipped to this length in the shared transcript. */
+export const MEETING_CONTEXT_MESSAGE_CHARS = 4_000;
+
 export class MeetingRoom {
   private readonly runner: MemberRunner;
   private readonly now: () => number;
@@ -281,16 +286,34 @@ export class MeetingRoom {
       ...this.board.decisions.map((d) => `Decision: ${d}`),
       ...this.board.todos.map((t) => `Todo: ${t}`),
     ].join("\n");
-    const transcript = this.messages
-      .map((m) => {
-        const author =
-          m.authorId === "host"
-            ? "Host"
-            : (this.members.find((x) => x.id === m.authorId)?.name ??
-              m.authorId);
-        return `[round ${m.round} ${m.phase}] ${author}: ${m.body}`;
-      })
-      .join("\n\n");
+    const entries = this.messages.map((m) => {
+      const author =
+        m.authorId === "host"
+          ? "Host"
+          : (this.members.find((x) => x.id === m.authorId)?.name ?? m.authorId);
+      const body =
+        m.body.length > MEETING_CONTEXT_MESSAGE_CHARS
+          ? `${m.body.slice(0, MEETING_CONTEXT_MESSAGE_CHARS)}…`
+          : m.body;
+      return `[round ${m.round} ${m.phase}] ${author}: ${body}`;
+    });
+    // The newest messages matter most and every member receives this context
+    // each round, so older ones drop out once the transcript budget is spent.
+    const kept: string[] = [];
+    let used = 0;
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = entries[index];
+      if (used + entry.length > MEETING_CONTEXT_CHARS) break;
+      kept.unshift(entry);
+      used += entry.length + 2;
+    }
+    const omitted = entries.length - kept.length;
+    const transcript = [
+      ...(omitted > 0
+        ? [`[${omitted} earlier message${omitted === 1 ? "" : "s"} omitted]`]
+        : []),
+      ...kept,
+    ].join("\n\n");
     return [
       `You are ${member.name} (${member.role}) in a meeting room. Other members see only the conclusion body you return, never your tool calls or command output. Keep the body to conclusions, evidence summaries and open questions. Pin board items with lines starting FINDING:, DECISION: or TODO:.` +
         (member.worktreePath

@@ -596,12 +596,15 @@ export function recordRoundAccounting(options: {
       // is the first of a conversation, so there is nothing to report yet - and
       // nothing stale to keep either, since the holder starts empty.
       if (cachePrefixVerdict) {
-        rememberLastRequestCacheState({
-          state: cachePrefixVerdict.state,
-          reasons: cachePrefixVerdict.reasons,
-          hitRate: Number(roundRate.toFixed(4)),
-          ...(reportPath ? { reportPath } : {}),
-        });
+        rememberLastRequestCacheState(
+          {
+            state: cachePrefixVerdict.state,
+            reasons: cachePrefixVerdict.reasons,
+            hitRate: Number(roundRate.toFixed(4)),
+            ...(reportPath ? { reportPath } : {}),
+          },
+          promptCacheKey,
+        );
       }
       recordCacheRound(promptCacheKey, round);
 

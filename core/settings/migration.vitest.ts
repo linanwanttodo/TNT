@@ -45,6 +45,26 @@ describe("migrateUnifiedSettings", () => {
     expect(migrateUnifiedSettings({ globalDir, cwd }).status).toBe("already");
   });
 
+  it("skips the run while another process holds the migration lock", () => {
+    write(path.join(globalDir, "config.yaml"), "name: main\nmodel: m\n");
+    const lockPath = path.join(
+      globalDir,
+      ".migrations",
+      "unified-settings.lock",
+    );
+    write(lockPath, "12345 1\n");
+
+    const report = migrateUnifiedSettings({ globalDir, cwd });
+
+    expect(report.status).toBe("already");
+    expect(report.warnings.join(" ")).toContain("another process");
+    expect(fs.existsSync(settingsPath())).toBe(false);
+    expect(fs.existsSync(lockPath)).toBe(true);
+
+    fs.rmSync(lockPath);
+    expect(migrateUnifiedSettings({ globalDir, cwd }).status).toBe("migrated");
+  });
+
   it("migrates config.yaml, globalContext and state files; idempotent", () => {
     write(
       path.join(globalDir, "config.yaml"),

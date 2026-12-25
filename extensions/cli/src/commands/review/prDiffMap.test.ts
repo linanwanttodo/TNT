@@ -101,4 +101,23 @@ describe("the old side of a hunk", () => {
       }),
     ).toBeUndefined();
   });
+  it("keeps added lines that start with ++ inside the right file", () => {
+    const index = indexDiffLines(`diff --git a/counter.c b/counter.c
+--- a/counter.c
++++ b/counter.c
+@@ -1,2 +1,3 @@
+ int main(void) {
++++ fake/path.c
+ }
+`);
+    expect(
+      locateFinding(index, {
+        severity: "low",
+        file: "counter.c",
+        line: 2,
+        message: "x",
+      }),
+    ).toEqual({ path: "counter.c", line: 2, side: "RIGHT" });
+    expect(index.files.has("fake/path.c")).toBe(false);
+  });
 });

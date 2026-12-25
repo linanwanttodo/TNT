@@ -14,7 +14,10 @@ vi.mock("../../services/index.js", () => ({
   },
 }));
 
-import { historiesEqual } from "./useChat.remote.helpers.js";
+import {
+  historiesEqual,
+  updateStateFromRemote,
+} from "./useChat.remote.helpers.js";
 
 function item(content: string): ChatHistoryItem {
   return { role: "user", content } as unknown as ChatHistoryItem;
@@ -45,5 +48,35 @@ describe("historiesEqual", () => {
 
   it("treats two empty histories as unchanged", () => {
     expect(historiesEqual([], [])).toBe(true);
+  });
+});
+
+describe("updateStateFromRemote pending permissions", () => {
+  it("shows a pending permission again after a failed answer", () => {
+    let active: any = null;
+    const handlers = {
+      setIsWaitingForResponse: () => undefined,
+      setResponseStartTime: () => undefined,
+      setActivePermissionRequest: (updater: any) => {
+        active = typeof updater === "function" ? updater(active) : updater;
+      },
+      permissionRef: { current: null as string | null },
+    };
+    const state = (requestId: string | null) =>
+      ({
+        isProcessing: true,
+        pendingPermission: requestId
+          ? { requestId, toolName: "bash", toolArgs: { command: "ls" } }
+          : undefined,
+      }) as any;
+
+    updateStateFromRemote(state("req-1"), handlers);
+    expect(active?.requestId).toBe("req-1");
+
+    // The user answered but the POST failed, so the UI cleared the prompt
+    // while the server still has the request pending.
+    active = null;
+    updateStateFromRemote(state("req-1"), handlers);
+    expect(active?.requestId).toBe("req-1");
   });
 });

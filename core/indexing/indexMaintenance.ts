@@ -1,6 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
+import { parseByteSize } from "../storage/limits.js";
 import { Logger } from "../util/Logger.js";
 import { parseEnvNumber } from "../util/truncateOutput.js";
 
@@ -39,7 +40,7 @@ export const VACUUM_FREELIST_RATIO = 0.25;
 export function resolveIndexMaxBytes(
   env: NodeJS.ProcessEnv = process.env,
 ): number {
-  return parseEnvNumber(env.TNT_INDEX_MAX_BYTES, MAX_INDEX_BYTES);
+  return parseByteSize(env.TNT_INDEX_MAX_BYTES) ?? MAX_INDEX_BYTES;
 }
 
 /** How long an unused project index survives; `TNT_INDEX_TTL_DAYS`. */

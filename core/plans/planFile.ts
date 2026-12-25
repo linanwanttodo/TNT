@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
@@ -64,7 +65,11 @@ export function planFileSlug(sessionId?: string): string {
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/^[-.]+|[-.]+$/g, "")
     .slice(0, 80);
-  return cleaned || "plan";
+  if (!cleaned) return "plan";
+  if (cleaned === raw && raw.length <= 80) return cleaned;
+  const digest = crypto.createHash("sha256").update(raw).digest("hex");
+  const base = cleaned.slice(0, 72);
+  return `${base}-${digest.slice(0, 8)}`;
 }
 
 export function resolvePlanFile(
@@ -170,13 +175,14 @@ export function setPlanStepDone(
       error: `Step ${stepNumber} is not in the plan checklist (the plan has ${snapshot.total} steps).`,
     };
   }
+  const eol = snapshot.content.includes("\r\n") ? "\r\n" : "\n";
   const lines = snapshot.content.split(/\r?\n/);
   lines[target.line] = lines[target.line].replace(
     /^(.*?\[)([ xX])(\])/,
     (_match, before: string, _mark: string, after: string) =>
       `${before}${done ? "x" : " "}${after}`,
   );
-  const updated = writePlanContent(lines.join("\n"), options);
+  const updated = writePlanContent(lines.join(eol), options);
   return { snapshot: updated };
 }
 

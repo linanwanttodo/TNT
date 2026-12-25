@@ -8,6 +8,8 @@
  * `RESULT_BUDGET_READ`/`_COMMAND`/`_SEARCH`/`_IMAGE`/`_OTHER` (a fraction
  * of the window, clamped to 0.01-0.5).
  */
+import { logger } from "../util/log.js";
+
 export type ResultClass = "read" | "command" | "search" | "image" | "other";
 
 const DEFAULT_RATIOS: Record<ResultClass, number> = {
@@ -45,11 +47,27 @@ export function classifyResult(toolName: string): ResultClass {
   return "other";
 }
 
+const warnedLegacyEnv = new Set<string>();
+
 function ratioFromEnv(
   resultClass: ResultClass,
   env: NodeJS.ProcessEnv,
 ): number {
-  const raw = env[`RESULT_BUDGET_${resultClass.toUpperCase()}`];
+  const key = `RESULT_BUDGET_${resultClass.toUpperCase()}`;
+  const legacyKey = `TNT_${key}`;
+  let raw = env[key];
+  if (
+    (raw === undefined || raw.trim() === "") &&
+    env[legacyKey] !== undefined
+  ) {
+    raw = env[legacyKey];
+    if (!warnedLegacyEnv.has(legacyKey)) {
+      warnedLegacyEnv.add(legacyKey);
+      logger.warn(
+        `${legacyKey} is deprecated; rename it to ${key} (still honoured for now)`,
+      );
+    }
+  }
   if (raw === undefined || raw.trim() === "") {
     return DEFAULT_RATIOS[resultClass];
   }

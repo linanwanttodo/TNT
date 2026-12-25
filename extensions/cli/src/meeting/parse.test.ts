@@ -116,6 +116,12 @@ describe("parseMeetingCommand phase 2", () => {
       kind: "deny",
       requestId: "perm-1",
     });
+    expect(
+      parseMeetingCommand(["start", "topic", "--isolate=false"]).kind,
+    ).toBe("error");
+    expect(parseMeetingCommand(["start", "topic", "--isolate"]).kind).toBe(
+      "start",
+    );
     expect(parseMeetingCommand(["merge"]).kind).toBe("error");
     expect(parseMeetingCommand(["approve"]).kind).toBe("error");
   });

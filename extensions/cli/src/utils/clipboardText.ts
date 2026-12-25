@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -114,10 +115,11 @@ function writeClipboardCommand(
   });
 }
 
-function writeFallbackFile(text: string, directory: string): string {
-  mkdirSync(directory, { recursive: true });
-  const file = path.join(directory, `selection-${Date.now()}.txt`);
-  writeFileSync(file, text, "utf8");
+function writeFallbackFile(text: string, directory?: string): string {
+  const target = directory ?? mkdtempSync(path.join(tmpdir(), "tnt-copy-"));
+  mkdirSync(target, { recursive: true, mode: 0o700 });
+  const file = path.join(target, `selection-${randomUUID()}.txt`);
+  writeFileSync(file, text, { encoding: "utf8", mode: 0o600, flag: "wx" });
   return file;
 }
 
@@ -168,10 +170,7 @@ export async function copyText(
 
   if (channels.length > 0) return { channels };
 
-  const file = writeFallbackFile(
-    text,
-    options.fallbackDirectory ?? path.join(tmpdir(), "tnt-copy"),
-  );
+  const file = writeFallbackFile(text, options.fallbackDirectory);
   return { channels: ["file"], file };
 }
 

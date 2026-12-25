@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 
 import { findExecutable } from "../util/executable.js";
@@ -135,7 +136,7 @@ function readOverrides(
 
 function configFiles(cwd: string): string[] {
   const files = [path.join(cwd, ".tnt", "dap.json")];
-  const home = process.env.HOME;
+  const home = os.homedir();
   if (home) files.unshift(path.join(home, ".tnt", "dap.json"));
   return files;
 }

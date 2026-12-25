@@ -106,7 +106,18 @@ ${input.gitStatus}
 }
 
 const gitStatusByRoot = new Map<string, string>();
+const isRepoByRoot = new Map<string, boolean>();
+const ENVIRONMENT_CACHE_LIMIT = 64;
 let sessionStart: Date | undefined;
+
+/** Cache for one cwd, dropping the oldest entry once the map is full. */
+function rememberBounded<T>(map: Map<string, T>, key: string, value: T): void {
+  if (map.size >= ENVIRONMENT_CACHE_LIMIT && !map.has(key)) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
 
 /**
  * What the session knows about the model answering in it. The CLI resolves the
@@ -124,15 +135,20 @@ export interface EnvironmentSectionOptions extends ModelIdentity {
 }
 
 function isGitRepo(cwd: string): boolean {
+  const cached = isRepoByRoot.get(cwd);
+  if (cached !== undefined) return cached;
+  let result = false;
   try {
     execFileSync("git", ["rev-parse", "--is-inside-work-tree"], {
       stdio: "ignore",
       cwd,
     });
-    return true;
+    result = true;
   } catch {
-    return false;
+    result = false;
   }
+  rememberBounded(isRepoByRoot, cwd, result);
+  return result;
 }
 
 /**
@@ -160,7 +176,7 @@ export function defaultEnvironmentSection(
     } else {
       gitStatus = "Not a git repository";
     }
-    gitStatusByRoot.set(cwd, gitStatus);
+    rememberBounded(gitStatusByRoot, cwd, gitStatus);
   }
   if (sessionStart === undefined) {
     sessionStart = new Date();

@@ -93,7 +93,10 @@ export function compareRuntimeBaseline(
         detail: `cost ${task.mainRequests} model turns, baseline says ${recorded.mainRequests}`,
       });
     }
-    if (recorded.tools.join(",") !== task.tools.join(",")) {
+    const sameTools =
+      recorded.tools.length === task.tools.length &&
+      recorded.tools.every((tool, index) => tool === task.tools[index]);
+    if (!sameTools) {
       differences.push({
         id: task.id,
         kind: "changed",

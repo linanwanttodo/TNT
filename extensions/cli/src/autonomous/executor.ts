@@ -1,4 +1,5 @@
 import { spawn } from "child_process";
+import path from "path";
 
 import type {
   AutonomousHeartbeatContext,
@@ -177,8 +178,17 @@ export function executeAutonomousGoal(
     const entry = options.entry ?? process.argv[1];
     const nodePath = options.nodePath ?? process.execPath;
     const args = buildArgs(context, entry);
+    const workspace = context.goal.workspace;
+    if (!workspace || !path.isAbsolute(workspace)) {
+      reject(
+        new Error(
+          `Autonomous goal workspace must be an absolute path: ${JSON.stringify(workspace)}`,
+        ),
+      );
+      return;
+    }
     const child = spawn(nodePath, args, {
-      cwd: context.goal.workspace,
+      cwd: workspace,
       env: {
         ...process.env,
         ...options.env,

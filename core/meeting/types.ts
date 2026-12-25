@@ -152,7 +152,13 @@ export const MAX_BODY_BYTES = 16 * 1024;
 export function capBody(body: string): string {
   const bytes = new TextEncoder().encode(body);
   if (bytes.length <= MAX_BODY_BYTES) return body;
-  const cut = new TextDecoder().decode(bytes.slice(0, MAX_BODY_BYTES));
+  // Cut on a character boundary so the retained text cannot end on the
+  // replacement glyph half a multi-byte character would decode to.
+  let end = MAX_BODY_BYTES;
+  if ((bytes[end] & 0xc0) === 0x80) {
+    while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1;
+  }
+  const cut = new TextDecoder().decode(bytes.slice(0, end));
   return `${cut}\n[body truncated at ${MAX_BODY_BYTES} bytes; full text stays in the member session]`;
 }
 

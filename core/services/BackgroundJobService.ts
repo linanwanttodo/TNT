@@ -471,7 +471,20 @@ export class BackgroundJobService {
     if (polled) {
       this.polled.delete(jobId);
       const cancelled = polled.job.cancel?.();
-      if (cancelled) void cancelled.catch(() => {});
+      if (cancelled) {
+        const previousStatus = job.status;
+        void cancelled.catch((error) => {
+          // The owner refused or was unreachable: the job is still running
+          // in its terminal, so put it back instead of showing it stopped.
+          logger.warn(`Background job ${jobId} could not be cancelled`, {
+            error: String(error),
+          });
+          this.polled.set(jobId, polled);
+          job.status = previousStatus;
+          job.endTime = null;
+          this.notify();
+        });
+      }
     }
 
     // A run detached out of the persistent shell owns no process here, so

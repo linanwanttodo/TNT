@@ -42,6 +42,25 @@ describe("the last request's cache state", () => {
     });
   });
 
+  it("keeps each prompt cache key's last state apart", () => {
+    rememberLastRequestCacheState(
+      { state: "invalidated", reasons: ["tools"], hitRate: 0.1 },
+      "key-a",
+    );
+    rememberLastRequestCacheState(
+      { state: "full", reasons: [], hitRate: 0.9 },
+      "key-b",
+    );
+
+    expect(getLastRequestCacheState("key-a")).toEqual({
+      state: "invalidated",
+      reasons: ["tools"],
+      hitRate: 0.1,
+    });
+    expect(getLastRequestCacheState("key-b")?.state).toBe("full");
+    expect(getLastRequestCacheState("missing")).toBeUndefined();
+  });
+
   it("says nothing while the prefix holds", () => {
     rememberLastRequestCacheState({
       state: "full",

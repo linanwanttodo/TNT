@@ -50,9 +50,16 @@ describe("plan file parsing", () => {
   });
 
   it("sanitizes the session id into a file slug", () => {
-    expect(planFileSlug("../../etc/passwd")).toBe("etc-passwd");
+    expect(planFileSlug("../../etc/passwd")).toMatch(
+      /^etc-passwd-[0-9a-f]{8}$/,
+    );
     expect(planFileSlug("")).toBe("plan");
     expect(planFileSlug("abc-123_def")).toBe("abc-123_def");
+  });
+
+  it("separates session ids that sanitize to the same slug", () => {
+    expect(planFileSlug("a:b")).not.toBe(planFileSlug("a-b"));
+    expect(planFileSlug("x".repeat(90))).not.toBe(planFileSlug("x".repeat(95)));
   });
 });
 
@@ -92,6 +99,21 @@ describe("plan file storage", () => {
     });
     expect(reopened.snapshot.done).toBe(0);
     expect(reopened.snapshot.steps[0].done).toBe(false);
+  });
+
+  it("preserves CRLF line endings when toggling a step", () => {
+    const root = tempRoot();
+    const plan = "# Plan\r\n\r\n- [ ] First\r\n- [ ] Second\r\n";
+    writePlanContent(plan, { root, sessionId: "session-crlf" });
+
+    const result = setPlanStepDone(1, true, {
+      root,
+      sessionId: "session-crlf",
+    });
+
+    expect(result.snapshot.content).toBe(
+      "# Plan\r\n\r\n- [x] First\r\n- [ ] Second\r\n",
+    );
   });
 
   it("reports a missing step instead of corrupting the plan", () => {

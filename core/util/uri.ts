@@ -110,9 +110,20 @@ export function isUriWithinDirs(
   try {
     return findUriInDirs(uri, dirUriCandidates).foundInDir !== null;
   } catch {
+    // Windows paths reach here with backslashes and different casing; compare
+    // them as slash-separated, case-folded text so a relative path inside the
+    // workspace is not reported as escaping it.
+    const normalize = (value: string) => {
+      const slashed = value.replace(/\\/g, "/");
+      return process.platform === "win32" ? slashed.toLowerCase() : slashed;
+    };
+    const target = normalize(uri);
     return dirUriCandidates.some((dir) => {
-      const base = dir.endsWith("/") ? dir : `${dir}/`;
-      return uri === dir || uri === base || uri.startsWith(base);
+      const normalizedDir = normalize(dir);
+      const base = normalizedDir.endsWith("/")
+        ? normalizedDir
+        : `${normalizedDir}/`;
+      return target === normalizedDir || target.startsWith(base);
     });
   }
 }

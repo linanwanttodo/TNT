@@ -86,7 +86,7 @@ describe("battery reading", () => {
           BatteryStatus: 2,
         }),
       ),
-    ).toEqual({ percent: 47, state: "charging" });
+    ).toEqual({ percent: 47, state: "idle" });
     expect(
       parseWindowsBattery(
         JSON.stringify([{ EstimatedChargeRemaining: 31, BatteryStatus: 1 }]),

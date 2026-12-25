@@ -197,16 +197,12 @@ export function parseMeetingCommand(args: string[]): MeetingCommand {
       topicTokens.push(token);
       continue;
     }
-    if (flag === "--wait") {
-      wait = true;
-      continue;
-    }
-    if (flag === "--shared") {
-      isolate = false;
-      continue;
-    }
-    if (flag === "--isolate") {
-      isolate = true;
+    if (flag === "--wait" || flag === "--shared" || flag === "--isolate") {
+      if (inlineValue !== undefined) {
+        return { kind: "error", detail: `${flag} does not take a value` };
+      }
+      if (flag === "--wait") wait = true;
+      else isolate = flag === "--isolate";
       continue;
     }
     const value = inlineValue ?? tokens[++i];

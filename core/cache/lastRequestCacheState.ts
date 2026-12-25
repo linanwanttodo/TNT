@@ -20,20 +20,39 @@ export interface LastRequestCacheState {
   reportPath?: string;
 }
 
-let lastState: LastRequestCacheState | undefined;
+const SCOPE_KEY = "__session__";
+
+// Keyed by the prompt cache key, the same scope the per-key round records
+// use, so a host that runs several sessions in one process does not show
+// another session's prefix verdict.
+const states = new Map<string, LastRequestCacheState>();
+let lastScope = SCOPE_KEY;
 
 export function rememberLastRequestCacheState(
   state: LastRequestCacheState,
+  scope?: string,
 ): void {
-  lastState = state;
+  const key = scope ?? SCOPE_KEY;
+  states.set(key, state);
+  lastScope = key;
 }
 
-export function getLastRequestCacheState(): LastRequestCacheState | undefined {
-  return lastState;
+export function getLastRequestCacheState(
+  scope?: string,
+): LastRequestCacheState | undefined {
+  if (scope === undefined) {
+    return states.get(lastScope);
+  }
+  return states.get(scope) ?? states.get(SCOPE_KEY);
 }
 
-export function forgetLastRequestCacheState(): void {
-  lastState = undefined;
+export function forgetLastRequestCacheState(scope?: string): void {
+  if (scope === undefined) {
+    states.clear();
+    lastScope = SCOPE_KEY;
+    return;
+  }
+  states.delete(scope);
 }
 
 /**

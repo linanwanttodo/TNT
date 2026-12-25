@@ -57,5 +57,14 @@ export function describeFullInput(shell: boolean, args: any): string {
       Object.keys(rest).length > 0 ? ` ${JSON.stringify(rest)}` : "";
     return `${chosenText}${extra}`;
   }
-  return JSON.stringify(args);
+  return JSON.stringify(args, (_key, value) =>
+    typeof value === "string" && value.length > FULL_INPUT_STRING_LIMIT
+      ? `${value.slice(0, FULL_INPUT_STRING_LIMIT)}… (${
+          value.length - FULL_INPUT_STRING_LIMIT
+        } more characters)`
+      : value,
+  );
 }
+
+/** String argument values are clipped to this length in the expanded input. */
+const FULL_INPUT_STRING_LIMIT = 4_000;

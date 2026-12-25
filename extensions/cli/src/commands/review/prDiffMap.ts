@@ -34,7 +34,7 @@ export function indexDiffLines(diff: string): DiffLineIndex {
       inHunk = false;
       continue;
     }
-    if (line.startsWith("+++ ")) {
+    if (!inHunk && line.startsWith("+++ ")) {
       const path = line.slice("+++ ".length).trim();
       current = undefined;
       if (path !== "/dev/null") {

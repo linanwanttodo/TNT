@@ -89,6 +89,18 @@ describe("useChat streaming", () => {
     expect(onStreamingReasoning).toHaveBeenLastCalledWith(null);
   });
 
+  it("does not carry a tool-only round's reasoning into the next round", () => {
+    const callbacks = createStreamCallbacks({
+      setChatHistory: vi.fn(),
+      setActivePermissionRequest: vi.fn(),
+    });
+
+    callbacks.onReasoning("planning the tool call");
+    callbacks.onReasoningComplete();
+
+    expect(callbacks.getAccumulated()).toEqual({ text: "", reasoning: "" });
+  });
+
   it("clears the overlay when the turn's text completes and keeps chunks out of history", () => {
     const setChatHistory = vi.fn();
     const onStreamingText = vi.fn();
