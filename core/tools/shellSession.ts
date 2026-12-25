@@ -24,6 +24,9 @@ import type { CommandInputOutcome } from "./commandInput.js";
 
 const ALLOWED_SHELLS = new Set(["bash", "zsh", "sh"]);
 
+/** How long a detached run may hold the serial chain before it gets its own shell. */
+const DETACH_GRACE_MS = 1000;
+
 export interface ShellRunOptions {
   cwd?: string;
   timeoutMs: number;
@@ -167,6 +170,13 @@ interface ShellPending {
   ) => Promise<CommandInputOutcome>;
   /** The FIFO the running command reads its stdin from. */
   stdinFd?: number;
+  /** The shell that still runs a detached command after the session moved on. */
+  detachedChild?: ChildProcessWithoutNullStreams;
+  /** The output a detached command has accumulated since it left the session. */
+  detachedBuffer?: string;
+  detachedFinished?: boolean;
+  /** How long a detached run may hold the serial chain before it moves to its own shell. */
+  detachTimer?: NodeJS.Timeout;
 }
 
 interface StdinPipe {
@@ -225,14 +235,37 @@ function createStdinPipe(root: string): StdinPipe | undefined {
   }
 }
 
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 function writePendingInput(pending: ShellPending, text: string): boolean {
-  if (pending.stdinFd === undefined) return false;
-  try {
-    fs.writeSync(pending.stdinFd, text);
-    return true;
-  } catch {
-    return false;
+  const fd = pending.stdinFd;
+  if (fd === undefined) return false;
+  const data = Buffer.from(text, "utf8");
+  let offset = 0;
+  let stalledMs = 0;
+  while (offset < data.length) {
+    try {
+      const written = fs.writeSync(fd, data, offset, data.length - offset);
+      if (written > 0) {
+        offset += written;
+        stalledMs = 0;
+        continue;
+      }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EAGAIN" && code !== "EWOULDBLOCK") return false;
+    }
+    if (stalledMs >= 5000) return false;
+    sleepSync(10);
+    stalledMs += 10;
   }
+  return true;
+}
+
+function quotePosix(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 /**
@@ -263,6 +296,7 @@ export class ShellSession {
   private child: ChildProcessWithoutNullStreams | null = null;
   private buffer = "";
   private pending: ShellPending | undefined;
+  private readonly detached = new Set<ShellPending>();
   private cwd: string;
   private tail: Promise<void> = Promise.resolve();
   private disposed = false;
@@ -515,11 +549,19 @@ export class ShellSession {
     return !this.buffer.includes(`\n${pending.marker}`);
   }
 
+  /** Whether this token's command is the one the session is running now. */
+  ownsPending(token?: object): boolean {
+    const pending = this.pending;
+    if (!pending) return false;
+    return token === undefined || pending.token === token;
+  }
+
   /**
    * Move the pending run out of the foreground: the caller's promise resolves
    * at once with a detached result, while the command keeps running and its
-   * output and real completion go to the handlers. The serial chain stays held
-   * until the marker actually arrives, so a later command cannot interleave.
+   * output and real completion go to the handlers. The detached command keeps
+   * the shell it started in, and the session spawns a fresh shell for the next
+   * command, so a long-running background command never blocks later calls.
    *
    * The inactivity timer and the turn's abort signal are dropped, as they are
    * on the one-shot path: the command belongs to a background job now, and the
@@ -539,6 +581,11 @@ export class ShellSession {
     pending.onDetachedFinish = handlers.onFinish;
     clearTimeout(pending.timer);
     pending.cleanup();
+    pending.detachTimer = setTimeout(
+      () => this.evictDetached(pending),
+      DETACH_GRACE_MS,
+    );
+    pending.detachTimer.unref?.();
     pending.resolve({
       output: outputSoFar,
       exitCode: null,
@@ -551,19 +598,149 @@ export class ShellSession {
   }
 
   /**
+   * Move a detached run that outlived its grace onto the shell it started in
+   * and let the session start over, so a command that never ends cannot hold
+   * the serial chain forever.
+   */
+  private evictDetached(pending: ShellPending): void {
+    pending.detachTimer = undefined;
+    if (pending.detachedFinished || this.pending !== pending) return;
+    const child = this.child;
+    const buffer = this.buffer;
+    this.pending = undefined;
+    this.buffer = "";
+    this.child = null;
+    if (child) setChildRef(child, false);
+    pending.detachedChild = child ?? undefined;
+    pending.detachedBuffer = buffer;
+    this.detached.add(pending);
+    pending.release();
+    if (child) this.watchDetached(child, pending);
+    else
+      this.finishDetached(pending, {
+        output: buffer,
+        cwd: this.cwd,
+        exitCode: null,
+        timedOut: false,
+        aborted: false,
+      });
+  }
+
+  /** Keep feeding a detached run's output and finish it from its own shell. */
+  private watchDetached(
+    child: ChildProcessWithoutNullStreams,
+    pending: ShellPending,
+  ): void {
+    let buffer = pending.detachedBuffer ?? "";
+    const onData = (chunk: string): void => {
+      if (pending.detachedFinished) return;
+      buffer += chunk;
+      const markerIndex = buffer.indexOf(`\n${pending.marker}`);
+      if (markerIndex === -1) {
+        const withhold = partialMarkerLength(buffer, pending.marker);
+        this.emitDetachedOutput(pending, buffer, buffer.length - withhold);
+        pending.detachedBuffer = buffer;
+        return;
+      }
+      this.emitDetachedOutput(pending, buffer, markerIndex);
+      const after = buffer.slice(markerIndex + 1 + pending.marker.length);
+      const newline = after.indexOf("\n");
+      if (newline === -1) {
+        pending.detachedBuffer = buffer;
+        return;
+      }
+      const meta = after
+        .slice(0, newline)
+        .replace(/^\u001f/, "")
+        .trim();
+      const rawOutput = buffer.slice(0, markerIndex);
+      buffer = "";
+      pending.detachedBuffer = "";
+      const [, exitCode] = meta.split("\u001f");
+      this.finishDetached(pending, {
+        output: rawOutput,
+        cwd: this.cwd,
+        exitCode:
+          exitCode !== undefined && exitCode !== "" ? Number(exitCode) : null,
+        timedOut: false,
+        aborted: false,
+      });
+      this.killChild(child);
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    const onExit = (): void => {
+      if (pending.detachedFinished) return;
+      const output = buffer;
+      buffer = "";
+      pending.detachedBuffer = "";
+      this.finishDetached(pending, {
+        output: `${output}\n[Shell session exited before the background command finished.]`,
+        cwd: this.cwd,
+        exitCode: null,
+        timedOut: false,
+        aborted: false,
+      });
+    };
+    child.once("exit", onExit);
+    child.once("error", onExit);
+  }
+
+  private emitDetachedOutput(
+    pending: ShellPending,
+    buffer: string,
+    length: number,
+  ): void {
+    if (pending.detachedFinished) return;
+    if (length <= pending.detachedAppended) return;
+    const text = buffer.slice(pending.detachedAppended, length);
+    pending.detachedAppended = length;
+    pending.onDetachedOutput?.(text);
+  }
+
+  private finishDetached(pending: ShellPending, result: ShellRunResult): void {
+    if (pending.detachedFinished) return;
+    pending.detachedFinished = true;
+    this.detached.delete(pending);
+    pending.onDetachedFinish?.(result);
+  }
+
+  /**
    * Stop the detached run, if this token still owns it. The command is killed
-   * with the rest of the shell and the session's next command starts a fresh
-   * one; the outcome reaches the handlers like any other stopped command.
+   * in its own shell; the outcome reaches the handlers like any other stopped
+   * command.
    */
   stopDetached(token: object): boolean {
-    const pending = this.pending;
-    if (!pending || !pending.detached || pending.token !== token) return false;
+    const pending =
+      this.pending?.token === token
+        ? this.pending
+        : [...this.detached].find((run) => run.token === token);
+    if (!pending || !pending.detached) return false;
     pending.aborted = true;
-    const output = this.buffer;
-    this.emitOutput(pending, output.length);
-    this.buffer = "";
-    this.kill();
-    this.settle({
+    if (pending.detachTimer) {
+      clearTimeout(pending.detachTimer);
+      pending.detachTimer = undefined;
+    }
+    if (this.pending === pending) {
+      const output = this.buffer;
+      this.emitOutput(pending, output.length);
+      this.buffer = "";
+      this.kill();
+      this.settle({
+        output: `${output}\n\n[Command stopped: the background job was cancelled.]`,
+        cwd: this.cwd,
+        exitCode: null,
+        timedOut: false,
+        aborted: true,
+      });
+      return true;
+    }
+    const output = pending.detachedBuffer ?? "";
+    this.emitDetachedOutput(pending, output, output.length);
+    pending.detachedBuffer = "";
+    const child = pending.detachedChild;
+    if (child) this.killChild(child);
+    this.finishDetached(pending, {
       output: `${output}\n\n[Command stopped: the background job was cancelled.]`,
       cwd: this.cwd,
       exitCode: null,
@@ -699,6 +876,10 @@ export class ShellSession {
     if (!pending) return;
     this.pending = undefined;
     clearTimeout(pending.timer);
+    if (pending.detachTimer) {
+      clearTimeout(pending.detachTimer);
+      pending.detachTimer = undefined;
+    }
     this.clearPendingInput(pending);
     this.drainStdinPipe();
     pending.cleanup();
@@ -793,7 +974,7 @@ export class ShellSession {
     const stdinPipe = this.ensureStdinPipe();
     const wrapped = [
       `{ ${command}`,
-      `} 2>&1${stdinPipe ? ` < '${stdinPipe.path}'` : ""}`,
+      `} 2>&1${stdinPipe ? ` < ${quotePosix(stdinPipe.path)}` : ""}`,
       `__tnt_status=$?`,
       `printf '\\n${marker}%s\\037%s\\n' "$PWD" "$__tnt_status"`,
       "",
@@ -889,10 +1070,7 @@ export class ShellSession {
     }
   }
 
-  kill(): void {
-    const child = this.child;
-    this.child = null;
-    this.buffer = "";
+  private killChild(child: ChildProcessWithoutNullStreams | null): void {
     if (!child) return;
     setChildRef(child, false);
     try {
@@ -910,6 +1088,13 @@ export class ShellSession {
     }
   }
 
+  kill(): void {
+    const child = this.child;
+    this.child = null;
+    this.buffer = "";
+    this.killChild(child);
+  }
+
   dispose(): void {
     this.disposed = true;
     const pending = this.pending;
@@ -924,6 +1109,19 @@ export class ShellSession {
         exitCode: null,
         timedOut: pending.timedOut,
         aborted: pending.aborted,
+      });
+    }
+    for (const run of [...this.detached]) {
+      const detachedOutput = run.detachedBuffer ?? "";
+      this.emitDetachedOutput(run, detachedOutput, detachedOutput.length);
+      run.detachedBuffer = "";
+      if (run.detachedChild) this.killChild(run.detachedChild);
+      this.finishDetached(run, {
+        output: `${detachedOutput}\n\n[Shell session closed.]`,
+        cwd: this.cwd,
+        exitCode: null,
+        timedOut: false,
+        aborted: false,
       });
     }
     this.disposeStdinPipe();

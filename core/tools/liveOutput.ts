@@ -7,6 +7,15 @@ import { engineServices } from "../engine/context.js";
  */
 const LIVE_OUTPUT_INTERVAL_MS = 100;
 
+/** Upper bound on the live text; older characters are dropped first. */
+export const MAX_LIVE_OUTPUT_CHARS = 200_000;
+
+function capText(text: string): string {
+  return text.length > MAX_LIVE_OUTPUT_CHARS
+    ? text.slice(text.length - MAX_LIVE_OUTPUT_CHARS)
+    : text;
+}
+
 /**
  * Publishes a tool's output while the tool is still running.
  *
@@ -26,13 +35,13 @@ export class LiveToolOutput {
   /** Adds to the end of the published text. */
   append(chunk: string): void {
     if (!chunk) return;
-    this.text += chunk;
+    this.text = capText(this.text + chunk);
     this.markDirty();
   }
 
   /** Replaces the published text. */
   replace(text: string): void {
-    this.text = text;
+    this.text = capText(text);
     this.markDirty();
   }
 

@@ -198,9 +198,14 @@ import { describe, expect, it } from "vitest";
  * model. The schema and description together add 1388 characters, moving the
  * digest to 0674aed768016e98/56197 over the same 55 tools. It sits in every
  * session's prefix, so the cold start is paid once on the next request.
+ *
+ * 2026-12-25: `GenerateImage` now names the image extensions it saves and
+ * rejects a mismatched one, and `Skills` declares that a call must name a
+ * skill or a group. The wording and schema together add 119 characters,
+ * moving the digest to acd66d3ae497bb8b/59682 over the same 59 tools.
  */
-const PREFIX_FINGERPRINT = "0f16a3eec346e75f";
-const PREFIX_CHARACTERS = 59_563;
+const PREFIX_FINGERPRINT = "acd66d3ae497bb8b";
+const PREFIX_CHARACTERS = 59_682;
 const PREFIX_TOOLS = 59;
 
 const ARCHITECTURE_DOC = path.resolve(

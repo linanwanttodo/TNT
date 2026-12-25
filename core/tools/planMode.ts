@@ -99,6 +99,9 @@ Do not call this to answer a question or to report research. If no code was goin
   },
 };
 
+const MAX_PLAN_CONTENT_BYTES = 256 * 1024;
+const PLAN_CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
 function describePlan(snapshot: PlanSnapshot, headline: string): string {
   const lines = [headline, `Plan file: ${snapshot.relativePath}`];
   if (snapshot.total > 0) {
@@ -163,6 +166,12 @@ Use this in plan mode to produce the plan; it only touches the plan file. Do not
     if (args.action === "write") {
       if (typeof args.content !== "string") {
         return 'Error: content is required for write. Next step: pass the full markdown plan via { action: "write", content: "..." }.';
+      }
+      if (Buffer.byteLength(args.content, "utf8") > MAX_PLAN_CONTENT_BYTES) {
+        return `Error: the plan content is larger than the ${MAX_PLAN_CONTENT_BYTES} byte limit. Next step: keep the plan to the decisions and checklist steps that matter, not the full transcript.`;
+      }
+      if (PLAN_CONTROL_CHARS.test(args.content)) {
+        return "Error: the plan content contains control characters. Next step: write plain markdown text with tabs and newlines only.";
       }
       const snapshot = writePlanContent(args.content);
       return describePlan(snapshot, "Plan saved.");

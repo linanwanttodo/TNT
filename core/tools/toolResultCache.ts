@@ -5,6 +5,7 @@ import path from "path";
 import { getSessionRoot } from "../session/paths.js";
 import { activeSessionId } from "../session/index.js";
 import { parseEnvNumber } from "../util/truncateOutput.js";
+import { logger } from "../util/log.js";
 
 /**
  * A session's oversized tool results live as files under the session's
@@ -186,6 +187,7 @@ export class ToolResultCache {
     if (bytes > limits.maxBytes) return undefined;
     const id = options.id ?? randomBytes(6).toString("hex");
     if (!isValidResultId(id)) return undefined;
+    let writtenPath: string | undefined;
     try {
       const filePath =
         options.filePath !== undefined
@@ -221,10 +223,13 @@ export class ToolResultCache {
         (record) => record.id !== id && record.path !== filePath,
       );
       const fileName = path.basename(filePath);
-      fs.writeFileSync(filePath, options.content, {
+      const temp = `${filePath}.${process.pid}.tmp`;
+      fs.writeFileSync(temp, options.content, {
         encoding: "utf-8",
         mode: 0o600,
       });
+      fs.renameSync(temp, filePath);
+      writtenPath = filePath;
       index.entries.push({
         id,
         toolName: options.toolName,
@@ -237,9 +242,18 @@ export class ToolResultCache {
         referenceCount: 0,
       });
       this.enforceCaps(index, id);
-      this.save(index);
+      if (!this.save(index)) {
+        // Without a persisted index the new entry would be an orphan on disk
+        // that the next load adopts as untracked; drop it so both sides agree.
+        this.removeFile({ path: filePath });
+        writtenPath = undefined;
+        return undefined;
+      }
+      writtenPath = undefined;
       return { id, path: filePath };
-    } catch {
+    } catch (error) {
+      if (writtenPath) this.removeFile({ path: writtenPath });
+      logger.warn("Could not store a tool result in the cache", { error });
       return undefined;
     }
   }
@@ -418,6 +432,7 @@ export class ToolResultCache {
       return;
     }
     const adopted: { entry: CachedToolResultEntry; mtimeMs: number }[] = [];
+    const maxBytes = toolResultCacheLimits().maxBytes;
     for (const name of names) {
       const match = RESULT_FILE.exec(name);
       if (!match || !isValidResultId(match[1])) continue;
@@ -427,6 +442,10 @@ export class ToolResultCache {
       try {
         const stat = fs.lstatSync(full);
         if (!stat.isFile()) continue;
+        // A result over the byte cap was spilled outside the cache on purpose;
+        // adopting it would make enforceCaps delete the file the model was
+        // just told holds the full output.
+        if (stat.size > maxBytes) continue;
         adopted.push({
           mtimeMs: stat.mtimeMs,
           entry: {
@@ -500,7 +519,7 @@ export class ToolResultCache {
     }
   }
 
-  private save(index: ToolResultCacheIndex): void {
+  private save(index: ToolResultCacheIndex): boolean {
     try {
       fs.mkdirSync(path.dirname(this.indexPath), {
         recursive: true,
@@ -512,8 +531,11 @@ export class ToolResultCache {
         mode: 0o600,
       });
       fs.renameSync(temp, this.indexPath);
-    } catch {
+      return true;
+    } catch (error) {
       // A cache that cannot persist its index must not fail the tool call.
+      logger.warn("Could not persist the tool-result cache index", { error });
+      return false;
     }
   }
 }

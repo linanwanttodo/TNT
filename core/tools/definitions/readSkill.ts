@@ -32,6 +32,7 @@ Use this tool to read the content of a skill by its name. Skills contain detaile
       )}`,
       parameters: {
         type: "object",
+        anyOf: [{ required: ["skillName"] }, { required: ["group"] }],
         properties: {
           skillName: {
             type: "string",

@@ -36,6 +36,9 @@ const ZIP_LOCAL_SIGNATURE = 0x04034b50;
 const ZIP_CENTRAL_SIGNATURE = 0x02014b50;
 const ZIP_EOCD_SIGNATURE = 0x06054b50;
 
+/** Hard ceiling on any decompressed stream, independent of declared sizes. */
+export const MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024;
+
 interface ZipRecord extends ArchiveEntry {
   method: number;
   localOffset: number;
@@ -119,7 +122,11 @@ function readZipDirectory(buffer: Buffer): ZipRecord[] {
   return records;
 }
 
-function readZipEntry(buffer: Buffer, record: ZipRecord): Buffer {
+function readZipEntry(
+  buffer: Buffer,
+  record: ZipRecord,
+  maxBytes?: number,
+): Buffer {
   if (record.flags & 0x1) {
     throw archiveError(
       `entry "${record.name}" is encrypted`,
@@ -141,15 +148,38 @@ function readZipEntry(buffer: Buffer, record: ZipRecord): Buffer {
     dataStart,
     dataStart + record.compressedSize,
   );
-  if (record.method === 0) return Buffer.from(compressed);
+  const limit = Math.min(
+    maxBytes ?? MAX_DECOMPRESSED_BYTES,
+    MAX_DECOMPRESSED_BYTES,
+  );
+  if (record.method === 0) {
+    if (compressed.length > limit) {
+      throw archiveError(
+        `entry "${record.name}" is too large to extract (${compressed.length} bytes)`,
+        "extract it with `unzip -p` or `tar -xOf` in Bash and inspect only the part you need",
+      );
+    }
+    return Buffer.from(compressed);
+  }
   if (record.method === 8) {
+    let inflated: Buffer;
     try {
-      return zlib.inflateRawSync(compressed);
+      inflated = zlib.inflateRawSync(compressed, {
+        maxOutputLength: limit,
+      });
     } catch (error) {
       throw archiveError(
         `entry "${record.name}" could not be inflated: ${error instanceof Error ? error.message : String(error)}`,
+        "the entry is corrupt or expands past the extraction limit; extract it with `unzip -p` in Bash",
       );
     }
+    if (inflated.length > limit) {
+      throw archiveError(
+        `entry "${record.name}" is too large to extract (${inflated.length} bytes)`,
+        "extract it with `unzip -p` or `tar -xOf` in Bash and inspect only the part you need",
+      );
+    }
+    return inflated;
   }
   throw archiveError(
     `entry "${record.name}" uses unsupported zip compression method ${record.method}`,
@@ -206,21 +236,30 @@ interface TarRecord extends ArchiveEntry {
   dataOffset: number;
 }
 
-function readTarDirectory(compressed: Buffer): TarRecord[] {
-  let buffer = compressed;
+function gunzipTarInput(compressed: Buffer, maxBytes?: number): Buffer {
   if (
-    compressed.length >= 2 &&
-    compressed[0] === 0x1f &&
-    compressed[1] === 0x8b
+    compressed.length < 2 ||
+    compressed[0] !== 0x1f ||
+    compressed[1] !== 0x8b
   ) {
-    try {
-      buffer = zlib.gunzipSync(compressed);
-    } catch (error) {
-      throw archiveError(
-        `gzip stream could not be decompressed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    return compressed;
   }
+  const limit = Math.min(
+    maxBytes ?? MAX_DECOMPRESSED_BYTES,
+    MAX_DECOMPRESSED_BYTES,
+  );
+  try {
+    return zlib.gunzipSync(compressed, { maxOutputLength: limit });
+  } catch (error) {
+    throw archiveError(
+      `gzip stream could not be decompressed: ${error instanceof Error ? error.message : String(error)}`,
+      "the stream is corrupt or expands past the archive limit; extract it with `tar -xOf` in Bash",
+    );
+  }
+}
+
+function readTarDirectory(compressed: Buffer, maxBytes?: number): TarRecord[] {
+  const buffer = gunzipTarInput(compressed, maxBytes);
   const records: TarRecord[] = [];
   let offset = 0;
   let pendingLongName: string | undefined;
@@ -248,8 +287,14 @@ function readTarDirectory(compressed: Buffer): TarRecord[] {
     const mtime = readTarNumber(header.subarray(136, 148));
     const typeflag = String.fromCharCode(header[156] || 0x30);
     const dataOffset = offset + 512;
+    const padded = Math.ceil(Math.max(0, size) / 512) * 512;
+    if (dataOffset + padded > buffer.length) {
+      throw archiveError(
+        `tar entry "${nameField}" is truncated`,
+        "the archive ends before the entry does; re-download or re-create it",
+      );
+    }
     const dataLength = Math.max(0, Math.min(size, buffer.length - dataOffset));
-    const padded = Math.ceil(size / 512) * 512;
 
     if (typeflag === "L" || typeflag === "K") {
       pendingLongName =
@@ -333,7 +378,7 @@ export function listArchiveEntries(
       }),
     );
   }
-  return readTarDirectory(buffer).map(
+  return readTarDirectory(buffer, MAX_DECOMPRESSED_BYTES).map(
     ({ name, size, compressedSize, directory, modified }) => ({
       name,
       size,
@@ -368,12 +413,9 @@ export function extractArchiveEntry(
         "extract it with `unzip -p` or `tar -xOf` in Bash and inspect only the part you need",
       );
     }
-    return readZipEntry(buffer, record);
+    return readZipEntry(buffer, record, maxBytes);
   }
-  const raw =
-    buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b
-      ? zlib.gunzipSync(buffer)
-      : buffer;
+  const raw = gunzipTarInput(buffer, MAX_DECOMPRESSED_BYTES);
   const records = readTarDirectory(raw);
   const record = records.find(
     (candidate) =>

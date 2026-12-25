@@ -49,8 +49,30 @@ function asText(buffer: Buffer): string | undefined {
   }
 }
 
+let sessionTempDir: string | undefined;
+let sessionTempCleanupInstalled = false;
+let tempEntryCounter = 0;
+
 function extractToTemp(entryName: string, data: Buffer): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-archive-"));
+  if (!sessionTempDir) {
+    sessionTempDir = fs.mkdtempSync(path.join(os.tmpdir(), "tnt-archive-"));
+  }
+  if (!sessionTempCleanupInstalled) {
+    sessionTempCleanupInstalled = true;
+    process.once("exit", () => {
+      const dir = sessionTempDir;
+      sessionTempDir = undefined;
+      if (!dir) return;
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Best effort cleanup of the session's temp directory.
+      }
+    });
+  }
+  tempEntryCounter += 1;
+  const dir = path.join(sessionTempDir, String(tempEntryCounter));
+  fs.mkdirSync(dir, { recursive: true });
   const target = path.join(dir, safeTempEntryName(entryName));
   fs.writeFileSync(target, data);
   return target;

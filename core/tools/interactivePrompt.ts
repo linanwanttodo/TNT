@@ -83,14 +83,18 @@ export function detectInteractivePrompt(
     return undefined;
   }
 
+  // The cursor is still on the prompt's line: no newline has followed it.
+  const midLine = !clean.endsWith("\n");
   if (PASSWORD_PATTERNS.some((pattern) => pattern.test(prompt))) {
     return { kind: "password", masked: true, prompt };
   }
-  if (CONFIRMATION_PATTERNS.some((pattern) => pattern.test(prompt))) {
+  if (
+    midLine &&
+    CONFIRMATION_PATTERNS.some((pattern) => pattern.test(prompt))
+  ) {
     return { kind: "confirmation", masked: false, prompt };
   }
-  // The cursor is still on the prompt's line: no newline has followed it.
-  if (!clean.endsWith("\n") && INPUT_ENDING.test(prompt)) {
+  if (midLine && INPUT_ENDING.test(prompt)) {
     return { kind: "input", masked: false, prompt };
   }
   return undefined;

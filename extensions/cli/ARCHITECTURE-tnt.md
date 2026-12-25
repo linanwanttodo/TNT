@@ -503,8 +503,13 @@ data` section (mask values rather than quoting them), a temp-directory exception
   the digest to `0f16a3eec346e75f`/59563 over 59 tools. It sits in every
   session's prefix, so the cold start is paid once on the next request.
 
+- **Prefix changelog, 2026-12-25:** `GenerateImage` now names the image
+  extensions it saves and rejects a mismatched one, and `Skills` declares that
+  a call must name a skill or a group. The wording and schema together add 119
+  characters, moving the digest to `acd66d3ae497bb8b`/59682 over 59 tools.
+
 - The built-in tool list is billed inside that prefix too, and its current shape is
-  `0f16a3eec346e75f` over 59 tools and 59563 characters (name + description + parameter schema, in
+  `acd66d3ae497bb8b` over 59 tools and 59682 characters (name + description + parameter schema, in
   `tools/stableOrder.ts` order). That shape is a property of the source only: the Bash
   description used to interpolate `process.cwd()`, so every machine billed a different
   prefix - a runner disagreed with a laptop by the length of its path, and moving the

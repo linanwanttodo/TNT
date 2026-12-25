@@ -355,7 +355,7 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
       if (!isWorkspaceFileServiceActive() && !fs.existsSync(filepath)) {
         throw missingFileError(filepath, resultCache);
       }
-      if (isPdfFile(filepath)) {
+      if (!isWorkspaceFileServiceActive() && isPdfFile(filepath)) {
         return readPdfFile(filepath, args.pages, context);
       }
       let read: Awaited<ReturnType<typeof readWorkspaceTextFile>>;

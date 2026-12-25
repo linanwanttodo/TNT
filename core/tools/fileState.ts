@@ -24,7 +24,9 @@ type FileStamp = {
 const MAX_HASH_BYTES = 4 * 1024 * 1024;
 const MAX_SNAPSHOT_BYTES = 64 * 1024;
 const MAX_SNAPSHOTS = 24;
+const MAX_DIGEST_CACHE = 256;
 const snapshots = new Map<string, string>();
+const digestCache = new Map<string, string>();
 
 const lastSeen = new Map<string, FileStamp | undefined>();
 
@@ -48,10 +50,31 @@ function sameStamp(
   );
 }
 
-function hashOf(filePath: string, size: number): string | undefined {
+function hashOf(
+  filePath: string,
+  size: number,
+  mtimeMs: number,
+  ino: number,
+): string | undefined {
   if (size > MAX_HASH_BYTES) return undefined;
+  const cacheKey = `${filePath}\u0000${size}\u0000${mtimeMs}\u0000${ino}`;
+  const cached = digestCache.get(cacheKey);
+  if (cached !== undefined) {
+    digestCache.delete(cacheKey);
+    digestCache.set(cacheKey, cached);
+    return cached;
+  }
   try {
-    return createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+    const digest = createHash("sha256")
+      .update(fs.readFileSync(filePath))
+      .digest("hex");
+    digestCache.set(cacheKey, digest);
+    while (digestCache.size > MAX_DIGEST_CACHE) {
+      const oldest = digestCache.keys().next().value;
+      if (oldest === undefined) break;
+      digestCache.delete(oldest);
+    }
+    return digest;
   } catch {
     return undefined;
   }
@@ -64,7 +87,7 @@ function stampOf(filePath: string): FileStamp | undefined {
       size: stat.size,
       mtimeMs: stat.mtimeMs,
       ino: stat.ino,
-      hash: hashOf(filePath, stat.size),
+      hash: hashOf(filePath, stat.size, stat.mtimeMs, stat.ino),
     };
   } catch {
     return undefined;
@@ -187,4 +210,5 @@ export function forgetSeenFiles(): void {
   lastSeen.clear();
   announced.clear();
   snapshots.clear();
+  digestCache.clear();
 }
