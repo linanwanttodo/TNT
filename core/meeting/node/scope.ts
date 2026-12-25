@@ -52,7 +52,7 @@ export function assertPathInScope(
     );
   }
   const segments = relative.split(path.sep).filter(Boolean);
-  if (segments.includes(".git")) {
+  if (segments.some((segment) => segment.toLowerCase() === ".git")) {
     throw new ScopeViolation(`Path ${target} touches .git internals.`);
   }
 
