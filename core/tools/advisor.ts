@@ -14,6 +14,7 @@ import {
 } from "../advisor/advisorStore.js";
 import type { Tool, ToolRunContext } from "./types.js";
 
+import { throwIfAborted } from "./abort.js";
 import { createLlmApi } from "../config/index.js";
 import { engineServices } from "../engine/context.js";
 
@@ -238,6 +239,9 @@ export const advisorTool: Tool = {
       delivered: deliveredNotes(sessionId),
       ...(context?.signal ? { signal: context.signal } : {}),
     });
+    // A review cancelled by the turn's interrupt must cancel the tool call,
+    // not come back as a normal "no usable review" result.
+    throwIfAborted(context?.signal);
 
     if (result.reason === "unavailable" || result.reason === "noUsableAnswer") {
       return NO_USABLE_REVIEW;
