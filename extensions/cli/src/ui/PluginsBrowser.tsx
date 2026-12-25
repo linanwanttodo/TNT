@@ -11,6 +11,7 @@ import { loadKnownMarketplaces } from "core/plugins/marketplaceRegistry.js";
 import { Box, Text, useInput, type Key } from "ink";
 import React, { useEffect, useMemo, useState } from "react";
 
+import { ScreenFrame } from "./components/ScreenFrame.js";
 import { PluginDetailsView } from "./PluginDetailsView.js";
 import { usePluginActions } from "./pluginsBrowserActions.js";
 import {
@@ -350,7 +351,7 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
   }
 
   return (
-    <Box flexDirection="column" paddingX={1}>
+    <ScreenFrame>
       <Box gap={2}>
         {TABS.map((id) => (
           <Text
@@ -459,6 +460,6 @@ export const PluginsBrowser: React.FC<PluginsBrowserProps> = ({ onCancel }) => {
       {status !== null && (
         <Text color={status.error ? "red" : "green"}>{status.message}</Text>
       )}
-    </Box>
+    </ScreenFrame>
   );
 };
