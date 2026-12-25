@@ -171,6 +171,57 @@ export function renderUsageReport(
     "",
   );
 
+  const streaks = usageStreaks(summary.daily, summary.today);
+  const activeDay = summary.daily.reduce<UsageDaily | null>(
+    (best, day) => (day.totalTokens > (best?.totalTokens ?? 0) ? day : best),
+    null,
+  );
+  const topModel = summary.models[0];
+  lines.push(
+    t("usage.statsTitle"),
+    ...renderTable(
+      [
+        t("usage.table.metric"),
+        t("usage.table.value"),
+        t("usage.table.metric"),
+        t("usage.table.value"),
+      ],
+      [
+        [
+          t("usage.stats.topModel"),
+          topModel ? topModel.model : "-",
+          t("usage.stats.totalTokens"),
+          formatUsageTokens(summary.totals.totalTokens),
+        ],
+        [
+          t("usage.stats.requests"),
+          String(summary.totals.requests),
+          t("usage.stats.activeDays"),
+          `${summary.activeDays} / ${summary.daily.length}`,
+        ],
+        [
+          t("usage.stats.longestStreak"),
+          String(streaks.longest),
+          t("usage.stats.currentStreak"),
+          String(streaks.current),
+        ],
+        [
+          t("usage.stats.busiestDay"),
+          activeDay && activeDay.totalTokens > 0
+            ? `${activeDay.day} (${formatUsageTokens(activeDay.totalTokens)})`
+            : "-",
+          t("usage.stats.window"),
+          `${summary.firstDay} → ${summary.today}`,
+        ],
+      ],
+      [false, true, false, true],
+    ),
+    "",
+  );
+
+  lines.push(t("usage.dailyBarsTitle"));
+  lines.push(...renderDailyBars(summary.daily, width).map((row) => row), "");
+
   const sessionRows = summary.sessions
     .slice(0, MAX_SESSION_ROWS)
     .map((session) => [
@@ -243,4 +294,73 @@ export function renderUsageReport(
     lines.push("", t("usage.localNote", { path: options.ledgerDir }));
   }
   return lines;
+}
+
+/** Longest and current run of days with any recorded usage. */
+export function usageStreaks(
+  daily: readonly UsageDaily[],
+  today: string,
+): { longest: number; current: number } {
+  let longest = 0;
+  let run = 0;
+  for (const day of daily) {
+    if (day.totalTokens > 0 || day.requests > 0) {
+      run += 1;
+      longest = Math.max(longest, run);
+    } else {
+      run = 0;
+    }
+  }
+  let current = 0;
+  for (let index = daily.length - 1; index >= 0; index -= 1) {
+    const day = daily[index];
+    if (day.day > today) continue;
+    if (day.totalTokens > 0 || day.requests > 0) {
+      current += 1;
+    } else {
+      break;
+    }
+  }
+  return { longest, current };
+}
+
+const BAR_ROWS = 6;
+
+/** A compact column chart of tokens per day, scaled to the busiest day. */
+export function renderDailyBars(
+  daily: readonly UsageDaily[],
+  width: number,
+): string[] {
+  const usable = Math.max(10, width - 8);
+  const days = daily.slice(-usable);
+  if (days.length === 0) {
+    return [""];
+  }
+  const max = Math.max(1, ...days.map((day) => day.totalTokens));
+  const rows: string[] = [];
+  for (let level = BAR_ROWS; level >= 1; level -= 1) {
+    const threshold = (max * level) / BAR_ROWS;
+    const label =
+      level === BAR_ROWS
+        ? formatUsageTokens(max)
+        : level === 1
+          ? "0"
+          : formatUsageTokens(Math.round(threshold));
+    const cells = days
+      .map((day) => (day.totalTokens >= threshold ? "#" : " "))
+      .join("");
+    rows.push(
+      `${level === 1 || level === BAR_ROWS ? label.padStart(6) : "      "} ${cells}`,
+    );
+  }
+  const axis = `       ${days
+    .map((day, index) => {
+      const step = Math.max(1, Math.floor(days.length / 3));
+      return index === 0 || index === days.length - 1 || index % step === 0
+        ? day.day.slice(5).replace("-", "/")
+        : " ";
+    })
+    .join("")}`;
+  rows.push(axis);
+  return rows;
 }
