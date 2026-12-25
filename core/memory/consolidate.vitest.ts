@@ -167,6 +167,14 @@ describe("merging candidates into the store", () => {
     ).toBe(1);
     expect(descriptionSimilarity("use pnpm", "use npm")).toBe(0);
   });
+
+  it("never lets a shorter restatement supersede a richer memory", () => {
+    const plan = planConsolidation(
+      [candidate("Always run vitest")],
+      [existing("vitest", "Always run vitest with forks pool for memory")],
+    );
+    expect(plan.writes).toEqual([expect.objectContaining({ action: "add" })]);
+  });
 });
 
 describe("reading the model's distillation", () => {
@@ -361,6 +369,87 @@ describe("the consolidation journal and undo", () => {
     expect(fs.readFileSync(file, "utf-8")).toBe(original);
   });
 
+  it("restores a superseded memory from the archive on undo", () => {
+    const stateFile = consolidationStateFile(home);
+    const location = project();
+    fs.mkdirSync(location.dir, { recursive: true });
+    const oldPath = path.join(location.dir, "forks-pool.md");
+    fs.writeFileSync(
+      oldPath,
+      "---\ndescription: Integration tests need the forks pool\ntype: project\nupdated: 2026-12-01\n---\nOld body\n",
+    );
+    applyConsolidationPlan(
+      planConsolidation(
+        [
+          {
+            description: "Integration tests need the forks pool for CI",
+            body: "New body",
+            type: "project",
+            tags: [],
+          },
+        ],
+        [
+          {
+            slug: "forks-pool",
+            description: "Integration tests need the forks pool",
+          },
+        ],
+      ),
+      location,
+      { stateFile, trigger: "manual", source: "rules" },
+    );
+    // Retention archived the superseded memory after the run.
+    const archiveDir = path.join(location.dir, "archive");
+    fs.mkdirSync(archiveDir, { recursive: true });
+    fs.renameSync(oldPath, path.join(archiveDir, "forks-pool.md"));
+
+    const undone = undoLastConsolidation(stateFile);
+    expect(undone?.undone).toBe(true);
+    expect(fs.existsSync(oldPath)).toBe(true);
+    expect(fs.readFileSync(oldPath, "utf-8")).toContain("Old body");
+    expect(
+      fs.existsSync(
+        path.join(location.dir, "integration-tests-need-the-forks-pool.md"),
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps the run undone untouched when a superseded memory cannot be restored", () => {
+    const stateFile = consolidationStateFile(home);
+    const location = project();
+    fs.mkdirSync(location.dir, { recursive: true });
+    const oldPath = path.join(location.dir, "forks-pool.md");
+    fs.writeFileSync(
+      oldPath,
+      "---\ndescription: Integration tests need the forks pool\ntype: project\nupdated: 2026-12-01\n---\nOld body\n",
+    );
+    applyConsolidationPlan(
+      planConsolidation(
+        [
+          {
+            description: "Integration tests need the forks pool for CI",
+            body: "New body",
+            type: "project",
+            tags: [],
+          },
+        ],
+        [
+          {
+            slug: "forks-pool",
+            description: "Integration tests need the forks pool",
+          },
+        ],
+      ),
+      location,
+      { stateFile, trigger: "manual", source: "rules" },
+    );
+    // Drop the superseded memory without an archive copy: restore fails.
+    fs.rmSync(oldPath);
+
+    expect(undoLastConsolidation(stateFile)).toBeUndefined();
+    expect(readConsolidationState(stateFile).runs[0]?.undone).not.toBe(true);
+  });
+
   it("counts model calls per day", () => {
     const stateFile = consolidationStateFile(home);
     expect(modelCallsOn(stateFile, "2026-12-24")).toBe(0);
@@ -383,5 +472,17 @@ describe("the consolidation journal and undo", () => {
     expect(setMemoryExpires("no frontmatter", "2026-12-24")).toContain(
       "---\nexpires: 2026-12-24\n---",
     );
+  });
+
+  it("expires a memory with CRLF or empty frontmatter", () => {
+    const crlf =
+      "---\r\ndescription: A note\r\ntype: project\r\n---\r\nBody\r\n";
+    const crlfDisabled = setMemoryExpires(crlf, "2026-12-24");
+    expect(crlfDisabled).toContain("expires: 2026-12-24");
+    expect(setMemoryExpires(crlfDisabled, undefined)).toBe(crlf);
+
+    const empty = "---\n---\nBody\n";
+    const emptyDisabled = setMemoryExpires(empty, "2026-12-24");
+    expect(emptyDisabled).toBe("---\nexpires: 2026-12-24\n---\nBody\n");
   });
 });

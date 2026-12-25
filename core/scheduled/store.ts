@@ -3,7 +3,6 @@ import * as os from "os";
 import * as path from "path";
 
 import { isPermissionMode, type PermissionMode } from "../permissions/types.js";
-import { withFileMutexSync } from "../util/fileMutex.js";
 import { isValidTimeZone, nextCronRun, parseCron } from "./cron.js";
 
 export type MissedPolicy = "skip" | "run-once";
@@ -198,7 +197,17 @@ export class ScheduledStore {
     const now = new Date();
     const existing = input.id
       ? tasks.find((t) => t.id === input.id)
-      : undefined;
+      : // Saving the same new task twice (double-click, re-import) updates the
+        // existing one instead of scheduling a duplicate timer for it.
+        tasks.find(
+          (t) =>
+            t.name === input.name!.trim() &&
+            t.prompt === input.prompt &&
+            t.workspace === input.workspace &&
+            (t.cron?.trim() || undefined) ===
+              (input.cron?.trim() || undefined) &&
+            t.intervalMinutes === input.intervalMinutes,
+        );
     const task: ScheduledTask = {
       id:
         existing?.id ??
@@ -291,148 +300,103 @@ export class SchedulerLock {
     ensureDir(dir);
   }
 
-  private withLockMutex<T>(fn: () => T): T {
-    return withFileMutexSync(`${this.lockFile}.mutex`, fn, {
-      timeoutMs: 2_000,
-      staleMs: 10_000,
-    });
-  }
-
-  private readLock(): { pid?: number; owner?: string; at?: number } | null {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(this.lockFile, "utf8"));
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private isStaleLock(
-    existing: {
-      pid?: number;
-      at?: number;
-    } | null,
-  ): boolean {
-    return this.isStaleLockAt(this.lockFile, existing);
-  }
-
   tryAcquire(owner: string): boolean {
-    return this.withLockMutex(() => {
-      const payload = JSON.stringify({
-        pid: process.pid,
-        owner,
-        at: Date.now(),
-      });
-      for (let attempt = 0; attempt < 2; attempt++) {
+    const payload = JSON.stringify({ pid: process.pid, owner, at: Date.now() });
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        fs.writeFileSync(this.lockFile, payload, { flag: "wx", mode: 0o600 });
+        this.held = true;
+        return true;
+      } catch (e: any) {
+        if (e?.code !== "EEXIST") throw e;
+      }
+      // Inspect existing lock for staleness.
+      let existingRaw: string | undefined;
+      let existing: { pid?: number; at?: number } | undefined;
+      try {
+        existingRaw = fs.readFileSync(this.lockFile, "utf8");
+      } catch {
+        existingRaw = undefined;
+      }
+      if (existingRaw !== undefined) {
         try {
-          fs.writeFileSync(this.lockFile, payload, {
-            flag: "wx",
-            mode: 0o600,
-          });
-          this.held = true;
+          existing = JSON.parse(existingRaw) as { pid?: number; at?: number };
+        } catch {
+          existing = undefined;
+        }
+      }
+      const alive = (() => {
+        if (typeof existing?.pid !== "number") return false;
+        try {
+          process.kill(existing.pid, 0);
           return true;
-        } catch (e: any) {
-          if (e?.code !== "EEXIST") throw e;
-        }
-        if (!this.isStaleLock(this.readLock())) return false;
-        // Park the stale lock atomically and verify what we moved. If a
-        // successor replaced it in between, hang the live lock back.
-        const parked = `${this.lockFile}.stale.${process.pid}.${Math.random()
-          .toString(36)
-          .slice(2)}`;
-        try {
-          fs.renameSync(this.lockFile, parked);
         } catch {
-          continue;
-        }
-        let moved: { pid?: number; at?: number } | null = null;
-        try {
-          const parsed = JSON.parse(fs.readFileSync(parked, "utf8"));
-          if (parsed && typeof parsed === "object") moved = parsed;
-        } catch {
-          moved = null;
-        }
-        if (!this.isStaleLockAt(parked, moved)) {
-          try {
-            fs.linkSync(parked, this.lockFile);
-          } catch {
-            // Another scheduler already took the slot; theirs stands.
-          }
-          try {
-            fs.rmSync(parked, { force: true });
-          } catch {
-            // Leftover parked copy does not hold the live lock.
-          }
           return false;
         }
-        try {
-          fs.rmSync(parked, { force: true });
-        } catch {
-          // The stale lock is no longer at lockFile.
-        }
-      }
-      return false;
-    });
-  }
-
-  private isStaleLockAt(
-    lockPath: string,
-    existing: { pid?: number; at?: number } | null,
-  ): boolean {
-    if (!existing) {
-      try {
-        return Date.now() - fs.statSync(lockPath).mtimeMs > 120_000;
-      } catch {
-        return true;
-      }
-    }
-    let alive = false;
-    if (typeof existing.pid === "number" && existing.pid > 0) {
-      try {
-        process.kill(existing.pid, 0);
-        alive = true;
-      } catch {
-        alive = false;
-      }
-    }
-    return !alive || Date.now() - (existing.at ?? 0) > 120_000;
-  }
-
-  heartbeat(owner: string) {
-    this.withLockMutex(() => {
-      if (!this.held) return;
-      const existing = this.readLock();
-      if (
+      })();
+      const stale =
         !existing ||
-        existing.pid !== process.pid ||
-        existing.owner !== owner
-      ) {
-        this.held = false;
-        return;
-      }
+        !alive ||
+        typeof existing.at !== "number" ||
+        Date.now() - existing.at > 120_000;
+      if (!stale) return false;
+      // Move the stale lock aside atomically, then confirm it is the stale
+      // lock that was inspected: if another process replaced it in between,
+      // put the fresh lock back instead of deleting it.
+      const aside = `${this.lockFile}.stale-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
       try {
-        fs.writeFileSync(
-          this.lockFile,
-          JSON.stringify({ pid: process.pid, owner, at: Date.now() }),
-          { mode: 0o600 },
-        );
+        fs.renameSync(this.lockFile, aside);
       } catch {
-        /* best effort */
+        continue;
       }
-    });
-  }
-
-  release() {
-    this.withLockMutex(() => {
-      if (!this.held) return;
-      this.held = false;
+      let movedRaw: string | undefined;
       try {
-        const existing = this.readLock();
-        if (existing?.pid === process.pid) fs.unlinkSync(this.lockFile);
+        movedRaw = fs.readFileSync(aside, "utf8");
+      } catch {
+        movedRaw = undefined;
+      }
+      try {
+        fs.unlinkSync(aside);
       } catch {
         /* already gone */
       }
-    });
+      if (movedRaw !== existingRaw) {
+        try {
+          fs.writeFileSync(this.lockFile, movedRaw ?? "", {
+            flag: "wx",
+            mode: 0o600,
+          });
+        } catch {
+          /* another process took the lock meanwhile */
+        }
+        return false;
+      }
+    }
+    return false;
+  }
+
+  heartbeat(owner: string) {
+    if (!this.held) return;
+    try {
+      fs.writeFileSync(
+        this.lockFile,
+        JSON.stringify({ pid: process.pid, owner, at: Date.now() }),
+        { mode: 0o600 },
+      );
+    } catch {
+      /* best effort */
+    }
+  }
+
+  release() {
+    if (!this.held) return;
+    this.held = false;
+    try {
+      const existing = JSON.parse(fs.readFileSync(this.lockFile, "utf8"));
+      if (existing.pid === process.pid) fs.unlinkSync(this.lockFile);
+    } catch {
+      /* already gone */
+    }
   }
 
   get isHeld() {

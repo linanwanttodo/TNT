@@ -76,6 +76,21 @@ describe("file checkpoints", () => {
     expect(fs.existsSync(created)).toBe(false);
   });
 
+  it("keeps a checkpoint whose restore failed so a later rewind can retry", () => {
+    snapshotBeforeWrite(file);
+    fs.rmSync(file);
+    fs.mkdirSync(file);
+    fs.writeFileSync(path.join(file, "blocker"), "x");
+
+    const failed = restoreFilesAfterMessage(state.sessionId, 0);
+    expect(failed.restored).toEqual([]);
+
+    fs.rmSync(file, { recursive: true, force: true });
+    const retried = restoreFilesAfterMessage(state.sessionId, 0);
+    expect(retried.restored).toEqual([file]);
+    expect(fs.readFileSync(file, "utf-8")).toBe("original");
+  });
+
   it("writes the checkpoint file under the session root", () => {
     snapshotBeforeWrite(file);
     expect(

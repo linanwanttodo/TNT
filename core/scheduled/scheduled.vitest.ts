@@ -120,6 +120,20 @@ describe("store + scheduler", () => {
     ).toThrow();
   });
 
+  it("saving the same new task twice updates it instead of duplicating", () => {
+    const input = {
+      name: "daily",
+      prompt: "hi",
+      workspace: "/tmp",
+      cron: "0 9 * * *",
+      timeZone: "UTC",
+    };
+    const first = store.upsert(input);
+    const second = store.upsert(input);
+    expect(second.id).toBe(first.id);
+    expect(store.list()).toHaveLength(1);
+  });
+
   it("lock prevents a second leader and stale lock can be taken over", () => {
     const a = new SchedulerLock(dir);
     const b = new SchedulerLock(dir);
