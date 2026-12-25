@@ -114,9 +114,11 @@ export function parsePmsetBattery(output: string): BatteryStatus | undefined {
 }
 
 function mapWindowsStatus(raw: number): BatteryState {
-  if (raw === 2 || raw === 6 || raw === 7 || raw === 8 || raw === 9) {
+  if (raw === 6 || raw === 7 || raw === 8 || raw === 9) {
     return "charging";
   }
+  // 2 is "AC attached, charging state unknown": plugged in but not charging.
+  if (raw === 2) return "idle";
   if (raw === 3) return "full";
   if (raw === 1 || raw === 4 || raw === 5 || raw === 11) return "discharging";
   return "unknown";

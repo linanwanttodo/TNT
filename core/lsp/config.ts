@@ -155,7 +155,10 @@ export function resolveLspCommand(
   platform: NodeJS.Platform = process.platform,
 ): string | null {
   if (command.includes("/") || command.includes("\\")) {
-    return findExecutable(command, pathEnv, platform);
+    const resolved = path.isAbsolute(command)
+      ? command
+      : path.resolve(cwd, command);
+    return findExecutable(resolved, pathEnv, platform);
   }
   const local = localBinDirectories(cwd);
   const searchPath = [...local, pathEnv].join(path.delimiter);
