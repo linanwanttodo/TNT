@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -138,6 +138,26 @@ describe("copyText", () => {
     expect(outcome.channels).toEqual(["file"]);
     expect(outcome.file?.startsWith(directory)).toBe(true);
     expect(readFileSync(outcome.file!, "utf8")).toBe("line one\nline two");
+  });
+
+  it("writes the fallback file private and with unique names", async () => {
+    const outcome = await copyText("secret", {
+      env: { TNT_OSC_CLIPBOARD: "0" },
+      platform: "linux",
+      write: () => {},
+      run: async () => false,
+      fallbackDirectory: fallbackDirectory(),
+    });
+    const second = await copyText("secret", {
+      env: { TNT_OSC_CLIPBOARD: "0" },
+      platform: "linux",
+      write: () => {},
+      run: async () => false,
+      fallbackDirectory: fallbackDirectory(),
+    });
+
+    expect(statSync(outcome.file!).mode & 0o777).toBe(0o600);
+    expect(outcome.file).not.toBe(second.file);
   });
 
   it("skips OSC 52 for text it cannot carry and reports the file", async () => {

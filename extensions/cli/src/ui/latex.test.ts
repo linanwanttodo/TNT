@@ -141,6 +141,9 @@ describe("renderLatexInText", () => {
 
   it("keeps dollars that open a price, a shell variable or a plain word", () => {
     expect(renderLatexInText("cost $5")).toBe("cost $5");
+    expect(renderLatexInText("ranges $5-$10 and $10/$20")).toBe(
+      "ranges $5-$10 and $10/$20",
+    );
     expect(renderLatexInText("$HOME/bin")).toBe("$HOME/bin");
     expect(renderLatexInText("$x$")).toBe("$x$");
     expect(renderLatexInText("$HOME$")).toBe("$HOME$");

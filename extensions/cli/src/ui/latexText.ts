@@ -21,7 +21,10 @@ interface MathSpan {
  * unambiguous and always converts.
  */
 function isInlineMathCandidate(content: string): boolean {
-  return /[\\^_{}=+\-*/<>|()[\]]/.test(content) && !content.includes("`");
+  if (content.includes("`")) return false;
+  if (!/[\\^_{}=+\-*/<>|()[\]]/.test(content)) return false;
+  if (/^[\d\s.,+\-*/=<>|()]+$/.test(content)) return false;
+  return true;
 }
 
 interface Fence {
