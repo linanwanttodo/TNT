@@ -678,6 +678,49 @@ describe("SessionStore", () => {
     expect(loaded.title).toBe("Changed");
   });
 
+  it("ignores a snapshot left behind after a compaction", () => {
+    const first = user("one");
+    const session = makeSession([first]);
+    sessionStore.ensureSession(session, { persistEmpty: true });
+    process.env.TNT_SESSION_SNAPSHOT_EVERY = "1";
+    sessionStore.sync({
+      ...session,
+      history: [first, assistant("two")],
+    });
+    sessionStore.sync({
+      ...session,
+      history: [first, assistant("two"), user("three")],
+    });
+    sessionStore.flushPending(session.sessionId);
+    const snapshotPath = getSessionSnapshotPath(session.sessionId);
+    expect(fs.existsSync(snapshotPath)).toBe(true);
+    const staleSnapshot = fs.readFileSync(snapshotPath, "utf-8");
+
+    // Grow the visible history without rewriting the projection, then
+    // compact the transcript. The old projection's generation no longer
+    // matches the rewritten transcript header.
+    process.env.TNT_SESSION_SNAPSHOT_EVERY = "1000000";
+    const bulky = [first, assistant("x".repeat(4000)), user("three")];
+    sessionStore.sync({ ...session, history: bulky });
+    const transcript = getTranscriptPath(session.sessionId);
+    process.env.TNT_SESSION_MAX_BYTES = String(
+      fs.statSync(transcript).size + 1,
+    );
+    sessionStore.sync({
+      ...session,
+      history: [first, assistant("x".repeat(4000)), user("four")],
+    });
+    expect(fs.existsSync(snapshotPath)).toBe(false);
+
+    // Simulate a crash or failed rm leaving the stale projection behind.
+    fs.writeFileSync(snapshotPath, staleSnapshot);
+    expect(contents(sessionStore.load(session.sessionId)!.session)).toEqual([
+      "one",
+      "x".repeat(4000),
+      "four",
+    ]);
+  });
+
   it("refuses a session whose visible history is over the size cap", () => {
     process.env.TNT_SESSION_MAX_BYTES = "200";
     const first = user("x".repeat(500));

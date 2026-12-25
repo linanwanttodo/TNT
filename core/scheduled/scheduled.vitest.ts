@@ -148,6 +148,9 @@ describe("store + scheduler", () => {
       JSON.stringify({ pid: 99999999, owner: "dead", at: Date.now() }),
     );
     expect(new SchedulerLock(dir).tryAcquire("c")).toBe(true);
+    expect(
+      fs.readdirSync(dir).filter((name) => name.startsWith("scheduler.lock.")),
+    ).toEqual([]);
   });
 
   it("missed policy skip records and reschedules; run-once executes once", async () => {

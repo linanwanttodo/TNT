@@ -14,6 +14,7 @@ const LOG_FILE = path.join(env.continueHome, "input_history.jsonl");
 function resetHistoryFiles(): void {
   fs.rmSync(HISTORY_FILE, { force: true });
   fs.rmSync(LOG_FILE, { force: true });
+  fs.rmSync(`${LOG_FILE}.lock`, { force: true });
 }
 
 describe("InputHistory", () => {
@@ -113,6 +114,25 @@ describe("InputHistory", () => {
         .getHistory()
         .filter((entry) => entry.text === "shared line");
       expect(matches).toHaveLength(1);
+    });
+
+    it("compaction keeps entries appended by another window and releases its lock", () => {
+      const lines = Array.from({ length: 2001 }, (_, index) =>
+        JSON.stringify({ text: `old-${index}`, timestamp: index + 1 }),
+      ).join("\n");
+      fs.writeFileSync(LOG_FILE, `${lines}\n`);
+
+      const windowA = new InputHistory();
+      const windowB = new InputHistory();
+      windowA.addEntry("latest from a");
+      windowB.addEntry("latest from b");
+
+      expect(fs.existsSync(`${LOG_FILE}.lock`)).toBe(false);
+      const reloaded = new InputHistory();
+      const texts = reloaded.getHistory().map((entry) => entry.text);
+      expect(texts).toContain("latest from a");
+      expect(texts).toContain("latest from b");
+      expect(texts).toHaveLength(1000);
     });
 
     it("the newest entry lands first after a merge", () => {

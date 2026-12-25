@@ -157,6 +157,7 @@ describe("attachmentStore", () => {
 
     expect(putAttachmentDataUrl("https://example.com/a.png")).toBeNull();
     expect(putAttachmentDataUrl("tnt-attachment://abc")).toBeNull();
+    expect(putAttachmentDataUrl("data:text/plain,%ZZ")).toBeNull();
   });
 
   it("references a path in place without copying", () => {

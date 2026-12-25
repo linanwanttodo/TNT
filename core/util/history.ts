@@ -109,13 +109,15 @@ export class HistoryManager {
     } catch (error) {
       // Keep the updates pending so a later flush can retry instead of
       // silently dropping index rows (newer updates for the same session
-      // win over the restored ones).
+      // win over the restored ones). The failure is logged, not thrown:
+      // list/delete callers read the index and must not fail because an
+      // index write could not land.
       for (const [id, update] of updates) {
         if (!this.pendingIndexUpdates.has(id)) {
           this.pendingIndexUpdates.set(id, update);
         }
       }
-      throw error;
+      console.error("Error flushing sessions.json index:", error);
     }
   }
 
@@ -188,6 +190,9 @@ export class HistoryManager {
         (session) => session.sessionId !== sessionId,
       );
       writeJsonAtomically(getSessionsListPath(), sessionsList);
+      // A debounced row whose flush failed above must not be re-added
+      // later; the session being deleted is gone for good.
+      this.pendingIndexUpdates.delete(sessionId);
     });
   }
 
@@ -264,7 +269,10 @@ export class HistoryManager {
     delete forked.usage;
     delete forked.pendingSubagentMessages;
     delete forked.goalState;
-    (forked as unknown as Record<string, unknown>).parentSessionId = sessionId;
+    // A fork is a top-level session, not a subagent child: leaving
+    // parentSessionId set would hide it from /sessions and let retention
+    // prune it together with the original.
+    delete (forked as unknown as Record<string, unknown>).parentSessionId;
     this.save(forked);
     const metadata = this.list({}).find(
       (s) => s.sessionId === forked.sessionId,

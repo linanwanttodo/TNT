@@ -268,9 +268,17 @@ export function putAttachmentDataUrl(
   const parts = header.split(";");
   const mime = parts[0] || "text/plain";
   const isBase64 = parts.some((p) => p.trim().toLowerCase() === "base64");
-  const data = isBase64
-    ? Buffer.from(payload, "base64")
-    : Buffer.from(decodeURIComponent(payload), "utf8");
+  let data: Buffer;
+  if (isBase64) {
+    data = Buffer.from(payload, "base64");
+  } else {
+    try {
+      data = Buffer.from(decodeURIComponent(payload), "utf8");
+    } catch {
+      // A malformed percent escape is not an attachment.
+      return null;
+    }
+  }
   return putAttachment(data, { mime, name: opts?.name });
 }
 

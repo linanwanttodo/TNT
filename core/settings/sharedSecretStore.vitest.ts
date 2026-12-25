@@ -112,4 +112,15 @@ describe("shared secret store", () => {
     expect(() => store.store("", SECRET)).toThrow("Invalid secret name.");
     expect(() => store.store("model:a", "")).toThrow("Invalid secret value.");
   });
+
+  it("publishes the master key whole without leaving staging files", () => {
+    const store = createSharedSecretStore(globalDir);
+    store.store("model:a", SECRET);
+    const dir = sharedSecretsDir(globalDir);
+    expect(
+      fs.readdirSync(dir).filter((entry) => entry.includes(".tmp-")),
+    ).toEqual([]);
+    const key = fs.readFileSync(path.join(dir, ".master-key"), "utf-8");
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+  });
 });

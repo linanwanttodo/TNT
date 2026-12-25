@@ -666,6 +666,11 @@ describe("runRetention on disk", () => {
     expect(ran.skipped).toBeUndefined();
     expect(ran.sessions.removed.map((r) => r.id)).toEqual(["old"]);
     expect(fs.existsSync(lockPath)).toBe(false);
+    expect(
+      fs
+        .readdirSync(root)
+        .filter((name) => name.startsWith(".retention.lock.")),
+    ).toEqual([]);
   });
 
   it("moves legacy sidecars into the trash with their session", async () => {

@@ -19,7 +19,11 @@ export function recordContextUsage(
 ): ContextUsage {
   const usage = buildContextUsage(input);
   if (!key) return usage;
-  if (snapshots.size >= MAX_SNAPSHOTS && !snapshots.has(key)) {
+  // Re-insert touched keys so eviction drops the least recently read
+  // session, not the oldest one still in use.
+  if (snapshots.has(key)) {
+    snapshots.delete(key);
+  } else if (snapshots.size >= MAX_SNAPSHOTS) {
     const oldest = snapshots.keys().next().value;
     if (oldest !== undefined) snapshots.delete(oldest);
   }
@@ -31,7 +35,12 @@ export function getContextUsage(
   key: string | undefined,
 ): ContextUsage | undefined {
   if (!key) return undefined;
-  return snapshots.get(key);
+  const usage = snapshots.get(key);
+  if (usage) {
+    snapshots.delete(key);
+    snapshots.set(key, usage);
+  }
+  return usage;
 }
 
 export function clearContextUsage(): void {

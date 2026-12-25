@@ -991,6 +991,56 @@ function trashStamp(now: number): string {
 const RETENTION_LOCK_FILE = ".retention.lock";
 const RETENTION_LOCK_STALE_MS = 60 * 60 * 1000;
 
+interface RetentionLockHolder {
+  pid?: number;
+  startedAt?: number;
+  token?: string;
+}
+
+function readRetentionLock(pathToLock: string): RetentionLockHolder | null {
+  try {
+    return JSON.parse(
+      fs.readFileSync(pathToLock, "utf8"),
+    ) as RetentionLockHolder;
+  } catch {
+    return null;
+  }
+}
+
+function retentionLockIsStale(
+  pathToLock: string,
+  holder: RetentionLockHolder | null,
+): boolean {
+  if (!holder) {
+    // Unreadable lock: fall back to its age.
+    try {
+      return (
+        Date.now() - fs.statSync(pathToLock).mtimeMs > RETENTION_LOCK_STALE_MS
+      );
+    } catch {
+      return true; // Vanished; retry the create.
+    }
+  }
+  if (
+    typeof holder.startedAt === "number" &&
+    Date.now() - holder.startedAt > RETENTION_LOCK_STALE_MS
+  ) {
+    return true;
+  }
+  if (
+    typeof holder.pid === "number" &&
+    holder.pid !== process.pid &&
+    holder.pid > 0
+  ) {
+    try {
+      process.kill(holder.pid, 0);
+    } catch (killError) {
+      return (killError as NodeJS.ErrnoException).code === "ESRCH";
+    }
+  }
+  return false;
+}
+
 /**
  * One retention pass at a time across processes. Two windows starting
  * together both passed the daily throttle and ran passes concurrently:
@@ -1008,65 +1058,61 @@ function acquireRetentionLock(root: string): (() => void) | null {
   } catch {
     return null;
   }
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const token = `${process.pid}:${Date.now()}:${Math.random()
+    .toString(36)
+    .slice(2)}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const fd = fs.openSync(lockPath, "wx");
       try {
         fs.writeSync(
           fd,
-          JSON.stringify({ pid: process.pid, startedAt: Date.now() }),
+          JSON.stringify({ pid: process.pid, startedAt: Date.now(), token }),
         );
       } finally {
         fs.closeSync(fd);
       }
       return () => {
         try {
-          const holder = JSON.parse(fs.readFileSync(lockPath, "utf8")) as {
-            pid?: number;
-          };
-          if (holder.pid === process.pid) fs.unlinkSync(lockPath);
+          const holder = readRetentionLock(lockPath);
+          if (holder?.token === token) fs.unlinkSync(lockPath);
         } catch {
           // Already gone or replaced; nothing of ours to release.
         }
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
-      let stale = false;
-      try {
-        const holder = JSON.parse(fs.readFileSync(lockPath, "utf8")) as {
-          pid?: number;
-          startedAt?: number;
-        };
-        if (typeof holder.startedAt === "number") {
-          stale = Date.now() - holder.startedAt > RETENTION_LOCK_STALE_MS;
-        }
-        if (
-          !stale &&
-          typeof holder.pid === "number" &&
-          holder.pid !== process.pid
-        ) {
-          try {
-            process.kill(holder.pid, 0);
-          } catch (killError) {
-            stale = (killError as NodeJS.ErrnoException).code === "ESRCH";
-          }
-        }
-        if (holder.pid === process.pid) stale = false;
-      } catch {
-        // Unreadable lock: fall back to its age.
-        try {
-          stale =
-            Date.now() - fs.statSync(lockPath).mtimeMs >
-            RETENTION_LOCK_STALE_MS;
-        } catch {
-          stale = true; // Vanished; retry the create.
-        }
-      }
-      if (!stale) return null;
-      try {
-        fs.unlinkSync(lockPath);
-      } catch {
+      if (!retentionLockIsStale(lockPath, readRetentionLock(lockPath))) {
         return null;
+      }
+      // Park the stale lock atomically, then verify what we moved is
+      // still stale. If a successor replaced it in between, hang the
+      // live lock back instead of deleting it.
+      const parked = `${lockPath}.stale.${process.pid}.${Math.random()
+        .toString(36)
+        .slice(2)}`;
+      try {
+        fs.renameSync(lockPath, parked);
+      } catch {
+        continue;
+      }
+      if (!retentionLockIsStale(parked, readRetentionLock(parked))) {
+        try {
+          fs.linkSync(parked, lockPath);
+        } catch {
+          // Another contender already made a new lock; leave theirs.
+        }
+        try {
+          fs.rmSync(parked, { force: true });
+        } catch {
+          // A leftover parked copy does not hold the live lock.
+        }
+        return null;
+      }
+      try {
+        fs.rmSync(parked, { force: true });
+      } catch {
+        // Same as above; the stale lock is no longer at lockPath.
       }
     }
   }

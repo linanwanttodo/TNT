@@ -3,6 +3,7 @@ import path from "path";
 
 import { writeFileAtomically } from "../util/atomicWrite.js";
 import { env } from "../util/env.js";
+import { withFileMutexSync } from "../util/fileMutex.js";
 
 const MAX_HISTORY_SIZE = 1000;
 
@@ -241,21 +242,26 @@ export class InputHistory {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      const otherWriter = this.diskChangedUnderUs();
-      const line = `${this.logEndsWithNewline ? "" : "\n"}${JSON.stringify(entry)}\n`;
-      fs.appendFileSync(this.historyFile, line, { mode: 0o600 });
-      this.logEndsWithNewline = true;
-      this.logLineCount += 1;
-      this.knownLogSize += Buffer.byteLength(line);
+      // Appends and compaction take the same cross-process lock so a
+      // rewrite cannot overwrite a line another window submits between
+      // the read and the rename.
+      withFileMutexSync(`${this.historyFile}.lock`, () => {
+        const otherWriter = this.diskChangedUnderUs();
+        const line = `${this.logEndsWithNewline ? "" : "\n"}${JSON.stringify(entry)}\n`;
+        fs.appendFileSync(this.historyFile, line, { mode: 0o600 });
+        this.logEndsWithNewline = true;
+        this.logLineCount += 1;
+        this.knownLogSize += Buffer.byteLength(line);
 
-      if (this.logLineCount > COMPACT_LINE_THRESHOLD) {
-        this.compact();
-      } else if (otherWriter) {
-        // Another instance wrote since our last merge; its entries belong
-        // in this list too, not just in the file.
-        this.history = this.readMergedFromDisk();
-        this.refreshDiskState();
-      }
+        if (this.logLineCount > COMPACT_LINE_THRESHOLD) {
+          this.compact();
+        } else if (otherWriter) {
+          // Another instance wrote since our last merge; its entries belong
+          // in this list too, not just in the file.
+          this.history = this.readMergedFromDisk();
+          this.refreshDiskState();
+        }
+      });
     } catch (error) {
       console.error("Failed to save input history:", error);
       // The append may have landed before the failure (compaction); resync
