@@ -27,7 +27,11 @@ export interface ResolvedStorageLimits {
   errors: string[];
 }
 
-function parsePositiveBytes(value: unknown): number | undefined {
+/**
+ * A positive byte count from a number or a string such as "2gb"; shared so the
+ * index cap and the storage cap read the same variable the same way.
+ */
+export function parseByteSize(value: unknown): number | undefined {
   if (typeof value === "number") {
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined;
   }
@@ -93,7 +97,7 @@ export function resolveStorageLimits(
   ): { bytes: number; source: StorageLimitSource } => {
     const envRaw = env[envName];
     if (envRaw !== undefined && envRaw.trim() !== "") {
-      const bytes = parsePositiveBytes(envRaw);
+      const bytes = parseByteSize(envRaw);
       if (bytes === undefined) {
         errors.push(
           `${envName}=${JSON.stringify(envRaw)} is not a positive byte size; using the configured default`,
@@ -103,7 +107,7 @@ export function resolveStorageLimits(
       }
     }
     if (settingValue !== undefined) {
-      const bytes = parsePositiveBytes(settingValue);
+      const bytes = parseByteSize(settingValue);
       if (bytes === undefined) {
         errors.push(
           `storage.${settingName}=${JSON.stringify(settingValue)} is not a positive byte size; using the default`,
