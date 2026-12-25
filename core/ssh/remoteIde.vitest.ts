@@ -105,6 +105,26 @@ describe.skipIf(process.platform === "win32")("SshIde", () => {
     ]);
   });
 
+  it("gives new remote files normal permissions", async () => {
+    const { ide, remoteRoot } = setup();
+    const file = path.join(remoteRoot, "fresh.txt");
+    await ide.writePath(file, "content");
+    expect(fs.statSync(file).mode & 0o777).toBe(0o644);
+  });
+
+  it("refuses remote paths outside the workspace root", async () => {
+    const { ide, remoteRoot } = setup();
+    await expect(ide.readPath("/etc/passwd")).rejects.toThrow(
+      /outside the SSH workspace root/i,
+    );
+    await expect(
+      ide.writePath(path.posix.join(remoteRoot, "..", "escape.txt"), "x"),
+    ).rejects.toThrow(/outside the SSH workspace root/i);
+    await expect(ide.globFiles("*.ts", { baseDir: "/" })).rejects.toThrow(
+      /outside the SSH workspace root/i,
+    );
+  });
+
   it("lists files by glob and searches their contents remotely", async () => {
     const { ide, remoteRoot } = setup();
     fs.mkdirSync(path.join(remoteRoot, "src"), { recursive: true });
@@ -122,6 +142,9 @@ describe.skipIf(process.platform === "win32")("SshIde", () => {
       baseDir: path.join(remoteRoot, "src"),
     });
     expect(scoped).toEqual([path.join(remoteRoot, "src", "a.ts")]);
+
+    const nested = await ide.globFiles("*.ts");
+    expect(nested).toEqual([path.join(remoteRoot, "src", "a.ts")]);
 
     const allMatches = await ide.searchText("needle");
     expect(allMatches).toContain("a.ts:1:const needle = 1");
@@ -148,6 +171,9 @@ describe("SshWorkspaceFileService", () => {
       expect(
         await service.readTextFile(path.join(remoteRoot, "pkg", "x.txt")),
       ).toBe("mapped");
+      expect(() => service.toRemotePath("/etc/passwd")).toThrow(
+        /outside the SSH workspace root/i,
+      );
     } finally {
       fs.rmSync(localRoot, { recursive: true, force: true });
     }

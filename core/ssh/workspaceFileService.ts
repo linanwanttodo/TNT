@@ -2,7 +2,7 @@ import path from "path";
 
 import type { WorkspaceFileService } from "../tools/workspaceFiles.js";
 
-import { checkRemotePath, type SshIde } from "./remoteIde.js";
+import { ensureRemotePathWithinRoot, type SshIde } from "./remoteIde.js";
 
 /**
  * Maps the CLI's local-looking workspace paths onto the remote root, so the
@@ -10,6 +10,9 @@ import { checkRemotePath, type SshIde } from "./remoteIde.js";
  * way while the bytes land on the remote host.
  */
 export class SshWorkspaceFileService implements WorkspaceFileService {
+  /** Errors here must not fall back to the local filesystem. */
+  readonly authoritative = true;
+
   constructor(
     private readonly ide: SshIde,
     private readonly localRoot: string,
@@ -25,13 +28,17 @@ export class SshWorkspaceFileService implements WorkspaceFileService {
       (!relative.startsWith("..") && !path.isAbsolute(relative))
     ) {
       const posixRelative = relative.split(path.sep).join("/");
-      return checkRemotePath(
+      return ensureRemotePathWithinRoot(
+        this.remoteRoot,
         posixRelative
           ? path.posix.join(this.remoteRoot, posixRelative)
           : this.remoteRoot,
       );
     }
-    return checkRemotePath(normalized.split(path.sep).join("/"));
+    return ensureRemotePathWithinRoot(
+      this.remoteRoot,
+      normalized.split(path.sep).join("/"),
+    );
   }
 
   async readTextFile(absolutePath: string): Promise<string> {

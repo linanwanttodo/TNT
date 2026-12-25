@@ -10,6 +10,8 @@ import { workspaceRoot } from "../util/workspaceScope.js";
  * on disk. The local implementation is the fallback for every other surface.
  */
 export interface WorkspaceFileService {
+  /** When true, failures are surfaced instead of falling back to local disk. */
+  readonly authoritative?: boolean;
   readTextFile(absolutePath: string): Promise<string>;
   writeTextFile(absolutePath: string, content: string): Promise<void>;
 }
@@ -43,9 +45,10 @@ export async function readWorkspaceTextFile(
         realPath: absolute,
         client: true,
       };
-    } catch {
+    } catch (error) {
       // The client may not have the file open or may have refused the read;
       // the saved copy is still a valid answer when the path exists locally.
+      if (active.authoritative) throw error;
     }
   }
 
@@ -131,9 +134,10 @@ export async function writeWorkspaceTextFile(
     try {
       await active.writeTextFile(absolute, content);
       return { realPath: absolute, client: true };
-    } catch {
+    } catch (error) {
       // Fall through to the local writer; the editor's request failed, so the
       // change must not silently disappear.
+      if (active.authoritative) throw error;
     }
   }
 

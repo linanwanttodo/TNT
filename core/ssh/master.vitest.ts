@@ -117,9 +117,38 @@ describe.skipIf(process.platform === "win32")("ssh arguments", () => {
     expect(joined).toContain("ServerAliveCountMax=3");
     expect(joined).toContain("StrictHostKeyChecking=accept-new");
     expect(joined).toContain("LogLevel=ERROR");
-    expect(joined).toContain("-L 127.0.0.1:5432:127.0.0.1:5432");
+    expect(joined).not.toContain("-L");
     expect(args.at(-1)).toBe("echo hi");
     expect(args.at(-2)).toBe("devbox");
+  });
+
+  it("attaches port forwards to the master only", async () => {
+    const runtime = (fake = installFakeSsh());
+    const m = new SshMaster({
+      destination: "devbox",
+      sshBinary: runtime.bin,
+      localForwards: ["5432:127.0.0.1:5432"],
+      remoteForwards: ["9000:127.0.0.1:9000"],
+    });
+    await m.ensure();
+    const masterLine = runtime
+      .readLog()
+      .split("\n")
+      .find((line) => line.split(" ").includes("-fN"));
+    expect(masterLine).toContain("-L 127.0.0.1:5432:127.0.0.1:5432");
+    expect(masterLine).toContain("-R 127.0.0.1:9000:127.0.0.1:9000");
+    expect(m.channelArgs("echo hi").join(" ")).not.toContain("-L");
+    await m.exit();
+  });
+
+  it("keeps standalone connection forwards on a platform without ControlMaster", () => {
+    const m = master({
+      platform: "win32",
+      localForwards: ["5432:127.0.0.1:5432"],
+    });
+    expect(m.channelArgs("echo hi").join(" ")).toContain(
+      "-L 127.0.0.1:5432:127.0.0.1:5432",
+    );
   });
 
   it("degrades on Windows without ControlMaster options", () => {
@@ -251,6 +280,34 @@ describe.skipIf(process.platform === "win32")("master lifecycle", () => {
         .filter((line) => line.split(" ").includes("-fN")),
     ).toHaveLength(1);
     await m.exit();
+  });
+
+  it("truncates channel output at the byte limit without splitting UTF-8", async () => {
+    const m = master();
+    const command = `i=0; while [ $i -lt 100 ]; do printf 'é'; i=$((i+1)); done`;
+    const result = await m.channel(command, { maxBytes: 10 });
+    expect(result.stdout).toBe("ééééé");
+    expect(result.stdoutTruncated).toBe(true);
+    expect(result.stdout).not.toContain("\uFFFD");
+  });
+
+  it("serializes master startup across instances sharing a socket", async () => {
+    const runtime = (fake = installFakeSsh());
+    const first = new SshMaster({
+      destination: "devbox",
+      sshBinary: runtime.bin,
+    });
+    const second = new SshMaster({
+      destination: "devbox",
+      sshBinary: runtime.bin,
+    });
+    await Promise.all([first.ensure(), second.ensure()]);
+    const masters = runtime
+      .readLog()
+      .split("\n")
+      .filter((line) => line.split(" ").includes("-fN"));
+    expect(masters).toHaveLength(1);
+    await first.exit();
   });
 
   it("does not spawn anything on Windows", async () => {

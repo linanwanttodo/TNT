@@ -4,6 +4,7 @@ import { createHash } from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { StringDecoder } from "string_decoder";
 
 import {
   SshDestinationError,
@@ -281,6 +282,44 @@ export interface SshRunResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
+}
+
+class ByteLimitedOutput {
+  private readonly chunks: Buffer[] = [];
+  private bytes = 0;
+  truncated = false;
+
+  constructor(private readonly maxBytes: number) {}
+
+  push(chunk: Buffer): void {
+    if (chunk.length === 0) return;
+    if (this.bytes >= this.maxBytes) {
+      this.truncated = true;
+      return;
+    }
+    const room = this.maxBytes - this.bytes;
+    if (chunk.length > room) {
+      this.chunks.push(chunk.subarray(0, room));
+      this.bytes += room;
+      this.truncated = true;
+    } else {
+      this.chunks.push(chunk);
+      this.bytes += chunk.length;
+    }
+  }
+
+  text(): string {
+    // Decoding only complete buffers keeps truncated multi-byte sequences from
+    // turning into replacement characters at the cut.
+    const decoder = new StringDecoder("utf8");
+    return decoder.write(Buffer.concat(this.chunks));
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export interface SshChannelOptions {
@@ -360,11 +399,17 @@ export class SshMaster {
     return args;
   }
 
+  private addForwardArgs(args: string[]): void {
+    for (const forward of this.localForwards) args.push("-L", forward);
+    for (const forward of this.remoteForwards) args.push("-R", forward);
+  }
+
   /** Arguments for one channel through the shared connection. */
   channelArgs(remoteCommand: string): string[] {
     const args = ["-T", ...this.baseArgs("auto")];
-    for (const forward of this.localForwards) args.push("-L", forward);
-    for (const forward of this.remoteForwards) args.push("-R", forward);
+    // The multiplexed master already owns the forwardings; only a standalone
+    // connection (no ControlMaster) has to carry them itself.
+    if (!this.controlMaster) this.addForwardArgs(args);
     args.push(this.destination, remoteCommand);
     return args;
   }
@@ -372,8 +417,7 @@ export class SshMaster {
   private masterArgs(): string[] {
     const args = ["-fN", ...this.baseArgs("yes")];
     args.push("-o", "ExitOnForwardFailure=yes");
-    for (const forward of this.localForwards) args.push("-L", forward);
-    for (const forward of this.remoteForwards) args.push("-R", forward);
+    this.addForwardArgs(args);
     args.push(this.destination);
     return args;
   }
@@ -383,8 +427,8 @@ export class SshMaster {
     timeoutMs: number,
   ): Promise<SshRunResult> {
     return new Promise((resolve) => {
-      let stdout = "";
-      let stderr = "";
+      const stdout = new ByteLimitedOutput(64_000);
+      const stderr = new ByteLimitedOutput(64_000);
       let settled = false;
       let timedOut = false;
       const child = spawn(this.sshBinary, args, {
@@ -395,7 +439,14 @@ export class SshMaster {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve({ code, stdout, stderr, timedOut });
+        resolve({
+          code,
+          stdout: stdout.text(),
+          stderr: stderr.text(),
+          timedOut,
+          stdoutTruncated: stdout.truncated,
+          stderrTruncated: stderr.truncated,
+        });
       };
       const timer = setTimeout(() => {
         timedOut = true;
@@ -406,16 +457,10 @@ export class SshMaster {
         }
       }, timeoutMs);
       timer.unref();
-      child.stdout?.setEncoding("utf8");
-      child.stderr?.setEncoding("utf8");
-      child.stdout?.on("data", (chunk: string) => {
-        if (stdout.length < 64_000) stdout += chunk;
-      });
-      child.stderr?.on("data", (chunk: string) => {
-        if (stderr.length < 64_000) stderr += chunk;
-      });
+      child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
+      child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
       child.on("error", (error) => {
-        stderr += error.message;
+        stderr.push(Buffer.from(error.message, "utf8"));
         finish(null);
       });
       child.on("close", (code) => finish(code));
@@ -434,8 +479,8 @@ export class SshMaster {
     const maxBytes = options.maxBytes ?? 4 * 1024 * 1024;
     const timeoutMs = options.timeoutMs ?? 30_000;
     return new Promise((resolve) => {
-      let stdout = "";
-      let stderr = "";
+      const stdout = new ByteLimitedOutput(maxBytes);
+      const stderr = new ByteLimitedOutput(64_000);
       let settled = false;
       let timedOut = false;
       const child = spawn(this.sshBinary, this.channelArgs(remoteCommand), {
@@ -446,7 +491,14 @@ export class SshMaster {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve({ code, stdout, stderr, timedOut });
+        resolve({
+          code,
+          stdout: stdout.text(),
+          stderr: stderr.text(),
+          timedOut,
+          stdoutTruncated: stdout.truncated,
+          stderrTruncated: stderr.truncated,
+        });
       };
       const timer = setTimeout(() => {
         timedOut = true;
@@ -457,20 +509,14 @@ export class SshMaster {
         }
       }, timeoutMs);
       timer.unref();
-      child.stdout?.setEncoding("utf8");
-      child.stderr?.setEncoding("utf8");
-      child.stdout?.on("data", (chunk: string) => {
-        if (stdout.length < maxBytes) stdout += chunk;
-      });
-      child.stderr?.on("data", (chunk: string) => {
-        if (stderr.length < 64_000) stderr += chunk;
-      });
+      child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
+      child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
       child.stdin?.on("error", () => {
         // A command that exits before reading stdin closes the pipe; its exit
         // status still tells the caller what happened.
       });
       child.on("error", (error) => {
-        stderr += error.message;
+        stderr.push(Buffer.from(error.message, "utf8"));
         finish(null);
       });
       child.on("close", (code) => finish(code));
@@ -479,9 +525,10 @@ export class SshMaster {
     });
   }
 
-  /** Read-only liveness probe: never starts a connection. */
-  async check(): Promise<boolean> {
-    if (!this.controlMaster || !this.socketPath) return false;
+  private async probe(): Promise<{ alive: boolean; timedOut: boolean }> {
+    if (!this.controlMaster || !this.socketPath) {
+      return { alive: false, timedOut: false };
+    }
     const result = await this.runSsh(
       [
         "-O",
@@ -496,7 +543,68 @@ export class SshMaster {
       ],
       5_000,
     );
-    return result.code === 0;
+    return {
+      alive: result.code === 0,
+      timedOut: result.timedOut && result.code !== 0,
+    };
+  }
+
+  /** Read-only liveness probe: never starts a connection. */
+  async check(): Promise<boolean> {
+    return (await this.probe()).alive;
+  }
+
+  /**
+   * Serializes master startup for one socket path across processes, so two TNT
+   * instances cannot delete each other's freshly created control socket.
+   */
+  private async acquireSocketLock(): Promise<() => void> {
+    if (!this.socketPath) return () => {};
+    const lockPath = `${this.socketPath}.lock`;
+    const deadline = Date.now() + this.ensureTimeoutMs;
+    for (;;) {
+      try {
+        const fd = fs.openSync(lockPath, "wx", 0o600);
+        try {
+          fs.writeSync(fd, String(process.pid));
+        } finally {
+          fs.closeSync(fd);
+        }
+        return () => {
+          try {
+            fs.unlinkSync(lockPath);
+          } catch {
+            // Another process already cleared it.
+          }
+        };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+          throw new SshMasterError(
+            "unknown",
+            `Could not lock SSH control socket ${this.socketPath}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+      try {
+        const stats = fs.statSync(lockPath);
+        if (Date.now() - stats.mtimeMs > this.ensureTimeoutMs * 2) {
+          fs.unlinkSync(lockPath);
+          continue;
+        }
+      } catch {
+        // The holder released the lock between open and stat; retry.
+        continue;
+      }
+      if (Date.now() >= deadline) {
+        throw new SshMasterError(
+          "unknown",
+          `Timed out waiting for another process to start the SSH connection to ${this.destination}.`,
+        );
+      }
+      await sleep(50);
+    }
   }
 
   private cleanupStaleSocket(): void {
@@ -546,21 +654,34 @@ export class SshMaster {
 
   private async doEnsure(): Promise<void> {
     if (await this.check()) return;
-    this.cleanupStaleSocket();
     if (this.socketDir) preparePrivateDir(this.socketDir, this.uid);
-    const result = await this.runSsh(this.masterArgs(), this.ensureTimeoutMs);
-    if (result.code === 0) return;
-    if (/ControlSocket .*already exists/i.test(result.stderr)) {
-      if (await this.check()) return;
+    const release = await this.acquireSocketLock();
+    try {
+      const probe = await this.probe();
+      if (probe.alive) return;
+      if (probe.timedOut) {
+        throw new SshMasterError(
+          "network",
+          `Timed out checking the SSH control socket for ${this.destination}.`,
+        );
+      }
+      this.cleanupStaleSocket();
+      const result = await this.runSsh(this.masterArgs(), this.ensureTimeoutMs);
+      if (result.code === 0) return;
+      if (/ControlSocket .*already exists/i.test(result.stderr)) {
+        if (await this.check()) return;
+      }
+      if (result.timedOut) {
+        throw new SshMasterError(
+          "network",
+          `Timed out starting the SSH connection to ${this.destination}.`,
+        );
+      }
+      const classified = classifySshFailure(result.stderr, this.destination);
+      throw new SshMasterError(classified.category, classified.message);
+    } finally {
+      release();
     }
-    if (result.timedOut) {
-      throw new SshMasterError(
-        "network",
-        `Timed out starting the SSH connection to ${this.destination}.`,
-      );
-    }
-    const classified = classifySshFailure(result.stderr, this.destination);
-    throw new SshMasterError(classified.category, classified.message);
   }
 
   private controlCommand(command: "exit"): string[] {
