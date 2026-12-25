@@ -576,7 +576,11 @@ async function runStreamChatResponse(
       // The user stopped the turn; a background summary that is still
       // preparing would keep spending tokens for up to its preparation
       // timeout with nobody left to use the result.
-      cancelAsyncCompaction();
+      try {
+        cancelAsyncCompaction();
+      } catch {
+        // No engine session to look the summary up on (headless, tests).
+      }
       fullResponse += content;
       finalResponse = updateFinalResponse(
         content,
