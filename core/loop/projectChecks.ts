@@ -52,17 +52,20 @@ function gradleChecks(root: string): ProjectCheck[] {
   // run; a project without one uses whatever Gradle is on the PATH. Unix
   // repos often carry only `gradlew`, so its name is accepted as a wrapper
   // on Windows too and invoked through the shell that finds it.
-  const wrapperName =
-    exists(path.join(root, "gradlew")) || exists(path.join(root, "gradlew.bat"))
-      ? process.platform === "win32"
+  const unixWrapper = exists(path.join(root, "gradlew"));
+  const windowsWrapper = exists(path.join(root, "gradlew.bat"));
+  const gradle =
+    process.platform === "win32"
+      ? windowsWrapper
         ? "gradlew.bat"
-        : "gradlew"
-      : undefined;
-  const gradle = wrapperName
-    ? process.platform === "win32"
-      ? wrapperName
-      : `./${wrapperName}`
-    : "gradle";
+        : unixWrapper
+          ? "gradlew"
+          : "gradle"
+      : unixWrapper
+        ? "./gradlew"
+        : windowsWrapper
+          ? "./gradlew.bat"
+          : "gradle";
   return [
     {
       id: "gradle:test",
