@@ -290,6 +290,92 @@ export const PROTOCOLS: ProtocolOption[] = [
   },
 ];
 
+/**
+ * The first row of the setup list: nothing is assumed about the endpoint, so
+ * the reader picks the wire protocol and types the URL themselves. It carries
+ * no default base on purpose - on a screen where every other row is a vendor
+ * we know, a wrong prefill is worse than an empty field.
+ */
+export const CUSTOM_PROTOCOL_ID = "custom";
+
+export const CUSTOM_PROTOCOL: ProtocolOption = {
+  id: CUSTOM_PROTOCOL_ID,
+  label: "Custom",
+  defaultApiBase: "",
+  defaultModel: "",
+  modelsPath: "/models",
+  contextLength: 200_000,
+  maxTokens: 32_768,
+};
+
+/** What the setup list shows: the custom endpoint first, then the vendors. */
+export const SETUP_PROTOCOL_CHOICES: ProtocolOption[] = [
+  CUSTOM_PROTOCOL,
+  ...PROTOCOLS,
+];
+
+/** The wire protocols a custom endpoint can speak, in menu order. */
+export const CUSTOM_WIRE_PROTOCOLS: ProtocolOption[] = [
+  "openai-chat-completions",
+  "openai-responses",
+  "anthropic-messages",
+  "google-generative-ai",
+  "openai-compatible",
+]
+  .map((id) => PROTOCOLS.find((option) => option.id === id))
+  .filter((option): option is ProtocolOption => Boolean(option));
+
+/** True when the URL already names a path, so there is nothing to guess. */
+export function hasApiPath(apiBase: string): boolean {
+  try {
+    return new URL(apiBase).pathname.replace(/\/+$/, "").length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A gateway is often typed as a bare host, but requests need a version
+ * segment. Nothing about "https://gateway.example.com" says whether it wants
+ * `/v1` or serves from the root, so the two shapes are probed with the model
+ * listing; a 401/403 still proves the route exists, and only an unreachable
+ * host falls back to `/v1`, which is what OpenAI-shaped gateways use. A path
+ * the reader typed is left alone - they already said what they meant.
+ */
+export async function probeApiBasePath(
+  apiBase: string,
+  modelsPath = "/models",
+  timeoutMs = 4_000,
+): Promise<string> {
+  let base = apiBase.trim();
+  if (base && !/^https?:\/\//i.test(base)) base = `https://${base}`;
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return base;
+  }
+  if (hasApiPath(base)) return base;
+  const candidates = [`${url.origin}/v1/`, `${url.origin}/`];
+  for (const candidate of candidates) {
+    try {
+      const response = await fetch(
+        `${candidate.replace(/\/+$/, "")}${modelsPath}`,
+        {
+          headers: { accept: "application/json" },
+          signal: AbortSignal.timeout(timeoutMs),
+        },
+      );
+      if (response.ok || response.status === 401 || response.status === 403) {
+        return candidate;
+      }
+    } catch {
+      // Unreachable or timed out: try the next shape.
+    }
+  }
+  return candidates[0];
+}
+
 export interface ProviderSetup {
   protocol: string;
   apiBase: string;
