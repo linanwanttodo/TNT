@@ -6605,3 +6605,87 @@ button.agent-ask-option:hover:not(:disabled) {
 .agent-editor-meta-item svg {
   stroke-width: 1.6;
 }
+
+/* ── Transcript typography ───────────────────────────────────────────────
+   The markdown renderer ships its own defaults; inside a reply we tighten
+   the rhythm and soften borders so the body reads like the reference. */
+.agent-message-assistant .wmde-markdown {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--tnt-text-primary);
+}
+
+.agent-message-assistant .wmde-markdown p {
+  margin: 0 0 10px;
+}
+
+.agent-message-assistant .wmde-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.agent-message-assistant .wmde-markdown ul,
+.agent-message-assistant .wmde-markdown ol {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+
+.agent-message-assistant .wmde-markdown li {
+  margin: 3px 0;
+}
+
+.agent-message-assistant .wmde-markdown li::marker {
+  color: var(--tnt-text-tertiary);
+}
+
+.agent-message-assistant .wmde-markdown :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--tnt-bg-tertiary);
+  font-size: 12.5px;
+}
+
+.agent-message-assistant .wmde-markdown pre {
+  border: 1px solid var(--tnt-stroke-secondary);
+  border-radius: 12px;
+  background: var(--tnt-bg-quinary);
+}
+
+.agent-message-assistant .wmde-markdown blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--tnt-stroke-secondary);
+  color: var(--tnt-text-secondary);
+}
+
+.agent-message-assistant .wmde-markdown h1,
+.agent-message-assistant .wmde-markdown h2,
+.agent-message-assistant .wmde-markdown h3,
+.agent-message-assistant .wmde-markdown h4 {
+  margin: 16px 0 6px;
+  border-bottom: 0;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.agent-message-assistant .wmde-markdown h1 {
+  font-size: 18px;
+}
+
+.agent-message-assistant .wmde-markdown h2 {
+  font-size: 16px;
+}
+
+.agent-message-assistant .wmde-markdown h3,
+.agent-message-assistant .wmde-markdown h4 {
+  font-size: 14.5px;
+}
+
+.agent-message-assistant .wmde-markdown a {
+  color: var(--tnt-accent);
+}
+
+.agent-message-assistant .wmde-markdown table {
+  font-size: 13px;
+  border-radius: 10px;
+  overflow: hidden;
+}

@@ -526,6 +526,13 @@
         "group": "TNT"
       },
       {
+        "command": "tnt.selectTheme",
+        "category": "TNT",
+        "title": "Select Panel Theme",
+        "icon": "$(color-mode)",
+        "group": "TNT"
+      },
+      {
         "command": "tnt.openScheduledTasks",
         "category": "TNT",
         "title": "Open Scheduled Tasks",
