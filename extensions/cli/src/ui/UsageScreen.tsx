@@ -90,7 +90,7 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   );
 
   useInput((input, key) => {
-    if (key.escape || input === "q") {
+    if (key.escape || input === "q" || input === "b") {
       onCancel();
       return;
     }
@@ -114,7 +114,13 @@ export function UsageScreen({ onCancel }: UsageScreenProps) {
   });
 
   return (
-    <Box flexDirection="column" paddingY={1}>
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={theme.border.default}
+      marginX={1}
+      paddingX={1}
+    >
       <Box flexDirection="row" gap={2} marginBottom={1}>
         {TABS.map((id, index) => (
           <Text
