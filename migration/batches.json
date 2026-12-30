@@ -58,7 +58,8 @@
    ".ps1": 1,
    ".gif": 1,
    ".mts": 1
-  }
+  },
+  "excludedVscodeOnly": 104
  },
  "batches": [
   {
@@ -2035,7 +2036,7 @@
    "id": "13",
    "slug": "autocomplete-nextedit",
    "title": "Autocomplete and next-edit (FIM) pipelines",
-   "status": "pending",
+   "status": "excluded",
    "dependsOn": [
     "01",
     "02",
@@ -2184,7 +2185,8 @@
     "core/autocomplete/prefiltering/index.ts",
     "core/autocomplete/snippets/index.ts",
     "core/autocomplete/templating/index.ts"
-   ]
+   ],
+   "excludedReason": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）"
   },
   {
    "id": "14",
@@ -4343,11 +4345,11 @@
   {
    "path": "core/autocomplete/CompletionProvider.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/completion_provider.go",
    "loc": 352,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/classification/shouldCompleteMultiline.ts",
     "core/autocomplete/context/ContextRetrievalService.ts",
@@ -4378,11 +4380,11 @@
   {
    "path": "core/autocomplete/CompletionProvider.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/completion_provider_vitest_test.go",
    "loc": 157,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/CompletionProvider.ts",
     "core/autocomplete/fimSettings.ts"
@@ -4395,11 +4397,11 @@
   {
    "path": "core/autocomplete/classification/shouldCompleteMultiline.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/classification/should_complete_multiline.go",
    "loc": 53,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
     "core/autocomplete/util/HelperVars.ts"
@@ -4410,11 +4412,11 @@
   {
    "path": "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/constants/autocomplete_language_info.go",
    "loc": 4,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/util/languageInfo.ts"
    ],
@@ -4427,11 +4429,11 @@
   {
    "path": "core/autocomplete/context/ContextRetrievalService.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/context_retrieval_service.go",
    "loc": 99,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/ImportDefinitionsService.ts",
     "core/autocomplete/context/ranking/index.ts",
@@ -4446,11 +4448,11 @@
   {
    "path": "core/autocomplete/context/ImportDefinitionsService.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/import_definitions_service.go",
    "loc": 113,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/util/LruCache.ts",
     "core/util/treeSitter.ts",
@@ -4462,11 +4464,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/RootPathContextService.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/root_path_context_service.go",
    "loc": 191,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/ImportDefinitionsService.ts",
     "core/autocomplete/snippets/types.ts",
@@ -4484,11 +4486,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/RootPathContextService.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/root_path_context_service_vitest_test.go",
    "loc": 57,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/root-path-context/test/testCases/index.ts",
     "core/autocomplete/context/root-path-context/test/testUtils.ts"
@@ -4501,11 +4503,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/files/typescript/arrowFunctions.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/files/typescript/arrow_functions.go",
    "loc": 29,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": []
@@ -4513,11 +4515,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/files/typescript/classMethods.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/files/typescript/class_methods.go",
    "loc": 35,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": []
@@ -4525,11 +4527,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/files/typescript/classes.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/files/typescript/classes.go",
    "loc": 9,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": []
@@ -4537,11 +4539,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/files/typescript/functions.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/files/typescript/functions.go",
    "loc": 33,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": []
@@ -4549,11 +4551,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/files/typescript/generators.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/files/typescript/generators.go",
    "loc": 33,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": []
@@ -4561,11 +4563,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/testCases/python.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/testcases/python.go",
    "loc": 145,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": []
@@ -4573,11 +4575,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/testCases/typescript.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/testcases/typescript.go",
    "loc": 397,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": []
@@ -4585,11 +4587,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/testUtils.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/test_utils.go",
    "loc": 90,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/ImportDefinitionsService.ts",
     "core/autocomplete/context/root-path-context/RootPathContextService.ts",
@@ -4609,11 +4611,11 @@
   {
    "path": "core/autocomplete/context/static-context/StaticContextService.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/static_context/static_context_service.go",
    "loc": 879,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/static-context/tree-sitter-utils.ts",
     "core/autocomplete/context/static-context/types.ts",
@@ -4633,11 +4635,11 @@
   {
    "path": "core/autocomplete/context/static-context/tree-sitter-utils.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/static_context/tree_sitter_utils.go",
    "loc": 222,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/ast.ts",
     "core/util/treeSitter.ts"
@@ -4651,11 +4653,11 @@
   {
    "path": "core/autocomplete/context/static-context/types.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/static_context/types.go",
    "loc": 33,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [
     "web-tree-sitter"
@@ -4665,11 +4667,11 @@
   {
    "path": "core/autocomplete/filtering/BracketMatchingService.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/bracket_matching_service.go",
    "loc": 2,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/util/BracketMatchingService.ts"
    ],
@@ -4681,11 +4683,11 @@
   {
    "path": "core/autocomplete/filtering/streamTransforms/StreamTransformPipeline.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/streamtransforms/stream_transform_pipeline.go",
    "loc": 100,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/streamTransforms/charStream.ts",
     "core/autocomplete/filtering/streamTransforms/lineStream.ts",
@@ -4698,11 +4700,11 @@
   {
    "path": "core/autocomplete/filtering/streamTransforms/charStream.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/streamtransforms/char_stream.go",
    "loc": 163,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": [
@@ -4712,11 +4714,11 @@
   {
    "path": "core/autocomplete/filtering/streamTransforms/charStream.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/streamtransforms/char_stream_vitest_test.go",
    "loc": 216,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/streamTransforms/charStream.ts"
    ],
@@ -4728,11 +4730,11 @@
   {
    "path": "core/autocomplete/filtering/streamTransforms/filterCodeBlock.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/streamtransforms/filter_code_block.go",
    "loc": 2,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/utils/streamTransforms/filterCodeBlock.ts"
    ],
@@ -4742,11 +4744,11 @@
   {
    "path": "core/autocomplete/filtering/streamTransforms/filterCodeBlock.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/streamtransforms/filter_code_block_vitest_test.go",
    "loc": 452,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/streamTransforms/lineStream.ts"
    ],
@@ -4758,11 +4760,11 @@
   {
    "path": "core/autocomplete/filtering/streamTransforms/lineStream.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/streamtransforms/line_stream.go",
    "loc": 2,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/utils/streamTransforms/lineStream.ts"
    ],
@@ -4776,11 +4778,11 @@
   {
    "path": "core/autocomplete/filtering/streamTransforms/lineStream.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/streamtransforms/line_stream_vitest_test.go",
    "loc": 1301,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/streamTransforms/lineStream.ts",
     "core/utils/markdownUtils.ts",
@@ -4794,11 +4796,11 @@
   {
    "path": "core/autocomplete/filtering/test/filter.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/test/filter_vitest_test.go",
    "loc": 54,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/test/testCases.ts",
     "core/autocomplete/filtering/test/util.ts",
@@ -4812,11 +4814,11 @@
   {
    "path": "core/autocomplete/filtering/test/testCases.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/test/test_cases.go",
    "loc": 2200,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/test/util.ts",
     "core/util/index.ts"
@@ -4833,11 +4835,11 @@
   {
    "path": "core/autocomplete/filtering/test/util.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/filtering/test/util.go",
    "loc": 75,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/CompletionProvider.ts",
     "core/autocomplete/util/types.ts",
@@ -4855,11 +4857,11 @@
   {
    "path": "core/autocomplete/fimSettings.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/fim_settings.go",
    "loc": 211,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": [
@@ -4870,11 +4872,11 @@
   {
    "path": "core/autocomplete/fimSettings.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/fim_settings_vitest_test.go",
    "loc": 145,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/fimSettings.ts"
    ],
@@ -4886,11 +4888,11 @@
   {
    "path": "core/autocomplete/generation/CompletionStreamer.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/generation/completion_streamer.go",
    "loc": 84,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/streamTransforms/StreamTransformPipeline.ts",
     "core/autocomplete/generation/GeneratorReuseManager.ts",
@@ -4903,11 +4905,11 @@
   {
    "path": "core/autocomplete/generation/GeneratorReuseManager.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/generation/generator_reuse_manager.go",
    "loc": 92,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/generation/ListenableGenerator.ts"
    ],
@@ -4919,11 +4921,11 @@
   {
    "path": "core/autocomplete/generation/GeneratorReuseManager.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/generation/generator_reuse_manager_vitest_test.go",
    "loc": 223,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/generation/GeneratorReuseManager.ts"
    ],
@@ -4935,11 +4937,11 @@
   {
    "path": "core/autocomplete/generation/ListenableGenerator.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/generation/listenable_generator.go",
    "loc": 81,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": [
@@ -4949,11 +4951,11 @@
   {
    "path": "core/autocomplete/generation/ListenableGenerator.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/generation/listenable_generator_vitest_test.go",
    "loc": 174,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/generation/ListenableGenerator.ts"
    ],
@@ -4965,11 +4967,11 @@
   {
    "path": "core/autocomplete/generation/utils.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/generation/utils.go",
    "loc": 27,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": [
@@ -4979,11 +4981,11 @@
   {
    "path": "core/autocomplete/generation/utils.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/generation/utils_vitest_test.go",
    "loc": 138,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/generation/utils.ts"
    ],
@@ -4995,11 +4997,11 @@
   {
    "path": "core/autocomplete/snippets/getAllSnippets.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/snippets/get_all_snippets.go",
    "loc": 267,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/ContextRetrievalService.ts",
     "core/autocomplete/snippets/gitDiffCache.ts",
@@ -5016,11 +5018,11 @@
   {
    "path": "core/autocomplete/snippets/gitDiffCache.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/snippets/git_diff_cache.go",
    "loc": 2,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/diff/gitDiffCache.ts"
    ],
@@ -5033,11 +5035,11 @@
   {
    "path": "core/autocomplete/snippets/gitDiffCache.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/snippets/git_diff_cache_vitest_test.go",
    "loc": 85,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/gitDiffCache.ts"
    ],
@@ -5049,11 +5051,11 @@
   {
    "path": "core/autocomplete/snippets/types.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/snippets/types.go",
    "loc": 36,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": [
@@ -5063,11 +5065,11 @@
   {
    "path": "core/autocomplete/templating/AutocompleteTemplate.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/autocomplete_template.go",
    "loc": 582,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/types.ts",
     "core/index.d.ts",
@@ -5079,11 +5081,11 @@
   {
    "path": "core/autocomplete/templating/__tests__/formatOpenedFilesContext.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/tests/format_opened_files_context_vitest_test.go",
    "loc": 435,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/types.ts",
     "core/autocomplete/templating/formatOpenedFilesContext.ts",
@@ -5097,11 +5099,11 @@
   {
    "path": "core/autocomplete/templating/__tests__/renderPrompt.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/tests/render_prompt_vitest_test.go",
    "loc": 275,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
     "core/autocomplete/snippets/index.ts",
@@ -5116,11 +5118,11 @@
   {
    "path": "core/autocomplete/templating/constructPrefixSuffix.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/construct_prefix_suffix.go",
    "loc": 43,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
     "core/autocomplete/util/types.ts",
@@ -5132,11 +5134,11 @@
   {
    "path": "core/autocomplete/templating/filtering.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/filtering.go",
    "loc": 207,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/index.ts",
     "core/autocomplete/snippets/types.ts",
@@ -5151,11 +5153,11 @@
   {
    "path": "core/autocomplete/templating/formatOpenedFilesContext.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/format_opened_files_context.go",
    "loc": 183,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/types.ts",
     "core/autocomplete/util/HelperVars.ts",
@@ -5169,11 +5171,11 @@
   {
    "path": "core/autocomplete/templating/formatting.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/formatting.go",
    "loc": 100,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/types.ts",
     "core/autocomplete/util/HelperVars.ts",
@@ -5185,11 +5187,11 @@
   {
    "path": "core/autocomplete/templating/getStopTokens.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/get_stop_tokens.go",
    "loc": 32,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/constants/AutocompleteLanguageInfo.ts"
    ],
@@ -5199,11 +5201,11 @@
   {
    "path": "core/autocomplete/templating/validation.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/validation.go",
    "loc": 38,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/types.ts"
    ],
@@ -5213,11 +5215,11 @@
   {
    "path": "core/autocomplete/types.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/types.go",
    "loc": 20,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
     "core/autocomplete/snippets/types.ts",
@@ -5229,11 +5231,11 @@
   {
    "path": "core/autocomplete/util/AutocompleteDebouncer.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/autocomplete_debouncer.go",
    "loc": 46,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [
     "uuid"
@@ -5245,11 +5247,11 @@
   {
    "path": "core/autocomplete/util/AutocompleteDebouncer.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/autocomplete_debouncer_vitest_test.go",
    "loc": 64,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/AutocompleteDebouncer.ts"
    ],
@@ -5261,11 +5263,11 @@
   {
    "path": "core/autocomplete/util/AutocompleteLoggingService.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/autocomplete_logging_service.go",
    "loc": 124,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/types.ts",
     "core/data/log.ts",
@@ -5278,11 +5280,11 @@
   {
    "path": "core/autocomplete/util/AutocompleteLruCache.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/autocomplete_lru_cache.go",
    "loc": 227,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/indexing/refreshIndex.ts",
     "core/util/paths.ts"
@@ -5299,11 +5301,11 @@
   {
    "path": "core/autocomplete/util/AutocompleteLruCache.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/autocomplete_lru_cache_vitest_test.go",
    "loc": 654,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/AutocompleteLruCache.ts"
    ],
@@ -5316,11 +5318,11 @@
   {
    "path": "core/autocomplete/util/HelperVars.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/helper_vars.go",
    "loc": 178,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
     "core/autocomplete/templating/constructPrefixSuffix.ts",
@@ -5337,11 +5339,11 @@
   {
    "path": "core/autocomplete/util/ast.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/ast.go",
    "loc": 96,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/util/treeSitter.ts"
    ],
@@ -5353,11 +5355,11 @@
   {
    "path": "core/autocomplete/util/completionTestUtils.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/completion_test_utils.go",
    "loc": 94,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [],
    "tests": [
@@ -5368,11 +5370,11 @@
   {
    "path": "core/autocomplete/util/completionTestUtils.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/completion_test_utils_vitest_test.go",
    "loc": 66,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/completionTestUtils.ts"
    ],
@@ -5384,11 +5386,11 @@
   {
    "path": "core/autocomplete/util/openedFilesLruCache.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/opened_files_lru_cache.go",
    "loc": 2,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/util/openedFilesLruCache.ts"
    ],
@@ -5400,11 +5402,11 @@
   {
    "path": "core/autocomplete/util/processSingleLineCompletion.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/process_single_line_completion.go",
    "loc": 93,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [
     "diff"
@@ -5416,11 +5418,11 @@
   {
    "path": "core/autocomplete/util/processSingleLineCompletion.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/process_single_line_completion_vitest_test.go",
    "loc": 96,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/completionTestUtils.ts",
     "core/autocomplete/util/processSingleLineCompletion.ts"
@@ -5433,11 +5435,11 @@
   {
    "path": "core/autocomplete/util/types.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/util/types.go",
    "loc": 46,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/types.ts"
    ],
@@ -14194,11 +14196,11 @@
   {
    "path": "core/nextEdit/DocumentHistoryTracker.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/document_history_tracker.go",
    "loc": 137,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [
     "web-tree-sitter"
@@ -14210,11 +14212,11 @@
   {
    "path": "core/nextEdit/DocumentHistoryTracker.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/document_history_tracker_vitest_test.go",
    "loc": 228,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/DocumentHistoryTracker.ts"
    ],
@@ -14227,11 +14229,11 @@
   {
    "path": "core/nextEdit/NextEditEditableRegionCalculator.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/next_edit_editable_region_calculator.go",
    "loc": 911,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/ast.ts",
     "core/llm/constants.ts",
@@ -14246,11 +14248,11 @@
   {
    "path": "core/nextEdit/NextEditLoggingService.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/next_edit_logging_service.go",
    "loc": 219,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/data/log.ts",
     "core/nextEdit/types.ts",
@@ -14262,11 +14264,11 @@
   {
    "path": "core/nextEdit/NextEditPrefetchQueue.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/next_edit_prefetch_queue.go",
    "loc": 152,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/NextEditProvider.ts",
     "core/nextEdit/types.ts"
@@ -14277,11 +14279,11 @@
   {
    "path": "core/nextEdit/NextEditProvider.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/next_edit_provider.go",
    "loc": 637,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/ContextRetrievalService.ts",
     "core/autocomplete/filtering/BracketMatchingService.ts",
@@ -14320,11 +14322,11 @@
   {
    "path": "core/nextEdit/NextEditProviderFactory.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/next_edit_provider_factory.go",
    "loc": 16,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/llm/constants.ts",
     "core/nextEdit/providers/BaseNextEditProvider.ts",
@@ -14337,11 +14339,11 @@
   {
    "path": "core/nextEdit/constants.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/constants.go",
    "loc": 69,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/llm/constants.ts"
    ],
@@ -14355,11 +14357,11 @@
   {
    "path": "core/nextEdit/context/aggregateEdits.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/context/aggregate_edits.go",
    "loc": 628,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/context/diffFormatting.ts"
    ],
@@ -14369,11 +14371,11 @@
   {
    "path": "core/nextEdit/context/autocompleteContextFetching.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/context/autocomplete_context_fetching.go",
    "loc": 145,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/ContextRetrievalService.ts",
     "core/autocomplete/snippets/getAllSnippets.ts",
@@ -14393,11 +14395,11 @@
   {
    "path": "core/nextEdit/context/diffFormatting.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/context/diff_formatting.go",
    "loc": 247,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/util/uri.ts"
    ],
@@ -14411,11 +14413,11 @@
   {
    "path": "core/nextEdit/context/diffFormatting.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/context/diff_formatting_vitest_test.go",
    "loc": 528,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/context/diffFormatting.ts"
    ],
@@ -14427,11 +14429,11 @@
   {
    "path": "core/nextEdit/context/prevEditLruCache.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/context/prev_edit_lru_cache.go",
    "loc": 30,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [],
    "ext": [
     "quick-lru"
@@ -14441,11 +14443,11 @@
   {
    "path": "core/nextEdit/context/processNextEditData.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/context/process_next_edit_data.go",
    "loc": 151,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/types.ts",
     "core/autocomplete/types.ts",
@@ -14464,11 +14466,11 @@
   {
    "path": "core/nextEdit/context/processSmallEdit.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/context/process_small_edit.go",
    "loc": 53,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/types.ts",
     "core/config/ConfigHandler.ts",
@@ -14484,11 +14486,11 @@
   {
    "path": "core/nextEdit/diff/diff.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/diff/diff.go",
    "loc": 439,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/diff/myers.ts"
    ],
@@ -14502,11 +14504,11 @@
   {
    "path": "core/nextEdit/diff/diff.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/diff/diff_vitest_test.go",
    "loc": 132,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/diff/diff.ts"
    ],
@@ -14518,11 +14520,11 @@
   {
    "path": "core/nextEdit/providers/BaseNextEditProvider.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/providers/base_next_edit_provider.go",
    "loc": 470,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/HelperVars.ts",
     "core/diff/myers.ts",
@@ -14542,11 +14544,11 @@
   {
    "path": "core/nextEdit/providers/InstinctNextEditProvider.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/providers/instinct_next_edit_provider.go",
    "loc": 155,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/HelperVars.ts",
     "core/llm/constants.ts",
@@ -14562,11 +14564,11 @@
   {
    "path": "core/nextEdit/providers/MercuryCoderNextEditProvider.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/providers/mercury_coder_next_edit_provider.go",
    "loc": 149,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/HelperVars.ts",
     "core/llm/constants.ts",
@@ -14583,11 +14585,11 @@
   {
    "path": "core/nextEdit/templating/NextEditPromptEngine.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/next_edit_prompt_engine.go",
    "loc": 47,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/llm/constants.ts",
     "core/nextEdit/constants.ts",
@@ -14603,11 +14605,11 @@
   {
    "path": "core/nextEdit/templating/NextEditPromptEngine.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/next_edit_prompt_engine_vitest_test.go",
    "loc": 115,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/llm/constants.ts",
     "core/nextEdit/constants.ts",
@@ -14621,11 +14623,11 @@
   {
    "path": "core/nextEdit/templating/instinct.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/instinct.go",
    "loc": 129,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/constants.ts",
     "core/nextEdit/templating/utils.ts"
@@ -14638,11 +14640,11 @@
   {
    "path": "core/nextEdit/templating/instinct.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/instinct_vitest_test.go",
    "loc": 483,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/templating/instinct.ts"
    ],
@@ -14654,11 +14656,11 @@
   {
    "path": "core/nextEdit/templating/mercuryCoderNextEdit.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/mercury_coder_next_edit.go",
    "loc": 77,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/constants.ts",
     "core/nextEdit/templating/utils.ts"
@@ -14671,11 +14673,11 @@
   {
    "path": "core/nextEdit/templating/mercuryCoderNextEdit.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/mercury_coder_next_edit_vitest_test.go",
    "loc": 126,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/constants.ts",
     "core/nextEdit/templating/mercuryCoderNextEdit.ts"
@@ -14688,11 +14690,11 @@
   {
    "path": "core/nextEdit/templating/utils.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/utils.go",
    "loc": 63,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/constants.ts"
    ],
@@ -14704,11 +14706,11 @@
   {
    "path": "core/nextEdit/templating/utils.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/templating/utils_vitest_test.go",
    "loc": 134,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/nextEdit/constants.ts",
     "core/nextEdit/templating/utils.ts"
@@ -14721,11 +14723,11 @@
   {
    "path": "core/nextEdit/types.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/types.go",
    "loc": 143,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/index.ts",
     "core/autocomplete/snippets/types.ts",
@@ -14737,11 +14739,11 @@
   {
    "path": "core/nextEdit/utils.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/utils.go",
    "loc": 32,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/llm/constants.ts"
    ],
@@ -14753,11 +14755,11 @@
   {
    "path": "core/nextEdit/utils.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/nextedit/utils_vitest_test.go",
    "loc": 96,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/llm/constants.ts",
     "core/nextEdit/utils.ts"
@@ -56402,11 +56404,11 @@
   {
    "path": "core/autocomplete/context/ranking/index.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/ranking/ranking.go",
    "loc": 155,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/types.ts",
     "core/autocomplete/util/HelperVars.ts",
@@ -56418,11 +56420,11 @@
   {
    "path": "core/autocomplete/context/root-path-context/test/testCases/index.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/context/root_path_context/test/testcases/testcases.go",
    "loc": 2,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/context/root-path-context/test/testCases/python.ts",
     "core/autocomplete/context/root-path-context/test/testCases/typescript.ts"
@@ -56435,11 +56437,11 @@
   {
    "path": "core/autocomplete/postprocessing/index.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/postprocessing/postprocessing.go",
    "loc": 200,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/filtering/streamTransforms/lineStream.ts",
     "core/index.d.ts",
@@ -56455,11 +56457,11 @@
   {
    "path": "core/autocomplete/postprocessing/index.vitest.ts",
    "kind": "test",
-   "action": "port-test",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/postprocessing/postprocessing_vitest_test.go",
    "loc": 120,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/postprocessing/index.ts"
    ],
@@ -56471,11 +56473,11 @@
   {
    "path": "core/autocomplete/prefiltering/index.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/prefiltering/prefiltering.go",
    "loc": 83,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/util/HelperVars.ts",
     "core/indexing/tntignore.ts",
@@ -56490,11 +56492,11 @@
   {
    "path": "core/autocomplete/snippets/index.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/snippets/snippets.go",
    "loc": 1,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/snippets/getAllSnippets.ts"
    ],
@@ -56506,11 +56508,11 @@
   {
    "path": "core/autocomplete/templating/index.ts",
    "kind": "source",
-   "action": "port",
+   "action": "exclude",
    "batch": "13",
    "go": "internal/core/autocomplete/templating/templating.go",
    "loc": 315,
-   "note": null,
+   "note": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
    "deps": [
     "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
     "core/autocomplete/snippets/index.ts",
@@ -58705,6 +58707,115 @@
     "packages/fetch/vitest.config.ts",
     "packages/openai-adapters/vitest.config.ts",
     "packages/terminal-security/vitest.config.ts"
+   ]
+  },
+  "vscodeAutocompleteNextEdit": {
+   "reason": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）",
+   "files": [
+    "core/autocomplete/CompletionProvider.ts",
+    "core/autocomplete/CompletionProvider.vitest.ts",
+    "core/autocomplete/classification/shouldCompleteMultiline.ts",
+    "core/autocomplete/constants/AutocompleteLanguageInfo.ts",
+    "core/autocomplete/context/ContextRetrievalService.ts",
+    "core/autocomplete/context/ImportDefinitionsService.ts",
+    "core/autocomplete/context/ranking/index.ts",
+    "core/autocomplete/context/root-path-context/RootPathContextService.ts",
+    "core/autocomplete/context/root-path-context/test/RootPathContextService.vitest.ts",
+    "core/autocomplete/context/root-path-context/test/files/typescript/arrowFunctions.ts",
+    "core/autocomplete/context/root-path-context/test/files/typescript/classMethods.ts",
+    "core/autocomplete/context/root-path-context/test/files/typescript/classes.ts",
+    "core/autocomplete/context/root-path-context/test/files/typescript/functions.ts",
+    "core/autocomplete/context/root-path-context/test/files/typescript/generators.ts",
+    "core/autocomplete/context/root-path-context/test/testCases/index.ts",
+    "core/autocomplete/context/root-path-context/test/testCases/python.ts",
+    "core/autocomplete/context/root-path-context/test/testCases/typescript.ts",
+    "core/autocomplete/context/root-path-context/test/testUtils.ts",
+    "core/autocomplete/context/static-context/StaticContextService.ts",
+    "core/autocomplete/context/static-context/tree-sitter-utils.ts",
+    "core/autocomplete/context/static-context/types.ts",
+    "core/autocomplete/filtering/BracketMatchingService.ts",
+    "core/autocomplete/filtering/streamTransforms/StreamTransformPipeline.ts",
+    "core/autocomplete/filtering/streamTransforms/charStream.ts",
+    "core/autocomplete/filtering/streamTransforms/charStream.vitest.ts",
+    "core/autocomplete/filtering/streamTransforms/filterCodeBlock.ts",
+    "core/autocomplete/filtering/streamTransforms/filterCodeBlock.vitest.ts",
+    "core/autocomplete/filtering/streamTransforms/lineStream.ts",
+    "core/autocomplete/filtering/streamTransforms/lineStream.vitest.ts",
+    "core/autocomplete/filtering/test/filter.vitest.ts",
+    "core/autocomplete/filtering/test/testCases.ts",
+    "core/autocomplete/filtering/test/util.ts",
+    "core/autocomplete/fimSettings.ts",
+    "core/autocomplete/fimSettings.vitest.ts",
+    "core/autocomplete/generation/CompletionStreamer.ts",
+    "core/autocomplete/generation/GeneratorReuseManager.ts",
+    "core/autocomplete/generation/GeneratorReuseManager.vitest.ts",
+    "core/autocomplete/generation/ListenableGenerator.ts",
+    "core/autocomplete/generation/ListenableGenerator.vitest.ts",
+    "core/autocomplete/generation/utils.ts",
+    "core/autocomplete/generation/utils.vitest.ts",
+    "core/autocomplete/postprocessing/index.ts",
+    "core/autocomplete/postprocessing/index.vitest.ts",
+    "core/autocomplete/prefiltering/index.ts",
+    "core/autocomplete/snippets/getAllSnippets.ts",
+    "core/autocomplete/snippets/gitDiffCache.ts",
+    "core/autocomplete/snippets/gitDiffCache.vitest.ts",
+    "core/autocomplete/snippets/index.ts",
+    "core/autocomplete/snippets/types.ts",
+    "core/autocomplete/templating/AutocompleteTemplate.ts",
+    "core/autocomplete/templating/__tests__/formatOpenedFilesContext.vitest.ts",
+    "core/autocomplete/templating/__tests__/renderPrompt.vitest.ts",
+    "core/autocomplete/templating/constructPrefixSuffix.ts",
+    "core/autocomplete/templating/filtering.ts",
+    "core/autocomplete/templating/formatOpenedFilesContext.ts",
+    "core/autocomplete/templating/formatting.ts",
+    "core/autocomplete/templating/getStopTokens.ts",
+    "core/autocomplete/templating/index.ts",
+    "core/autocomplete/templating/validation.ts",
+    "core/autocomplete/types.ts",
+    "core/autocomplete/util/AutocompleteDebouncer.ts",
+    "core/autocomplete/util/AutocompleteDebouncer.vitest.ts",
+    "core/autocomplete/util/AutocompleteLoggingService.ts",
+    "core/autocomplete/util/AutocompleteLruCache.ts",
+    "core/autocomplete/util/AutocompleteLruCache.vitest.ts",
+    "core/autocomplete/util/HelperVars.ts",
+    "core/autocomplete/util/ast.ts",
+    "core/autocomplete/util/completionTestUtils.ts",
+    "core/autocomplete/util/completionTestUtils.vitest.ts",
+    "core/autocomplete/util/openedFilesLruCache.ts",
+    "core/autocomplete/util/processSingleLineCompletion.ts",
+    "core/autocomplete/util/processSingleLineCompletion.vitest.ts",
+    "core/autocomplete/util/types.ts",
+    "core/nextEdit/DocumentHistoryTracker.ts",
+    "core/nextEdit/DocumentHistoryTracker.vitest.ts",
+    "core/nextEdit/NextEditEditableRegionCalculator.ts",
+    "core/nextEdit/NextEditLoggingService.ts",
+    "core/nextEdit/NextEditPrefetchQueue.ts",
+    "core/nextEdit/NextEditProvider.ts",
+    "core/nextEdit/NextEditProviderFactory.ts",
+    "core/nextEdit/constants.ts",
+    "core/nextEdit/context/aggregateEdits.ts",
+    "core/nextEdit/context/autocompleteContextFetching.ts",
+    "core/nextEdit/context/diffFormatting.ts",
+    "core/nextEdit/context/diffFormatting.vitest.ts",
+    "core/nextEdit/context/prevEditLruCache.ts",
+    "core/nextEdit/context/processNextEditData.ts",
+    "core/nextEdit/context/processSmallEdit.ts",
+    "core/nextEdit/diff/diff.ts",
+    "core/nextEdit/diff/diff.vitest.ts",
+    "core/nextEdit/providers/BaseNextEditProvider.ts",
+    "core/nextEdit/providers/InstinctNextEditProvider.ts",
+    "core/nextEdit/providers/MercuryCoderNextEditProvider.ts",
+    "core/nextEdit/templating/NextEditPromptEngine.ts",
+    "core/nextEdit/templating/NextEditPromptEngine.vitest.ts",
+    "core/nextEdit/templating/instinct.ts",
+    "core/nextEdit/templating/instinct.vitest.ts",
+    "core/nextEdit/templating/mercuryCoderNextEdit.ts",
+    "core/nextEdit/templating/mercuryCoderNextEdit.vitest.ts",
+    "core/nextEdit/templating/utils.ts",
+    "core/nextEdit/templating/utils.vitest.ts",
+    "core/nextEdit/types.ts",
+    "core/nextEdit/utils.ts",
+    "core/nextEdit/utils.vitest.ts"
    ]
   }
  }

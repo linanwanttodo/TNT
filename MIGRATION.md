@@ -14,6 +14,15 @@ this document explains how to read it and the rules every batch follows.
 - Scope: `core/`, `extensions/cli/`, `packages/` (all TS/TSX). The VS Code
   extension is out of scope and was removed from this inventory.
 
+## 移植范围（只保留 CLI）
+
+Go 版只实现 CLI（含 TUI）需要的全部功能：`extensions/cli/**`（CLI + TUI）、`packages/**`，
+以及 `core/` 中 CLI 引用的部分。VS Code 扩展专用的 `core/autocomplete/**`（FIM tab 补全）
+与 `core/nextEdit/**`（next edit）已从 Go 版移除（104 个文件、约 20,564 行；清单中 batch 13 /
+sub-batch 13.1–13.3 标为 `exclude`），将来做 VS Code 扩展时再单独移植。注意
+`internal/packages/config_yaml/schemas/data/{autocomplete,nexteditoutcome,nexteditwithhistory}`
+是配置/遥测 schema，不是补全引擎，仍然保留。
+
 ## Totals
 
 | | Files | LOC |
@@ -73,7 +82,7 @@ batches[]:
 files[]:
   path      TS path relative to the snapshot
   kind      source | test | test-helper | harness | fixture | tooling
-  action    port | port-test | replace | drop
+  action    port | port-test | replace | drop | exclude
   batch     "01".."20" or null (dropped tooling)
   go        Go target relative to this repo (null when dropped)
   loc, deps [local TS paths], ext [npm/builtin imports],
@@ -176,5 +185,7 @@ extension is not part of this repo.
 
 ## Not in Go
 
+- `core/autocomplete/**`, `core/nextEdit/**` — 104 files (VS Code-only FIM tab
+  autocomplete and next edit; batch 13 / 13.1–13.3, `action: exclude`).
 - `extensions/cli/eval/retrieval/corpus/**` — 10 fixture files (eval corpus).
 - TS-repo tooling/guard tests — 31 files (`excluded.tsTooling`).

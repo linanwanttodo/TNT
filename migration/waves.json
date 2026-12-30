@@ -2386,7 +2386,9 @@
     "internal/core/autocomplete/filtering/streamtransforms",
     "internal/core/autocomplete/filtering/test",
     "internal/core/autocomplete/generation"
-   ]
+   ],
+   "excluded": true,
+   "excludedReason": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）"
   },
   {
    "id": "13.2",
@@ -2439,7 +2441,9 @@
     "internal/core/autocomplete/snippets",
     "internal/core/autocomplete/templating",
     "internal/core/autocomplete/util"
-   ]
+   ],
+   "excluded": true,
+   "excludedReason": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）"
   },
   {
    "id": "13.3",
@@ -2490,7 +2494,9 @@
     "internal/core/nextedit/diff",
     "internal/core/nextedit/providers",
     "internal/core/nextedit/templating"
-   ]
+   ],
+   "excluded": true,
+   "excludedReason": "vscode-only: FIM tab autocomplete / next edit，CLI 不需要（VS Code 扩展以后单独移植）"
   },
   {
    "id": "14.1",
