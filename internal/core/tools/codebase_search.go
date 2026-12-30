@@ -7,8 +7,12 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/graph"
 	"github.com/linanwanttodo/TNT/internal/core/retrieval"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -75,9 +79,14 @@ var CodebaseSearchTool = &Tool{
 		}
 		service := retrieval.GetRetrievalService(ctx, workspaceRoot())
 		service.EnsureIndexed(ctx)
-		hits := service.Search(ctx, query, n)
+		result := service.SearchWithMeta(ctx, query, n)
+		hits := result.Hits
+		degradedNote := ""
+		if result.FTSOnly {
+			degradedNote = fmt.Sprintf("\n[semantic search unavailable: %s; results are full-text only]", result.DegradedReason)
+		}
 		if len(hits) == 0 {
-			return fmt.Sprintf(`No matches for "%s".`, query), nil
+			return fmt.Sprintf(`No matches for "%s".`, query) + degradedNote, nil
 		}
 		parallel := 1
 		var contextWindow *int
@@ -111,7 +120,12 @@ var CodebaseSearchTool = &Tool{
 		if len(hits) == 1 {
 			header = "1 match:"
 		}
-		return header + "\n\n" + strings.Join(sections, "\n\n"), nil
+		output := header + degradedNote + "\n\n" + strings.Join(sections, "\n\n")
+		// 只追加图里 1 跳相关文件，不改原有命中顺序。
+		if related := relatedFilesSection(ctx, workspaceRoot(), hits); related != "" {
+			output += related
+		}
+		return output, nil
 	},
 }
 
@@ -137,4 +151,85 @@ func asFloat(value any) (float64, bool) {
 		return float64(v), true
 	}
 	return 0, false
+}
+
+// codeGraphCache 缓存工作区代码图，避免每次检索都重建。
+// shortcut: 15 秒 TTL，改文件后最多滞后一个窗口；需要实时关系时用 `tnt graph --json`。
+type codeGraphCacheEntry struct {
+	graph *graph.Graph
+	at    time.Time
+}
+
+var (
+	codeGraphMu    sync.Mutex
+	codeGraphCache = map[string]codeGraphCacheEntry{}
+)
+
+const codeGraphCacheTTL = 15 * time.Second
+
+func loadCodeGraph(ctx context.Context, root string) *graph.Graph {
+	if root == "" {
+		return nil
+	}
+	codeGraphMu.Lock()
+	defer codeGraphMu.Unlock()
+	if entry, ok := codeGraphCache[root]; ok && time.Since(entry.at) < codeGraphCacheTTL {
+		return entry.graph
+	}
+	buildCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	g, err := graph.Build(buildCtx, root, graph.Options{MaxFiles: 3000})
+	if g == nil {
+		util.SessionLog.Debug("CodebaseSearch graph build failed", map[string]any{"error": fmt.Sprint(err)})
+		return nil
+	}
+	codeGraphCache[root] = codeGraphCacheEntry{graph: g, at: time.Now()}
+	return g
+}
+
+// relatedFilesSection 按导入/测试/共改边补 1 跳相关文件，最多 10 条。
+func relatedFilesSection(ctx context.Context, root string, hits []retrieval.RetrievalHit) string {
+	if root == "" || len(hits) == 0 {
+		return ""
+	}
+	g := loadCodeGraph(ctx, root)
+	if g == nil {
+		return ""
+	}
+	seen := map[string]bool{}
+	toRel := func(raw string) string {
+		file := util.LocalPathOrUriToPath(raw)
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return ""
+		}
+		return filepath.ToSlash(rel)
+	}
+	for _, hit := range hits {
+		if rel := toRel(hit.Filepath); rel != "" {
+			seen[rel] = true
+		}
+	}
+	related := []string{}
+	for _, hit := range hits {
+		if len(related) >= 10 {
+			break
+		}
+		rel := toRel(hit.Filepath)
+		if rel == "" {
+			continue
+		}
+		for _, r := range g.RelatedFiles(rel, 1) {
+			if seen[r.Path] || len(related) >= 10 {
+				continue
+			}
+			seen[r.Path] = true
+			related = append(related, fmt.Sprintf("- %s (%s)", r.Path, r.Via))
+			// 已存在的命中文件不重复列出，但仍标记避免多次遍历。
+		}
+	}
+	if len(related) == 0 {
+		return ""
+	}
+	return "\n\nRelated files (code graph, 1 hop):\n" + strings.Join(related, "\n")
 }

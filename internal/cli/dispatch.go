@@ -392,6 +392,8 @@ func runSubcommand(name string, args []string, stdout, stderr io.Writer) (int, b
 		return commands.RunPluginCommand(args), true
 	case "voice":
 		return commands.RunVoiceCLI(args, stdout, stderr), true
+	case "graph":
+		return commands.RunGraphCLI(args, stdout, stderr), true
 	}
 	return 0, false
 }
