@@ -265,7 +265,7 @@ type DispatchApprovedCallOptions struct {
 	// EntriesMu 为 nil 时不加锁（顺序调用）；并行执行时必须传入以保护结果表。
 	EntriesMu     *sync.Mutex
 	Callbacks     *StreamCallbacks
-	OnToolOutcome  ToolOutcomeHandler
+	OnToolOutcome ToolOutcomeHandler
 	// Signal 是本次运行的取消信号：遵守信号的工具会在截止时停止。
 	Signal        context.Context
 	ContextWindow *int

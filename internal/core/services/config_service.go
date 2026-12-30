@@ -210,6 +210,13 @@ func (s *ConfigService) loadConfig(init ConfigServiceInit) (ConfigServiceState, 
 		return ConfigServiceState{}, err
 	}
 	merged := result.Config
+	entries := make([]config.ModelEntry, 0, len(merged.Models))
+	for _, model := range merged.Models {
+		entries = append(entries, config.ModelEntry{Provider: model.Provider, Model: model.Model})
+	}
+	if err := config.AssertModelChoices(entries); err != nil {
+		return ConfigServiceState{}, err
+	}
 	// 把附加块与 markdown 规则合并进 assistant 配置；config.AssistantUnrolled 目前只保留
 	// models，规则/提示词/MCP 字段待 config 包补充结构后由 JSON 合并保留。
 	if mergedMap, mapErr := assistantToMap(merged); mapErr == nil {

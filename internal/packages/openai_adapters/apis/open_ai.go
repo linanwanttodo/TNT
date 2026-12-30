@@ -122,6 +122,11 @@ func (a *OpenAIApi) ChatCompletionNonStream(ctx context.Context, body ChatComple
 	}
 	modified := a.ModifyChatBody(body)
 	modified.Stream = false
+	// TS 发送显式的 stream:false；omitempty 会丢掉它，接收端就当成流式分支。
+	if modified.Extra == nil {
+		modified.Extra = map[string]any{}
+	}
+	modified.Extra["stream"] = false
 	resp, err := doRequest(ctx, http.MethodPost, a.chatEndpoint(), a.getHeaders(), modified, a.Config.RequestOptions)
 	if err != nil {
 		return nil, err

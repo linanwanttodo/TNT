@@ -203,7 +203,8 @@ func getStreamingResponse(
 	extraCallbacks *stream.StreamCallbacks,
 	timeoutSeconds *int,
 ) (streamingResponseResult, error) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancelCause := context.WithCancelCause(context.Background())
+	cancel := func() { cancelCause(loop.RequestTimeoutAbort) }
 	// 截断说明被捕获而不是只打日志：被截断的轮次仍返回可用文本，调用方要据此标注不完整。
 	var truncationNotice *string
 	var terminationReason *loop.TerminationReason
@@ -892,6 +893,7 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 		answered = *answeredText
 	}
 	hooks.FireStop(context.Background(), answered)
+	hooks.FireSessionEnd(context.Background(), hooks.SessionEndReasonOther)
 	clihooks.RunCompletionNotify(answered, clihooks.RunCompletionNotifyOptions{})
 
 	// 无头运行结束即退出；有界运行算失败运行，状态码由原因决定，所有截断

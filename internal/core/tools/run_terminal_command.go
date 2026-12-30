@@ -71,6 +71,19 @@ HOW TO SHAPE A COMMAND:
 - Join commands that depend on each other with '&&', so a failure stops the chain. Use ';' only when the later commands may run regardless of it. Never separate commands with a newline.
 - git: create a new commit rather than '--amend'. When a pre-commit hook fails, no commit happened, and amending would rewrite the previous one - fix the cause and commit again. Do not use 'git status -uall'; on a large tree it can exhaust memory. Commit, push or open a pull request only when the user asks for it.
 
+GIT SAFETY - these rewrite history, lose work or commit things nobody asked for, so do them only when the user explicitly requested that exact action:
+- Never force-push ('git push --force' or '--force-with-lease'), never reset hard, never 'git checkout -- .' or 'git clean -fd' unless the user named that destructive operation; they discard uncommitted work that is not yours to remove.
+- Stage specific files by path ('git add path/one path/two'). Never use 'git add -A', 'git add .' or 'git commit -a': a broad add commits build output, secrets, unrelated changes or the user's own edits.
+- Never bypass hooks with '--no-verify' and never change git config (identity, hooks, remote URLs). When a hook fails, fix what it reports and commit again.
+- Write commit messages with a quoted heredoc so newlines, quotes and backticks survive:
+  git commit -m "$(cat <<'EOF'
+  Short summary line
+
+  Body explaining why.
+  EOF
+  )"
+- Never commit, push or open a pull request unless the user asks for it. Do not amend a commit that was already pushed or that the user did not ask you to change.
+
 WHAT COMES BACK:
 - The output returns to you, not reliably to the user, so anything that matters has to be repeated in your answer.
 - Interactive commands and prompts:

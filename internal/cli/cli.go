@@ -26,12 +26,18 @@ import (
 const usageText = `TNT - AI-powered development assistant
 
 Usage:
-  tnt [flags]
-  tnt <command> [args]
+  tnt [options] [command]
 
-Flags:
-  -h, --help      Show this help
-  -v, --version   Print the version
+Options:
+  -p, --print            Run non-interactively and print the final response
+  --prompt <prompt>      Prompt text to run (repeatable)
+  --config <path>        Path to the config file
+  --resume               Resume a previous session
+  --readonly             Start in readonly mode
+  --auto                 Start in auto mode
+  --rule <rule>          Add a rule from a file or inline text
+  -h, --help             Show this help
+  -v, --version          Print the version
 
 Commands:
   ls, schedule, goals, remote, usage, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, voice
@@ -158,8 +164,17 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, usageText)
 		return 0
 	case "-v", "--version", "version":
-		fmt.Fprintf(stdout, "tnt %s\n", version.Version)
+		fmt.Fprintln(stdout, version.Version)
 		return 0
+	}
+	// 根选项和 --help 混用（如 `tnt --config x --help`）仍显示根帮助。
+	if strings.HasPrefix(args[0], "-") {
+		for _, arg := range args {
+			if arg == "-h" || arg == "--help" {
+				fmt.Fprint(stdout, usageText)
+				return 0
+			}
+		}
 	}
 	if handler, ok := registeredCommands[args[0]]; ok {
 		return handler(args[1:], stdout, stderr)

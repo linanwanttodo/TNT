@@ -140,7 +140,8 @@ func (l *CoreLogger) write(level logLevel, message string, args []any) {
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.out != nil {
+	// 控制台只输出警告与错误；info/debug 留在日志文件，避免污染无头运行的 stderr。
+	if l.out != nil && level <= logLevelWarn {
 		fmt.Fprintln(l.out, line)
 	}
 	l.writeFileLocked(line + "\n")

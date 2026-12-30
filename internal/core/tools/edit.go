@@ -6,6 +6,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -48,6 +49,16 @@ func validateAndResolveFilePath(args map[string]any) (string, error) {
 	if !clientFs {
 		realPath, err := filepath.EvalSymlinks(absolutePath)
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return "", util.NewTntError(
+					util.TntErrorReasonFileNotFound,
+					formatToolError(
+						fmt.Sprintf("file %s does not exist", filePath),
+						"Edit changes an existing file; it cannot create one",
+						"check the path with Glob, or create the file with Write or ApplyPatch",
+					),
+				)
+			}
 			return "", util.NewTntError(util.TntErrorReasonPathResolutionFailed, err.Error())
 		}
 		resolvedPath = realPath

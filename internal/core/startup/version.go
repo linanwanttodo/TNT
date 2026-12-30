@@ -4,7 +4,6 @@ package startup
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	"github.com/linanwanttodo/TNT/internal/version"
 )
 
 var hostPackageRoot string
@@ -65,7 +65,9 @@ func GetVersion(packageRoot string) string {
 			}
 		}
 	}
-	fmt.Fprintln(os.Stderr, "Warning: Could not read version from package.json")
+	if version.Version != "" {
+		return version.Version
+	}
 	return "unknown"
 }
 

@@ -290,7 +290,7 @@ func Serve(prompt string, options ServeOptions) error {
 	}
 
 	initializeOptions := coreservices.ServiceInitOptions{
-		Options:  &options,
+		Options:  &options.ExtendedCommandOptions,
 		Headless: true,
 	}
 	initializeOptions.ToolPermissionOverrides.Allow = processedFlags.PermissionOverrides.Allow

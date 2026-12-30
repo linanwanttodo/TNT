@@ -23,7 +23,7 @@ func t247BgServices(sessionID string) *engine.EngineServices {
 	return &engine.EngineServices{
 		SessionID: func() string { return sessionID },
 		Model: t247ModelPort{state: engine.ModelState{Model: &utils.ModelConfig{
-			Name: "test-model", Provider: "openai", Model: "gpt-4",
+			Name: "test-model", Provider: "anthropic", Model: "claude-sonnet-4-5",
 		}}},
 	}
 }

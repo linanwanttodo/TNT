@@ -85,7 +85,6 @@ func TestHandleIndex(t *testing.T) {
 	})
 
 	t.Run("starts the build and reports progress until it lands", func(t *testing.T) {
-		t.Skip("shortcut: core/config 的 LocalProfileLoader 仍是占位实现（批次 03.2 未落盘），config.yaml 无法加载，索引构建与 embeddings 读取待其落盘后启用")
 		if err := os.Chdir(workspace); err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +118,6 @@ func TestHandleIndex(t *testing.T) {
 	})
 
 	t.Run("answers in the active locale", func(t *testing.T) {
-		t.Skip("shortcut: 同上的 config 加载占位，待批次 03.2 落盘后启用")
 		i18n.SetLocale(i18n.LocaleZhCN)
 		t.Cleanup(func() { i18n.SetLocale(previousLocale) })
 		result := HandleIndex([]string{"status"})
@@ -136,7 +134,6 @@ func TestHandleIndex(t *testing.T) {
 	})
 
 	t.Run("lists embeddings models and applies the chosen one", func(t *testing.T) {
-		t.Skip("shortcut: 同上的 config 加载占位，待批次 03.2 落盘后启用")
 		if err := os.WriteFile(configPath, []byte(codebaseIndexEmbeddingsConfig), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -157,7 +154,6 @@ func TestHandleIndex(t *testing.T) {
 	})
 
 	t.Run("refuses an embeddings model that is not configured", func(t *testing.T) {
-		t.Skip("shortcut: 同上的 config 加载占位，待批次 03.2 落盘后启用")
 		if err := os.WriteFile(configPath, []byte(codebaseIndexEmbeddingsConfig), 0o644); err != nil {
 			t.Fatal(err)
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
+	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
 const costTestKey = "cost-test-key"
@@ -23,6 +24,9 @@ func setupCostTest(t *testing.T) {
 	t.Helper()
 	previousKey := cache.CurrentHostedPromptCacheKey
 	cache.CurrentHostedPromptCacheKey = func() string { return costTestKey }
+	// 同包其它用例会改全局默认上下文窗口，这里显式钉回产品默认 200k。
+	utils.SetModelCapabilityDefaults(utils.ModelCapabilityDefaults{})
+	t.Cleanup(func() { utils.SetModelCapabilityDefaults(utils.ModelCapabilityDefaults{}) })
 	previousModelState := services.Services.Model.CurrentState()
 	services.Services.Model.SetCurrentState(coreservices.ModelServiceState{
 		Model: &config.ModelConfig{Provider: "anthropic", Model: "claude-opus-4-6"},

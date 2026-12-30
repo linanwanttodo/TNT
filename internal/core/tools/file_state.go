@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
-	"strconv"
 	"sync"
 )
 
@@ -22,7 +21,6 @@ const (
 	maxHashBytes     = 4 * 1024 * 1024
 	maxSnapshotBytes = 64 * 1024
 	maxSnapshots     = 24
-	maxDigestCache   = 256
 )
 
 // fileStamp 是文件的一次指纹：大小、mtime、inode 与内容摘要。
@@ -103,7 +101,6 @@ func (l *lruMap) clear() {
 var (
 	fileStateMu sync.Mutex
 	snapshots   = newLRU()
-	digestCache = newLRU()
 	lastSeen    = map[string]*fileStamp{}
 	// 已经宣告过变化时的指纹：否则长任务每一轮都重复同一个陈旧文件，重复的提示
 	// 不再是信号；有了它同一变化只说一次，之后再变会再提。
@@ -141,23 +138,18 @@ func inodeOf(info os.FileInfo) uint64 {
 }
 
 // hashOf 返回文件内容的 sha256（超过 MAX_HASH_BYTES 时返回空串，不做摘要）。
+// 同大小同 mtime 的改写只有读内容才看得出来，所以不做按元数据的摘要缓存。
 // 调用方必须持有 fileStateMu。
-func hashOf(filePath string, size, mtimeMs int64, ino uint64) string {
+func hashOf(filePath string, size int64) string {
 	if size > maxHashBytes {
 		return ""
-	}
-	cacheKey := filePath + "\x00" + strconv.FormatInt(size, 10) + "\x00" + strconv.FormatInt(mtimeMs, 10) + "\x00" + strconv.FormatUint(ino, 10)
-	if cached, ok := digestCache.get(cacheKey); ok {
-		return cached
 	}
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return ""
 	}
 	digest := sha256.Sum256(content)
-	encoded := hex.EncodeToString(digest[:])
-	digestCache.set(cacheKey, encoded, maxDigestCache)
-	return encoded
+	return hex.EncodeToString(digest[:])
 }
 
 // stampOf 读取文件当前指纹；文件不存在或不可读时返回 nil。
@@ -174,7 +166,7 @@ func stampOf(filePath string) *fileStamp {
 		size:    size,
 		mtimeMs: mtimeMs,
 		ino:     ino,
-		hash:    hashOf(filePath, size, mtimeMs, ino),
+		hash:    hashOf(filePath, size),
 	}
 }
 
@@ -307,7 +299,6 @@ func ForgetSeenFiles() {
 	lastSeen = map[string]*fileStamp{}
 	announced = map[string]*fileStamp{}
 	snapshots.clear()
-	digestCache.clear()
 }
 
 // hasSeenFile 是 HasSeenFile 的包内别名（同包工具代码沿用 TS 的小写调用习惯）。

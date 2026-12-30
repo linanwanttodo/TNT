@@ -17,14 +17,17 @@ import (
 	clistream "github.com/linanwanttodo/TNT/internal/cli/stream"
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	uicommands "github.com/linanwanttodo/TNT/internal/cli/ui/commands"
+	"github.com/linanwanttodo/TNT/internal/cli/ui/components"
 	uihandlers "github.com/linanwanttodo/TNT/internal/cli/ui/commands/handlers"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/hooks"
 	"github.com/linanwanttodo/TNT/internal/core"
 	corecommands "github.com/linanwanttodo/TNT/internal/core/commands"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/engine"
+	corehooks "github.com/linanwanttodo/TNT/internal/core/hooks"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/tools"
 	"github.com/linanwanttodo/TNT/internal/core/tools/selection"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
@@ -57,6 +60,7 @@ func init() {
 		return err
 	}
 	ui.ChatBridgeFactory = newChatBridge
+	components.RegisterChatModals()
 	commands.SelectSessionFn = ui.RunSessionSelector
 	reviewpkg.FindModelByName = func(session reviewpkg.ReadyModelState, name string) *reviewpkg.ReadyModelState {
 		state := services.Services.Model.GetState()
@@ -82,6 +86,18 @@ func init() {
 		return selection.EnginePermissionState{Permissions: state.Permissions, Mode: state.CurrentMode}
 	}
 	selection.CheckToolPermissionFn = permissions.CheckToolPermissionCLI
+	// 生命周期 hook 需要宿主提供的服务端口、会话信息与当前权限模式。
+	corehooks.SetHooksPortProvider(func() corehooks.HookServicePort { return services.Services.Hooks })
+	corehooks.SetSessionInfoProvider(func() (string, string, bool) {
+		id := session.GetCurrentSessionID()
+		if id == "" {
+			return "", "", false
+		}
+		return id, session.GetTranscriptPath(id), true
+	})
+	corehooks.SetCurrentPermissionModeProvider(func() string {
+		return string(services.Services.ToolPermissions.GetCurrentMode())
+	})
 	// 待办状态从会话历史重放；后台任务接 CLI 的后台作业服务。
 	tools.TodoHistoryProvider = func() []core.ChatHistoryItem {
 		if services.Services.ChatHistory == nil {
@@ -191,6 +207,7 @@ func initializeServices(options commands.ChatOptions, headless, skipOnboarding b
 			Readonly:           options.Readonly,
 			Auto:               options.Auto,
 			Mode:               options.Mode,
+			Format:             string(options.Format),
 		},
 		Headless:       headless,
 		SkipOnboarding: skipOnboarding,
@@ -201,7 +218,14 @@ func initializeServices(options commands.ChatOptions, headless, skipOnboarding b
 	if overrides.Mode != nil {
 		initOptions.ToolPermissionOverrides.Mode = permissions.PermissionMode(*overrides.Mode)
 	}
-	return services.InitializeServices(initOptions)
+	if err := services.InitializeServices(initOptions); err != nil {
+		return err
+	}
+	// 服务容器在 headless 预加载时会吞掉错误；配置校验失败（例如 provider 与模型不匹配）必须报给用户。
+	if _, err := services.ServiceContainer.Get(coreservices.ServiceNameConfig); err != nil {
+		return err
+	}
+	return nil
 }
 
 func schemasModelFromCore(model *coreconfig.ModelConfig) *schemas.ModelConfig {
@@ -368,6 +392,21 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 		RemoteURL:         props.RemoteURL,
 		RemoteToken:       props.RemoteToken,
 	})
+	// 状态变化事件推送：任何控制器/历史/队列变化都发一次信号，TUI 立即重绘。
+	updates := make(chan struct{}, 1)
+	notify := func() {
+		select {
+		case updates <- struct{}{}:
+		default:
+		}
+	}
+	controller.OnChange = notify
+	if services.Services.ChatHistory != nil {
+		services.Services.ChatHistory.On("stateChanged", func(_ ...any) { notify() })
+	}
+	for _, event := range []string{"messageQueued", "messageDequeued", "messageRemoved", "messageUpdated", "messageCleared"} {
+		clistream.MessageQueueInstance.On(event, func(any) { notify() })
+	}
 	bridge := &ui.ChatBridge{
 		Start: func() {
 			if props.InitialPrompt != "" {
@@ -378,6 +417,19 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 			go controller.HandleUserMessage(text, nil)
 		},
 		Interrupt: func() { controller.HandleInterrupt() },
+		PermissionResponse: func(requestID string, approved bool, createPolicy, stopStream, forSession *bool) {
+			controller.HandleToolPermissionResponse(requestID, approved, createPolicy, stopStream, forSession)
+		},
+		QuizAnswer: func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer) {
+			controller.HandleQuizAnswer(requestID, answer, isCustomAnswer, answers)
+		},
+		CommandInputAnswer: func(requestID, value string) {
+			controller.HandleCommandInputAnswer(requestID, value)
+		},
+		CommandInputCancel: func(requestID string) {
+			controller.HandleCommandInputCancel(requestID)
+		},
+		Updates: updates,
 		Sync: func(chat *ui.TUIChat) {
 			chat.ChatHistory = controller.ChatHistory
 			chat.IsWaitingForResponse = controller.IsWaitingForResponse
@@ -393,6 +445,26 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 			} else {
 				chat.StreamingReasoning = ""
 			}
+			var permission *ui.PermissionRequestView
+			if active := controller.ActivePermissionRequest; active != nil {
+				permission = &ui.PermissionRequestView{
+					ToolName:             active.ToolName,
+					ToolArgs:             active.ToolArgs,
+					RequestID:            active.RequestID,
+					ToolCallPreview:      active.ToolCallPreview,
+					HasDynamicEvaluation: active.HasDynamicEvaluation,
+				}
+			}
+			var quiz *ui.QuizRequestView
+			if active := controller.ActiveQuizQuestion; active != nil {
+				quiz = &ui.QuizRequestView{RequestID: active.RequestID, Questions: active.Questions}
+			}
+			var commandInput *coreservices.CommandInputRequest
+			if active := controller.ActiveCommandInput; active != nil {
+				value := *active
+				commandInput = &value
+			}
+			chat.SetActiveModals(permission, quiz, commandInput)
 		},
 	}
 	return bridge

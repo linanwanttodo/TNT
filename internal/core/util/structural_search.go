@@ -2,10 +2,6 @@
 // `$$$NAME` 绑定任意数量的兄弟节点。
 //
 // 来源：core/util/structuralSearch.ts
-//
-// shortcut: 解析后端尚未接入（见 tree_sitter.go），当前语法解析不可用时
-// compileStructuralPattern 返回 unsupported-language；模式编译与匹配引擎已完整移植，
-// 接入后端后即可工作。
 package util
 
 import (

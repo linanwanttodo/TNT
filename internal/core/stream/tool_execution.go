@@ -175,6 +175,9 @@ func applyUpdatedArguments(
 	if updatedArguments == nil {
 		return effectiveCall, nil
 	}
+	if rewrittenArgs, ok := updatedArguments.(map[string]any); ok && len(rewrittenArgs) == 0 {
+		return effectiveCall, nil
+	}
 	rewritten := effectiveCall
 	rewritten.Arguments = updatedArguments
 	rewritten.ArgumentsStr = mustJSON(updatedArguments)

@@ -3,7 +3,6 @@
 package tools
 
 import (
-	"bytes"
 	"regexp"
 	"strconv"
 	"strings"
@@ -394,10 +393,6 @@ func (p *ValueParser) tryReference(value int64) any {
 
 // latin1String 把字节流按 latin1 映射为字符串，便于按单字节游标扫描。
 func latin1String(data []byte) string {
-	var b bytes.Buffer
-	b.Grow(len(data))
-	for _, c := range data {
-		b.WriteRune(rune(c))
-	}
-	return b.String()
+	// 逐字节 1:1：解析游标在字符串上的下标要能直接切 buffer，不能把高位字节扩成 UTF-8。
+	return string(data)
 }

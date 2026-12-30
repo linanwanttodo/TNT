@@ -192,6 +192,9 @@ func TestResolveAdvisorReviewer(t *testing.T) {
 	})
 
 	t.Run("falls back to the session model when the advisor model cannot build a client", func(t *testing.T) {
+		// TS 用 createLlmApiMock.mockReturnValue(null) 模拟构造失败；Go 没有 vi.mock，用构造钩子。
+		restore := config.SetConstructLlmApiHook(func(config.LLMConfig) config.BaseLlmApi { return nil })
+		t.Cleanup(restore)
 		sessionAPI := &advisorFakeAPI{answer: `{"notes":[]}`}
 		session := advisorConfigModel(config.ModelConfig{Name: "session"})
 		reviewerModel := advisorConfigModel(config.ModelConfig{Name: "reviewer", Roles: []string{"advisor"}})
@@ -327,6 +330,8 @@ func TestAdvisorToolReview(t *testing.T) {
 	})
 
 	t.Run("says the configured reviewer could not be initialized instead of claiming none is configured", func(t *testing.T) {
+		restore := config.SetConstructLlmApiHook(func(config.LLMConfig) config.BaseLlmApi { return nil })
+		t.Cleanup(restore)
 		sessionAPI := &advisorFakeAPI{answer: `{"notes":[{"severity":"nit","note":"Fallback hit."}]}`}
 		assistant := &config.AssistantUnrolled{Models: []config.ModelConfig{sessionConfig, reviewerConfig}}
 		result := runAdvisorTool(t, advisorRunState{llmApi: sessionAPI, model: &sessionConfig, assistant: assistant},
@@ -346,6 +351,8 @@ func TestAdvisorToolReview(t *testing.T) {
 	})
 
 	t.Run("says the chosen reviewer could not be initialized in model mode", func(t *testing.T) {
+		restore := config.SetConstructLlmApiHook(func(config.LLMConfig) config.BaseLlmApi { return nil })
+		t.Cleanup(restore)
 		sessionAPI := &advisorFakeAPI{answer: `{"notes":[{"severity":"nit","note":"Fallback hit."}]}`}
 		strongConfig := advisorConfigModel(config.ModelConfig{Name: "strong"})
 		assistant := &config.AssistantUnrolled{Models: []config.ModelConfig{sessionConfig, strongConfig}}

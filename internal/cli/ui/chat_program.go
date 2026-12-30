@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/bubbletea"
 
 	"github.com/linanwanttodo/TNT/internal/core/session"
+	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
 
 // ChatBridge 是 TUI 与聊天状态机之间的回调集合；wire 包用 hooks.UseChat 实现。
@@ -21,12 +22,37 @@ type ChatBridge struct {
 	Interrupt func()
 	// Sync 把控制器状态同步到 TUIChat。
 	Sync func(chat *TUIChat)
+	// PermissionResponse 回答工具权限请求。
+	PermissionResponse func(requestID string, approved bool, createPolicy, stopStream, forSession *bool)
+	// QuizAnswer 回答问答请求。
+	QuizAnswer func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer)
+	// CommandInputAnswer 回答等待标准输入的命令。
+	CommandInputAnswer func(requestID, value string)
+	// CommandInputCancel 取消等待标准输入的命令。
+	CommandInputCancel func(requestID string)
+	// Updates 在有状态变化时发出信号（容量 1，非阻塞）；nil 时退回定时轮询。
+	Updates <-chan struct{}
 }
 
 // ChatBridgeFactory 由 wire 包装配。
 var ChatBridgeFactory func(props TUIRootProps) *ChatBridge
 
 type chatTickMsg struct{}
+type chatUpdateMsg struct{}
+
+// fallbackPollInterval 是事件推送之外的兜底轮询间隔（仅防丢失通知，不承担流式刷新）。
+const fallbackPollInterval = 250 * time.Millisecond
+
+// waitForUpdate 等下一次状态变化事件；没有事件通道时返回 nil，只保留兜底 tick。
+func waitForUpdate(updates <-chan struct{}) tea.Cmd {
+	if updates == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		<-updates
+		return chatUpdateMsg{}
+	}
+}
 
 type chatTUIModel struct {
 	props     TUIRootProps
@@ -62,6 +88,26 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 			bridge.Interrupt()
 		}
 	}
+	chat.OnPermissionResponse = func(requestID string, approved bool, createPolicy, stopStream, forSession *bool) {
+		if bridge != nil && bridge.PermissionResponse != nil {
+			bridge.PermissionResponse(requestID, approved, createPolicy, stopStream, forSession)
+		}
+	}
+	chat.OnQuizAnswer = func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer) {
+		if bridge != nil && bridge.QuizAnswer != nil {
+			bridge.QuizAnswer(requestID, answer, isCustomAnswer, answers)
+		}
+	}
+	chat.OnCommandInputAnswer = func(requestID, value string) {
+		if bridge != nil && bridge.CommandInputAnswer != nil {
+			bridge.CommandInputAnswer(requestID, value)
+		}
+	}
+	chat.OnCommandInputCancel = func(requestID string) {
+		if bridge != nil && bridge.CommandInputCancel != nil {
+			bridge.CommandInputCancel(requestID)
+		}
+	}
 	return model
 }
 
@@ -69,7 +115,17 @@ func (m *chatTUIModel) Init() tea.Cmd {
 	if m.bridge != nil && m.bridge.Start != nil {
 		go m.bridge.Start()
 	}
-	return tea.Tick(80*time.Millisecond, func(time.Time) tea.Msg { return chatTickMsg{} })
+	tick := tea.Tick(fallbackPollInterval, func(time.Time) tea.Msg { return chatTickMsg{} })
+	if m.bridge == nil {
+		return tick
+	}
+	return tea.Batch(tick, waitForUpdate(m.bridge.Updates))
+}
+
+func (m *chatTUIModel) sync() {
+	if m.bridge != nil && m.bridge.Sync != nil {
+		m.bridge.Sync(m.chat)
+	}
 }
 
 func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -94,11 +150,12 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.chat.HandleKey(input, key)
 	case tea.MouseMsg:
 		m.handleMouse(msg)
+	case chatUpdateMsg:
+		m.sync()
+		return m, waitForUpdate(m.bridge.Updates)
 	case chatTickMsg:
-		if m.bridge != nil && m.bridge.Sync != nil {
-			m.bridge.Sync(m.chat)
-		}
-		return m, tea.Tick(80*time.Millisecond, func(time.Time) tea.Msg { return chatTickMsg{} })
+		m.sync()
+		return m, tea.Tick(fallbackPollInterval, func(time.Time) tea.Msg { return chatTickMsg{} })
 	}
 	return m, nil
 }
@@ -157,6 +214,8 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		key.CtrlEnd = true
 	case tea.KeyCtrlU:
 		return "u", lo18Key{Input: "u", Ctrl: true}
+	case tea.KeyCtrlQ:
+		return "q", lo18Key{Input: "q", Ctrl: true}
 	default:
 		if msg.Alt {
 			return "", lo18Key{Meta: true}

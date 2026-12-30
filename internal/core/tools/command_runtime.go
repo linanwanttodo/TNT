@@ -45,6 +45,11 @@ type JobManagerPort interface {
 // jobManagerHook 注入后台任务管理器；对应批次落盘后改为直接调用。
 var jobManagerHook func() JobManagerPort
 
+// SetJobManagerHook 注入后台任务管理器（宿主在启动时接线）。
+func SetJobManagerHook(hook func() JobManagerPort) {
+	jobManagerHook = hook
+}
+
 // CommandRuntimeSessionID 返回当前轮会话 id；没有注入引擎服务时返回空串。
 func CommandRuntimeSessionID(ctx context.Context) string {
 	if ctx != nil {

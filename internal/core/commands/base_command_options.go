@@ -40,6 +40,8 @@ type ExtendedCommandOptions struct {
 	Readonly bool `json:"readonly,omitempty"`
 	// Auto 以 auto 模式启动（允许所有工具）。
 	Auto bool `json:"auto,omitempty"`
+	// Format 是 --format 选定的输出格式（无头模式的 JSON 模式会注入系统提示）。
+	Format string `json:"format,omitempty"`
 	// Mode 是启动权限模式：agent、plan 或 auto。
 	Mode string `json:"mode,omitempty"`
 }

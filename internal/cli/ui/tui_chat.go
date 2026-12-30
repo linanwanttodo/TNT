@@ -14,6 +14,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/voice"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/version"
 )
 
@@ -61,9 +62,6 @@ type TUIChat struct {
 	StatusMessage        string
 	DiffContent          string
 	NavScreen            string
-	ActivePermission     bool
-	ActiveQuiz           bool
-	ActiveCommandInput   bool
 	IsRemoteMode         bool
 
 	InputBuffer   string
@@ -79,8 +77,19 @@ type TUIChat struct {
 	EditSelectorOpen bool
 	ExpandedTools    map[string]bool
 
-	OnSubmit    func(text string)
-	OnInterrupt func()
+	// 等待回答的交互请求（优先级：问答 > 命令输入 > 权限确认，与 ChatScreenContent 一致）。
+	ActivePermission   *PermissionRequestView
+	ActiveQuiz         *QuizRequestView
+	ActiveCommandInput *coreservices.CommandInputRequest
+	modal              ChatModal
+	modalKey           string
+
+	OnSubmit             func(text string)
+	OnInterrupt          func()
+	OnPermissionResponse func(requestID string, approved bool, createPolicy, stopStream, forSession *bool)
+	OnQuizAnswer         func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer)
+	OnCommandInputAnswer func(requestID, value string)
+	OnCommandInputCancel func(requestID string)
 
 	lastEscape   time.Time
 	following    bool
@@ -174,6 +183,63 @@ func (c *TUIChat) drainVoiceText() {
 			return
 		}
 	}
+}
+
+// SetActiveModals 同步等待回答的请求并构建弹窗；请求换新时重建组件（清空选择状态）。
+func (c *TUIChat) SetActiveModals(permission *PermissionRequestView, quiz *QuizRequestView, commandInput *coreservices.CommandInputRequest) {
+	c.ActivePermission = permission
+	c.ActiveQuiz = quiz
+	c.ActiveCommandInput = commandInput
+	key := ""
+	switch {
+	case quiz != nil:
+		key = "quiz:" + quiz.RequestID
+	case commandInput != nil:
+		key = "cmd:" + commandInput.RequestID
+	case permission != nil:
+		key = "perm:" + permission.RequestID
+	}
+	if key == c.modalKey && (key == "" || c.modal != nil) {
+		return
+	}
+	c.modalKey = key
+	c.modal = nil
+	switch {
+	case quiz != nil && NewQuizModal != nil:
+		c.modal = NewQuizModal(quiz, func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer) {
+			c.clearModal()
+			if c.OnQuizAnswer != nil {
+				c.OnQuizAnswer(requestID, answer, isCustomAnswer, answers)
+			}
+		}, nil)
+	case commandInput != nil && NewCommandInputModal != nil:
+		c.modal = NewCommandInputModal(*commandInput, func(requestID, value string) {
+			c.clearModal()
+			if c.OnCommandInputAnswer != nil {
+				c.OnCommandInputAnswer(requestID, value)
+			}
+		}, func(requestID string) {
+			c.clearModal()
+			if c.OnCommandInputCancel != nil {
+				c.OnCommandInputCancel(requestID)
+			}
+		})
+	case permission != nil && NewPermissionModal != nil:
+		c.modal = NewPermissionModal(permission, func(requestID string, approved bool, createPolicy, stopStream, forSession *bool) {
+			c.clearModal()
+			if c.OnPermissionResponse != nil {
+				c.OnPermissionResponse(requestID, approved, createPolicy, stopStream, forSession)
+			}
+		})
+	}
+}
+
+func (c *TUIChat) clearModal() {
+	c.modal = nil
+	c.modalKey = ""
+	c.ActivePermission = nil
+	c.ActiveQuiz = nil
+	c.ActiveCommandInput = nil
 }
 
 func (c *TUIChat) modeLabel() string {
@@ -349,6 +415,9 @@ func (c *TUIChat) statusLines() []string {
 }
 
 func (c *TUIChat) composerLines() []string {
+	if c.modal != nil {
+		return strings.Split(c.modal.Render(), "\n")
+	}
 	rule := strings.Repeat("─", maxInt(10, c.Props.Columns))
 	placeholder := i18n.T("composer.placeholder", nil)
 	inputText := c.InputBuffer
@@ -430,6 +499,10 @@ func (c *TUIChat) transcriptCapacity() int {
 // HandleKey 处理一次按键。
 func (c *TUIChat) HandleKey(input string, key lo18Key) {
 	c.drainVoiceText()
+	if c.modal != nil {
+		c.modal.HandleKey(input, key)
+		return
+	}
 	if key.Escape {
 		if c.Voice != nil && !c.IsRemoteMode && c.Voice.Cancel() {
 			return

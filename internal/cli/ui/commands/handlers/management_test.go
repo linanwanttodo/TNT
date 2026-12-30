@@ -42,6 +42,8 @@ func setupManagementFixture(t *testing.T) managementFixture {
 	}
 	t.Setenv("TNT_GLOBAL_DIR", fixture.globalDir)
 	t.Setenv("TNT_PLUGINS_DIR", filepath.Join(root, "plugins"))
+	// 与 TS 测试隔离一致：不读取机器上真实的 ~/.claude/plugins 迁移源。
+	t.Setenv("TNT_CLAUDE_PLUGINS_DIR", filepath.Join(root, "no-claude-plugins"))
 	plugins.InvalidatePluginCache()
 	previousLocale := i18n.GetLocale()
 	i18n.SetLocale(i18n.LocaleEn)

@@ -41,7 +41,7 @@ func ExtractToolCalls(response string) []ToolCallExtract {
 			util.GetLogger().Error("Failed to parse tool call:", map[string]any{"toolCall": match[1]})
 			continue
 		}
-		if parsed.Name != "" && len(parsed.Arguments) > 0 {
+		if parsed.Name != "" && parsed.Arguments != nil {
 			toolCalls = append(toolCalls, ToolCallExtract{Name: parsed.Name, Arguments: parsed.Arguments})
 		}
 	}

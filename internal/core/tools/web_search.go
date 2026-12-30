@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -254,7 +255,7 @@ func searchContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return context.WithTimeout(ctx, searchTimeoutMs)
+	return context.WithTimeout(ctx, searchTimeoutMs*time.Millisecond)
 }
 
 func boundedCount(value any) int {

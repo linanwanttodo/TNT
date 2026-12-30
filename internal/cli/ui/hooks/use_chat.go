@@ -113,6 +113,8 @@ type ChatController struct {
 	TurnStatus              string
 	QueuedMessages          []*stream.QueuedMessage
 	CompactionIndex         *int
+	// OnChange 在界面需要重绘时触发（TUI 事件推送入口，替代高频轮询）。
+	OnChange func()
 
 	mu                        sync.Mutex
 	abortController           *InterruptController
@@ -128,6 +130,13 @@ type ChatController struct {
 	closed                    bool
 	cleanups                  []func()
 	queuedPipeline            func(queued *stream.QueuedMessage)
+}
+
+// notifyChange 通知界面状态已变化。
+func (c *ChatController) notifyChange() {
+	if c.OnChange != nil {
+		c.OnChange()
+	}
 }
 
 // UseChat 创建聊天主状态机并启动会话/服务初始化流程。
@@ -195,10 +204,14 @@ func UseChat(props UseChatProps) *ChatController {
 		if len(args) > 0 {
 			if event, ok := args[0].(ActiveQuizQuestion); ok {
 				controller.ActiveQuizQuestion = &event
+				controller.notifyChange()
 			}
 		}
 	}
-	onSettled := func(_ ...any) { controller.ActiveQuizQuestion = nil }
+	onSettled := func(_ ...any) {
+		controller.ActiveQuizQuestion = nil
+		controller.notifyChange()
+	}
 	quizSvc.On("questionRequested", onQuestion)
 	quizSvc.On("questionAnswered", onSettled)
 	quizSvc.On("questionCancelled", onSettled)
@@ -213,10 +226,14 @@ func UseChat(props UseChatProps) *ChatController {
 		if len(args) > 0 {
 			if event, ok := args[0].(ActiveCommandInput); ok {
 				controller.ActiveCommandInput = &event
+				controller.notifyChange()
 			}
 		}
 	}
-	onInputSettled := func(_ ...any) { controller.ActiveCommandInput = nil }
+	onInputSettled := func(_ ...any) {
+		controller.ActiveCommandInput = nil
+		controller.notifyChange()
+	}
 	inputSvc.On("inputRequested", onInputRequested)
 	inputSvc.On("inputAnswered", onInputSettled)
 	inputSvc.On("inputCancelled", onInputSettled)
@@ -255,6 +272,7 @@ func UseChat(props UseChatProps) *ChatController {
 			},
 			SetActivePermissionRequest: func(updater func(current *ActivePermissionRequest) *ActivePermissionRequest) {
 				controller.ActivePermissionRequest = updater(controller.ActivePermissionRequest)
+				controller.notifyChange()
 			},
 		})
 		controller.cleanups = append(controller.cleanups, stopSync)
@@ -376,6 +394,7 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 
 	c.IsWaitingForResponse = true
 	c.TurnStatus = "running"
+	c.notifyChange()
 	c.mu.Lock()
 	c.turnRunning = true
 	c.mu.Unlock()
@@ -446,6 +465,7 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 		c.InputMode = true
 		c.StreamingText = nil
 		c.StreamingReasoning = nil
+		c.notifyChange()
 
 		// 空输入框时的下一步预测提示（尽力而为）。
 		c.mu.Lock()
@@ -485,7 +505,10 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 
 	baseCallbacks = CreateStreamCallbacks(CreateStreamCallbacksOptions{
 		SetChatHistory:             c.setChatHistorySetter(),
-		SetActivePermissionRequest: func(request *ActivePermissionRequest) { c.ActivePermissionRequest = request },
+		SetActivePermissionRequest: func(request *ActivePermissionRequest) {
+			c.ActivePermissionRequest = request
+			c.notifyChange()
+		},
 		LlmApi:                     c.Props.LLMAPI,
 		Model:                      c.Props.Model,
 		OnAssistantText: func(text string) {
@@ -494,8 +517,8 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 			c.lastAssistantText = &value
 			c.mu.Unlock()
 		},
-		OnStreamingText:      func(text *string) { c.StreamingText = text },
-		OnStreamingReasoning: func(text *string) { c.StreamingReasoning = text },
+		OnStreamingText:      func(text *string) { c.StreamingText = text; c.notifyChange() },
+		OnStreamingReasoning: func(text *string) { c.StreamingReasoning = text; c.notifyChange() },
 	})
 
 	// 共享视图跟随终端渲染的同一条流；基础回调在前，界面不依赖 hub。
@@ -850,6 +873,7 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 				ToolCallPreview:      preview,
 				HasDynamicEvaluation: toolHasDynamicEvaluation(toolName),
 			}
+			c.notifyChange()
 		},
 	})
 	if bashProcessed == nil {
@@ -943,6 +967,7 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 		c.IsCompacting = true
 		now := time.Now().UnixMilli()
 		c.CompactionStartTime = &now
+		c.notifyChange()
 
 		queuedForDisplay := &stream.QueuedMessage{
 			ID:        fmt.Sprintf("processing-%d", time.Now().UnixMilli()),
@@ -965,6 +990,7 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 		currentCompactionIndex := result.CurrentCompactionIndex
 		c.IsCompacting = false
 		c.CompactionStartTime = nil
+		c.notifyChange()
 		c.updateCompactionAbortController(nil)
 
 		if compactionController.Aborted() {
@@ -1013,6 +1039,7 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 	c.IsCompacting = true
 	now := time.Now().UnixMilli()
 	c.CompactionStartTime = &now
+	c.notifyChange()
 
 	compactionQueuedMessage := &stream.QueuedMessage{
 		ID:        fmt.Sprintf("compacting-%d", time.Now().UnixMilli()),
@@ -1035,6 +1062,7 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 	currentCompactionIndex := result.CurrentCompactionIndex
 	c.IsCompacting = false
 	c.CompactionStartTime = nil
+	c.notifyChange()
 	c.updateCompactionAbortController(nil)
 
 	if compactionController.Aborted() {
@@ -1248,6 +1276,7 @@ func (c *ChatController) HandleTreeEntry(targetID string, mode string) {
 // HandleToolPermissionResponse 回答工具权限请求。
 func (c *ChatController) HandleToolPermissionResponse(requestID string, approved bool, createPolicy, stopStream, forSession *bool) {
 	c.ActivePermissionRequest = nil
+	c.notifyChange()
 
 	if c.Props.IsRemoteMode && c.Props.RemoteURL != "" {
 		go HandleRemotePermissionResponse(HandleRemotePermissionOptions{
@@ -1287,18 +1316,21 @@ func (c *ChatController) HandleToolPermissionResponse(requestID string, approved
 // HandleQuizAnswer 回答问答请求。
 func (c *ChatController) HandleQuizAnswer(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer) {
 	c.ActiveQuizQuestion = nil
+	c.notifyChange()
 	permissions.DefaultInteractionBroker.AnswerQuestion(requestID, answer, isCustomAnswer, answers)
 }
 
 // HandleCommandInputAnswer 回答等待标准输入的命令。
 func (c *ChatController) HandleCommandInputAnswer(requestID, value string) {
 	c.ActiveCommandInput = nil
+	c.notifyChange()
 	services.Services.CommandInput.AnswerInput(requestID, value)
 }
 
 // HandleCommandInputCancel 取消等待标准输入的命令。
 func (c *ChatController) HandleCommandInputCancel(requestID string) {
 	c.ActiveCommandInput = nil
+	c.notifyChange()
 	services.Services.CommandInput.CancelInput(requestID, "cancelled")
 }
 

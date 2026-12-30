@@ -43,6 +43,11 @@ type BackgroundJobServicePort interface {
 // backgroundJobServiceHook 注入后台任务服务；对应批次落盘后改为直接调用。
 var backgroundJobServiceHook func() BackgroundJobServicePort
 
+// SetBackgroundJobServiceHook 注入后台任务服务（宿主在启动时接线）。
+func SetBackgroundJobServiceHook(hook func() BackgroundJobServicePort) {
+	backgroundJobServiceHook = hook
+}
+
 func checkBackgroundBlockedFor(raw any) int {
 	value := 0.0
 	if parsed, ok := asFloat(raw); ok && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) {

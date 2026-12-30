@@ -42,8 +42,10 @@ const (
 // JS 用 Symbol；Go 用独立哨兵类型避免与普通值相撞。
 type requestTimeoutAbortType struct{}
 
-// RequestTimeoutAbort 是请求超时中止的哨兵值。
-var RequestTimeoutAbort any = requestTimeoutAbortType{}
+func (requestTimeoutAbortType) Error() string { return "request timeout" }
+
+// RequestTimeoutAbort 是请求超时中止的哨兵值（error 以便 context.WithCancelCause 使用）。
+var RequestTimeoutAbort error = requestTimeoutAbortType{}
 
 // normalEndings 是非截断的终止状态。
 var normalEndings = map[TerminationReason]bool{

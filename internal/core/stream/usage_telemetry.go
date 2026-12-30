@@ -17,6 +17,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/engine"
 	"github.com/linanwanttodo/TNT/internal/core/usage"
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	"github.com/linanwanttodo/TNT/internal/packages/openai_adapters/apis"
 )
 
 // TurnUsageSnapshot 是一个回合（或委托 agent）用量账本的一行。
@@ -176,7 +177,35 @@ func usageFloat(value any) (float64, bool) {
 }
 
 func usageMap(usageValue any) map[string]any {
-	if m, ok := usageValue.(map[string]any); ok {
+	switch value := usageValue.(type) {
+	case map[string]any:
+		return value
+	case *apis.CompletionUsage:
+		if value == nil {
+			return nil
+		}
+		return usageMap(*value)
+	case apis.CompletionUsage:
+		m := map[string]any{
+			"prompt_tokens":     float64(value.PromptTokens),
+			"completion_tokens": float64(value.CompletionTokens),
+			"total_tokens":      float64(value.TotalTokens),
+		}
+		if value.PromptTokensDetails != nil {
+			m["prompt_tokens_details"] = map[string]any{
+				"cached_tokens":      float64(value.PromptTokensDetails.CachedTokens),
+				"cache_read_tokens":  float64(value.PromptTokensDetails.CacheReadTokens),
+				"cache_write_tokens": float64(value.PromptTokensDetails.CacheWriteTokens),
+				"audio_tokens":       float64(value.PromptTokensDetails.AudioTokens),
+			}
+		}
+		if value.CompletionTokensDetails != nil {
+			m["completion_tokens_details"] = map[string]any{
+				"reasoning_tokens":           float64(value.CompletionTokensDetails.ReasoningTokens),
+				"accepted_prediction_tokens": float64(value.CompletionTokensDetails.AcceptedPredictionTokens),
+				"audio_tokens":               float64(value.CompletionTokensDetails.AudioTokens),
+			}
+		}
 		return m
 	}
 	return nil
