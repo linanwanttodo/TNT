@@ -1,0 +1,66 @@
+// 文件发现与监听共用的忽略规则与文件匹配模式。
+//
+// 来源：core/utils/filePatterns.ts
+package utils
+
+// FileIgnorePatterns 是遍历/监听时跳过的模式。
+var FileIgnorePatterns = []string{
+	"**/node_modules/**",
+	"**/dist/**",
+	"**/build/**",
+	"**/out/**",
+	"**/target/**",
+	"**/.git/**",
+	"**/.vscode/**",
+	"**/.idea/**",
+	"**/coverage/**",
+	"**/*.min.js",
+	"**/*.min.css",
+	"**/*.bundle.js",
+	"**/*.bundle.css",
+	"**/.DS_Store",
+	"**/Thumbs.db",
+	"**/*.log",
+	"**/*.tmp",
+	"**/*.temp",
+	"**/*.swp",
+	"**/*.swo",
+	"**/*.bak",
+	"**/*.orig",
+	"**/*.rej",
+	"**/*.pyc",
+	"**/*.pyo",
+	"**/*.class",
+	"**/*.o",
+	"**/*.obj",
+	"**/*.exe",
+	"**/*.dll",
+	"**/*.so",
+	"**/*.dylib",
+	"**/*.a",
+	"**/*.lib",
+	"**/*.jar",
+	"**/*.war",
+	"**/*.ear",
+	"**/*.zip",
+	"**/*.tar.gz",
+	"**/*.tgz",
+	"**/*.rar",
+	"**/*.7z",
+	"**/.next/**",
+}
+
+// FilePatterns 是索引源码与文档时匹配的模式。
+var FilePatterns = []string{
+	"**/*.{ts,tsx,js,jsx,py,java,cpp,c,h,hpp,cs,go,rs,rb,php,swift,kt,scala,md,json,yaml,yml,xml,html,css,scss,sass,less,sql,sh,dockerfile,makefile,cmake,gradle,toml,ini,env,txt,log}",
+	"**/README*",
+	"**/LICENSE*",
+	"**/CHANGELOG*",
+	"**/package.json",
+	"**/Cargo.toml",
+	"**/pyproject.toml",
+	"**/composer.json",
+	"**/Gemfile",
+	"**/.gitignore",
+	"**/.env*",
+}
