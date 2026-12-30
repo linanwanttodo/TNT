@@ -1,4 +1,4 @@
-# tnt (Go)
+# TNT
 
 Go rewrite of the TNT coding agent: engine, tools, providers, CLI and TUI.
 The TypeScript reference lives in `../tnt-ts` (snapshot of TNT main at

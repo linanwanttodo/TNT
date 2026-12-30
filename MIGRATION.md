@@ -10,20 +10,19 @@ this document explains how to read it and the rules every batch follows.
   `node_modules`, `.git` or build output; `git archive` of `tnt` main at
   `a6f4aec4e916c5f3eef943162d9ce49b7c6ddcf8`). The original tree stays in
   `/home/lin/All_projects/GithubProjects/tnt`.
-- Module: `github.com/linanwanttodo/tnt` (this repository, `tnt-go`).
-- Scope: `core/`, `extensions/cli/`, `packages/` (all TS/TSX).
-  `extensions/vscode/` is **not** migrated to Go (see *Not in Go* below).
+- Module: `github.com/linanwanttodo/TNT` (this repository, `../TNT`).
+- Scope: `core/`, `extensions/cli/`, `packages/` (all TS/TSX). The VS Code
+  extension is out of scope and was removed from this inventory.
 
 ## Totals
 
 | | Files | LOC |
 |---|---:|---:|
-| TS/TSX files inventoried | 2,850 | — |
+| TS/TSX files inventoried | 2,202 | — |
 | Source files to port (`action: port`) | 1,559 | 302,689 |
 | Vendored files to replace (`action: replace`) | 16 | 10,048 |
 | Tests + test helpers + e2e/eval harness (`action: port-test`) | 1,244 | 232,155 |
 | TS-repo tooling/guard tests dropped (`action: drop`) | 31 | — |
-| Excluded: `extensions/vscode` (all files / TS/TSX) | 903 / 648 | — |
 | Excluded: eval retrieval corpus fixtures | 10 | — |
 
 Source LOC counts `port` + `replace`. Non-TS assets in scope (52 `.json`,
@@ -80,7 +79,6 @@ files[]:
   loc, deps [local TS paths], ext [npm/builtin imports],
   tests [test files importing this file], note (replace/drop only)
 excluded:
-  extensions/vscode  {reason, fileCount, tsCount, files}
   evalFixtures       {reason, files}
   tsTooling          {reason, files}
 ```
@@ -178,9 +176,5 @@ extension is not part of this repo.
 
 ## Not in Go
 
-- `extensions/vscode/**` — 903 files (648 TS/TSX). The VS Code extension is a
-  separate TypeScript project; the reference copy lives in `../tnt-ts` and the
-  original in `../tnt`. Full path list is under `excluded.extensions/vscode`
-  in `batches.json`.
 - `extensions/cli/eval/retrieval/corpus/**` — 10 fixture files (eval corpus).
 - TS-repo tooling/guard tests — 31 files (`excluded.tsTooling`).

@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/linanwanttodo/tnt/internal/cli"
+	"github.com/linanwanttodo/TNT/internal/cli"
 )
 
 func main() {

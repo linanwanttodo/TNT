@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linanwanttodo/tnt/internal/version"
+	"github.com/linanwanttodo/TNT/internal/version"
 )
 
 func TestRun(t *testing.T) {

@@ -1,5 +1,5 @@
 VERSION ?= 0.0.7-dev
-LDFLAGS := -X github.com/linanwanttodo/tnt/internal/version.Version=$(VERSION)
+LDFLAGS := -X github.com/linanwanttodo/TNT/internal/version.Version=$(VERSION)
 
 .PHONY: build run test vet fmt lint clean
 

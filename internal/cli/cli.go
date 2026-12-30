@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/linanwanttodo/tnt/internal/version"
+	"github.com/linanwanttodo/TNT/internal/version"
 )
 
 const usage = `tnt - coding agent CLI
